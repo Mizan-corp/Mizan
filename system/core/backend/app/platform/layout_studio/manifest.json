@@ -7,7 +7,7 @@
   "status": "active",
   "version": "0.1.0",
   "icon": "LayoutGrid",
-  "description": "تخطيط القوائم والشاشة الرئيسية لكل دور: مسودات ونشر، على مستوى المنصة (افتراضيات النشاط) وعلى مستوى مساحة العمل (لوحة المالك).",
+  "description": "Admin layout studio: edits activity layouts (menu, home, dashboard per role) with drafts and publish. Superadmin only; no menu screens.",
   "dependencies": [
     "core"
   ],
@@ -15,6 +15,5 @@
   "screens": [],
   "widgets": [],
   "srs": [],
-  "settings_schema": [],
-  "is_core": true
+  "settings_schema": []
 }

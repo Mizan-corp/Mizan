@@ -1,8 +1,8 @@
 import type { ModuleDefinition } from "@app/framework/types";
+import LayoutStudioPage from "./LayoutStudioPage";
 
-// Layout Studio: what this module provides to the app (docs/MODULE_STANDARD.md). Routes are
-// registered in App.tsx; menus come from the manifest's "screens" and widgets render by id
-// on the role's dashboard (ADR-006 phase 5).
+// Layout Studio (platform, superadmin only): edits activity layouts with drafts and publish.
+// No menu screens on purpose — it is a tool URL (/layout-studio), not workspace navigation.
 const definition: ModuleDefinition = {
   id: "layout_studio",
   activity: "general",
@@ -10,6 +10,7 @@ const definition: ModuleDefinition = {
   status: "active",
   screens: {},
   widgets: {},
+  routes: [{ path: "layout-studio", perm: "", component: LayoutStudioPage }],
 };
 
 export default definition;
