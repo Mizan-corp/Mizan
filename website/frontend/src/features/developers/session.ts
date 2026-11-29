@@ -70,7 +70,7 @@ export async function portal<T>(method: string, path: string, body?: unknown): P
 }
 
 export interface Team { id: string; handle: string; name: string; role: "owner" | "member"; created_at: string | null }
-export interface Me { id: string; email: string; full_name: string; teams: Team[] }
+export interface Me { id: string; email: string; full_name: string; terms_accepted: boolean; terms_version: string; teams: Team[] }
 
 /** The signed-in developer; undefined while loading, null when signed out. */
 export function useDeveloper() {

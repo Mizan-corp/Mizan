@@ -1,15 +1,26 @@
 /** The developer's account: who they are, and changing the password (ends every portal session). */
 import { useState, type FormEvent } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Spinner, useToast } from "@/components/ui";
 import { useDevI18n } from "./i18n";
 import { Field, PageHeader, Panel } from "./kit";
+import { devPath } from "./paths";
 import { clearDeveloperSession, portal, PortalError, useDeveloper } from "./session";
 
 export default function AccountPage() {
   const { me } = useDeveloper();
   const { t } = useDevI18n();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const acceptTerms = useMutation({
+    mutationFn: () => portal("POST", "/terms/accept"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["developer-me"] });
+      toast("success", t("Terms accepted. You can publish now.", "قبلت الشروط. يمكنك النشر الآن."));
+    },
+    onError: (e) => toast("error", e instanceof PortalError ? e.message : t("Couldn't accept the terms", "تعذّر قبول الشروط")),
+  });
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const change = useMutation({
@@ -37,6 +48,32 @@ export default function AccountPage() {
             <div><dt className="text-muted-foreground">{t("Name", "الاسم")}</dt><dd className="font-semibold">{me?.full_name}</dd></div>
             <div><dt className="text-muted-foreground">{t("Email (your sign-in)", "البريد (اسم الدخول)")}</dt><dd className="code" dir="ltr">{me?.email}</dd></div>
           </dl>
+        </Panel>
+        <Panel title={t("Developer terms", "شروط المطورين")}>
+          <div className="space-y-3 text-sm">
+            <p className="text-muted-foreground">
+              {t("Publishing needs your yes to the current terms. Raising the version asks everyone again.",
+                 "النشر يتطلب موافقتك على الإصدار الحالي من الشروط. ورفع رقم الإصدار يطلب الموافقة من الجميع مرة أخرى.")}
+            </p>
+            <p>
+              <span className="text-muted-foreground">{t("Current version", "الإصدار الحالي")}: </span>
+              <span className="code" dir="ltr">{me?.terms_version}</span>
+              {" · "}
+              {me?.terms_accepted
+                ? <span className="font-semibold text-green-700">{t("accepted", "مقبولة")}</span>
+                : <span className="font-semibold text-[#B86B76]">{t("not accepted yet", "لم تُقبل بعد")}</span>}
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link to={devPath("/terms")} className="font-semibold text-[#651E2C] hover:underline">
+                {t("Read the terms", "اقرأ الشروط")}
+              </Link>
+              {me && !me.terms_accepted && (
+                <Button type="button" size="sm" disabled={acceptTerms.isPending} onClick={() => acceptTerms.mutate()}>
+                  {acceptTerms.isPending ? <Spinner /> : t("Accept", "موافقة")}
+                </Button>
+              )}
+            </div>
+          </div>
         </Panel>
         <Panel title={t("Change password", "تغيير كلمة المرور")}>
           <form onSubmit={submit} className="space-y-4">
