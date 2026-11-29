@@ -18,6 +18,7 @@ const TeamsPage = lazy(() => import("./TeamsPage"));
 const TeamPage = lazy(() => import("./TeamPage"));
 const TokensPage = lazy(() => import("./TokensPage"));
 const AccountPage = lazy(() => import("./AccountPage"));
+const TermsPage = lazy(() => import("./TermsPage"));
 
 function Page({ children }: { children: ReactNode }) {
   return (
@@ -56,6 +57,7 @@ export default function DevRoutes() {
       <Route index element={<Page><DevHome /></Page>} />
       <Route path="login" element={<Page><AuthPage mode="login" /></Page>} />
       <Route path="signup" element={<Page><AuthPage mode="signup" /></Page>} />
+      <Route path="terms" element={<Page><TermsPage /></Page>} />
       <Route path="docs" element={<Page><Docs><DevDocsHome /></Docs></Page>} />
       <Route path="docs/*" element={<Page><Docs><Article /></Docs></Page>} />
       <Route path="portal" element={<Page><PortalShell /></Page>}>

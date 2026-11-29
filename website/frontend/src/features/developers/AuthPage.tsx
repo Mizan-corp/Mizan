@@ -19,6 +19,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const next = safeInternalPath(params.get("next"), devPath("/portal"));
@@ -30,7 +31,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
     setBusy(true);
     setError("");
     try {
-      const body = signup ? { email, full_name: fullName, password } : { email, password };
+      const body = signup ? { email, full_name: fullName, password, accept_terms: acceptTerms } : { email, password };
       const r = await portal<{ access_token: string }>("POST", signup ? "/signup" : "/login", body);
       saveDeveloperSession(r.access_token);
       navigate(next, { replace: true });
@@ -72,6 +73,18 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
                 {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>
             </div>
+            {signup && (
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-muted-foreground">
+                <input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#651E2C]" />
+                <span>
+                  {t("I accept the ", "أوافق على ")}
+                  <Link to={devPath("/terms")} className="font-semibold text-[#651E2C] hover:underline">
+                    {t("developer terms", "شروط المطورين")}
+                  </Link>
+                  {t(" (needed for publishing; you can also accept later).", " (مطلوبة للنشر؛ ويمكنك الموافقة لاحقًا).")}
+                </span>
+              </label>
+            )}
             {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive-ink">{error}</p>}
             <Button type="submit" className="w-full" disabled={busy || !email || !password || (signup && (fullName.trim().length < 2 || password.length < 8))}>
               {busy ? <Spinner /> : signup ? t("Create account", "إنشاء الحساب") : t("Sign in", "دخول")}
