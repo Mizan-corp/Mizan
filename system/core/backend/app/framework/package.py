@@ -252,7 +252,10 @@ def known_catalogue() -> dict:
 
     index = manifest_index()
     business = {mid: m for mid, m in index.items() if m.get("kind", "business") == "business" and m.get("status") != "planned"}
-    screens = {s["id"] for m in business.values() for s in m.get("screens") or [] if isinstance(s, dict)}
+    # An activity's menu may also point at the always-present core screens (users, settings,
+    # modules, archive); the resolver still intersects the role's permissions.
+    screen_sources = {**business, "core": index["core"]} if "core" in index else business
+    screens = {s["id"] for m in screen_sources.values() for s in m.get("screens") or [] if isinstance(s, dict)}
     widgets = {w["id"] for m in business.values() for w in m.get("widgets") or [] if isinstance(w, dict)}
     # Records that take extra fields: those the module's forms declare, and those Mizan's own
     # activities already extend through its variants (POS sales).
