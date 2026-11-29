@@ -87,3 +87,55 @@ def legacy_activities() -> dict[str, str]:
 
 def canonical_activity(activity_id: str) -> str:
     return legacy_activities().get(activity_id, activity_id)
+
+
+# A package's variant carries only these (framework/manifest.py VARIANT_KEYS); Mizan's own
+# variants also have screens, permissions, templates, widgets, uses and hooks.py, which are code
+# and stay built-in until the WASM sandbox (docs/wasm-sandbox-design.md).
+PACKAGE_VARIANT_KEYS = ("module", "description", "fields", "terms", "settings")
+
+
+def activity_package_files(activity_id: str, developer: str, version: str = "1.0.0") -> dict[str, bytes]:
+    """A built-in activity as the files of an activity package (ADR-010 D2), the declarative
+    definition a community developer could ship: manifest.json carries the layout (home, menu,
+    dashboard, roles) merged from layout.json exactly as activities() reads it, and each
+    variants/<module>/variant.json keeps the package surface (fields, terms, settings).
+    Code-level pieces don't export (see PACKAGE_VARIANT_KEYS above), and neither does seed.py
+    (code; a package's seed/ holds demo records of its own entities only).
+    """
+    folder = ACTIVITIES_DIR / activity_id
+    activity = json.loads((folder / "activity.json").read_text(encoding="utf-8"))
+    merged = {**activity, **layout_of(folder)}
+    manifest: dict[str, Any] = {
+        "id": f"{developer}.{activity_id}",
+        "name": activity["name"],
+        "name_en": activity["name_en"],
+        "version": version,
+        "kind": "activity",
+        "family": activity["family"],
+        "description": activity.get("description", ""),
+        "modules": activity.get("modules", []),
+        "optional": activity.get("optional", []),
+        "terms": activity.get("terms", {}),
+        "settings": activity.get("settings", {}),
+    }
+    if activity.get("branding"):
+        manifest["branding"] = activity["branding"]
+    for key in ("home", "menu", "dashboard", "roles"):
+        if key in merged:
+            manifest[key] = merged[key]
+    positions_file = folder / "positions.json"
+    if positions_file.is_file():
+        manifest["positions"] = json.loads(positions_file.read_text(encoding="utf-8"))
+
+    files: dict[str, bytes] = {
+        "manifest.json": (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    }
+    for variant_file in sorted(folder.glob("variants/*/variant.json")):
+        variant = json.loads(variant_file.read_text(encoding="utf-8"))
+        module = variant_file.parent.name
+        packaged = {"module": module, **{k: variant[k] for k in PACKAGE_VARIANT_KEYS if k in variant and k != "module"}}
+        files[f"variants/{module}/variant.json"] = (
+            json.dumps(packaged, ensure_ascii=False, indent=2) + "\n"
+        ).encode("utf-8")
+    return files
