@@ -1,6 +1,10 @@
 """Draft and publish for activity layout overrides. Validation reuses the screen builder's
 `check_layout`, so a draft can only reference real screens and widgets. Runtime reads only the
-published copy (designer.my_screens passes it to framework.screens.resolve)."""
+published copy (designer.my_screens passes it to framework.screens.resolve).
+
+Two scopes: platform (PlatformLayoutOverride, superadmin, the activity's defaults for every
+workspace) and workspace (the owner's own layout, in framework/layouts workspace_layouts:
+kind "role" is live at runtime, kind "role_draft" is the unpublished draft)."""
 from __future__ import annotations
 
 from fastapi import HTTPException
@@ -10,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.framework import variants
 from app.framework.screens import check_layout, defaults
 from app.platform.permissions.roles import ROLE_LABELS
+
+from app.framework import layouts
 
 from .models import PlatformLayoutOverride
 
@@ -102,3 +108,51 @@ async def reset(db: AsyncSession, activity_id: str, role_code: str, user_id) -> 
         row.draft, row.published, row.updated_by = None, None, user_id
         await db.flush()
     return await state(db, activity_id, role_code)
+
+# ---- Workspace scope: the owner's own layout (owner panel → workspace settings) ----
+# Target is the role row's id (what designer.my_screens reads with kind "role"). "role_draft"
+# is never read at runtime, so a draft changes nothing until it is published.
+
+
+async def workspace_state(db: AsyncSession, activity_id: str, role_code: str, target: str) -> dict:
+    """Same shape as state(), sourced from the workspace's own layouts."""
+    check_activity(activity_id)
+    check_role(role_code)
+    base = defaults(activity_id, role_code)
+    draft = await layouts.get(db, "role_draft", target) or None
+    published = await layouts.get(db, "role", target) or None
+    return {
+        "defaults": base,
+        "draft": draft,
+        "published": published,
+        "effective": apply_override(base, published),
+        "preview": apply_override(apply_override(base, published), draft),
+    }
+
+
+async def workspace_save_draft(db: AsyncSession, activity_id: str, role_code: str, target: str,
+                               layout: dict, user_id) -> dict:
+    check_activity(activity_id)
+    check_role(role_code)
+    await layouts.save(db, "role_draft", target, check_layout(layout), user_id)
+    return await workspace_state(db, activity_id, role_code, target)
+
+
+async def workspace_publish(db: AsyncSession, activity_id: str, role_code: str, target: str, user_id) -> dict:
+    check_activity(activity_id)
+    check_role(role_code)
+    draft = await layouts.get(db, "role_draft", target)
+    if not draft:
+        raise HTTPException(409, "لا توجد مسودة للنشر")
+    await layouts.save(db, "role", target, draft, user_id)
+    await layouts.reset(db, "role_draft", target)
+    return await workspace_state(db, activity_id, role_code, target)
+
+
+async def workspace_reset(db: AsyncSession, activity_id: str, role_code: str, target: str, user_id) -> dict:
+    """Drop draft and published layout: the activity's defaults are in force again."""
+    check_activity(activity_id)
+    check_role(role_code)
+    await layouts.reset(db, "role_draft", target)
+    await layouts.reset(db, "role", target)
+    return await workspace_state(db, activity_id, role_code, target)
