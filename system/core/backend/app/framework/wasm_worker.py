@@ -5,7 +5,7 @@ process, never in the web process, so a crash, trap or runaway only kills the ch
 and child speak one JSON object per line over the child's stdin/stdout:
 
 - parent -> child, once: {"wasm_b64", "entry", "input", "limits", "scopes"}
-- child -> parent, per host call: {"call": "read_record"|"query", "args": [...]}
+- child -> parent, per host call: {"call": "read_record"|"query"|"write_own"|"emit", "args": [...]}
 - parent -> child: {"result": ...} or {"error": "..."}
 - child -> parent, last: {"ok": true, ...run_call result} or {"ok": false, "kind", "message"}
 
@@ -30,9 +30,11 @@ MAX_LINE_BYTES = 384 * 1024  # the output cap plus protocol overhead
 
 def run_call_in_worker(wasm_bytes: bytes, entry: str, call_input: dict, handlers: dict,
                        scopes: frozenset | set, limits: dict | None = None,
+                       own_entities: frozenset | set = frozenset(),
                        wall_clock_s: float = WALL_CLOCK_S) -> dict:
     request = json.dumps({"wasm_b64": __import__("base64").b64encode(wasm_bytes).decode("ascii"),
                           "entry": entry, "input": call_input, "limits": limits or {},
+                          "own_entities": sorted(own_entities),
                           "scopes": sorted(scopes)}, ensure_ascii=False)
     if len(request.encode("utf-8")) > MAX_LINE_BYTES:
         raise WasmCallError("limit", "request over the size limit")
@@ -60,7 +62,7 @@ def run_call_in_worker(wasm_bytes: bytes, entry: str, call_input: dict, handlers
             if "call" in message:
                 name, args = message["call"], message["args"]
                 try:
-                    if name not in ("read_record", "query") or name not in handlers:
+                    if name not in ("read_record", "query", "write_own", "emit") or name not in handlers:
                         raise WasmCallError("host", f"no such host handler: {name}")
                     result = handlers[name](*args)
                     child.stdin.write(json.dumps({"result": result}, ensure_ascii=False) + "\n")
@@ -94,10 +96,11 @@ def main() -> None:  # the child's side
             return reply["result"]
         return handler
 
-    handlers = {name: make_handler(name) for name in ("read_record", "query")}
+    handlers = {name: make_handler(name) for name in ("read_record", "query", "write_own", "emit")}
     try:
         result = run_call(base64.b64decode(request["wasm_b64"]), request["entry"], request["input"],
-                          handlers, frozenset(request["scopes"]), request["limits"] or None)
+                          handlers, frozenset(request["scopes"]), request["limits"] or None,
+                          frozenset(request.get("own_entities") or ()))  
         sys.stdout.write(json.dumps({"ok": True, "result": result}, ensure_ascii=False) + "\n")
     except WasmCallError as exc:
         sys.stdout.write(json.dumps({"ok": False, "kind": exc.kind, "message": str(exc)[:300]}) + "\n")

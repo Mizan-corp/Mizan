@@ -45,10 +45,12 @@ def _limits(limits: dict | None) -> dict:
 
 
 def run_call(wasm_bytes: bytes, entry: str, call_input: dict, handlers: dict[str, object],
-             scopes: frozenset | set, limits: dict | None = None) -> dict:
-    """Run `entry(input)` once. `handlers` maps read-only host function names (read_record,
-    query) to callables taking decoded JSON args and returning a JSON-able result; `log` needs
-    no handler. A read is only dispatched when the module's scopes allow the entity."""
+             scopes: frozenset | set, limits: dict | None = None,
+             own_entities: frozenset | set = frozenset()) -> dict:
+    """Run `entry(input)` once. `handlers` maps host function names to callables taking decoded
+    JSON args and returning a JSON-able result; `log` needs no handler. Reads need the entity's
+    `:read` scope, `emit` needs `events:<event>` or `events:*`, and `write_own` only touches the
+    module's own declared entities (`own_entities`)."""
     lim = _limits(limits)
     raw_input = json.dumps(call_input, ensure_ascii=False).encode("utf-8")
     if len(raw_input) > lim["input_kb"] * 1024:
@@ -111,6 +113,16 @@ def run_call(wasm_bytes: bytes, entry: str, call_input: dict, handlers: dict[str
             if f"{entity}:read" not in scopes:
                 raise WasmCallError("host", f"scope missing: {entity}:read")
             result = handlers["query"](entity, json.loads(strings[1]))
+        elif name == "write_own":
+            entity = strings[0]
+            if entity not in own_entities:
+                raise WasmCallError("host", f"not the module's entity: {entity}")
+            result = handlers["write_own"](entity, json.loads(strings[1]), json.loads(strings[2]))
+        elif name == "emit":
+            event = strings[0]
+            if "events:*" not in scopes and f"events:{event}" not in scopes:
+                raise WasmCallError("host", f"scope missing: events:{event}")
+            result = handlers["emit"](event, json.loads(strings[1]))
         else:
             raise WasmCallError("host", f"no such host function: {name}")
         body = json.dumps(result if result is not None else None, ensure_ascii=False)
@@ -121,6 +133,7 @@ def run_call(wasm_bytes: bytes, entry: str, call_input: dict, handlers: dict[str
     linker = wasmtime.Linker(engine)
     i32, i64 = wasmtime.ValType.i32(), wasmtime.ValType.i64()
     sigs = {"read_record": ([i32, i32, i32, i32], [i64]), "query": ([i32, i32, i32, i32], [i64]),
+            "write_own": ([i32, i32, i32, i32, i32, i32], [i64]), "emit": ([i32, i32, i32, i32], [i64]),
             "log": ([i32, i32, i32], [])}
     for name in HOST_FUNCTIONS:
         if name in sigs:

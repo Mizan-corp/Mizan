@@ -4655,3 +4655,20 @@ MIGRATIONS.append(("v124_developer_terms", """
     ALTER TABLE developer_users ADD COLUMN IF NOT EXISTS terms_version varchar(16);
     ALTER TABLE developer_users ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz;
 """))
+MIGRATIONS.append(("v126_wasm_reviews_and_failures", """
+    -- WASM sandbox step 3: review records bound to package hashes (platform table), and the
+    -- per-workspace failure counter that suspends a module after 5 failures in 10 minutes.
+    -- (v125 is the layout studio's table on its own branch; whichever merges second rebases.)
+    CREATE TABLE IF NOT EXISTS module_reviews (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        module_id varchar(80) NOT NULL,
+        version varchar(32) NOT NULL,
+        package_sha256 varchar(64) NOT NULL UNIQUE,
+        decision varchar(16) NOT NULL DEFAULT 'approved',
+        reviewer varchar(64) NOT NULL,
+        note text,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    ALTER TABLE community_modules ADD COLUMN IF NOT EXISTS fail_count integer NOT NULL DEFAULT 0;
+    ALTER TABLE community_modules ADD COLUMN IF NOT EXISTS fail_window_start timestamptz;
+"""))

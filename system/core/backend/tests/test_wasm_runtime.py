@@ -130,3 +130,79 @@ def test_manifest_limits_may_only_go_down():
     # a manifest asking for more than the default keeps the default; 2 log calls stay fine
     out = run_call(wasm(LOGGER), "hello", {}, {}, frozenset(), limits={"host_calls": 999})
     assert out["host_calls"] == 2
+
+WRITE_OWN = """
+(module
+  (import "mizan" "write_own" (func $w (param i32 i32 i32 i32 i32 i32) (result i64)))
+  (memory (export "memory") 1)
+  (data (i32.const 0) "orders")
+  (data (i32.const 32) "7")
+  (data (i32.const 64) "{\\"total\\": 10}")
+""" + ALLOC + """
+  (func (export "save") (param $p i32) (param $n i32) (result i64)
+    (call $w (i32.const 0) (i32.const 6) (i32.const 32) (i32.const 1) (i32.const 64) (i32.const 13))))
+"""
+
+EMIT = """
+(module
+  (import "mizan" "emit" (func $e (param i32 i32 i32 i32) (result i64)))
+  (memory (export "memory") 1)
+  (data (i32.const 0) "order.placed")
+  (data (i32.const 32) "{\\"id\\": 7}")
+""" + ALLOC + """
+  (func (export "go") (param $p i32) (param $n i32) (result i64)
+    (call $e (i32.const 0) (i32.const 12) (i32.const 32) (i32.const 9))))
+"""
+
+
+def _capture():
+    calls = []
+
+    def handler(*args):
+        calls.append(args)
+        return {"ok": True}
+
+    return calls, handler
+
+
+def test_write_own_reaches_the_handler_with_parsed_fields():
+    calls, handler = _capture()
+    out = run_call(wasm(WRITE_OWN), "save", {}, {"write_own": handler},
+                   frozenset(), own_entities=frozenset({"orders"}))
+    assert out["output"] == {"ok": True}
+    assert calls == [("orders", 7, {"total": 10})]
+
+
+def test_write_own_refuses_entities_the_module_does_not_own():
+    with pytest.raises(WasmCallError, match="not the module"):
+        run_call(wasm(WRITE_OWN), "save", {}, {"write_own": lambda *a: {}},
+                 frozenset(), own_entities=frozenset({"invoices"}))
+
+
+def test_write_own_result_may_be_null():
+    out = run_call(wasm(WRITE_OWN), "save", {}, {"write_own": lambda *a: None},
+                   frozenset(), own_entities=frozenset({"orders"}))
+    assert out["output"] is None
+
+
+def test_emit_reaches_the_handler_within_its_event_scope():
+    calls, handler = _capture()
+    out = run_call(wasm(EMIT), "go", {}, {"emit": handler}, frozenset({"events:order.placed"}))
+    assert out["output"] == {"ok": True}
+    assert calls == [("order.placed", {"id": 7})]
+
+
+def test_emit_wildcard_scope_allows_any_event():
+    calls, handler = _capture()
+    run_call(wasm(EMIT), "go", {}, {"emit": handler}, frozenset({"events:*"}))
+    assert calls[0][0] == "order.placed"
+
+
+def test_emit_refuses_events_outside_the_scope():
+    with pytest.raises(WasmCallError, match="scope missing"):
+        run_call(wasm(EMIT), "go", {}, {"emit": lambda *a: {}}, frozenset({"events:other"}))
+
+
+def test_emit_needs_a_scope_at_all():
+    with pytest.raises(WasmCallError, match="scope missing"):
+        run_call(wasm(EMIT), "go", {}, {"emit": lambda *a: {}}, frozenset({"customers:read"}))
