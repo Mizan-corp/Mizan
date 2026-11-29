@@ -94,6 +94,8 @@ def _check_path(name: str) -> None:
     if len(path.parts) == 1:
         if name not in TOP:
             raise PackageError(f"Unexpected file at the top of the package: {name}")
+    elif name == "code/module.wasm":
+        pass  # a compiled module's one binary (docs/wasm-sandbox-design.md); wasm_abi validates it
     elif path.parts[0] not in FOLDERS + ACTIVITY_FOLDERS or path.suffix.lower() not in ALLOWED:
         raise PackageError(f"Files a declarative package can't contain: {name}")
 
@@ -205,6 +207,10 @@ def parse(files: dict[str, bytes]) -> Package:
             raise PackageError("; ".join(problems[:12]))
         return Package(manifest=manifest, entities={}, files=files)
     problems = community_manifest_problems(manifest, set(entities))
+    if isinstance(manifest, dict):
+        from app.framework.wasm_abi import code_problems
+
+        problems += code_problems(manifest, files)
     scopes = set(manifest.get("scopes") or []) if isinstance(manifest, dict) else set()
     for name, entity in entities.items():
         problems += entity_problems(entity, set(entities), scopes)
