@@ -44,7 +44,7 @@ async def get_layout(activity_id: str, role: str, db: AsyncSession = Depends(get
     out["library"] = {
         "screens": [{"id": s["id"], "label": s.get("label"), "icon": s.get("icon"), "module": s["module"]}
                     for s in screens.values()],
-        "widgets": [{"id": w["id"], "label": w.get("label"), "module": w["module"], "size": w.get("size")}
+        "widgets": [{"id": w["id"], "label": w.get("label"), "icon": w.get("icon"), "module": w["module"], "size": w.get("size")}
                     for w in widgets.values()],
     }
     return out

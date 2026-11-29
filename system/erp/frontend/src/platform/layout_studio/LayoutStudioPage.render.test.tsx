@@ -72,9 +72,9 @@ it("renders the studio for a superadmin and saves a draft", async () => {
   await waitFor(() => expect(getByText("استوديو التخطيط")).toBeTruthy());
   expect(getByDisplayValue("رئيسي")).toBeTruthy(); // the effective menu group
   expect(getAllByText("مبيعات اليوم").length).toBeGreaterThan(0); // the dashboard widget (and the library entry)
-  expect(queryByText("مسودة")).toBeNull(); // clean until an edit
-  fireEvent.click(getByText("مجموعة جديدة"));
-  await waitFor(() => expect(getByText("مسودة")).toBeTruthy());
+  expect(queryByText("مسودة غير منشورة")).toBeNull(); // clean until an edit
+  fireEvent.click(getByText("أضف مجموعة"));
+  await waitFor(() => expect(getByText("مسودة غير منشورة")).toBeTruthy());
   fireEvent.click(getByText("حفظ المسودة"));
   await waitFor(() => expect(puts).toHaveLength(1));
   const body = puts[0].body as { layout: { menu: unknown[] } };
@@ -87,7 +87,7 @@ it("renders the studio for a superadmin and saves a draft", async () => {
 it("publishes the saved draft", async () => {
   const { getByText } = mount();
   await waitFor(() => expect(getByText("استوديو التخطيط")).toBeTruthy());
-  fireEvent.click(getByText("مجموعة جديدة"));
+  fireEvent.click(getByText("أضف مجموعة"));
   fireEvent.click(getByText("حفظ المسودة"));
   await waitFor(() => expect(puts).toHaveLength(1));
   fireEvent.click(getByText("نشر"));

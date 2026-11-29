@@ -5,7 +5,7 @@ import type { RoleLayout } from "./layoutEdit";
 export interface ActivityInfo { id: string; label: string; family: string; roles: string[] }
 export interface RoleInfo { code: string; label: string }
 export interface LibraryScreen { id: string; label?: string; icon?: string; module: string }
-export interface LibraryWidget { id: string; label?: string; module: string; size?: "s" | "m" | "l" }
+export interface LibraryWidget { id: string; label?: string; icon?: string; module: string; size?: "s" | "m" | "l" }
 
 export interface LayoutState {
   defaults: RoleLayout;
