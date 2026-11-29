@@ -88,10 +88,17 @@ def defaults(activity_id: str | None, role_code: str | None) -> dict:
 
 
 def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
-            granted: frozenset, active_modules: list[str], extra: dict[str, dict] | None = None) -> dict:
+            granted: frozenset, active_modules: list[str], extra: dict[str, dict] | None = None,
+            activity_override: dict | None = None) -> dict:
     """The home, menu, dashboard and every available screen for a role. `extra`: community modules'
     screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012)."""
     base = defaults(activity_id, role_code)
+    # A published layout-studio override replaces the activity's defaults for this role, key by
+    # key; the workspace's own layout still wins over both (step 7).
+    if activity_override:
+        for key in ("home", "menu", "dashboard"):
+            if key in activity_override:
+                base[key] = activity_override[key]
     layout = layout or {}
     active = set(active_modules)
     extra = extra or {}
