@@ -6,6 +6,7 @@
   mizan activity new acme.laundry     a starter business activity: modules, variants, theme, menus
   mizan check [folder]                what Mizan would refuse, before you package
   mizan keys new --team acme          a signing key, certified by Mizan for your team
+  mizan build-wasm [folder]           compile a module's Rust code to wasm and stamp its hash
   mizan package [folder]              a signed package for owners to install from file (.mzmo module, .mzba activity, .mzth theme)
   mizan publish [folder|package file]     send it to the marketplace for review (needs `mizan login`)
 
@@ -291,6 +292,19 @@ def cmd_keys_new(a) -> int:
     return 0
 
 
+def cmd_build_wasm(a) -> int:
+    from mizan_sdk.wasm_build import BuildError, build_wasm
+
+    try:
+        wasm, digest = build_wasm(Path(a.dir))
+    except BuildError as e:
+        print(f"✘ {e}", file=sys.stderr)
+        return 1
+    print(f"✔ {wasm} ({wasm.stat().st_size // 1024 + 1} KB), sha256 {digest}")
+    print("  The manifest's code.sha256 is stamped. Next: `mizan check` and `mizan package`.")
+    return 0
+
+
 def cmd_package(a) -> int:
     folder = Path(a.dir)
     key_path = Path(a.key) if a.key else HOME / "default.key"
@@ -400,6 +414,10 @@ def main(argv: list[str] | None = None) -> int:
     kn.add_argument("--force", action="store_true")
     kn.add_argument("--team", help="register it with this team and save its certificate (needs `mizan login`)")
     kn.set_defaults(func=cmd_keys_new)
+
+    bw = sub.add_parser("build-wasm", help="compile a module's Rust code to wasm and stamp its hash")
+    bw.add_argument("dir", nargs="?", default=".", help="the module folder (its crate lives in code/)")
+    bw.set_defaults(func=cmd_build_wasm)
 
     pkg = sub.add_parser("package", help="build a signed package (.mzmo, .mzba or .mzth by kind)")
     pkg.add_argument("dir", nargs="?", default=".")
