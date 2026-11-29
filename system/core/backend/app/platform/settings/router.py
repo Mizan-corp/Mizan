@@ -9,12 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.auth.models.user import User
+from app.platform.layout_studio.router import router as layout_studio_router
 from app.platform.settings.designer import router as designer_router
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 router.include_router(designer_router)  # the screen builder (ADR-006 phase 5)
+router.include_router(layout_studio_router)  # the admin layout studio (migration step 7)
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
