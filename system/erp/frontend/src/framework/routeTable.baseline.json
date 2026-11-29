@@ -436,11 +436,5 @@
     "perm": null,
     "module": null,
     "component": "CommunityEntityPage"
-  },
-  {
-    "path": "layout-studio",
-    "perm": "",
-    "module": null,
-    "component": "LayoutStudioPage"
   }
 ]

@@ -3,7 +3,7 @@
  * page and the tests share them. Shapes match the backend: menu groups of {id, label, items:
  * [{screen, label?}]}, dashboard entries {id, size?}.
  */
-export interface MenuItem { screen: string; label?: string }
+export interface MenuItem { screen: string; label?: string; icon?: string }
 export interface MenuGroup { id: string; label: string; items: MenuItem[] }
 export interface DashboardEntry { id: string; size?: "s" | "m" | "l" }
 export interface RoleLayout { home?: string; menu: MenuGroup[]; dashboard: DashboardEntry[] }
