@@ -79,6 +79,75 @@ def listing_problems(manifest: dict) -> list[str]:
     return [f"'{k}' isn't allowed: listings are free for now" for k in PAID_KEYS if k in manifest]
 
 
+# ─── Listing images (SRS MOD-04) ─────────────────────────────────────────────────────────────
+# A listing's icon and screenshots travel INSIDE the signed package (assets/), so every image a
+# browser loads is covered by the developer's signature and Mizan's countersignature. The store
+# serves them from the listed version's stored bytes; nothing is re-uploaded or fetched sideways.
+
+MEDIA_EXTENSIONS = (".png", ".webp", ".jpg", ".jpeg", ".svg")
+MEDIA_TYPES = {".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg",
+               ".jpeg": "image/jpeg", ".svg": "image/svg+xml"}
+MAX_SCREENSHOTS = 6
+ICON_MAX_BYTES = 256 * 1024
+SHOT_MAX_BYTES = 512 * 1024
+
+
+def declared_media(manifest: dict) -> dict:
+    """The listing images a manifest declares: {"icon": path|None, "screenshots": [path]}.
+    Unknown shapes read as no media here; submit() refuses them via media_problems."""
+    icon = manifest.get("icon_image")
+    shots = manifest.get("screenshots")
+    return {
+        "icon": icon if isinstance(icon, str) else None,
+        "screenshots": [s for s in shots if isinstance(s, str)] if isinstance(shots, list) else [],
+    }
+
+
+def media_problems(manifest: dict, files: dict[str, bytes]) -> list[str]:
+    """Every declared listing image must be a real, bounded image file inside the package."""
+    if "icon_image" not in manifest and "screenshots" not in manifest:
+        return []
+    media = declared_media(manifest)
+    problems = []
+    if "icon_image" in manifest and media["icon"] is None:
+        problems.append("'icon_image' must be a path to an image inside the package")
+    if "screenshots" in manifest:
+        raw = manifest["screenshots"]
+        if not isinstance(raw, list) or len(raw) != len(media["screenshots"]):
+            problems.append("'screenshots' must be a list of paths to images inside the package")
+    if len(media["screenshots"]) > MAX_SCREENSHOTS:
+        problems.append(f"At most {MAX_SCREENSHOTS} screenshots (got {len(media['screenshots'])})")
+    if len(set(media["screenshots"])) != len(media["screenshots"]):
+        problems.append("Screenshot paths must be unique")
+    if media["icon"] and media["icon"] in media["screenshots"]:
+        problems.append("The icon cannot be a screenshot too")
+    entries = [(media["icon"], ICON_MAX_BYTES, "icon_image")]
+    entries += [(s, SHOT_MAX_BYTES, "screenshots") for s in media["screenshots"]]
+    for path, limit, _label in entries:
+        if path is None:
+            continue
+        name = path[len("assets/"):] if path.startswith("assets/") else ""
+        if not name or not path.lower().endswith(MEDIA_EXTENSIONS):
+            problems.append(f"'{path}' must be an image under assets/ ({', '.join(MEDIA_EXTENSIONS)})")
+            continue
+        body = files.get(path)
+        if body is None:
+            problems.append(f"'{path}' is declared but not in the package")
+        elif len(body) > limit:
+            problems.append(f"'{path}' is larger than {limit // 1024} KB")
+    return problems
+
+
+def media_urls(item_id: str, manifest: dict) -> dict:
+    """Store payloads carry the media endpoints; the media stay behind the store's browse permission."""
+    media = declared_media(manifest)
+    base = f"/modules/store/{item_id}/media/"
+    return {
+        "icon_image": base + media["icon"] if media["icon"] else None,
+        "screenshots": [base + s for s in media["screenshots"]],
+    }
+
+
 def _version(v: str) -> Version:
     try:
         return Version(v)
@@ -110,6 +179,9 @@ async def submit(db: AsyncSession, team, user_id, data: bytes, say=lambda en, ar
     paid = listing_problems(pkg.manifest)
     if paid:
         raise HTTPException(422, say(paid[0], "القوائم مجانية حاليا: الحزمة تطلب سعرا"))
+    bad_media = media_problems(pkg.manifest, pkg.files)
+    if bad_media:
+        raise HTTPException(422, say(bad_media[0], f"صورة القائمة غير صالحة: {bad_media[0]}"))
     item_id, version = pkg.manifest["id"], pkg.manifest["version"]
     if await db.scalar(select(MarketplaceVersion.id).where(MarketplaceVersion.item_id == item_id, MarketplaceVersion.version == version)):
         raise HTTPException(409, say(f"{item_id} {version} was already submitted: raise the version",
@@ -218,7 +290,20 @@ async def store(db: AsyncSession, kind: str | None = None, q: str | None = None)
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(MarketplaceItem.name.ilike(like), MarketplaceItem.name_en.ilike(like),
                               MarketplaceItem.description.ilike(like), MarketplaceItem.id.ilike(like)))
-    return [item_out(i, handle) for i, handle in (await db.execute(stmt.limit(200))).all()]
+    rows = (await db.execute(stmt.limit(200))).all()
+    manifests: dict[tuple[str, str], dict] = {}
+    if rows:
+        vers = await db.execute(select(MarketplaceVersion.item_id, MarketplaceVersion.version,
+                                       MarketplaceVersion.manifest)
+                                .where(MarketplaceVersion.item_id.in_([i.id for i, _ in rows]),
+                                       MarketplaceVersion.status == "approved"))
+        manifests = {(iid, ver): m for iid, ver, m in vers.all()}
+    out = []
+    for i, handle in rows:
+        entry = item_out(i, handle)
+        entry.update(media_urls(i.id, manifests.get((i.id, i.current_version)) or {}))
+        out.append(entry)
+    return out
 
 
 async def listed_package(db: AsyncSession, item_id: str):

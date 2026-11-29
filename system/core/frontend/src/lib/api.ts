@@ -118,6 +118,27 @@ export const api = {
   postForm: <T>(path: string, form: FormData) => request<T>("POST", path, { form }),
 };
 
+/** Fetch a session-protected image and hand back an object URL (the caller revokes it).
+ *  <img src> cannot send the Bearer header on cross-origin builds, so store/listing media
+ *  load through here. Errors surface as a thrown ApiError like any other request. */
+export async function fetchMediaUrl(path: string): Promise<string> {
+  const url = new URL(
+    RAW_BASE.replace(/\/+$/, "") + (path.startsWith("/") ? path : `/${path}`),
+    window.location.origin,
+  );
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      headers: authHeaders(),
+      credentials: isSameOrigin() ? "same-origin" : "include",
+    });
+  } catch {
+    throw new ApiError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
+  }
+  if (!res.ok) throw new ApiError(res.status, `فشل الطلب (${res.status})`);
+  return URL.createObjectURL(await res.blob());
+}
+
 /** The absolute URL of an API path, for links the browser loads itself (an <img src> to a
  *  short-lived signed link). Never put the session token in such a URL. */
 export function apiUrl(path: string): string {

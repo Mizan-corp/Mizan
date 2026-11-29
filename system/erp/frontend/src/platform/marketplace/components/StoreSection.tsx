@@ -2,10 +2,10 @@
  * The store in the module centre (ADR-007 milestone 2, #105): developers' modules and themes the
  * Mizan team reviewed. Installing one shows the same review as installing from a file.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Blocks, Download, Palette, Search, Store } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, fetchMediaUrl } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { Badge } from "@/components/kit/badge";
 import { Button, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
@@ -17,6 +17,23 @@ type Kind = "community" | "theme";
 interface Listing {
   id: string; kind: Kind; name: string; name_en: string | null; description: string | null;
   version: string; installs: number; developer: string; installed_version: string | null;
+  icon_image: string | null; screenshots: string[];
+}
+
+/** A listing image from the reviewed package. Loads through the session (Bearer on
+ *  cross-origin builds), so a plain <img src> would miss auth; shows nothing on failure. */
+function StoreMediaImage({ path, alt, className }: { path: string; alt: string; className?: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let revoked = false;
+    let objectUrl: string | null = null;
+    fetchMediaUrl(path)
+      .then((u) => { if (revoked) { URL.revokeObjectURL(u); return; } objectUrl = u; setUrl(u); })
+      .catch(() => undefined);
+    return () => { revoked = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [path]);
+  if (!url) return null;
+  return <img src={url} alt={alt} className={className} loading="lazy" />;
 }
 
 interface ThemeDetail {
@@ -63,6 +80,14 @@ function StoreItem({ id, onClose }: { id: string; onClose: () => void }) {
       {q.isError && <ErrorBox message={q.error instanceof ApiError ? q.error.message : "تعذر تحميل الإضافة"} onRetry={() => q.refetch()} />}
       {item && q.data && (
         <div className="space-y-4 text-sm">
+          {item.screenshots.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pb-1" aria-label="لقطات">
+              {item.screenshots.map((s) => (
+                <StoreMediaImage key={s} path={s} alt={`لقطة من «${item.name}»`}
+                                 className="h-36 shrink-0 rounded-lg border border-line object-cover" />
+              ))}
+            </div>
+          )}
           {item.kind === "theme" ? (
             (() => {
               const t = q.data.detail as ThemeDetail;
@@ -151,7 +176,11 @@ export function StoreSection() {
                         className="flex h-full w-full flex-col gap-2 rounded-xl border border-line bg-card p-3 text-start transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary">
                   <span className="flex items-start justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-2">
-                      <Icon className="size-4 shrink-0 text-primary" />
+                      {it.icon_image ? (
+                        <StoreMediaImage path={it.icon_image} alt="" className="size-8 shrink-0 rounded-lg border border-line object-cover" />
+                      ) : (
+                        <Icon className="size-4 shrink-0 text-primary" />
+                      )}
                       <span className="truncate text-sm font-bold text-foreground">{it.name}</span>
                     </span>
                     {update ? <Badge variant="warning">تحديث متاح</Badge> : it.installed_version ? <Badge variant="success">مثبّت</Badge> : null}

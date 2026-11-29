@@ -5,7 +5,7 @@ import uuid
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -295,7 +295,28 @@ async def store_item(item_id: str, db: AsyncSession = Depends(get_db), user=Depe
 
         row = await db.scalar(select(CommunityModule).where(CommunityModule.module_id == item_id))
         detail = community.summary(pkg, row)
-    return {"item": {**listings.item_out(item, pkg.developer), "installed_version": installed.get(item_id)}, "detail": detail}
+    entry = {**listings.item_out(item, pkg.developer), "installed_version": installed.get(item_id)}
+    entry.update(listings.media_urls(item_id, pkg.manifest))
+    return {"item": entry, "detail": detail}
+
+
+@router.get("/store/{item_id}/media/{path:path}")
+async def store_media(item_id: str, path: str, db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    """A listing image (SRS MOD-04), served from the listed version's verified, countersigned
+    package bytes. Only paths the manifest declares as icon/screenshots are served."""
+    from app.platform.marketplace import listings
+
+    _may_browse(user)
+    item, pkg = await listings.listed_package(db, item_id)
+    media = listings.declared_media(pkg.manifest)
+    if path != media["icon"] and path not in media["screenshots"]:
+        raise HTTPException(404, "الصورة غير متاحة")
+    body = pkg.files.get(path)
+    ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    if body is None or ext not in listings.MEDIA_TYPES:
+        raise HTTPException(404, "الصورة غير متاحة")
+    return Response(body, media_type=listings.MEDIA_TYPES[ext],
+                    headers={"Cache-Control": "private, max-age=300"})
 
 
 class StoreInstall(BaseModel):
