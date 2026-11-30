@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from mizan_sdk.manifest import activity_package_problems, community_manifest_problems, entity_problems, theme_problems
+from mizan_sdk.wasm_abi import CODE_FILE, code_problems
 
 FORMAT = 2  # format 2 signs the package kind too (step 9c); Mizan still reads format 1
 # The file extension says the kind (same table as the server, framework/package.py). `.mzm`, the
@@ -45,6 +46,8 @@ def module_files(folder: Path) -> dict[str, bytes]:
         rel = PurePosixPath(path.relative_to(folder).as_posix())
         if len(rel.parts) == 1 and rel.name in TOP:
             files[str(rel)] = path.read_bytes()
+        elif str(rel) == CODE_FILE:
+            files[str(rel)] = path.read_bytes()  # a compiled module's one binary (wasm_abi validates it)
         elif rel.parts[0] in FOLDERS and rel.suffix.lower() in ALLOWED and not any(x.startswith(".") for x in rel.parts):
             files[str(rel)] = path.read_bytes()
     if "manifest.json" not in files:
@@ -71,6 +74,8 @@ def problems(files: dict[str, bytes]) -> list[str]:
         srcs = [f.get("src") for f in (manifest.get("fonts") or {}).get("files") or [] if isinstance(f, dict)]
         return found + [f"fonts.files: {f} isn't in the folder" for f in srcs if f not in files]
     found = community_manifest_problems(manifest, set(entities))
+    if isinstance(manifest, dict):
+        found += code_problems(manifest, files)
     scopes = set(manifest.get("scopes") or []) if isinstance(manifest, dict) else set()
     for name, entity in entities.items():
         found += entity_problems(entity, set(entities), scopes)

@@ -1,0 +1,18 @@
+{
+  "id": "mizan.wasm_hello",
+  "name": "مثال واسم",
+  "name_en": "WASM Hello",
+  "version": "0.1.0",
+  "kind": "community",
+  "icon": "Blocks",
+  "description": "The reference code module: reads one order through the host API and logs it.",
+  "entities": [],
+  "permissions": [{"id": "mizan.wasm_hello.use", "name": "استخدام المثال", "name_en": "Use the example"}],
+  "scopes": ["orders:read"],
+  "code": {
+    "abi": 1,
+    "entry": ["on_order"],
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "limits": {"cpu_ms": 20, "memory_mb": 4}
+  }
+}

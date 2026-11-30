@@ -1,0 +1,6 @@
+# The ABI needs the module's linear memory exported as "memory".
+[build]
+target = "wasm32-unknown-unknown"
+
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--export-memory"]
