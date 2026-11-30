@@ -149,7 +149,7 @@ export const EN: DocSection[] = [
               id: "account",
               title: "1. Account and team",
               body:
-                "Create an account in the portal, then a team. The team's handle (such as acme) is the first part of every module id of yours (acme.visits) and can't change. Then create a token for your machine under “CLI tokens”.",
+                "Create an account in the portal, then a team. The team's handle (such as acme) is the first part of every module id of yours (acme.visits) and can't change. Signing up asks for your yes to the developer terms; publishing needs that yes, and if the terms change you'll be asked again before your next publish. Then create a token for your machine under “CLI tokens”.",
             },
             {
               id: "install",
@@ -199,13 +199,13 @@ export const EN: DocSection[] = [
               id: "rules",
               title: "Rules",
               body:
-                "• id: “<team>.<module>” in lower-case letters, digits and _; the first part must be the handle of the team whose key signs it.\n• version: MAJOR.MINOR.PATCH. Installing a higher version over an older one updates the module and keeps its records.\n• kind: always \"community\".\n• icon: a lucide icon name (such as CalendarCheck).\n• entities: up to 20, each with a file entities/<id>.json.\n• permissions: their ids start with the module id. A menu item that names a permission is shown only to users whose role holds it; without one, every user of the workspace sees it. The workspace's admin holds them all, and the owner grants them to other roles on the roles screen.\n• menu: one item for each entity screen you want in the menu.\n• scopes and webhooks: see “Scopes” and “Webhooks”.\n• Not allowed: router, models, frontend, category, activity.",
+                "• id: “<team>.<module>” in lower-case letters, digits and _; the first part must be the handle of the team whose key signs it.\n• version: MAJOR.MINOR.PATCH. Installing a higher version over an older one updates the module and keeps its records.\n• kind: always \"community\".\n• icon: a lucide icon name (such as CalendarCheck).\n• icon_image: optional — a picture of your own for the store listing, a path inside assets/ (png, webp, jpg or svg, up to 256 KB).\n• screenshots: optional — up to 6 pictures of the module at work, paths inside assets/ (up to 512 KB each, no repeats, and the icon can't be one of them).\n• entities: up to 20, each with a file entities/<id>.json.\n• permissions: their ids start with the module id. A menu item that names a permission is shown only to users whose role holds it; without one, every user of the workspace sees it. The workspace's admin holds them all, and the owner grants them to other roles on the roles screen.\n• menu: one item for each entity screen you want in the menu.\n• scopes and webhooks: see “Scopes” and “Webhooks”.\n• Not allowed: router, models, frontend, category, activity.",
             },
             {
               id: "package",
               title: "What a package contains",
               body:
-                "manifest.json, README.md and CHANGELOG.md at the root, and entities/, i18n/ and assets/ (json, png, svg, webp, jpg, md and txt files). Up to 4 MB.",
+                "manifest.json, README.md and CHANGELOG.md at the root, and entities/, i18n/ and assets/ (json, png, svg, webp, jpg, md and txt files; the listing's icon_image and screenshots live in assets/ too). Up to 4 MB. mizan package names the file by kind: .mzmo (module), .mzba (activity), .mzth (theme); older .mzm files are still read.",
             },
           ],
         },
@@ -466,13 +466,13 @@ export const EN: DocSection[] = [
         lastUpdated: UPDATED,
         content: {
           overview:
-            "Published modules and themes appear in the store inside every workspace's module centre (المتجر). Send a signed package with mizan publish, or with “Send a package” on your team's page in the portal. The Mizan team reviews it; once approved, Mizan countersigns that exact package and lists it. Activities are published the same way; workspaces don't install them from the store but change to them (see Business activities). Listings are free for now; paid listings come later.",
+            "Published modules and themes appear in the store inside every workspace's module centre (المتجر), with the listing's icon and screenshots declared in the manifest and served from the signed package itself. Send a signed package with mizan publish, or with “Send a package” on your team's page in the portal. The Mizan team reviews it; once approved, Mizan countersigns that exact package and lists it. Activities are published the same way; workspaces don't install them from the store but change to them (see Business activities). Listings are free for now; paid listings come later.",
           sections: [
             {
               id: "send",
               title: "Sending",
-              body: "mizan publish packages the folder and sends it to the team named by the id's prefix (acme.visits → acme). It can also send a .mzm you built before. Your team's page lists every version you sent with its status: in review, approved, rejected (with the reviewer's note) or withdrawn. You can withdraw a version while it's in review.",
-              codeBlock: { language: "bash", code: "mizan publish acme.visits          # package, then send\nmizan publish acme.visits-1.2.0.mzm" },
+              body: "mizan publish packages the folder and sends it to the team named by the id's prefix (acme.visits → acme). It can also send a package you built before (.mzmo, .mzba, .mzth, or an older .mzm). Publishing needs your yes to the current developer terms (given at signup, or later in Account); without it the platform answers 403. Your team's page lists every version you sent with its status: in review, approved, rejected (with the reviewer's note) or withdrawn. You can withdraw a version while it's in review.",
+              codeBlock: { language: "bash", code: "mizan publish acme.visits          # package, then send\nmizan publish acme.visits-1.2.0.mzmo" },
             },
             {
               id: "review",
@@ -516,8 +516,8 @@ mizan theme new acme.sunrise      # a theme pack from Mizan's own
 mizan activity new acme.laundry   # a whole business activity
 mizan check [folder]              # the platform's own checks
 mizan keys new [--team acme] [--name laptop]
-mizan package [folder] [--key ...] [--certificate ...] [--out ...]
-mizan publish [folder|file.mzm] [--team acme]   # send it to the marketplace for review`,
+mizan package [folder] [--key ...] [--certificate ...] [--out ...]   # .mzmo / .mzba / .mzth by kind
+mizan publish [folder|package file] [--team acme]   # send it to the marketplace for review`,
               },
             },
           ],

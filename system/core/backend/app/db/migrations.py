@@ -4655,6 +4655,20 @@ MIGRATIONS.append(("v124_developer_terms", """
     ALTER TABLE developer_users ADD COLUMN IF NOT EXISTS terms_version varchar(16);
     ALTER TABLE developer_users ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz;
 """))
+MIGRATIONS.append(("v125_platform_layout_overrides", """
+    -- Admin layout studio (step 7): draft and published menu/home/dashboard overrides per
+    -- (activity, role). Platform-scoped, superadmin-only API; no tenant rows.
+    CREATE TABLE IF NOT EXISTS platform_layout_overrides (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        activity_id varchar(64) NOT NULL,
+        role_code varchar(64) NOT NULL DEFAULT '',
+        draft jsonb,
+        published jsonb,
+        updated_by uuid,
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT uq_platform_layout_overrides UNIQUE (activity_id, role_code)
+    );
+"""))
 MIGRATIONS.append(("v126_wasm_reviews_and_failures", """
     -- WASM sandbox step 3: review records bound to package hashes (platform table), and the
     -- per-workspace failure counter that suspends a module after 5 failures in 10 minutes.

@@ -15,6 +15,7 @@ def load_all_models() -> None:
     import app.activities.general.modules.contacts.models.customer_payment
     import app.platform.notifications.models.device_token
     import app.platform.licensing.models
+    import app.platform.layout_studio.models
     import app.platform.notifications.models.notification
     import app.platform.auth.models.owner
     import app.activities.general.modules.hr.models.employee
