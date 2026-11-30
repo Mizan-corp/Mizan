@@ -1,7 +1,8 @@
 /**
  * Structured data (schema.org JSON-LD) for the public pages, typed with schema-dts. Only facts:
  * the seller's details come from business.ts, the offers from the plans snapshot. No ratings, no
- * social profiles until real ones exist (sameAs is left out), no SearchAction (the docs search
+ * social profiles are listed only when real ones exist (sameAs has the project's GitHub
+ * organization, which is ours; nothing else until a real profile exists), no SearchAction (the docs search
  * has no URL to point at).
  */
 import type {
@@ -31,6 +32,8 @@ export function organization(lang: Lang, site: string): Organization {
     alternateName: ["Mizan ERP", "ميزان ERP", lang === "ar" ? "Mizan" : "ميزان"],
     url: `${site}/`,
     logo: { "@type": "ImageObject", url: `${site}/icons/logo-512.png`, width: "512", height: "512" },
+    // Real profiles only: the project's own GitHub organization.
+    sameAs: ["https://github.com/Mizan-corp"],
     address: {
       "@type": "PostalAddress",
       addressLocality: lang === "ar" ? "السويس" : "Suez",
@@ -60,6 +63,7 @@ export function website(lang: Lang, site: string): WebSite {
     "@type": "WebSite",
     "@id": websiteId(site, lang),
     name: lang === "ar" ? "ميزان ERP" : "Mizan ERP",
+    alternateName: lang === "ar" ? ["ميزان", "Mizan ERP", "Mizan"] : ["Mizan", "ميزان ERP", "ميزان"],
     url: site + withLang("/", lang),
     inLanguage: lang,
     publisher: { "@id": ORG_ID },

@@ -147,6 +147,8 @@ export default function LandingPage() {
                     isAr ? "font-serif-ar" : "font-serif-en"
                   }`}
                 >
+                  {/* Brand first for search engines and screen readers; invisible on screen. */}
+                  <span className="sr-only">{isAr ? "ميزان ERP: " : "Mizan ERP: "}</span>
                   {isAr ? (
                     <>
                       أدر أعمالك{" "}

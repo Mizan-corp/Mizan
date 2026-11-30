@@ -107,7 +107,8 @@ describe("structured data", () => {
     expect((org.logo as Node).url).toMatch(/\.png$/);
     expect(JSON.stringify(org.contactPoint)).toContain("+201067790350");
     expect((org.address as Node).addressCountry).toBe("EG");
-    expect(org).not.toHaveProperty("sameAs");
+    // Real profiles only (the comment in jsonld.ts): the project's own GitHub organization.
+    expect(org.sameAs).toEqual(["https://github.com/Mizan-corp"]);
     expect(org).not.toHaveProperty("aggregateRating");
   });
 
