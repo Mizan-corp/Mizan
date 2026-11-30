@@ -134,7 +134,7 @@ export default function BlogPage() {
                       <span className="text-[10px] uppercase font-bold tracking-widest text-[#B86B76]">
                         {isAr ? "المقال المميز" : "Featured Essay"}
                       </span>
-                      <h4 className="font-display text-sm font-normal">PostgreSQL Engine RLS</h4>
+                      <h3 className="font-display text-sm font-normal">PostgreSQL Engine RLS</h3>
                     </div>
                   </div>
                 </div>

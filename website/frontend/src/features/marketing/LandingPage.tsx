@@ -278,7 +278,7 @@ export default function LandingPage() {
                   <div className="relative z-10 rounded-2xl sm:rounded-3xl overflow-hidden border border-[#DECFC0] shadow-2xl bg-[#EFE4D6]">
                     <img
                       src={assetUrl("assets/marketing/arch-hero-feature.webp")}
-                      alt=""
+                      alt={isAr ? "ميزان: منصة إدارة الأعمال" : "Mizan: business management platform"}
                       width={310}
                       height={200}
                       decoding="async"
