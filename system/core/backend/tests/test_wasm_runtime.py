@@ -1,7 +1,5 @@
 """WASM sandbox step 2a: the runtime executes a call, enforces every limit, scopes reads, and
 keeps the ABI honest. Modules are written in WAT; wasmtime compiles the text format."""
-import json
-
 import pytest
 
 from app.framework.wasm_runtime import WasmCallError, run_call
