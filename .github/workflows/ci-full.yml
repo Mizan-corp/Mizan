@@ -10,7 +10,7 @@ on:
     tags: ['v*']
     paths-ignore: ['docs/**', '**.md']
   schedule:
-    - cron: '17 3 * * *'   # nightly 03:17 UTC, off the top of the hour
+    - cron: '17 3 * * 1'   # weekly Monday 03:17 UTC (private-repo minutes; was nightly)
   workflow_dispatch:
 
 concurrency:

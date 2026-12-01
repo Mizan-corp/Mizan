@@ -9,7 +9,11 @@ instead of with memory.
 
 - **Martin Fowler, Continuous Integration** — https://martinfowler.com/articles/continuousIntegration.html
   "Everyone pushes to the mainline every day" and "keep the build fast." Our CI is tiered:
-  a fast lane on every pull request, the full lane on master, tags, nightly and demand.
+  a fast lane on every pull request, the full lane on master, tags, weekly (Monday
+  03:17 UTC) and demand. Weekly, not nightly, since 2026-12-01: the repo went private
+  and the full lane costs ~28 Actions minutes per run against the free 2,000/month
+  (measured 2026-12-01: unit 10, E2E 10, browser 4, frontend 2, backend 1, manage 1).
+  Weekly full runs cost ~120 min/month; PR fast lanes ~14 min each.
 - **Martin Fowler, The Practical Test Pyramid** — https://martinfowler.com/bliki/TestPyramid.html
   Many small unit tests, fewer service-level tests, very few browser tests; high-level tests
   are the second line of defense. Our suites are marked and selectable as unit / api / browser.
