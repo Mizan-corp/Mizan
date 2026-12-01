@@ -209,3 +209,11 @@ Google Analytics/Tag Manager, TikTok pixel, WhatsApp chat button, by ID only).
 - Staff sessions become HttpOnly cookies, which also hardens the ERP against XSS in general.
 - A new public-facing service with its own caching, rate limits and abuse handling must be operated.
 - WhatsApp messages and custom domains add per-workspace costs that billing must carry (D11).
+
+## Addendum 2026-12-01: functional blocks under a "Functions" category
+
+Visitor-facing functionality such as the cart, wishlist and account is part of the
+website itself, not of any business module (this corrects the earlier assumption
+that cart-like features are module-dependent). In the Studio block library these
+blocks are grouped under a dedicated "Functions" category, not under a module's
+category.

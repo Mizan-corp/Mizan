@@ -116,6 +116,13 @@ G10. RESOLVED 2026-11-26: multi-column footer shipped (theme.footer.groups: up t
     both renderers, editable in Style > Footer as "Footer link groups"). Footer
     social icons shipped 2026-11-26 (ad901c45, see G5).
 
+G11. RULE 2026-12-01 (owner decision): cart, wishlist, account and similar
+    visitor-facing functionality are website features, NOT tied to any module;
+    they live entirely on the website side. Their Studio blocks go under a
+    dedicated "Functions" block category in the builder, not under Catalog or
+    any other module category. The cart/checkout/orders build items in this
+    plan follow that rule.
+
 ## Judgment
 
 With current capabilities a normal user can reproduce the page's STRUCTURE and
