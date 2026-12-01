@@ -41,3 +41,11 @@ def remove_rows_created_by_tests():
             asyncio.run(_run("DELETE FROM owner_accounts WHERE id = ANY(:ids)", ids=list(new_owners)))
     except Exception as exc:  # cleanup must never mask test results
         warnings.warn(f"could not clean up test rows: {exc}", stacklevel=1)
+
+import pytest
+
+
+def pytest_collection_modifyitems(items):
+    """Every test in this suite is a unit test, so `pytest -m unit` selects the suite."""
+    for item in items:
+        item.add_marker(pytest.mark.unit)
