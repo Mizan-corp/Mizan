@@ -18,7 +18,7 @@
 # or installed, with the time each part took.
 set -euo pipefail
 
-CACHE="${MIZAN_CI_CACHE:-${RUNNER_TEMP:-/tmp}/ci-cache}"   # hosted runners: fresh each run; self-hosted can set MIZAN_CI_CACHE
+CACHE="${MIZAN_CI_CACHE:-${RUNNER_TEMP:-/tmp}/ci-cache}"   # the workflows set MIZAN_CI_CACHE and persist it via actions/cache; self-hosted can set it to a volume
 mkdir -p "$CACHE/bin" "$CACHE/markers"
 SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo -E"   # hosted runners: non-root user with sudo
 export PATH="$CACHE/bin:$PATH"
