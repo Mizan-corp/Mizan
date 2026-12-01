@@ -316,7 +316,21 @@ async def go():
 
 asyncio.run(go())
 """
-    r = compose("exec", "-T", SYSTEM.api_service, "python", "-c", script, capture=True, check=False)
+    if compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
+        r = compose("exec", "-T", SYSTEM.api_service, "python", "-c", script, capture=True, check=False)
+    else:
+        # No API container (CI unit lanes start the database alone): run with the local
+        # interpreter, from the ERP backend's directory so `import main` resolves.
+        env = dict(
+            os.environ,
+            DATABASE_URL=DB_URL_HOST.replace("postgresql://", "postgresql+asyncpg://"),
+            SECRET_KEY=os.environ.get("SECRET_KEY", "ci-secret-key-not-for-production-32ch"),
+        )
+        r = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ROOT / "system" / "erp" / "backend",
+            env=env, capture_output=True, text=True, check=False,
+        )
     if r.returncode != 0:
         warn(f"   {(r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else r.returncode}")
     return r.returncode == 0
