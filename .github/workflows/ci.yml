@@ -15,6 +15,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  MIZAN_CI_CACHE: /home/runner/mizan-ci-cache
+
 jobs:
   ci-frontend:
     name: Frontend CI (system · website · owner · admin)
@@ -23,6 +26,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           clean: false   # keep node_modules between runs (ci-deps.sh checks it against the lockfile)
+
+      - name: Restore the dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/mizan-ci-cache
+            node_modules
+            */frontend/node_modules
+          key: mizan-ci-${{ runner.os }}-${{ hashFiles('package-lock.json', 'system/core/backend/pyproject.toml', 'system/core/backend/requirements-dev.txt', 'e2e/requirements.txt') }}
+          restore-keys: |
+            mizan-ci-${{ runner.os }}-
 
       - name: Dependencies (cached on the runner)
         run: bash .github/ci-deps.sh node=24 npm
@@ -38,6 +52,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Restore the dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/mizan-ci-cache
+            node_modules
+            */frontend/node_modules
+          key: mizan-ci-${{ runner.os }}-${{ hashFiles('package-lock.json', 'system/core/backend/pyproject.toml', 'system/core/backend/requirements-dev.txt', 'e2e/requirements.txt') }}
+          restore-keys: |
+            mizan-ci-${{ runner.os }}-
 
       - name: Dependencies (cached on the runner)
         run: bash .github/ci-deps.sh python=3.13 py=backend
@@ -67,6 +92,17 @@ jobs:
         run: |
           docker compose up -d --wait db
 
+      - name: Restore the dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/mizan-ci-cache
+            node_modules
+            */frontend/node_modules
+          key: mizan-ci-${{ runner.os }}-${{ hashFiles('package-lock.json', 'system/core/backend/pyproject.toml', 'system/core/backend/requirements-dev.txt', 'e2e/requirements.txt') }}
+          restore-keys: |
+            mizan-ci-${{ runner.os }}-
+
       - name: Dependencies (cached on the runner)
         run: bash .github/ci-deps.sh python=3.13 py=e2e
 
@@ -94,6 +130,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Restore the dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/mizan-ci-cache
+            node_modules
+            */frontend/node_modules
+          key: mizan-ci-${{ runner.os }}-${{ hashFiles('package-lock.json', 'system/core/backend/pyproject.toml', 'system/core/backend/requirements-dev.txt', 'e2e/requirements.txt') }}
+          restore-keys: |
+            mizan-ci-${{ runner.os }}-
+
       - name: Dependencies (cached on the runner)
         run: bash .github/ci-deps.sh python=3.13 py=backend
       - name: Syntax check

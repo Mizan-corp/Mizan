@@ -17,6 +17,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  MIZAN_CI_CACHE: /home/runner/mizan-ci-cache
+
 jobs:
   fast:
     name: Fast tiers (frontend · backend · unit · manage)
@@ -38,6 +41,17 @@ jobs:
         run: |
           docker compose down -v --remove-orphans >/dev/null 2>&1 || true
           docker compose up -d --build
+
+      - name: Restore the dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/mizan-ci-cache
+            node_modules
+            */frontend/node_modules
+          key: mizan-ci-${{ runner.os }}-${{ hashFiles('package-lock.json', 'system/core/backend/pyproject.toml', 'system/core/backend/requirements-dev.txt', 'e2e/requirements.txt') }}
+          restore-keys: |
+            mizan-ci-${{ runner.os }}-
 
       - name: Dependencies (cached on the runner)
         run: bash .github/ci-deps.sh python=3.12 py=e2e node=24 npm playwright weasyprint
@@ -85,6 +99,17 @@ jobs:
         run: |
           docker compose down -v --remove-orphans >/dev/null 2>&1 || true
           docker compose up -d --build
+
+      - name: Restore the dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/mizan-ci-cache
+            node_modules
+            */frontend/node_modules
+          key: mizan-ci-${{ runner.os }}-${{ hashFiles('package-lock.json', 'system/core/backend/pyproject.toml', 'system/core/backend/requirements-dev.txt', 'e2e/requirements.txt') }}
+          restore-keys: |
+            mizan-ci-${{ runner.os }}-
 
       - name: Dependencies (cached on the runner)
         run: bash .github/ci-deps.sh python=3.12 py=e2e node=24 npm playwright weasyprint
