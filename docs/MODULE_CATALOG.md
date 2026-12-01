@@ -444,7 +444,7 @@ Turns on: `wholesale`, `inventory`, `sales`, `finance`.
 | `core` | Base & Core System | المحرك الأساسي للنظام، إدارة المستأجرين، المستخدمين، الصلاحيات، الإعدادات، وسجل التدقيق الرقابي. |
 | `customization` | Tenant customization |  |
 | `i18n` | Internationalization & Multi-language | التبديل بين العربية والإنجليزية مع التكييف الديناميكي لاتجاه الواجهة (RTL / LTR) والخطوط. |
-| `layout_studio` | Layout Studio | تخطيط القوائم والشاشة الرئيسية لكل دور: مسودات ونشر، على مستوى المنصة (افتراضيات النشاط) وعلى مستوى مساحة العمل (لوحة المالك). |
+| `layout_studio` | Layout Studio | Admin layout studio: edits activity layouts (menu, home, dashboard per role) with drafts and publish. Superadmin only; no menu screens. |
 | `marketplace` | Module marketplace and self-configuration |  |
 | `site` | Site | باني المواقع: صفحات الموقع ومسوداتها ونشرها ومراجعاتها (ADR-015، الخطوة S2). |
 | `themes` | Themes | مظهر المنشأة: ألوان وخطوط وحركة، من ميزان ومن نشاطها ومن حزم المطورين الموقّعة (ADR-010). |

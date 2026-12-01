@@ -14,6 +14,7 @@ const Account = lazy(() => import("@app/pages/Account"));
 const Payment = lazy(() => import("@app/pages/Payment"));
 const Login = lazy(() => import("@app/pages/Login"));
 const PaymentReturn = lazy(() => import("@app/pages/Payment").then((m) => ({ default: m.PaymentReturn })));
+const LayoutStudio = lazy(() => import("@app/pages/layoutStudio/LayoutStudioPage"));
 
 export default function App() {
   // The sign-in page is the only one shown signed out.
@@ -40,6 +41,7 @@ function SignedIn() {
   return (
     <Suspense fallback={<PageSkeleton />}>
       <Routes>
+        <Route path="workspaces/:id/layout" element={<LayoutStudio />} />
         <Route element={<Shell />}>
           <Route index element={<Workspaces />} />
           <Route path="workspaces/:id" element={<Workspace />} />

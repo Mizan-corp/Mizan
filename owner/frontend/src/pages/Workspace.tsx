@@ -686,6 +686,14 @@ function Settings({ w, staff }: { w: WorkspaceT; staff: number }) {
         )}
       </div>
 
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-5">
+        <div>
+          <h3 className="text-sm font-semibold text-ink">استوديو التخطيط</h3>
+          <p className="mt-1 text-[13px] text-mute">رتّب قوائم النظام وشاشته الرئيسية لكل دور — مسودة تُحفظ تلقائيًا ثم تُنشر لفريقك.</p>
+        </div>
+        <Button size="sm" onClick={() => navigate(`/workspaces/${w.id}/layout`)}>فتح الاستوديو</Button>
+      </div>
+
       <ActivitySection w={w} />
 
       <div className="mt-6 border-t border-line-soft pt-5">
