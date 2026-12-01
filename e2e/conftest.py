@@ -222,3 +222,9 @@ def ensure_shift(api: Api, reg: Registry, warehouse_id: str, initial: str = "100
     the seller's own open shift, and refunds come out of it."""
     cur = api.ok(api.get("/shifts/current", params={"warehouse_id": warehouse_id}))
     return cur if cur else open_shift(api, reg, warehouse_id, initial)
+
+def pytest_collection_modifyitems(items):
+    """Tier every e2e test by directory: browser flows vs live-API tests."""
+    for item in items:
+        tier = "browser" if "/browser/" in str(item.fspath).replace(chr(92), "/") else "api"
+        item.add_marker(getattr(pytest.mark, tier))

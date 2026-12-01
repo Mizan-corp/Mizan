@@ -50,3 +50,11 @@ async def give_roles(session) -> None:
     await session.flush()
     await session.execute(text("SELECT set_config('app.bypass', 'on', true)"))
     await migrate_users(session)
+
+import pytest
+
+
+def pytest_collection_modifyitems(items):
+    """Every test in this suite is a unit test, so `pytest -m unit` selects the suite."""
+    for item in items:
+        item.add_marker(pytest.mark.unit)
