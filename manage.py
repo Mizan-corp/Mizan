@@ -318,6 +318,8 @@ def _create_schema_locally() -> None:
     v79b (clinic) move rows between the services' tables and need them to exist."""
     script = """
 import asyncio
+
+import main  # noqa: F401  (imports the routers, registering models the registry does not list)
 from sqlalchemy import text
 
 from app.db.base import Base, engine
