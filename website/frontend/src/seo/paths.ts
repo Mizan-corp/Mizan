@@ -21,6 +21,7 @@ export const EN_PAGES: ReadonlySet<string> = new Set([
   "/terms",
   "/privacy",
   "/refund-policy",
+  "/penteting",
 ]);
 
 /** Application pages that follow the visitor's language but are never indexed. */

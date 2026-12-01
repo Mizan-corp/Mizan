@@ -61,6 +61,16 @@ describe("pages", () => {
     }
   });
 
+  it("publishes the penetration-testing authorization in Arabic and English", () => {
+    for (const [path, lang, name] of [["/penteting", "ar", "يوسف مجدي"], ["/en/penteting", "en", "Yousif Magdy"]] as const) {
+      const p = pages.find((x) => x.path === path);
+      expect(p, path).toBeDefined();
+      expect(p!.lang).toBe(lang);
+      expect(p!.description).toContain("Dell Latitude 5400");
+      expect(p!.description).toContain(name);
+    }
+  });
+
   it("keeps application pages and unknown addresses out of the index", () => {
     expect(seoFor("/signup", "ar").index).toBe(false);
     expect(seoFor("/en/signup", "en").title).toMatch(/account/i);
