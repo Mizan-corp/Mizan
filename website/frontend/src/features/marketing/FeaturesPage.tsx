@@ -204,13 +204,13 @@ export default function FeaturesPage() {
                       </span>
                     </div>
 
-                    <h3
+                    <h2
                       className={`text-xl font-bold text-[#262321] ${
                         isAr ? "font-serif-ar" : "font-serif-en text-2xl font-normal"
                       }`}
                     >
                       {isAr ? feat.titleAr : feat.titleEn}
-                    </h3>
+                    </h2>
 
                     <p className="text-xs sm:text-sm text-[#77716E] leading-relaxed">
                       {isAr ? feat.descAr : feat.descEn}

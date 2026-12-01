@@ -74,7 +74,7 @@ export function MizanDashboardHeroMockup() {
       >
         <img
           src={assetUrl("assets/marketing/arch-floating-card.webp")}
-          alt=""
+          alt={isAr ? "لقطة من لوحة تحكم ميزان" : "A view of the Mizan dashboard"}
           width={130}
           height={140}
           decoding="async"

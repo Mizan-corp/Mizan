@@ -1,0 +1,20 @@
+# Mizan ERP - ميزان
+
+> ميزان هو نظام ERP عربي لإدارة الأعمال: محاسبة بقيد مزدوج، نقاط بيع وفواتير، مخازن وفروع، وموارد بشرية ورواتب.
+> Mizan is an Arabic-first business management (ERP) platform: double-entry accounting, point of sale and invoicing, multi-branch inventory, HR and payroll.
+
+## المنتج / Product
+
+- [المنتج / Product](https://allmizan.live/product)
+- [المميزات / Features](https://allmizan.live/features)
+- [الأسعار / Pricing](https://allmizan.live/pricing)
+
+## للمطورين / Developers
+
+- [التوثيق / Docs](https://allmizan.live/docs)
+- [المدونة / Blog](https://allmizan.live/blog)
+
+## تواصل / Contact
+
+- [اتصل بنا / Contact](https://allmizan.live/contact)
+- English versions of every page are under https://allmizan.live/en
