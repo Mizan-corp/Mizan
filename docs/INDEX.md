@@ -15,6 +15,7 @@ Files stay where they are for now: `MODULE_STANDARD.md` alone has ~280 inbound r
 - [srs/00_MASTER_INDEX.md](srs/00_MASTER_INDEX.md) — requirements, one SRS per industry phase
 - [decisions/](decisions/) — architecture decision records (ADR-001 through ADR-015)
 - [deploy-homie.md](deploy-homie.md) — deploying to the production server
+- [homie-maintenance.md](homie-maintenance.md) — the production server: backups, health checks, housekeeping
 
 ## Standards
 
