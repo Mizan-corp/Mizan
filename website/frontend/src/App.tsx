@@ -23,6 +23,7 @@ const NotFoundPage = lazy(() => import("@app/features/marketing/NotFoundPage"));
 const SignupPage = lazy(() => import("@app/features/marketing/SignupPage"));
 const OnboardingWizard = lazy(() => import("@app/features/marketing/OnboardingWizard"));
 const LegalPage = lazy(() => import("@app/features/legal/LegalPage"));
+const PentestAuthPage = lazy(() => import("@app/features/marketing/PentestAuthPage"));
 const DocsHomeRoute = lazy(() => import("@app/features/docs/DocsRoutes").then((m) => ({ default: m.DocsHomeRoute })));
 const DocsArticleRoute = lazy(() => import("@app/features/docs/DocsRoutes").then((m) => ({ default: m.DocsArticleRoute })));
 const DevRoutes = lazy(() => import("@app/features/developers/DevRoutes"));
@@ -68,6 +69,7 @@ function Site({ lang }: { lang: Lang }) {
         <Route path="terms" element={<Page><LegalPage slug="terms" /></Page>} />
         <Route path="privacy" element={<Page><LegalPage slug="privacy" /></Page>} />
         <Route path="refund-policy" element={<Page><LegalPage slug="refund-policy" /></Page>} />
+        <Route path="penteting" element={<Page><PentestAuthPage /></Page>} />
         <Route path="signup" element={<Page><SignupPage /></Page>} />
         {ar && (
           <>
