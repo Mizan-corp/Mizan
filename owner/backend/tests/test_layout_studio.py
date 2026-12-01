@@ -56,7 +56,8 @@ async def make_owner(password: str = "secret123") -> tuple[OwnerAccount, Tenant]
         await db.flush()  # insert the tenant before the user (no ORM FK; flush order is not guaranteed)
         db.add(User(id=uuid.uuid4(), tenant_id=tenant.id, username=f"lay-{tag}", full_name="Layout Owner", role="admin",
                     permissions=["*"], password_hash=owner.password_hash, owner_account_id=owner.id))
-        db.add(SysRole(id=uuid.uuid4(), tenant_id=None, code="manager", name="مشرف", name_en="Manager", is_system=True))
+        if (await db.execute(text("SELECT 1 FROM sys_roles WHERE tenant_id IS NULL AND code = 'manager'"))).first() is None:
+            db.add(SysRole(id=uuid.uuid4(), tenant_id=None, code="manager", name="مشرف", name_en="Manager", is_system=True))
         await db.commit()
         return owner, tenant
 
