@@ -81,7 +81,7 @@ jobs:
             installer/build/dist/mizan-setup-*.run
             installer/build/dist/payload-*.zip
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 5
 
   release:
     # Clients download from the public mizan-corp/mizan-releases (this repository is private).
