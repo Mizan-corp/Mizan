@@ -297,6 +297,50 @@ def _apply(sql: str, split: Callable[[str], list[str]]) -> bool:
     return success
 
 
+def _local_backend_run(script: str) -> subprocess.CompletedProcess:
+    """Run a backend Python script with the local interpreter, from the ERP backend's
+    directory so `import main` resolves, against the compose database (db-only lanes)."""
+    env = dict(
+        os.environ,
+        DATABASE_URL=DB_URL_HOST.replace("postgresql://", "postgresql+asyncpg://"),
+        SECRET_KEY=os.environ.get("SECRET_KEY", "ci-secret-key-not-for-production-32ch"),
+    )
+    return subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=ROOT / "system" / "erp" / "backend",
+        env=env, capture_output=True, text=True, check=False,
+    )
+
+
+def _create_schema_locally() -> None:
+    """The live stack's services create_all their models at startup (app.factory); a db-only
+    lane has no service, so play that role here. Data migrations like v63 (pharmacy) and
+    v79b (clinic) move rows between the services' tables and need them to exist."""
+    script = """
+import asyncio
+
+import main  # noqa: F401  (imports the routers, registering models the registry does not list)
+from sqlalchemy import text
+
+from app.db.base import Base, engine
+from app.models.registry import load_all_models
+
+load_all_models()
+
+async def go():
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TYPE doc_type_enum ADD VALUE IF NOT EXISTS 'safe_deposit'"))
+
+asyncio.run(go())
+"""
+    r = _local_backend_run(script)
+    if r.returncode != 0:
+        tail = (r.stderr or r.stdout).strip().splitlines()
+        die(f"schema create_all failed: {tail[-1] if tail else r.returncode}")
+    ok("Schema: model tables present (created locally; services absent)")
+
+
 def _apply_python(target: str) -> bool:
     """A data migration written in Python ("module:function"), run in the system API container
     with RLS bypassed."""
@@ -316,7 +360,12 @@ async def go():
 
 asyncio.run(go())
 """
-    r = compose("exec", "-T", SYSTEM.api_service, "python", "-c", script, capture=True, check=False)
+    if compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
+        r = compose("exec", "-T", SYSTEM.api_service, "python", "-c", script, capture=True, check=False)
+    else:
+        # No API container (CI unit lanes start the database alone): run with the local
+        # interpreter instead.
+        r = _local_backend_run(script)
     if r.returncode != 0:
         warn(f"   {(r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else r.returncode}")
     return r.returncode == 0
@@ -332,6 +381,10 @@ def _app_role_grants() -> str:
 def migrate() -> None:
     foundation, migrations, split = _migration_list()
     require_db()
+    if not compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
+        # Services create_all their models at startup; with no service running (CI unit
+        # lane), do it locally so the data migrations find their tables.
+        _create_schema_locally()
     step("Migrations")
     _apply(foundation, split)
     applied = set(psql("SELECT id FROM schema_migrations;").stdout.split())
@@ -356,9 +409,13 @@ def migrate() -> None:
     if psql("SELECT 1 FROM pg_roles WHERE rolname = 'mizan_app';").stdout.strip():
         _apply(_app_role_grants(), split)
 
-    # First-run bootstrap: the first admin on an empty database; no-op otherwise.
-    r = compose("exec", "-T", SYSTEM.api_service, "python", "-m", "app.db.bootstrap", capture=True)
-    ok(f"Bootstrap: {r.stdout.strip()}")
+    # First-run bootstrap: the first admin on an empty database; no-op otherwise. CI unit
+    # lanes start the db container alone — skip the bootstrap when the API isn't running.
+    if compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
+        r = compose("exec", "-T", SYSTEM.api_service, "python", "-m", "app.db.bootstrap", capture=True)
+        ok(f"Bootstrap: {r.stdout.strip()}")
+    else:
+        info("Bootstrap: skipped (API container not running; db-only lane)")
 
 
 # ─── production migrations (#64) ────────────────────────────────────────────
