@@ -356,9 +356,13 @@ def migrate() -> None:
     if psql("SELECT 1 FROM pg_roles WHERE rolname = 'mizan_app';").stdout.strip():
         _apply(_app_role_grants(), split)
 
-    # First-run bootstrap: the first admin on an empty database; no-op otherwise.
-    r = compose("exec", "-T", SYSTEM.api_service, "python", "-m", "app.db.bootstrap", capture=True)
-    ok(f"Bootstrap: {r.stdout.strip()}")
+    # First-run bootstrap: the first admin on an empty database; no-op otherwise. CI unit
+    # lanes start the db container alone — skip the bootstrap when the API isn't running.
+    if compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
+        r = compose("exec", "-T", SYSTEM.api_service, "python", "-m", "app.db.bootstrap", capture=True)
+        ok(f"Bootstrap: {r.stdout.strip()}")
+    else:
+        info("Bootstrap: skipped (API container not running; db-only lane)")
 
 
 # ─── production migrations (#64) ────────────────────────────────────────────

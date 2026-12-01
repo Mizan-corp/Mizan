@@ -1,0 +1,133 @@
+name: CI full
+
+# Full lane: the live-stack E2E and the browser flows, plus every fast check through the
+# reusable ci.yml. Runs on master pushes and tags (release candidates), every night, and
+# on demand — not on every pull-request sync, which the fast lane in ci.yml covers.
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+    paths-ignore: ['docs/**', '**.md']
+  schedule:
+    - cron: '17 3 * * *'   # nightly 03:17 UTC, off the top of the hour
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast:
+    name: Fast tiers (frontend · backend · unit · manage)
+    uses: ./.github/workflows/ci.yml
+
+  ci-e2e:
+    name: E2E (live API)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false   # keep node_modules between runs (ci-deps.sh checks it against the lockfile)
+
+      - name: Create dummy firebase credentials
+        run: echo "{}" > firebase-service-account.json
+
+      - name: Start stack (db + system/website/owner/admin APIs)
+        # A fresh database each run (the runner's Docker keeps volumes); images stay cached.
+        run: |
+          docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+          docker compose up -d --build
+
+      - name: Dependencies (cached on the runner)
+        run: bash .github/ci-deps.sh python=3.12 py=e2e node=24 npm playwright weasyprint
+
+      - name: Wait for health
+        run: |
+          for port in 8000 8001 8002 8003; do
+            for i in $(seq 1 45); do
+              curl -sf http://localhost:$port/health && break
+              sleep 2
+            done
+            curl -sf http://localhost:$port/health
+          done
+
+      - name: Apply migrations
+        run: python manage.py db migrate
+
+      - name: Run e2e suite
+        working-directory: e2e
+        env:
+          E2E_API_BASE: http://localhost:8000
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/inventory_db
+        run: python -m pytest -q --no-header
+
+      - name: Debug container logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop the stack (frees the runner's memory)
+        if: always()
+        run: docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+
+  ci-browser:
+    name: Browser flows (#80)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false   # keep node_modules between runs (ci-deps.sh checks it against the lockfile)
+
+      - name: Create dummy firebase credentials
+        run: echo "{}" > firebase-service-account.json
+
+      - name: Start stack (db + system/website/owner/admin APIs)
+        run: |
+          docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+          docker compose up -d --build
+
+      - name: Dependencies (cached on the runner)
+        run: bash .github/ci-deps.sh python=3.12 py=e2e node=24 npm playwright weasyprint
+
+      - name: Wait for health
+        run: |
+          for port in 8000 8001 8002 8003; do
+            for i in $(seq 1 45); do
+              curl -sf http://localhost:$port/health && break
+              sleep 2
+            done
+            curl -sf http://localhost:$port/health
+          done
+
+      - name: Apply migrations
+        run: python manage.py db migrate
+
+      - name: Start the four dev servers (browser flows)
+        run: |
+          for w in system/erp website admin owner; do
+            nohup npm run dev -w $w/frontend > /tmp/dev_${w##*/}.log 2>&1 &
+          done
+          for port in 5173 5174 5175 5176; do
+            for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:$port && break; sleep 2; done
+            curl -s -o /dev/null http://localhost:$port
+          done
+
+      - name: Browser flows (#80)
+        working-directory: e2e
+        env:
+          E2E_BROWSER: "1"
+          E2E_API_BASE: http://localhost:8000
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/inventory_db
+        run: python -m pytest -q --no-header browser
+
+      - name: Debug container logs on failure
+        if: failure()
+        run: |
+          docker compose logs
+          tail -n 40 /tmp/dev_*.log || true
+
+      - name: Stop the stack (frees the runner's memory)
+        if: always()
+        run: |
+          pkill -f "vite" || true
+          docker compose down -v --remove-orphans >/dev/null 2>&1 || true
