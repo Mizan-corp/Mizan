@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' /
 
 from app.framework.storefront_runtime import SourceUnavailable
 from website_api.routers import public_cart as pc
+from website_api.routers import public_pages as pp
 
 TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
 HOST = "sites.example"
@@ -150,6 +151,11 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         pc._cart_hits.clear()
         pc._checkout_hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
 
     async def test_creates_repriced_cod_order_and_converts_cart(self):
         items = [{"p": PRODUCT_A, "q": 2}, {"p": PRODUCT_B, "q": 1}]
