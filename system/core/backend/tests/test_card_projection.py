@@ -12,7 +12,7 @@ class CardProjectionTests(unittest.TestCase):
  def test_ordinary_native_projection_preserves_source_static_languages_and_settings(self):
   t=source();before=copy.deepcopy(t);out=m.project_cards(t,PLAN,[row(),row('two')],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(t,before);self.assertEqual(manifest.page_problems(out),[]);cards=out['children'][0]['children'];self.assertEqual(len(cards),2);self.assertEqual(cards[0]['children'][0]['content']['en']['text'],'Chosen <product>');self.assertEqual(cards[0]['children'][0]['content']['ar']['text'],'ثابت');self.assertEqual(cards[0]['children'][1]['content']['en']['html'],'<p>12.50 EGP</p>');self.assertEqual(cards[0]['children'][0]['settings'],t['children'][0]['children'][0]['children'][0]['settings']);self.assertNotEqual(cards[0]['id'],cards[1]['id'])
  def test_missing_optional_fields_hidden_not_static_fallback(self):
-  out=m.project_cards(source(),PLAN,[row(price=False,image=False)],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(len(out['children'][0]['children'][0]['children']),1)
+  out=m.project_cards(source(),PLAN,[row(price=False,image=False)],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(len(out['children'][0]['children'][0]['children']),2)
   empty=m.project_cards(source(),PLAN,[],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(empty['children'],[])
  def test_designed_columns_cap_card_tracks(self):
   ctx=r.SourceContext(A,'en',frozenset({'inventory'}))
@@ -21,6 +21,14 @@ class CardProjectionTests(unittest.TestCase):
   out=m.project_cards(source(),PLAN,[row(),row('two')],ctx);self.assertEqual(out['children'][0]['settings']['desktop']['columns'],2)
   t=source();t['children'][0]['settings']={'desktop':{'columns':4}}
   out=m.project_cards(t,PLAN,[row(),row('two')],ctx);self.assertEqual(out['children'][0]['settings']['desktop']['columns'],2)
+ def test_every_card_carries_its_own_add_to_cart_entry(self):
+  ctx=r.SourceContext(A,'en',frozenset({'inventory'}));out=m.project_cards(source(),PLAN,[row(),row('two')],ctx);self.assertEqual(manifest.page_problems(out),[]);cards=out['children'][0]['children']
+  for card,key in ((cards[0],'one'),(cards[1],'two')):
+   adds=[n for n in card['children'] if n['type']=='add_to_cart'];self.assertEqual(len(adds),1);node=adds[0]
+   self.assertTrue(node['id'].startswith('n_'));self.assertEqual(node['content']['en']['product'],key);self.assertEqual(node['content']['ar']['product'],key)
+   self.assertEqual(node['content']['en']['label'],'Add to cart');self.assertTrue(node['content']['ar']['label'])
+  one=m.project_cards(source(),PLAN,[row()],ctx);two=m.project_cards(source(),PLAN,[row()],ctx)
+  self.assertEqual([n for n in one['children'][0]['children'][0]['children'] if n['type']=='add_to_cart'][0]['id'],[n for n in two['children'][0]['children'][0]['children'] if n['type']=='add_to_cart'][0]['id'])
  def test_stable_item_identity_under_reorder_and_name_change(self):
   ctx=r.SourceContext(A,'en',frozenset({'inventory'}));one=m.project_cards(source(),PLAN,[row(),row('two')],ctx);two=m.project_cards(source(),PLAN,[row('two'),{**row(),'name':'Changed'}],ctx);self.assertEqual(one['children'][0]['children'][0]['id'],two['children'][0]['children'][1]['id'])
  def test_invalid_fields_urls_money_duplicates_and_overflow_fail_closed(self):

@@ -50,9 +50,12 @@ def test_the_registry_covers_the_contract_blocks():
     # 'cart' joined with store commerce slice 3: the Studio block (Functions category),
     # its renderer branch (inert sample in the Studio, live cart on the published site)
     # and the slice-2 public cart add/set endpoints land together.
+    # 'add_to_cart' joined with store commerce slice 3b: projection-generated
+    # purchase entry on rendered product cards (never author-placed), live only
+    # where the visitor runtime passes the cart add-action base.
     assert set(PAGE_BLOCKS) == {"section", "columns", "column", "canvas", "heading", "text", "image",
                                 "gallery", "video_embed", "button", "icon", "icon_list", "spacer",
-                                "divider", "html", "form", "cart"}
+                                "divider", "html", "form", "cart", "add_to_cart"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 
