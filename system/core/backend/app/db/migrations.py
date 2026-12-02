@@ -4716,3 +4716,9 @@ MIGRATIONS.append(("v127_site_carts", """
     CREATE POLICY tenant_isolation ON site_carts
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+MIGRATIONS.append(("v128_storefront_order_items_unit_cost", """
+    -- Store commerce D5: the average cost each website-order line left stock at on
+    -- merchant confirm; a cancel restores the line at exactly this cost.
+    ALTER TABLE storefront_order_items ADD COLUMN IF NOT EXISTS unit_cost double precision;
+"""))
