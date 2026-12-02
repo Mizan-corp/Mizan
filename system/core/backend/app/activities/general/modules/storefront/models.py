@@ -94,6 +94,10 @@ class StorefrontOrderItem(Base):
     )
     product_name: Mapped[str] = mapped_column(String(255), nullable=False)
     unit_price: Mapped[float] = mapped_column(Float, default=0.0)
+    # The average cost the line left stock at when the merchant confirmed the order
+    # (D5). NULL before confirm and after a cancel restores it; a cancel restores
+    # exactly the lines carrying a cost, at that cost.
+    unit_cost: Mapped[float | None] = mapped_column(Float, nullable=True)
     quantity: Mapped[float] = mapped_column(Float, default=1.0)
     total_price: Mapped[float] = mapped_column(Float, default=0.0)
     notes: Mapped[str | None] = mapped_column(String(255), nullable=True)

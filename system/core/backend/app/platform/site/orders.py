@@ -18,9 +18,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.storefront.models import StorefrontOrder
+from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.storefront.service import (
     ORDER_STATUSES,
     apply_order_status_transition,
+    apply_order_stock_effect,
 )
 from app.db.base import get_db
 from app.dependencies import require_perm
@@ -32,6 +34,21 @@ orders_router = APIRouter(prefix="/site/orders", tags=["Site orders"])
 
 class OrderStatusIn(BaseModel):
     status: str = Field(pattern=r"^(pending|confirmed|preparing|out_for_delivery|completed|cancelled)$")
+
+
+async def _stock_warehouse_id(db: AsyncSession, tid: uuid.UUID, user: User) -> uuid.UUID | None:
+    """Which warehouse a website order's stock moves in: the merchant's own default when
+    they have one, else the workspace's only active warehouse. None means the choice is
+    ambiguous; the caller refuses rather than writing stock to a guessed warehouse."""
+    default = getattr(user, "default_warehouse_id", None)
+    if default:
+        return default
+    ids = (await db.execute(
+        select(Warehouse.id)
+        .where(Warehouse.tenant_id == tid, Warehouse.is_active.is_(True))
+        .order_by(Warehouse.created_at)
+    )).scalars().all()
+    return ids[0] if len(ids) == 1 else None
 
 
 def _tenant_id(user: User) -> uuid.UUID:
@@ -119,6 +136,23 @@ async def update_order_status(
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:
         raise HTTPException(status_code=404, detail="الطلب غير موجود")
+    # D5: stock moves on merchant confirm, not on anonymous placement - and comes back
+    # when a confirmed order is cancelled. The effect runs before the status flips, in
+    # the same transaction, so Inventory's insufficient-stock refusal leaves the order
+    # pending. Anything else (preparing, completed, a pending cancel) moves no stock.
+    moves_stock = (payload.status == "confirmed" and order.status != "confirmed") or (
+        order.status == "confirmed" and payload.status == "cancelled"
+    )
+    if moves_stock:
+        warehouse_id = await _stock_warehouse_id(db, order.tenant_id, user)
+        if warehouse_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail="حدد المخزن الافتراضي لحسابك أولاً حتى يتحرك المخزون من مخزن معروف",
+            )
+        await apply_order_stock_effect(
+            db, order, payload.status, warehouse_id=warehouse_id, user_id=user.id
+        )
     apply_order_status_transition(order, payload.status)
     await db.commit()
     return {"ok": True, "status": order.status, "payment_status": order.payment_status}
