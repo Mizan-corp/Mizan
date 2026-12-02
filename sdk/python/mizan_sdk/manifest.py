@@ -698,6 +698,14 @@ PAGE_BLOCKS = {
              "content": {"title": ("text", 120), "empty_message": ("text", 200),
                          "qty_label": ("text", 40), "update_label": ("text", 40),
                          "remove_label": ("text", 40), "total_label": ("text", 40)}},
+    # Projection-generated only: card projection appends one per rendered product
+    # card carrying the product id; authors never place it (no catalog entry).
+    # Live on the published site when the renderer gets the cart add-action base;
+    # otherwise renders an inert disabled button.
+    "add_to_cart": {"version": 1, "category": "basic",
+                    "settings": {"visible": "bool", "style": _choices("primary", "secondary", "ghost", "soft"),
+                                 "align": _choices("start", "center", "end")},
+                    "content": {"label": ("text", 80), "product": ("text", 80)}},
     "spacer": {"version": 1, "category": "basic",
                "settings": {"visible": "bool", "height": _choices(*PAGE_SPACING)},
                "content": {}},

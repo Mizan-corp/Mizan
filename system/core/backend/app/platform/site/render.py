@@ -166,7 +166,7 @@ def _icon_svg(name: str) -> str:
 
 def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None = None,
                        form_action_base: str | None = None, form_sent: str | None = None,
-                       cart: dict | None = None) -> str:
+                       cart: dict | None = None, cart_add_base: str | None = None) -> str:
     ntype = node.get("type")
     if ntype not in PAGE_BLOCKS:
         return ""
@@ -174,7 +174,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     # become CSS classes on the single-render visitor route); inner renders content.
     s = _settings(node, device)
     c = _content(node, lang)
-    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart)
+    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base)
                    for k in node.get("children") or [] if isinstance(k, dict))
 
     if ntype == "section":
@@ -218,7 +218,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             track_cls = " mz-cols-custom-m"
             track_style = f' style="--mz-tracks-m:{m_weights}"'
         if s.get("reverse") is True:
-            kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent)
+            kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart_add_base)
                            for k in reversed(node.get("children") or []) if isinstance(k, dict))
         return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
     if ntype == "column":
@@ -389,6 +389,26 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         grand = (f'<div class="mz-cart-totalrow"><span>{_esc(c.get("total_label") or "Total")}</span>'
                  f'<span class="mz-cart-grand">{_esc(str(cart.get("total") or ""))}</span></div>')
         return '<div class="mz-cart">' + "".join(parts) + "".join(rows) + grand + '</div>'
+    if ntype == "add_to_cart":
+        # Projection-generated product purchase entry (card sections). Live only
+        # when a hosting runtime passes the cart add-action base (the public
+        # visitor route); otherwise an inert disabled button that can never post.
+        style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
+        align_cls = " mz-align-center" if s.get("align") == "center" else (" mz-align-end" if s.get("align") == "end" else "")
+        label = _esc(c.get("label") or "Add to cart")
+        product = c.get("product")
+        if cart_add_base and isinstance(product, str) and 1 <= len(product) <= 80:
+            # lang rides the action URL so the post-add redirect returns the
+            # visitor to the same language (same contract as the cart endpoints).
+            action = f"{cart_add_base.rstrip('/')}?lang={lang}"
+            honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                        '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+            return (f'<form class="mz-addcart{align_cls}" method="post" action="{_esc(action)}">'
+                    f'<input type="hidden" name="product" value="{_esc(product)}">' + honeypot
+                    + f'<button class="mz-button mz-button-{style} mz-addcart-submit" type="submit">{label}</button></form>')
+        return (f'<div class="mz-addcart mz-addcart-inert{align_cls}">'
+                f'<button class="mz-button mz-button-{style} mz-addcart-submit" type="button" disabled>{label}</button></div>')
+
     if ntype == "spacer":
         return '<div class="mz-spacer" aria-hidden="true"></div>'
     if ntype == "divider":
@@ -401,7 +421,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
 
 def _render_node(node: dict, lang: str, device: str, link_base: str | None = None,
                  form_action_base: str | None = None, form_sent: str | None = None,
-                 cart: dict | None = None) -> str:
+                 cart: dict | None = None, cart_add_base: str | None = None) -> str:
     # Per-device visibility on the single-render visitor route: the page is
     # rendered once (desktop settings) and narrow viewports adapt through media
     # queries, so a mobile `visible` override becomes a CSS class instead of a
@@ -414,7 +434,7 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
             return ""
     elif device == "desktop" and ((node.get("settings") or {}).get("mobile") or {}).get("visible") is False:
         device_visibility_class = "mz-hide-mobile"
-    rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart)
+    rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base)
     if not rendered:
         return ""
     if device_visibility_class:
@@ -555,6 +575,7 @@ _BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:64
               ".mz-cart-removebtn{background:transparent;color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent)}"
               ".mz-cart-inert .mz-cart-qtysample{opacity:.7}")
 _BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
+_BASE_CSS += ".mz-addcart{display:inline-block;margin:0 0 24px;margin-inline-end:12px}.mz-addcart .mz-button{margin:0}.mz-addcart-inert .mz-addcart-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-site-logo{height:32px;width:auto}.mz-site-footer a{color:inherit;text-decoration:none}.mz-footer-groups{display:flex;gap:32px;flex-wrap:wrap}.mz-footer-group{display:flex;flex-direction:column;gap:10px}.mz-footer-group-title{font-weight:650}.mz-footer-socials{display:flex;gap:14px;align-items:center}.mz-footer-social{display:inline-flex;align-items:center;min-height:44px}.mz-footer-social svg{width:20px;height:20px}"
 for _token, _size in _SPACER_PX.items():
     _BASE_CSS += (f".mz-padding-{_token}{{padding:{_size}px}}.mz-gap-{_token}{{gap:{_size}px}}"
@@ -564,21 +585,24 @@ for _token, _size in _SPACER_PX.items():
 
 def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate: bool = True,
                 link_base: str | None = None, form_action_base: str | None = None,
-                form_sent: str | None = None, cart: dict | None = None) -> str:
+                form_sent: str | None = None, cart: dict | None = None,
+                cart_add_base: str | None = None) -> str:
     """The page body: every visible block of the published tree, in order.
     `form_action_base`: per-page submission URL prefix (e.g. "/forms/studio/about");
     when set, form blocks render as live POST forms to <base>/<node_id>. `form_sent`:
     the node id of a form whose submission was just accepted, so it shows its
     success message. `cart`: the visitor route's server-priced cart data
     ({"lines": [...], "total": str, "set_base": str}); when set, cart blocks render
-    the live cart with working update/remove forms, otherwise an inert sample."""
+    the live cart with working update/remove forms, otherwise an inert sample.
+    `cart_add_base`: per-page cart-add URL (e.g. "/cart/studio/shop/add");
+    when set, add_to_cart blocks render as live POST forms, otherwise inert."""
     if validate and page_problems(tree):
         raise ValueError("render_page() takes a tree that passed page_problems()")
     def unresolved(node):
         return isinstance(node, dict) and ("bindings" in node or "repeat" in node or "card" in node or any(unresolved(c) for c in node.get("children", []) or []))
     if unresolved(tree):
         raise ValueError("Dynamic content requires authorized provider resolution before rendering.")
-    return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart)
+    return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base)
 
 
 def _site_link(href: str, link_base: str | None) -> str:
@@ -840,7 +864,7 @@ _DOCUMENT = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined).fro
 def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str = "ar",
                     device: str = "desktop", link_base: str | None = None,
                     form_action_base: str | None = None, form_sent: str | None = None,
-                    cart: dict | None = None) -> str:
+                    cart: dict | None = None, cart_add_base: str | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -893,6 +917,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
 
     header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale)
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
-                                     form_action_base=form_action_base, form_sent=form_sent, cart=cart) + footer_html
+                                     form_action_base=form_action_base, form_sent=form_sent,
+                                     cart=cart, cart_add_base=cart_add_base) + footer_html
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme), body=body)

@@ -108,7 +108,20 @@ def project_cards(tree, plan, rows, context):
             if 'children' in node:
                 node['children'] = [child for child in node['children'] if child['id'] not in hidden]
 
-        fill(clone); result.append(clone)
+        fill(clone)
+        # Every rendered product card carries its own add-to-cart entry: a plain
+        # POST form on the visitor runtime (zero-JS), an inert button in previews.
+        # The product id is the consent-checked row's item key; the endpoint
+        # re-checks exposability on every post, so identity here is not authority.
+        add_identity = json.dumps(['inventory', 'website_cards', template['id'], key, 'add_to_cart'], separators=(',', ':'))
+        clone.setdefault('children', []).append({
+            'id': 'n_' + hashlib.sha256(add_identity.encode()).hexdigest()[:16],
+            'type': 'add_to_cart',
+            'settings': {},
+            'content': {'en': {'label': 'Add to cart', 'product': key},
+                        'ar': {'label': 'أضف إلى السلة', 'product': key}},
+        })
+        result.append(clone)
     # Native columns cannot be empty: hide the entire rendered row on zero records.
     if not result:
         def remove(node):
