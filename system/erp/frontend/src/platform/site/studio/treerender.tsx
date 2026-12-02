@@ -237,6 +237,26 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'cart': {
+      // Studio always renders the inert sample (mirrors render.py without
+      // cart data): sample lines that can never post.
+      const cartTitle = typeof c.title === 'string' ? c.title : '';
+      const cartSample: [string, string, number, string][] = [['Sample product', '0.00', 1, '0.00'], ['Another sample', '0.00', 2, '0.00']];
+      inner = (
+        <div className="mz-cart mz-cart-inert">
+          {cartTitle && <p className="mz-cart-title">{cartTitle}</p>}
+          {cartSample.map(([name, unit, qty, total]) => (
+            <div className="mz-cart-line" key={name}>
+              <span className="mz-cart-name">{name}</span>
+              <span className="mz-cart-unit">{unit}</span>
+              <span className="mz-cart-qtysample">{qty}</span>
+              <span className="mz-cart-total">{total}</span>
+            </div>
+          ))}
+          <div className="mz-cart-totalrow"><span>{String(c.total_label ?? 'Total')}</span><span className="mz-cart-grand">0.00</span></div>
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;
