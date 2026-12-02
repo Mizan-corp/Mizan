@@ -22,4 +22,5 @@ export const blockCatalog: {id:PresetKind;name:string;category:string;descriptio
 {id:'gallery_pair',name:'Two-image gallery',category:'Galleries',description:'Two editable decorative images. Replace with your own media.'},
 {id:'gallery_grid',name:'Three-image gallery',category:'Galleries',description:'A responsive row of three editable images.'},
 {id:'team_pair',name:'Meet the founders',category:'Teams',description:'Two profiles with editable art, names and roles.'},
-{id:'team_grid',name:'Meet the team',category:'Teams',description:'Three editable profiles. All names are sample copy.'}];
+{id:'team_grid',name:'Meet the team',category:'Teams',description:'Three editable profiles. All names are sample copy.'},
+{id:'cart',name:'Shopping cart',category:'Functions',description:'The visitor\'s cart: products they added, quantities they can change, and the total. Live on the published site; shows sample lines while you edit.'}];

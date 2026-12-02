@@ -140,6 +140,71 @@ def _route_notice_html(titles, lang_override: str | None) -> str:
     ) % (html_escape(lang), direction, html_escape(title), html_escape(heading), html_escape(subtext))
 
 
+def _find_cart(node):
+    """The cart block anywhere in the published tree, or None."""
+    if isinstance(node, dict):
+        if node.get("type") == "cart":
+            return node
+        for child in node.get("children") or []:
+            found = _find_cart(child)
+            if found is not None:
+                return found
+    return None
+
+
+async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data):
+    """The visitor route's live cart: lines re-validated and re-priced through
+    the inventory storefront's consent-checked route reader, under the public
+    audience. A product that stops being exposable (or loses its public price)
+    drops out of the render silently - the same answer consent revocation gets
+    everywhere else. Synthetic scope (allow_data False) and an absent/invalid
+    cookie both render the block's empty state; lines from different
+    currencies never merge into one total."""
+    from decimal import Decimal, InvalidOperation
+    from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
+    lines = []
+    total = Decimal("0")
+    currency = None
+    if allow_data and isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
+        row = (await db.execute(text(
+            "SELECT items FROM site_carts WHERE token_hash = :h AND status = 'open'"
+        ), {"h": _token_hash(cookie_token)})).first()
+        items = row.items if row is not None and isinstance(row.items, list) else []
+        from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+        for i in items[:50]:
+            if not isinstance(i, dict) or not isinstance(i.get("p"), str) or not isinstance(i.get("q"), int):
+                continue
+            qty = max(0, min(i["q"], 999))
+            if qty == 0:
+                continue
+            try:
+                item = await inventory_cards.read_route_item(
+                    db, SourceContext(ctx.tenant_id, ctx.language, ctx.active_modules,
+                                      audience="public", route_item=i["p"]),
+                    i["p"], ("name", "price"))
+            except SourceUnavailable:
+                item = None
+            if item is None or not isinstance(item.get("price"), dict):
+                continue
+            try:
+                unit = Decimal(str(item["price"].get("amount")))
+            except (InvalidOperation, TypeError):
+                continue
+            cur = item["price"].get("currency")
+            if not isinstance(cur, str):
+                continue
+            if currency is None:
+                currency = cur
+            if cur != currency:
+                continue
+            line_total = unit * qty
+            total += line_total
+            lines.append({"id": i["p"], "name": item.get("name") or "", "qty": qty,
+                          "unit": f"{unit} {cur}", "total": f"{line_total} {cur}"})
+    return {"lines": lines, "total": f"{total} {currency}" if currency else "",
+            "set_base": set_base}
+
+
 def _has_bound_node(node) -> bool:
     """Any data binding/provider node anywhere in the tree."""
     if isinstance(node, dict):
@@ -201,7 +266,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          link_base: str | None = None, query: str | None = None,
                          lang_override: str | None = None, route_item: str | None = None,
                          route_kind: str | None = None, form_action_base: str | None = None,
-                         form_sent: str | None = None) -> str:
+                         form_sent: str | None = None, cart_cookie: str | None = None,
+                         cart_set_base: str | None = None, cart_allow_data: bool = False) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -222,6 +288,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     await service.check_bound_tree(db, tree)
     ctx = SourceContext(tenant_id, lang, frozenset(await get_active_modules(db)), audience="public",
                         route_item=route_item)
+    cart_data = None
+    if cart_set_base and _find_cart(tree) is not None:
+        cart_data = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data)
     if route_item is not None and route_kind in ("p", "c"):
         # Visitor-facing missing-record notice: only a page that actually reads
         # this route segment can have a missing record. The availability gate
@@ -244,7 +313,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             "default_language": default_lang}
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
-                           form_sent=form_sent)
+                           form_sent=form_sent, cart=cart_data)
 
 
 @router.api_route("/site/{slug}/{page_path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -320,6 +389,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 route_kind=kind,
                 form_action_base=f"/forms/{slug}/{page_path}",
                 form_sent=request.query_params.get("form_sent"),
+                cart_cookie=(getattr(request, "cookies", None) or {}).get("mizan_cart"),
+                cart_set_base=f"/cart/{slug}/{page_path}/set",
+                cart_allow_data=bool(row.allow_data),
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),

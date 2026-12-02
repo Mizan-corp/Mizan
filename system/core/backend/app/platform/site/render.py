@@ -165,7 +165,8 @@ def _icon_svg(name: str) -> str:
 
 
 def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None = None,
-                       form_action_base: str | None = None, form_sent: str | None = None) -> str:
+                       form_action_base: str | None = None, form_sent: str | None = None,
+                       cart: dict | None = None) -> str:
     ntype = node.get("type")
     if ntype not in PAGE_BLOCKS:
         return ""
@@ -173,7 +174,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     # become CSS classes on the single-render visitor route); inner renders content.
     s = _settings(node, device)
     c = _content(node, lang)
-    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent)
+    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart)
                    for k in node.get("children") or [] if isinstance(k, dict))
 
     if ntype == "section":
@@ -336,6 +337,58 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         return (f'<div class="mz-form mz-form-inert{align_cls}">'
                 + "".join(parts)
                 + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
+    if ntype == "cart":
+        parts = []
+        if c.get("title"):
+            parts.append(f'<p class="mz-cart-title">{_esc(c.get("title", ""))}</p>')
+        honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                    '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+        if not isinstance(cart, dict):
+            # Inert sample everywhere but the visitor route (Studio canvas,
+            # signed-in preview, offline render): sample lines that can never
+            # post, mirroring the form block's inert variant.
+            rows = "".join(
+                f'<div class="mz-cart-line"><span class="mz-cart-name">{name}</span>'
+                f'<span class="mz-cart-unit">{unit}</span>'
+                f'<span class="mz-cart-qtysample">{qty}</span>'
+                f'<span class="mz-cart-total">{total}</span></div>'
+                for name, unit, qty, total in (
+                    ("Sample product", "0.00", 1, "0.00"), ("Another sample", "0.00", 2, "0.00")))
+            grand = (f'<div class="mz-cart-totalrow"><span>{_esc(c.get("total_label") or "Total")}</span>'
+                     '<span class="mz-cart-grand">0.00</span></div>')
+            return '<div class="mz-cart mz-cart-inert">' + "".join(parts) + rows + grand + '</div>'
+        lines = cart.get("lines") if isinstance(cart.get("lines"), list) else []
+        if not lines:
+            return ('<div class="mz-cart">' + "".join(parts)
+                    + f'<p class="mz-cart-empty">{_esc(c.get("empty_message") or "Your cart is empty.")}</p></div>')
+        # line ids are canonical uuid strings and unit/total are server-priced
+        # display text, all built by the visitor route; everything is still
+        # escaped as plain text here.
+        set_action = f"{str(cart.get('set_base') or '').rstrip('/')}?lang={lang}"
+        rows = []
+        for line in lines:
+            qty_form = (
+                f'<form class="mz-cart-qtyform" method="post" action="{_esc(set_action)}">'
+                f'<input type="hidden" name="product" value="{_esc(line["id"])}">'
+                + honeypot
+                + f'<label class="mz-cart-qtylabel">{_esc(c.get("qty_label") or "Quantity")}'
+                  f'<input class="mz-cart-qty" type="number" name="qty" min="0" max="999" value="{line["qty"]}"></label>'
+                  f'<button class="mz-button mz-cart-update" type="submit">{_esc(c.get("update_label") or "Update")}</button></form>')
+            remove_form = (
+                f'<form class="mz-cart-rmform" method="post" action="{_esc(set_action)}">'
+                f'<input type="hidden" name="product" value="{_esc(line["id"])}">'
+                f'<input type="hidden" name="qty" value="0">'
+                + honeypot
+                + f'<button class="mz-button mz-cart-removebtn" type="submit">{_esc(c.get("remove_label") or "Remove")}</button></form>')
+            rows.append(
+                f'<div class="mz-cart-line"><span class="mz-cart-name">{_esc(line["name"])}</span>'
+                f'<span class="mz-cart-unit">{_esc(line["unit"])}</span>'
+                + qty_form
+                + f'<span class="mz-cart-total">{_esc(line["total"])}</span>'
+                + remove_form + '</div>')
+        grand = (f'<div class="mz-cart-totalrow"><span>{_esc(c.get("total_label") or "Total")}</span>'
+                 f'<span class="mz-cart-grand">{_esc(str(cart.get("total") or ""))}</span></div>')
+        return '<div class="mz-cart">' + "".join(parts) + "".join(rows) + grand + '</div>'
     if ntype == "spacer":
         return '<div class="mz-spacer" aria-hidden="true"></div>'
     if ntype == "divider":
@@ -347,7 +400,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
 
 
 def _render_node(node: dict, lang: str, device: str, link_base: str | None = None,
-                 form_action_base: str | None = None, form_sent: str | None = None) -> str:
+                 form_action_base: str | None = None, form_sent: str | None = None,
+                 cart: dict | None = None) -> str:
     # Per-device visibility on the single-render visitor route: the page is
     # rendered once (desktop settings) and narrow viewports adapt through media
     # queries, so a mobile `visible` override becomes a CSS class instead of a
@@ -360,7 +414,7 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
             return ""
     elif device == "desktop" and ((node.get("settings") or {}).get("mobile") or {}).get("visible") is False:
         device_visibility_class = "mz-hide-mobile"
-    rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent)
+    rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart)
     if not rendered:
         return ""
     if device_visibility_class:
@@ -485,6 +539,21 @@ _BASE_CSS += ".mz-reorder .mz-site-logo,.mz-reorder .mz-site-brand{order:var(--o
 _BASE_CSS += ".mz-header-menu nav .mz-menu-bar{display:contents}@media(min-width:769px) and (max-width:1024px){.mz-t-density-compact .mz-header-main{padding:6px 32px;gap:10px}.mz-t-density-compact .mz-header-search{max-width:560px}.mz-t-density-compact .mz-header-search button{width:30px;height:30px}.mz-t-density-compact .mz-header-icon{width:34px;height:34px}.mz-t-density-compact .mz-header-bar{padding:4px 32px;min-height:40px}.mz-t-density-compact .mz-header-bar nav a{min-height:30px;font-size:14px}.mz-t-hide-search .mz-header-search{display:none}.mz-t-hide-bar .mz-header-bar{display:none}}"
 _BASE_CSS += ".mz-header-locale{display:flex;align-items:center;gap:4px}.mz-locale-switch{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:650;color:inherit;text-decoration:none;border:1px solid rgba(127,127,127,.45)}"
 _BASE_CSS += "@media(max-width:768px){.mz-columns-2,.mz-columns-3,.mz-columns-4,.mz-columns-5,.mz-columns-6{grid-template-columns:1fr}.mz-columns.mz-cols-custom{grid-template-columns:var(--mz-tracks-m,1fr)}.mz-columns.mz-cols-custom-m{grid-template-columns:var(--mz-tracks-m)}.mz-node.mz-minh-custom>:first-child{min-height:var(--mz-minh-m,var(--mz-minh))}.mz-columns{gap:16px}.mz-section{padding:24px 16px}.mz-width-half,.mz-width-third,.mz-width-two_thirds,.mz-width-three_fifths{width:100%}.mz-node.mz-width-custom{width:var(--mz-width-m,100%)}.mz-reorder .mz-header-search{order:9;flex-basis:100%}.mz-m-density-compact .mz-header-main{padding:4px 14px;gap:8px}.mz-m-hide-search .mz-header-search{display:none}.mz-m-hide-bar .mz-header-menu nav .mz-menu-bar{display:none}}"
+_BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:640px;margin:0 0 24px}"
+              ".mz-cart-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}"
+              ".mz-cart-line{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--foreground,#262321) 14%,transparent)}"
+              ".mz-cart-name{flex:1 1 200px;font-weight:600}"
+              ".mz-cart-unit{color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent);font-size:14px}"
+              ".mz-cart-qtysample{min-width:2em;text-align:center}"
+              ".mz-cart-qtyform{display:flex;align-items:center;gap:8px}"
+              ".mz-cart-qtylabel{font-size:14px;display:flex;align-items:center;gap:6px}"
+              ".mz-cart-qty{width:64px;padding:6px 8px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit}"
+              ".mz-cart-total{font-weight:650;min-width:90px;text-align:end}"
+              ".mz-cart-totalrow{display:flex;justify-content:space-between;font-size:18px;font-weight:750;padding-top:12px}"
+              ".mz-cart-empty,.mz-cart-note{color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent)}"
+              ".mz-cart-update,.mz-cart-removebtn{border:0;cursor:pointer;font:inherit;padding:6px 12px}"
+              ".mz-cart-removebtn{background:transparent;color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent)}"
+              ".mz-cart-inert .mz-cart-qtysample{opacity:.7}")
 _BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-site-logo{height:32px;width:auto}.mz-site-footer a{color:inherit;text-decoration:none}.mz-footer-groups{display:flex;gap:32px;flex-wrap:wrap}.mz-footer-group{display:flex;flex-direction:column;gap:10px}.mz-footer-group-title{font-weight:650}.mz-footer-socials{display:flex;gap:14px;align-items:center}.mz-footer-social{display:inline-flex;align-items:center;min-height:44px}.mz-footer-social svg{width:20px;height:20px}"
 for _token, _size in _SPACER_PX.items():
@@ -495,19 +564,21 @@ for _token, _size in _SPACER_PX.items():
 
 def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate: bool = True,
                 link_base: str | None = None, form_action_base: str | None = None,
-                form_sent: str | None = None) -> str:
+                form_sent: str | None = None, cart: dict | None = None) -> str:
     """The page body: every visible block of the published tree, in order.
     `form_action_base`: per-page submission URL prefix (e.g. "/forms/studio/about");
     when set, form blocks render as live POST forms to <base>/<node_id>. `form_sent`:
     the node id of a form whose submission was just accepted, so it shows its
-    success message."""
+    success message. `cart`: the visitor route's server-priced cart data
+    ({"lines": [...], "total": str, "set_base": str}); when set, cart blocks render
+    the live cart with working update/remove forms, otherwise an inert sample."""
     if validate and page_problems(tree):
         raise ValueError("render_page() takes a tree that passed page_problems()")
     def unresolved(node):
         return isinstance(node, dict) and ("bindings" in node or "repeat" in node or "card" in node or any(unresolved(c) for c in node.get("children", []) or []))
     if unresolved(tree):
         raise ValueError("Dynamic content requires authorized provider resolution before rendering.")
-    return _render_node(tree, lang, device, link_base, form_action_base, form_sent)
+    return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart)
 
 
 def _site_link(href: str, link_base: str | None) -> str:
@@ -768,7 +839,8 @@ _DOCUMENT = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined).fro
 
 def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str = "ar",
                     device: str = "desktop", link_base: str | None = None,
-                    form_action_base: str | None = None, form_sent: str | None = None) -> str:
+                    form_action_base: str | None = None, form_sent: str | None = None,
+                    cart: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -821,6 +893,6 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
 
     header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale)
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
-                                     form_action_base=form_action_base, form_sent=form_sent) + footer_html
+                                     form_action_base=form_action_base, form_sent=form_sent, cart=cart) + footer_html
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme), body=body)
