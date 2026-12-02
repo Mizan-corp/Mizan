@@ -8,7 +8,7 @@ import unittest
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.0.1/unused")
 os.environ.setdefault("SECRET_KEY", "offline-test-not-used-for-signing")
@@ -20,7 +20,9 @@ from app.models.registry import load_all_models
 
 load_all_models()  # mapper configuration cascades across the full registry
 
+from app.activities.general.modules.storefront import service
 from app.activities.general.modules.storefront.service import apply_order_status_transition
+from app.core.exceptions import BusinessError
 from app.platform.site import orders
 from app.platform.site.orders import OrderStatusIn
 
@@ -151,3 +153,138 @@ class DomainTransitionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+_APPLY_MOVEMENT = "app.activities.general.modules.inventory.services.stock.apply_movement"
+WID = uuid.uuid4()
+UID = uuid.uuid4()
+
+
+def make_item(**over):
+    it = SimpleNamespace(product_id=uuid.uuid4(), product_name="عدسة", unit_price=25.0,
+                         unit_cost=None, quantity=2.0, total_price=50.0, notes=None)
+    for k, v in over.items():
+        setattr(it, k, v)
+    return it
+
+
+def db_order_then_warehouses(order, wh_ids):
+    db = AsyncMock()
+    r1 = MagicMock()
+    r1.scalar_one_or_none.return_value = order
+    r2 = MagicMock()
+    r2.scalars.return_value.all.return_value = wh_ids
+    db.execute.side_effect = [r1, r2]
+    return db
+
+
+class StockEffectTests(unittest.IsolatedAsyncioTestCase):
+    """Store commerce D5: stock moves on merchant confirm, not on anonymous placement;
+    cancelling a confirmed order restores each line at the cost it left at."""
+
+    async def test_confirm_takes_lines_out_of_stock_at_average_cost(self):
+        items = [make_item(), make_item()]
+        order = make_order(items=items)
+        calls = []
+
+        async def fake_movement(db, **kw):
+            calls.append(kw)
+            return SimpleNamespace(unit_cost=7.5), []
+
+        with patch(_APPLY_MOVEMENT, new=AsyncMock(side_effect=fake_movement)):
+            await service.apply_order_stock_effect(
+                AsyncMock(), order, "confirmed", warehouse_id=WID, user_id=UID)
+        self.assertEqual(len(calls), 2)
+        for call, item in zip(calls, items):
+            self.assertEqual(call["product_id"], item.product_id)
+            self.assertEqual(call["warehouse_id"], WID)
+            self.assertTrue(str(call["movement_type"]).endswith("sale"))
+            self.assertEqual(call["qty"], item.quantity)
+            self.assertEqual(call["unit_price"], item.unit_price)
+            self.assertEqual(call["ref_id"], order.id)
+            self.assertEqual(call["ref_type"], "site_order")
+            self.assertEqual(call["created_by"], UID)
+            self.assertEqual(item.unit_cost, 7.5)
+
+    async def test_confirm_skips_lines_whose_product_was_deleted(self):
+        order = make_order(items=[make_item(product_id=None)])
+        with patch(_APPLY_MOVEMENT, new=AsyncMock()) as am:
+            await service.apply_order_stock_effect(
+                AsyncMock(), order, "confirmed", warehouse_id=WID, user_id=UID)
+        am.assert_not_called()
+
+    async def test_insufficient_stock_refusal_leaves_the_order_pending(self):
+        order = make_order(items=[make_item()])
+        db = db_returning(order, mode="one")
+        user = SimpleNamespace(tenant_id=TID, id=UID, default_warehouse_id=WID)
+        with patch(_APPLY_MOVEMENT, new=AsyncMock(
+                side_effect=BusinessError("الرصيد غير كافٍ"))):
+            with self.assertRaises(BusinessError):
+                await orders.update_order_status(
+                    order.id, OrderStatusIn(status="confirmed"), db=db, user=user)
+        self.assertEqual(order.status, "pending")
+        db.commit.assert_not_called()
+
+    async def test_cancel_restores_each_line_at_the_cost_it_left_at(self):
+        items = [make_item(unit_cost=7.5), make_item(unit_cost=9.0)]
+        order = make_order(status="confirmed", items=items)
+        calls = []
+
+        async def fake_movement(db, **kw):
+            calls.append(kw)
+            return SimpleNamespace(unit_cost=kw["unit_cost"]), []
+
+        with patch(_APPLY_MOVEMENT, new=AsyncMock(side_effect=fake_movement)):
+            await service.apply_order_stock_effect(
+                AsyncMock(), order, "cancelled", warehouse_id=WID, user_id=UID)
+        self.assertEqual([c["unit_cost"] for c in calls], [7.5, 9.0])
+        for call in calls:
+            self.assertTrue(str(call["movement_type"]).endswith("return_in"))
+            self.assertEqual(call["ref_type"], "site_order_cancel")
+        self.assertEqual([it.unit_cost for it in items], [None, None])
+
+    async def test_pending_cancel_and_complete_move_no_stock(self):
+        with patch(_APPLY_MOVEMENT, new=AsyncMock()) as am:
+            await service.apply_order_stock_effect(
+                AsyncMock(), make_order(status="pending", items=[make_item()]),
+                "cancelled", warehouse_id=WID, user_id=UID)
+            await service.apply_order_stock_effect(
+                AsyncMock(), make_order(status="confirmed", items=[make_item(unit_cost=7.5)]),
+                "completed", warehouse_id=WID, user_id=UID)
+        am.assert_not_called()
+
+    async def test_merchant_default_warehouse_is_used(self):
+        order = make_order(items=[make_item()])
+        db = db_returning(order, mode="one")
+        user = SimpleNamespace(tenant_id=TID, id=UID, default_warehouse_id=WID)
+        with patch(_APPLY_MOVEMENT, new=AsyncMock(
+                return_value=(SimpleNamespace(unit_cost=7.5), []))) as am:
+            out = await orders.update_order_status(
+                order.id, OrderStatusIn(status="confirmed"), db=db, user=user)
+        self.assertEqual(out["status"], "confirmed")
+        self.assertEqual(am.call_args.kwargs["warehouse_id"], WID)
+        db.commit.assert_awaited_once()
+
+    async def test_single_active_warehouse_is_the_fallback(self):
+        order = make_order(items=[make_item()])
+        other = uuid.uuid4()
+        db = db_order_then_warehouses(order, [other])
+        user = SimpleNamespace(tenant_id=TID, id=UID, default_warehouse_id=None)
+        with patch(_APPLY_MOVEMENT, new=AsyncMock(
+                return_value=(SimpleNamespace(unit_cost=7.5), []))) as am:
+            await orders.update_order_status(
+                order.id, OrderStatusIn(status="confirmed"), db=db, user=user)
+        self.assertEqual(am.call_args.kwargs["warehouse_id"], other)
+
+    async def test_ambiguous_warehouse_refuses_instead_of_guessing(self):
+        order = make_order(items=[make_item()])
+        db = db_order_then_warehouses(order, [uuid.uuid4(), uuid.uuid4()])
+        user = SimpleNamespace(tenant_id=TID, id=UID, default_warehouse_id=None)
+        with patch(_APPLY_MOVEMENT, new=AsyncMock()) as am:
+            with self.assertRaises(HTTPException) as ctx:
+                await orders.update_order_status(
+                    order.id, OrderStatusIn(status="confirmed"), db=db, user=user)
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(order.status, "pending")
+        am.assert_not_called()
+        db.commit.assert_not_called()
