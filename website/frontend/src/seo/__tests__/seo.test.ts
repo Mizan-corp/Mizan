@@ -67,6 +67,7 @@ describe("pages", () => {
       expect(p, path).toBeDefined();
       expect(p!.lang).toBe(lang);
       expect(p!.description).toContain("Dell Latitude 5400");
+      expect(p!.description).toContain("Netero");
       expect(p!.description).toContain(name);
     }
   });
