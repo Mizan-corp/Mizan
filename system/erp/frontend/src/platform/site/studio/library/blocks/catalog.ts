@@ -23,4 +23,5 @@ export const blockCatalog: {id:PresetKind;name:string;category:string;descriptio
 {id:'gallery_grid',name:'Three-image gallery',category:'Galleries',description:'A responsive row of three editable images.'},
 {id:'team_pair',name:'Meet the founders',category:'Teams',description:'Two profiles with editable art, names and roles.'},
 {id:'team_grid',name:'Meet the team',category:'Teams',description:'Three editable profiles. All names are sample copy.'},
-{id:'cart',name:'Shopping cart',category:'Functions',description:'The visitor\'s cart: products they added, quantities they can change, and the total. Live on the published site; shows sample lines while you edit.'}];
+{id:'cart',name:'Shopping cart',category:'Functions',description:'The visitor\'s cart: products they added, quantities they can change, and the total. Live on the published site; shows sample lines while you edit.'},
+{id:'checkout',name:'Checkout',category:'Functions',description:'The visitor\'s checkout: name, phone, address and notes, then the order lands in the Website tab (cash on delivery). Live on the published site; shows a sample form while you edit.'}];

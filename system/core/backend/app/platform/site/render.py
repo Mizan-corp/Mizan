@@ -22,6 +22,9 @@ from jinja2.sandbox import SandboxedEnvironment
 
 from app.framework.manifest import PAGE_BLOCKS, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
 
+# Order numbers the checkout block echoes on its confirmation state.
+ORDER_NUMBER = re.compile(r"^ORD-\d{6}-\d{4}$")
+
 # Rich text (the text block) may use these; the html block adds EXTRA_TAGS. No inline styles,
 # no event handlers, no scripts: the runtime CSP forbids them, so the sanitizer drops them.
 SAFE_TAGS = ("p", "br", "strong", "b", "em", "i", "u", "s", "a", "ul", "ol", "li",
@@ -166,7 +169,8 @@ def _icon_svg(name: str) -> str:
 
 def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None = None,
                        form_action_base: str | None = None, form_sent: str | None = None,
-                       cart: dict | None = None, cart_add_base: str | None = None) -> str:
+                       cart: dict | None = None, cart_add_base: str | None = None,
+                       checkout: dict | None = None) -> str:
     ntype = node.get("type")
     if ntype not in PAGE_BLOCKS:
         return ""
@@ -174,7 +178,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     # become CSS classes on the single-render visitor route); inner renders content.
     s = _settings(node, device)
     c = _content(node, lang)
-    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base)
+    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout)
                    for k in node.get("children") or [] if isinstance(k, dict))
 
     if ntype == "section":
@@ -409,6 +413,50 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         return (f'<div class="mz-addcart mz-addcart-inert{align_cls}">'
                 f'<button class="mz-button mz-button-{style} mz-addcart-submit" type="button" disabled>{label}</button></div>')
 
+    if ntype == "checkout":
+        # A native POST checkout form, wired only when a hosting runtime passes
+        # the checkout dict for this page (the public visitor route). In previews
+        # and exports the block renders its fields inert so it can never post
+        # anywhere - the same rule as the contact form block.
+        node_id = node.get("id") if isinstance(node.get("id"), str) else ""
+        parts = []
+        if c.get("title"):
+            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
+        ordered = checkout.get("ordered") if isinstance(checkout, dict) else None
+        if isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered):
+            success = c.get("success_message") or "Thank you! We will call you to confirm your order."
+            order_label = c.get("order_label") or "Order number"
+            return ('<div class="mz-form mz-checkout mz-checkout-done">' + "".join(parts)
+                    + f'<p class="mz-form-success" role="status">{_esc(success)}</p>'
+                    + f'<p class="mz-checkout-orderno">{_esc(order_label)}: {_esc(ordered)}</p></div>')
+        fields = [("name", c.get("name_label") or "Name", "text", 128, True),
+                  ("phone", c.get("phone_label") or "Phone", "tel", 32, True),
+                  ("address", c.get("address_label") or "Address", "textarea", 1000, False),
+                  ("notes", c.get("notes_label") or "Notes", "textarea", 1000, False)]
+        for fname, flabel, fkind, fmax, frequired in fields:
+            field_id = f"mz-f-{node_id}-{fname}"
+            label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
+            req = " required" if frequired else ""
+            if fkind == "textarea":
+                control = (f'<textarea class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
+                           f'maxlength="{fmax}" rows="3"{req}></textarea>')
+            else:
+                control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
+                           f'type="{fkind}" maxlength="{fmax}"{req}>')
+            parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
+        submit = _esc(c.get("submit_label") or "Place order")
+        post_base = checkout.get("post_base") if isinstance(checkout, dict) else None
+        if post_base:
+            # lang rides the action URL so the post-checkout redirect returns the
+            # visitor to the same language; the honeypot matches the form block's.
+            action = f"{str(post_base).rstrip('/')}?lang={lang}"
+            honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                        '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+            return (f'<form class="mz-form mz-checkout" method="post" action="{_esc(action)}">'
+                    + "".join(parts) + honeypot
+                    + f'<button class="mz-button mz-button-primary mz-form-submit" type="submit">{submit}</button></form>')
+        return ('<div class="mz-form mz-form-inert mz-checkout">' + "".join(parts)
+                + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
     if ntype == "spacer":
         return '<div class="mz-spacer" aria-hidden="true"></div>'
     if ntype == "divider":
@@ -421,7 +469,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
 
 def _render_node(node: dict, lang: str, device: str, link_base: str | None = None,
                  form_action_base: str | None = None, form_sent: str | None = None,
-                 cart: dict | None = None, cart_add_base: str | None = None) -> str:
+                 cart: dict | None = None, cart_add_base: str | None = None,
+                 checkout: dict | None = None) -> str:
     # Per-device visibility on the single-render visitor route: the page is
     # rendered once (desktop settings) and narrow viewports adapt through media
     # queries, so a mobile `visible` override becomes a CSS class instead of a
@@ -434,7 +483,7 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
             return ""
     elif device == "desktop" and ((node.get("settings") or {}).get("mobile") or {}).get("visible") is False:
         device_visibility_class = "mz-hide-mobile"
-    rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base)
+    rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout)
     if not rendered:
         return ""
     if device_visibility_class:
@@ -576,6 +625,7 @@ _BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:64
               ".mz-cart-inert .mz-cart-qtysample{opacity:.7}")
 _BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-addcart{display:inline-block;margin:0 0 24px;margin-inline-end:12px}.mz-addcart .mz-button{margin:0}.mz-addcart-inert .mz-addcart-submit{opacity:.6;cursor:default}"
+_BASE_CSS += ".mz-checkout{max-width:520px}.mz-checkout-orderno{font-weight:650;margin:10px 0 0}"
 _BASE_CSS += ".mz-site-logo{height:32px;width:auto}.mz-site-footer a{color:inherit;text-decoration:none}.mz-footer-groups{display:flex;gap:32px;flex-wrap:wrap}.mz-footer-group{display:flex;flex-direction:column;gap:10px}.mz-footer-group-title{font-weight:650}.mz-footer-socials{display:flex;gap:14px;align-items:center}.mz-footer-social{display:inline-flex;align-items:center;min-height:44px}.mz-footer-social svg{width:20px;height:20px}"
 for _token, _size in _SPACER_PX.items():
     _BASE_CSS += (f".mz-padding-{_token}{{padding:{_size}px}}.mz-gap-{_token}{{gap:{_size}px}}"
@@ -586,7 +636,7 @@ for _token, _size in _SPACER_PX.items():
 def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate: bool = True,
                 link_base: str | None = None, form_action_base: str | None = None,
                 form_sent: str | None = None, cart: dict | None = None,
-                cart_add_base: str | None = None) -> str:
+                cart_add_base: str | None = None, checkout: dict | None = None) -> str:
     """The page body: every visible block of the published tree, in order.
     `form_action_base`: per-page submission URL prefix (e.g. "/forms/studio/about");
     when set, form blocks render as live POST forms to <base>/<node_id>. `form_sent`:
@@ -595,14 +645,17 @@ def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate:
     ({"lines": [...], "total": str, "set_base": str}); when set, cart blocks render
     the live cart with working update/remove forms, otherwise an inert sample.
     `cart_add_base`: per-page cart-add URL (e.g. "/cart/studio/shop/add");
-    when set, add_to_cart blocks render as live POST forms, otherwise inert."""
+    when set, add_to_cart blocks render as live POST forms, otherwise inert.
+    `checkout`: {"post_base": "/cart/<slug>/<page>/checkout", "ordered": order
+    number after a successful checkout} for the checkout block; absent (previews,
+    exports) it renders inert."""
     if validate and page_problems(tree):
         raise ValueError("render_page() takes a tree that passed page_problems()")
     def unresolved(node):
         return isinstance(node, dict) and ("bindings" in node or "repeat" in node or "card" in node or any(unresolved(c) for c in node.get("children", []) or []))
     if unresolved(tree):
         raise ValueError("Dynamic content requires authorized provider resolution before rendering.")
-    return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base)
+    return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout)
 
 
 def _site_link(href: str, link_base: str | None) -> str:
@@ -864,7 +917,8 @@ _DOCUMENT = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined).fro
 def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str = "ar",
                     device: str = "desktop", link_base: str | None = None,
                     form_action_base: str | None = None, form_sent: str | None = None,
-                    cart: dict | None = None, cart_add_base: str | None = None) -> str:
+                    cart: dict | None = None, cart_add_base: str | None = None,
+                    checkout: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -918,6 +972,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale)
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
                                      form_action_base=form_action_base, form_sent=form_sent,
-                                     cart=cart, cart_add_base=cart_add_base) + footer_html
+                                     cart=cart, cart_add_base=cart_add_base,
+                                     checkout=checkout) + footer_html
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme), body=body)

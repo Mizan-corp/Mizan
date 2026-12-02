@@ -268,7 +268,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          route_kind: str | None = None, form_action_base: str | None = None,
                          form_sent: str | None = None, cart_cookie: str | None = None,
                          cart_set_base: str | None = None, cart_allow_data: bool = False,
-                         cart_add_base: str | None = None) -> str:
+                         cart_add_base: str | None = None, checkout: dict | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -314,7 +314,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             "default_language": default_lang}
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
-                           form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base)
+                           form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
+                           checkout=checkout)
 
 
 @router.api_route("/site/{slug}/{page_path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -394,6 +395,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 cart_set_base=f"/cart/{slug}/{page_path}/set",
                 cart_allow_data=bool(row.allow_data),
                 cart_add_base=f"/cart/{slug}/{page_path}/add",
+                checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
+                          "ordered": request.query_params.get("ordered")},
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),

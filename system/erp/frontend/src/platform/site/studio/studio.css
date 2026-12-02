@@ -555,3 +555,5 @@
 .preview-frame .mz-cart-update,.preview-frame .mz-cart-removebtn{border:0;cursor:pointer;font:inherit;padding:6px 12px}
 .preview-frame .mz-cart-removebtn{background:transparent;color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent)}
 .preview-frame .mz-cart-inert .mz-cart-qtysample{opacity:.7}
+.preview-frame .mz-checkout{max-width:520px}
+.preview-frame .mz-checkout-orderno{font-weight:650;margin:10px 0 0}

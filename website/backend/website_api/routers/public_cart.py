@@ -45,6 +45,11 @@ _CART_RATE_WINDOW_SECONDS = 60
 _CART_RATE_MAX_REQUESTS = 20
 _cart_hits: dict[str, list[float]] = {}
 
+# Checkout is the expensive write (it creates an order): a tighter window per
+# (client IP, host, slug) and per cart token, on top of the cart limit above.
+_CHECKOUT_RATE_MAX_REQUESTS = 5
+_checkout_hits: dict[str, list[float]] = {}
+
 # A cart post is a product id plus a small integer: well under 1 KB. The bound
 # is enforced on the declared length before the body is read at all, then on
 # the streamed bytes themselves.
@@ -73,6 +78,17 @@ def _cart_rate_ok(key: str) -> bool:
         return False
     hits.append(now)
     _cart_hits[key] = hits
+    return True
+
+
+def _checkout_rate_ok(key: str) -> bool:
+    now = time.monotonic()
+    hits = [t for t in _checkout_hits.get(key, []) if now - t < _CART_RATE_WINDOW_SECONDS]
+    if len(hits) >= _CHECKOUT_RATE_MAX_REQUESTS:
+        _checkout_hits[key] = hits
+        return False
+    hits.append(now)
+    _checkout_hits[key] = hits
     return True
 
 
@@ -244,3 +260,201 @@ async def cart_set(slug: str, page_path: str, request: Request,
                    db: AsyncSession = Depends(get_db)):
     """Set a cart line's exact quantity; 0 removes the line."""
     return await _mutate(slug, page_path, "set", request, db)
+_CHECKOUT_KEYS = {"name", "phone", "address", "notes"}
+_NAME_MAX = 128
+_PHONE_MAX = 32
+_TEXT_MAX = 1000
+
+
+@router.post("/cart/{slug}/{page_path}/checkout")
+async def cart_checkout(slug: str, page_path: str, request: Request,
+                        db: AsyncSession = Depends(get_db)):
+    """Place the visitor's order (store commerce slice 4).
+
+    Same trust boundary as the cart mutations above, plus a stricter rate
+    limit. The post carries only the customer's details: every line is
+    re-priced from Inventory through the consent-checked route reader, the
+    order is created COD/unpaid/pending (stock moves on merchant confirm, by
+    design), and the cart flips open -> converted so a repeated submit
+    redirects to the same confirmation instead of duplicating the order.
+    Lines that stopped being exposable drop out silently; a cart whose lines
+    span more than one currency cannot become one COD order, so it just
+    redirects back.
+    """
+    host = _public_host(request)
+    configured = _configured_host()
+    if host is None or configured is None or host != configured:
+        raise _not_found()
+    if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
+        raise _not_found()
+    origin = request.headers.get("origin")
+    if origin is not None and origin.strip().lower() not in (
+            f"https://{configured}", f"http://{configured}"):
+        raise _not_found()
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            if int(length) > _MAX_BODY_BYTES:
+                raise _not_found()
+        except ValueError:
+            raise _not_found() from None
+    client = request.client.host if request.client else "unknown"
+    if not _cart_rate_ok(f"{client}:{host}:{slug}") or not _checkout_rate_ok(f"{client}:{host}:{slug}"):
+        raise _not_found()
+
+    lang = request.query_params.get("lang")
+    lang_suffix = ""
+    if isinstance(lang, str) and _SLUG_RE.fullmatch(lang):
+        lang_suffix = ("&" if "?" in "" else "") + f"lang={lang}"
+
+    def back_to(extra: str = "") -> RedirectResponse:
+        q = extra
+        if lang_suffix:
+            q = q + ("&" if q else "") + lang_suffix
+        return RedirectResponse(f"/site/{slug}/{page_path}" + (f"?{q}" if q else ""),
+                                status_code=303)
+
+    back = back_to()
+
+    received = bytearray()
+    async for chunk in request.stream():
+        received.extend(chunk)
+        if len(received) > _MAX_BODY_BYTES:
+            raise _not_found()
+    request._body = bytes(received)
+    try:
+        posted = await request.form()
+    except Exception:
+        return back
+    if posted.get("website"):
+        return back
+
+    keys = [k for k, _ in posted.multi_items() if k != "website"]
+    if len(set(keys)) != len(keys) or not set(keys) <= _CHECKOUT_KEYS:
+        raise HTTPException(400, "Invalid checkout submission")
+    values = {k: posted.get(k) for k in _CHECKOUT_KEYS}
+    if any(v is not None and not isinstance(v, str) for v in values.values()):
+        raise HTTPException(400, "Invalid checkout submission")
+    name = (values.get("name") or "").strip()[:_NAME_MAX]
+    phone = (values.get("phone") or "").strip()
+    address = (values.get("address") or "").strip()[:_TEXT_MAX]
+    notes = (values.get("notes") or "").strip()[:_TEXT_MAX]
+    # Phone is required (the merchant calls to confirm, matching the COD flow)
+    # and must fit the model's column whole: a silently truncated phone number
+    # is a wrong number.
+    if not name or not phone or len(phone) > _PHONE_MAX:
+        raise HTTPException(400, "Invalid checkout submission")
+
+    row = await _activation(db, host, slug, page_path)
+    if row is None or row.tstatus != "active":
+        raise _not_found()
+
+    token = request.cookies.get(_CART_COOKIE)
+    if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):
+        return back
+    if not _checkout_rate_ok(f"token:{_token_hash(token)}"):
+        return back
+
+    try:
+        await bind_tenant(db, row.tid)
+        cart = (await db.execute(text(
+            "SELECT id, items, status, order_number FROM site_carts WHERE token_hash = :h"
+        ), {"h": _token_hash(token)})).first()
+        if cart is None:
+            return back
+        if cart.status == "converted":
+            # One order per cart: a repeated submit lands on the same
+            # confirmation, never a second order.
+            return back_to(f"ordered={cart.order_number}") if cart.order_number else back
+        items = [dict(i) for i in (cart.items if isinstance(cart.items, list) else [])
+                 if isinstance(i, dict) and isinstance(i.get("p"), str) and isinstance(i.get("q"), int)
+                 and 0 < i["q"] <= _MAX_QTY]
+        if not items:
+            return back
+
+        # Claim the cart before creating anything: the conditional update is
+        # what makes a racing double-submit convert exactly one cart.
+        claimed = (await db.execute(text(
+            "UPDATE site_carts SET status = 'converted', updated_at = now()"
+            " WHERE id = :id AND status = 'open'"
+        ), {"id": cart.id})).rowcount
+        if not claimed:
+            other = (await db.execute(text(
+                "SELECT order_number FROM site_carts WHERE id = :id"
+            ), {"id": cart.id})).first()
+            await db.commit()
+            return back_to(f"ordered={other.order_number}") if other and other.order_number else back
+
+        from decimal import Decimal, InvalidOperation
+        from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+        ctx = SourceContext(row.tid, "en", frozenset(await get_active_modules(db)),
+                            audience="public")
+        lines = []
+        currency = None
+        for i in items[:_MAX_ITEMS]:
+            try:
+                item = await inventory_cards.read_route_item(
+                    db, SourceContext(row.tid, "en", ctx.active_modules,
+                                      audience="public", route_item=i["p"]),
+                    i["p"], ("name", "price"))
+            except (SourceUnavailable, ValueError):
+                item = None
+            if item is None or not isinstance(item.get("price"), dict)                     or not isinstance(item.get("name"), str):
+                continue
+            try:
+                unit = Decimal(str(item["price"].get("amount")))
+            except (InvalidOperation, TypeError):
+                continue
+            cur = item["price"].get("currency")
+            if not isinstance(cur, str) or (currency is not None and cur != currency):
+                # Mixed currencies never merge into one COD order total.
+                if currency is not None:
+                    await db.rollback()
+                    return back
+                continue
+            currency = cur
+            try:
+                product_id = uuid.UUID(i["p"])
+            except (ValueError, TypeError):
+                continue
+            lines.append({"product_id": product_id, "name": item["name"][:255],
+                          "unit": unit, "qty": i["q"]})
+        if not lines or currency is None:
+            await db.rollback()
+            return back
+
+        import random
+        from datetime import datetime, timezone
+        from app.activities.general.modules.storefront.models import (
+            StorefrontOrder, StorefrontOrderItem)
+        order_number = f"ORD-{datetime.now(timezone.utc):%Y%m}-{random.randint(1000, 9999)}"
+        total = sum(l["unit"] * l["qty"] for l in lines)
+        order = StorefrontOrder(
+            tenant_id=row.tid,
+            order_number=order_number,
+            customer_name=name,
+            customer_phone=phone,
+            delivery_type="delivery",
+            delivery_address=address or None,
+            notes=notes or None,
+            subtotal=float(total),
+            delivery_fee=0.0,
+            discount_amount=0.0,
+            total_amount=float(total),
+            status="pending",
+            payment_method="cod",
+            payment_status="unpaid",
+        )
+        order.items = [StorefrontOrderItem(
+            product_id=l["product_id"], product_name=l["name"],
+            unit_price=float(l["unit"]), quantity=l["qty"],
+            total_price=float(l["unit"] * l["qty"])) for l in lines]
+        db.add(order)
+        await db.execute(text(
+            "UPDATE site_carts SET order_number = :n, items = CAST('[]' AS jsonb),"
+            " updated_at = now() WHERE id = :id"
+        ), {"id": cart.id, "n": order_number})
+        await db.commit()
+        return back_to(f"ordered={order_number}")
+    finally:
+        current_tenant_id.set(None)

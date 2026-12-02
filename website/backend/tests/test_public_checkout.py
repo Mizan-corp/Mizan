@@ -1,0 +1,330 @@
+"""Visitor checkout: POST /cart/{slug}/{page}/checkout (store commerce slice 4).
+
+Pins: the boundary matches the cart mutations (host/slug, Origin allowlist,
+honeypot fake success, exact keys, no duplicates, 400 on bad fields); the
+order is re-priced from the consent-checked route reader (posted prices mean
+nothing), created COD/unpaid/pending with one order per cart (a converted
+cart redirects to its own confirmation); unexposable or unpriced lines drop
+out silently; mixed currencies never merge into one order; the phone is
+required and never silently truncated; checkout posts face a stricter rate
+limit than cart mutations.
+DB is mocked like test_public_cart.py.
+"""
+import types
+import unittest
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import os, sys
+from pathlib import Path
+os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
+os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
+os.environ.setdefault('PUBLIC_SITE_HOST', 'sites.example')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
+
+from app.framework.storefront_runtime import SourceUnavailable
+from website_api.routers import public_cart as pc
+from website_api.routers import public_pages as pp
+
+TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
+HOST = "sites.example"
+PRODUCT_A = "b2c975ac-32ac-4813-9b35-e43069616c5f"
+PRODUCT_B = "c3d186ce-54ce-6035-b756-e64189827e71"
+TOKEN = "a" * 43
+
+_CARDS = 'app.activities.general.modules.inventory.storefront.cards.read_route_item'
+_MODULES = 'website_api.routers.public_cart.get_active_modules'
+_MODELS = 'app.activities.general.modules.storefront.models'
+
+
+class FakeOrder:
+    """The endpoint's ORM write, captured without the mapper machinery."""
+
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+        self.items = []
+
+
+class FakeItem:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+class FakeForm(dict):
+    def multi_items(self):
+        return list(self._items)
+
+
+def make_form(pairs):
+    form = FakeForm(pairs)
+    form._items = list(pairs)
+    return form
+
+
+GOOD_FORM = make_form([("name", "Ammar"), ("phone", "01001234567"),
+                       ("address", "1 Main St"), ("notes", "call first"), ("website", "")])
+
+
+def make_request(host=HOST, ip="203.0.113.10", form=GOOD_FORM, query=None, origin="default",
+                 content_length=None, cookie=TOKEN):
+    async def _form():
+        return form if form is not None else make_form([])
+
+    async def _stream():
+        yield b""
+
+    headers = {"host": host}
+    if origin == "default":
+        headers["origin"] = f"https://{host}"
+    elif origin is not None:
+        headers["origin"] = origin
+    if content_length is not None:
+        headers["content-length"] = content_length
+    cookies = {pc._CART_COOKIE: cookie} if cookie else {}
+    return types.SimpleNamespace(headers=headers, client=types.SimpleNamespace(host=ip),
+                                 query_params=query or {}, form=_form,
+                                 stream=lambda: _stream(), cookies=cookies)
+
+
+def db_scripted(results):
+    """Each entry: the value .first() returns; a ("rc", n) tuple sets rowcount."""
+    db = AsyncMock()
+    items = iter(results)
+    db.executed = []
+
+    async def _exec(stmt, params=None):
+        db.executed.append((str(stmt), params))
+        nxt = next(items)
+        r = MagicMock()
+        if isinstance(nxt, tuple) and nxt and nxt[0] == "rc":
+            r.rowcount = nxt[1]
+            r.first.return_value = None
+        else:
+            r.rowcount = 1
+            r.first.return_value = nxt
+        return r
+
+    db.execute.side_effect = _exec
+    db.connection.return_value = AsyncMock()
+    return db
+
+
+def activation_row():
+    return MagicMock(tid=TID, tstatus="active", allow_data=False, activation_theme={})
+
+
+def cart_row(items, status="open", order_number=None):
+    return MagicMock(id=uuid.uuid4(), items=items, status=status, order_number=order_number)
+
+
+def script(cart=..., claim=("rc", 1), with_final_update=True):
+    """Bypass on, activation, bypass off, bind, then cart select, the
+    conditional claim update, and the final order_number update."""
+    out = [None, activation_row(), None, None]
+    if cart is not ...:
+        out.append(cart)
+    if claim is not ...:
+        out.append(claim)
+    if with_final_update:
+        out.append(("rc", 1))
+    return out
+
+
+def price(amount, currency="EGP"):
+    return {"schema": "mizan.money.experimental.v0", "amount": amount, "currency": currency}
+
+
+def patched(reader):
+    return (patch(_MODULES, new=AsyncMock(return_value=[])), patch(_CARDS, new=reader),
+            patch(f"{_MODELS}.StorefrontOrder", FakeOrder),
+            patch(f"{_MODELS}.StorefrontOrderItem", FakeItem))
+
+
+def with_patches(reader, fn):
+    p1, p2, p3, p4 = patched(reader)
+    with p1, p2, p3, p4:
+        return fn()
+
+
+class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        pc._cart_hits.clear()
+        pc._checkout_hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    async def test_creates_repriced_cod_order_and_converts_cart(self):
+        items = [{"p": PRODUCT_A, "q": 2}, {"p": PRODUCT_B, "q": 1}]
+        db = db_scripted(script(cart=cart_row(items)))
+        reader = AsyncMock(side_effect=[
+            {"name": "Lens", "price": price("12.50")},
+            {"name": "Strap", "price": price("5.00")},
+        ])
+        p1, p2, p3, p4 = patched(reader)
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(query={"lang": "en"}), db)
+        self.assertEqual(res.status_code, 303)
+        loc = res.headers["location"]
+        self.assertRegex(loc, r"^/site/site/home\?ordered=ORD-\d{6}-\d{4}&lang=en$")
+        db.add.assert_called_once()
+        order = db.add.call_args.args[0]
+        self.assertEqual(order.tenant_id, TID)
+        self.assertEqual(order.customer_name, "Ammar")
+        self.assertEqual(order.customer_phone, "01001234567")
+        self.assertEqual(order.delivery_address, "1 Main St")
+        self.assertEqual(order.notes, "call first")
+        self.assertEqual(order.payment_method, "cod")
+        self.assertEqual(order.payment_status, "unpaid")
+        self.assertEqual(order.status, "pending")
+        self.assertEqual(order.subtotal, 30.0)   # 12.50 x 2 + 5.00 x 1, server-computed
+        self.assertEqual(order.total_amount, 30.0)
+        self.assertEqual(order.delivery_fee, 0.0)
+        self.assertEqual(len(order.items), 2)
+        self.assertEqual(order.items[0].product_name, "Lens")
+        self.assertEqual(order.items[0].unit_price, 12.5)
+        self.assertEqual(order.items[0].quantity, 2)
+        self.assertEqual(order.items[0].total_price, 25.0)
+        self.assertEqual(order.items[0].product_id, uuid.UUID(PRODUCT_A))
+        # The cart carries the order number and is cleared.
+        final = db.executed[-1][1]
+        self.assertEqual(final["n"], order.order_number)
+
+    async def test_converted_cart_redirects_to_its_own_confirmation(self):
+        db = db_scripted(script(cart=cart_row([], status="converted", order_number="ORD-202612-0001"),
+                                claim=..., with_final_update=False))
+        p1, p2, p3, p4 = patched(AsyncMock())
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.headers["location"], "/site/site/home?ordered=ORD-202612-0001")
+        db.add.assert_not_called()
+
+    async def test_racing_double_submit_creates_no_second_order(self):
+        other = cart_row([], status="converted", order_number="ORD-202612-0002")
+        out = [None, activation_row(), None, None, cart_row([{"p": PRODUCT_A, "q": 1}]),
+               ("rc", 0), other]
+        db = db_scripted(out)
+        p1, p2, p3, p4 = patched(AsyncMock())
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.headers["location"], "/site/site/home?ordered=ORD-202612-0002")
+        db.add.assert_not_called()
+
+    async def test_empty_cart_and_no_cart_create_no_order(self):
+        db = db_scripted(script(cart=cart_row([]), claim=..., with_final_update=False))
+        p1, p2, p3, p4 = patched(AsyncMock())
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.headers["location"], "/site/site/home")
+        db.add.assert_not_called()
+
+        db = db_scripted(script(cart=None, claim=..., with_final_update=False))
+        p1, p2, p3, p4 = patched(AsyncMock())
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.headers["location"], "/site/site/home")
+        db.add.assert_not_called()
+
+    async def test_unexposable_lines_drop_out_silently(self):
+        items = [{"p": PRODUCT_A, "q": 2}, {"p": PRODUCT_B, "q": 1}]
+        db = db_scripted(script(cart=cart_row(items)))
+        reader = AsyncMock(side_effect=[SourceUnavailable("revoked"),
+                                        {"name": "Strap", "price": price("5.00")}])
+        p1, p2, p3, p4 = patched(reader)
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.status_code, 303)
+        order = db.add.call_args.args[0]
+        self.assertEqual(len(order.items), 1)
+        self.assertEqual(order.subtotal, 5.0)
+
+        db = db_scripted(script(cart=cart_row(items)))
+        reader = AsyncMock(side_effect=[SourceUnavailable("revoked"), SourceUnavailable("revoked")])
+        p1, p2, p3, p4 = patched(reader)
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.headers["location"], "/site/site/home")
+        db.add.assert_not_called()
+        db.rollback.assert_called()
+
+    async def test_mixed_currencies_never_merge_into_one_order(self):
+        items = [{"p": PRODUCT_A, "q": 1}, {"p": PRODUCT_B, "q": 1}]
+        db = db_scripted(script(cart=cart_row(items)))
+        reader = AsyncMock(side_effect=[
+            {"name": "Lens", "price": price("12.50", "EGP")},
+            {"name": "Book", "price": price("5.00", "USD")},
+        ])
+        p1, p2, p3, p4 = patched(reader)
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.headers["location"], "/site/site/home")
+        db.add.assert_not_called()
+        db.rollback.assert_called()
+
+    async def test_missing_phone_or_name_is_400(self):
+        for form in (make_form([("name", "Ammar"), ("website", "")]),
+                     make_form([("phone", "01001234567"), ("website", "")])):
+            db = db_scripted([])
+            with self.assertRaises(Exception) as cm:
+                await pc.cart_checkout("site", "home", make_request(form=form), db)
+            self.assertEqual(getattr(cm.exception, "status_code", None), 400)
+            db.execute.assert_not_called()
+
+    async def test_overlong_phone_is_400_never_truncated(self):
+        form = make_form([("name", "Ammar"), ("phone", "0" * 33), ("website", "")])
+        db = db_scripted([])
+        with self.assertRaises(Exception) as cm:
+            await pc.cart_checkout("site", "home", make_request(form=form), db)
+        self.assertEqual(getattr(cm.exception, "status_code", None), 400)
+
+    async def test_fields_truncate_to_column_limits(self):
+        form = make_form([("name", "N" * 200), ("phone", "01001234567"),
+                          ("notes", "x" * 1500), ("website", "")])
+        db = db_scripted(script(cart=cart_row([{"p": PRODUCT_A, "q": 1}])))
+        p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("12.50")}))
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(form=form), db)
+        self.assertEqual(res.status_code, 303)
+        order = db.add.call_args.args[0]
+        self.assertEqual(len(order.customer_name), 128)
+        self.assertEqual(len(order.notes), 1000)
+
+    async def test_honeypot_fakes_success_and_reads_nothing(self):
+        form = make_form([("name", "Bot"), ("phone", "1"), ("website", "spammy")])
+        db = db_scripted([])
+        res = await pc.cart_checkout("site", "home", make_request(form=form), db)
+        self.assertEqual(res.status_code, 303)
+        db.execute.assert_not_called()
+
+    async def test_unknown_duplicated_or_typed_wrong_keys_are_400(self):
+        for form in (make_form([("name", "A"), ("phone", "1"), ("coupon", "X")]),
+                     make_form([("name", "A"), ("name", "B"), ("phone", "1")])):
+            db = db_scripted([])
+            with self.assertRaises(Exception) as cm:
+                await pc.cart_checkout("site", "home", make_request(form=form), db)
+            self.assertEqual(getattr(cm.exception, "status_code", None), 400)
+
+    async def test_no_cookie_redirects_without_order(self):
+        db = db_scripted(script(cart=..., claim=..., with_final_update=False))
+        res = await pc.cart_checkout("site", "home", make_request(cookie=None), db)
+        self.assertEqual(res.headers["location"], "/site/site/home")
+        # The activation triple is read, but the cart table is never touched.
+        self.assertEqual(db.execute.await_count, 3)
+        db.add.assert_not_called()
+    async def test_checkout_rate_limit_404s_over_limit_posts(self):
+        db = db_scripted(script(cart=cart_row([{"p": PRODUCT_A, "q": 1}])))
+        p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("1.00")}))
+        with p1, p2, p3, p4:
+            for _ in range(5):
+                await pc.cart_checkout("site", "home", make_request(), db_scripted(
+                    script(cart=cart_row([{"p": PRODUCT_A, "q": 1}]))))
+            with self.assertRaises(Exception) as cm:
+                await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(getattr(cm.exception, "status_code", None), 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

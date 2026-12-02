@@ -257,6 +257,33 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'checkout': {
+      // Studio always renders the inert sample (mirrors render.py without
+      // checkout data): sample fields that can never post.
+      const chkTitle = typeof c.title === 'string' ? c.title : '';
+      const chkFields: [string, string][] = [
+        [String(c.name_label ?? 'Name'), 'text'],
+        [String(c.phone_label ?? 'Phone'), 'tel'],
+        [String(c.address_label ?? 'Address'), 'textarea'],
+        [String(c.notes_label ?? 'Notes'), 'textarea'],
+      ];
+      inner = (
+        <div className="mz-form mz-form-inert mz-checkout">
+          {chkTitle && <p className="mz-form-title">{chkTitle}</p>}
+          {chkFields.map(([label, kind]) => (
+            <div className="mz-form-field" key={label}>
+              <span className="mz-form-label">{label}</span>
+              {kind === 'textarea'
+                ? <textarea className="mz-form-input" rows={3} readOnly />
+                : <input className="mz-form-input" type={kind} readOnly />}
+            </div>
+          ))}
+          <button className="mz-button mz-button-primary mz-form-submit" type="button" disabled>
+            {String(c.submit_label ?? 'Place order')}
+          </button>
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;
