@@ -4686,3 +4686,33 @@ MIGRATIONS.append(("v126_wasm_reviews_and_failures", """
     ALTER TABLE community_modules ADD COLUMN IF NOT EXISTS fail_count integer NOT NULL DEFAULT 0;
     ALTER TABLE community_modules ADD COLUMN IF NOT EXISTS fail_window_start timestamptz;
 """))
+
+MIGRATIONS.append(("v127_site_carts", """
+    -- Visitor cart (store commerce slice, Functions block family): one row per
+    -- anonymous visitor cart, keyed by the SHA-256 hash of the opaque cookie
+    -- token - the raw token never reaches the database. items holds
+    -- [{"p": product_id, "q": quantity}] with ids and quantities only; prices
+    -- are re-read from Inventory at render and checkout. status moves
+    -- open -> converted at checkout, with order_number pinning the created
+    -- order so a repeated submit cannot duplicate it. tenant_id defaults from
+    -- the request GUC and RLS matches the site_activation shape (same trust
+    -- boundary as site_form_submissions).
+    CREATE TABLE IF NOT EXISTS site_carts (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        token_hash varchar(64) NOT NULL,
+        items jsonb NOT NULL DEFAULT '[]',
+        status varchar(16) NOT NULL DEFAULT 'open',
+        order_number varchar(32),
+        created_at timestamptz DEFAULT now(),
+        updated_at timestamptz DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_site_carts_tenant_token ON site_carts (tenant_id, token_hash);
+    CREATE INDEX IF NOT EXISTS ix_site_carts_tenant_updated ON site_carts (tenant_id, updated_at);
+    ALTER TABLE site_carts ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_carts FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_carts;
+    CREATE POLICY tenant_isolation ON site_carts
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

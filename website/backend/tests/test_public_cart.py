@@ -1,0 +1,279 @@
+"""Visitor cart mutations: POST /cart/{slug}/{page}/(add|set).
+
+Pins: host/slug strictly validated (404, no DB read); Origin allowlist;
+honeypot answers a fake success and stores nothing; duplicated or unknown
+keys, missing product, malformed uuid and bad quantities are 400; a product
+that is not exposable through the consent-checked route reader gets the same
+303 as a real mutation and stores nothing (no oracle); a successful add
+creates the cart row server-side and answers 303 with the opaque HttpOnly
+cookie; existing carts update in place; the per-(IP, host, slug) fixed
+window rate limit 404s over-limit posts.
+DB is mocked like test_public_forms.py.
+"""
+import types
+import unittest
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import os, sys
+from pathlib import Path
+os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
+os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
+os.environ.setdefault('PUBLIC_SITE_HOST', 'sites.example')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
+
+from app.framework.storefront_runtime import SourceUnavailable
+from website_api.routers import public_cart as pc
+from website_api.routers import public_pages as pp
+
+TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
+HOST = "sites.example"
+PRODUCT = "b2c975ac-32ac-4813-9b35-e43069616c5f"
+TOKEN = "a" * 43
+
+_CARDS = 'app.activities.general.modules.inventory.storefront.cards.read_route_item'
+_MODULES = 'website_api.routers.public_cart.get_active_modules'
+
+
+class FakeForm(dict):
+    def multi_items(self):
+        return list(self._items)
+
+
+def make_form(pairs):
+    form = FakeForm(pairs)
+    form._items = list(pairs)
+    return form
+
+
+def make_request(host=HOST, ip="203.0.113.10", form=None, query=None, origin="default",
+                 content_length=None, body_chunks=(), cookie=None):
+    async def _form():
+        return form if form is not None else make_form([])
+
+    async def _stream():
+        for chunk in body_chunks:
+            yield chunk
+
+    headers = {"host": host}
+    if origin == "default":
+        headers["origin"] = f"https://{host}"
+    elif origin is not None:
+        headers["origin"] = origin
+    if content_length is not None:
+        headers["content-length"] = content_length
+    cookies = {pc._CART_COOKIE: cookie} if cookie else {}
+    return types.SimpleNamespace(headers=headers, client=types.SimpleNamespace(host=ip),
+                                 query_params=query or {}, form=_form,
+                                 stream=lambda: _stream(), cookies=cookies)
+
+
+def db_scripted(results):
+    db = AsyncMock()
+    items = iter(results)
+
+    async def _exec(stmt, params=None):
+        r = MagicMock()
+        r.first.return_value = next(items)
+        return r
+
+    db.execute.side_effect = _exec
+    db.connection.return_value = AsyncMock()
+    return db
+
+
+def activation_row():
+    return MagicMock(tid=TID, tstatus="active", allow_data=False, activation_theme={})
+
+
+def cart_row(items):
+    return MagicMock(id=uuid.uuid4(), items=items)
+
+
+def add_script(cart=...):
+    # Bypass on, activation, bypass off, bind (same shape as
+    # test_public_forms.ok_script), then cart select and/or the write.
+    out = [None, activation_row(), None, None]
+    if cart is not ...:
+        out.append(cart)
+    return out
+
+
+GOOD_ADD = make_form([("product", PRODUCT), ("website", "")])
+
+
+def patched(item={"name": "Lens"}):
+    return patch(_MODULES, new=AsyncMock(return_value=[])), \
+           patch(_CARDS, new=AsyncMock(return_value=item))
+
+
+class PublicCartTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        pc._cart_hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    async def test_bad_host_and_slug_are_generic_404_without_db(self):
+        db = AsyncMock()
+        m1, m2 = patched()
+        with m1, m2:
+            for slug, path in (("Bad_Slug", "shop"), ("site", "x" * 81)):
+                with self.assertRaises(pc.HTTPException) as cm:
+                    await pc.cart_add(slug, path, make_request(form=GOOD_ADD), db)
+                self.assertEqual(cm.exception.status_code, 404, (slug, path))
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_add("site", "shop", make_request(host="evil.example", form=GOOD_ADD), db)
+            self.assertEqual(cm.exception.status_code, 404)
+        db.execute.assert_not_called()
+
+    async def test_foreign_origin_is_404(self):
+        db = AsyncMock()
+        m1, m2 = patched()
+        with m1, m2:
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_add("site", "shop",
+                                  make_request(form=GOOD_ADD, origin="https://evil.example"), db)
+            self.assertEqual(cm.exception.status_code, 404)
+        db.execute.assert_not_called()
+
+    async def test_rate_limit_404s_over_limit_posts(self):
+        pc._cart_hits[f"203.0.113.10:{HOST}:site"] = [1e12] * pc._CART_RATE_MAX_REQUESTS
+        db = AsyncMock()
+        m1, m2 = patched()
+        with m1, m2:
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
+            self.assertEqual(cm.exception.status_code, 404)
+        db.execute.assert_not_called()
+
+    async def test_honeypot_gets_fake_success_and_stores_nothing(self):
+        db = AsyncMock()
+        m1, m2 = patched()
+        with m1, m2:
+            res = await pc.cart_add("site", "shop",
+                                    make_request(form=make_form([("product", PRODUCT),
+                                                                 ("website", "http://spam")])), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/shop")
+        db.execute.assert_not_called()
+
+    async def test_bad_keys_product_and_qty_are_400(self):
+        m1, m2 = patched()
+        variants = (
+            [("qty", "1"), ("website", "")],                       # missing product
+            [("product", "not-a-uuid"), ("website", "")],
+            [("product", PRODUCT.upper()), ("website", "")],       # non-canonical uuid
+            [("product", PRODUCT), ("product", PRODUCT)],          # duplicated key
+            [("product", PRODUCT), ("qty", "abc"), ("website", "")],
+            [("product", PRODUCT), ("qty", "-1"), ("website", "")],
+            [("product", PRODUCT), ("qty", "1000"), ("website", "")],
+            [("product", PRODUCT), ("extra", "x"), ("website", "")],
+        )
+        for pairs in variants:
+            pc._cart_hits.clear()
+            db = AsyncMock()
+            with m1, m2:
+                with self.assertRaises(pc.HTTPException) as cm:
+                    await pc.cart_add("site", "shop", make_request(form=make_form(pairs)), db)
+                self.assertEqual(cm.exception.status_code, 400, pairs)
+            db.execute.assert_not_called()
+
+    async def test_oversize_body_is_404(self):
+        db = AsyncMock()
+        m1, m2 = patched()
+        with m1, m2:
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_add("site", "shop",
+                                  make_request(form=GOOD_ADD, content_length=str(pc._MAX_BODY_BYTES + 1)), db)
+            self.assertEqual(cm.exception.status_code, 404)
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_add("site", "shop",
+                                  make_request(form=GOOD_ADD, body_chunks=(b"x" * (pc._MAX_BODY_BYTES + 1),)), db)
+            self.assertEqual(cm.exception.status_code, 404)
+
+    async def test_unexposable_product_redirects_without_writing(self):
+        for item in (None, SourceUnavailable("no")):
+            pc._cart_hits.clear()
+            db = db_scripted([None, activation_row(), None, None])
+            m1 = patch(_MODULES, new=AsyncMock(return_value=[]))
+            if isinstance(item, Exception):
+                m2 = patch(_CARDS, new=AsyncMock(side_effect=item))
+            else:
+                m2 = patch(_CARDS, new=AsyncMock(return_value=None))
+            with m1, m2:
+                res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, cookie=TOKEN), db)
+            self.assertEqual(res.status_code, 303)
+            self.assertEqual(res.headers["location"], "/site/site/shop")
+            self.assertNotIn("set-cookie", res.headers)
+            self.assertEqual(db.execute.await_count, 4)  # activation x3 + bind only
+            db.commit.assert_not_awaited()
+
+    async def test_add_without_cookie_creates_cart_and_sets_cookie(self):
+        db = db_scripted([None, activation_row(), None, None, None])  # +INSERT
+        m1, m2 = patched()
+        with m1, m2:
+            res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/shop?lang=en")
+        cookie = res.headers["set-cookie"]
+        self.assertIn(f"{pc._CART_COOKIE}=", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("Path=/site/site", cookie)
+        self.assertIn("samesite=lax", cookie.lower())
+        insert_call = db.execute.await_args_list[4]
+        params = insert_call.args[1]
+        self.assertEqual(params["items"], f'[{{"p": "{PRODUCT}", "q": 1}}]')
+        self.assertEqual(len(params["h"]), 64)
+        db.commit.assert_awaited()
+
+    async def test_add_with_cookie_updates_existing_cart(self):
+        db = db_scripted(add_script(cart_row([{"p": PRODUCT, "q": 2}])) + [None])  # +UPDATE
+        m1, m2 = patched()
+        with m1, m2:
+            res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, cookie=TOKEN), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertNotIn("set-cookie", res.headers)
+        update_call = db.execute.await_args_list[5]
+        self.assertEqual(update_call.args[1]["items"], f'[{{"p": "{PRODUCT}", "q": 3}}]')
+        db.commit.assert_awaited()
+
+    async def test_set_zero_removes_the_line(self):
+        db = db_scripted(add_script(cart_row([{"p": PRODUCT, "q": 2}])) + [None])  # +UPDATE
+        m1, m2 = patched()
+        with m1, m2:
+            res = await pc.cart_set("site", "shop",
+                                    make_request(form=make_form([("product", PRODUCT), ("qty", "0"),
+                                                                 ("website", "")]), cookie=TOKEN), db)
+        self.assertEqual(res.status_code, 303)
+        update_call = db.execute.await_args_list[5]
+        self.assertEqual(update_call.args[1]["items"], "[]")
+        db.commit.assert_awaited()
+
+    async def test_set_requires_qty(self):
+        db = AsyncMock()
+        m1, m2 = patched()
+        with m1, m2:
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_set("site", "shop", make_request(form=GOOD_ADD), db)
+            self.assertEqual(cm.exception.status_code, 400)
+
+    async def test_full_cart_drops_new_lines_without_oracle(self):
+        full = [{"p": str(uuid.uuid4()), "q": 1} for _ in range(pc._MAX_ITEMS)]
+        other = "c3d186ce-54ce-6035-b756-e64189827e71"
+        db = db_scripted(add_script(cart_row(full)))
+        m1, m2 = patched()
+        with m1, m2:
+            res = await pc.cart_add("site", "shop",
+                                    make_request(form=make_form([("product", other), ("website", "")]),
+                                                 cookie=TOKEN), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(db.execute.await_count, 5)  # activation x3 + bind + select; no write
+        db.commit.assert_not_awaited()
+
+
+if __name__ == "__main__":
+    unittest.main()

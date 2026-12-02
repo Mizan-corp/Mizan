@@ -93,3 +93,26 @@ class SiteSettings(TenantScoped, Base):
     value: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+
+
+class SiteCart(TenantScoped, Base):
+    """One anonymous visitor cart (store commerce slice, Functions blocks).
+
+    Written only by the public cart endpoints after the activation gate, rate
+    limit, honeypot and product exposability check; read server-side at cart
+    render and checkout. token_hash is the SHA-256 of the cookie token - the
+    raw token never reaches the database. items holds
+    [{"p": product_id, "q": quantity}] with no prices: everything is re-priced
+    from Inventory at render and checkout. status moves open -> converted at
+    checkout and order_number pins the created order so a repeated submit
+    cannot duplicate it."""
+
+    __tablename__ = "site_carts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    items: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    order_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
