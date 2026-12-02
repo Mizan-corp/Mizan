@@ -1,0 +1,100 @@
+"""The checkout block (store commerce slice 4): registry validation and the
+render modes.
+
+Live only when a hosting runtime passes the checkout dict (post_base): the
+public visitor route does, so a published page carries a working plain-POST
+checkout form (name, phone, address, notes + honeypot, language on the
+action). After a successful checkout the route passes the order number and
+the block renders its confirmation state instead. Everywhere else - Studio
+canvas, signed-in preview, exports - the same tree renders an inert disabled
+form that can never post, mirroring the form block's rule.
+"""
+import unittest
+
+from app.framework.manifest import page_problems
+from app.platform.site.render import render_page
+
+POST_BASE = "/cart/mysite/shop/checkout"
+
+
+def checkout_tree(content=None):
+    return {
+        "id": "n_root1", "type": "section",
+        "settings": {"desktop": {}}, "content": {},
+        "children": [{
+            "id": "n_cols01", "type": "columns", "settings": {"desktop": {}}, "content": {},
+            "children": [{
+                "id": "n_col001", "type": "column", "settings": {}, "content": {},
+                "children": [{
+                    "id": "n_chk001", "type": "checkout",
+                    "settings": {"desktop": {}},
+                    "content": {"en": content or {}},
+                }],
+            }],
+        }],
+    }
+
+
+class CheckoutBlockTests(unittest.TestCase):
+    def test_in_registry_and_validates(self):
+        self.assertEqual(page_problems(checkout_tree()), [])
+
+    def test_live_form_posts_details_with_honeypot(self):
+        html = render_page(checkout_tree(), lang="en",
+                           checkout={"post_base": POST_BASE, "ordered": None})
+        self.assertIn(f'<form class="mz-form mz-checkout" method="post" action="{POST_BASE}?lang=en">', html)
+        self.assertIn('name="name" type="text" maxlength="128" required>', html)
+        self.assertIn('name="phone" type="tel" maxlength="32" required>', html)
+        self.assertIn('name="address" maxlength="1000" rows="3">', html)
+        self.assertIn('name="notes" maxlength="1000" rows="3">', html)
+        self.assertIn('name="website" tabindex="-1" autocomplete="off"', html)
+        self.assertIn('type="submit">Place order</button>', html)
+        self.assertNotIn("disabled", html)
+
+    def test_inert_without_base_can_never_post(self):
+        html = render_page(checkout_tree(), lang="en")
+        self.assertIn("mz-form-inert", html)
+        self.assertIn('type="button" disabled>Place order</button>', html)
+        self.assertNotIn("<form", html)
+        self.assertNotIn('name="website"', html)
+
+    def test_confirmation_state_replaces_the_form(self):
+        html = render_page(checkout_tree(), lang="en",
+                           checkout={"post_base": POST_BASE, "ordered": "ORD-202612-4242"})
+        self.assertIn("mz-checkout-done", html)
+        self.assertIn("Thank you! We will call you to confirm your order.", html)
+        self.assertIn("Order number: ORD-202612-4242", html)
+        self.assertNotIn("<form", html)
+
+    def test_malformed_order_number_renders_the_form(self):
+        html = render_page(checkout_tree(), lang="en",
+                           checkout={"post_base": POST_BASE, "ordered": "ORD-1; DROP TABLE orders;--"})
+        self.assertIn('type="submit">Place order</button>', html)
+        self.assertNotIn("DROP TABLE", html)
+
+    def test_labels_and_title_are_escaped(self):
+        tree = checkout_tree({"title": '<img src=x onerror=alert(1)>',
+                              "name_label": 'Na"><script>me'})
+        html = render_page(tree, lang="en", checkout={"post_base": POST_BASE, "ordered": None})
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("<img src=x", html)
+
+    def test_custom_labels_render(self):
+        tree = checkout_tree()
+        tree["children"][0]["children"][0]["children"][0]["content"] = {
+            "ar": {"title": "إتمام الطلب", "name_label": "الاسم",
+                   "phone_label": "رقم الهاتف", "submit_label": "تأكيد الطلب",
+                   "success_message": "شكرًا!", "order_label": "رقم الطلب"}}
+        html = render_page(tree, lang="ar", checkout={"post_base": POST_BASE, "ordered": None})
+        self.assertIn("إتمام الطلب", html)
+        self.assertIn("الاسم", html)
+        self.assertIn('type="submit">تأكيد الطلب</button>', html)
+        self.assertIn(f'action="{POST_BASE}?lang=ar"', html)
+        done = render_page(tree, lang="ar",
+                           checkout={"post_base": POST_BASE, "ordered": "ORD-202612-0001"})
+        self.assertIn("شكرًا!", done)
+        self.assertIn("رقم الطلب: ORD-202612-0001", done)
+
+
+if __name__ == "__main__":
+    unittest.main()

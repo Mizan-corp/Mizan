@@ -53,9 +53,11 @@ def test_the_registry_covers_the_contract_blocks():
     # 'add_to_cart' joined with store commerce slice 3b: projection-generated
     # purchase entry on rendered product cards (never author-placed), live only
     # where the visitor runtime passes the cart add-action base.
+    # 'checkout' joined with store commerce slice 4: the block, its renderer
+    # branch and the public checkout POST (COD, one order per cart) land together.
     assert set(PAGE_BLOCKS) == {"section", "columns", "column", "canvas", "heading", "text", "image",
                                 "gallery", "video_embed", "button", "icon", "icon_list", "spacer",
-                                "divider", "html", "form", "cart", "add_to_cart"}
+                                "divider", "html", "form", "cart", "add_to_cart", "checkout"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 
