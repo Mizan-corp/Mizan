@@ -220,13 +220,13 @@ const STATIC_PAGES: StaticPage[] = [
     ar: {
       title: "تفويض اختبار اختراق | ميزان",
       description:
-        "تفويض جهاز يوسف مجدي (Dell Latitude 5400) بإجراء اختبار اختراق على allmizan.live وبيئات ميزان الاختبارية، صادر من مالك ميزان عمار محمد.",
+        "تفويض جهاز يوسف مجدي (Dell Latitude 5400، اسم المضيف Netero، نظام Fedora Linux 45) بإجراء اختبار اختراق على allmizan.live وبيئات ميزان الاختبارية.",
       crumb: "تفويض اختبار الاختراق",
     },
     en: {
       title: "Penetration Testing Authorization | Mizan",
       description:
-        "Yousif Magdy's laptop (Dell Latitude 5400) is authorized to perform penetration testing on allmizan.live and Mizan test environments. Granted by owner Ammar Mohamed.",
+        "Yousif Magdy's laptop (Dell Latitude 5400, hostname Netero, Fedora Linux 45) is authorized for penetration testing on allmizan.live and Mizan test environments.",
       crumb: "Pentest authorization",
     },
   },
