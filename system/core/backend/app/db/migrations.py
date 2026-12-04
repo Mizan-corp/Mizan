@@ -4750,3 +4750,24 @@ MIGRATIONS.append(("v129_site_maintenance_requests", """
     CREATE POLICY tenant_isolation ON site_maintenance_requests
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+MIGRATIONS.append(("v130_site_maintenance_lookups", """
+    -- Maintenance tracking D4: one-time, five-minute visitor result tokens (only the
+    -- SHA-256 is stored); RLS like site_carts.
+    CREATE TABLE IF NOT EXISTS site_maintenance_lookups (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        token_hash varchar(64) NOT NULL,
+        request_id uuid NOT NULL REFERENCES site_maintenance_requests(id) ON DELETE CASCADE,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_site_maintenance_lookups_hash ON site_maintenance_lookups (tenant_id, token_hash);
+    ALTER TABLE site_maintenance_lookups ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_maintenance_lookups FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_maintenance_lookups;
+    CREATE POLICY tenant_isolation ON site_maintenance_lookups
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

@@ -150,3 +150,21 @@ class SiteMaintenanceRequest(TenantScoped, Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+
+
+class SiteMaintenanceLookup(TenantScoped, Base):
+    """One one-time visitor result token for the maintenance lookup (design D4).
+
+    Written by the public track endpoint after a correct code+phone pair; spent by
+    the block renderer through a conditional UPDATE. Only the SHA-256 of the token is
+    stored. Expired and spent rows are inert and only ever read by token hash."""
+
+    __tablename__ = "site_maintenance_lookups"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("site_maintenance_requests.id", ondelete="CASCADE"), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
