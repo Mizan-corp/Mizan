@@ -1,8 +1,8 @@
 """Offline tests for the Website tab's maintenance surface (app/platform/site/maintenance.py):
 the list stays inside the caller's workspace, step and cancelled filters and search behave,
 an unknown step filter is a 422, create generates an unguessable Crockford code, a foreign
-or missing request is a 404, a cancelled request refuses step updates, and cancel is
-idempotent. Design: docs/studio-maintenance-tracking-design.md."""
+or missing request is a 404, a cancelled request refuses step updates, the step call sets/keeps/clears the two notes,
+and cancel is idempotent. Design: docs/studio-maintenance-tracking-design.md."""
 
 import os
 import sys
@@ -134,6 +134,51 @@ class StepTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.status_code, 404)
         compiled = str(db.execute.call_args[0][0].compile(compile_kwargs={"literal_binds": True}))
         self.assertIn(TID.hex, compiled.replace("-", ""))
+
+    async def test_step_call_sets_both_notes_trimmed(self):
+        request = make_request()
+        db = db_returning(request, mode="one")
+        out = await maintenance.update_maintenance_step(
+            request.id, MaintenanceStepIn(step=2, public_note="  القطعة هتوصل الأحد  ", internal_note=" طلبنا من المورد "),
+            db=db, user=USER)
+        self.assertEqual(request.public_note, "القطعة هتوصل الأحد")
+        self.assertEqual(request.internal_note, "طلبنا من المورد")
+        self.assertEqual(out["item"]["public_note"], "القطعة هتوصل الأحد")
+        db.commit.assert_awaited_once()
+
+    async def test_omitted_notes_stay_as_they_are(self):
+        request = make_request(public_note="قديمة", internal_note="داخلي")
+        await maintenance.update_maintenance_step(
+            request.id, MaintenanceStepIn(step=1), db=db_returning(request, mode="one"), user=USER)
+        self.assertEqual(request.public_note, "قديمة")
+        self.assertEqual(request.internal_note, "داخلي")
+
+    async def test_blank_or_null_note_clears_only_that_note(self):
+        request = make_request(public_note="قديمة", internal_note="داخلي")
+        await maintenance.update_maintenance_step(
+            request.id, MaintenanceStepIn(step=1, public_note="   "), db=db_returning(request, mode="one"), user=USER)
+        self.assertIsNone(request.public_note)
+        self.assertEqual(request.internal_note, "داخلي")
+        await maintenance.update_maintenance_step(
+            request.id, MaintenanceStepIn(step=1, internal_note=None), db=db_returning(request, mode="one"), user=USER)
+        self.assertIsNone(request.internal_note)
+
+    async def test_cancelled_request_keeps_its_notes_when_step_is_refused(self):
+        request = make_request(cancelled_at=datetime.now(timezone.utc), public_note="قديمة")
+        db = db_returning(request, mode="one")
+        with self.assertRaises(HTTPException) as ctx:
+            await maintenance.update_maintenance_step(
+                request.id, MaintenanceStepIn(step=1, public_note="جديدة"), db=db, user=USER)
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(request.public_note, "قديمة")
+        db.commit.assert_not_awaited()
+
+    def test_note_length_is_bounded(self):
+        with self.assertRaises(Exception):
+            MaintenanceStepIn(step=1, public_note="x" * 2001)
+        with self.assertRaises(Exception):
+            MaintenanceStepIn(step=1, internal_note="x" * 2001)
+        MaintenanceStepIn(step=1, public_note="x" * 2000, internal_note="x" * 2000)
 
     async def test_cancelled_request_refuses_step_updates(self):
         request = make_request(cancelled_at=datetime.now(timezone.utc))
