@@ -4722,3 +4722,31 @@ MIGRATIONS.append(("v128_storefront_order_items_unit_cost", """
     -- merchant confirm; a cancel restores the line at exactly this cost.
     ALTER TABLE storefront_order_items ADD COLUMN IF NOT EXISTS unit_cost double precision;
 """))
+
+MIGRATIONS.append(("v129_site_maintenance_requests", """
+    -- Maintenance tracking (docs/studio-maintenance-tracking-design.md): website-side
+    -- repair records with an unguessable tracking code; RLS like site_carts.
+    CREATE TABLE IF NOT EXISTS site_maintenance_requests (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        tracking_code varchar(16) NOT NULL,
+        customer_name varchar(128) NOT NULL,
+        customer_phone varchar(32) NOT NULL,
+        device_label varchar(255) NOT NULL,
+        fault text NOT NULL DEFAULT '',
+        step smallint NOT NULL DEFAULT 0,
+        public_note text,
+        internal_note text,
+        cancelled_at timestamptz,
+        created_at timestamptz DEFAULT now(),
+        updated_at timestamptz DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_site_maintenance_tenant_code ON site_maintenance_requests (tenant_id, tracking_code);
+    CREATE INDEX IF NOT EXISTS ix_site_maintenance_tenant_updated ON site_maintenance_requests (tenant_id, updated_at);
+    ALTER TABLE site_maintenance_requests ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_maintenance_requests FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_maintenance_requests;
+    CREATE POLICY tenant_isolation ON site_maintenance_requests
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

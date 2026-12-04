@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, func, text
+from sqlalchemy import DateTime, ForeignKey, Integer, SmallInteger, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -114,5 +114,39 @@ class SiteCart(TenantScoped, Base):
     items: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
     order_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+
+
+# The repair ladder (maintenance tracking D5): stored as an index on
+# SiteMaintenanceRequest.step; cancelled is cancelled_at, not a step. The
+# bilingual display labels live with the renderers (slices 3-4).
+MAINTENANCE_STEPS = ("received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered")
+
+
+class SiteMaintenanceRequest(TenantScoped, Base):
+    """One repair/device tracking record (maintenance tracking, Functions blocks;
+    docs/studio-maintenance-tracking-design.md).
+
+    Website-side per G11: written by the merchant from the Website tab, read by
+    visitors only through the code+phone lookup, which returns the public minimum.
+    tracking_code is the capability (D2): MNT- + 8 Crockford-base32 characters from
+    a cryptographic RNG - never sequential. step indexes MAINTENANCE_STEPS;
+    cancelled_at marks a cancelled request, which the visitor sees as a plain
+    cancellation without a step. internal_note never leaves the back office."""
+
+    __tablename__ = "site_maintenance_requests"
+    __table_args__ = (UniqueConstraint("tenant_id", "tracking_code", name="uq_site_maintenance_code"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tracking_code: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    customer_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    customer_phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    device_label: Mapped[str] = mapped_column(String(255), nullable=False)
+    fault: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    step: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    public_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    internal_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())

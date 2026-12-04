@@ -198,3 +198,8 @@ router.include_router(orders_router)
 # messages (written by the anonymous public form endpoint, read here only).
 from .forms import forms_router
 router.include_router(forms_router)
+
+# Website maintenance: the Website tab's merchant surface for repair-tracking
+# records (docs/studio-maintenance-tracking-design.md; website-side per G11).
+from .maintenance import maintenance_router
+router.include_router(maintenance_router)
