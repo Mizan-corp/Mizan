@@ -25,6 +25,18 @@ from app.framework.manifest import PAGE_BLOCKS, PAGE_LANGUAGE, PAGE_NODE_ID, pag
 # Order numbers the checkout block echoes on its confirmation state.
 ORDER_NUMBER = re.compile(r"^ORD-\d{6}-\d{4}$")
 
+# Maintenance tracking (design D5): the fixed bilingual step ladder the visitor sees. Keys
+# mirror app.platform.site.models.MAINTENANCE_STEPS (a test pins the match).
+TRACK_STEP_LABELS = {
+    "ar": {"received": "تم الاستلام", "diagnosis": "الفحص والتشخيص", "waiting_parts": "بانتظار قطع غيار",
+           "repairing": "جارٍ الإصلاح", "ready": "جاهز للاستلام", "delivered": "تم التسليم",
+           "cancelled": "ملغي"},
+    "en": {"received": "Received", "diagnosis": "Diagnosis", "waiting_parts": "Waiting for parts",
+           "repairing": "Repairing", "ready": "Ready for pickup", "delivered": "Delivered",
+           "cancelled": "Cancelled"},
+}
+_TRACK_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
 # Rich text (the text block) may use these; the html block adds EXTRA_TAGS. No inline styles,
 # no event handlers, no scripts: the runtime CSP forbids them, so the sanitizer drops them.
 SAFE_TAGS = ("p", "br", "strong", "b", "em", "i", "u", "s", "a", "ul", "ol", "li",
@@ -170,7 +182,7 @@ def _icon_svg(name: str) -> str:
 def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None = None,
                        form_action_base: str | None = None, form_sent: str | None = None,
                        cart: dict | None = None, cart_add_base: str | None = None,
-                       checkout: dict | None = None) -> str:
+                       checkout: dict | None = None, track: dict | None = None) -> str:
     ntype = node.get("type")
     if ntype not in PAGE_BLOCKS:
         return ""
@@ -178,7 +190,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     # become CSS classes on the single-render visitor route); inner renders content.
     s = _settings(node, device)
     c = _content(node, lang)
-    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout)
+    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track)
                    for k in node.get("children") or [] if isinstance(k, dict))
 
     if ntype == "section":
@@ -222,7 +234,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             track_cls = " mz-cols-custom-m"
             track_style = f' style="--mz-tracks-m:{m_weights}"'
         if s.get("reverse") is True:
-            kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart_add_base)
+            kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
+                                        checkout, track)
                            for k in reversed(node.get("children") or []) if isinstance(k, dict))
         return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
     if ntype == "column":
@@ -457,6 +470,60 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     + f'<button class="mz-button mz-button-primary mz-form-submit" type="submit">{submit}</button></form>')
         return ('<div class="mz-form mz-form-inert mz-checkout">' + "".join(parts)
                 + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
+    if ntype == "maintenance_track":
+        # Repair tracking lookup (design D4/D6). Live POST form only when a hosting
+        # runtime passes the track dict (the public visitor route); previews and
+        # exports render the same fields inert so it can never post anywhere. A
+        # spent lookup token shows only the public view: device label, step
+        # position, public note and update date.
+        node_id = node.get("id") if isinstance(node.get("id"), str) else ""
+        labels = TRACK_STEP_LABELS.get(lang) or TRACK_STEP_LABELS["en"]
+        ar = lang == "ar"
+        parts = []
+        if c.get("title"):
+            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
+        result = track.get("result") if isinstance(track, dict) else None
+        if isinstance(result, dict) and result.get("step_key") in labels and isinstance(result.get("device_label"), str):
+            key = result["step_key"]
+            pos, total = result.get("step_position"), result.get("step_total")
+            step_text = labels[key]
+            if (key != "cancelled" and isinstance(pos, int) and not isinstance(pos, bool)
+                    and isinstance(total, int) and not isinstance(total, bool) and 1 <= pos <= total <= 20):
+                step_text = (f"الخطوة {pos} من {total}" if ar else f"Step {pos} of {total}") + f" · {labels[key]}"
+            parts.append(f'<p class="mz-track-device">{_esc(result["device_label"])}</p>')
+            parts.append(f'<p class="mz-track-step" role="status">{_esc(step_text)}</p>')
+            note = result.get("public_note")
+            if isinstance(note, str) and note:
+                parts.append(f'<p class="mz-track-note">{_esc(note)}</p>')
+            updated = result.get("updated_on")
+            if isinstance(updated, str) and _TRACK_DATE.fullmatch(updated):
+                parts.append(f'<p class="mz-track-updated">{"آخر تحديث" if ar else "Last update"}: {_esc(updated)}</p>')
+            return '<div class="mz-form mz-track mz-track-result">' + "".join(parts) + '</div>'
+        if isinstance(track, dict) and track.get("not_found") is True:
+            msg = c.get("not_found_text") or (
+                "لم نجد طلبًا بهذا الكود ورقم الهاتف. راجع البيانات وحاول مرة أخرى." if ar
+                else "We could not find a repair for that code and phone number. Check both and try again.")
+            parts.append(f'<p class="mz-form-error" role="alert">{_esc(msg)}</p>')
+        fields = [("code", c.get("code_label") or ("كود التتبع" if ar else "Tracking code"), "text", 12),
+                  ("phone", c.get("phone_label") or ("رقم الهاتف" if ar else "Phone"), "tel", 32)]
+        for fname, flabel, fkind, fmax in fields:
+            field_id = f"mz-f-{node_id}-{fname}"
+            label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
+            extra = ' autocapitalize="characters" spellcheck="false" autocomplete="off"' if fname == "code" else ""
+            control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
+                       f'type="{fkind}" maxlength="{fmax}" required{extra}>')
+            parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
+        submit = _esc(c.get("submit_label") or ("تتبع جهازي" if ar else "Track my device"))
+        post_base = track.get("post_base") if isinstance(track, dict) else None
+        if post_base:
+            action = f"{str(post_base).rstrip('/')}?lang={lang}"
+            honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                        '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+            return (f'<form class="mz-form mz-track" method="post" action="{_esc(action)}">'
+                    + "".join(parts) + honeypot
+                    + f'<button class="mz-button mz-button-primary mz-form-submit" type="submit">{submit}</button></form>')
+        return ('<div class="mz-form mz-form-inert mz-track">' + "".join(parts)
+                + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
     if ntype == "spacer":
         return '<div class="mz-spacer" aria-hidden="true"></div>'
     if ntype == "divider":
@@ -470,7 +537,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
 def _render_node(node: dict, lang: str, device: str, link_base: str | None = None,
                  form_action_base: str | None = None, form_sent: str | None = None,
                  cart: dict | None = None, cart_add_base: str | None = None,
-                 checkout: dict | None = None) -> str:
+                 checkout: dict | None = None, track: dict | None = None) -> str:
     # Per-device visibility on the single-render visitor route: the page is
     # rendered once (desktop settings) and narrow viewports adapt through media
     # queries, so a mobile `visible` override becomes a CSS class instead of a
@@ -483,7 +550,8 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
             return ""
     elif device == "desktop" and ((node.get("settings") or {}).get("mobile") or {}).get("visible") is False:
         device_visibility_class = "mz-hide-mobile"
-    rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout)
+    rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
+                                  checkout, track)
     if not rendered:
         return ""
     if device_visibility_class:
@@ -626,6 +694,7 @@ _BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:64
 _BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-addcart{display:inline-block;margin:0 0 24px;margin-inline-end:12px}.mz-addcart .mz-button{margin:0}.mz-addcart-inert .mz-addcart-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-checkout{max-width:520px}.mz-checkout-orderno{font-weight:650;margin:10px 0 0}"
+_BASE_CSS += ".mz-track{max-width:520px}.mz-track-device{font-weight:650;margin:0 0 6px}.mz-track-step{margin:0 0 6px}.mz-track-note,.mz-track-updated{margin:0 0 6px;opacity:.8}"
 _BASE_CSS += ".mz-site-logo{height:32px;width:auto}.mz-site-footer a{color:inherit;text-decoration:none}.mz-footer-groups{display:flex;gap:32px;flex-wrap:wrap}.mz-footer-group{display:flex;flex-direction:column;gap:10px}.mz-footer-group-title{font-weight:650}.mz-footer-socials{display:flex;gap:14px;align-items:center}.mz-footer-social{display:inline-flex;align-items:center;min-height:44px}.mz-footer-social svg{width:20px;height:20px}"
 for _token, _size in _SPACER_PX.items():
     _BASE_CSS += (f".mz-padding-{_token}{{padding:{_size}px}}.mz-gap-{_token}{{gap:{_size}px}}"
@@ -636,7 +705,8 @@ for _token, _size in _SPACER_PX.items():
 def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate: bool = True,
                 link_base: str | None = None, form_action_base: str | None = None,
                 form_sent: str | None = None, cart: dict | None = None,
-                cart_add_base: str | None = None, checkout: dict | None = None) -> str:
+                cart_add_base: str | None = None, checkout: dict | None = None,
+                track: dict | None = None) -> str:
     """The page body: every visible block of the published tree, in order.
     `form_action_base`: per-page submission URL prefix (e.g. "/forms/studio/about");
     when set, form blocks render as live POST forms to <base>/<node_id>. `form_sent`:
@@ -648,14 +718,18 @@ def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate:
     when set, add_to_cart blocks render as live POST forms, otherwise inert.
     `checkout`: {"post_base": "/cart/<slug>/<page>/checkout", "ordered": order
     number after a successful checkout} for the checkout block; absent (previews,
-    exports) it renders inert."""
+    exports) it renders inert.
+    `track`: {"post_base": "/track/<slug>/<page>", "result": public view of a spent lookup
+    token or None, "not_found": bool} for the maintenance_track block; absent (previews,
+    exports) it renders an inert form."""
     if validate and page_problems(tree):
         raise ValueError("render_page() takes a tree that passed page_problems()")
     def unresolved(node):
         return isinstance(node, dict) and ("bindings" in node or "repeat" in node or "card" in node or any(unresolved(c) for c in node.get("children", []) or []))
     if unresolved(tree):
         raise ValueError("Dynamic content requires authorized provider resolution before rendering.")
-    return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout)
+    return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout,
+                        track)
 
 
 def _site_link(href: str, link_base: str | None) -> str:
@@ -918,7 +992,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     device: str = "desktop", link_base: str | None = None,
                     form_action_base: str | None = None, form_sent: str | None = None,
                     cart: dict | None = None, cart_add_base: str | None = None,
-                    checkout: dict | None = None) -> str:
+                    checkout: dict | None = None, track: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -973,6 +1047,6 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,
-                                     checkout=checkout) + footer_html
+                                     checkout=checkout, track=track) + footer_html
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme), body=body)

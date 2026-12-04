@@ -557,3 +557,5 @@
 .preview-frame .mz-cart-inert .mz-cart-qtysample{opacity:.7}
 .preview-frame .mz-checkout{max-width:520px}
 .preview-frame .mz-checkout-orderno{font-weight:650;margin:10px 0 0}
+.preview-frame .mz-track{max-width:520px}
+.preview-frame .mz-track-device{font-weight:650;margin:0 0 6px}

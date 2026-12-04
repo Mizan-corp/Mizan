@@ -268,7 +268,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          route_kind: str | None = None, form_action_base: str | None = None,
                          form_sent: str | None = None, cart_cookie: str | None = None,
                          cart_set_base: str | None = None, cart_allow_data: bool = False,
-                         cart_add_base: str | None = None, checkout: dict | None = None) -> str:
+                         cart_add_base: str | None = None, checkout: dict | None = None,
+                         track: dict | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -315,7 +316,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
-                           checkout=checkout)
+                           checkout=checkout, track=track)
 
 
 @router.api_route("/site/{slug}/{page_path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -379,6 +380,19 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if not _synthetic_ok(page.published_tree, host):
                 raise _not_found()
             theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
+        # Maintenance tracking (design D4): a one-time ?tr= token is spent here, on a
+        # real GET only (HEAD must not burn it), then the tenant is bound again
+        # because the commit that persists the spend clears the transaction-local
+        # binding. A spent, expired or unknown token renders the plain form.
+        track = {"post_base": f"/track/{slug}/{page_path}",
+                 "not_found": request.query_params.get("trn") == "1", "result": None}
+        tr_token = request.query_params.get("tr")
+        if tr_token and request.method == "GET":
+            from .public_track import _has_block, consume_lookup
+            if _has_block(page.published_tree):
+                track["result"] = await consume_lookup(db, tr_token)
+                await db.commit()
+                await bind_tenant(db, row.tid)
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(
@@ -397,6 +411,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 cart_add_base=f"/cart/{slug}/{page_path}/add",
                 checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
                           "ordered": request.query_params.get("ordered")},
+                track=track,
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),

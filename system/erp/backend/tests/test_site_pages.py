@@ -57,7 +57,8 @@ def test_the_registry_covers_the_contract_blocks():
     # branch and the public checkout POST (COD, one order per cart) land together.
     assert set(PAGE_BLOCKS) == {"section", "columns", "column", "canvas", "heading", "text", "image",
                                 "gallery", "video_embed", "button", "icon", "icon_list", "spacer",
-                                "divider", "html", "form", "cart", "add_to_cart", "checkout"}
+                                "divider", "html", "form", "cart", "add_to_cart", "checkout",
+                                "maintenance_track"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 
