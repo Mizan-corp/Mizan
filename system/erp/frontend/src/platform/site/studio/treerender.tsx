@@ -284,6 +284,29 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'maintenance_track': {
+      // Studio always renders the inert sample (mirrors render.py without
+      // track data): sample fields that can never post.
+      const trkTitle = typeof c.title === 'string' ? c.title : '';
+      const trkFields: [string, string][] = [
+        [String(c.code_label ?? 'Tracking code'), 'text'],
+        [String(c.phone_label ?? 'Phone'), 'tel'],
+      ];
+      inner = (
+        <div className="mz-form mz-form-inert mz-track">
+          {trkTitle && <p className="mz-form-title">{trkTitle}</p>}
+          {trkFields.map(([label, kind]) => (
+            <div className="mz-form-field" key={label}>
+              <span className="mz-form-label">{label}</span>
+              <input className="mz-form-input" type={kind} readOnly />
+            </div>
+          ))}
+          <button className="mz-button mz-button-primary mz-form-submit" type="button" disabled>
+            {String(c.submit_label ?? 'Track my device')}
+          </button>
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;

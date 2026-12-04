@@ -1,7 +1,7 @@
 import {pageRecipes} from './library/pages/recipes';
 import type { PageNode } from './pagetree';
 import { nativeNodes } from './nativeTree';
-export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'category_cards'|'contact_form'|'cart'|'checkout';
+export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track';
 export type TemplateKind='studio'|'service'|'editorial';
 export {blockCatalog} from './library/blocks/catalog';
 export const templateCatalog:{id:TemplateKind;name:string;description:string}[]=[
@@ -39,6 +39,7 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  if(kind==='icon_list')return row([col([h('Why people choose us',2),node('icon_list',{items:[{icon:'Wrench',text:'First reason. Replace it with your own.'},{icon:'ShieldCheck',text:'Second reason. Make it yours.'},{icon:'Truck',text:'Third reason. Keep each one short.'}]})])]);
  if(kind==='cart')return row([col([node('cart',{title:'Shopping cart',empty_message:'Your cart is empty.',qty_label:'Quantity',update_label:'Update',remove_label:'Remove',total_label:'Total'})])]);
  if(kind==='checkout')return row([col([node('checkout',{title:'Checkout',name_label:'Name',phone_label:'Phone',address_label:'Address',notes_label:'Notes',submit_label:'Place order',success_message:'Thank you! We will call you to confirm your order.',order_label:'Order number'})])]);
+ if(kind==='maintenance_track')return row([col([node('maintenance_track',{title:'Track your repair',code_label:'Tracking code',phone_label:'Phone',submit_label:'Track my device',not_found_text:'We could not find a repair for that code and phone number. Check both and try again.'})])]);
  if(kind==='contact_form')return row([col([h('We would love to hear from you.',2),t('Visitors send a message through this form; you read every message in the Website tab.'),node('form',{title:'Contact us',name_label:'Name',email_label:'Email',phone_label:'Phone',message_label:'Message',submit_label:'Send',success_message:'Thank you! We will get back to you soon.'},{desktop:{field_name:true,field_phone:false}})])]);
  if(kind==='category_cards')return row([1,2,3].map(i=>col([art('Category artwork '+i,i%2===0),h('Category name '+i),t('One short line about this category. Replace it with your own.'),node('button',{label:'Browse category',href:'#'},{desktop:{style:'ghost'}})])));
  if(kind==='features')return node('columns',{}, {desktop:{columns:3,gap:'m'},mobile:{stack:true}},['Thoughtful by design','Made for real life','Room for your ideas'].map((title,i)=>node('column',{}, {desktop:{padding:'s'}},[node('heading',{text:title},{desktop:{level:3}}),node('text',{html:`<p>Benefit ${i+1}: explain what makes your work different, in your own words.</p>`})])));
