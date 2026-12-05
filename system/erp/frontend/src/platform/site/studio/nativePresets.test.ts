@@ -40,3 +40,17 @@ it('the block library lists the account block under Functions',()=>{
  expect(entry?.category).toBe('Functions');
  expect(entry?.description).toContain('WhatsApp');
 });
+it('account_addresses preset is a valid native tree with one address block',()=>{
+ const tree=toPageTree(initialProject);
+ const state=changeStructure({tree,past:[] as typeof tree[],future:[] as typeof tree[]},{kind:'preset',preset:'account_addresses'});
+ assertNativeTree(state.tree);
+ const blocks=nativeNodes(state.tree).filter(n=>n.type==='account_addresses');
+ expect(blocks).toHaveLength(1);
+ expect(blocks[0].content.en?.save_label).toBe('Save address');
+ expect(blocks[0].content.en?.default_label).toBe('Make default');
+});
+it('the block library lists the address book under Functions',()=>{
+ const entry=blockCatalog.find(b=>b.id==='account_addresses');
+ expect(entry?.category).toBe('Functions');
+ expect(entry?.description).toContain('Up to ten');
+});
