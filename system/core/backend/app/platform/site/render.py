@@ -537,6 +537,53 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                + _esc(c.get("save_label") or "Save address") + '</button></form></div>')
         return ('<div class="mz-form mz-addresses">' + title_html + message
                 + "".join(rows) + empty + add + '</div>')
+    if ntype == "account_orders":
+        # D7: the signed-in visitor's own orders. Read-only, no prices recomputed
+        # here - the row carries the total it was placed with. Previews, exports
+        # and the Studio canvas get an inert sample.
+        info = account if isinstance(account, dict) else None
+        title_html = (f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>'
+                      if c.get("title") else "")
+
+        def status_label(status: object) -> str:
+            key = str(status or "pending")
+            return str(c.get(f"status_{key}") or key.replace("_", " ").capitalize())
+
+        def when(value: object) -> str:
+            return value.strftime("%Y-%m-%d") if hasattr(value, "strftime") else ""
+
+        def order_row(number: str, status: str, total: str, date: str, sample: bool) -> str:
+            return ('<div class="mz-order-row">'
+                    f'<span class="mz-order-number">{_esc(number)}</span>'
+                    f'<span class="mz-order-status">{_esc(status)}</span>'
+                    f'<span class="mz-order-total">{_esc(total)}</span>'
+                    + ("" if not date else f'<span class="mz-order-date">{_esc(date)}</span>')
+                    + '</div>')
+
+        if info is None:
+            return ('<div class="mz-form mz-form-inert mz-orders">' + title_html
+                    + order_row("ORD-2026-1042", status_label("pending"), "0.00", "", True)
+                    + order_row("ORD-2026-1038", status_label("completed"), "0.00", "", True)
+                    + '</div>')
+
+        if info.get("state") != "signed_in":
+            return ('<div class="mz-form mz-orders">' + title_html
+                    + '<p class="mz-form-note">'
+                    + _esc(c.get("signin_text") or "Sign in to see your orders.") + '</p></div>')
+
+        orders = info.get("orders") or []
+        if not orders:
+            return ('<div class="mz-form mz-orders">' + title_html
+                    + '<p class="mz-form-note">'
+                    + _esc(c.get("empty_text") or "You have not placed an order yet.") + '</p></div>')
+        rows = []
+        for order in orders:
+            total = order.get("total_amount")
+            total_text = f"{float(total):.2f}" if isinstance(total, (int, float)) else ""
+            rows.append(order_row(str(order.get("order_number") or ""),
+                                  status_label(order.get("status")),
+                                  total_text, when(order.get("created_at")), False))
+        return '<div class="mz-form mz-orders">' + title_html + "".join(rows) + '</div>'
     if ntype == "cart":
         parts = []
         if c.get("title"):

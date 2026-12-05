@@ -353,6 +353,27 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'account_orders': {
+      // Studio always renders the inert sample (mirrors render.py without order
+      // data): two sample rows, nothing that can post.
+      const ordTitle = typeof c.title === 'string' ? c.title : '';
+      const ordRows: [string, string, string][] = [
+        ['ORD-2026-1042', String(c.status_pending ?? 'Pending'), '0.00'],
+        ['ORD-2026-1038', String(c.status_completed ?? 'Completed'), '0.00'],
+      ];
+      inner = (
+        <div className="mz-form mz-form-inert mz-orders">
+          {ordTitle && <p className="mz-form-title">{ordTitle}</p>}
+          {ordRows.map(([number, status, total]) => (
+            <div className="mz-order-row" key={number}>
+              <span className="mz-order-number">{number}</span>
+              <span className="mz-order-status">{status}</span>
+              <span className="mz-order-total">{total}</span>
+            </div>
+          ))}
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;

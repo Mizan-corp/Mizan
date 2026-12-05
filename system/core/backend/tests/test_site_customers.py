@@ -178,7 +178,7 @@ class CustomerListTests(unittest.IsolatedAsyncioTestCase):
     async def test_list_is_workspace_scoped_and_counts_orders(self):
         db = db_with(
             result_scalars([make_customer()]),
-            result_rows([("012345678", 2, NOW)]),
+            result_rows([("1012345678", 2, NOW)]),
         )
         user = SimpleNamespace(tenant_id=TID)
         out = await customers.list_customers(page=1, page_size=50, db=db, user=user)
@@ -189,7 +189,8 @@ class CustomerListTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(item["last_order_at"])
         query = compiled(db.execute.call_args_list[0][0][0])
         self.assertIn(TID.hex, query.replace("-", ""))
-        # The count query is workspace scoped too, and groups on the phone tail.
+        # The count query is workspace scoped too, and groups on the shared phone
+        # tail (phone_match.PHONE_TAIL_DIGITS), the same rule the account page uses.
         count_query = compiled(db.execute.call_args_list[1][0][0])
         self.assertIn(TID.hex, count_query.replace("-", ""))
         self.assertIn("regexp_replace", count_query)

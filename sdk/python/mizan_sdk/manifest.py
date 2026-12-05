@@ -717,6 +717,15 @@ PAGE_BLOCKS = {
                                       "default_label": ("text", 40), "default_badge": ("text", 40),
                                       "saved_text": ("text", 200), "error_text": ("text", 200),
                                       "full_text": ("text", 200), "signin_text": ("text", 200)}},
+    # Storefront accounts (docs/storefront-accounts-design.md D7): the signed-in
+    # visitor's own orders and their statuses, read-only.
+    "account_orders": {"version": 1, "category": "basic",
+                       "settings": {"visible": "bool"},
+                       "content": {"title": ("text", 120), "empty_text": ("text", 200),
+                                   "signin_text": ("text", 200),
+                                   "status_pending": ("text", 40), "status_confirmed": ("text", 40),
+                                   "status_preparing": ("text", 40), "status_out_for_delivery": ("text", 40),
+                                   "status_completed": ("text", 40), "status_cancelled": ("text", 40)}},
     "cart": {"version": 1, "category": "basic",
              "settings": {"visible": "bool"},
              "content": {"title": ("text", 120), "empty_message": ("text", 200),
