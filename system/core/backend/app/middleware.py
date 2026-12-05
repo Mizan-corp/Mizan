@@ -54,10 +54,16 @@ NO_COOKIE_PATHS = ("/analytics/event",)
 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
-# Exactly POST /forms/{slug}/{page_path}/{node_id} (public_forms.py): the only
-# unauthenticated browser-form route. Slugs are constrained by the route's own
-# validators; the shape here just keeps the exemption from covering anything else.
+# The unauthenticated browser-form writes: POST /forms/{slug}/{page_path}/{node_id}
+# (public_forms.py) and POST /cart/{slug}/{page_path}/(add|set|checkout)
+# (public_cart.py). The visitor runtime ships no JavaScript, so a native <form>
+# cannot echo the double-submit token; each route carries its own cross-site
+# boundary instead (activation host match, Origin allowlist, rate limits, body
+# caps, honeypot, uniform 303). Slugs are constrained by the routes' own
+# validators; these shapes stay method-, segment- and path-exact so the
+# exemption covers nothing else.
 _ANON_PUBLIC_FORM_RE = re.compile(r"/forms/[^/]+/[^/]+/[^/]+")
+_ANON_PUBLIC_CART_RE = re.compile(r"/cart/[^/]+/[^/]+/(?:add|set|checkout)")
 
 
 def _script_rel_path(path: str) -> str:
@@ -100,7 +106,9 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         # rate limit, honeypot and exact-key validation. Method- and shape-exact:
         # every other path, including the authenticated /site/forms admin inbox,
         # stays fully CSRF-protected.
-        anon_public_form = request.method == "POST" and _ANON_PUBLIC_FORM_RE.fullmatch(_script_rel_path(path))
+        rel_path = _script_rel_path(path)
+        anon_public_form = request.method == "POST" and (
+            _ANON_PUBLIC_FORM_RE.fullmatch(rel_path) or _ANON_PUBLIC_CART_RE.fullmatch(rel_path))
 
         needs_check = (
             request.method in MUTATING_METHODS
