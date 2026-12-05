@@ -683,6 +683,80 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     + _esc(c.get("empty_message") or "No services are listed yet.") + '</p></div>')
         return '<div class="mz-services">' + title_html + "".join(rows) + '</div>'
 
+    if ntype == "service_request":
+        # A visitor request for one published Help Desk service. The visitor route
+        # passes `services` (the published selection, each with its opaque key);
+        # previews, exports and the Studio canvas pass none and get a disabled
+        # sample that can never post. The service list shows names only: no price
+        # rides in this form and nothing here is payable.
+        node_id = node.get("id") if isinstance(node.get("id"), str) else ""
+        parts = []
+        if c.get("title"):
+            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
+        if c.get("intro"):
+            parts.append(f'<p class="mz-form-note">{_esc(c.get("intro", ""))}</p>')
+        if form_sent and form_sent == node_id:
+            parts.append(f'<p class="mz-form-success" role="status">'
+                         f'{_esc(c.get("success_message") or "Thank you. We will contact you soon.")}</p>')
+        info = services if isinstance(services, dict) else None
+        submit = _esc(c.get("submit_label") or "Send request")
+        labels = (("name", c.get("name_label") or "Your name"),
+                  ("phone", c.get("phone_label") or "Phone number"),
+                  ("service", c.get("service_label") or "Service"),
+                  ("note", c.get("note_label") or "What do you need?"))
+        label_for = dict(labels)
+
+        def field(fname, control):
+            fid = f"mz-sr-{node_id}-{fname}"
+            return (f'<div class="mz-form-field"><label class="mz-form-label" for="{_esc(fid)}">'
+                    f'{_esc(label_for[fname])}</label>{control}</div>')
+
+        def control(fname, kind, options=""):
+            fid = _esc(f"mz-sr-{node_id}-{fname}")
+            if kind == "select":
+                return (f'<select class="mz-form-input" id="{fid}" name="service" required>'
+                        f'{options}</select>')
+            if kind == "textarea":
+                return (f'<textarea class="mz-form-input" id="{fid}" name="note" maxlength="2000" '
+                        'rows="4"></textarea>')
+            maxlen = 120 if fname == "name" else 40
+            return (f'<input class="mz-form-input" id="{fid}" name="{fname}" type="{kind}" '
+                    f'maxlength="{maxlen}" required>')
+
+        if info is None:
+            opts = '<option>Sample service</option><option>Another service</option>'
+            body = "".join((field("name", control("name", "text")),
+                            field("phone", control("phone", "tel")),
+                            field("service", control("service", "select", opts)),
+                            field("note", control("note", "textarea"))))
+            return ('<div class="mz-form mz-form-inert mz-service-request">' + "".join(parts) + body
+                    + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" '
+                      f'disabled>{submit}</button></div>')
+        items = info.get("items") if isinstance(info.get("items"), list) else []
+        options = "".join(
+            f'<option value="{_esc(str(i["key"]))}">{_esc(str(i["name"]))}</option>'
+            for i in items if isinstance(i, dict) and i.get("key") and i.get("name"))
+        if not options:
+            return ('<div class="mz-form mz-service-request">' + "".join(parts)
+                    + '<p class="mz-services-empty">'
+                    + _esc(c.get("empty_message") or "No services are available to request yet.")
+                    + '</p></div>')
+        if form_action_base and PAGE_NODE_ID.fullmatch(node_id) and "/forms/" in form_action_base:
+            base = form_action_base.replace("/forms/", "/requests/", 1).rstrip("/")
+            action = f"{base}/{node_id}?lang={lang}"
+            honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                        '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+            body = "".join((field("name", control("name", "text")),
+                            field("phone", control("phone", "tel")),
+                            field("service", control("service", "select", options)),
+                            field("note", control("note", "textarea"))))
+            return (f'<form class="mz-form mz-service-request" method="post" action="{_esc(action)}">'
+                    + "".join(parts) + body + honeypot
+                    + f'<button class="mz-button mz-button-primary mz-form-submit" type="submit">{submit}</button></form>')
+        return ('<div class="mz-form mz-form-inert mz-service-request">' + "".join(parts)
+                + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" '
+                  f'disabled>{submit}</button></div>')
+
     if ntype == "cart":
         parts = []
         if c.get("title"):

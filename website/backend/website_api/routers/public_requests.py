@@ -1,0 +1,182 @@
+"""Visitor service requests: the POST side of the service_request block.
+
+A request from a published site becomes a Help Desk enquiry (work intake), never an
+order: it carries who asked, how to reach them, which published service they picked
+and a note. It has no price and no payment. Same trust boundary as the contact form
+(public_forms.py): exact host, an enabled activation row for the exact
+(host, slug, page_path) triple, a published page, and a node id that resolves to a
+real service_request block in that page's published tree.
+
+On top of that:
+- the chosen service is never trusted from the body: it must be one of the services
+  the merchant published for this site, re-read through the Help Desk module's own
+  consent-scoped provider on every post;
+- the site must have connected-data access on (the same flag the catalogue needs);
+- posted keys are exactly name, phone, service, note, each length-capped;
+- a hidden honeypot ("website") answers bots with a fake success and stores nothing;
+- anonymous rate limits, in memory and per instance: a strict one per
+  (client IP, host, page, node) and a looser one per tenant, so one site cannot be
+  flooded into Help Desk through many addresses;
+- the same phone asking for the same service inside the dedupe window is one
+  enquiry (create_enquiry), and the visitor gets the same success page either way.
+"""
+import time
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.base import get_db
+from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
+from app.platform.tenancy.context import bind_tenant, current_tenant_id
+
+from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
+
+router = APIRouter(tags=["Public site service requests"])
+
+_RATE_WINDOW_SECONDS = 60
+_RATE_MAX_REQUESTS = 5
+_TENANT_WINDOW_SECONDS = 3600
+_TENANT_MAX_REQUESTS = 60
+_hits: dict[str, list[float]] = {}
+
+_MAX_BODY_BYTES = 16384
+_FIELD_CAPS = {"name": 120, "phone": 40, "note": 2000}
+_KEYS = {"name", "phone", "service", "note"}
+
+
+def _rate_ok(key: str, window: int, limit: int) -> bool:
+    now = time.monotonic()
+    hits = [t for t in _hits.get(key, []) if now - t < window]
+    if len(hits) >= limit:
+        _hits[key] = hits
+        return False
+    hits.append(now)
+    _hits[key] = hits
+    return True
+
+
+def _find_request_block(node, node_id: str):
+    """The service_request block with this id anywhere in the published tree, or None."""
+    if isinstance(node, dict):
+        if node.get("type") == "service_request" and node.get("id") == node_id:
+            return node
+        for child in node.get("children") or []:
+            found = _find_request_block(child, node_id)
+            if found is not None:
+                return found
+    return None
+
+
+@router.post("/requests/{slug}/{page_path}/{node_id}")
+async def submit_request(slug: str, page_path: str, node_id: str, request: Request,
+                         db: AsyncSession = Depends(get_db)):
+    host = _public_host(request)
+    configured = _configured_host()
+    if host is None or configured is None or host != configured:
+        raise _not_found()
+    if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
+        raise _not_found()
+    if not PAGE_NODE_ID.fullmatch(node_id):
+        raise _not_found()
+    origin = request.headers.get("origin")
+    if origin is not None and origin.strip().lower() not in (
+            f"https://{configured}", f"http://{configured}"):
+        raise _not_found()
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            if int(length) > _MAX_BODY_BYTES:
+                raise _not_found()
+        except ValueError:
+            raise _not_found() from None
+    client = request.client.host if request.client else "unknown"
+    if not _rate_ok(f"{client}:{host}:{slug}:{page_path}:{node_id}",
+                    _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS):
+        raise _not_found()
+
+    lang = request.query_params.get("lang")
+    lang_suffix = ""
+    if isinstance(lang, str) and PAGE_LANGUAGE.fullmatch(lang):
+        lang_suffix = f"&lang={lang}"
+    sent_redirect = RedirectResponse(
+        f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
+
+    received = bytearray()
+    async for chunk in request.stream():
+        received.extend(chunk)
+        if len(received) > _MAX_BODY_BYTES:
+            raise _not_found()
+    request._body = bytes(received)
+    try:
+        posted = await request.form()
+    except Exception:
+        return sent_redirect
+    if posted.get("website"):
+        return sent_redirect
+
+    row = await _activation(db, host, slug, page_path)
+    if row is None or row.tstatus != "active" or not row.allow_data:
+        raise _not_found()
+    if not _rate_ok(f"tenant:{row.tid}", _TENANT_WINDOW_SECONDS, _TENANT_MAX_REQUESTS):
+        raise _not_found()
+
+    try:
+        await bind_tenant(db, row.tid)
+        page = (await db.execute(text(
+            "SELECT id, published_tree FROM site_pages"
+            " WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
+        ), {"p": page_path})).first()
+        if page is None:
+            raise _not_found()
+        if _find_request_block(page.published_tree, node_id) is None:
+            raise _not_found()
+
+        keys = [k for k, _ in posted.multi_items() if k != "website"]
+        if len(set(keys)) != len(keys) or set(keys) != _KEYS:
+            raise HTTPException(400, "Invalid request")
+        values = {}
+        for key in _KEYS:
+            value = posted.get(key)
+            if not isinstance(value, str):
+                raise HTTPException(400, "Invalid request")
+            values[key] = value.strip()
+        for key, cap in _FIELD_CAPS.items():
+            if len(values[key]) > cap:
+                raise HTTPException(400, "Invalid request")
+        if not values["name"] or not values["phone"]:
+            raise HTTPException(400, "Invalid request")
+        try:
+            offering_id = uuid.UUID(values["service"])
+        except ValueError:
+            raise HTTPException(400, "Invalid request") from None
+
+        from app.activities.general.modules.helpdesk.enquiries import create_enquiry
+        from app.activities.general.modules.helpdesk.storefront.provider import helpdesk_providers
+        from app.framework.activation import get_active_modules
+        from app.framework.storefront_runtime import SourceContext, SourceUnavailable
+        try:
+            ctx = SourceContext(row.tid, "en", frozenset(await get_active_modules(db)),
+                                audience="public")
+            published = await helpdesk_providers(db)[0].read(ctx, 24)
+        except (SourceUnavailable, ValueError):
+            raise _not_found() from None
+        chosen = next((i for i in published if isinstance(i, dict)
+                       and i.get("item_key") == str(offering_id)), None)
+        if chosen is None:
+            raise HTTPException(400, "Invalid request")
+
+        try:
+            await create_enquiry(
+                db, tenant_id=row.tid, name=values["name"], phone=values["phone"],
+                note=values["note"], offering_id=offering_id,
+                service_name=str(chosen.get("name") or ""), page_id=page.id,
+                block_id=node_id, source="website")
+        except ValueError:
+            raise HTTPException(400, "Invalid request") from None
+        await db.commit()
+        return sent_redirect
+    finally:
+        current_tenant_id.set(None)

@@ -69,7 +69,7 @@ def test_the_registry_covers_the_contract_blocks():
                                 "divider", "html", "form", "cart", "add_to_cart", "checkout",
                                 "maintenance_track", "account", "account_addresses",
                                 "account_orders", "wishlist_toggle", "account_wishlist",
-                                "services_catalog"}
+                                "services_catalog", "service_request"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 

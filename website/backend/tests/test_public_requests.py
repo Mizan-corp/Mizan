@@ -1,0 +1,242 @@
+"""Visitor service requests: POST /requests/{slug}/{page}/{node}.
+
+Pins: host/slug/node strictly validated (404, no DB read); the honeypot answers a fake
+success and stores nothing; the node must be a service_request block in the page's own
+published tree; the site must have connected data on; posted keys are exactly name,
+phone, service and note; the chosen service must be one the merchant published,
+re-read through the Help Desk provider, never trusted from the body; a real request
+becomes an enquiry and answers with a 303; the same phone asking again is the same
+enquiry; and the rate limits close the route. DB, provider and enquiry service are
+mocked like test_public_forms.py.
+"""
+import os
+import sys
+import types
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+
+os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
+os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
+os.environ.setdefault('PUBLIC_SITE_HOST', 'sites.example')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
+
+from app.framework.storefront_runtime import SourceUnavailable
+from app.platform.tenancy.context import current_tenant_id
+from website_api.routers import public_pages as pp
+from website_api.routers import public_requests as pr
+
+TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
+PAGE_ID = uuid.UUID("c3d186ce-54ce-6035-b756-e64189827e71")
+SERVICE = uuid.UUID("11111111-1111-4111-8111-111111111111")
+OTHER = uuid.UUID("22222222-2222-4222-8222-222222222222")
+HOST = "sites.example"
+_PROVIDERS = 'app.activities.general.modules.helpdesk.storefront.provider.helpdesk_providers'
+_MODULES = 'app.framework.activation.get_active_modules'
+_CREATE = 'app.activities.general.modules.helpdesk.enquiries.create_enquiry'
+
+
+def tree(node_type="service_request"):
+    return {
+        "id": "n_root1", "type": "section", "settings": {"desktop": {}}, "content": {},
+        "children": [{
+            "id": "n_cols01", "type": "columns", "settings": {"desktop": {}}, "content": {},
+            "children": [{
+                "id": "n_col001", "type": "column", "settings": {}, "content": {},
+                "children": [{"id": "n_req001", "type": node_type, "settings": {"desktop": {}},
+                              "content": {"en": {}}}],
+            }],
+        }],
+    }
+
+
+class FakeForm(dict):
+    def multi_items(self):
+        return list(self._items)
+
+
+def make_form(pairs):
+    form = FakeForm(pairs)
+    form._items = list(pairs)
+    return form
+
+
+def make_request(form=None, ip="203.0.113.10", host=HOST, origin="default", query=None,
+                 content_length=None, body_chunks=()):
+    async def _form():
+        return form if form is not None else make_form([])
+
+    async def _stream():
+        for chunk in body_chunks:
+            yield chunk
+
+    headers = {"host": host}
+    if origin == "default":
+        headers["origin"] = f"https://{host}"
+    elif origin is not None:
+        headers["origin"] = origin
+    if content_length is not None:
+        headers["content-length"] = content_length
+    return types.SimpleNamespace(headers=headers, client=types.SimpleNamespace(host=ip),
+                                 query_params=query or {}, form=_form, stream=lambda: _stream())
+
+
+def db_scripted(results):
+    db = AsyncMock()
+    items = iter(results)
+
+    async def _exec(stmt, params=None):
+        r = MagicMock()
+        r.first.return_value = next(items)
+        return r
+
+    db.execute.side_effect = _exec
+    db.connection.return_value = AsyncMock()
+    return db
+
+
+def script(node_type="service_request", allow_data=True):
+    act = MagicMock(tid=TID, tstatus="active", allow_data=allow_data, activation_theme={})
+    page = MagicMock(id=PAGE_ID, published_tree=tree(node_type))
+    return [None, act, None, None, page]
+
+
+def good_form(**over):
+    values = {"name": "Mona", "phone": "0100 123 4567", "service": str(SERVICE),
+              "note": "Tap leaks", "website": ""}
+    values.update(over)
+    return make_form(list(values.items()))
+
+
+def provider(rows=None, error=None):
+    async def _read(context, limit):
+        if error is not None:
+            raise error
+        return rows if rows is not None else [{"item_key": str(SERVICE), "name": "Bathroom repair",
+                                               "description": None, "starting_price": "350 EGP"}]
+    return lambda db: (types.SimpleNamespace(read=_read),)
+
+
+async def post(form, db=None, node="n_req001", *, rows=None, error=None, create=None, **req):
+    db = db or db_scripted(script())
+    create = create or AsyncMock(return_value=(MagicMock(), False))
+    with patch(_PROVIDERS, provider(rows, error)), patch(_MODULES, AsyncMock(return_value=[])), \
+            patch(_CREATE, create):
+        res = await pr.submit_request("site", "home", node, make_request(form=form, **req), db)
+    return res, db, create
+
+
+class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        pr._hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    async def assert_status(self, code, form, **kw):
+        with self.assertRaises(pr.HTTPException) as cm:
+            _, _, create = await post(form, **kw)
+        self.assertEqual(cm.exception.status_code, code)
+
+    async def test_bad_host_slug_node_and_origin_are_404_without_db(self):
+        db = AsyncMock()
+        for slug, path, node, kw in (("Bad_Slug", "home", "n_req001", {}), ("site", "x" * 81, "n_req001", {}),
+                                     ("site", "home", "not-a-node", {}),
+                                     ("site", "home", "n_req001", {"host": "evil.example"}),
+                                     ("site", "home", "n_req001", {"origin": "https://evil.example"})):
+            with self.assertRaises(pr.HTTPException) as cm:
+                await pr.submit_request(slug, path, node, make_request(form=good_form(), **kw), db)
+            self.assertEqual(cm.exception.status_code, 404, (slug, path, node, kw))
+        db.execute.assert_not_called()
+
+    async def test_honeypot_gets_a_fake_success_and_stores_nothing(self):
+        db = AsyncMock()
+        create = AsyncMock()
+        res, _, _ = await post(good_form(website="http://spam"), db=db, create=create)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/home?form_sent=n_req001")
+        db.execute.assert_not_called()
+        create.assert_not_awaited()
+
+    async def test_a_request_becomes_an_enquiry_with_the_server_side_service_name(self):
+        res, db, create = await post(good_form(), query={"lang": "en"})
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/home?form_sent=n_req001&lang=en")
+        create.assert_awaited_once()
+        kwargs = create.await_args.kwargs
+        self.assertEqual(kwargs["tenant_id"], TID)
+        self.assertEqual(kwargs["offering_id"], SERVICE)
+        self.assertEqual(kwargs["service_name"], "Bathroom repair")
+        self.assertEqual((kwargs["name"], kwargs["phone"], kwargs["note"]),
+                         ("Mona", "0100 123 4567", "Tap leaks"))
+        self.assertEqual((kwargs["page_id"], kwargs["block_id"], kwargs["source"]),
+                         (PAGE_ID, "n_req001", "website"))
+        self.assertNotIn("price", " ".join(kwargs))
+        db.commit.assert_awaited()
+        self.assertIsNone(current_tenant_id.get())
+
+    async def test_a_replayed_enquiry_gets_the_same_success_page(self):
+        create = AsyncMock(return_value=(MagicMock(), True))
+        res, _, _ = await post(good_form(), create=create)
+        self.assertEqual(res.status_code, 303)
+
+    async def test_a_service_that_was_not_published_is_rejected(self):
+        create = AsyncMock()
+        await self.assert_status(400, good_form(service=str(OTHER)), create=create)
+        create.assert_not_awaited()
+
+    async def test_a_service_that_is_not_a_uuid_is_rejected(self):
+        await self.assert_status(400, good_form(service="1; drop table"))
+
+    async def test_extra_missing_and_duplicate_keys_are_rejected(self):
+        base = [("name", "Mona"), ("phone", "0100 123 4567"), ("service", str(SERVICE)),
+                ("note", ""), ("website", "")]
+        variants = (base + [("price", "1")],
+                    [(k, v) for k, v in base if k != "note"],
+                    base + [("phone", "0100 999 9999")])
+        for pairs in variants:
+            pr._hits.clear()
+            create = AsyncMock()
+            await self.assert_status(400, make_form(pairs), create=create)
+            create.assert_not_awaited()
+
+    async def test_blank_name_blank_phone_and_over_long_fields_are_rejected(self):
+        for over in ({"name": "  "}, {"phone": ""}, {"name": "x" * 121}, {"phone": "1" * 41},
+                     {"note": "n" * 2001}):
+            pr._hits.clear()
+            await self.assert_status(400, good_form(**over))
+
+    async def test_a_phone_too_short_to_match_is_rejected_by_the_enquiry_rules(self):
+        create = AsyncMock(side_effect=ValueError("phone too short"))
+        await self.assert_status(400, good_form(phone="12"), create=create)
+
+    async def test_a_site_without_connected_data_cannot_take_requests(self):
+        await self.assert_status(404, good_form(), db=db_scripted(script(allow_data=False)))
+
+    async def test_a_node_that_is_not_a_service_request_block_is_404(self):
+        await self.assert_status(404, good_form(), db=db_scripted(script(node_type="text")))
+
+    async def test_an_unavailable_help_desk_source_is_404(self):
+        await self.assert_status(404, good_form(), error=SourceUnavailable("off"))
+
+    async def test_the_per_visitor_rate_limit_closes_the_route(self):
+        for _ in range(pr._RATE_MAX_REQUESTS):
+            await post(good_form(website="bot"))
+        await self.assert_status(404, good_form(website="bot"))
+
+    async def test_the_per_site_rate_limit_closes_the_route_across_addresses(self):
+        for i in range(pr._TENANT_MAX_REQUESTS):
+            await post(good_form(), ip=f"198.51.100.{i}")
+        await self.assert_status(404, good_form(), ip="192.0.2.77")
+
+    async def test_oversized_bodies_are_404(self):
+        await self.assert_status(404, good_form(), content_length=str(pr._MAX_BODY_BYTES + 1))
+        await self.assert_status(404, good_form(), body_chunks=(b"x" * (pr._MAX_BODY_BYTES + 1),))
+
+
+if __name__ == "__main__":
+    unittest.main()
