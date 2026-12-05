@@ -23,6 +23,7 @@ import { ORDER_STATUS_LABELS, money, orderDate } from "./WebsiteOrders";
 import {
   createSiteCustomersClient,
   type PendingCode,
+  type SenderStatus,
   type SiteCustomerRow,
 } from "./siteCustomers";
 import type { SiteOrder } from "./siteOrders";
@@ -42,6 +43,7 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [orders, setOrders] = useState<SiteOrder[] | null>(null);
   const [ordersStatus, setOrdersStatus] = useState<"loading" | "error" | "ready">("ready");
+  const [sender, setSender] = useState<SenderStatus | null>(null);
   const api = useMemo(() => createSiteCustomersClient({ baseUrl: apiBase }), [apiBase]);
 
   const load = useCallback(async () => {
@@ -49,9 +51,16 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
     setOpenId(null);
     setOrders(null);
     try {
-      const [pending, list] = await Promise.all([api.listPendingCodes(), api.listCustomers()]);
+      const [pending, list, senderInfo] = await Promise.all([
+        api.listPendingCodes(),
+        api.listCustomers(),
+        // The sender line is informative: a gateway that is down must not take
+        // the panel down with it.
+        api.senderStatus().catch(() => null),
+      ]);
       setCodes(pending.items);
       setCustomers(list.items);
+      setSender(senderInfo);
       setLoadedAt(Date.now());
       setNow(Date.now());
       setStatus("ready");
@@ -121,6 +130,23 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
           تحديث
         </Button>
       </div>
+
+      {sender ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={sender.ready ? "success" : "warning"}>
+            {sender.channel === "whatsapp"
+              ? sender.ready
+                ? "واتساب متصل"
+                : "واتساب مش متصل - الأكواد هنا بس"
+              : "المسار المؤقت: الأكواد بتظهر هنا"}
+          </Badge>
+          {sender.channel === "whatsapp" && !sender.ready && sender.state ? (
+            <span className="text-muted-foreground text-xs" dir="ltr">
+              {sender.state}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <ListState
         status={status}

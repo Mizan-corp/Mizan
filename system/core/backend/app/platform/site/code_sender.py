@@ -110,6 +110,12 @@ class WhatsAppSender:
         self._timeout = timeout
 
     @property
+    def cache_key(self) -> str:
+        """Identifies this gateway + session, so a cached health answer never
+        outlives a configuration change."""
+        return f"{self._base}|{self._session}"
+
+    @property
     def _headers(self) -> dict[str, str]:
         # The key travels in a header, never in a URL.
         return {"X-API-Key": self._key}

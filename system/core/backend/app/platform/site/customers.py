@@ -18,6 +18,7 @@ customer_id on the order itself.
 """
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import datetime, timezone
 
@@ -29,6 +30,7 @@ from app.activities.general.modules.storefront.models import StorefrontOrder
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
+from app.platform.site.code_sender import WhatsAppSender, build_code_sender
 from app.platform.site.models import SiteCustomer, SiteCustomerCode
 from app.platform.tenancy.context import current_tenant_id
 
@@ -55,6 +57,33 @@ def _phone_tail(column):
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+# A dead gateway must not make every merchant page load wait for its timeout, so
+# the session answer is cached briefly, keyed by the gateway and session.
+_SENDER_CACHE_SECONDS = 30
+_sender_cache: dict[str, tuple[float, dict]] = {}
+
+
+@customers_router.get("/sender")
+async def sender_status(user: User = Depends(require_perm("site.manage"))):
+    """Which channel carries sign-in codes, and whether the WhatsApp session is up.
+
+    The panel shows this next to the pending codes: a merchant reading a code out
+    is using the fallback, and should see whether the primary channel is down
+    (design doc, "When the session drops").
+    """
+    sender = build_code_sender()
+    if not isinstance(sender, WhatsAppSender):
+        return {"channel": sender.channel, "state": None, "ready": False}
+    cached = _sender_cache.get(sender.cache_key)
+    now = time.monotonic()
+    if cached and now - cached[0] < _SENDER_CACHE_SECONDS:
+        return cached[1]
+    state = await sender.session_state()
+    payload = {"channel": sender.channel, "state": state, "ready": state == "ready"}
+    _sender_cache[sender.cache_key] = (now, payload)
+    return payload
 
 
 @customers_router.get("/pending-codes")
