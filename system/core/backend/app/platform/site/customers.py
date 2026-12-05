@@ -13,8 +13,9 @@ while that code is unused and unexpired: the row keeps it for exactly that windo
 (D3a) and verification never reads it.
 
 Orders record the phone as the visitor typed it, accounts record E.164, so the two
-are matched on the last nine digits - the subscriber part - until slice 6 puts
-customer_id on the order itself.
+are matched by app/platform/site/phone_match.py - the last ten digits of each side -
+until slice 6 puts customer_id on the order itself. The visitor's own order history
+reads through the same module, so the panel and the account page always agree.
 """
 from __future__ import annotations
 
@@ -32,13 +33,13 @@ from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.site.code_sender import WhatsAppSender, build_code_sender
 from app.platform.site.models import SiteCustomer, SiteCustomerCode
+from app.platform.site.phone_match import phone_digits, phone_tail_expr
 from app.platform.tenancy.context import current_tenant_id
 
 from .orders import _order
 
 customers_router = APIRouter(prefix="/site/customers", tags=["Site customers"])
 
-_PHONE_TAIL = 9
 _MAX_PENDING_CODES = 50
 _MAX_CUSTOMER_ORDERS = 50
 
@@ -48,11 +49,6 @@ def _tenant_id(user: User) -> uuid.UUID:
     if not tid:
         raise HTTPException(status_code=400, detail="لا توجد مساحة عمل مرتبطة")
     return tid
-
-
-def _phone_tail(column):
-    """The last nine digits of a typed phone number, as a SQL expression."""
-    return func.right(func.regexp_replace(column, r"[^0-9]", "", "g"), _PHONE_TAIL)
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -166,7 +162,7 @@ async def list_customers(
 
     counts: dict[str, tuple[int, datetime | None]] = {}
     if customers:
-        tail = _phone_tail(StorefrontOrder.customer_phone)
+        tail = phone_tail_expr(StorefrontOrder.customer_phone)
         rows = (await db.execute(
             select(tail, func.count(StorefrontOrder.id), func.max(StorefrontOrder.created_at))
             .where(StorefrontOrder.tenant_id == tid)
@@ -176,7 +172,7 @@ async def list_customers(
 
     items = []
     for c in customers:
-        total, last = counts.get(c.phone_e164[-_PHONE_TAIL:], (0, None))
+        total, last = counts.get(phone_digits(c.phone_e164), (0, None))
         items.append({
             "id": str(c.id),
             "phone_e164": c.phone_e164,
@@ -212,7 +208,7 @@ async def customer_orders(
         select(StorefrontOrder)
         .where(
             StorefrontOrder.tenant_id == tid,
-            _phone_tail(StorefrontOrder.customer_phone) == customer.phone_e164[-_PHONE_TAIL:],
+            phone_tail_expr(StorefrontOrder.customer_phone) == phone_digits(customer.phone_e164),
         )
         .order_by(StorefrontOrder.created_at.desc())
         .limit(_MAX_CUSTOMER_ORDERS)

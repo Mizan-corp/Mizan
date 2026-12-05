@@ -15,8 +15,11 @@ from app.platform.site import customer_orders as co
 
 
 class PhoneDigitsTests(unittest.TestCase):
-    def test_it_keeps_the_digits_of_an_e164_number(self):
-        self.assertEqual(co.phone_digits("+201012345678"), "201012345678")
+    def test_it_keeps_the_last_ten_digits_of_an_e164_number(self):
+        # The shared rule (app/platform/site/phone_match.py): the panel and this
+        # read must resolve one phone to one value.
+        self.assertEqual(co.phone_digits("+201012345678"), "1012345678")
+        self.assertEqual(co.phone_digits("01012345678"), "1012345678")
 
     def test_a_phone_short_of_ten_digits_matches_nothing(self):
         self.assertEqual(co.phone_digits("12345"), "")
@@ -39,7 +42,7 @@ class ReadOrdersTests(unittest.IsolatedAsyncioTestCase):
         sql, params = db.execute.await_args.args[0].text, db.execute.await_args.args[1]
         self.assertIn("FROM storefront_orders", sql)
         self.assertIn("right(regexp_replace(customer_phone, '[^0-9]', '', 'g'), 10)", sql)
-        self.assertEqual(params["digits"], "201012345678")
+        self.assertEqual(params["digits"], "1012345678")
         self.assertEqual(params["limit"], co.ORDER_LIMIT)
 
     async def test_it_returns_the_rows_as_dicts(self):

@@ -15,21 +15,17 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.site.phone_match import phone_digits, phone_tail_sql
+
 ORDER_LIMIT = 20
 
 _ORDERS_SQL = text(
     "SELECT order_number, status, total_amount, created_at, delivery_type"
     " FROM storefront_orders"
-    " WHERE right(regexp_replace(customer_phone, '[^0-9]', '', 'g'), 10) = right(:digits, 10)"
+    f" WHERE {phone_tail_sql('customer_phone')} = :digits"
     " ORDER BY created_at DESC NULLS LAST, order_number DESC"
     " LIMIT :limit"
 )
-
-
-def phone_digits(phone_e164: str | None) -> str:
-    """The digits a match is made on: a phone short of ten digits matches nothing."""
-    digits = "".join(ch for ch in (phone_e164 or "") if ch.isdigit())
-    return digits if len(digits) >= 10 else ""
 
 
 async def read_orders(db: AsyncSession, phone_e164: str | None) -> list[dict]:
