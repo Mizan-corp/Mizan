@@ -72,6 +72,34 @@ class CheckoutBlockTests(unittest.TestCase):
         self.assertIn('type="submit">Place order</button>', html)
         self.assertNotIn("DROP TABLE", html)
 
+    def test_prefill_fills_the_three_address_fields(self):
+        # D8: a signed-in visitor's default address arrives as prefill and only
+        # fills the form - the posted values are still what becomes the order.
+        html = render_page(checkout_tree(), lang="en",
+                           checkout={"post_base": POST_BASE, "ordered": None,
+                                     "prefill": {"name": "منى", "phone": "+201012345678",
+                                                 "address": "١٢ شارع النيل"}})
+        self.assertIn('name="name" type="text" maxlength="128" required value="منى"', html)
+        self.assertIn('name="phone" type="tel" maxlength="32" required value="+201012345678"', html)
+        self.assertIn('name="address" maxlength="1000" rows="3">١٢ شارع النيل</textarea>', html)
+        # An address says nothing about an order note, so notes stay empty.
+        self.assertIn('name="notes" maxlength="1000" rows="3"></textarea>', html)
+
+    def test_prefill_is_escaped_and_never_cut_short(self):
+        html = render_page(checkout_tree(), lang="en",
+                           checkout={"post_base": POST_BASE, "ordered": None,
+                                     "prefill": {"name": 'A"><script>x</script>',
+                                                 "phone": "0" * 33,
+                                                 "address": "x" * 1001}})
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("0" * 33, html)     # too long for the field: dropped whole
+        self.assertNotIn("x" * 1001, html)
+
+    def test_a_preview_ignores_prefill(self):
+        html = render_page(checkout_tree(), lang="en")
+        self.assertIn("mz-form-inert", html)
+        self.assertNotIn("value=", html)
+
     def test_labels_and_title_are_escaped(self):
         tree = checkout_tree({"title": '<img src=x onerror=alert(1)>',
                               "name_label": 'Na"><script>me'})

@@ -326,5 +326,44 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(getattr(cm.exception, "status_code", None), 404)
 
 
+class CheckoutPrefillTests(unittest.IsolatedAsyncioTestCase):
+    """D8: the signed-in visitor's default address is what the checkout form is
+    prefilled with, and nothing else is."""
+
+    def _db(self, row):
+        db = AsyncMock()
+        out = AsyncMock()
+        out.first = lambda: row
+        db.execute = AsyncMock(return_value=out)
+        return db
+
+    async def test_the_default_address_becomes_the_three_field_values(self):
+        row = types.SimpleNamespace(recipient_name="منى", phone_e164="+201012345678",
+                                    address_text="١٢ شارع النيل")
+        db = self._db(row)
+        prefill = await pp._checkout_prefill(db, uuid.uuid4())
+        self.assertEqual(prefill, {"name": "منى", "phone": "+201012345678",
+                                   "address": "١٢ شارع النيل"})
+        sql = db.execute.await_args.args[0].text
+        self.assertIn("customer_id = :c", sql)
+        self.assertIn("is_default", sql)
+
+    async def test_no_default_address_prefills_nothing(self):
+        self.assertIsNone(await pp._checkout_prefill(self._db(None), uuid.uuid4()))
+
+    async def test_an_address_missing_a_field_prefills_nothing(self):
+        row = types.SimpleNamespace(recipient_name="منى", phone_e164="+201012345678",
+                                    address_text="")
+        self.assertIsNone(await pp._checkout_prefill(self._db(row), uuid.uuid4()))
+
+    def test_the_checkout_block_is_found_wherever_it_sits_in_the_tree(self):
+        self.assertTrue(pp._has_checkout_block({"type": "checkout", "children": []}))
+        self.assertTrue(pp._has_checkout_block(
+            {"type": "section", "children": [{"type": "columns", "children": [
+                {"type": "checkout"}]}]}))
+        self.assertFalse(pp._has_checkout_block(
+            {"type": "section", "children": [{"type": "cart"}]}))
+
+
 if __name__ == "__main__":
     unittest.main()

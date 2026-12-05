@@ -120,6 +120,35 @@ def _has_address_block(node) -> bool:
     return False
 
 
+def _has_checkout_block(node) -> bool:
+    """True when the tree carries the checkout block (design D8), the only block
+    a signed-in visitor's default address is prefilled into."""
+    if isinstance(node, dict):
+        if node.get("type") == "checkout":
+            return True
+        return any(_has_checkout_block(c) for c in (node.get("children") or []))
+    return False
+
+
+async def _checkout_prefill(db, customer_id) -> dict | None:
+    """The signed-in visitor's default address, as checkout field values.
+
+    A prefill only ever fills the form: the posted values are still validated and
+    copied onto the order, so editing or deleting the address later never changes
+    an order (D8). No default address means no prefill at all.
+    """
+    row = (await db.execute(text(
+        "SELECT recipient_name, phone_e164, address_text"
+        " FROM site_customer_addresses WHERE customer_id = :c AND is_default"
+        " ORDER BY created_at NULLS LAST, id LIMIT 1"
+    ), {"c": customer_id})).first()
+    if row is None:
+        return None
+    prefill = {"name": row.recipient_name, "phone": row.phone_e164,
+               "address": row.address_text}
+    return prefill if all(isinstance(v, str) and v for v in prefill.values()) else None
+
+
 def _has_account_block(node) -> bool:
     """Whether this tree carries the Account block at all: without it the visitor
     route does not read a session cookie or touch the sessions table."""
@@ -449,12 +478,15 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # decides "code entry"; anything else is signed out. A refresh of the
         # sliding expiry commits, so the tenant is bound again afterwards.
         account = None
+        checkout_prefill = None
         needs_account = _has_account_block(page.published_tree)
         needs_addresses = _has_address_block(page.published_tree)
         needs_orders = _has_orders_block(page.published_tree)
         needs_wishlist = _has_wishlist_block(page.published_tree)
         needs_cards = _has_card_block(page.published_tree)
-        if needs_account or needs_addresses or needs_orders or needs_wishlist or needs_cards:
+        needs_checkout = _has_checkout_block(page.published_tree)
+        if (needs_account or needs_addresses or needs_orders or needs_wishlist
+                or needs_cards or needs_checkout):
             token = (getattr(request, "cookies", None) or {}).get(f"mizan_acct_{slug}")
             visitor, wrote = await read_visitor(db, token)
             if wrote:
@@ -484,6 +516,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if needs_wishlist and visitor:
                 from app.platform.site.wishlist import read_wishlist
                 account["wishlist"] = await read_wishlist(db, row.tid, visitor["customer_id"])
+            if needs_checkout and visitor:
+                checkout_prefill = await _checkout_prefill(db, visitor["customer_id"])
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(
@@ -501,7 +535,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 cart_allow_data=bool(row.allow_data),
                 cart_add_base=f"/cart/{slug}/{page_path}/add",
                 checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
-                          "ordered": request.query_params.get("ordered")},
+                          "ordered": request.query_params.get("ordered"),
+                          "prefill": checkout_prefill},
                 track=track,
                 account=account,
             )

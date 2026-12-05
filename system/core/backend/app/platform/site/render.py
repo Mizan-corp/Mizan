@@ -730,16 +730,26 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                   ("phone", c.get("phone_label") or "Phone", "tel", 32, True),
                   ("address", c.get("address_label") or "Address", "textarea", 1000, False),
                   ("notes", c.get("notes_label") or "Notes", "textarea", 1000, False)]
+        # A signed-in visitor's default address arrives as prefill (design D8). It
+        # only fills the fields: the posted values are still what becomes the order.
+        prefill = checkout.get("prefill") if isinstance(checkout, dict) else None
+        if not isinstance(prefill, dict):
+            prefill = {}
         for fname, flabel, fkind, fmax, frequired in fields:
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             req = " required" if frequired else ""
+            value = prefill.get(fname)
+            # A value that would not fit the field whole is dropped rather than
+            # truncated: half a phone number is a wrong number.
+            value = value if isinstance(value, str) and len(value) <= fmax else ""
             if fkind == "textarea":
                 control = (f'<textarea class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
-                           f'maxlength="{fmax}" rows="3"{req}></textarea>')
+                           f'maxlength="{fmax}" rows="3"{req}>{_esc(value)}</textarea>')
             else:
+                filled = f' value="{_esc(value)}"' if value else ""
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
-                           f'type="{fkind}" maxlength="{fmax}"{req}>')
+                           f'type="{fkind}" maxlength="{fmax}"{req}{filled}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(c.get("submit_label") or "Place order")
         post_base = checkout.get("post_base") if isinstance(checkout, dict) else None
