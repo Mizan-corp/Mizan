@@ -86,6 +86,52 @@ class ServiceRequestBlockTests(unittest.TestCase):
                             form_sent="n_other1", services={**published(*ROWS), "sent_ref": "ENQ-0A1B2C3D4E"})
         self.assertNotIn("ENQ-0A1B2C3D4E", other)
 
+    def test_arabic_pages_get_arabic_default_copy_and_typed_copy_wins(self):
+        html = render_page(request_tree({}, lang="ar"), lang="ar", form_action_base="/forms/site/home",
+                           services=published(*ROWS))
+        for word in ("الاسم", "رقم الهاتف", "الخدمة", "ما الذي تحتاجه؟", "إرسال الطلب"):
+            self.assertIn(word, html)
+        self.assertNotIn("Your name", html)
+        typed = render_page(request_tree({"submit_label": "ابعت"}, lang="ar"), lang="ar",
+                            form_action_base="/forms/site/home", services=published(*ROWS))
+        self.assertIn("ابعت", typed)
+        self.assertNotIn("إرسال الطلب", typed)
+        sent = render_page(request_tree({}, lang="ar"), lang="ar", form_action_base="/forms/site/home",
+                           form_sent="n_req001", services=published(*ROWS))
+        self.assertIn("شكرًا لك. سنتواصل معك قريبًا.", sent)
+        empty = render_page(request_tree({}, lang="ar"), lang="ar", form_action_base="/forms/site/home",
+                            services=published())
+        self.assertIn("لا توجد خدمات متاحة", empty)
+
+    def test_english_pages_keep_the_english_defaults(self):
+        html = render_page(request_tree(), lang="en", form_action_base="/forms/site/home",
+                           services=published(*ROWS))
+        self.assertIn("Your name", html)
+        self.assertIn("Send request", html)
+
+    def test_a_published_service_key_can_be_preselected_and_others_select_nothing(self):
+        rows = published(*ROWS)
+        first = rows["items"][0]["key"]
+        rows["preselect"] = first
+        html = render_page(request_tree(), lang="en", form_action_base="/forms/site/home", services=rows)
+        self.assertEqual(html.count(" selected"), 1)
+        self.assertIn(f'value="{first}" selected', html)
+        rows["preselect"] = "99999999-9999-4999-8999-999999999999"
+        self.assertNotIn(" selected", render_page(request_tree(), lang="en",
+                         form_action_base="/forms/site/home", services=rows))
+
+    def test_a_failed_submit_shows_an_alert_on_that_block_only_not_after_success(self):
+        rows = published(*ROWS)
+        rows["error_node"] = "n_req001"
+        html = render_page(request_tree(), lang="en", form_action_base="/forms/site/home", services=rows)
+        self.assertIn('class="mz-form-error" role="alert"', html)
+        rows["error_node"] = "n_other1"
+        self.assertNotIn("mz-form-error", render_page(request_tree(), lang="en",
+                         form_action_base="/forms/site/home", services=rows))
+        rows["error_node"] = "n_req001"
+        self.assertNotIn("mz-form-error", render_page(request_tree(), lang="en",
+                         form_action_base="/forms/site/home", form_sent="n_req001", services=rows))
+
     def test_nothing_published_shows_the_empty_message_and_no_form(self):
         html = render_page(request_tree({"empty_message": "Nothing yet."}), lang="en",
                            form_action_base="/forms/site/home", services=published())

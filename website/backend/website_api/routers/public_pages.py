@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.base import get_db
+from app.framework.manifest import PAGE_NODE_ID
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
@@ -120,6 +121,7 @@ def _has_address_block(node) -> bool:
     return False
 
 
+_SERVICE_KEY = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 _ENQUIRY_REF = re.compile(r"ENQ-[0-9A-F]{10}")
 
 
@@ -578,6 +580,14 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # no connected data by definition) and needs no session.
         if _has_services_block(page.published_tree) and row.allow_data:
             services_data = await _services_items(db, row.tid, with_keys=_has_request_block(page.published_tree))
+            service_q = request.query_params.get("service")
+            if isinstance(services_data, dict) and isinstance(service_q, str) and _SERVICE_KEY.fullmatch(service_q):
+                # Matched against the published options at render time; a key that is not
+                # one of them selects nothing.
+                services_data = {**services_data, "preselect": service_q.lower()}
+            error_q = request.query_params.get("form_error")
+            if isinstance(services_data, dict) and isinstance(error_q, str) and PAGE_NODE_ID.fullmatch(error_q):
+                services_data = {**services_data, "error_node": error_q}
             sent_ref = request.query_params.get("ref")
             if isinstance(services_data, dict) and isinstance(sent_ref, str) and _ENQUIRY_REF.fullmatch(sent_ref):
                 # Only echoed back, escaped, in the success message. It is never looked up.

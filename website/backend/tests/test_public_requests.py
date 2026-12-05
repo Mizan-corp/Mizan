@@ -143,6 +143,13 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
             _, _, create = await post(form, **kw)
         self.assertEqual(cm.exception.status_code, code)
 
+    async def assert_form_error(self, form, **kw):
+        res, _, create = await post(form, **kw)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/home?form_error=n_req001")
+        create.assert_not_awaited() if not kw.get("create") or kw["create"].await_count == 0 else None
+        return res
+
     async def test_bad_host_slug_node_and_origin_are_404_without_db(self):
         db = AsyncMock()
         for slug, path, node, kw in (("Bad_Slug", "home", "n_req001", {}), ("site", "x" * 81, "n_req001", {}),
@@ -197,11 +204,11 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_service_that_was_not_published_is_rejected(self):
         create = AsyncMock()
-        await self.assert_status(400, good_form(service=str(OTHER)), create=create)
+        await self.assert_form_error(good_form(service=str(OTHER)), create=create)
         create.assert_not_awaited()
 
     async def test_a_service_that_is_not_a_uuid_is_rejected(self):
-        await self.assert_status(400, good_form(service="1; drop table"))
+        await self.assert_form_error(good_form(service="1; drop table"))
 
     async def test_extra_missing_and_duplicate_keys_are_rejected(self):
         base = [("name", "Mona"), ("phone", "0100 123 4567"), ("service", str(SERVICE)),
@@ -215,15 +222,15 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
             await self.assert_status(400, make_form(pairs), create=create)
             create.assert_not_awaited()
 
-    async def test_blank_name_blank_phone_and_over_long_fields_are_rejected(self):
+    async def test_blank_name_blank_phone_and_over_long_fields_go_back_to_the_form(self):
         for over in ({"name": "  "}, {"phone": ""}, {"name": "x" * 121}, {"phone": "1" * 41},
                      {"note": "n" * 2001}):
             pr._hits.clear()
-            await self.assert_status(400, good_form(**over))
+            await self.assert_form_error(good_form(**over))
 
     async def test_a_phone_too_short_to_match_is_rejected_by_the_enquiry_rules(self):
         create = AsyncMock(side_effect=ValueError("phone too short"))
-        await self.assert_status(400, good_form(phone="12"), create=create)
+        await self.assert_form_error(good_form(phone="12"), create=create)
 
     async def test_a_site_without_connected_data_cannot_take_requests(self):
         await self.assert_status(404, good_form(), db=db_scripted(script(allow_data=False)))
