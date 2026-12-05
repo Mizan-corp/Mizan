@@ -54,6 +54,9 @@ def test_the_tone_becomes_a_node_class_and_the_css_colors_it():
     assert ".mz-node:has(>.mz-text).mz-tone-muted" in _BASE_CSS
     assert ".mz-node:has(>.mz-text).mz-tone-on_dark" in _BASE_CSS
     assert "color:var(--dark-foreground,#F3EEE4)" in _BASE_CSS
+    # muted adapts to the surface text color, and the accent stays readable on dark sections.
+    assert "mz-tone-muted{color:color-mix(in srgb,currentColor" in _BASE_CSS
+    assert ".mz-background-dark .mz-node.mz-tone-primary" in _BASE_CSS
 
 
 def test_no_tone_means_no_tone_class():
