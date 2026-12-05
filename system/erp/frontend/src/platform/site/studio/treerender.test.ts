@@ -105,11 +105,15 @@ describe('TreePreview over toPageTree output', () => {
     const badHtml = renderToStaticMarkup(createElement(TreePreview, { tree: bad, lang: 'en', device: 'desktop' }));
     expect(badHtml).not.toContain('mz-bg-image');
   });
-  it('accents heading text with mark only, escaping all other markup', () => {
+  it('accents heading text with the bounded inline set, escaping all other markup', () => {
     expect(accentHtml('Good <mark>technology</mark>.')).toBe('Good <mark>technology</mark>.');
+    expect(accentHtml('<strong>bold</strong> and <em>italic</em>')).toBe('<strong>bold</strong> and <em>italic</em>');
+    expect(accentHtml('line<br>break')).toBe('line<br>break');
     expect(accentHtml('<script>x</script> plain')).toBe('&lt;script&gt;x&lt;/script&gt; plain');
     expect(accentHtml('<mark class=bad>no</mark>')).toBe('&lt;mark class=bad&gt;no&lt;/mark&gt;');
-    expect(accentHtml('<mark><b>nested</b></mark>')).toContain('&lt;b&gt;');
+    expect(accentHtml('<mark><b>nested</b></mark>')).toBe('<mark><b>nested</b></mark>');
+    expect(accentHtml('<strong>open')).toBe('<strong>open</strong>');
+    expect(accentHtml('close</em> only')).toBe('close&lt;/em&gt; only');
     const tree = { type: 'section', id: 's1', settings: {},
       children: [{ type: 'heading', id: 'h1', content: { en: { text: 'Good <mark>technology</mark>.' } }, settings: {} }] } as never;
     const html = renderToStaticMarkup(createElement(TreePreview, { tree, lang: 'en', device: 'desktop' }));
