@@ -18,7 +18,7 @@ class StickyHeaderTests(unittest.TestCase):
                 service.check_settings({"header": {"sticky": bad}})
 
     def test_renderer_ships_the_sticky_rule(self):
-        self.assertIn(".mz-site-header.mz-sticky{position:sticky;top:0;z-index:30}", render._BASE_CSS)
+        self.assertIn(".mz-site-header.mz-sticky{position:sticky;top:0;z-index:30;background:var(--background,#FAF6F0)}", render._BASE_CSS)
 
 
 if __name__ == "__main__":
