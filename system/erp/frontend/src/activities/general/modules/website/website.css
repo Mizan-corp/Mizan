@@ -17,3 +17,20 @@
 .website-module-page .website-order-status:disabled{opacity:.55;cursor:wait}
 .website-module-page .website-published-products{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .website-module-page .website-published-products li{border:1px solid var(--border,#d9cbea);border-radius:999px;padding:4px 12px;font-size:13px}
+
+/* Maintenance panel (Website tab): filter chips, the search box, and the change-step
+   dialog's ladder. The current-step label is a normal block above the bar - the mockup
+   had it overlapping the ladder, which is the fix Ammar was told about at approval. */
+.website-maint-chips{display:flex;flex-wrap:wrap;gap:8px}
+.website-maint-chip{border:1px solid var(--border,#d9cbea);border-radius:999px;background:var(--muted,#faf7ff);color:inherit;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+.website-maint-chip[aria-pressed="true"]{background:var(--primary,#5b1533);border-color:var(--primary,#5b1533);color:var(--primary-foreground,#fff);font-weight:600}
+.website-maint-chip:disabled{opacity:.55;cursor:wait}
+.website-maint-search{max-width:520px}
+.website-maint-search input{width:100%}
+.website-maint-current{display:block;line-height:1.5}
+.website-maint-ladder{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}
+.website-maint-seg{height:8px;border-radius:999px;background:var(--border,#e6e0ef)}
+.website-maint-seg[data-done="true"]{background:var(--primary,#5b1533)}
+.website-maint-choice{display:flex;align-items:center;gap:10px;border:1px solid var(--border,#d9cbea);border-radius:8px;background:var(--background,#fff);padding:9px 12px;font-size:13px;cursor:pointer}
+.website-maint-choice[data-selected="true"]{background:var(--muted,#faf7ff);border-color:var(--primary,#5b1533)}
+.website-maint-choice input{accent-color:var(--primary,#5b1533);margin:0}
