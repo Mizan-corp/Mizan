@@ -35,6 +35,17 @@ it('account preset is a valid native tree with one account block',()=>{
  // Interactive blocks label by type in the layers list, like cart and checkout.
  expect(readableName(blocks[0])).toBe('account');
 });
+it('services_catalog preset is a valid native tree with one catalogue block',()=>{
+ const tree=toPageTree(initialProject);
+ const state=changeStructure({tree,past:[] as typeof tree[],future:[] as typeof tree[]},{kind:'preset',preset:'services_catalog'});
+ assertNativeTree(state.tree);
+ const blocks=nativeNodes(state.tree).filter(n=>n.type==='services_catalog');
+ expect(blocks).toHaveLength(1);
+ expect(blocks[0].content.en?.title).toBe('Our services');
+ expect(blocks[0].content.en?.starting_price_label).toBe('Starting from');
+ const entry=blockCatalog.find(b=>b.id==='services_catalog');
+ expect(entry?.category).toBe('Catalog');
+});
 it('the block library lists the account block under Functions',()=>{
  const entry=blockCatalog.find(b=>b.id==='account');
  expect(entry?.category).toBe('Functions');

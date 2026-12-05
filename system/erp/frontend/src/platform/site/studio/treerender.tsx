@@ -390,6 +390,25 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'services_catalog': {
+      // Studio always renders the inert sample (mirrors render.py without
+      // services data): two sample rows, nothing that can post or price.
+      const svTitle = typeof c.title === 'string' ? c.title : '';
+      const svLabel = String(c.starting_price_label ?? 'Starting from');
+      inner = (
+        <div className="mz-services mz-services-inert">
+          {svTitle && <p className="mz-form-title">{svTitle}</p>}
+          {[['Sample service', 'One line about this service.', '100 EGP'],
+            ['Another service', 'What it covers, in your own words.', '250 EGP']].map(([name, desc, price]) => (
+            <div className="mz-service" key={name}>
+              <p className="mz-service-name">{name}</p>
+              <p className="mz-service-desc">{desc}</p>
+              <p className="mz-service-price">{`${svLabel}: ${price}`}</p>
+            </div>
+          ))}
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;
