@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.platform.site.code_sender import build_code_sender
 from app.platform.site.visitor_session import read_visitor
+from app.platform.site.wishlist import WISHLIST_LIMIT, exposable_name
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
@@ -81,6 +82,8 @@ _POST_KEYS_VERIFY = {"phone", "code", "website"}
 _POST_KEYS_ADDRESS = {"id", "label", "recipient", "phone", "address", "website"}
 _POST_KEYS_ADDRESS_ID = {"id", "website"}
 _ADDRESS_MAX = 10
+# Wishlist actions (D9): a product reference, added or removed, nothing else.
+_POST_KEYS_WISHLIST = {"product", "website"}
 
 # Egypt first: +20 is the default country, the national trunk 0 is stripped, and
 # a bare 10-digit mobile (1XXXXXXXXX) gets the country code. Anything else is
@@ -558,5 +561,87 @@ async def account_address_default(slug: str, page_path: str, request: Request,
         ), {"id": target, "c": visitor["customer_id"]})).first()
         await db.commit()
         return _back(back, "addr_ok" if moved is not None else "addr_bad")
+    finally:
+        current_tenant_id.set(None)
+
+
+@router.post("/account/{slug}/{page_path}/wishlist/add")
+async def account_wishlist_add(slug: str, page_path: str, request: Request,
+                               db: AsyncSession = Depends(get_db)):
+    """Save one product for later (design D9).
+
+    The product has to be exposable on this site right now, checked through the
+    same consent-checked reader the cart uses, so an unconsented or unavailable
+    product is saved nowhere and answers like any other post. A second save of
+    the same product changes nothing."""
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_WISHLIST:
+        return back
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    try:
+        await bind_tenant(db, row.tid)
+        visitor = await _visitor(db, request, slug)
+        target = _address_id(values.get("product"))
+        if visitor is None:
+            await db.commit()
+            return _back(back, "wish_out")
+        if target is None:
+            await db.commit()
+            return _back(back, "wish_bad")
+        if await exposable_name(db, row.tid, target) is None:
+            await db.commit()
+            return _back(back, "wish_bad")
+        count = (await db.execute(text(
+            "SELECT count(*) AS n FROM site_customer_wishlist_items WHERE customer_id = :c"
+        ), {"c": visitor["customer_id"]})).first()
+        if count is not None and int(count.n) >= WISHLIST_LIMIT:
+            await db.commit()
+            return _back(back, "wish_full")
+        await db.execute(text(
+            "INSERT INTO site_customer_wishlist_items (id, customer_id, product_id)"
+            " VALUES (:id, :c, :p) ON CONFLICT DO NOTHING"
+        ), {"id": uuid.uuid4(), "c": visitor["customer_id"], "p": target})
+        await db.commit()
+        return _back(back, "wish_ok")
+    finally:
+        current_tenant_id.set(None)
+
+
+@router.post("/account/{slug}/{page_path}/wishlist/remove")
+async def account_wishlist_remove(slug: str, page_path: str, request: Request,
+                                  db: AsyncSession = Depends(get_db)):
+    """Drop one product from the wishlist. Removing something that is not there is
+    the same answer as removing something that is, so the post says nothing about
+    what the visitor has saved."""
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_WISHLIST:
+        return back
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    try:
+        await bind_tenant(db, row.tid)
+        visitor = await _visitor(db, request, slug)
+        target = _address_id(values.get("product"))
+        if visitor is None:
+            await db.commit()
+            return _back(back, "wish_out")
+        if target is None:
+            await db.commit()
+            return _back(back, "wish_bad")
+        await db.execute(text(
+            "DELETE FROM site_customer_wishlist_items"
+            " WHERE customer_id = :c AND product_id = :p"
+        ), {"c": visitor["customer_id"], "p": target})
+        await db.commit()
+        return _back(back, "wish_ok")
     finally:
         current_tenant_id.set(None)

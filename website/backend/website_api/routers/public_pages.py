@@ -80,6 +80,26 @@ def _public_host(request: Request) -> str | None:
     return host
 
 
+def _has_wishlist_block(node) -> bool:
+    """True when the tree carries the account wishlist block (design D9)."""
+    if isinstance(node, dict):
+        if node.get("type") == "account_wishlist":
+            return True
+        return any(_has_wishlist_block(c) for c in (node.get("children") or []))
+    return False
+
+
+def _has_card_block(node) -> bool:
+    """True when the tree carries a product card template. Card projection appends
+    a save-for-later entry to every rendered card, and that entry is only live for
+    a signed-in visitor, so those pages need the visitor resolved too."""
+    if isinstance(node, dict):
+        if node.get("type") == "card":
+            return True
+        return any(_has_card_block(c) for c in (node.get("children") or []))
+    return False
+
+
 def _has_orders_block(node) -> bool:
     """True when the tree carries the account orders block (design D7), the only
     block that needs the visitor's own orders read for it."""
@@ -432,7 +452,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         needs_account = _has_account_block(page.published_tree)
         needs_addresses = _has_address_block(page.published_tree)
         needs_orders = _has_orders_block(page.published_tree)
-        if needs_account or needs_addresses or needs_orders:
+        needs_wishlist = _has_wishlist_block(page.published_tree)
+        needs_cards = _has_card_block(page.published_tree)
+        if needs_account or needs_addresses or needs_orders or needs_wishlist or needs_cards:
             token = (getattr(request, "cookies", None) or {}).get(f"mizan_acct_{slug}")
             visitor, wrote = await read_visitor(db, token)
             if wrote:
@@ -459,6 +481,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if needs_orders and visitor:
                 from app.platform.site.customer_orders import read_orders
                 account["orders"] = await read_orders(db, visitor["phone_e164"])
+            if needs_wishlist and visitor:
+                from app.platform.site.wishlist import read_wishlist
+                account["wishlist"] = await read_wishlist(db, row.tid, visitor["customer_id"])
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(

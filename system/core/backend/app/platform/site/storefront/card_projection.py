@@ -121,6 +121,16 @@ def project_cards(tree, plan, rows, context):
             'content': {'en': {'label': 'Add to cart', 'product': key},
                         'ar': {'label': 'أضف إلى السلة', 'product': key}},
         })
+        # Save-for-later entry (design D9): inert until the visitor is signed in,
+        # because the account dict is what makes it a live form.
+        wish_identity = json.dumps(['inventory', 'website_cards', template['id'], key, 'wishlist'], separators=(',', ':'))
+        clone['children'].append({
+            'id': 'n_' + hashlib.sha256(wish_identity.encode()).hexdigest()[:16],
+            'type': 'wishlist_toggle',
+            'settings': {},
+            'content': {'en': {'label': 'Save for later', 'product': key},
+                        'ar': {'label': 'احفظ للاحقاً', 'product': key}},
+        })
         result.append(clone)
     # Native columns cannot be empty: hide the entire rendered row on zero records.
     if not result:

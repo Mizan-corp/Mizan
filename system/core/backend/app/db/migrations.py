@@ -4823,6 +4823,31 @@ MIGRATIONS.append(("v131_site_customer_accounts", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
 
+MIGRATIONS.append(("v134_site_customer_wishlist", """
+    -- Storefront account wishlist (docs/storefront-accounts-design.md D9): a list
+    -- of product references and nothing more. Unique per (workspace, customer,
+    -- product) so a second add is a no-op; the row stays when a product stops
+    -- being exposable and the view simply stops showing it. RLS matches the other
+    -- site tables.
+    CREATE TABLE IF NOT EXISTS site_customer_wishlist_items (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        customer_id uuid NOT NULL REFERENCES site_customers(id) ON DELETE CASCADE,
+        product_id uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        created_at timestamptz DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_site_customer_wishlist_unique
+        ON site_customer_wishlist_items (tenant_id, customer_id, product_id);
+    CREATE INDEX IF NOT EXISTS ix_site_customer_wishlist_customer
+        ON site_customer_wishlist_items (tenant_id, customer_id);
+    ALTER TABLE site_customer_wishlist_items ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_customer_wishlist_items FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_customer_wishlist_items;
+    CREATE POLICY tenant_isolation ON site_customer_wishlist_items
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
+
 MIGRATIONS.append(("v133_site_customer_addresses", """
     -- Storefront account addresses (docs/storefront-accounts-design.md D8): up to
     -- ten per customer, one default, each with a label, a recipient name, a phone

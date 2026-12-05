@@ -584,6 +584,60 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                                   status_label(order.get("status")),
                                   total_text, when(order.get("created_at")), False))
         return '<div class="mz-form mz-orders">' + title_html + "".join(rows) + '</div>'
+    if ntype == "wishlist_toggle":
+        # Projection-generated save-for-later entry on product cards (design D9).
+        # Live only for a signed-in visitor on the public runtime, which is what
+        # the account dict says; everywhere else an inert disabled button.
+        style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "ghost"
+        info = account if isinstance(account, dict) else None
+        product = c.get("product")
+        label = _esc(c.get("label") or "Save for later")
+        if (info and info.get("state") == "signed_in" and isinstance(product, str)
+                and 1 <= len(product) <= 80):
+            base = str(info.get("post_base") or "").rstrip("/")
+            honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                        '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+            return (f'<form class="mz-wish" method="post"'
+                    f' action="{_esc(base)}/wishlist/add?lang={lang}">'
+                    f'<input type="hidden" name="product" value="{_esc(product)}">' + honeypot
+                    + f'<button class="mz-button mz-button-{style} mz-wish-submit" type="submit">{label}</button></form>')
+        return ('<div class="mz-wish mz-wish-inert">'
+                f'<button class="mz-button mz-button-{style} mz-wish-submit" type="button" disabled>{label}</button></div>')
+
+    if ntype == "account_wishlist":
+        # D9: the signed-in visitor's saved products. The rows were already
+        # filtered for exposability before they reached this block.
+        info = account if isinstance(account, dict) else None
+        title_html = (f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>'
+                      if c.get("title") else "")
+        honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                    '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+        base = str((info or {}).get("post_base") or "").rstrip("/")
+        if info is None:
+            return ('<div class="mz-form mz-form-inert mz-wishlist">' + title_html
+                    + '<div class="mz-wish-row"><span class="mz-wish-name">Sample product</span>'
+                    + '<button class="mz-button mz-button-ghost" type="button" disabled>'
+                    + _esc(c.get("remove_label") or "Remove") + '</button></div></div>')
+        if info.get("state") != "signed_in":
+            return ('<div class="mz-form mz-wishlist">' + title_html
+                    + '<p class="mz-form-note">'
+                    + _esc(c.get("signin_text") or "Sign in to see your saved items.") + '</p></div>')
+        items = info.get("wishlist") or []
+        if not items:
+            return ('<div class="mz-form mz-wishlist">' + title_html
+                    + '<p class="mz-form-note">'
+                    + _esc(c.get("empty_text") or "You have not saved anything yet.") + '</p></div>')
+        rows = []
+        for item in items:
+            product = _esc(str(item.get("product_id") or ""))
+            rows.append('<div class="mz-wish-row">'
+                        + f'<span class="mz-wish-name">{_esc(str(item.get("name") or ""))}</span>'
+                        + f'<form method="post" action="{_esc(base)}/wishlist/remove?lang={lang}">'
+                        + f'<input type="hidden" name="product" value="{product}">' + honeypot
+                        + '<button class="mz-button mz-button-ghost" type="submit">'
+                        + _esc(c.get("remove_label") or "Remove") + '</button></form></div>')
+        return '<div class="mz-form mz-wishlist">' + title_html + "".join(rows) + '</div>'
+
     if ntype == "cart":
         parts = []
         if c.get("title"):

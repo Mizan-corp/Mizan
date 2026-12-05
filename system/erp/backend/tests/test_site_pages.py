@@ -62,11 +62,13 @@ def test_the_registry_covers_the_contract_blocks():
     # its renderer branch and the address table and routes land together.
     # 'account_orders' joined with accounts slice 5: the visitor's own orders,
     # read-only, matched on the verified phone.
+    # 'wishlist_toggle' and 'account_wishlist' joined with accounts slice 5: the
+    # save-for-later entry the card projection appends and the list it fills.
     assert set(PAGE_BLOCKS) == {"section", "columns", "column", "canvas", "heading", "text", "image",
                                 "gallery", "video_embed", "button", "icon", "icon_list", "spacer",
                                 "divider", "html", "form", "cart", "add_to_cart", "checkout",
                                 "maintenance_track", "account", "account_addresses",
-                                "account_orders"}
+                                "account_orders", "wishlist_toggle", "account_wishlist"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 
