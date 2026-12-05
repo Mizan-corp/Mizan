@@ -14,7 +14,8 @@ On top of that:
 - the site must have connected-data access on (the same flag the catalogue needs);
 - posted keys are exactly name, phone, service, note, each length-capped;
 - a hidden honeypot ("website") answers bots with a fake success and stores nothing;
-- anonymous rate limits, in memory and per instance: a strict one per
+- anonymous rate limits, counted in the database so instances share them (see ratelimit.py;
+  an in-memory counter takes over if the database is unreachable): a strict one per
   (client IP, host, page, node) and a looser one per tenant, so one site cannot be
   flooded into Help Desk through many addresses;
 - the same phone asking for the same service inside the dedupe window is one
@@ -32,6 +33,7 @@ from app.db.base import get_db
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
+from .. import ratelimit
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
 
 router = APIRouter(tags=["Public site service requests"])
@@ -93,8 +95,9 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         except ValueError:
             raise _not_found() from None
     client = request.client.host if request.client else "unknown"
-    if not _rate_ok(f"{client}:{host}:{slug}:{page_path}:{node_id}",
-                    _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS):
+    visitor_key = f"{client}:{host}:{slug}:{page_path}:{node_id}"
+    if not await ratelimit.allow(visitor_key, _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS,
+                                 lambda: _rate_ok(visitor_key, _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS)):
         raise _not_found()
 
     lang = request.query_params.get("lang")
@@ -122,7 +125,9 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
     row = await _activation(db, host, slug, page_path)
     if row is None or row.tstatus != "active" or not row.allow_data:
         raise _not_found()
-    if not _rate_ok(f"tenant:{row.tid}", _TENANT_WINDOW_SECONDS, _TENANT_MAX_REQUESTS):
+    tenant_key = f"tenant:{row.tid}"
+    if not await ratelimit.allow(tenant_key, _TENANT_WINDOW_SECONDS, _TENANT_MAX_REQUESTS,
+                                 lambda: _rate_ok(tenant_key, _TENANT_WINDOW_SECONDS, _TENANT_MAX_REQUESTS)):
         raise _not_found()
 
     try:

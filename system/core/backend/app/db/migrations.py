@@ -4975,3 +4975,24 @@ MIGRATIONS.append(("v137_helpdesk_enquiry_work_link", """
     ALTER TABLE helpdesk_enquiries ADD CONSTRAINT helpdesk_enquiry_work_link_check
         CHECK ((work_source IS NULL) = (work_id IS NULL) AND (work_id IS NULL) = (work_reference IS NULL));
 """))
+
+MIGRATIONS.append(("v138_site_rate_hits", """
+    -- Shared anonymous rate-limit counters for the public website routes. Platform
+    -- level on purpose: a visitor has no workspace when the limit is applied, so there
+    -- is no tenant column and no row-level security. The bucket is a hash, never a raw
+    -- address. Rows are pruned by the website API after two of their own windows
+    -- (website_api/ratelimit.py), which caps the table.
+    CREATE TABLE IF NOT EXISTS site_rate_hits (
+        bucket varchar(80) NOT NULL,
+        window_start bigint NOT NULL,
+        hits integer NOT NULL DEFAULT 0,
+        PRIMARY KEY (bucket, window_start)
+    );
+    CREATE INDEX IF NOT EXISTS ix_site_rate_hits_window ON site_rate_hits (window_start);
+    DO $$
+    BEGIN
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mizan_app') THEN
+            GRANT SELECT, INSERT, UPDATE, DELETE ON site_rate_hits TO mizan_app;
+        END IF;
+    END $$;
+"""))
