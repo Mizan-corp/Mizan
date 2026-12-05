@@ -1,0 +1,258 @@
+"""Visitor account codes: POST /account/{slug}/{page}/(code|verify).
+
+Pins the storefront-accounts boundary (docs/storefront-accounts-design.md):
+host/slug strictly validated (404, no DB read); Origin allowlist; honeypot and
+an unusable phone answer the same uniform redirect and store nothing; duplicated
+or unknown keys are 400; a repeat request inside the cooldown and a phone over
+its daily allowance store nothing; the per-(IP, host, slug) fixed window 404s
+over-limit posts; a stored code is six digits whose hash is the salted SHA-256
+of the plaintext the merchant-visible sender has to show; a wrong code counts an
+attempt and burns the code at the cap; a correct code marks the row used, clears
+the plaintext copy and creates the customer row.
+DB is mocked like test_public_cart.py.
+"""
+import hashlib
+import os
+import sys
+import types
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+from fastapi import HTTPException
+
+os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
+os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
+os.environ.setdefault('PUBLIC_SITE_HOST', 'sites.example')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
+
+from website_api.routers import public_accounts as pa
+from website_api.routers import public_pages as pp
+
+TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
+HOST = "sites.example"
+_ACTIVATION = 'website_api.routers.public_accounts._activation'
+
+
+class FakeForm(dict):
+    def multi_items(self):
+        return list(self._items)
+
+
+def make_form(pairs):
+    form = FakeForm(pairs)
+    form._items = list(pairs)
+    return form
+
+
+def make_request(host=HOST, ip="203.0.113.10", form=None, query=None, origin="default",
+                 content_length=None, body_chunks=()):
+    async def _form():
+        return form if form is not None else make_form([])
+
+    async def _stream():
+        for chunk in body_chunks:
+            yield chunk
+
+    headers = {"host": host}
+    if origin == "default":
+        headers["origin"] = f"https://{host}"
+    elif origin is not None:
+        headers["origin"] = origin
+    if content_length is not None:
+        headers["content-length"] = content_length
+    return types.SimpleNamespace(headers=headers, client=types.SimpleNamespace(host=ip),
+                                 query_params=query or {}, form=_form,
+                                 stream=lambda: _stream(), cookies={})
+
+
+def db_scripted(results):
+    db = AsyncMock()
+    items = iter(results)
+
+    async def _execute(*a, **k):
+        res = next(items, None)
+        out = AsyncMock()
+        out.first = lambda: res
+        out.scalar = lambda: res
+        out.fetchall = lambda: res or []
+        return out
+
+    db.execute = AsyncMock(side_effect=_execute)
+    db.commit = AsyncMock()
+    return db
+
+
+def activation_row():
+    return types.SimpleNamespace(tid=TID, tstatus="active")
+
+
+class NormalizePhoneTests(unittest.TestCase):
+    def test_accepts_the_shapes_a_visitor_types(self):
+        self.assertEqual(pa.normalize_phone("01012345678"), "+201012345678")
+        self.assertEqual(pa.normalize_phone("+20 101 234 5678"), "+201012345678")
+        self.assertEqual(pa.normalize_phone("00201012345678"), "+201012345678")
+        self.assertEqual(pa.normalize_phone("1012345678"), "+201012345678")
+        self.assertEqual(pa.normalize_phone(" 0101-234-5678 "), "+201012345678")
+
+    def test_refuses_what_is_not_a_number(self):
+        for bad in ("", "abc", "12345", "012345678901", None, 12345):
+            self.assertIsNone(pa.normalize_phone(bad), bad)
+
+
+class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        pa._code_hits.clear()
+        pa._verify_hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    async def _post(self, db, path, pairs, **kw):
+        req = make_request(form=make_form(pairs), **kw)
+        with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock()):
+            fn = pa.account_code if path == "code" else pa.account_verify
+            res = await fn("site", "account", req, db)
+        return res
+
+    async def test_host_mismatch_is_404_before_any_db_read(self):
+        db = db_scripted([])
+        with self.assertRaises(HTTPException) as caught:
+            await self._post(db, "code", [("phone", "01012345678")], host="other.example")
+        self.assertEqual(caught.exception.status_code, 404)
+        db.execute.assert_not_called()
+
+    async def test_foreign_origin_is_404(self):
+        db = db_scripted([])
+        with self.assertRaises(HTTPException) as caught:
+            await self._post(db, "code", [("phone", "01012345678")], origin="https://evil.example")
+        self.assertEqual(caught.exception.status_code, 404)
+        db.execute.assert_not_called()
+
+    async def test_honeypot_answers_the_same_redirect_and_stores_nothing(self):
+        db = db_scripted([])
+        res = await self._post(db, "code", [("phone", "01012345678"), ("website", "spam")])
+        self.assertEqual(res.status_code, 303)
+        self.assertIn("account=back", res.headers["location"])
+        db.execute.assert_not_called()
+
+    async def test_duplicate_keys_are_refused(self):
+        db = db_scripted([])
+        with self.assertRaises(HTTPException) as caught:
+            await self._post(db, "code", [("phone", "01012345678"), ("phone", "01012345678")])
+        self.assertEqual(caught.exception.status_code, 400)
+
+    async def test_unusable_phone_is_uniform_and_stores_nothing(self):
+        db = db_scripted([])
+        res = await self._post(db, "code", [("phone", "abc")])
+        self.assertEqual(res.status_code, 303)
+        self.assertIn("account=back", res.headers["location"])
+        db.execute.assert_not_called()
+
+    async def test_a_valid_request_stores_a_hashed_six_digit_code(self):
+        recent = types.SimpleNamespace(n=0)
+        db = db_scripted([recent, None])
+        res = await self._post(db, "code", [("phone", "01012345678")])
+        self.assertEqual(res.status_code, 303)
+        self.assertIn("account=sent", res.headers["location"])
+        insert = db.execute.await_args_list[-1].args[1]
+        self.assertEqual(insert["p"], "+201012345678")
+        self.assertRegex(insert["plain"], r"^[0-9]{6}$")
+        self.assertEqual(insert["h"], hashlib.sha256(
+            (insert["s"] + ":" + insert["plain"]).encode("ascii")).hexdigest())
+        db.commit.assert_awaited()
+
+    async def test_a_repeat_inside_the_cooldown_stores_nothing(self):
+        db = db_scripted([types.SimpleNamespace(n=1), types.SimpleNamespace(id=1)])
+        res = await self._post(db, "code", [("phone", "01012345678")])
+        self.assertIn("account=back", res.headers["location"])
+        self.assertEqual(db.execute.await_count, 2)
+        db.commit.assert_not_awaited()
+
+    async def test_a_phone_over_its_daily_allowance_stores_nothing(self):
+        db = db_scripted([types.SimpleNamespace(n=pa._PHONE_DAILY_MAX)])
+        res = await self._post(db, "code", [("phone", "01012345678")])
+        self.assertIn("account=back", res.headers["location"])
+        self.assertEqual(db.execute.await_count, 1)
+
+    async def test_the_ip_window_404s_over_limit_posts(self):
+        db = db_scripted([])
+        for _ in range(pa._CODE_RATE_MAX_REQUESTS):
+            await self._post(db, "code", [("phone", "01012345678")])
+        with self.assertRaises(HTTPException) as caught:
+            await self._post(db, "code", [("phone", "01012345678")])
+        self.assertEqual(caught.exception.status_code, 404)
+
+
+class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        pa._code_hits.clear()
+        pa._verify_hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    async def _post(self, db, pairs, **kw):
+        req = make_request(form=make_form(pairs), **kw)
+        with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock()):
+            return await pa.account_verify("site", "account", req, db)
+
+    def _pending(self, code="123456", attempts=0):
+        salt = "deadbeefdeadbeef"
+        return types.SimpleNamespace(
+            id=uuid.uuid4(), attempts=attempts, code_salt=salt,
+            code_hash=hashlib.sha256((salt + ":" + code).encode("ascii")).hexdigest())
+
+    async def test_a_malformed_code_is_uniform(self):
+        db = db_scripted([])
+        res = await self._post(db, [("phone", "01012345678"), ("code", "12ab")])
+        self.assertIn("account=bad", res.headers["location"])
+        db.execute.assert_not_called()
+
+    async def test_no_pending_code_answers_bad_without_writing(self):
+        db = db_scripted([None])
+        res = await self._post(db, [("phone", "01012345678"), ("code", "123456")])
+        self.assertIn("account=bad", res.headers["location"])
+        self.assertEqual(db.execute.await_count, 1)
+        db.commit.assert_not_awaited()
+
+    async def test_a_wrong_code_counts_an_attempt(self):
+        db = db_scripted([self._pending()])
+        res = await self._post(db, [("phone", "01012345678"), ("code", "999999")])
+        self.assertIn("account=bad", res.headers["location"])
+        update = db.execute.await_args_list[-1]
+        self.assertIn("attempts = attempts + 1", update.args[0].text)
+        self.assertEqual(update.args[1]["cap"], pa._CODE_ATTEMPTS)
+        db.commit.assert_awaited()
+
+    async def test_a_correct_code_uses_it_and_creates_the_customer(self):
+        pending = self._pending()
+        db = db_scripted([pending, None, None, None])
+        res = await self._post(db, [("phone", "01012345678"), ("code", "123456")])
+        self.assertIn("account=ok", res.headers["location"])
+        used = db.execute.await_args_list[1]
+        self.assertIn("code_plain = NULL", used.args[0].text)
+        inserted = db.execute.await_args_list[-1]
+        self.assertIn("INSERT INTO site_customers", inserted.args[0].text)
+        self.assertEqual(inserted.args[1]["p"], "+201012345678")
+        db.commit.assert_awaited()
+
+    async def test_an_existing_customer_is_touched_not_duplicated(self):
+        pending = self._pending()
+        db = db_scripted([pending, None, types.SimpleNamespace(id=uuid.uuid4())])
+        res = await self._post(db, [("phone", "01012345678"), ("code", "123456")])
+        self.assertIn("account=ok", res.headers["location"])
+        last = db.execute.await_args_list[-1]
+        self.assertIn("UPDATE site_customers", last.args[0].text)
+
+
+if __name__ == '__main__':
+    unittest.main()

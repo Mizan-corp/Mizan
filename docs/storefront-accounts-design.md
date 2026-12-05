@@ -81,6 +81,19 @@ site. Codes are never logged and never rendered in a URL. The verification
 answer is identical whether or not the phone has an account: a correct code
 creates the account on first use.
 
+**D3a - The merchant-visible sender keeps a reversible copy, and that is the one
+exception.** That sender cannot deliver anything itself: the merchant has to
+read the code out to the visitor, so the plaintext has to be recoverable for the
+code's five-minute life. `site_customer_codes.code_plain` holds it, and it is
+cleared the moment the code is used, the moment it expires (the sweep clears it
+with the row), and the moment a newer code for the same phone replaces it -
+which also retires the older row. Verification never reads it: it compares
+against `code_hash` with a constant-time check. The column stays NULL for any
+sender that delivers the code itself, and the merchant panel only ever shows
+rows that are unused and unexpired. This is a deliberate, written-down exception
+to "hashed at rest", not an oversight, and it disappears with the sender that
+needs it.
+
 **D4 - Sessions are opaque tokens, hashed at rest, exactly like the cart.** A
 256-bit token in an `HttpOnly; SameSite=Lax; Secure` cookie scoped to the site
 path; the database stores only its SHA-256 hash, plus `created_at`,
@@ -243,8 +256,10 @@ The same path covers `action_required` (the passkey gate) and a `failed` start.
 1. This design doc.
 2. `site_customers`, `site_customer_codes` and the code request/verify
    endpoints: normalization, hashing, TTL, attempts, resend cooldown, rate
-   limits, uniform answers, plus the interim merchant-visible code panel in the
-   Website tab. Backend tests mirror the cart and form abuse cases.
+   limits, uniform answers. Backend tests mirror the cart and form abuse cases.
+2b. The merchant-visible code panel in the Website tab: pending codes for this
+   site, customers and their orders, with the panel reading the plaintext copy
+   D3a describes.
 3. The WhatsApp sender: the `CodeSender` interface, the OpenWA client (send,
    health, uniform failure handling), configuration for gateway URL, session id
    and API key, the merchant-visible fallback wiring, and tests against a stubbed

@@ -168,3 +168,52 @@ class SiteMaintenanceLookup(TenantScoped, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+class SiteCustomer(TenantScoped, Base):
+    """One visitor account for this merchant site (storefront accounts D1/D2,
+    docs/storefront-accounts-design.md).
+
+    The phone number in E.164 is the identity: one row per (tenant, phone), no
+    password column and no email-only account. verified_at marks the first
+    successful code verification, last_seen_at the latest one. Nothing here is
+    shared between merchants - the same phone at two sites is two rows - and
+    the public endpoints never answer whether a phone has a row."""
+
+    __tablename__ = "site_customers"
+    __table_args__ = (UniqueConstraint("tenant_id", "phone_e164", name="uq_site_customers_phone"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    phone_e164: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+
+
+class SiteCustomerCode(TenantScoped, Base):
+    """One one-time sign-in code request (storefront accounts D3).
+
+    Verification always uses code_hash, a salted SHA-256. code_plain is the
+    merchant-visible sender's documented exception: while that sender is active
+    the merchant has to read the code to the visitor, so a reversible copy is
+    kept for the code's five-minute life and cleared when it is used, when the
+    expiry sweep reaches it and when a newer code replaces it. It stays NULL for
+    any sender that delivers the code itself.
+
+    attempts counts wrong submissions; at the cap the row is burned (used_at
+    set) rather than deleted, so a burst leaves a trace. sent_via names the
+    sender that carried it, which is what the merchant panel filters on."""
+
+    __tablename__ = "site_customer_codes"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    phone_e164: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    code_salt: Mapped[str] = mapped_column(String(32), nullable=False)
+    code_plain: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    sent_via: Mapped[str] = mapped_column(String(24), nullable=False, default="merchant_visible")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

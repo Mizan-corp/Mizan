@@ -1,0 +1,300 @@
+"""Visitor accounts: the one-time sign-in code (storefront accounts slice 2).
+
+docs/storefront-accounts-design.md. Same trust boundary as the visitor form and
+cart endpoints (public_forms.py, public_cart.py): the exact host must match the
+configured PUBLIC_SITE_HOST, an enabled site_activation row must exist for the
+exact (host, slug, page_path) triple, only the activation host's own origin may
+submit, posts are rate-limited and length-capped, a honeypot answers with the
+same redirect, and every answer is a 303 back to the page.
+
+Two answers are deliberately uniform because they must never tell a stranger
+whether a phone has an account: a code request always redirects to the same
+place whether the number is known, unknown, throttled or on cooldown, and a
+verification attempt reveals nothing until the code itself is right. The
+redirect carries `account=ok` or `account=bad` so the page can speak, and that
+marker only differs once a correct code has been presented.
+
+Codes are six digits, stored as a salted SHA-256, valid for five minutes, single
+use, five wrong attempts burn them, and a repeat request inside sixty seconds is
+dropped. code_plain is the merchant-visible sender's documented exception (see
+the design doc): it is written only while that sender is active and cleared the
+moment the code is used or replaced.
+"""
+import hashlib
+import hmac
+import re
+import secrets
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.base import get_db
+from app.platform.tenancy.context import bind_tenant, current_tenant_id
+
+from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
+
+router = APIRouter(tags=["Public site accounts"])
+
+# Per (client IP, host, slug): a visitor cannot grind code requests.
+_CODE_RATE_WINDOW_SECONDS = 300
+_CODE_RATE_MAX_REQUESTS = 5
+_code_hits: dict[str, list[float]] = {}
+
+# Per (host, slug, phone): wrong guesses against one number. In memory, so
+# per-instance on serverless like the other windows here - it blunts a burst,
+# it is not a global quota. The five-attempt cap on a single code is the hard
+# limit; this one stops a visitor being ground through code after code.
+_VERIFY_WINDOW_SECONDS = 24 * 60 * 60
+_VERIFY_MAX_REQUESTS = 30
+_verify_hits: dict[str, list[float]] = {}
+
+# Per (host, slug, phone), checked against the rows themselves rather than in
+# memory: a distributed burst must not multiply a phone's daily allowance.
+_PHONE_DAILY_MAX = 10
+
+_CODE_TTL_SECONDS = 300
+_CODE_ATTEMPTS = 5
+_RESEND_COOLDOWN_SECONDS = 60
+_MAX_BODY_BYTES = 2048
+
+_CODE_RE = re.compile(r"^[0-9]{6}$")
+_POST_KEYS_CODE = {"phone", "website"}
+_POST_KEYS_VERIFY = {"phone", "code", "website"}
+
+# Egypt first: +20 is the default country, the national trunk 0 is stripped, and
+# a bare 10-digit mobile (1XXXXXXXXX) gets the country code. Anything else is
+# refused for v1, which the design doc states.
+_EG_COUNTRY = "20"
+
+
+def normalize_phone(raw: object) -> str | None:
+    """Return the phone in E.164 (+<digits>), or None when it is not usable."""
+    if not isinstance(raw, str):
+        return None
+    digits = re.sub(r"\D", "", raw)
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith(_EG_COUNTRY) and len(digits) == 12:
+        pass
+    elif digits.startswith("0") and len(digits) == 11:
+        digits = _EG_COUNTRY + digits[1:]
+    elif len(digits) == 10 and digits.startswith("1"):
+        digits = _EG_COUNTRY + digits
+    else:
+        return None
+    return "+" + digits
+
+
+def _code_hash(code: str, salt: str) -> str:
+    return hashlib.sha256((salt + ":" + code).encode("ascii")).hexdigest()
+
+
+def _rate_ok(key: str) -> bool:
+    now = time.monotonic()
+    hits = [t for t in _code_hits.get(key, []) if now - t < _CODE_RATE_WINDOW_SECONDS]
+    if len(hits) >= _CODE_RATE_MAX_REQUESTS:
+        _code_hits[key] = hits
+        return False
+    hits.append(now)
+    _code_hits[key] = hits
+    return True
+
+
+def _verify_ok(key: str) -> bool:
+    now = time.monotonic()
+    hits = [t for t in _verify_hits.get(key, []) if now - t < _VERIFY_WINDOW_SECONDS]
+    if len(hits) >= _VERIFY_MAX_REQUESTS:
+        _verify_hits[key] = hits
+        return False
+    hits.append(now)
+    _verify_hits[key] = hits
+    return True
+
+
+async def _gate(slug: str, page_path: str, request: Request) -> tuple[str, RedirectResponse]:
+    """The shared boundary. Returns (host, redirect back to the page)."""
+    host = _public_host(request)
+    configured = _configured_host()
+    if host is None or configured is None or host != configured:
+        raise _not_found()
+    if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
+        raise _not_found()
+    origin = request.headers.get("origin")
+    if origin is not None and origin.strip().lower() not in (
+            f"https://{configured}", f"http://{configured}"):
+        raise _not_found()
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            if int(length) > _MAX_BODY_BYTES:
+                raise _not_found()
+        except ValueError:
+            raise _not_found() from None
+    client = request.client.host if request.client else "unknown"
+    if not _rate_ok(f"{client}:{host}:{slug}"):
+        raise _not_found()
+
+    lang = request.query_params.get("lang")
+    lang_suffix = ""
+    if isinstance(lang, str) and _SLUG_RE.fullmatch(lang):
+        lang_suffix = f"&lang={lang}"
+    return host, RedirectResponse(f"/site/{slug}/{page_path}?account=back{lang_suffix}", status_code=303)
+
+
+def _back(back: RedirectResponse, marker: str) -> RedirectResponse:
+    """Same redirect with the account marker swapped: ok, bad or back."""
+    url = str(back.headers["location"])
+    base = url.split("?account=", 1)[0]
+    rest = url.split("?account=", 1)[1].split("&", 1)
+    tail = ("&" + rest[1]) if len(rest) > 1 else ""
+    back.headers["location"] = f"{base}?account={marker}{tail}"
+    return back
+
+
+async def _read_form(request: Request) -> tuple[dict, bool] | None:
+    """The posted fields, and whether the honeypot was filled.
+
+    Duplicated keys are not a browser form's doing, so they are refused rather
+    than guessed at. The honeypot is read before it is dropped from the values.
+    """
+    received = bytearray()
+    async for chunk in request.stream():
+        received.extend(chunk)
+        if len(received) > _MAX_BODY_BYTES:
+            raise _not_found()
+    request._body = bytes(received)
+    try:
+        posted = await request.form()
+    except Exception:
+        return None
+    items = [(k, v) for k, v in posted.multi_items() if isinstance(v, str)]
+    keys = [k for k, _ in items]
+    if len(set(keys)) != len(keys):
+        raise HTTPException(400, "Invalid account submission")
+    values = {k: v for k, v in items if k != "website"}
+    return values, bool(posted.get("website"))
+
+
+async def _activation_or_404(db: AsyncSession, host: str, slug: str, page_path: str):
+    row = await _activation(db, host, slug, page_path)
+    if row is None or row.tstatus != "active":
+        raise _not_found()
+    return row
+
+
+@router.post("/account/{slug}/{page_path}/code")
+async def account_code(slug: str, page_path: str, request: Request,
+                       db: AsyncSession = Depends(get_db)):
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_CODE:
+        return back
+    phone = normalize_phone(values.get("phone"))
+    if phone is None:
+        return _back(back, "back")
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    try:
+        await bind_tenant(db, row.tid)
+        recent = (await db.execute(text(
+            "SELECT count(*) AS n FROM site_customer_codes"
+            " WHERE phone_e164 = :p AND created_at > now() - interval '24 hours'"
+        ), {"p": phone})).first()
+        if recent is not None and int(recent.n) >= _PHONE_DAILY_MAX:
+            return _back(back, "back")
+        cooldown = (await db.execute(text(
+            "SELECT 1 FROM site_customer_codes"
+            " WHERE phone_e164 = :p AND created_at > now() - make_interval(secs => :secs)"
+        ), {"p": phone, "secs": _RESEND_COOLDOWN_SECONDS})).first()
+        if cooldown is not None:
+            return _back(back, "back")
+
+        # A new code retires the previous one, and takes the merchant-visible
+        # plaintext copy with it.
+        await db.execute(text(
+            "UPDATE site_customer_codes SET used_at = now(), code_plain = NULL"
+            " WHERE phone_e164 = :p AND used_at IS NULL"
+        ), {"p": phone})
+
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        salt = secrets.token_hex(8)
+        await db.execute(text(
+            "INSERT INTO site_customer_codes"
+            " (id, phone_e164, code_hash, code_salt, code_plain, sent_via, expires_at)"
+            " VALUES (:id, :p, :h, :s, :plain, 'merchant_visible', :exp)"
+        ), {"id": uuid.uuid4(), "p": phone, "h": _code_hash(code, salt), "s": salt,
+            "plain": code,
+            "exp": datetime.now(timezone.utc) + timedelta(seconds=_CODE_TTL_SECONDS)})
+        await db.commit()
+        return _back(back, "sent")
+    finally:
+        current_tenant_id.set(None)
+
+
+@router.post("/account/{slug}/{page_path}/verify")
+async def account_verify(slug: str, page_path: str, request: Request,
+                         db: AsyncSession = Depends(get_db)):
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_VERIFY:
+        return back
+    phone = normalize_phone(values.get("phone"))
+    code = values.get("code")
+    if phone is None or not isinstance(code, str) or not _CODE_RE.fullmatch(code):
+        return _back(back, "bad")
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    try:
+        await bind_tenant(db, row.tid)
+        if not _verify_ok(f"{host}:{slug}:{phone}"):
+            return _back(back, "bad")
+
+        pending = (await db.execute(text(
+            "SELECT id, code_hash, code_salt, attempts FROM site_customer_codes"
+            " WHERE phone_e164 = :p AND used_at IS NULL AND expires_at > now()"
+            " ORDER BY created_at DESC LIMIT 1"
+        ), {"p": phone})).first()
+        if pending is None:
+            return _back(back, "bad")
+
+        if hmac.compare_digest(_code_hash(code, pending.code_salt), pending.code_hash):
+            await db.execute(text(
+                "UPDATE site_customer_codes SET used_at = now(), code_plain = NULL WHERE id = :id"
+            ), {"id": pending.id})
+            customer = (await db.execute(text(
+                "SELECT id FROM site_customers WHERE phone_e164 = :p"
+            ), {"p": phone})).first()
+            if customer is None:
+                await db.execute(text(
+                    "INSERT INTO site_customers (id, phone_e164, verified_at, last_seen_at)"
+                    " VALUES (:id, :p, now(), now())"
+                ), {"id": uuid.uuid4(), "p": phone})
+            else:
+                await db.execute(text(
+                    "UPDATE site_customers SET verified_at = COALESCE(verified_at, now()),"
+                    " last_seen_at = now(), updated_at = now() WHERE id = :id"
+                ), {"id": customer.id})
+            await db.commit()
+            return _back(back, "ok")
+
+        await db.execute(text(
+            "UPDATE site_customer_codes SET attempts = attempts + 1,"
+            " used_at = CASE WHEN attempts + 1 >= :cap THEN now() ELSE used_at END,"
+            " code_plain = CASE WHEN attempts + 1 >= :cap THEN NULL ELSE code_plain END"
+            " WHERE id = :id"
+        ), {"id": pending.id, "cap": _CODE_ATTEMPTS})
+        await db.commit()
+        return _back(back, "bad")
+    finally:
+        current_tenant_id.set(None)
