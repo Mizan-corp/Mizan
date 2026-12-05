@@ -118,6 +118,16 @@ dedicated number.** Until then the whatsapp sender stays disabled by
 configuration, the merchant-visible sender is the only one enabled, and the
 WhatsApp code path is exercised against a test session only.
 
+**Implemented in slice 3.** `app/platform/site/code_sender.py` holds the
+interface and the two enabled senders. `OTP_SENDER` selects one and defaults to
+`merchant_visible`; the whatsapp sender is only built when `OTP_SENDER=whatsapp`
+*and* `OPENWA_BASE_URL`, `OPENWA_SESSION_ID` and `OPENWA_API_KEY` are all set, so
+a default deployment cannot reach a gateway. The code request writes the row as
+the merchant-visible fallback first, then asks the sender: a sender that carries
+the code clears `code_plain` and records `sent_via`, and a sender that is down
+changes nothing and the visitor still gets the same uniform answer. A send never
+claims delivery - the gateway's 201 means accepted, not received.
+
 **D6 - Accounts are scoped per merchant site and never shared.** Two merchants
 in the same deployment keep separate customer rows for the same phone. There is
 no cross-site identity, no shared session cookie, no directory of phones, and
