@@ -339,3 +339,29 @@ describe('account_addresses block preview', () => {
     expect(html).toContain('disabled');
   });
 });
+
+describe('account_orders block preview', () => {
+  const ordersTree = {
+    id: 'n_rootord', type: 'section', settings: { desktop: {} }, content: {},
+    children: [{
+      id: 'n_colsord', type: 'columns', settings: { desktop: {} }, content: {},
+      children: [{
+        id: 'n_colord', type: 'column', settings: {}, content: {},
+        children: [{
+          id: 'n_ord01', type: 'account_orders',
+          settings: { desktop: { visible: true } },
+          content: { en: { title: 'Your orders', status_pending: 'Pending' } },
+        }],
+      }],
+    }],
+  };
+  it('renders the sample inert: two rows, no form element', () => {
+    const html = renderToStaticMarkup(createElement(TreePreview, { tree: ordersTree as never, lang: 'en', device: 'desktop' }));
+    expect(html).not.toContain('<form');
+    expect(html).toContain('mz-orders');
+    expect(html).toContain('mz-form-inert');
+    expect(html).toContain('Your orders');
+    expect(html).toContain('Pending');
+    expect((html.match(/mz-order-row/g) || []).length).toBe(2);
+  });
+});

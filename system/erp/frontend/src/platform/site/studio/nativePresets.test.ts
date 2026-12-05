@@ -54,3 +54,16 @@ it('the block library lists the address book under Functions',()=>{
  expect(entry?.category).toBe('Functions');
  expect(entry?.description).toContain('Up to ten');
 });
+it('account_orders preset is a valid native tree with one orders block',()=>{
+ const tree=toPageTree(initialProject);
+ const state=changeStructure({tree,past:[] as typeof tree[],future:[] as typeof tree[]},{kind:'preset',preset:'account_orders'});
+ assertNativeTree(state.tree);
+ const blocks=nativeNodes(state.tree).filter(n=>n.type==='account_orders');
+ expect(blocks).toHaveLength(1);
+ expect(blocks[0].content.en?.status_out_for_delivery).toBe('Out for delivery');
+});
+it('the block library lists the order history under Functions',()=>{
+ const entry=blockCatalog.find(b=>b.id==='account_orders');
+ expect(entry?.category).toBe('Functions');
+ expect(entry?.description).toContain('Read-only');
+});
