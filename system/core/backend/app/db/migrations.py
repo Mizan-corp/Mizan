@@ -4822,3 +4822,31 @@ MIGRATIONS.append(("v131_site_customer_accounts", """
     CREATE POLICY tenant_isolation ON site_customer_codes
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+MIGRATIONS.append(("v132_site_customer_sessions", """
+    -- Storefront sessions (docs/storefront-accounts-design.md D4): the browser
+    -- holds a 256-bit token in an HttpOnly cookie and this table keeps only its
+    -- SHA-256 hash. Thirty-day sliding expiry, the row is deleted on sign-out,
+    -- and a phone change revokes every session for that customer.
+    -- RLS matches site_customers and site_carts (same trust boundary).
+    CREATE TABLE IF NOT EXISTS site_customer_sessions (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        customer_id uuid NOT NULL REFERENCES site_customers(id) ON DELETE CASCADE,
+        token_hash varchar(64) NOT NULL,
+        created_at timestamptz DEFAULT now(),
+        last_seen_at timestamptz DEFAULT now(),
+        expires_at timestamptz NOT NULL
+    );
+    DROP INDEX IF EXISTS ux_site_customer_sessions_token;
+    CREATE INDEX IF NOT EXISTS ix_site_customer_sessions_token
+        ON site_customer_sessions (token_hash);
+    CREATE INDEX IF NOT EXISTS ix_site_customer_sessions_customer
+        ON site_customer_sessions (tenant_id, customer_id);
+    ALTER TABLE site_customer_sessions ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_customer_sessions FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_customer_sessions;
+    CREATE POLICY tenant_isolation ON site_customer_sessions
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

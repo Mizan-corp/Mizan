@@ -217,3 +217,24 @@ class SiteCustomerCode(TenantScoped, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SiteCustomerSession(TenantScoped, Base):
+    """One signed-in visitor session (storefront accounts D4).
+
+    The browser holds a 256-bit token in an HttpOnly, SameSite=Lax, Secure cookie
+    scoped to the site path; this row holds only its SHA-256 hash, plus the
+    timestamps the design names. Expiry is thirty days and slides on use, sign-out
+    deletes the row, and a phone change revokes every session for the customer.
+    The token itself is never stored, logged or shown."""
+
+    __tablename__ = "site_customer_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("site_customers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
