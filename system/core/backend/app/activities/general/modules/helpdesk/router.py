@@ -10,7 +10,7 @@ from app.framework.loader import registry
 import json
 from app.platform.audit.models import AuditLog
 from .models import HelpdeskOffering
-from .schemas import OfferingCreate, OfferingArchive, FsmCompletion, PropertyRequestCreate, OfferingUpdate
+from .schemas import EnquiryStatus, OfferingCreate, OfferingArchive, FsmCompletion, PropertyRequestCreate, OfferingUpdate
 
 router = APIRouter(prefix="/helpdesk", tags=["Help Desk"], dependencies=[Depends(require_module("helpdesk"))])
 
@@ -152,7 +152,7 @@ router.include_router(actuals_router)
 async def list_enquiries(db: AsyncSession = Depends(get_db), user=Depends(require_perm("helpdesk:view"))):
     """Website enquiries as work intake: read-only, newest first.
 
-    No transition is offered here. An enquiry is worked by a person, so the
+    Status is changed by a person through PATCH /enquiries/{id}/status. The
     module never invents a booking, dispatch or invoicing state for it.
     """
     from .enquiries import project as project_enquiry
@@ -163,3 +163,31 @@ async def list_enquiries(db: AsyncSession = Depends(get_db), user=Depends(requir
             .limit(201))).scalars().all()
     return {"items": [project_enquiry(row) for row in rows[:200]], "limit": 200,
             "truncated": len(rows) > 200, "read_only": True}
+
+
+@router.patch("/enquiries/{enquiry_id}/status")
+async def set_enquiry_status(enquiry_id: UUID, body: EnquiryStatus, db: AsyncSession = Depends(get_db),
+                             user=Depends(require_perm("helpdesk:manage"))):
+    """Record that an enquiry was contacted or closed.
+
+    A person did this, so who and when go to the audit log. It never creates a
+    booking, work order or invoice. A repeat of the current status changes and
+    logs nothing.
+    """
+    from .enquiries import TransitionRefused, apply_transition, project as project_enquiry
+    from .models import HelpdeskEnquiry
+    row = (await db.execute(select(HelpdeskEnquiry)
+           .where(HelpdeskEnquiry.id == enquiry_id, HelpdeskEnquiry.tenant_id == user.tenant_id)
+           .with_for_update())).scalars().first()
+    if row is None:
+        raise HTTPException(404, "Enquiry not found")
+    try:
+        previous = apply_transition(row, body.status)
+    except TransitionRefused:
+        raise HTTPException(409, f"An enquiry that is {row.status} cannot be set to {body.status}.")
+    if previous is not None:
+        db.add(AuditLog(tenant_id=user.tenant_id, action_type="status", entity_type="helpdesk_enquiry",
+                        entity_id=row.id, user_id=user.id, user_name=user.full_name,
+                        details=json.dumps({"reference": row.reference, "from": previous, "to": row.status})))
+        await db.commit()
+    return project_enquiry(row)

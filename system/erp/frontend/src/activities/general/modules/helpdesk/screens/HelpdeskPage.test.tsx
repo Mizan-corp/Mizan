@@ -3,15 +3,16 @@
 // records-preserved copy, and work-completion feature gating on the unified work list.
 // Backend and hosted acceptance: docs/helpdesk-current-status.md.
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,render,screen} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 
 const state = vi.hoisted(() => ({
   perms: new Set<string>(),
   get: vi.fn(),
+  patch: vi.fn(),
 }));
 
-vi.mock('@/lib/api', () => ({api: {get: state.get, post: vi.fn(), patch: vi.fn()}}));
+vi.mock('@/lib/api', () => ({api: {get: state.get, post: vi.fn(), patch: state.patch}}));
 vi.mock('@/stores/auth', () => ({
   useAuth: (sel: any) => sel({
     can: (p: string) => state.perms.has(p),
@@ -146,5 +147,58 @@ describe('HelpdeskPage website enquiries', () => {
     mount();
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.some((a) => a.textContent?.includes('تعذر تحميل طلبات الموقع. لم تتغير أي بيانات.'))).toBe(true);
+  });
+});
+
+describe('HelpdeskPage enquiry status', () => {
+  const enquiry = {id: 'e1', reference: 'ENQ-ABC123', name: 'منى', phone: '01012345678',
+    service_id: 's1', service_name: 'تنظيف', note: '', status: 'new', source: 'website',
+    created_at: '2026-12-05T16:30:00+00:00'};
+
+  function setup(perms: string[], status = 'new') {
+    state.perms = new Set(perms);
+    state.get.mockImplementation((url: string) => {
+      if (url === '/helpdesk/work') return Promise.resolve(workPayload());
+      if (url === '/helpdesk/enquiries') {
+        return Promise.resolve({items: [{...enquiry, status}], limit: 200, truncated: false, read_only: true});
+      }
+      if (url === '/helpdesk/offerings') return Promise.resolve({items: [], limit: 200});
+      return Promise.reject(new Error('unexpected ' + url));
+    });
+  }
+
+  it('marks an enquiry contacted and says no booking or invoice was made', async () => {
+    setup(['helpdesk:work:view', 'operations', 'helpdesk:view', 'helpdesk:manage']);
+    state.patch.mockResolvedValue({});
+    mount();
+    fireEvent.click(await screen.findByRole('button', {name: 'تم التواصل'}));
+    await waitFor(() => expect(state.patch).toHaveBeenCalledWith('/helpdesk/enquiries/e1/status', {status: 'contacted'}));
+    expect(await screen.findByText(/لم يُنشأ حجز أو فاتورة/)).toBeTruthy();
+  });
+
+  it('closes an enquiry that was already contacted and offers no contacted button', async () => {
+    setup(['helpdesk:work:view', 'operations', 'helpdesk:view', 'helpdesk:manage'], 'contacted');
+    state.patch.mockResolvedValue({});
+    mount();
+    const close = await screen.findByRole('button', {name: 'إغلاق الطلب'});
+    expect(screen.queryByRole('button', {name: 'تم التواصل'})).toBeNull();
+    fireEvent.click(close);
+    await waitFor(() => expect(state.patch).toHaveBeenCalledWith('/helpdesk/enquiries/e1/status', {status: 'closed'}));
+  });
+
+  it('shows no action buttons without the manage permission or once closed', async () => {
+    setup(['helpdesk:work:view', 'operations', 'helpdesk:view']);
+    mount();
+    await screen.findByText('ENQ-ABC123');
+    expect(screen.queryByRole('button', {name: 'إغلاق الطلب'})).toBeNull();
+  });
+
+  it('reports a refused change without claiming success', async () => {
+    setup(['helpdesk:work:view', 'operations', 'helpdesk:view', 'helpdesk:manage']);
+    state.patch.mockRejectedValue(new Error('409'));
+    mount();
+    fireEvent.click(await screen.findByRole('button', {name: 'إغلاق الطلب'}));
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((a) => a.textContent?.includes('تعذر تغيير حالة الطلب'))).toBe(true);
   });
 });
