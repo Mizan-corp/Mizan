@@ -35,6 +35,7 @@ OTHER = uuid.UUID("22222222-2222-4222-8222-222222222222")
 HOST = "sites.example"
 _PROVIDERS = 'app.activities.general.modules.helpdesk.storefront.provider.helpdesk_providers'
 _MODULES = 'app.framework.activation.get_active_modules'
+REF = "ENQ-0A1B2C3D4E"
 _CREATE = 'app.activities.general.modules.helpdesk.enquiries.create_enquiry'
 
 
@@ -121,7 +122,7 @@ def provider(rows=None, error=None):
 
 async def post(form, db=None, node="n_req001", *, rows=None, error=None, create=None, **req):
     db = db or db_scripted(script())
-    create = create or AsyncMock(return_value=(MagicMock(), False))
+    create = create or AsyncMock(return_value=(types.SimpleNamespace(reference=REF), False))
     with patch(_PROVIDERS, provider(rows, error)), patch(_MODULES, AsyncMock(return_value=[])), \
             patch(_CREATE, create):
         res = await pr.submit_request("site", "home", node, make_request(form=form, **req), db)
@@ -162,10 +163,17 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
         db.execute.assert_not_called()
         create.assert_not_awaited()
 
+    async def test_the_redirect_carries_the_reference_for_new_and_replayed_enquiries(self):
+        for replayed in (False, True):
+            pr._hits.clear()
+            create = AsyncMock(return_value=(types.SimpleNamespace(reference=REF), replayed))
+            res, _, _ = await post(good_form(), create=create)
+            self.assertEqual(res.headers["location"], f"/site/site/home?form_sent=n_req001&ref={REF}")
+
     async def test_a_request_becomes_an_enquiry_with_the_server_side_service_name(self):
         res, db, create = await post(good_form(), query={"lang": "en"})
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/home?form_sent=n_req001&lang=en")
+        self.assertEqual(res.headers["location"], f"/site/site/home?form_sent=n_req001&ref={REF}&lang=en")
         create.assert_awaited_once()
         kwargs = create.await_args.kwargs
         self.assertEqual(kwargs["tenant_id"], TID)

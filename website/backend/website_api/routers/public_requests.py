@@ -169,7 +169,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
             raise HTTPException(400, "Invalid request")
 
         try:
-            await create_enquiry(
+            enquiry, _replayed = await create_enquiry(
                 db, tenant_id=row.tid, name=values["name"], phone=values["phone"],
                 note=values["note"], offering_id=offering_id,
                 service_name=str(chosen.get("name") or ""), page_id=page.id,
@@ -177,6 +177,10 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         except ValueError:
             raise HTTPException(400, "Invalid request") from None
         await db.commit()
-        return sent_redirect
+        # The visitor gets the reference to quote. A replayed double submit shows the
+        # same reference, so the page never changes between the two cases.
+        return RedirectResponse(
+            f"/site/{slug}/{page_path}?form_sent={node_id}&ref={enquiry.reference}{lang_suffix}",
+            status_code=303)
     finally:
         current_tenant_id.set(None)
