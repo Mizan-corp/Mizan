@@ -288,7 +288,6 @@ async def account_verify(slug: str, page_path: str, request: Request,
             await db.commit()
             return _back(back, "ok")
 
-        burned = int(pending.attempts) + 1 >= _CODE_ATTEMPTS
         await db.execute(text(
             "UPDATE site_customer_codes SET attempts = attempts + 1,"
             " used_at = CASE WHEN attempts + 1 >= :cap THEN now() ELSE used_at END,"
