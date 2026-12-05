@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.platform.site.code_sender import build_code_sender
+from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
@@ -75,6 +76,11 @@ _CODE_RE = re.compile(r"^[0-9]{6}$")
 _POST_KEYS_CODE = {"phone", "website"}
 _POST_KEYS_SIGNOUT = {"website"}
 _POST_KEYS_VERIFY = {"phone", "code", "website"}
+# Address actions (D8): save creates or edits one address, delete removes it and
+# default moves the one default marker. Ten per customer is the design cap.
+_POST_KEYS_ADDRESS = {"id", "label", "recipient", "phone", "address", "website"}
+_POST_KEYS_ADDRESS_ID = {"id", "website"}
+_ADDRESS_MAX = 10
 
 # Egypt first: +20 is the default country, the national trunk 0 is stripped, and
 # a bare 10-digit mobile (1XXXXXXXXX) gets the country code. Anything else is
@@ -172,6 +178,24 @@ async def _gate(slug: str, page_path: str, request: Request) -> tuple[str, Redir
     if isinstance(lang, str) and _SLUG_RE.fullmatch(lang):
         lang_suffix = f"&lang={lang}"
     return host, RedirectResponse(f"/site/{slug}/{page_path}?account=back{lang_suffix}", status_code=303)
+
+
+async def _visitor(db: AsyncSession, request: Request, slug: str) -> dict | None:
+    """The signed-in visitor for this site's cookie, or None.
+
+    The customer id always comes from the session cookie, never from a form, so a
+    posted id can only ever name a row this visitor owns."""
+    visitor, _ = await read_visitor(db, request.cookies.get(_cookie_name(slug)))
+    return visitor
+
+
+def _address_id(raw: object) -> uuid.UUID | None:
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        return uuid.UUID(raw)
+    except ValueError:
+        return None
 
 
 def _back(back: RedirectResponse, marker: str) -> RedirectResponse:
@@ -387,5 +411,152 @@ async def account_signout(slug: str, page_path: str, request: Request,
         res = _back(back, "out")
         res.delete_cookie(_cookie_name(slug), path=f"/{slug}")
         return res
+    finally:
+        current_tenant_id.set(None)
+
+
+@router.post("/account/{slug}/{page_path}/address/save")
+async def account_address_save(slug: str, page_path: str, request: Request,
+                               db: AsyncSession = Depends(get_db)):
+    """Create or edit one address for the signed-in visitor (design D8).
+
+    No id means create, an owned id means edit; the first address a visitor saves
+    becomes their default. A visitor without a session gets the same redirect as
+    any other answer - the page, not this route, says what happened."""
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_ADDRESS:
+        return back
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    try:
+        await bind_tenant(db, row.tid)
+        visitor = await _visitor(db, request, slug)
+        if visitor is None:
+            await db.commit()
+            return _back(back, "addr_out")
+        label = (values.get("label") or "").strip()[:40]
+        recipient = (values.get("recipient") or "").strip()
+        address = (values.get("address") or "").strip()
+        phone = normalize_phone(values.get("phone"))
+        if not recipient or len(recipient) > 120 or not address or len(address) > 500 or phone is None:
+            await db.commit()
+            return _back(back, "addr_bad")
+
+        posted_id = values.get("id") or ""
+        if posted_id:
+            target = _address_id(posted_id)
+            if target is None:
+                await db.commit()
+                return _back(back, "addr_bad")
+            saved = (await db.execute(text(
+                "UPDATE site_customer_addresses SET label = :l, recipient_name = :r,"
+                " phone_e164 = :p, address_text = :a, updated_at = now()"
+                " WHERE id = :id AND customer_id = :c RETURNING id"
+            ), {"l": label, "r": recipient, "p": phone, "a": address,
+                "id": target, "c": visitor["customer_id"]})).first()
+            if saved is None:
+                await db.commit()
+                return _back(back, "addr_bad")
+        else:
+            count = (await db.execute(text(
+                "SELECT count(*) AS n FROM site_customer_addresses WHERE customer_id = :c"
+            ), {"c": visitor["customer_id"]})).first()
+            if count is not None and int(count.n) >= _ADDRESS_MAX:
+                await db.commit()
+                return _back(back, "addr_full")
+            await db.execute(text(
+                "INSERT INTO site_customer_addresses"
+                " (id, customer_id, label, recipient_name, phone_e164, address_text, is_default)"
+                " VALUES (:id, :c, :l, :r, :p, :a, :d)"
+            ), {"id": uuid.uuid4(), "c": visitor["customer_id"], "l": label,
+                "r": recipient, "p": phone, "a": address,
+                "d": count is None or int(count.n) == 0})
+        await db.commit()
+        return _back(back, "addr_ok")
+    finally:
+        current_tenant_id.set(None)
+
+
+@router.post("/account/{slug}/{page_path}/address/delete")
+async def account_address_delete(slug: str, page_path: str, request: Request,
+                                 db: AsyncSession = Depends(get_db)):
+    """Delete one address. When it carried the default marker the oldest remaining
+    address takes it, so a visitor is never left without a default."""
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_ADDRESS_ID:
+        return back
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    try:
+        await bind_tenant(db, row.tid)
+        visitor = await _visitor(db, request, slug)
+        target = _address_id(values.get("id"))
+        if visitor is None:
+            await db.commit()
+            return _back(back, "addr_out")
+        if target is None:
+            await db.commit()
+            return _back(back, "addr_bad")
+        gone = (await db.execute(text(
+            "DELETE FROM site_customer_addresses WHERE id = :id AND customer_id = :c"
+            " RETURNING is_default"
+        ), {"id": target, "c": visitor["customer_id"]})).first()
+        if gone is None:
+            await db.commit()
+            return _back(back, "addr_bad")
+        if gone.is_default:
+            await db.execute(text(
+                "UPDATE site_customer_addresses SET is_default = true"
+                " WHERE id = (SELECT id FROM site_customer_addresses WHERE customer_id = :c"
+                " ORDER BY created_at NULLS LAST, id LIMIT 1)"
+            ), {"c": visitor["customer_id"]})
+        await db.commit()
+        return _back(back, "addr_ok")
+    finally:
+        current_tenant_id.set(None)
+
+
+@router.post("/account/{slug}/{page_path}/address/default")
+async def account_address_default(slug: str, page_path: str, request: Request,
+                                  db: AsyncSession = Depends(get_db)):
+    """Move the default marker. The clear runs before the set so the one-default
+    index is never asked to hold two rows at once."""
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_ADDRESS_ID:
+        return back
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    try:
+        await bind_tenant(db, row.tid)
+        visitor = await _visitor(db, request, slug)
+        target = _address_id(values.get("id"))
+        if visitor is None:
+            await db.commit()
+            return _back(back, "addr_out")
+        if target is None:
+            await db.commit()
+            return _back(back, "addr_bad")
+        await db.execute(text(
+            "UPDATE site_customer_addresses SET is_default = false"
+            " WHERE customer_id = :c AND is_default"
+        ), {"c": visitor["customer_id"]})
+        moved = (await db.execute(text(
+            "UPDATE site_customer_addresses SET is_default = true, updated_at = now()"
+            " WHERE id = :id AND customer_id = :c RETURNING id"
+        ), {"id": target, "c": visitor["customer_id"]})).first()
+        await db.commit()
+        return _back(back, "addr_ok" if moved is not None else "addr_bad")
     finally:
         current_tenant_id.set(None)

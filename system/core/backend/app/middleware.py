@@ -65,9 +65,10 @@ MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _ANON_PUBLIC_FORM_RE = re.compile(r"/forms/[^/]+/[^/]+/[^/]+")
 _ANON_PUBLIC_CART_RE = re.compile(r"/cart/[^/]+/[^/]+/(?:add|set|checkout)")
 # The visitor account writes (public_accounts.py): a code request, a code
-# verification and a sign-out, all native HTML forms on the same zero-JavaScript
-# runtime.
-_ANON_PUBLIC_ACCOUNT_RE = re.compile(r"/account/[^/]+/[^/]+/(?:code|verify|signout)")
+# verification, a sign-out and the three address actions, all native HTML forms on
+# the same zero-JavaScript runtime.
+_ANON_PUBLIC_ACCOUNT_RE = re.compile(
+    r"/account/[^/]+/[^/]+/(?:code|verify|signout|address/(?:save|delete|default))")
 
 
 def _script_rel_path(path: str) -> str:
