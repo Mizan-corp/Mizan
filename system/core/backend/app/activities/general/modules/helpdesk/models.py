@@ -65,6 +65,11 @@ class HelpdeskEnquiry(TenantScoped, Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="website", server_default=text("'website'"))
     page_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     block_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    work_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    work_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    work_reference: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (CheckConstraint("status IN ('new','contacted','closed')", name="helpdesk_enquiry_status_check"),
+                      CheckConstraint("(work_source IS NULL) = (work_id IS NULL) AND (work_id IS NULL) = (work_reference IS NULL)",
+                                      name="helpdesk_enquiry_work_link_check"),
                       CheckConstraint("char_length(phone_tail) = 10", name="helpdesk_enquiry_phone_tail_check"))

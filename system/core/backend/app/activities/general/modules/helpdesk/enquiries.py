@@ -49,6 +49,8 @@ def project(row: HelpdeskEnquiry) -> dict:
         "status": row.status,
         "source": row.source,
         "created_at": row.created_at.isoformat() if row.created_at else None,
+        "work_source": row.work_source,
+        "work_reference": row.work_reference,
     }
 
 
@@ -147,3 +149,45 @@ def apply_transition(row: HelpdeskEnquiry, target: str) -> str | None:
     previous = row.status
     row.status = target
     return previous
+
+
+async def create_work_from_enquiry(db, *, user, enquiry_id, operation_id, unit_id, category):
+    """Turn one enquiry into a property request through the existing work intake.
+
+    The request starts open, with zero cost and no dispatch, exactly like any other
+    request made there. Its text is built here from the stored enquiry, never taken
+    from the caller. An enquiry gets at most one request: asking again returns the
+    one already linked. The caller owns the permission and feature checks.
+    """
+    from fastapi import HTTPException
+    from .intake import create_property_request
+    from .schemas import PropertyRequestCreate
+    row = (await db.execute(select(HelpdeskEnquiry).where(
+        HelpdeskEnquiry.id == enquiry_id, HelpdeskEnquiry.tenant_id == user.tenant_id)
+        .with_for_update())).scalars().first()
+    if row is None:
+        raise HTTPException(404, "Enquiry not found")
+    if row.work_id:
+        return {"source_module": row.work_source, "source_id": row.work_id,
+                "reference": row.work_reference, "enquiry": project(row), "replayed": True}
+    if row.status == "closed":
+        raise HTTPException(409, "A closed enquiry cannot start new work.")
+    lines = [f"{row.reference}"]
+    if row.service_name:
+        lines.append(row.service_name)
+    if row.note:
+        lines.append(row.note)
+    payload = PropertyRequestCreate(
+        operation_id=operation_id, unit_id=unit_id, category=category,
+        description="\n".join(lines)[:5000], reported_by=f"{row.name} {row.phone}"[:128])
+    result = await create_property_request(db, user=user, payload=payload)
+    row.work_source = result["source_module"]
+    row.work_id = result["source_id"]
+    row.work_reference = result["reference"]
+    from app.platform.audit.models import AuditLog
+    import json
+    db.add(AuditLog(tenant_id=user.tenant_id, action_type="work_request", entity_type="helpdesk_enquiry",
+                    entity_id=row.id, user_id=user.id, user_name=user.full_name,
+                    details=json.dumps({"reference": row.reference, "work_source": row.work_source,
+                                        "work_reference": row.work_reference})))
+    return {**result, "enquiry": project(row)}

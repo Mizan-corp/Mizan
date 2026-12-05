@@ -10,9 +10,10 @@ const state = vi.hoisted(() => ({
   perms: new Set<string>(),
   get: vi.fn(),
   patch: vi.fn(),
+  post: vi.fn(),
 }));
 
-vi.mock('@/lib/api', () => ({api: {get: state.get, post: vi.fn(), patch: state.patch}}));
+vi.mock('@/lib/api', () => ({api: {get: state.get, post: state.post, patch: state.patch}}));
 vi.mock('@/stores/auth', () => ({
   useAuth: (sel: any) => sel({
     can: (p: string) => state.perms.has(p),
@@ -200,5 +201,66 @@ describe('HelpdeskPage enquiry status', () => {
     fireEvent.click(await screen.findByRole('button', {name: 'إغلاق الطلب'}));
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.some((a) => a.textContent?.includes('تعذر تغيير حالة الطلب'))).toBe(true);
+  });
+});
+
+describe('HelpdeskPage enquiry to work request', () => {
+  const enquiry = {id: 'e1', reference: 'ENQ-ABC123', name: 'منى', phone: '01012345678',
+    service_id: 's1', service_name: 'تنظيف', note: '', status: 'new', source: 'website',
+    created_at: '2026-12-05T16:30:00+00:00', work_source: null, work_reference: null};
+  const full = ['helpdesk:work:view', 'operations', 'helpdesk:work:create', 'helpdesk:manage'];
+
+  function setup(item: Record<string, unknown>, intake = true) {
+    state.perms = new Set(full);
+    state.get.mockImplementation((url: string) => {
+      if (url === '/helpdesk/work') return Promise.resolve(workPayload({work_intake_enabled: intake, source_modules: ['real_estate']}));
+      if (url === '/helpdesk/enquiries') return Promise.resolve({items: [item], limit: 200, truncated: false, read_only: true});
+      if (url === '/helpdesk/work/real_estate/units') {
+        return Promise.resolve({items: [{id: 'u1', unit_number: '12', property_name: 'برج النيل'}], truncated: false});
+      }
+      return Promise.reject(new Error('unexpected ' + url));
+    });
+  }
+
+  it('creates the request on a chosen unit with a stable operation id and no price words', async () => {
+    setup(enquiry);
+    state.post.mockResolvedValue({});
+    mount();
+    fireEvent.click(await screen.findByRole('button', {name: 'إنشاء طلب عمل'}));
+    fireEvent.change(await screen.findByLabelText('وحدة طلب العمل'), {target: {value: 'u1'}});
+    fireEvent.click(screen.getByRole('button', {name: 'تأكيد إنشاء الطلب'}));
+    await waitFor(() => expect(state.post).toHaveBeenCalledTimes(1));
+    const [url, body] = state.post.mock.calls[0];
+    expect(url).toBe('/helpdesk/enquiries/e1/work-request');
+    expect(body.unit_id).toBe('u1');
+    expect(body.category).toBe('تنظيف');
+    expect(Object.keys(body).sort()).toEqual(['category', 'operation_id', 'unit_id']);
+    expect(await screen.findByText(/لم يُرسل فني ولم يُنشأ سعر أو فاتورة أو حجز/)).toBeTruthy();
+  });
+
+  it('shows the linked reference and no create button once work exists', async () => {
+    setup({...enquiry, work_source: 'real_estate', work_reference: 'HD-ABC123'});
+    mount();
+    expect(await screen.findByText('HD-ABC123')).toBeTruthy();
+    expect(screen.queryByRole('button', {name: 'إنشاء طلب عمل'})).toBeNull();
+  });
+
+  it('offers nothing when work intake is off', async () => {
+    setup(enquiry, false);
+    mount();
+    await screen.findByText('ENQ-ABC123');
+    expect(screen.queryByRole('button', {name: 'إنشاء طلب عمل'})).toBeNull();
+  });
+
+  it('keeps the same operation id when a failed attempt is retried', async () => {
+    setup(enquiry);
+    state.post.mockRejectedValueOnce(new Error('500')).mockResolvedValue({});
+    mount();
+    fireEvent.click(await screen.findByRole('button', {name: 'إنشاء طلب عمل'}));
+    fireEvent.change(await screen.findByLabelText('وحدة طلب العمل'), {target: {value: 'u1'}});
+    fireEvent.click(screen.getByRole('button', {name: 'تأكيد إنشاء الطلب'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'إعادة المحاولة'}));
+    await waitFor(() => expect(state.post).toHaveBeenCalledTimes(2));
+    expect(state.post.mock.calls[1][1].operation_id).toBe(state.post.mock.calls[0][1].operation_id);
   });
 });

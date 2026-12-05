@@ -60,6 +60,22 @@ class OfferingUpdate(BaseModel):
     values: OfferingCreate
 
 
+class EnquiryWorkRequest(BaseModel):
+    """Which unit and category an enquiry's property request is filed under.
+
+    The description and reporter come from the stored enquiry, not from here.
+    """
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    operation_id: str
+    unit_id: str = Field(min_length=1, max_length=36)
+    category: str = Field(min_length=1, max_length=64)
+
+    @field_validator("operation_id", "unit_id")
+    @classmethod
+    def valid_uuid(cls, value):
+        return str(UUID(value))
+
+
 class EnquiryStatus(BaseModel):
     """Target status for a website enquiry: contacted or closed, nothing else."""
     model_config = ConfigDict(extra="forbid")
