@@ -4839,7 +4839,8 @@ MIGRATIONS.append(("v132_site_customer_sessions", """
         last_seen_at timestamptz DEFAULT now(),
         expires_at timestamptz NOT NULL
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS ux_site_customer_sessions_token
+    DROP INDEX IF EXISTS ux_site_customer_sessions_token;
+    CREATE INDEX IF NOT EXISTS ix_site_customer_sessions_token
         ON site_customer_sessions (token_hash);
     CREATE INDEX IF NOT EXISTS ix_site_customer_sessions_customer
         ON site_customer_sessions (tenant_id, customer_id);
