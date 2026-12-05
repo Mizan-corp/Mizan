@@ -13,6 +13,11 @@ from uuid import UUID, uuid4
 
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
 os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
+# VERCEL decides which storage backend the upload readback path takes, so it must not
+# stay set for the rest of a whole-directory run: uploads_readback then reads bytes
+# from the database instead of the local upload dir and its fake session rejects the
+# query. Set it for this module's imports and put the environment back.
+_VERCEL_SAVED = os.environ.get('VERCEL')
 os.environ['VERCEL'] = '1'
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -28,6 +33,11 @@ from app.platform.tenancy.context import current_tenant_id
 
 from app.activities.general.modules.helpdesk.storefront import provider as prov
 from app.activities.general.modules.helpdesk.storefront import router as rtr
+
+if _VERCEL_SAVED is None:
+    os.environ.pop('VERCEL', None)
+else:
+    os.environ['VERCEL'] = _VERCEL_SAVED
 
 A = UUID('00000000-0000-4000-8000-000000000001')
 B = UUID('00000000-0000-4000-8000-000000000002')
