@@ -27,6 +27,7 @@ from app.framework.storefront_runtime import SourceUnavailable
 from app.platform.tenancy.context import current_tenant_id
 from website_api.routers import public_pages as pp
 from website_api.routers import public_requests as pr
+from website_api import ratelimit
 
 TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
 PAGE_ID = uuid.UUID("c3d186ce-54ce-6035-b756-e64189827e71")
@@ -131,6 +132,14 @@ async def post(form, db=None, node="n_req001", *, rows=None, error=None, create=
 
 class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        # Offline: no database counter, so the in-memory limit answers (fail-open path).
+        def _no_db():
+            raise ConnectionRefusedError("offline test")
+        patcher = patch.object(ratelimit, "_open_session", _no_db)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        ratelimit._degraded = True  # already logged: keeps the offline run quiet
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pr._hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
         pp.settings.PUBLIC_SITE_HOST = HOST
