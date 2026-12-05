@@ -4962,3 +4962,16 @@ MIGRATIONS.append(("v136_helpdesk_enquiries", """
     CREATE POLICY tenant_isolation ON helpdesk_enquiries
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+MIGRATIONS.append(("v137_helpdesk_enquiry_work_link", """
+    -- An enquiry can be turned into work through the existing Help Desk work
+    -- intake (a property request with status open). The link is three nullable
+    -- columns on the enquiry: which source module holds the work, its id and its
+    -- reference. Nothing else changes: no price, invoice, booking or dispatch.
+    ALTER TABLE helpdesk_enquiries ADD COLUMN IF NOT EXISTS work_source varchar(32);
+    ALTER TABLE helpdesk_enquiries ADD COLUMN IF NOT EXISTS work_id varchar(36);
+    ALTER TABLE helpdesk_enquiries ADD COLUMN IF NOT EXISTS work_reference varchar(32);
+    ALTER TABLE helpdesk_enquiries DROP CONSTRAINT IF EXISTS helpdesk_enquiry_work_link_check;
+    ALTER TABLE helpdesk_enquiries ADD CONSTRAINT helpdesk_enquiry_work_link_check
+        CHECK ((work_source IS NULL) = (work_id IS NULL) AND (work_id IS NULL) = (work_reference IS NULL));
+"""))

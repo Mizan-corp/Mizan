@@ -10,7 +10,7 @@ from app.framework.loader import registry
 import json
 from app.platform.audit.models import AuditLog
 from .models import HelpdeskOffering
-from .schemas import EnquiryStatus, OfferingCreate, OfferingArchive, FsmCompletion, PropertyRequestCreate, OfferingUpdate
+from .schemas import EnquiryStatus, EnquiryWorkRequest, OfferingCreate, OfferingArchive, FsmCompletion, PropertyRequestCreate, OfferingUpdate
 
 router = APIRouter(prefix="/helpdesk", tags=["Help Desk"], dependencies=[Depends(require_module("helpdesk"))])
 
@@ -191,3 +191,24 @@ async def set_enquiry_status(enquiry_id: UUID, body: EnquiryStatus, db: AsyncSes
                         details=json.dumps({"reference": row.reference, "from": previous, "to": row.status})))
         await db.commit()
     return project_enquiry(row)
+
+
+@router.post("/enquiries/{enquiry_id}/work-request", status_code=201, dependencies=[Depends(intake_allowed)])
+async def enquiry_work_request(enquiry_id: UUID, body: EnquiryWorkRequest, db: AsyncSession = Depends(get_db),
+                               user=Depends(require_perm("helpdesk:work:create"))):
+    """Start a property request from a website enquiry, through the existing work intake.
+
+    Same gates as the intake itself (work intake on, real estate active, create and
+    view permissions). The request opens with no cost and no dispatch; no price,
+    invoice or booking is created.
+    """
+    from .enquiries import create_work_from_enquiry
+    try:
+        result = await create_work_from_enquiry(db, user=user, enquiry_id=enquiry_id,
+                                                operation_id=body.operation_id, unit_id=body.unit_id,
+                                                category=body.category)
+        await db.commit()
+        return result
+    except Exception:
+        await db.rollback()
+        raise
