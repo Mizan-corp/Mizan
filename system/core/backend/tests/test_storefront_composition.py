@@ -4,7 +4,7 @@ from test_collection_repeats import repeated,collections,r,A,ROOT
 from test_storefront_runtime import CONTRACT,B
 from test_storefront_collections import C
 from test_storefront_bindings import m as bindings
-sys.modules['app.platform.site.storefront.bindings']=bindings
+sys.modules.setdefault('app.platform.site.storefront.bindings',bindings)
 spec=importlib.util.spec_from_file_location('app.platform.site.storefront.composition',ROOT/'app/platform/site/storefront/composition.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 def mixed():
  t=repeated();leaves=t['children'][0]['children'][0]['children'];scalar=copy.deepcopy(leaves[0]);scalar.pop('repeat');scalar['id']='n_brand';scalar['bindings']={'schema':'mizan.page-bindings.experimental.v0','content':{'en':{'text':copy.deepcopy(B)}}};leaves.insert(0,scalar);return t

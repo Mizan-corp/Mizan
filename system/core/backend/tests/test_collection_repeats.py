@@ -4,7 +4,9 @@ pkg=sys.modules.get('app.platform.site.storefront')
 if pkg is None:
  pkg=types.ModuleType('app.platform.site.storefront');pkg.__path__=[];sys.modules[pkg.__name__]=pkg
 for name in ['collection_projection','repeats']:
- spec=importlib.util.spec_from_file_location('app.platform.site.storefront.'+name,ROOT/'app/platform/site/storefront'/f'{name}.py');mod=importlib.util.module_from_spec(spec);sys.modules[spec.name]=mod;spec.loader.exec_module(mod)
+ key='app.platform.site.storefront.'+name
+ if key in sys.modules:continue
+ spec=importlib.util.spec_from_file_location(key,ROOT/'app/platform/site/storefront'/f'{name}.py');mod=importlib.util.module_from_spec(spec);sys.modules[spec.name]=mod;spec.loader.exec_module(mod)
 p=sys.modules['app.platform.site.storefront.repeats']
 from test_storefront_collections import C
 

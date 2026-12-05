@@ -1,8 +1,10 @@
 """Typed display values never imply a sale, public grant or network request."""
-import importlib.util,unittest
+import importlib.util,sys,unittest
 from decimal import Decimal
 from test_storefront_runtime import r,A,ROOT
-spec=importlib.util.spec_from_file_location('values',ROOT/'app/framework/storefront_values.py');v=importlib.util.module_from_spec(spec);spec.loader.exec_module(v)
+spec=importlib.util.spec_from_file_location('app.framework.storefront_values',ROOT/'app/framework/storefront_values.py')
+v=sys.modules.get(spec.name) or importlib.util.module_from_spec(spec);sys.modules[spec.name]=v
+if not getattr(v,'__mizan_loaded__',False):spec.loader.exec_module(v);v.__mizan_loaded__=True
 class ValuesTests(unittest.TestCase):
  def test_exact_money_and_unambiguous_display(self):
   self.assertEqual(v.money_value(Decimal('12.5'),'EGP'),{'schema':v.MONEY_SCHEMA,'amount':'12.50','currency':'EGP'});self.assertEqual(v.money_text(v.money_value('0','USD')),'0.00 USD')

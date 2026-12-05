@@ -1,11 +1,13 @@
 """Local-only expansion exercised against native validator and Python renderer."""
-import copy, importlib.util, unittest
+import copy, importlib.util, sys, unittest
 from test_storefront_collections import m as collections, C
 from test_storefront_runtime import r,A
 from test_storefront_bindings import tree as bound_tree,manifest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('collection_projection',ROOT/'app/platform/site/storefront/collection_projection.py');p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+spec=importlib.util.spec_from_file_location('app.platform.site.storefront.collection_projection',ROOT/'app/platform/site/storefront/collection_projection.py')
+p=sys.modules.get(spec.name) or importlib.util.module_from_spec(spec);sys.modules[spec.name]=p
+if not getattr(p,'__mizan_loaded__',False):spec.loader.exec_module(p);p.__mizan_loaded__=True
 PLAN={'template_id':'n_heading','module':'site','source':'navigation_labels','field':'label','limit':8,'on_missing':'hide'}
 def tree():
  t=bound_tree();leaf=t['children'][0]['children'][0]['children'][0];leaf.pop('bindings');leaf['settings']={'desktop':{'align':'center'},'mobile':{'align':'start'}};return t

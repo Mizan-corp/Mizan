@@ -1,7 +1,9 @@
 import importlib.util,pathlib,sys,unittest,copy
 from test_storefront_runtime import r,A,Z
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('app.framework.storefront_collections',ROOT/'app/framework/storefront_collections.py');m=importlib.util.module_from_spec(spec);sys.modules[spec.name]=m;spec.loader.exec_module(m)
+spec=importlib.util.spec_from_file_location('app.framework.storefront_collections',ROOT/'app/framework/storefront_collections.py')
+m=sys.modules.get(spec.name) or importlib.util.module_from_spec(spec);sys.modules[spec.name]=m
+if not getattr(m,'__mizan_loaded__',False):spec.loader.exec_module(m);m.__mizan_loaded__=True
 C={'schema':m.SCHEMA,'module':'site','source':'navigation_labels','key':'item_key','fields':{'label':{'type':'text','semantic':'plain_text','nullable':False,'max_length':40}},'max_items':8}
 class CollectionTests(unittest.IsolatedAsyncioTestCase):
  async def test_actual_async_many_preserves_order_and_item_scope(self):

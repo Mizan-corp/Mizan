@@ -12,8 +12,14 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 for name in ['app','app.framework']:
     if name not in sys.modules:
         mod=types.ModuleType(name);mod.__path__=[];sys.modules[name]=mod
+# First-wins: pytest imports every test module at collection time, so a second
+# registration of the same name would hand one half of the suite a different
+# SourceUnavailable/ProjectionInvalid class than the other half, and every
+# assertRaises against the other copy would fail. Reuse whatever is registered.
 for name in ['storefront','storefront_runtime']:
-    spec=importlib.util.spec_from_file_location('app.framework.'+name,ROOT/'app/framework'/f'{name}.py')
+    key='app.framework.'+name
+    if key in sys.modules:continue
+    spec=importlib.util.spec_from_file_location(key,ROOT/'app/framework'/f'{name}.py')
     mod=importlib.util.module_from_spec(spec);sys.modules[spec.name]=mod;spec.loader.exec_module(mod)
 r=sys.modules['app.framework.storefront_runtime']
 CONTRACT=json.loads((ROOT/'app/platform/site/storefront/contract.json').read_text())

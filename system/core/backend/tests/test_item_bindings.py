@@ -11,10 +11,11 @@ import unittest
 from test_storefront_runtime import r, CONTRACT, B, A
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('native_manifest', ROOT / 'app/framework/manifest.py')
-manifest = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(manifest)
-sys.modules['app.framework.manifest'] = manifest
+spec = importlib.util.spec_from_file_location('app.framework.manifest', ROOT / 'app/framework/manifest.py')
+manifest = sys.modules.get(spec.name) or importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = manifest
+if not getattr(manifest, '__mizan_loaded__', False):
+    spec.loader.exec_module(manifest); manifest.__mizan_loaded__ = True
 
 spec = importlib.util.spec_from_file_location('bindings', ROOT / 'app/platform/site/storefront/bindings.py')
 m = importlib.util.module_from_spec(spec)
