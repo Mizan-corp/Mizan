@@ -695,10 +695,14 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
         if c.get("intro"):
             parts.append(f'<p class="mz-form-note">{_esc(c.get("intro", ""))}</p>')
+        info = services if isinstance(services, dict) else None
         if form_sent and form_sent == node_id:
             parts.append(f'<p class="mz-form-success" role="status">'
                          f'{_esc(c.get("success_message") or "Thank you. We will contact you soon.")}</p>')
-        info = services if isinstance(services, dict) else None
+            sent_ref = info.get("sent_ref") if info else None
+            if isinstance(sent_ref, str) and re.fullmatch(r"ENQ-[0-9A-F]{10}", sent_ref):
+                parts.append(f'<p class="mz-form-ref">{_esc(c.get("reference_label") or "Your request number")}: '
+                             f'<bdi dir="ltr">{_esc(sent_ref)}</bdi></p>')
         submit = _esc(c.get("submit_label") or "Send request")
         labels = (("name", c.get("name_label") or "Your name"),
                   ("phone", c.get("phone_label") or "Phone number"),

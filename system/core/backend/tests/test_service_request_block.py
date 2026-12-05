@@ -73,6 +73,19 @@ class ServiceRequestBlockTests(unittest.TestCase):
                             services=published(*ROWS))
         self.assertNotIn("mz-form-success", other)
 
+    def test_the_success_message_shows_a_valid_reference_escaped_and_ignores_others(self):
+        def render(ref):
+            rows = published(*ROWS)
+            rows["sent_ref"] = ref
+            return render_page(request_tree({"success_message": "Got it."}), lang="en",
+                               form_action_base="/forms/site/home", form_sent="n_req001", services=rows)
+        self.assertIn('Your request number: <bdi dir="ltr">ENQ-0A1B2C3D4E</bdi>', render("ENQ-0A1B2C3D4E"))
+        for bad in ("ENQ-<script>", "ENQ-0a1b2c3d4e", "ENQ-0A1B2C3D4EF", "x", "", None):
+            self.assertNotIn("mz-form-ref", render(bad), bad)
+        other = render_page(request_tree({}), lang="en", form_action_base="/forms/site/home",
+                            form_sent="n_other1", services={**published(*ROWS), "sent_ref": "ENQ-0A1B2C3D4E"})
+        self.assertNotIn("ENQ-0A1B2C3D4E", other)
+
     def test_nothing_published_shows_the_empty_message_and_no_form(self):
         html = render_page(request_tree({"empty_message": "Nothing yet."}), lang="en",
                            form_action_base="/forms/site/home", services=published())

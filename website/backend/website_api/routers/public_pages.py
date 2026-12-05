@@ -120,6 +120,9 @@ def _has_address_block(node) -> bool:
     return False
 
 
+_ENQUIRY_REF = re.compile(r"ENQ-[0-9A-F]{10}")
+
+
 def _has_request_block(node) -> bool:
     """True when the tree carries the service request form, which also needs each
     published service's opaque key to post."""
@@ -575,6 +578,10 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # no connected data by definition) and needs no session.
         if _has_services_block(page.published_tree) and row.allow_data:
             services_data = await _services_items(db, row.tid, with_keys=_has_request_block(page.published_tree))
+            sent_ref = request.query_params.get("ref")
+            if isinstance(services_data, dict) and isinstance(sent_ref, str) and _ENQUIRY_REF.fullmatch(sent_ref):
+                # Only echoed back, escaped, in the success message. It is never looked up.
+                services_data = {**services_data, "sent_ref": sent_ref}
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(
