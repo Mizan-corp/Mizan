@@ -278,3 +278,37 @@ describe('form block (contact-form V1)', () => {
     expect(html).toContain('type="email"');
   });
 });
+
+describe('account block preview', () => {
+  const accountTree = {
+    id: 'n_rootacct', type: 'section', settings: { desktop: {} }, content: {},
+    children: [{
+      id: 'n_colsacct', type: 'columns', settings: { desktop: {} }, content: {},
+      children: [{
+        id: 'n_colacct', type: 'column', settings: {}, content: {},
+        children: [{
+          id: 'n_acct01', type: 'account',
+          settings: { desktop: { visible: true } },
+          content: { en: { title: 'Your account', phone_label: 'Phone number', send_label: 'Send me a code' } },
+        }],
+      }],
+    }],
+  };
+  it('renders the signed-out sample inert: no form, disabled input and button', () => {
+    const html = renderToStaticMarkup(createElement(TreePreview, { tree: accountTree as never, lang: 'en', device: 'desktop' }));
+    expect(html).not.toContain('<form');
+    expect(html).toContain('mz-account');
+    expect(html).toContain('mz-form-inert');
+    expect(html).toContain('Your account');
+    expect(html).toContain('Phone number');
+    expect(html).toContain('Send me a code');
+    expect(html).toContain('disabled');
+  });
+  it('escapes edited copy instead of rendering markup', () => {
+    const edited = structuredClone(accountTree) as typeof accountTree;
+    edited.children[0].children[0].children[0].content.en.title = '<img src=x onerror=alert(1)>';
+    const html = renderToStaticMarkup(createElement(TreePreview, { tree: edited as never, lang: 'en', device: 'desktop' }));
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img');
+  });
+});

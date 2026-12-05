@@ -307,6 +307,25 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'account': {
+      // Studio always renders the inert signed-out sample (mirrors render.py
+      // without account data): one phone field and a send button that can
+      // never post. Signed-in and code-entry states exist only on the
+      // published runtime.
+      const acctTitle = typeof c.title === 'string' ? c.title : '';
+      inner = (
+        <div className="mz-form mz-form-inert mz-account">
+          {acctTitle && <p className="mz-form-title">{acctTitle}</p>}
+          <div className="mz-form-field">
+            <span className="mz-form-label">{String(c.phone_label ?? 'Phone number')}</span>
+            <input className="mz-form-input" type="tel" readOnly disabled />
+          </div>
+          <button className="mz-button mz-button-primary mz-form-submit" type="button" disabled>
+            {String(c.send_label ?? 'Send me a code')}
+          </button>
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;

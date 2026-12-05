@@ -55,10 +55,13 @@ def test_the_registry_covers_the_contract_blocks():
     # where the visitor runtime passes the cart add-action base.
     # 'checkout' joined with store commerce slice 4: the block, its renderer
     # branch and the public checkout POST (COD, one order per cart) land together.
+    # 'account' joined with the storefront accounts slice 4: the block, its
+    # renderer branch (three states on the published site, inert sample while
+    # editing) and the sign-in session it renders from land together.
     assert set(PAGE_BLOCKS) == {"section", "columns", "column", "canvas", "heading", "text", "image",
                                 "gallery", "video_embed", "button", "icon", "icon_list", "spacer",
                                 "divider", "html", "form", "cart", "add_to_cart", "checkout",
-                                "maintenance_track"}
+                                "maintenance_track", "account"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 
