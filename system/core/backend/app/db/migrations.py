@@ -4919,3 +4919,46 @@ MIGRATIONS.append(("v132_site_customer_sessions", """
     CREATE POLICY tenant_isolation ON site_customer_sessions
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+MIGRATIONS.append(("v136_helpdesk_enquiries", """
+    -- Website enquiries (slice: the visitor request path). A request from a
+    -- published site is Help Desk work intake: who asked, how to reach them,
+    -- which published service they picked and what they want. No price, no line
+    -- items, no payment and no order row; the offering's starting amount stays a
+    -- presentation floor on the site.
+    -- offering_id has no foreign key on purpose: archiving an offering must never
+    -- change or remove the enquiries it received, and service_name is the
+    -- snapshot of what the visitor picked.
+    -- phone_tail is the single site-wide matching rule (digits, last ten), so a
+    -- dedupe lookup never depends on how the number was typed.
+    CREATE TABLE IF NOT EXISTS helpdesk_enquiries (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        reference varchar(32) NOT NULL,
+        name varchar(120) NOT NULL,
+        phone varchar(40) NOT NULL,
+        phone_tail varchar(10) NOT NULL,
+        offering_id uuid,
+        service_name varchar(256) NOT NULL DEFAULT '',
+        note text NOT NULL DEFAULT '',
+        status varchar(16) NOT NULL DEFAULT 'new',
+        source varchar(16) NOT NULL DEFAULT 'website',
+        page_id uuid,
+        block_id varchar(64),
+        created_at timestamptz DEFAULT now(),
+        CONSTRAINT helpdesk_enquiry_status_check CHECK (status IN ('new','contacted','closed')),
+        CONSTRAINT helpdesk_enquiry_phone_tail_check CHECK (char_length(phone_tail) = 10)
+    );
+    CREATE INDEX IF NOT EXISTS ix_helpdesk_enquiries_tenant_created
+        ON helpdesk_enquiries (tenant_id, created_at);
+    CREATE INDEX IF NOT EXISTS ix_helpdesk_enquiries_dedupe
+        ON helpdesk_enquiries (tenant_id, phone_tail, created_at);
+    CREATE INDEX IF NOT EXISTS ix_helpdesk_enquiries_reference
+        ON helpdesk_enquiries (tenant_id, reference);
+    ALTER TABLE helpdesk_enquiries ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE helpdesk_enquiries FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON helpdesk_enquiries;
+    CREATE POLICY tenant_isolation ON helpdesk_enquiries
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

@@ -1,0 +1,126 @@
+"""Website enquiries: a visitor's request for a service, as Help Desk work intake.
+
+The parent reading (2026-12-05): a request from a published site is an enquiry,
+not an order. It carries who asked, how to reach them, which published service
+they picked and what they want. It has no price, no line items, no payment and
+no order row: the offering's starting amount is a presentation floor on the site
+and is never copied here as a payable total.
+
+Dedupe: the same phone asking for the same service inside a short window is one
+enquiry. The visitor gets the same success page either way, so a retry or a
+double tap never shows them an error and never leaves the merchant two identical
+rows to call. Matching uses the single site-wide phone rule
+(app/platform/site/phone_match.py): the digits, last ten.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from app.platform.site.phone_match import PHONE_TAIL_DIGITS, phone_digits
+
+from .models import HelpdeskEnquiry
+
+# Long enough to absorb a reload, a double tap or a slow retry; short enough that
+# a genuine second request the same day still lands.
+DEDUPE_WINDOW_MINUTES = 30
+
+NAME_MAX = 120
+PHONE_MAX = 40
+NOTE_MAX = 2000
+SERVICE_NAME_MAX = 256
+
+# Native enquiry states. An enquiry is worked by a person, so the module never
+# invents a booking, dispatch or invoicing state for it.
+STATUSES = ("new", "contacted", "closed")
+
+
+def project(row: HelpdeskEnquiry) -> dict:
+    return {
+        "id": str(row.id),
+        "reference": row.reference,
+        "name": row.name,
+        "phone": row.phone,
+        "service_id": str(row.offering_id) if row.offering_id else None,
+        "service_name": row.service_name,
+        "note": row.note,
+        "status": row.status,
+        "source": row.source,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def reference_for(enquiry_id: uuid.UUID) -> str:
+    """A short human reference the merchant can read over the phone."""
+    return "ENQ-" + enquiry_id.hex[:10].upper()
+
+
+async def create_enquiry(db, *, tenant_id, name, phone, note="", offering_id=None,
+                         service_name="", page_id=None, block_id=None,
+                         source="website", now=None):
+    """Store one enquiry, or replay the identical one already open.
+
+    Returns (row, replayed). Raises ValueError on input the caller should have
+    validated: a blank name, a phone too short to match on, an over-long field.
+    The caller owns authorization; this only writes.
+    """
+    if tenant_id is None:
+        raise ValueError("tenant required")
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("name required")
+    if len(name) > NAME_MAX:
+        raise ValueError("name too long")
+    phone = (phone or "").strip()
+    if len(phone) > PHONE_MAX:
+        raise ValueError("phone too long")
+    tail = phone_digits(phone)
+    if not tail:
+        raise ValueError("phone too short")
+    note = (note or "").strip()
+    if len(note) > NOTE_MAX:
+        raise ValueError("note too long")
+    service_name = (service_name or "").strip()
+    if len(service_name) > SERVICE_NAME_MAX:
+        raise ValueError("service name too long")
+    if not tail or len(tail) != PHONE_TAIL_DIGITS:  # defensive: phone_digits contract
+        raise ValueError("phone too short")
+
+    moment = now or datetime.now(timezone.utc)
+    window_start = moment - timedelta(minutes=DEDUPE_WINDOW_MINUTES)
+    prior_query = select(HelpdeskEnquiry).where(
+        HelpdeskEnquiry.tenant_id == tenant_id,
+        HelpdeskEnquiry.phone_tail == tail,
+        HelpdeskEnquiry.created_at >= window_start,
+    )
+    if offering_id is None:
+        prior_query = prior_query.where(HelpdeskEnquiry.offering_id.is_(None))
+    else:
+        prior_query = prior_query.where(HelpdeskEnquiry.offering_id == offering_id)
+    prior = (await db.execute(
+        prior_query.order_by(HelpdeskEnquiry.created_at.desc()).limit(1))).scalars().first()
+    if prior is not None:
+        return prior, True
+
+    enquiry_id = uuid.uuid4()
+    row = HelpdeskEnquiry(
+        id=enquiry_id,
+        tenant_id=tenant_id,
+        reference=reference_for(enquiry_id),
+        name=name,
+        phone=phone,
+        phone_tail=tail,
+        offering_id=offering_id,
+        service_name=service_name,
+        note=note,
+        status="new",
+        source=source,
+        page_id=page_id,
+        block_id=block_id,
+        created_at=moment,
+    )
+    db.add(row)
+    await db.flush()
+    return row, False

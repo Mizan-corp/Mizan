@@ -41,3 +41,30 @@ class HelpdeskExecutionRevision(TenantScoped, Base):
     __table_args__ = (UniqueConstraint('tenant_id','source_module','source_id','revision',name='uq_helpdesk_execution_source_revision'),
                      CheckConstraint('revision > 0',name='helpdesk_execution_positive_revision'),
                      CheckConstraint("source_module IN ('field_service','real_estate')",name='helpdesk_execution_revisions_source_module_check'))
+
+
+class HelpdeskEnquiry(TenantScoped, Base):
+    """A visitor's request for a published service: work intake, never an order.
+
+    The offering's starting amount stays on the site as a presentation floor and
+    is deliberately absent here. offering_id carries no foreign key: archiving an
+    offering must never change or remove the enquiries it received, and
+    service_name is the snapshot of what the visitor actually picked.
+    """
+    __tablename__ = "helpdesk_enquiries"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
+    reference: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    phone: Mapped[str] = mapped_column(String(40), nullable=False)
+    # The site-wide phone rule (app/platform/site/phone_match.py): digits, last ten.
+    phone_tail: Mapped[str] = mapped_column(String(10), nullable=False)
+    offering_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    service_name: Mapped[str] = mapped_column(String(256), nullable=False, default="", server_default=text("''"))
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default=text("''"))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="new", server_default=text("'new'"))
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="website", server_default=text("'website'"))
+    page_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    block_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (CheckConstraint("status IN ('new','contacted','closed')", name="helpdesk_enquiry_status_check"),
+                      CheckConstraint("char_length(phone_tail) = 10", name="helpdesk_enquiry_phone_tail_check"))

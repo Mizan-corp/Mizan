@@ -146,3 +146,20 @@ async def update_offering(offering_id: UUID,payload: OfferingUpdate,
 
 from .actuals_router import router as actuals_router
 router.include_router(actuals_router)
+
+
+@router.get("/enquiries")
+async def list_enquiries(db: AsyncSession = Depends(get_db), user=Depends(require_perm("helpdesk:view"))):
+    """Website enquiries as work intake: read-only, newest first.
+
+    No transition is offered here. An enquiry is worked by a person, so the
+    module never invents a booking, dispatch or invoicing state for it.
+    """
+    from .enquiries import project as project_enquiry
+    from .models import HelpdeskEnquiry
+    rows = (await db.execute(select(HelpdeskEnquiry)
+            .where(HelpdeskEnquiry.tenant_id == user.tenant_id)
+            .order_by(HelpdeskEnquiry.created_at.desc(), HelpdeskEnquiry.id)
+            .limit(201))).scalars().all()
+    return {"items": [project_enquiry(row) for row in rows[:200]], "limit": 200,
+            "truncated": len(rows) > 200, "read_only": True}
