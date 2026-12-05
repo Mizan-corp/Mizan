@@ -480,7 +480,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 account["addresses"] = [dict(r._mapping) for r in saved]
             if needs_orders and visitor:
                 from app.platform.site.customer_orders import read_orders
-                account["orders"] = await read_orders(db, visitor["phone_e164"])
+                account["orders"] = await read_orders(db, visitor["phone_e164"],
+                                                      visitor["customer_id"])
             if needs_wishlist and visitor:
                 from app.platform.site.wishlist import read_wishlist
                 account["wishlist"] = await read_wishlist(db, row.tid, visitor["customer_id"])

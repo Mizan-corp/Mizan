@@ -12,10 +12,12 @@ same way the orders surface next door is. A code's plaintext copy is shown only
 while that code is unused and unexpired: the row keeps it for exactly that window
 (D3a) and verification never reads it.
 
-Orders record the phone as the visitor typed it, accounts record E.164, so the two
-are matched by app/platform/site/phone_match.py - the last ten digits of each side -
-until slice 6 puts customer_id on the order itself. The visitor's own order history
-reads through the same module, so the panel and the account page always agree.
+An order belongs to a customer in two ways (D7): it carries the customer_id a
+signed-in checkout set, or its phone resolves to the account's verified number
+through app/platform/site/phone_match.py - the last ten digits of each side. Both
+arms live in app/platform/site/customer_orders.py, and the visitor's own order
+history reads through the same module, so the panel and the account page always
+agree about which orders are whose.
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.site.code_sender import WhatsAppSender, build_code_sender
+from app.platform.site.customer_orders import owner_condition
 from app.platform.site.models import SiteCustomer, SiteCustomerCode
 from app.platform.site.phone_match import phone_digits, phone_tail_expr
 from app.platform.tenancy.context import current_tenant_id
@@ -160,19 +163,37 @@ async def list_customers(
     )
     customers = (await db.execute(stmt)).scalars().all()
 
-    counts: dict[str, tuple[int, datetime | None]] = {}
+    counts: dict[uuid.UUID, tuple[int, datetime | None]] = {}
     if customers:
+        # One query for the whole page, grouped by the two things that can link an
+        # order to a customer: the customer_id it carries and its phone tail. A
+        # group is then attributed to every customer it belongs to (D7's rule),
+        # so an order is counted once even when both arms point at the same
+        # customer.
         tail = phone_tail_expr(StorefrontOrder.customer_phone)
+        tails = {c.id: phone_digits(c.phone_e164) for c in customers}
         rows = (await db.execute(
-            select(tail, func.count(StorefrontOrder.id), func.max(StorefrontOrder.created_at))
-            .where(StorefrontOrder.tenant_id == tid)
-            .group_by(tail)
+            select(StorefrontOrder.customer_id, tail,
+                   func.count(StorefrontOrder.id), func.max(StorefrontOrder.created_at))
+            .where(
+                StorefrontOrder.tenant_id == tid,
+                or_(StorefrontOrder.customer_id.in_(list(tails)),
+                    tail.in_([d for d in tails.values() if d])),
+            )
+            .group_by(StorefrontOrder.customer_id, tail)
         )).all()
-        counts = {t: (n, last) for t, n, last in rows}
+        for group_customer, group_tail, n, last in rows:
+            for c in customers:
+                digits = tails[c.id]
+                if group_customer == c.id or (digits and group_tail == digits):
+                    total, previous = counts.get(c.id, (0, None))
+                    if previous is None or (last is not None and last > previous):
+                        previous = last
+                    counts[c.id] = (total + n, previous)
 
     items = []
     for c in customers:
-        total, last = counts.get(phone_digits(c.phone_e164), (0, None))
+        total, last = counts.get(c.id, (0, None))
         items.append({
             "id": str(c.id),
             "phone_e164": c.phone_e164,
@@ -208,7 +229,7 @@ async def customer_orders(
         select(StorefrontOrder)
         .where(
             StorefrontOrder.tenant_id == tid,
-            phone_tail_expr(StorefrontOrder.customer_phone) == phone_digits(customer.phone_e164),
+            owner_condition(customer.id, customer.phone_e164),
         )
         .order_by(StorefrontOrder.created_at.desc())
         .limit(_MAX_CUSTOMER_ORDERS)

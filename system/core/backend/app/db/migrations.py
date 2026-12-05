@@ -4848,6 +4848,18 @@ MIGRATIONS.append(("v134_site_customer_wishlist", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
 
+MIGRATIONS.append(("v135_storefront_order_customer", """
+    -- Storefront accounts (docs/storefront-accounts-design.md D7): an order
+    -- belongs to an account when a signed-in checkout placed it, or when a
+    -- sign-in claimed it by matching the verified phone. A guest order keeps
+    -- NULL, and there is deliberately no foreign key: archiving a customer keeps
+    -- their orders, and an order must never change when a customer row is
+    -- removed.
+    ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS customer_id uuid;
+    CREATE INDEX IF NOT EXISTS ix_storefront_orders_customer_id
+        ON storefront_orders (customer_id);
+"""))
+
 MIGRATIONS.append(("v133_site_customer_addresses", """
     -- Storefront account addresses (docs/storefront-accounts-design.md D8): up to
     -- ten per customer, one default, each with a label, a recipient name, a phone

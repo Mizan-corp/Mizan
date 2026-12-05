@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.platform.site.code_sender import build_code_sender
+from app.platform.site.customer_orders import claim_orders
 from app.platform.site.visitor_session import read_visitor
 from app.platform.site.wishlist import WISHLIST_LIMIT, exposable_name
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
@@ -354,6 +355,11 @@ async def account_verify(slug: str, page_path: str, request: Request,
                     "UPDATE site_customers SET verified_at = COALESCE(verified_at, now()),"
                     " last_seen_at = now(), updated_at = now() WHERE id = :id"
                 ), {"id": customer_id})
+            # D7: a verified sign-in also claims this customer's past guest
+            # orders - every order of this site whose phone resolves to the
+            # verified number and that no customer holds yet. Idempotent, and it
+            # never takes an order away from another customer.
+            await claim_orders(db, customer_id, phone)
             # D4: the verified visitor is signed in. The token is generated here,
             # only its hash is stored, and it rides in a cookie scoped to the site.
             token = secrets.token_urlsafe(32)

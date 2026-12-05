@@ -53,6 +53,13 @@ class StorefrontOrder(Base):
     customer_name: Mapped[str] = mapped_column(String(128), nullable=False)
     customer_phone: Mapped[str] = mapped_column(String(32), nullable=False)
     customer_email: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # The storefront account this order belongs to (docs/storefront-accounts-design.md
+    # D7), or NULL for a guest order. Set at checkout when the visitor is signed in,
+    # and by the claim a sign-in runs over past guest orders with the same verified
+    # phone. No foreign key on purpose: archiving a customer keeps the orders.
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True, index=True
+    )
 
     # delivery | pickup | dine_in
     delivery_type: Mapped[str] = mapped_column(String(32), default="delivery")

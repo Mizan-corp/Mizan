@@ -176,9 +176,10 @@ class SenderStatusTests(unittest.IsolatedAsyncioTestCase):
 
 class CustomerListTests(unittest.IsolatedAsyncioTestCase):
     async def test_list_is_workspace_scoped_and_counts_orders(self):
+        customer = make_customer()
         db = db_with(
-            result_scalars([make_customer()]),
-            result_rows([("1012345678", 2, NOW)]),
+            result_scalars([customer]),
+            result_rows([(customer.id, "1012345678", 2, NOW)]),
         )
         user = SimpleNamespace(tenant_id=TID)
         out = await customers.list_customers(page=1, page_size=50, db=db, user=user)
@@ -189,12 +190,39 @@ class CustomerListTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(item["last_order_at"])
         query = compiled(db.execute.call_args_list[0][0][0])
         self.assertIn(TID.hex, query.replace("-", ""))
-        # The count query is workspace scoped too, and groups on the shared phone
-        # tail (phone_match.PHONE_TAIL_DIGITS), the same rule the account page uses.
+        # The count query is workspace scoped too, and groups on the two things that
+        # can link an order to a customer: its customer_id and the shared phone tail
+        # (phone_match.PHONE_TAIL_DIGITS) - the same rule the account page reads.
         count_query = compiled(db.execute.call_args_list[1][0][0])
         self.assertIn(TID.hex, count_query.replace("-", ""))
         self.assertIn("regexp_replace", count_query)
+        self.assertIn("customer_id", count_query)
         self.assertIn("GROUP BY", count_query.upper())
+
+    async def test_a_linked_order_with_another_phone_still_counts(self):
+        # D7: a signed-in order carries the customer_id even when the visitor typed
+        # someone else's number (a gift), so it must count under the account.
+        customer = make_customer()
+        db = db_with(
+            result_scalars([customer]),
+            result_rows([(customer.id, "5555555555", 3, NOW)]),
+        )
+        user = SimpleNamespace(tenant_id=TID)
+        out = await customers.list_customers(page=1, page_size=50, db=db, user=user)
+        self.assertEqual(out["items"][0]["orders_count"], 3)
+
+    async def test_a_guest_order_and_a_linked_order_both_count_once_each(self):
+        customer = make_customer()
+        db = db_with(
+            result_scalars([customer]),
+            result_rows([
+                (customer.id, "5555555555", 1, NOW),   # linked, another phone
+                (None, "1012345678", 2, NOW),          # guest, same phone
+            ]),
+        )
+        user = SimpleNamespace(tenant_id=TID)
+        out = await customers.list_customers(page=1, page_size=50, db=db, user=user)
+        self.assertEqual(out["items"][0]["orders_count"], 3)
 
     async def test_a_customer_without_orders_reads_zero(self):
         db = db_with(result_scalars([make_customer()]), result_rows([]))
@@ -232,6 +260,9 @@ class CustomerOrderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(TID.hex, query.replace("-", ""))
         self.assertIn("regexp_replace", query)
         self.assertIn("012345678", query)
+        # Both arms of the shared rule: the link a signed-in checkout writes, and
+        # the phone tail that claims a guest order (customer_orders.owner_condition).
+        self.assertIn("customer_id", query)
 
     async def test_a_missing_customer_is_404(self):
         db = db_with(result_one(None))
