@@ -541,3 +541,22 @@ heading containing a quote previewed differently from the published page;
 not run pytest (it import-checks and lints), so a test file can merge without
 ever executing; the whole-directory pytest run is the only thing that catches
 that, which is the debt item below.
+
+**2026-12-05 — whole-directory pytest debt: FIXED, and the CI hole closed.** The
+42 failures a whole-directory run produced were all cross-file state, not
+product defects: every affected file passed alone. Three mechanisms, all now
+removed. (1) `test_collection_typed_fields.py` installed a fake
+`app.framework.files` at import time and never removed it, so any later module
+importing that name bound a stub model; it now installs it only for its own
+tests and loads its provider/cards/projection as private copies against its
+stubs, restoring `sys.modules` afterwards. (2) `test_storefront_runtime.py`
+re-registered `app.framework.storefront_runtime` unconditionally, giving the
+suite two different `SourceUnavailable` objects, so `assertRaises` on one copy
+never matched the other; every loader for a shared module is now first-wins
+under one canonical key. (3) `test_helpdesk_website_publication.py` set
+`VERCEL=1` for the whole run, which sent the uploads readback path to the
+database storage backend; it now restores the environment after its imports.
+Result: `pytest tests/` in `system/core/backend` = 715 passed, 2 skipped, 0
+failed in one process. Backend CI now runs that whole-directory invocation in
+the unit job (pinned Python 3.13), so a backend test file cannot merge
+unexecuted again; that hole is what let #223 ship a test file that never ran.

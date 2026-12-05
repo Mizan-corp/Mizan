@@ -114,6 +114,10 @@ jobs:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/inventory_db
           SECRET_KEY: ci-secret-key-not-for-production-32ch
         run: |
+          # The core kernel suite runs as ONE whole-directory invocation: that is what
+          # catches a test module that leaks a stubbed module into the next one, which
+          # per-file runs silently hide. A backend test file must never merge unexecuted.
+          (cd system/core/backend && python -m pytest tests/ -q --no-header)
           (cd system/erp/backend && python -m pytest tests/ -q --no-header)
           (cd website/backend && python -m pytest tests/ -q --no-header)
           (cd owner/backend && python -m pytest tests/ -q --no-header)
