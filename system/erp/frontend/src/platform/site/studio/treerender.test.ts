@@ -57,6 +57,15 @@ describe('TreePreview over toPageTree output', () => {
     expect((bad as Record<string, string>).fontFamily).toBeUndefined();
     expect((bad as Record<string, string>)['--radius']).toBeUndefined();
   });
+  it('exposes the optional heading family as a preview variable', () => {
+    const style = themeStyle({ typography: { family: 'plex-arabic', display: 'cairo' } } as never) as Record<string, string>;
+    expect(style.fontFamily).toContain('IBM Plex Sans Arabic');
+    expect(style['--mz-font-display']).toContain('Cairo');
+    const textOnly = themeStyle({ typography: { family: 'plex-arabic' } } as never) as Record<string, string>;
+    expect(textOnly['--mz-font-display']).toBeUndefined();
+    const bad = themeStyle({ typography: { family: 'sans-serif', display: 'evil' } } as never) as Record<string, string>;
+    expect(bad['--mz-font-display']).toBeUndefined();
+  });
   it('applies theme color tokens as css variables', () => {
     const html = render('desktop');
     expect(html).toContain('--background:');
