@@ -124,3 +124,26 @@ async def create_enquiry(db, *, tenant_id, name, phone, note="", offering_id=Non
     db.add(row)
     await db.flush()
     return row, False
+
+
+# Status changes are a person recording what they did. Nothing here creates a
+# booking, a work order or an invoice: the enquiry only moves along this map.
+TRANSITIONS = {"new": ("contacted", "closed"), "contacted": ("closed",), "closed": ()}
+
+
+class TransitionRefused(Exception):
+    """The requested status is not reachable from the current one."""
+
+
+def apply_transition(row: HelpdeskEnquiry, target: str) -> str | None:
+    """Move row to target. Returns the previous status, or None when it already
+    sits there (a repeated click is a no-op, never a second audit entry)."""
+    if target not in ("contacted", "closed"):
+        raise TransitionRefused("unknown status")
+    if row.status == target:
+        return None
+    if target not in TRANSITIONS.get(row.status, ()):
+        raise TransitionRefused(f"{row.status} -> {target}")
+    previous = row.status
+    row.status = target
+    return previous

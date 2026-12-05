@@ -1,5 +1,6 @@
 """Strict internal input, no inferred currency or final-price semantics."""
 from decimal import Decimal
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 class OfferingCreate(BaseModel):
@@ -57,3 +58,9 @@ class OfferingUpdate(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)
     expected: OfferingCreate
     values: OfferingCreate
+
+
+class EnquiryStatus(BaseModel):
+    """Target status for a website enquiry: contacted or closed, nothing else."""
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["contacted", "closed"]
