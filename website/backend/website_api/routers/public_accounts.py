@@ -65,8 +65,15 @@ _CODE_ATTEMPTS = 5
 _RESEND_COOLDOWN_SECONDS = 60
 _MAX_BODY_BYTES = 2048
 
+# The signed-in session (D4): the token rides in an HttpOnly cookie scoped to the
+# site's path, and the row keeps only its SHA-256 hash. One cookie name per slug,
+# so two sites on one host cannot clobber each other's session.
+_ACCOUNT_COOKIE = "mizan_acct"
+_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
+
 _CODE_RE = re.compile(r"^[0-9]{6}$")
 _POST_KEYS_CODE = {"phone", "website"}
+_POST_KEYS_SIGNOUT = {"website"}
 _POST_KEYS_VERIFY = {"phone", "code", "website"}
 
 # Egypt first: +20 is the default country, the national trunk 0 is stripped, and
@@ -91,6 +98,24 @@ def normalize_phone(raw: object) -> str | None:
     else:
         return None
     return "+" + digits
+
+
+def _cookie_name(slug: str) -> str:
+    return f"{_ACCOUNT_COOKIE}_{slug}"
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _is_secure(request: Request) -> bool:
+    """Whether the session cookie may be marked Secure: the request's own scheme,
+    or the proxy's forwarded one. Local http development stays usable."""
+    url = getattr(request, "url", None)
+    if url is not None and getattr(url, "scheme", "") == "https":
+        return True
+    forwarded = request.headers.get("x-forwarded-proto", "") if getattr(request, "headers", None) else ""
+    return "https" in (forwarded or "").lower()
 
 
 def _code_hash(code: str, salt: str) -> str:
@@ -287,6 +312,7 @@ async def account_verify(slug: str, page_path: str, request: Request,
             await db.execute(text(
                 "UPDATE site_customer_codes SET used_at = now(), code_plain = NULL WHERE id = :id"
             ), {"id": pending.id})
+            customer_id = uuid.uuid4()
             customer = (await db.execute(text(
                 "SELECT id FROM site_customers WHERE phone_e164 = :p"
             ), {"p": phone})).first()
@@ -294,14 +320,34 @@ async def account_verify(slug: str, page_path: str, request: Request,
                 await db.execute(text(
                     "INSERT INTO site_customers (id, phone_e164, verified_at, last_seen_at)"
                     " VALUES (:id, :p, now(), now())"
-                ), {"id": uuid.uuid4(), "p": phone})
+                ), {"id": customer_id, "p": phone})
             else:
+                customer_id = customer.id
                 await db.execute(text(
                     "UPDATE site_customers SET verified_at = COALESCE(verified_at, now()),"
                     " last_seen_at = now(), updated_at = now() WHERE id = :id"
-                ), {"id": customer.id})
+                ), {"id": customer_id})
+            # D4: the verified visitor is signed in. The token is generated here,
+            # only its hash is stored, and it rides in a cookie scoped to the site.
+            token = secrets.token_urlsafe(32)
+            await db.execute(text(
+                "INSERT INTO site_customer_sessions"
+                " (id, customer_id, token_hash, expires_at)"
+                " VALUES (:id, :cid, :h, now() + make_interval(secs => :ttl))"
+            ), {"id": uuid.uuid4(), "cid": customer_id, "h": _token_hash(token),
+                "ttl": _SESSION_TTL_SECONDS})
             await db.commit()
-            return _back(back, "ok")
+            res = _back(back, "ok")
+            res.set_cookie(
+                _cookie_name(slug),
+                token,
+                max_age=_SESSION_TTL_SECONDS,
+                path=f"/{slug}",
+                httponly=True,
+                samesite="lax",
+                secure=_is_secure(request),
+            )
+            return res
 
         await db.execute(text(
             "UPDATE site_customer_codes SET attempts = attempts + 1,"
@@ -311,5 +357,35 @@ async def account_verify(slug: str, page_path: str, request: Request,
         ), {"id": pending.id, "cap": _CODE_ATTEMPTS})
         await db.commit()
         return _back(back, "bad")
+    finally:
+        current_tenant_id.set(None)
+
+
+@router.post("/account/{slug}/{page_path}/signout")
+async def account_signout(slug: str, page_path: str, request: Request,
+                          db: AsyncSession = Depends(get_db)):
+    """Sign out: delete this session's row and clear the cookie. A visitor without
+    a cookie still gets the same redirect - the answer never says whether a
+    session existed."""
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_SIGNOUT:
+        return back
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    token = request.cookies.get(_cookie_name(slug))
+    try:
+        await bind_tenant(db, row.tid)
+        if isinstance(token, str) and token:
+            await db.execute(text(
+                "DELETE FROM site_customer_sessions WHERE token_hash = :h"
+            ), {"h": _token_hash(token)})
+            await db.commit()
+        res = _back(back, "out")
+        res.delete_cookie(_cookie_name(slug), path=f"/{slug}")
+        return res
     finally:
         current_tenant_id.set(None)

@@ -48,7 +48,7 @@ def make_form(pairs):
 
 
 def make_request(host=HOST, ip="203.0.113.10", form=None, query=None, origin="default",
-                 content_length=None, body_chunks=()):
+                 content_length=None, body_chunks=(), cookies=None):
     async def _form():
         return form if form is not None else make_form([])
 
@@ -65,7 +65,7 @@ def make_request(host=HOST, ip="203.0.113.10", form=None, query=None, origin="de
         headers["content-length"] = content_length
     return types.SimpleNamespace(headers=headers, client=types.SimpleNamespace(host=ip),
                                  query_params=query or {}, form=_form,
-                                 stream=lambda: _stream(), cookies={})
+                                 stream=lambda: _stream(), cookies=cookies or {})
 
 
 def db_scripted(results):
@@ -306,9 +306,12 @@ class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("account=ok", res.headers["location"])
         used = db.execute.await_args_list[1]
         self.assertIn("code_plain = NULL", used.args[0].text)
-        inserted = db.execute.await_args_list[-1]
-        self.assertIn("INSERT INTO site_customers", inserted.args[0].text)
+        inserted = next(call for call in db.execute.await_args_list
+                        if "INSERT INTO site_customers" in call.args[0].text)
         self.assertEqual(inserted.args[1]["p"], "+201012345678")
+        # The session row is the last write, in the same transaction.
+        self.assertIn("INSERT INTO site_customer_sessions",
+                      db.execute.await_args_list[-1].args[0].text)
         db.commit.assert_awaited()
 
     async def test_an_existing_customer_is_touched_not_duplicated(self):
@@ -316,8 +319,77 @@ class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
         db = db_scripted([pending, None, types.SimpleNamespace(id=uuid.uuid4())])
         res = await self._post(db, [("phone", "01012345678"), ("code", "123456")])
         self.assertIn("account=ok", res.headers["location"])
-        last = db.execute.await_args_list[-1]
-        self.assertIn("UPDATE site_customers", last.args[0].text)
+        touched = next(call for call in db.execute.await_args_list
+                       if "UPDATE site_customers" in call.args[0].text)
+        self.assertIsNotNone(touched)
+
+
+class SessionTests(unittest.IsolatedAsyncioTestCase):
+    """D4: a verified code signs the visitor in (hashed token in the database,
+    opaque token in an HttpOnly cookie scoped to the site), and sign-out deletes
+    the row and clears the cookie."""
+
+    def setUp(self):
+        pa._code_hits.clear()
+        pa._verify_hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    def _pending(self):
+        salt = "abcdef0123456789"
+        return types.SimpleNamespace(
+            id=uuid.uuid4(), code_salt=salt,
+            code_hash=hashlib.sha256((salt + ":123456").encode("ascii")).hexdigest(),
+            attempts=0)
+
+    async def _post(self, db, path, pairs, **kw):
+        req = make_request(form=make_form(pairs), **kw)
+        with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock()):
+            fn = {"code": pa.account_code, "verify": pa.account_verify,
+                  "signout": pa.account_signout}[path]
+            return await fn("site", "account", req, db)
+
+    async def test_a_verified_code_sets_a_hashed_session_and_a_scoped_cookie(self):
+        db = db_scripted([self._pending(), None, None])
+        res = await self._post(db, "verify", [("phone", "01012345678"), ("code", "123456")])
+        self.assertIn("account=ok", res.headers["location"])
+        session = next(call for call in db.execute.await_args_list
+                       if "INSERT INTO site_customer_sessions" in call.args[0].text)
+        self.assertRegex(session.args[1]["h"], r"^[0-9a-f]{64}$")
+        self.assertEqual(session.args[1]["ttl"], pa._SESSION_TTL_SECONDS)
+        cookie = res.headers["set-cookie"]
+        self.assertIn("mizan_acct_site=", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("Path=/site", cookie)
+        self.assertIn("SameSite=lax", cookie)
+        self.assertIn(f"Max-Age={pa._SESSION_TTL_SECONDS}", cookie)
+        # The cookie value is the token whose hash the row keeps.
+        token = cookie.split("mizan_acct_site=", 1)[1].split(";", 1)[0]
+        self.assertEqual(pa._token_hash(token), session.args[1]["h"])
+
+    async def test_signout_deletes_the_row_and_clears_the_cookie(self):
+        db = db_scripted([None])
+        token = "a-token-value"
+        res = await self._post(db, "signout", [], cookies={"mizan_acct_site": token})
+        self.assertIn("account=out", res.headers["location"])
+        delete = next(call for call in db.execute.await_args_list
+                      if "DELETE FROM site_customer_sessions" in call.args[0].text)
+        self.assertEqual(delete.args[1]["h"], hashlib.sha256(token.encode("utf-8")).hexdigest())
+        cookie = res.headers["set-cookie"]
+        self.assertIn("mizan_acct_site=", cookie)
+        self.assertIn("Max-Age=0", cookie)
+
+    async def test_signout_without_a_cookie_answers_the_same_and_deletes_nothing(self):
+        db = db_scripted([None])
+        res = await self._post(db, "signout", [])
+        self.assertIn("account=out", res.headers["location"])
+        self.assertFalse([call for call in db.execute.await_args_list
+                          if "DELETE FROM site_customer_sessions" in call.args[0].text])
+        db.commit.assert_not_awaited()
 
 
 if __name__ == '__main__':
