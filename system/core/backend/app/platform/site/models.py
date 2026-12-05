@@ -215,6 +215,29 @@ class SiteCustomerAddress(TenantScoped, Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
 
 
+class SiteCustomerWishlistItem(TenantScoped, Base):
+    """One product a signed-in visitor saved for later (storefront accounts D9).
+
+    A reference and nothing more: it never affects price, stock or checkout, and
+    it is unique per (customer, product) so a second save is a no-op. The row
+    stays when a product stops being exposable on the site; the wishlist view
+    filters those out through the same consent-checked reader the cart uses, so
+    the product simply disappears until it is exposable again."""
+
+    __tablename__ = "site_customer_wishlist_items"
+    __table_args__ = (UniqueConstraint("tenant_id", "customer_id", "product_id",
+                                       name="ux_site_customer_wishlist_unique"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("site_customers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    product_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class SiteCustomerCode(TenantScoped, Base):
     """One one-time sign-in code request (storefront accounts D3).
 

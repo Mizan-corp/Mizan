@@ -726,6 +726,18 @@ PAGE_BLOCKS = {
                                    "status_pending": ("text", 40), "status_confirmed": ("text", 40),
                                    "status_preparing": ("text", 40), "status_out_for_delivery": ("text", 40),
                                    "status_completed": ("text", 40), "status_cancelled": ("text", 40)}},
+    # Projection-generated only: card projection appends one per rendered product
+    # card carrying the product id (design D9). Live only for a signed-in visitor
+    # on the public runtime; an inert disabled button everywhere else.
+    "wishlist_toggle": {"version": 1, "category": "basic",
+                        "settings": {"visible": "bool", "style": _choices("primary", "secondary", "ghost", "soft")},
+                        "content": {"label": ("text", 80), "product": ("text", 80)}},
+    # Storefront accounts (docs/storefront-accounts-design.md D9): the signed-in
+    # visitor's saved products, already filtered for exposability.
+    "account_wishlist": {"version": 1, "category": "basic",
+                         "settings": {"visible": "bool"},
+                         "content": {"title": ("text", 120), "empty_text": ("text", 200),
+                                     "signin_text": ("text", 200), "remove_label": ("text", 40)}},
     "cart": {"version": 1, "category": "basic",
              "settings": {"visible": "bool"},
              "content": {"title": ("text", 120), "empty_message": ("text", 200),

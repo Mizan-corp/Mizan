@@ -68,7 +68,8 @@ _ANON_PUBLIC_CART_RE = re.compile(r"/cart/[^/]+/[^/]+/(?:add|set|checkout)")
 # verification, a sign-out and the three address actions, all native HTML forms on
 # the same zero-JavaScript runtime.
 _ANON_PUBLIC_ACCOUNT_RE = re.compile(
-    r"/account/[^/]+/[^/]+/(?:code|verify|signout|address/(?:save|delete|default))")
+    r"/account/[^/]+/[^/]+/(?:code|verify|signout|address/(?:save|delete|default)"
+    r"|wishlist/(?:add|remove))")
 
 
 def _script_rel_path(path: str) -> str:

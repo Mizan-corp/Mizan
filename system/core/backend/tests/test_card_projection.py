@@ -12,7 +12,9 @@ class CardProjectionTests(unittest.TestCase):
  def test_ordinary_native_projection_preserves_source_static_languages_and_settings(self):
   t=source();before=copy.deepcopy(t);out=m.project_cards(t,PLAN,[row(),row('two')],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(t,before);self.assertEqual(manifest.page_problems(out),[]);cards=out['children'][0]['children'];self.assertEqual(len(cards),2);self.assertEqual(cards[0]['children'][0]['content']['en']['text'],'Chosen <product>');self.assertEqual(cards[0]['children'][0]['content']['ar']['text'],'ثابت');self.assertEqual(cards[0]['children'][1]['content']['en']['html'],'<p>12.50 EGP</p>');self.assertEqual(cards[0]['children'][0]['settings'],t['children'][0]['children'][0]['children'][0]['settings']);self.assertNotEqual(cards[0]['id'],cards[1]['id'])
  def test_missing_optional_fields_hidden_not_static_fallback(self):
-  out=m.project_cards(source(),PLAN,[row(price=False,image=False)],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(len(out['children'][0]['children'][0]['children']),2)
+  out=m.project_cards(source(),PLAN,[row(price=False,image=False)],r.SourceContext(A,'en',frozenset({'inventory'})))
+  # name + add to cart + save for later: the two generated entries always ride along.
+  self.assertEqual(len(out['children'][0]['children'][0]['children']),3)
   empty=m.project_cards(source(),PLAN,[],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(empty['children'],[])
  def test_designed_columns_cap_card_tracks(self):
   ctx=r.SourceContext(A,'en',frozenset({'inventory'}))
@@ -40,4 +42,11 @@ class CardProjectionTests(unittest.TestCase):
    with self.assertRaises(r.SourceUnavailable):m.checked_card_template(source(),{**PLAN,**patch})
   t=source();extra=copy.deepcopy(t['children'][0]);extra['id']='n_otherrow';extra['children'][0]['id']='n_othercol';extra['children'][0]['children']=[{'id':'n_'+str(i).zfill(5),'type':'heading','settings':{},'content':{}} for i in range(485)];t['children'].append(extra)
   with self.assertRaises(r.SourceUnavailable):m.checked_card_template(t,{**PLAN,'limit':6})
+ def test_every_card_carries_its_own_save_for_later_entry(self):
+  ctx=r.SourceContext(A,'en',frozenset({'inventory'}));out=m.project_cards(source(),PLAN,[row(),row('two')],ctx);self.assertEqual(manifest.page_problems(out),[]);cards=out['children'][0]['children']
+  for card,key in ((cards[0],'one'),(cards[1],'two')):
+   saves=[n for n in card['children'] if n['type']=='wishlist_toggle'];self.assertEqual(len(saves),1);node=saves[0]
+   self.assertTrue(node['id'].startswith('n_'));self.assertEqual(node['content']['en']['product'],key);self.assertEqual(node['content']['ar']['product'],key)
+   self.assertEqual(node['content']['en']['label'],'Save for later');self.assertTrue(node['content']['ar']['label'])
+   self.assertNotEqual(node['id'],[n for n in card['children'] if n['type']=='add_to_cart'][0]['id'])
 if __name__=='__main__':unittest.main()
