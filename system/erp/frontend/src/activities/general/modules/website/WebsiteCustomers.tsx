@@ -1,0 +1,267 @@
+/**
+ * Website tab customers section (storefront accounts, docs/storefront-accounts-design.md
+ * slice 2b). Two things the merchant needs while sign-in is being built out: the
+ * one-time codes it has to read to the visitor (the merchant-visible sender is the
+ * only one enabled until a WhatsApp number exists, D3a/D5), and the site's
+ * customers with their orders. The plaintext code appears here only while it is
+ * unused and unexpired; the server filters that, the panel never widens it.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { ListState } from "@/components/app/shared";
+import { Badge } from "@/components/kit/badge";
+import { Button } from "@/components/kit/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/kit/table";
+import { ORDER_STATUS_LABELS, money, orderDate } from "./WebsiteOrders";
+import {
+  createSiteCustomersClient,
+  type PendingCode,
+  type SiteCustomerRow,
+} from "./siteCustomers";
+import type { SiteOrder } from "./siteOrders";
+
+function remainingLabel(code: PendingCode, elapsedSeconds: number): string {
+  const left = Math.max(0, code.seconds_left - elapsedSeconds);
+  if (left === 0) return "انتهى";
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+
+export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
+  const [codes, setCodes] = useState<PendingCode[]>([]);
+  const [customers, setCustomers] = useState<SiteCustomerRow[]>([]);
+  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
+  const [loadedAt, setLoadedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [orders, setOrders] = useState<SiteOrder[] | null>(null);
+  const [ordersStatus, setOrdersStatus] = useState<"loading" | "error" | "ready">("ready");
+  const api = useMemo(() => createSiteCustomersClient({ baseUrl: apiBase }), [apiBase]);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    setOpenId(null);
+    setOrders(null);
+    try {
+      const [pending, list] = await Promise.all([api.listPendingCodes(), api.listCustomers()]);
+      setCodes(pending.items);
+      setCustomers(list.items);
+      setLoadedAt(Date.now());
+      setNow(Date.now());
+      setStatus("ready");
+    } catch {
+      setCodes([]);
+      setCustomers([]);
+      setStatus("error");
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // A code lives five minutes. A slow tick keeps the countdown honest without
+  // re-fetching; the server decides what is still valid, the panel only shows it.
+  useEffect(() => {
+    if (status !== "ready" || codes.length === 0) return;
+    const id = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(id);
+  }, [status, codes.length]);
+
+  const elapsed = loadedAt ? Math.max(0, Math.floor((now - loadedAt) / 1000)) : 0;
+
+  const toggleOrders = useCallback(
+    async (customer: SiteCustomerRow) => {
+      if (openId === customer.id) {
+        setOpenId(null);
+        setOrders(null);
+        setOrdersStatus("ready");
+        return;
+      }
+      setOpenId(customer.id);
+      setOrders(null);
+      setOrdersStatus("loading");
+      try {
+        const res = await api.customerOrders(customer.id);
+        setOrders(res.items);
+        setOrdersStatus("ready");
+      } catch {
+        setOrdersStatus("error");
+      }
+    },
+    [api, openId],
+  );
+
+  const isEmpty = status === "ready" && codes.length === 0 && customers.length === 0;
+
+  return (
+    <section aria-label="حسابات العملاء" className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-lg font-semibold">حسابات العملاء</h2>
+          <p className="text-muted-foreground text-sm">
+            دخول العميل بالموبايل وكود لمرة واحدة. الأكواد تحت بتتقرا للعميل بنفسك - ده المسار
+            المؤقت لحد ما إرسال واتساب يشتغل.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => void load()}
+          disabled={status === "loading"}
+        >
+          <RefreshCw data-icon="inline-start" />
+          تحديث
+        </Button>
+      </div>
+
+      <ListState
+        status={status}
+        isEmpty={isEmpty}
+        onRetry={() => void load()}
+        emptyTitle="لسه مفيش حسابات عملاء"
+        emptyDescription="لما عميل يطلب كود دخول، الكود هيظهر هنا تقراه له، وبعد ما يدخل هيظهر في قايمة العملاء."
+      >
+        {codes.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-semibold">أكواد الدخول المستنية</h3>
+              <Badge variant="warning">مؤقت</Badge>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>الموبايل</TableHead>
+                  <TableHead>الكود</TableHead>
+                  <TableHead>باقي</TableHead>
+                  <TableHead>محاولات</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {codes.map((code) => (
+                  <TableRow key={code.id}>
+                    <TableCell>
+                      <div className="flex flex-col">
+                        <span dir="ltr">{code.phone_e164}</span>
+                        {code.customer_name ? (
+                          <span className="text-muted-foreground text-sm">{code.customer_name}</span>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <span dir="ltr" className="font-mono text-lg tracking-widest">
+                        {code.code}
+                      </span>
+                    </TableCell>
+                    <TableCell>{remainingLabel(code, elapsed)}</TableCell>
+                    <TableCell>{code.attempts}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : null}
+
+        {customers.length > 0 ? (
+          <div className="mt-4 flex flex-col gap-2">
+            <h3 className="text-base font-semibold">العملاء</h3>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>العميل</TableHead>
+                  <TableHead>الموبايل</TableHead>
+                  <TableHead>الطلبات</TableHead>
+                  <TableHead>آخر طلب</TableHead>
+                  <TableHead className="text-end">تفاصيل</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {customers.map((customer) => (
+                  <CustomerRows
+                    key={customer.id}
+                    customer={customer}
+                    open={openId === customer.id}
+                    orders={openId === customer.id ? orders : null}
+                    ordersStatus={ordersStatus}
+                    onToggle={() => void toggleOrders(customer)}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : null}
+      </ListState>
+    </section>
+  );
+}
+
+function CustomerRows({
+  customer,
+  open,
+  orders,
+  ordersStatus,
+  onToggle,
+}: {
+  customer: SiteCustomerRow;
+  open: boolean;
+  orders: SiteOrder[] | null;
+  ordersStatus: "loading" | "error" | "ready";
+  onToggle: () => void;
+}) {
+  return (
+    <>
+      <TableRow>
+        <TableCell>{customer.name ?? "—"}</TableCell>
+        <TableCell dir="ltr">{customer.phone_e164}</TableCell>
+        <TableCell>{customer.orders_count}</TableCell>
+        <TableCell>{orderDate(customer.last_order_at)}</TableCell>
+        <TableCell className="text-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`طلبات ${customer.phone_e164}`}
+            onClick={onToggle}
+          >
+            {open ? "إخفاء" : "الطلبات"}
+          </Button>
+        </TableCell>
+      </TableRow>
+      {open ? (
+        <TableRow>
+          <TableCell colSpan={5}>
+            {ordersStatus === "loading" ? (
+              <span className="text-muted-foreground text-sm">بيتحمّل الطلبات...</span>
+            ) : ordersStatus === "error" ? (
+              <span className="text-destructive-ink text-sm">تعذّر تحميل طلبات العميل</span>
+            ) : orders && orders.length > 0 ? (
+              <ul className="flex flex-col gap-1 text-sm">
+                {orders.map((order) => (
+                  <li key={order.id} className="flex flex-wrap items-center gap-3">
+                    <span dir="ltr" className="font-mono">
+                      {order.order_number}
+                    </span>
+                    <span className="text-muted-foreground">{orderDate(order.created_at)}</span>
+                    <span>{money(order.total_amount)}</span>
+                    <Badge variant="secondary">
+                      {ORDER_STATUS_LABELS[order.status] ?? order.status}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="text-muted-foreground text-sm">مفيش طلبات على الرقم ده</span>
+            )}
+          </TableCell>
+        </TableRow>
+      ) : null}
+    </>
+  );
+}

@@ -1,0 +1,191 @@
+"""Website customers: the Website tab's panel over storefront accounts.
+
+docs/storefront-accounts-design.md slice 2b. The accounts themselves are created
+by the public code endpoints (website_api/routers/public_accounts.py) and live in
+site_customers / site_customer_codes. This module is the merchant's authenticated
+view over them: the pending one-time codes the merchant has to read out while the
+merchant-visible sender is the only one enabled (D3a), the workspace's customers,
+and one customer's orders.
+
+Every route is guarded by site.manage and filtered to the caller's workspace, the
+same way the orders surface next door is. A code's plaintext copy is shown only
+while that code is unused and unexpired: the row keeps it for exactly that window
+(D3a) and verification never reads it.
+
+Orders record the phone as the visitor typed it, accounts record E.164, so the two
+are matched on the last nine digits - the subscriber part - until slice 6 puts
+customer_id on the order itself.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.activities.general.modules.storefront.models import StorefrontOrder
+from app.db.base import get_db
+from app.dependencies import require_perm
+from app.platform.auth.models.user import User
+from app.platform.site.models import SiteCustomer, SiteCustomerCode
+from app.platform.tenancy.context import current_tenant_id
+
+from .orders import _order
+
+customers_router = APIRouter(prefix="/site/customers", tags=["Site customers"])
+
+_PHONE_TAIL = 9
+_MAX_PENDING_CODES = 50
+_MAX_CUSTOMER_ORDERS = 50
+
+
+def _tenant_id(user: User) -> uuid.UUID:
+    tid = current_tenant_id.get() or user.tenant_id
+    if not tid:
+        raise HTTPException(status_code=400, detail="لا توجد مساحة عمل مرتبطة")
+    return tid
+
+
+def _phone_tail(column):
+    """The last nine digits of a typed phone number, as a SQL expression."""
+    return func.right(func.regexp_replace(column, r"[^0-9]", "", "g"), _PHONE_TAIL)
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+@customers_router.get("/pending-codes")
+async def list_pending_codes(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_perm("site.manage")),
+):
+    """The codes the merchant can still read out: unused, unexpired, plaintext.
+
+    `interim` tells the panel that this delivery path is the fallback one; the
+    panel labels it as such rather than presenting it as the product.
+    """
+    tid = _tenant_id(user)
+    now = datetime.now(timezone.utc)
+    codes = (await db.execute(
+        select(SiteCustomerCode)
+        .where(
+            SiteCustomerCode.tenant_id == tid,
+            SiteCustomerCode.used_at.is_(None),
+            SiteCustomerCode.expires_at > now,
+            SiteCustomerCode.code_plain.is_not(None),
+        )
+        .order_by(SiteCustomerCode.created_at.desc())
+        .limit(_MAX_PENDING_CODES)
+    )).scalars().all()
+
+    names: dict[str, str | None] = {}
+    if codes:
+        rows = (await db.execute(
+            select(SiteCustomer.phone_e164, SiteCustomer.name)
+            .where(
+                SiteCustomer.tenant_id == tid,
+                SiteCustomer.phone_e164.in_({c.phone_e164 for c in codes}),
+            )
+        )).all()
+        names = {phone: name for phone, name in rows}
+
+    return {
+        "interim": True,
+        "items": [
+            {
+                "id": str(c.id),
+                "phone_e164": c.phone_e164,
+                "code": c.code_plain,
+                "customer_name": names.get(c.phone_e164),
+                "attempts": c.attempts,
+                "created_at": _iso(c.created_at),
+                "expires_at": _iso(c.expires_at),
+                "seconds_left": max(0, int((c.expires_at - now).total_seconds())),
+            }
+            for c in codes
+        ],
+    }
+
+
+@customers_router.get("")
+async def list_customers(
+    search: str | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_perm("site.manage")),
+):
+    """The workspace's customers, newest first, each with its order count."""
+    tid = _tenant_id(user)
+    stmt = select(SiteCustomer).where(SiteCustomer.tenant_id == tid)
+    if search:
+        like = f"%{search}%"
+        conds = [SiteCustomer.name.ilike(like), SiteCustomer.phone_e164.ilike(like)]
+        digits = "".join(ch for ch in search if ch.isdigit())
+        if digits:
+            conds.append(SiteCustomer.phone_e164.ilike(f"%{digits}%"))
+        stmt = stmt.where(or_(*conds))
+    stmt = (
+        stmt.order_by(SiteCustomer.created_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    customers = (await db.execute(stmt)).scalars().all()
+
+    counts: dict[str, tuple[int, datetime | None]] = {}
+    if customers:
+        tail = _phone_tail(StorefrontOrder.customer_phone)
+        rows = (await db.execute(
+            select(tail, func.count(StorefrontOrder.id), func.max(StorefrontOrder.created_at))
+            .where(StorefrontOrder.tenant_id == tid)
+            .group_by(tail)
+        )).all()
+        counts = {t: (n, last) for t, n, last in rows}
+
+    items = []
+    for c in customers:
+        total, last = counts.get(c.phone_e164[-_PHONE_TAIL:], (0, None))
+        items.append({
+            "id": str(c.id),
+            "phone_e164": c.phone_e164,
+            "name": c.name,
+            "verified_at": _iso(c.verified_at),
+            "last_seen_at": _iso(c.last_seen_at),
+            "created_at": _iso(c.created_at),
+            "orders_count": total,
+            "last_order_at": _iso(last),
+        })
+    return {"items": items, "page": page, "page_size": page_size}
+
+
+@customers_router.get("/{customer_id}/orders")
+async def customer_orders(
+    customer_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_perm("site.manage")),
+):
+    """One customer's orders, newest first. A customer of another workspace is a
+    404, exactly like a missing one: the panel must not learn that a phone exists
+    somewhere else."""
+    tid = _tenant_id(user)
+    customer = (await db.execute(
+        select(SiteCustomer).where(
+            SiteCustomer.id == customer_id,
+            SiteCustomer.tenant_id == tid,
+        )
+    )).scalar_one_or_none()
+    if not customer:
+        raise HTTPException(status_code=404, detail="العميل غير موجود")
+    orders = (await db.execute(
+        select(StorefrontOrder)
+        .where(
+            StorefrontOrder.tenant_id == tid,
+            _phone_tail(StorefrontOrder.customer_phone) == customer.phone_e164[-_PHONE_TAIL:],
+        )
+        .order_by(StorefrontOrder.created_at.desc())
+        .limit(_MAX_CUSTOMER_ORDERS)
+    )).scalars().all()
+    return {"items": [_order(o) for o in orders]}

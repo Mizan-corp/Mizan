@@ -1,0 +1,53 @@
+// Client for the Website tab's customers API (/site/customers,
+// app/platform/site/customers.py): the pending one-time codes the merchant reads
+// out while the merchant-visible sender is the only one enabled, the workspace's
+// customers, and one customer's orders.
+import { siteJsonRequest, type SiteOrder } from "./siteOrders";
+
+export type PendingCode = {
+  id: string;
+  phone_e164: string;
+  code: string;
+  customer_name: string | null;
+  attempts: number;
+  created_at: string | null;
+  expires_at: string;
+  seconds_left: number;
+};
+
+export type PendingCodesList = {
+  items: PendingCode[];
+  interim: boolean;
+};
+
+export type SiteCustomerRow = {
+  id: string;
+  phone_e164: string;
+  name: string | null;
+  verified_at: string | null;
+  last_seen_at: string | null;
+  created_at: string | null;
+  orders_count: number;
+  last_order_at: string | null;
+};
+
+export type SiteCustomersList = {
+  items: SiteCustomerRow[];
+  page: number;
+  page_size: number;
+};
+
+export type SiteCustomerOrders = {
+  items: SiteOrder[];
+};
+
+export function createSiteCustomersClient({ baseUrl }: { baseUrl: string }) {
+  return {
+    listPendingCodes: () =>
+      siteJsonRequest<PendingCodesList>(baseUrl, "GET", "/site/customers/pending-codes"),
+    listCustomers: () =>
+      siteJsonRequest<SiteCustomersList>(baseUrl, "GET", "/site/customers"),
+    customerOrders: (customerId: string) =>
+      siteJsonRequest<SiteCustomerOrders>(baseUrl, "GET", `/site/customers/${customerId}/orders`),
+  };
+}

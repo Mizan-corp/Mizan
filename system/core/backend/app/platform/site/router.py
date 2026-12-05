@@ -194,6 +194,9 @@ router.include_router(media_router)
 from .orders import orders_router
 router.include_router(orders_router)
 
+from .customers import customers_router
+router.include_router(customers_router)
+
 # Website form submissions: the Website tab's inbox for visitor contact-form
 # messages (written by the anonymous public form endpoint, read here only).
 from .forms import forms_router
