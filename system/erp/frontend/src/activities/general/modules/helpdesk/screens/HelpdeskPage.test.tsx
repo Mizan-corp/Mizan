@@ -105,3 +105,46 @@ describe('HelpdeskPage gating', () => {
     expect(screen.queryByRole('button', {name: 'مراجعة إنهاء أمر الصيانة'})).toBeNull();
   });
 });
+
+describe('HelpdeskPage website enquiries', () => {
+  const enquiry = {id: 'e1', reference: 'ENQ-ABC123', name: 'منى', phone: '01012345678',
+    service_id: 's1', service_name: 'تنظيف', note: 'عايزة تنظيف يوم الجمعة', status: 'new',
+    source: 'website', created_at: '2026-12-05T16:30:00+00:00'};
+
+  function withEnquiries(payload: unknown) {
+    state.perms = new Set(['helpdesk:work:view', 'operations']);
+    state.get.mockImplementation((url: string) => {
+      if (url === '/helpdesk/work') return Promise.resolve(workPayload());
+      if (url === '/helpdesk/enquiries') return Promise.resolve(payload);
+      return Promise.reject(new Error('unexpected ' + url));
+    });
+  }
+
+  it('lists an enquiry as work intake and never shows it as a priced order', async () => {
+    withEnquiries({items: [enquiry], limit: 200, truncated: false, read_only: true});
+    mount();
+    expect(await screen.findByText('ENQ-ABC123')).toBeTruthy();
+    expect(screen.getByText(/منى/)).toBeTruthy();
+    expect(screen.getByText('الخدمة: تنظيف')).toBeTruthy();
+    expect(screen.getByText('عايزة تنظيف يوم الجمعة')).toBeTruthy();
+    expect(screen.queryByText(/يبدأ من/)).toBeNull();
+    expect(screen.getByText(/لا يوجد سعر ولا فاتورة ولا حجز/)).toBeTruthy();
+  });
+
+  it('says there are no website enquiries yet instead of showing an empty list', async () => {
+    withEnquiries({items: [], limit: 200, truncated: false, read_only: true});
+    mount();
+    expect(await screen.findByText('لا توجد طلبات خدمة من الموقع بعد.')).toBeTruthy();
+  });
+
+  it('reports a failed read without claiming anything changed', async () => {
+    state.perms = new Set(['helpdesk:work:view', 'operations']);
+    state.get.mockImplementation((url: string) => {
+      if (url === '/helpdesk/work') return Promise.resolve(workPayload());
+      return Promise.reject(new Error('boom ' + url));
+    });
+    mount();
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((a) => a.textContent?.includes('تعذر تحميل طلبات الموقع. لم تتغير أي بيانات.'))).toBe(true);
+  });
+});
