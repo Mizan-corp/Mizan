@@ -22,7 +22,7 @@ def _load_once(name,path):
         mod=importlib.util.module_from_spec(spec);sys.modules[spec.name]=mod;spec.loader.exec_module(mod)
     return mod
 manifest=_load_once('app.framework.manifest',ROOT/'app/framework/manifest.py')
-m=_load_once('app.platform.site.storefront.bindings',ROOT/'app/platform/site/storefront/bindings.py')
+m=_load_once('bindings',ROOT/'app/platform/site/storefront/bindings.py')
 
 class BindingTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_provider_and_platform_validator_projection_preserves_source(self):

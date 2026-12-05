@@ -108,7 +108,16 @@ for parent in ['app.platform', 'app.platform.settings', 'app.platform.tenancy',
 # stubs (fake sqlalchemy above all) cannot leak into later test modules in a
 # full discover run. The loaded modules bound their imports at load time;
 # the only stubs still needed at call time stay registered below.
-_HYGIENE = ['sqlalchemy', 'app.framework.files', 'app.platform', 'app.platform.settings',
+# modules this file builds against its stubs must be private copies: another test
+# module may already have imported the real provider/cards, and reusing those binds
+# the real tenant context and real models, which is what broke this file in a
+# whole-directory run.
+_HYGIENE = ['sqlalchemy', 'app.framework.files',
+            'app.framework.storefront_values',
+            'app.platform.site.storefront.collection_projection',
+            'app.activities.general.modules.inventory.storefront.cards',
+            'app.activities.general.modules.inventory.storefront.provider',
+            'app.platform', 'app.platform.settings',
             'app.platform.settings.models', 'app.platform.tenancy',
             'app.platform.tenancy.context', 'app.activities',
             'app.activities.general', 'app.activities.general.modules',
@@ -116,6 +125,8 @@ _HYGIENE = ['sqlalchemy', 'app.framework.files', 'app.platform', 'app.platform.s
             'app.activities.general.modules.inventory.models',
             'app.activities.general.modules.inventory.models.product']
 _saved = {k: sys.modules.get(k) for k in _HYGIENE}
+for _k in _HYGIENE:
+    sys.modules.pop(_k, None)  # force fresh loads against the stubs below
 sys.modules.update({
     'sqlalchemy': sqlalchemy,
     'app.platform.settings.models': settings_models,
