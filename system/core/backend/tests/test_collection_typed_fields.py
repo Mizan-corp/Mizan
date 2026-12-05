@@ -108,7 +108,7 @@ for parent in ['app.platform', 'app.platform.settings', 'app.platform.tenancy',
 # stubs (fake sqlalchemy above all) cannot leak into later test modules in a
 # full discover run. The loaded modules bound their imports at load time;
 # the only stubs still needed at call time stay registered below.
-_HYGIENE = ['sqlalchemy', 'app.platform', 'app.platform.settings',
+_HYGIENE = ['sqlalchemy', 'app.framework.files', 'app.platform', 'app.platform.settings',
             'app.platform.settings.models', 'app.platform.tenancy',
             'app.platform.tenancy.context', 'app.activities',
             'app.activities.general', 'app.activities.general.modules',
@@ -131,10 +131,28 @@ for _k, _v in _saved.items():
         sys.modules[_k] = _v
 # Runtime lazy imports still resolve: provider.read does `from .cards import
 # display_consent` (pkg + pkg.cards stay registered) and `from
-# app.framework.files import WorkspaceFile` (stub kept; the real module is not
-# importable in the offline harness anyway).
+# app.framework.files import WorkspaceFile`. The files stub is NOT kept in
+# sys.modules after import: leaving it there made every later test module that
+# imports app.framework.files bind StubModel instead of the real model (the
+# whole-directory uploads_readback failures). It is installed for the duration
+# of this module's own tests by setUpModule and removed by tearDownModule.
 
-projection = load_real('collection_projection_typed_test',
+_files_saved = None
+
+
+def setUpModule():
+    global _files_saved
+    _files_saved = sys.modules.get('app.framework.files')
+    sys.modules['app.framework.files'] = files_mod
+
+
+def tearDownModule():
+    if _files_saved is None:
+        sys.modules.pop('app.framework.files', None)
+    else:
+        sys.modules['app.framework.files'] = _files_saved
+
+projection = load_real('app.platform.site.storefront.collection_projection',
                        'app/platform/site/storefront/collection_projection.py')
 
 def heading_tree():

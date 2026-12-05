@@ -12,10 +12,17 @@ def tree():return {'id':'n_root0','type':'section','settings':{},'content':{},'c
 def validate(t):
     # Actual platform schema loaded below, no fake validator in these tests.
     return manifest.page_problems(t)
-spec=importlib.util.spec_from_file_location('native_manifest',ROOT/'app/framework/manifest.py')
-manifest=importlib.util.module_from_spec(spec);spec.loader.exec_module(manifest);sys.modules['app.framework.manifest']=manifest
-
-spec=importlib.util.spec_from_file_location('bindings',ROOT/'app/platform/site/storefront/bindings.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+def _load_once(name,path):
+    # pytest imports every test module at collection time; a second registration
+    # of the same file under a different name gives the suite two class objects
+    # for one module, so assertRaises never matches and validator identities split.
+    spec=importlib.util.spec_from_file_location(name,path)
+    mod=sys.modules.get(spec.name)
+    if mod is None:
+        mod=importlib.util.module_from_spec(spec);sys.modules[spec.name]=mod;spec.loader.exec_module(mod)
+    return mod
+manifest=_load_once('app.framework.manifest',ROOT/'app/framework/manifest.py')
+m=_load_once('app.platform.site.storefront.bindings',ROOT/'app/platform/site/storefront/bindings.py')
 
 class BindingTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_provider_and_platform_validator_projection_preserves_source(self):
