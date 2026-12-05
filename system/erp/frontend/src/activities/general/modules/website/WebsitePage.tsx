@@ -24,6 +24,7 @@ import { Button } from "@/components/kit/button";
 import { useI18nStore } from "@/i18n";
 import { syncUILang } from "@app/platform/site/studio/uiStrings";
 import WebsiteModuleSettings from "@app/platform/site/studio/WebsiteModuleSettings";
+import WebsiteCustomers from "./WebsiteCustomers";
 import WebsiteMaintenance from "./WebsiteMaintenance";
 import WebsiteOrders from "./WebsiteOrders";
 import WebsitePublishedProducts from "./WebsitePublishedProducts";
@@ -72,6 +73,8 @@ export default function WebsitePage() {
       />
 
       <WebsiteOrders apiBase={API_BASE} />
+
+      <WebsiteCustomers apiBase={API_BASE} />
 
       <WebsiteMaintenance apiBase={API_BASE} />
 

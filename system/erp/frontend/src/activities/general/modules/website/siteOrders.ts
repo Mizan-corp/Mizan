@@ -1,4 +1,5 @@
 // Client for the Website tab's orders API (/site/orders, app/platform/site/orders.py).
+// siteJsonRequest is the module's shared fetch helper: siteCustomers.ts uses it too.
 // Site-origin orders are managed here while the records stay in the storefront
 // module's tables; the suspended public commerce routes are untouched.
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
@@ -40,7 +41,7 @@ export type SiteOrdersList = {
   statuses: string[];
 };
 
-async function request<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
+export async function siteJsonRequest<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
   const headers = siteRequestHeaders(baseUrl, method, body !== undefined, typeof document === "undefined" ? "" : document.cookie);
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -63,8 +64,8 @@ async function request<T>(baseUrl: string, method: string, path: string, body?: 
 
 export function createSiteOrdersClient({ baseUrl }: { baseUrl: string }) {
   return {
-    listOrders: () => request<SiteOrdersList>(baseUrl, "GET", "/site/orders"),
+    listOrders: () => siteJsonRequest<SiteOrdersList>(baseUrl, "GET", "/site/orders"),
     updateStatus: (orderId: string, status: string) =>
-      request<{ ok: boolean; status: string; payment_status: string }>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status }),
+      siteJsonRequest<{ ok: boolean; status: string; payment_status: string }>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status }),
   };
 }

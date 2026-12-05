@@ -19,7 +19,7 @@ import {
 } from "@/components/kit/table";
 import { createSiteOrdersClient, type SiteOrder } from "./siteOrders";
 
-const STATUS_LABELS: Record<string, string> = {
+export const ORDER_STATUS_LABELS: Record<string, string> = {
   pending: "جديد",
   confirmed: "مؤكد",
   preparing: "بيتحضّر",
@@ -35,16 +35,16 @@ const PAYMENT_LABELS: Record<string, string> = {
 };
 
 function statusLabel(status: string): string {
-  return STATUS_LABELS[status] ?? status;
+  return ORDER_STATUS_LABELS[status] ?? status;
 }
 
-function orderDate(iso: string | null): string {
+export function orderDate(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
 }
 
-function money(amount: number): string {
+export function money(amount: number): string {
   return `${amount.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
 }
 
