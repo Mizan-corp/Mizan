@@ -67,3 +67,16 @@ it('the block library lists the order history under Functions',()=>{
  expect(entry?.category).toBe('Functions');
  expect(entry?.description).toContain('Read-only');
 });
+it('account_wishlist preset is a valid native tree with one wishlist block',()=>{
+ const tree=toPageTree(initialProject);
+ const state=changeStructure({tree,past:[] as typeof tree[],future:[] as typeof tree[]},{kind:'preset',preset:'account_wishlist'});
+ assertNativeTree(state.tree);
+ const blocks=nativeNodes(state.tree).filter(n=>n.type==='account_wishlist');
+ expect(blocks).toHaveLength(1);
+ expect(blocks[0].content.en?.remove_label).toBe('Remove');
+});
+it('the block library lists the saved items under Functions',()=>{
+ const entry=blockCatalog.find(b=>b.id==='account_wishlist');
+ expect(entry?.category).toBe('Functions');
+ expect(entry?.description).toContain('save-for-later');
+});

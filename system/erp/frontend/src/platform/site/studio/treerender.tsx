@@ -374,6 +374,22 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'account_wishlist': {
+      // Studio always renders the inert sample (mirrors render.py without
+      // wishlist data): one sample row, nothing that can post.
+      const wlTitle = typeof c.title === 'string' ? c.title : '';
+      inner = (
+        <div className="mz-form mz-form-inert mz-wishlist">
+          {wlTitle && <p className="mz-form-title">{wlTitle}</p>}
+          <div className="mz-wish-row">
+            <span className="mz-wish-name">Sample product</span>
+            <button className="mz-button mz-button-ghost" type="button" disabled>
+              {String(c.remove_label ?? 'Remove')}
+            </button>
+          </div>
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;

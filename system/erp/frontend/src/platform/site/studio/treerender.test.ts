@@ -365,3 +365,29 @@ describe('account_orders block preview', () => {
     expect((html.match(/mz-order-row/g) || []).length).toBe(2);
   });
 });
+
+describe('account_wishlist block preview', () => {
+  const wishTree = {
+    id: 'n_rootwl', type: 'section', settings: { desktop: {} }, content: {},
+    children: [{
+      id: 'n_colswl', type: 'columns', settings: { desktop: {} }, content: {},
+      children: [{
+        id: 'n_colwl', type: 'column', settings: {}, content: {},
+        children: [{
+          id: 'n_wl01', type: 'account_wishlist',
+          settings: { desktop: { visible: true } },
+          content: { en: { title: 'Saved items', remove_label: 'Remove' } },
+        }],
+      }],
+    }],
+  };
+  it('renders the sample inert: no form element, disabled remove', () => {
+    const html = renderToStaticMarkup(createElement(TreePreview, { tree: wishTree as never, lang: 'en', device: 'desktop' }));
+    expect(html).not.toContain('<form');
+    expect(html).toContain('mz-wishlist');
+    expect(html).toContain('mz-form-inert');
+    expect(html).toContain('Saved items');
+    expect(html).toContain('Sample product');
+    expect(html).toContain('disabled');
+  });
+});
