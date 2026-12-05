@@ -163,12 +163,15 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
         db.execute.assert_not_called()
         create.assert_not_awaited()
 
-    async def test_the_redirect_carries_the_reference_for_new_and_replayed_enquiries(self):
-        for replayed in (False, True):
-            pr._hits.clear()
-            create = AsyncMock(return_value=(types.SimpleNamespace(reference=REF), replayed))
-            res, _, _ = await post(good_form(), create=create)
-            self.assertEqual(res.headers["location"], f"/site/site/home?form_sent=n_req001&ref={REF}")
+    async def test_only_a_new_enquiry_gets_its_reference_a_replay_gets_none(self):
+        create = AsyncMock(return_value=(types.SimpleNamespace(reference=REF), False))
+        res, _, _ = await post(good_form(), create=create)
+        self.assertEqual(res.headers["location"], f"/site/site/home?form_sent=n_req001&ref={REF}")
+        pr._hits.clear()
+        create = AsyncMock(return_value=(types.SimpleNamespace(reference=REF), True))
+        res, _, _ = await post(good_form(), create=create)
+        self.assertEqual(res.headers["location"], "/site/site/home?form_sent=n_req001")
+        self.assertNotIn(REF, res.headers["location"])
 
     async def test_a_request_becomes_an_enquiry_with_the_server_side_service_name(self):
         res, db, create = await post(good_form(), query={"lang": "en"})

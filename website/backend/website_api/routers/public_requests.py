@@ -177,8 +177,11 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         except ValueError:
             raise HTTPException(400, "Invalid request") from None
         await db.commit()
-        # The visitor gets the reference to quote. A replayed double submit shows the
-        # same reference, so the page never changes between the two cases.
+        # The reference goes only to the submit that created the row. A dedupe replay
+        # gets the plain thank-you, so knowing a phone and a service never reads back
+        # that an enquiry exists. The first response already gave the visitor theirs.
+        if _replayed:
+            return sent_redirect
         return RedirectResponse(
             f"/site/{slug}/{page_path}?form_sent={node_id}&ref={enquiry.reference}{lang_suffix}",
             status_code=303)
