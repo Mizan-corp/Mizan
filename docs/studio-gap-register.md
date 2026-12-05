@@ -560,3 +560,15 @@ Result: `pytest tests/` in `system/core/backend` = 715 passed, 2 skipped, 0
 failed in one process. Backend CI now runs that whole-directory invocation in
 the unit job (pinned Python 3.13), so a backend test file cannot merge
 unexecuted again; that hole is what let #223 ship a test file that never ran.
+
+**2026-12-05 — editor chrome English residue, first slice.** The drag/drop chrome
+in `NativeDragCanvas.tsx` had sixteen strings hardcoded in English with no `t()`
+wrapper, so they stayed English in Arabic mode: the drag status line, "Move
+cancelled", "Cancel move", the drop-options summary and insert buttons, the
+resize reset buttons ("Auto height", "Full width", "Equal widths"), and the
+accessibility labels for the palette, the breadcrumb, and the four resize
+handles. All sixteen now go through the existing `t()` lookup with Arabic
+source text and an English mapping, so both modes read correctly; verified by
+rendering the real lookup in both languages. Remaining residue in the same
+class (the four-draft kit copy in `DraftPageKit.tsx` and the legacy `<Studio />`
+component in `main.tsx`, which the native editor replaced) is still open.
