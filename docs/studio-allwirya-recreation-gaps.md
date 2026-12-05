@@ -114,11 +114,15 @@ G6. MOSTLY RESOLVED 2026-11-25 (36c0c30c): native form block shipped - title,
     CTA band row. The form block is a vertical form section; email is always
     required, so a message-only composition is not possible. Inline-band input
     remains unsupported.
-G7. Typography: one system font family site-wide. Heading size control shipped
-    (451132c2): headings accept size auto/s/m/l rendered as bounded font-size
-    clamps (mz-size-*) in both renderers. Remaining: no font upload, no
-    Arabic/Latin pairing (chrome UI states this itself). allwirya's Arabic
-    display font cannot be reproduced.
+G7. MOSTLY RESOLVED 2026-12-05 (#221): typography offers IBM Plex Sans Arabic as
+    a text family (self-hosted woff2, arabic + latin subsets per weight, served
+    from the site's own origin at /site/assets/fonts/) and an optional heading
+    family (Cairo or IBM Plex Sans Arabic), so Arabic/Latin pairing and a
+    distinct display face are now reachable. Heading size control shipped
+    earlier (451132c2): headings accept size auto/s/m/l rendered as bounded
+    font-size clamps (mz-size-*) in both renderers. Remaining: no customer font
+    upload (the families are fixed ids, not arbitrary names), and no separate
+    heading/text size scales.
 G8. Color: no per-element color overrides. Partially addressed 2026-11-25 (N1
     shipped): theme gained a second surface pair (dark / dark-foreground) and
     sections/columns accept background=dark, so dark/light alternation is now
@@ -147,7 +151,7 @@ With current capabilities a normal user can reproduce the page's STRUCTURE and
 Arabic RTL copy (hero, two cards, services list as pricing_cards, CTA band as
 heading+text+button, footer links) at a recognizable but visually plainer level.
 A faithful clone is blocked mainly by G3 (images), G6 remainder (inline-band
-input layout), G7 remainder (font upload/pairing), G8 (color depth), G4
+input layout), G7 remainder (font upload), G8 (color depth), G4
 (heading accent). G1 catalog
 search shipped 2026-11-26 (header chrome + `?q=` filtering); only the in-page
 filter and static-content site search variants remain open there.
