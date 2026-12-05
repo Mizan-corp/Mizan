@@ -22,7 +22,7 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
  if(nativeTreeKey(normalized)!==nativeTreeKey(value))errors.push('Shared settings are not in the supported lossless format.');
 
  if(value.colors&&(Object.keys(value.colors).some(k=>k!=='light')||!value.colors.light||Object.entries(value.colors.light).some(([k,v])=>!['background','foreground','card','primary','primary-foreground','dark','dark-foreground','dark-raised'].includes(k)||!/^#[0-9a-fA-F]{6}$/.test(v))))errors.push('Shared colors contain unsupported values.');
- if(value.typography&&(Object.keys(value.typography).some(k=>k!=='family')||!['sans-serif','serif','monospace'].includes(value.typography.family??'')))errors.push('Shared typography is not supported.');
+ if(value.typography&&(Object.keys(value.typography).some(k=>k!=='family'&&k!=='display')||!['sans-serif','serif','monospace','plex-arabic'].includes(value.typography.family??'')||(value.typography.display!==undefined&&!['cairo','plex-arabic'].includes(value.typography.display))))errors.push('Shared typography is not supported.');
  if(value.shape&&(Object.keys(value.shape).some(k=>k!=='radius')||!Number.isInteger(value.shape.radius)||value.shape.radius!<0||value.shape.radius!>64))errors.push('Shared shape is not supported.');
 
  if(Object.keys(value).some(k=>!['header','footer','colors','typography','shape','follow_workspace'].includes(k)))errors.push('Shared settings contain fields this editor cannot preserve.');

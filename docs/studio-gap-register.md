@@ -503,3 +503,11 @@ re-verified as fixed:
 - Consent restored to the exact prior v0 value after proof.
 - Capability debt registered: repeated cards map only heading + ONE text slot, so starting_price has no card surface yet; individual element binding (NativeItemControls) is inventory-products-only. Both needed before richer service fields have full surfaces; page publication consent unchanged and guarded throughout.
 - Chrome note: a JS confirm dialog blocks the renderer; CDP sessions without Page.enable never see dialog events and hang the tab — recovery is tab close + fresh target.
+
+## 2026-12-05 — SELF-HOSTED WEBSITE FONTS + OPTIONAL HEADING FAMILY
+
+- Site settings `typography` now carries `family` (`sans-serif` | `serif` | `monospace` | `plex-arabic`) and an optional `display` (`cairo` | `plex-arabic`). Both are validated in `service.check_settings`, and the renderer emits `body{font-family:…}` plus, only when a heading family is set, `h1,h2,h3,h4{font-family:…}`.
+- The families are self-hosted: the same woff2 subsets the Studio already ships (IBM Plex Sans Arabic 400/500/600/700 and Cairo 600/700/800, arabic + latin per weight) are copied into `app/platform/site/assets/fonts` and served by the website API at `/site/assets/fonts/<file>` (`fonts.py`). One `@font-face` per weight and subset with its `unicode-range`, `font-display:swap`, and a one-year immutable cache. No third-party font CDN sits in the visitor's path, and only the recorded file names are served.
+- Studio: the design panel offers the new text family and the optional heading family, the native preview applies both (`--mz-font-display`), and the older canvas maps the new id to its CSS stack instead of dropping it on load.
+- Not covered yet (debt unchanged): separate heading/text size scales, and uploading a customer's own font files. The families are fixed ids, not arbitrary family names.
+- Proof: backend `tests/test_site_fonts.py` (face rules, allow-lists, route whitelist and traversal), frontend `treerender.test.ts` and `sharedChrome.test.ts` cases, plus a published-page screenshot in the PR.

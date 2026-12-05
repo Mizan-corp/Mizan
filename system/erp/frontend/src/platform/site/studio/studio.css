@@ -560,3 +560,4 @@
 .preview-frame .mz-track{max-width:520px}
 .preview-frame .mz-track-device{font-weight:650;margin:0 0 6px}
 .preview-frame .mz-site-header.mz-sticky{position:sticky;top:0;z-index:30;background:var(--background,#FAF6F0)}.mz-site-header.mz-sticky.mz-site-header-dark{background:var(--dark,#20303C)}
+.preview-frame :is(h1,h2,h3,h4){font-family:var(--mz-font-display,inherit)}

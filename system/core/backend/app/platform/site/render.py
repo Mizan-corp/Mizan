@@ -952,7 +952,45 @@ _FONT_STACKS = {
     "sans-serif": "system-ui,sans-serif",
     "serif": "Georgia,'Times New Roman',serif",
     "monospace": "ui-monospace,Menlo,monospace",
+    "plex-arabic": "'IBM Plex Sans Arabic','IBM Plex Sans','Noto Sans Arabic',sans-serif",
 }
+
+# Optional heading family, separate from the body family.
+_DISPLAY_STACKS = {
+    "plex-arabic": _FONT_STACKS["plex-arabic"],
+    "cairo": "'Cairo','IBM Plex Sans Arabic',sans-serif",
+}
+
+# Self-hosted woff2 faces, served by the website API at /site/assets/fonts/<file> (see fonts.py).
+# Every family ships an arabic and a latin subset per weight, so each face is declared once per
+# subset with its unicode-range; without the range the last file would win for every character.
+_FONT_FACE_FILES = {
+    "plex-arabic": ("IBM Plex Sans Arabic", "IBMPlexSansArabic", (400, 500, 600, 700)),
+    "cairo": ("Cairo", "Cairo", (600, 700, 800)),
+}
+_FONT_SUBSETS = {
+    "arabic": "U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,"
+              "U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFF",
+    "latin": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,"
+             "U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
+}
+FONT_URL_BASE = "/site/assets/fonts/"
+
+
+def _font_faces(family: str) -> str:
+    """@font-face rules for a self-hosted family: one per weight and subset."""
+    spec = _FONT_FACE_FILES.get(family)
+    if not spec:
+        return ""
+    css_name, stem, weights = spec
+    rules = []
+    for weight in weights:
+        for subset, unicode_range in _FONT_SUBSETS.items():
+            file = f"{stem}-{weight}-{subset}.woff2"
+            rules.append(f"@font-face{{font-family:'{css_name}';font-style:normal;font-weight:{weight};"
+                         f"font-display:swap;src:url({FONT_URL_BASE}{file}) format('woff2');"
+                         f"unicode-range:{unicode_range}}}")
+    return "".join(rules)
 
 
 def _theme_style(theme: dict | None) -> str:
@@ -979,11 +1017,23 @@ def _theme_style(theme: dict | None) -> str:
     if variables:
         rules.append(":root{" + ";".join(variables) + "}")
     typography = theme.get("typography")
+    faces = ""
     if isinstance(typography, dict):
-        stack = _FONT_STACKS.get(typography.get("family"))
+        family = typography.get("family")
+        stack = _FONT_STACKS.get(family)
+        display = typography.get("display")
+        display_stack = _DISPLAY_STACKS.get(display)
+        if family in _FONT_FACE_FILES:
+            faces = _font_faces(family)
+        if display in _FONT_FACE_FILES and display != family:
+            faces += _font_faces(display)
         if stack:
             rules.append(f"body{{font-family:{stack}}}")
-    return "<style>" + "".join(rules) + "</style>" if rules else ""
+        if display_stack:
+            rules.append(f"h1,h2,h3,h4{{font-family:{display_stack}}}")
+    if not rules and not faces:
+        return ""
+    return "<style>" + faces + "".join(rules) + "</style>"
 
 
 _DOCUMENT = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined).from_string(

@@ -406,7 +406,7 @@ export function SocialIcon({ name }: { name: string }) {
 
 export interface ThemeSpec {
   colors?: { light?: Record<string, string> };
-  typography?: { family?: string };
+  typography?: { family?: string; display?: string };
   shape?: { radius?: number };
   header?: ThemeChrome;
   footer?: { layout?:'split'|'stacked'; lines?: string[]; links?: { label: string; href: string }[]; groups?: { title: string; links: { label: string; href: string }[] }[]; socials?: { icon: string; label: string; href: string }[] };
@@ -422,6 +422,11 @@ const FONT_STACKS: Record<string, string> = {
   'sans-serif': 'system-ui,sans-serif',
   serif: "Georgia,'Times New Roman',serif",
   monospace: 'ui-monospace,Menlo,monospace',
+  'plex-arabic': "'IBM Plex Sans Arabic','IBM Plex Sans','Noto Sans Arabic',sans-serif",
+};
+const DISPLAY_STACKS: Record<string, string> = {
+  'plex-arabic': FONT_STACKS['plex-arabic'],
+  cairo: "'Cairo','IBM Plex Sans Arabic',sans-serif",
 };
 
 const ACCENT = /<mark>([^<]{0,120}?)<\/mark>/g;
@@ -448,6 +453,8 @@ export function themeStyle(theme?: ThemeSpec): CSSProperties {
   if (typeof radius === 'number' && Number.isInteger(radius) && radius >= 0 && radius <= 64) style['--radius'] = `${radius}px`;
   const stack = FONT_STACKS[theme?.typography?.family || ''];
   if (stack) style.fontFamily = stack;
+  const displayStack = DISPLAY_STACKS[theme?.typography?.display || ''];
+  if (displayStack) style['--mz-font-display'] = displayStack;
   return style as CSSProperties;
 }
 

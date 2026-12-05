@@ -265,7 +265,8 @@ HEX = re.compile(r"#[0-9a-fA-F]{6}")
 COLOR_TOKENS = {"background", "foreground", "card", "primary", "primary-foreground", "dark", "dark-foreground", "dark-raised"}
 HEADER_ICON_NAMES = ("whatsapp", "cart", "heart", "user", "phone", "globe", "search")
 SOCIAL_ICON_NAMES = ("whatsapp", "facebook", "instagram", "x", "youtube", "linkedin")
-FONT_FAMILIES = ("sans-serif", "serif", "monospace")
+FONT_FAMILIES = ("sans-serif", "serif", "monospace", "plex-arabic")
+DISPLAY_FAMILIES = ("cairo", "plex-arabic")
 MAX_SETTINGS_BYTES = 20_000
 
 
@@ -306,6 +307,11 @@ def check_settings(value) -> dict:
         if not isinstance(typography, dict) or typography.get("family") not in FONT_FAMILIES:
             raise HTTPException(422, "خط الموقع غير صالح")
         out["typography"] = {"family": typography["family"]}
+        display = typography.get("display")
+        if display is not None:
+            if display not in DISPLAY_FAMILIES:
+                raise HTTPException(422, "خط العناوين غير صالح")
+            out["typography"]["display"] = display
     shape = value.get("shape")
     if shape is not None:
         radius = shape.get("radius") if isinstance(shape, dict) else None
