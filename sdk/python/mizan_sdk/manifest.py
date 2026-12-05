@@ -762,6 +762,15 @@ PAGE_BLOCKS = {
                           "content": {"title": ("text", 120), "code_label": ("text", 40),
                                       "phone_label": ("text", 40), "submit_label": ("text", 40),
                                       "not_found_text": ("text", 200)}},
+    # Help Desk services on the site (docs/storefront-accounts-design.md sibling
+    # scope, Help Desk catalogue): the offerings this merchant explicitly published
+    # in the Website tab. The block never posts and never prices: it shows the
+    # name always, and the description and starting price only when the merchant
+    # turned those on in the publication consent.
+    "services_catalog": {"version": 1, "category": "basic",
+                         "settings": {"visible": "bool"},
+                         "content": {"title": ("text", 120), "empty_message": ("text", 200),
+                                     "starting_price_label": ("text", 40)}},
     "spacer": {"version": 1, "category": "basic",
                "settings": {"visible": "bool", "height": _choices(*PAGE_SPACING)},
                "content": {}},

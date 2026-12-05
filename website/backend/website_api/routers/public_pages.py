@@ -120,6 +120,38 @@ def _has_address_block(node) -> bool:
     return False
 
 
+def _has_services_block(node) -> bool:
+    """True when the tree carries the services catalogue block: the only block that
+    reads the Help Desk module's published offerings."""
+    if isinstance(node, dict):
+        if node.get("type") == "services_catalog":
+            return True
+        return any(_has_services_block(c) for c in (node.get("children") or []))
+    return False
+
+
+async def _services_items(db, tenant_id) -> dict:
+    """The offerings this merchant published for the site, read through the Help
+    Desk module's own consent-scoped collection provider - the same one the
+    Studio's collection picker discovers, so the site can never show more than
+    the merchant consented to. Nothing is read when the module is off or the
+    publication selection is absent; an unreadable selection shows nothing.
+    """
+    from app.activities.general.modules.helpdesk.storefront.provider import helpdesk_providers
+    from app.framework.activation import get_active_modules
+    from app.framework.storefront_runtime import SourceContext, SourceUnavailable
+    try:
+        ctx = SourceContext(tenant_id, "en", frozenset(await get_active_modules(db)),
+                            audience="public")
+        items = await helpdesk_providers(db)[0].read(ctx, 24)
+    except (SourceUnavailable, ValueError):
+        return {"items": []}
+    return {"items": [{"name": item.get("name"),
+                       "description": item.get("description"),
+                       "starting_price": item.get("starting_price")}
+                      for item in items if isinstance(item, dict)]}
+
+
 def _has_checkout_block(node) -> bool:
     """True when the tree carries the checkout block (design D8), the only block
     a signed-in visitor's default address is prefilled into."""
@@ -349,6 +381,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          form_sent: str | None = None, cart_cookie: str | None = None,
                          cart_set_base: str | None = None, cart_allow_data: bool = False,
                          cart_add_base: str | None = None, checkout: dict | None = None,
+                         services: dict | None = None,
                          track: dict | None = None, account: dict | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
@@ -396,7 +429,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
-                           checkout=checkout, track=track, account=account)
+                           checkout=checkout, track=track, account=account, services=services)
 
 
 @router.api_route("/site/{slug}/{page_path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -479,6 +512,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # sliding expiry commits, so the tenant is bound again afterwards.
         account = None
         checkout_prefill = None
+        services_data = None
         needs_account = _has_account_block(page.published_tree)
         needs_addresses = _has_address_block(page.published_tree)
         needs_orders = _has_orders_block(page.published_tree)
@@ -519,6 +553,11 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 account["wishlist"] = await read_wishlist(db, row.tid, visitor["customer_id"])
             if needs_checkout and visitor:
                 checkout_prefill = await _checkout_prefill(db, visitor["customer_id"])
+        # The services catalogue is not account data: it is the merchant's published
+        # selection, so it reads in connected scope only (a synthetic activation has
+        # no connected data by definition) and needs no session.
+        if _has_services_block(page.published_tree) and row.allow_data:
+            services_data = await _services_items(db, row.tid)
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(
@@ -540,6 +579,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                           "prefill": checkout_prefill},
                 track=track,
                 account=account,
+                services=services_data,
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),

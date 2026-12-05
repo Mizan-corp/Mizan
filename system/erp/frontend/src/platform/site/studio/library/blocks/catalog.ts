@@ -2,6 +2,7 @@ import type {PresetKind} from '../../nativePresets';
 export const blockCatalog: {id:PresetKind;name:string;category:string;description:string}[]=[
 {id:'product_card',name:'Product-card template',category:'Catalog',description:'Editable heading, display price text and image. Connect the column separately, with explicit module consent.'},
 {id:'category_cards',name:'Category cards',category:'Catalog',description:'A row of category cards: artwork, name and a browse link each. Sample art and links until you add your own.'},
+{id:'services_catalog',name:'Services catalogue',category:'Catalog',description:'The services you published from the Website tab: name always, description and starting price only when you turned those on. A starting price is a floor, not a payable total. Live on the published site; shows sample services while you edit.'},
 {id:'hero',name:'Intro + image',category:'Hero sections',description:'A headline, introduction, button and editable art.'},
 {id:'story',name:'Image + story',category:'Stories',description:'A two-column story with artwork first.'},
 {id:'callout',name:'Call to action',category:'Calls to action',description:'A focused message and one clear next step.'},
