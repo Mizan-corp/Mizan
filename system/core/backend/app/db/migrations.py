@@ -4823,6 +4823,38 @@ MIGRATIONS.append(("v131_site_customer_accounts", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
 
+MIGRATIONS.append(("v133_site_customer_addresses", """
+    -- Storefront account addresses (docs/storefront-accounts-design.md D8): up to
+    -- ten per customer, one default, each with a label, a recipient name, a phone
+    -- and the address text. Orders keep their own copy of what was posted, so an
+    -- order never changes when an address is edited or deleted later.
+    -- RLS matches site_customers and site_carts (same trust boundary).
+    CREATE TABLE IF NOT EXISTS site_customer_addresses (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        customer_id uuid NOT NULL REFERENCES site_customers(id) ON DELETE CASCADE,
+        label varchar(40) NOT NULL DEFAULT '',
+        recipient_name varchar(120) NOT NULL,
+        phone_e164 varchar(32) NOT NULL,
+        address_text varchar(500) NOT NULL,
+        is_default boolean NOT NULL DEFAULT false,
+        created_at timestamptz DEFAULT now(),
+        updated_at timestamptz
+    );
+    CREATE INDEX IF NOT EXISTS ix_site_customer_addresses_customer
+        ON site_customer_addresses (tenant_id, customer_id);
+    -- One default address per customer. tenant_id is part of the index because a
+    -- unique index on a workspace table must carry it (test_tenant_unique_codes).
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_site_customer_addresses_default
+        ON site_customer_addresses (tenant_id, customer_id) WHERE is_default;
+    ALTER TABLE site_customer_addresses ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_customer_addresses FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_customer_addresses;
+    CREATE POLICY tenant_isolation ON site_customer_addresses
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
+
 MIGRATIONS.append(("v132_site_customer_sessions", """
     -- Storefront sessions (docs/storefront-accounts-design.md D4): the browser
     -- holds a 256-bit token in an HttpOnly cookie and this table keeps only its

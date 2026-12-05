@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, SmallInteger, String, Text, UniqueConstraint, func, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, SmallInteger, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -187,6 +187,30 @@ class SiteCustomer(TenantScoped, Base):
     name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+
+
+class SiteCustomerAddress(TenantScoped, Base):
+    """One saved address on a storefront account (storefront accounts D8).
+
+    Up to ten per customer, one of them the default. The label is the visitor's
+    own word for it (home, work), the recipient and phone are what a courier
+    needs, and address_text is the free-form address itself. Checkout may prefill
+    from the default, but the posted address is copied onto the order, so editing
+    or deleting an address never changes an order that already exists."""
+
+    __tablename__ = "site_customer_addresses"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("site_customers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    recipient_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    phone_e164: Mapped[str] = mapped_column(String(32), nullable=False)
+    address_text: Mapped[str] = mapped_column(String(500), nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
 

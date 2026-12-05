@@ -326,6 +326,33 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'account_addresses': {
+      // Studio always renders the inert sample (mirrors render.py without
+      // address data): a sample row and fields that can never post.
+      const addrTitle = typeof c.title === 'string' ? c.title : '';
+      inner = (
+        <div className="mz-form mz-form-inert mz-addresses">
+          {addrTitle && <p className="mz-form-title">{addrTitle}</p>}
+          <div className="mz-address-row">
+            <span className="mz-address-badge">{String(c.default_badge ?? 'Default')}</span>
+            <p className="mz-address-line">Sample recipient &middot; Sample address</p>
+          </div>
+          <div className="mz-address-row">
+            <div className="mz-form-field">
+              <span className="mz-form-label">{String(c.name_label ?? 'Recipient name')}</span>
+              <input className="mz-form-input" type="text" readOnly disabled />
+            </div>
+            <div className="mz-form-field">
+              <span className="mz-form-label">{String(c.address_label ?? 'Address')}</span>
+              <textarea className="mz-form-input" rows={3} readOnly disabled />
+            </div>
+            <button className="mz-button mz-button-primary mz-form-submit" type="button" disabled>
+              {String(c.save_label ?? 'Save address')}
+            </button>
+          </div>
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;

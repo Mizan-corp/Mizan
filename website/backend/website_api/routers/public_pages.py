@@ -80,6 +80,16 @@ def _public_host(request: Request) -> str | None:
     return host
 
 
+def _has_address_block(node) -> bool:
+    """True when the tree carries the account address book (design D8), which is
+    the only block that needs the visitor's saved addresses."""
+    if isinstance(node, dict):
+        if node.get("type") == "account_addresses":
+            return True
+        return any(_has_address_block(c) for c in (node.get("children") or []))
+    return False
+
+
 def _has_account_block(node) -> bool:
     """Whether this tree carries the Account block at all: without it the visitor
     route does not read a session cookie or touch the sessions table."""
@@ -409,7 +419,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # decides "code entry"; anything else is signed out. A refresh of the
         # sliding expiry commits, so the tenant is bound again afterwards.
         account = None
-        if _has_account_block(page.published_tree):
+        needs_account = _has_account_block(page.published_tree)
+        needs_addresses = _has_address_block(page.published_tree)
+        if needs_account or needs_addresses:
             token = (getattr(request, "cookies", None) or {}).get(f"mizan_acct_{slug}")
             visitor, wrote = await read_visitor(db, token)
             if wrote:
@@ -424,7 +436,15 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 "error": marker == "bad",
                 "name": (visitor or {}).get("name"),
                 "phone": (visitor or {}).get("phone_e164"),
+                "marker": marker,
             }
+            if needs_addresses and visitor:
+                saved = (await db.execute(text(
+                    "SELECT id, label, recipient_name, phone_e164, address_text, is_default"
+                    " FROM site_customer_addresses WHERE customer_id = :c"
+                    " ORDER BY is_default DESC, created_at NULLS LAST, id"
+                ), {"c": visitor["customer_id"]})).all()
+                account["addresses"] = [dict(r._mapping) for r in saved]
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(

@@ -312,3 +312,30 @@ describe('account block preview', () => {
     expect(html).toContain('&lt;img');
   });
 });
+
+describe('account_addresses block preview', () => {
+  const addressesTree = {
+    id: 'n_rootaddr', type: 'section', settings: { desktop: {} }, content: {},
+    children: [{
+      id: 'n_colsaddr', type: 'columns', settings: { desktop: {} }, content: {},
+      children: [{
+        id: 'n_coladdr', type: 'column', settings: {}, content: {},
+        children: [{
+          id: 'n_addr01', type: 'account_addresses',
+          settings: { desktop: { visible: true } },
+          content: { en: { title: 'Your addresses', save_label: 'Save address', name_label: 'Recipient name' } },
+        }],
+      }],
+    }],
+  };
+  it('renders the sample inert: no form element, disabled fields and button', () => {
+    const html = renderToStaticMarkup(createElement(TreePreview, { tree: addressesTree as never, lang: 'en', device: 'desktop' }));
+    expect(html).not.toContain('<form');
+    expect(html).toContain('mz-addresses');
+    expect(html).toContain('mz-form-inert');
+    expect(html).toContain('Your addresses');
+    expect(html).toContain('Recipient name');
+    expect(html).toContain('Save address');
+    expect(html).toContain('disabled');
+  });
+});
