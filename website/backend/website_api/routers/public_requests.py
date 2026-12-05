@@ -101,6 +101,8 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
     lang_suffix = ""
     if isinstance(lang, str) and PAGE_LANGUAGE.fullmatch(lang):
         lang_suffix = f"&lang={lang}"
+    error_redirect = RedirectResponse(
+        f"/site/{slug}/{page_path}?form_error={node_id}{lang_suffix}", status_code=303)
     sent_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
 
@@ -143,15 +145,16 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
             if not isinstance(value, str):
                 raise HTTPException(400, "Invalid request")
             values[key] = value.strip()
+        # Mistakes a visitor can fix come back to the form with a message, not a bare 400.
         for key, cap in _FIELD_CAPS.items():
             if len(values[key]) > cap:
-                raise HTTPException(400, "Invalid request")
+                return error_redirect
         if not values["name"] or not values["phone"]:
-            raise HTTPException(400, "Invalid request")
+            return error_redirect
         try:
             offering_id = uuid.UUID(values["service"])
         except ValueError:
-            raise HTTPException(400, "Invalid request") from None
+            return error_redirect
 
         from app.activities.general.modules.helpdesk.enquiries import create_enquiry
         from app.activities.general.modules.helpdesk.storefront.provider import helpdesk_providers
@@ -166,7 +169,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         chosen = next((i for i in published if isinstance(i, dict)
                        and i.get("item_key") == str(offering_id)), None)
         if chosen is None:
-            raise HTTPException(400, "Invalid request")
+            return error_redirect
 
         try:
             enquiry, _replayed = await create_enquiry(
@@ -175,7 +178,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
                 service_name=str(chosen.get("name") or ""), page_id=page.id,
                 block_id=node_id, source="website")
         except ValueError:
-            raise HTTPException(400, "Invalid request") from None
+            return error_redirect
         await db.commit()
         # The reference goes only to the submit that created the row. A dedupe replay
         # gets the plain thank-you, so knowing a phone and a service never reads back

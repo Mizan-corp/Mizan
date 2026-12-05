@@ -690,6 +690,22 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # sample that can never post. The service list shows names only: no price
         # rides in this form and nothing here is payable.
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
+        ar = lang == "ar"
+        # Default copy follows the page language; anything the merchant typed wins.
+        copy = {"success_message": ("شكرًا لك. سنتواصل معك قريبًا.", "Thank you. We will contact you soon."),
+                "reference_label": ("رقم طلبك", "Your request number"),
+                "error_message": ("تعذر إرسال الطلب. راجع الاسم ورقم الهاتف والخدمة ثم حاول مرة أخرى.",
+                                  "We could not send your request. Check your name, phone number and service, then try again."),
+                "submit_label": ("إرسال الطلب", "Send request"),
+                "name_label": ("الاسم", "Your name"),
+                "phone_label": ("رقم الهاتف", "Phone number"),
+                "service_label": ("الخدمة", "Service"),
+                "note_label": ("ما الذي تحتاجه؟", "What do you need?"),
+                "empty_message": ("لا توجد خدمات متاحة للطلب حاليًا.", "No services are available to request yet.")}
+
+        def text(key):
+            value = c.get(key)
+            return value if isinstance(value, str) and value else copy[key][0 if ar else 1]
         parts = []
         if c.get("title"):
             parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
@@ -698,16 +714,16 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         info = services if isinstance(services, dict) else None
         if form_sent and form_sent == node_id:
             parts.append(f'<p class="mz-form-success" role="status">'
-                         f'{_esc(c.get("success_message") or "Thank you. We will contact you soon.")}</p>')
+                         f'{_esc(text("success_message"))}</p>')
             sent_ref = info.get("sent_ref") if info else None
             if isinstance(sent_ref, str) and re.fullmatch(r"ENQ-[0-9A-F]{10}", sent_ref):
-                parts.append(f'<p class="mz-form-ref">{_esc(c.get("reference_label") or "Your request number")}: '
+                parts.append(f'<p class="mz-form-ref">{_esc(text("reference_label"))}: '
                              f'<bdi dir="ltr">{_esc(sent_ref)}</bdi></p>')
-        submit = _esc(c.get("submit_label") or "Send request")
-        labels = (("name", c.get("name_label") or "Your name"),
-                  ("phone", c.get("phone_label") or "Phone number"),
-                  ("service", c.get("service_label") or "Service"),
-                  ("note", c.get("note_label") or "What do you need?"))
+        submit = _esc(text("submit_label"))
+        if info and form_sent != node_id and info.get("error_node") == node_id:
+            parts.append(f'<p class="mz-form-error" role="alert">{_esc(text("error_message"))}</p>')
+        labels = (("name", text("name_label")), ("phone", text("phone_label")),
+                  ("service", text("service_label")), ("note", text("note_label")))
         label_for = dict(labels)
 
         def field(fname, control):
@@ -737,13 +753,16 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" '
                       f'disabled>{submit}</button></div>')
         items = info.get("items") if isinstance(info.get("items"), list) else []
+        chosen = info.get("preselect") if isinstance(info.get("preselect"), str) else None
         options = "".join(
-            f'<option value="{_esc(str(i["key"]))}">{_esc(str(i["name"]))}</option>'
+            f'<option value="{_esc(str(i["key"]))}"'
+            + (' selected' if chosen is not None and str(i["key"]) == chosen else '')
+            + f'>{_esc(str(i["name"]))}</option>'
             for i in items if isinstance(i, dict) and i.get("key") and i.get("name"))
         if not options:
             return ('<div class="mz-form mz-service-request">' + "".join(parts)
                     + '<p class="mz-services-empty">'
-                    + _esc(c.get("empty_message") or "No services are available to request yet.")
+                    + _esc(text("empty_message"))
                     + '</p></div>')
         if form_action_base and PAGE_NODE_ID.fullmatch(node_id) and "/forms/" in form_action_base:
             base = form_action_base.replace("/forms/", "/requests/", 1).rstrip("/")
