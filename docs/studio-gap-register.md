@@ -519,3 +519,11 @@ re-verified as fixed:
 - Studio: the per-node "التنسيق وإعدادات الجهاز" panel picks the tone up automatically from the mirrored settings map (`nativeTree.ts`), and the preview carries the same classes (`studio.css`).
 - Remaining color depth (by design, not debt): colors are theme roles, never arbitrary per-element hex values; buttons and images have no per-element tone.
 - Proof: `tests/test_site_text_tone.py` (three tones accepted per block, unknown and cross-block tones refused, class emitted, CSS present, no class when unset) and a `nativeTree.test.ts` case for the mirrored map.
+
+## 2026-12-05 — BOUNDED INLINE MARKUP IN HEADINGS (rich text)
+
+- A heading now accepts the accent span plus bold, italic and a line break: `<mark>`, `<strong>`, `<b>`, `<em>`, `<i>`, `<br>`. Every other tag escapes, and so does any tag carrying attributes, so a stored heading can never carry arbitrary HTML.
+- The renderer keeps the output balanced: an unmatched closing tag is dropped and anything left open is closed, so a half-typed heading cannot swallow the rest of the page. Both renderers implement the same rule (`render._accented`, `treerender.accentHtml`).
+- Studio: the heading toolbar is now تمييز / عريض / مائل on the selection (it was accent only), and the hint says that is the whole supported set. Text blocks keep their wider sanitized set (lists, links, code) unchanged.
+- Not covered, by design: links and lists inside a heading; a heading stays a heading.
+- Proof: `tests/test_site_heading_inline.py` (allowed set, escaped tags and attributes, balance, rendered inside the h-tag) and the `accentHtml` cases in `treerender.test.ts`.

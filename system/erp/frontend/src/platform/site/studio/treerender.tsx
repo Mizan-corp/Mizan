@@ -429,18 +429,30 @@ const DISPLAY_STACKS: Record<string, string> = {
   cairo: "'Cairo','IBM Plex Sans Arabic',sans-serif",
 };
 
-const ACCENT = /<mark>([^<]{0,120}?)<\/mark>/g;
+const INLINE_TAG = /<\s*(\/?)\s*(mark|strong|b|em|i)\s*>|<\s*br\s*\/?\s*>/gi;
 const escText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-// Bounded heading accent: only literal <mark>..</mark> pairs (no attributes,
-// no nesting, no other markup) become accent spans; everything else escapes.
+// Bounded inline markup in a heading: accent, bold, italic and a line break (mirrors
+// render.py `_accented`). Tags with attributes, and every other tag, escape; the output is
+// always balanced - an unmatched closing tag is dropped and anything left open is closed.
 export function accentHtml(text: string): string {
-  if (!text.includes('<mark>')) return escText(text);
+  if (!text.includes('<')) return escText(text);
   let out = '', pos = 0;
-  for (const m of text.matchAll(ACCENT)) {
-    out += escText(text.slice(pos, m.index)) + '<mark>' + escText(m[1]) + '</mark>';
-    pos = m.index + m[0].length;
+  const open: string[] = [];
+  for (const m of text.matchAll(INLINE_TAG)) {
+    out += escText(text.slice(pos, m.index));
+    pos = (m.index ?? 0) + m[0].length;
+    if (!m[2]) { out += '<br>'; continue; }
+    const name = m[2].toLowerCase();
+    if (m[1] !== '/') { open.push(name); out += `<${name}>`; }
+    else if (open.includes(name)) {
+      while (open.length && open[open.length - 1] !== name) out += `</${open.pop()}>`;
+      open.pop();
+      out += `</${name}>`;
+    } else out += escText(m[0]);
   }
-  return out + escText(text.slice(pos));
+  out += escText(text.slice(pos));
+  while (open.length) out += `</${open.pop()}>`;
+  return out;
 }
 
 export function themeStyle(theme?: ThemeSpec): CSSProperties {

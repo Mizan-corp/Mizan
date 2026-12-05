@@ -84,18 +84,42 @@ def _esc(value) -> str:
 
 _ACCENT = re.compile(r"<mark>([^<]{0,120}?)</mark>")
 
+# The only inline markup a heading may carry: the accent span, bold, italic and a line break.
+# The set is fixed here, so a heading can never carry arbitrary HTML.
+_INLINE = re.compile(r"<\s*(/?)\s*(mark|strong|b|em|i)\s*>|<\s*br\s*/?\s*>", re.IGNORECASE)
+
 
 def _accented(text: str) -> str:
-    """Bounded heading accent: only literal <mark>..</mark> pairs (no attributes,
-    no nesting, no other markup) become accent spans; everything else escapes."""
-    if "<mark>" not in text:
+    """Escape a heading's text, keeping only the bounded inline set (accent, bold, italic,
+    line break). Tags with attributes, and every other tag, escape. The output is always
+    balanced: an unmatched closing tag is dropped and anything left open is closed."""
+    if not isinstance(text, str):
+        return ""
+    if "<" not in text:
         return _esc(text)
-    out, pos = [], 0
-    for m in _ACCENT.finditer(text):
+    out: list[str] = []
+    open_tags: list[str] = []
+    pos = 0
+    for m in _INLINE.finditer(text):
         out.append(_esc(text[pos:m.start()]))
-        out.append("<mark>" + _esc(m.group(1)) + "</mark>")
         pos = m.end()
+        if m.group(2) is None:  # <br>
+            out.append("<br>")
+            continue
+        closing, name = m.group(1) == "/", m.group(2).lower()
+        if not closing:
+            open_tags.append(name)
+            out.append(f"<{name}>")
+        elif name in open_tags:
+            while open_tags and open_tags[-1] != name:
+                out.append(f"</{open_tags.pop()}>")
+            open_tags.pop()
+            out.append(f"</{name}>")
+        else:
+            out.append(_esc(m.group(0)))
     out.append(_esc(text[pos:]))
+    while open_tags:
+        out.append(f"</{open_tags.pop()}>")
     return "".join(out)
 
 

@@ -88,10 +88,13 @@ G3. RESOLVED 2026-12-05: image upload and storage are built, tested and live in 
     only of the Vercel test host, which has neither a disk nor a blob token.
     Remaining: no upload has ever been made on production (the directory is empty), so the live path
     is unproven there and needs one smoke test (upload, serve, delete) in a deploy window.
-G4. Partially addressed 2026-11-25 (N3 shipped): headings support one bounded
-    accent span via literal <mark>..</mark> pairs mapped to the primary color
-    (all other markup still escapes; editor offers an Accent toggle on the
-    heading selection). Arbitrary rich spans remain unsupported.
+G4. MOSTLY RESOLVED 2026-12-05 (#223): headings accept a bounded inline set -
+    accent (<mark>), bold (<strong>/<b>), italic (<em>/<i>) and a line break
+    (<br>). Every other tag escapes, as does any tag carrying attributes, and the
+    output is balanced, so a stored heading cannot break the page around it. The
+    heading toolbar offers accent / bold / italic on the selection. Text blocks
+    keep their wider sanitized set (lists, links, code). Remaining by design: no
+    links or lists inside a heading.
 G5. Partially addressed 2026-11-25 (icon_list shipped): the icon_list block now
     renders a bounded inline-SVG set (20 icons, no icon font, no network fetch)
     in both renderers, unknown stored names fall back to a dot, and the native
@@ -154,8 +157,8 @@ G11. RULE 2026-12-01 (owner decision): cart, wishlist, account and similar
 With current capabilities a normal user can reproduce the page's STRUCTURE and
 Arabic RTL copy (hero, two cards, services list as pricing_cards, CTA band as
 heading+text+button, footer links) at a recognizable but visually plainer level.
-A faithful clone is blocked mainly by G6 remainder (inline-band input layout) and
-G4 (rich text spans). G3 (images), G7 (fonts, except customer upload) and
+A faithful clone is blocked mainly by G6 remainder (inline-band input layout).
+G3 (images), G4 (heading rich text), G7 (fonts, except customer upload) and
 G8 (color depth, except arbitrary hex values) are addressed, see the entries. G1 catalog
 search shipped 2026-11-26 (header chrome + `?q=` filtering); only the in-page
 filter and static-content site search variants remain open there.
