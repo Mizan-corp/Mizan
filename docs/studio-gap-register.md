@@ -572,3 +572,18 @@ source text and an English mapping, so both modes read correctly; verified by
 rendering the real lookup in both languages. Remaining residue in the same
 class (the four-draft kit copy in `DraftPageKit.tsx` and the legacy `<Studio />`
 component in `main.tsx`, which the native editor replaced) is still open.
+
+**2026-12-05 — legacy studio editor removed.** `studio.html` used to load `main.tsx`,
+which rendered the old React inspector unless the URL carried `?editor=tree`; the
+native editor is the one production serves (`studio-preview.html` → `preview-main.tsx`
+→ `PreviewSession` → `NativeStudio`). Two entries meant two editors, and because
+`studio.html` was a second build input in `vite.preview.config.ts`, the deployed site
+also shipped the old one at `/static/studio.html`. Now: `main.tsx` is a 13-line entry
+that renders `NativeStudio`, `studio.html` is no longer a preview build input (the
+preview build emits only `studio-preview.html`), and the legacy inspector went with
+its dead modules — `ChromeInspector.tsx`, `persistenceState.ts`, `pageIdentity.ts`,
+`editSession.ts` and their three test files. `?editor=tree` is still accepted and now
+needs no handling; the studio harness scripts that navigate to
+`studio.html?editor=tree` keep working against the native editor. The `/studio/` app
+built by `vite.studio.config.ts` and its deploy routes are untouched, so packaging is
+unchanged.
