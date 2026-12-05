@@ -87,6 +87,14 @@ class Settings(BaseSettings):
     EMAIL_SMTP_TLS: bool = True
     EMAIL_FROM: str = "Mizan <no-reply@allmizan.live>"
     EMAIL_REPLY_TO: str = "support@allmizan.live"
+    # Storefront sign-in codes: which sender carries them (design D5). The default
+    # keeps the code in the Website tab's panel for the merchant to read out;
+    # "whatsapp" posts it to the self-hosted OpenWA gateway and needs all three
+    # values below. It stays off until a dedicated number exists.
+    OTP_SENDER: str = "merchant_visible"
+    OPENWA_BASE_URL: str = ""
+    OPENWA_SESSION_ID: str = ""
+    OPENWA_API_KEY: str = ""
     # ⚠️ CORS_ORIGINS must NOT contain wildcard ("*") when credentials are enabled
 
     @property

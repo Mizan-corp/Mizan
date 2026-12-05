@@ -17,8 +17,10 @@ marker only differs once a correct code has been presented.
 Codes are six digits, stored as a salted SHA-256, valid for five minutes, single
 use, five wrong attempts burn them, and a repeat request inside sixty seconds is
 dropped. code_plain is the merchant-visible sender's documented exception (see
-the design doc): it is written only while that sender is active and cleared the
-moment the code is used or replaced.
+the design doc): the row is written with it, and it is cleared the moment a
+sender carries the code, the moment the code is used, and the moment a newer
+code replaces it. Delivery sits behind app/platform/site/code_sender.py (D5),
+so this route never learns which channel carried the code.
 """
 import hashlib
 import hmac
@@ -34,6 +36,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
+from app.platform.site.code_sender import build_code_sender
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
@@ -226,14 +229,26 @@ async def account_code(slug: str, page_path: str, request: Request,
 
         code = f"{secrets.randbelow(1_000_000):06d}"
         salt = secrets.token_hex(8)
+        code_id = uuid.uuid4()
         await db.execute(text(
             "INSERT INTO site_customer_codes"
             " (id, phone_e164, code_hash, code_salt, code_plain, sent_via, expires_at)"
             " VALUES (:id, :p, :h, :s, :plain, 'merchant_visible', :exp)"
-        ), {"id": uuid.uuid4(), "p": phone, "h": _code_hash(code, salt), "s": salt,
+        ), {"id": code_id, "p": phone, "h": _code_hash(code, salt), "s": salt,
             "plain": code,
             "exp": datetime.now(timezone.utc) + timedelta(seconds=_CODE_TTL_SECONDS)})
         await db.commit()
+
+        # D5: the row is written as the merchant-visible fallback first, so the code
+        # is readable in the panel whatever happens next. A sender that carries it
+        # then takes the plaintext copy away (D3a); a sender that is down leaves it
+        # in place and the visitor still gets the same uniform answer.
+        delivery = await build_code_sender().deliver(phone_e164=phone, code=code, site_name=host)
+        if delivery.delivered:
+            await db.execute(text(
+                "UPDATE site_customer_codes SET sent_via = :via, code_plain = NULL WHERE id = :id"
+            ), {"via": delivery.channel, "id": code_id})
+            await db.commit()
         return _back(back, "sent")
     finally:
         current_tenant_id.set(None)

@@ -189,6 +189,72 @@ class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.status_code, 404)
 
 
+class CodeDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    """D5 wiring: the row is written as the merchant-visible fallback, and a
+    sender that carries the code takes the plaintext copy away. A sender that is
+    down changes nothing and never fails the visitor's request."""
+
+    def setUp(self):
+        pa._code_hits.clear()
+        pa._verify_hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    async def _post(self, db):
+        req = make_request(form=make_form([("phone", "01012345678")]))
+        with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock()):
+            return await pa.account_code("site", "account", req, db)
+
+    async def test_a_carrying_sender_clears_the_plaintext_copy(self):
+        db = db_scripted([types.SimpleNamespace(n=0), None])
+        sent = {}
+
+        class StubSender:
+            channel = "whatsapp"
+
+            async def deliver(self, *, phone_e164, code, site_name):
+                sent.update(phone=phone_e164, code=code, site=site_name)
+                return types.SimpleNamespace(channel="whatsapp", delivered=True, reason="")
+
+        with patch.object(pa, "build_code_sender", return_value=StubSender()):
+            res = await self._post(db)
+        self.assertEqual(res.status_code, 303)
+        self.assertIn("account=sent", res.headers["location"])
+        self.assertEqual(sent["phone"], "+201012345678")
+        self.assertEqual(sent["site"], HOST)
+        update = db.execute.await_args_list[-1].args
+        self.assertIn("code_plain = NULL", update[0].text)
+        self.assertEqual(update[1]["via"], "whatsapp")
+        insert = next(call.args for call in db.execute.await_args_list
+                      if "INSERT INTO site_customer_codes" in call.args[0].text)
+        self.assertEqual(insert[1]["id"], update[1]["id"])
+        self.assertEqual(insert[1]["plain"], sent["code"])
+
+    async def test_a_down_sender_leaves_the_panel_copy_in_place(self):
+        db = db_scripted([types.SimpleNamespace(n=0), None])
+
+        class DownSender:
+            channel = "merchant_visible"
+
+            async def deliver(self, *, phone_e164, code, site_name):
+                return types.SimpleNamespace(channel="merchant_visible", delivered=False,
+                                             reason="whatsapp session disconnected")
+
+        with patch.object(pa, "build_code_sender", return_value=DownSender()):
+            res = await self._post(db)
+        self.assertEqual(res.status_code, 303)
+        self.assertIn("account=sent", res.headers["location"])
+        # The request's own writes (daily window, cooldown, retire, insert) and
+        # nothing after them: no sent_via update, so the panel still has the code.
+        self.assertEqual(db.execute.await_count, 4)
+        self.assertIn("INSERT INTO site_customer_codes",
+                      db.execute.await_args_list[-1].args[0].text)
+
+
 class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         pa._code_hits.clear()
