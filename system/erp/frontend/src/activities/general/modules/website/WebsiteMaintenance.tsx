@@ -339,7 +339,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                         </Button>
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           disabled={savingId === row.id}
                           onClick={() => {
