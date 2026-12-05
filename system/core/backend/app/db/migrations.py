@@ -4771,3 +4771,54 @@ MIGRATIONS.append(("v130_site_maintenance_lookups", """
     CREATE POLICY tenant_isolation ON site_maintenance_lookups
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+MIGRATIONS.append(("v131_site_customer_accounts", """
+    -- Storefront accounts (docs/storefront-accounts-design.md): one visitor
+    -- account per phone per merchant site, plus the one-time sign-in codes.
+    -- The phone in E.164 is the identity; there is no password column.
+    -- code_hash is a salted SHA-256 and is what verification reads; code_plain
+    -- exists only for the merchant-visible sender, which has to show the code
+    -- to the merchant, and is cleared on use, on expiry and on replacement.
+    -- RLS matches the site_carts shape (same trust boundary).
+    CREATE TABLE IF NOT EXISTS site_customers (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        phone_e164 varchar(32) NOT NULL,
+        name varchar(128),
+        verified_at timestamptz,
+        last_seen_at timestamptz,
+        created_at timestamptz DEFAULT now(),
+        updated_at timestamptz DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_site_customers_tenant_phone ON site_customers (tenant_id, phone_e164);
+    ALTER TABLE site_customers ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_customers FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_customers;
+    CREATE POLICY tenant_isolation ON site_customers
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+
+    CREATE TABLE IF NOT EXISTS site_customer_codes (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        phone_e164 varchar(32) NOT NULL,
+        code_hash varchar(64) NOT NULL,
+        code_salt varchar(32) NOT NULL,
+        code_plain varchar(8),
+        attempts smallint NOT NULL DEFAULT 0,
+        sent_via varchar(24) NOT NULL DEFAULT 'merchant_visible',
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS ix_site_customer_codes_tenant_phone_created
+        ON site_customer_codes (tenant_id, phone_e164, created_at DESC);
+    CREATE INDEX IF NOT EXISTS ix_site_customer_codes_pending
+        ON site_customer_codes (tenant_id, expires_at) WHERE used_at IS NULL;
+    ALTER TABLE site_customer_codes ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_customer_codes FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_customer_codes;
+    CREATE POLICY tenant_isolation ON site_customer_codes
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

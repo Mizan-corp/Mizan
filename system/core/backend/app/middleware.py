@@ -64,6 +64,9 @@ MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # exemption covers nothing else.
 _ANON_PUBLIC_FORM_RE = re.compile(r"/forms/[^/]+/[^/]+/[^/]+")
 _ANON_PUBLIC_CART_RE = re.compile(r"/cart/[^/]+/[^/]+/(?:add|set|checkout)")
+# The visitor account writes (public_accounts.py): a code request and a code
+# verification, both native HTML forms on the same zero-JavaScript runtime.
+_ANON_PUBLIC_ACCOUNT_RE = re.compile(r"/account/[^/]+/[^/]+/(?:code|verify)")
 
 
 def _script_rel_path(path: str) -> str:
@@ -108,7 +111,9 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         # stays fully CSRF-protected.
         rel_path = _script_rel_path(path)
         anon_public_form = request.method == "POST" and (
-            _ANON_PUBLIC_FORM_RE.fullmatch(rel_path) or _ANON_PUBLIC_CART_RE.fullmatch(rel_path))
+            _ANON_PUBLIC_FORM_RE.fullmatch(rel_path)
+            or _ANON_PUBLIC_CART_RE.fullmatch(rel_path)
+            or _ANON_PUBLIC_ACCOUNT_RE.fullmatch(rel_path))
 
         needs_check = (
             request.method in MUTATING_METHODS
