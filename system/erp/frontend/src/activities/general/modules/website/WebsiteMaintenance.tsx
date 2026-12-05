@@ -34,11 +34,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/kit/table";
-import {
-  createSiteMaintenanceClient,
-  type MaintenanceFilter,
-  type MaintenanceRequest,
-} from "./siteMaintenance";
+import { createSiteMaintenanceClient, type MaintenanceRequest } from "./siteMaintenance";
 
 // The ladder the visitor sees (app/platform/site/render.py TRACK_STEP_LABELS, ar).
 const STEP_LABELS: Record<string, string> = {
