@@ -1,5 +1,10 @@
 # allwirya.live UI-only recreation: capability map and verified gaps
 
+> **Status 2026-12-05.** The last content in this file is the 2026-12-01 G11 rule. Since then the
+> store-commerce slices (#207-#209, #211) and maintenance tracking (#212, #214-#218) shipped, and G3
+> closed - see the G3 entry below. Treat any G item without a later date as unverified rather than
+> open; verify against the code before acting on it.
+
 Date: 2026-11-25. Host: mizan-studio-feature-test.vercel.app (workspace studio-test).
 Success criterion (user, 2025-11-23): "Make a clone of allwirya.live without typing a
 single line of code as a normal user." This document records what the native builder
@@ -67,9 +72,22 @@ G2. PARTIALLY RESOLVED 2026-11-25: header logo image by URL shipped (theme.heade
     safe links only) editable in Style > Header and rendered in both renderers;
     these are visual links, not wired cart/account functions. Remaining: no
     functional cart/account wiring, no sticky header control, no upload-based logo (G3).
-G3. Image upload/storage not connected on the test host (no BLOB_READ_WRITE_TOKEN;
-    provisioning not approved). Blocks hero photo, category cards, product photos.
-    Image elements accept URLs; art placeholders exist (sculpture/sculpture_alt).
+G3. RESOLVED 2026-12-05: image upload and storage are built, tested and live in production.
+    Backend: GET/POST/DELETE `/site/media` (tenant-scoped, permission `site.manage`, 5 MB cap, real
+    file-signature checks plus a full PIL decode, JPEG/PNG/GIF/WebP only, delete refused with 409
+    while the file is still referenced) - `system/core/backend/app/platform/site/media.py`, tests in
+    `tests/test_site_media.py`. Serving goes through the recorded-file readback route
+    (`app/framework/uploads_readback.py`), not a blanket static mount.
+    Editor: `MediaPickerField` is mounted on the image element's `src` field and on Style > Header's
+    logo, so a normal user uploads and picks instead of pasting a URL.
+    Catalog: product images have their own upload and remove (`POST/DELETE /products/{id}/image`,
+    inventory permission, buttons in `ProductDetail`).
+    Storage is self-hosted: `UPLOAD_DIR=/data/uploads`, bind-mounted to `/srv/data/mizan/uploads` on
+    production, with a database-backed fallback (v122) where there is no writable disk. All of this
+    is an ancestor of the deployed commit 97abd081. The old "no BLOB_READ_WRITE_TOKEN" note was true
+    only of the Vercel test host, which has neither a disk nor a blob token.
+    Remaining: no upload has ever been made on production (the directory is empty), so the live path
+    is unproven there and needs one smoke test (upload, serve, delete) in a deploy window.
 G4. Partially addressed 2026-11-25 (N3 shipped): headings support one bounded
     accent span via literal <mark>..</mark> pairs mapped to the primary color
     (all other markup still escapes; editor offers an Accent toggle on the
