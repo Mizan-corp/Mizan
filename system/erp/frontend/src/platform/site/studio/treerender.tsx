@@ -430,10 +430,13 @@ const DISPLAY_STACKS: Record<string, string> = {
 };
 
 const INLINE_TAG = /<\s*(\/?)\s*(mark|strong|b|em|i)\s*>|<\s*br\s*\/?\s*>/gi;
-const escText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// mirrors python html.escape(quote=True): quotes and apostrophes escape too, so the
+// preview matches the published page character for character
+const escText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 // Bounded inline markup in a heading: accent, bold, italic and a line break (mirrors
 // render.py `_accented`). Tags with attributes, and every other tag, escape; the output is
-// always balanced - an unmatched closing tag is dropped and anything left open is closed.
+// always balanced - an unmatched closing tag is escaped as text and anything left open is closed.
 export function accentHtml(text: string): string {
   if (!text.includes('<')) return escText(text);
   let out = '', pos = 0;

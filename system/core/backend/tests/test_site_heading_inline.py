@@ -15,15 +15,17 @@ def test_the_allowed_inline_set_passes_through():
 
 def test_other_tags_and_attributes_escape():
     assert _accented("<script>x</script>") == "&lt;script&gt;x&lt;/script&gt;"
-    assert _accented('<mark class="bad">no</mark>') == '&lt;mark class="bad"&gt;no&lt;/mark&gt;'
-    assert _accented('<a href="/x">link</a>') == '&lt;a href="/x"&gt;link&lt;/a&gt;'
+    # a tag carrying attributes escapes whole, quotes included (html.escape quote=True)
+    assert _accented('<mark class="bad">no</mark>') == '&lt;mark class=&quot;bad&quot;&gt;no&lt;/mark&gt;'
+    assert _accented('<a href="/x">link</a>') == '&lt;a href=&quot;/x&quot;&gt;link&lt;/a&gt;'
     assert _accented("<div>block</div>") == "&lt;div&gt;block&lt;/div&gt;"
 
 
 def test_the_output_is_always_balanced():
     assert _accented("<strong>open") == "<strong>open</strong>"
     assert _accented("close</em> only") == "close&lt;/em&gt; only"
-    assert _accented("<mark>a<strong>b</mark>c</strong>") == "<mark>a<strong>b</strong></mark>c"
+    # crossing tags close the inner one first; the leftover closer is printed, not dropped
+    assert _accented("<mark>a<strong>b</mark>c</strong>") == "<mark>a<strong>b</strong></mark>c&lt;/strong&gt;"
 
 
 def test_a_heading_renders_the_inline_markup_inside_its_own_tag():

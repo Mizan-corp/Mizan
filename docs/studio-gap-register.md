@@ -527,3 +527,17 @@ re-verified as fixed:
 - Studio: the heading toolbar is now تمييز / عريض / مائل on the selection (it was accent only), and the hint says that is the whole supported set. Text blocks keep their wider sanitized set (lists, links, code) unchanged.
 - Not covered, by design: links and lists inside a heading; a heading stays a heading.
 - Proof: `tests/test_site_heading_inline.py` (allowed set, escaped tags and attributes, balance, rendered inside the h-tag) and the `accentHtml` cases in `treerender.test.ts`.
+
+**Correction, same day (PR after #223).** Running the backend suite for real
+(not just the frontend suite) surfaced two errors in the #223 test file, both
+in the tests, not the renderer: a tag carrying attributes escapes its quotes
+as well (`html.escape(quote=True)`), and a crossing pair such as
+`<mark>a<strong>b</mark>c</strong>` closes the inner tag first and prints the
+leftover closer. Assertions corrected to the intended behaviour. The same run
+showed the studio preview's escaper handled `&`, `<` and `>` only, so a
+heading containing a quote previewed differently from the published page;
+`escText` now escapes quotes and apostrophes exactly as the server does, and
+`treerender.test.ts` pins it. Note for the acceptance claim: Backend CI does
+not run pytest (it import-checks and lints), so a test file can merge without
+ever executing; the whole-directory pytest run is the only thing that catches
+that, which is the debt item below.

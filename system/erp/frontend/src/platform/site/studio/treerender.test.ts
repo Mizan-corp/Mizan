@@ -111,6 +111,8 @@ describe('TreePreview over toPageTree output', () => {
     expect(accentHtml('line<br>break')).toBe('line<br>break');
     expect(accentHtml('<script>x</script> plain')).toBe('&lt;script&gt;x&lt;/script&gt; plain');
     expect(accentHtml('<mark class=bad>no</mark>')).toBe('&lt;mark class=bad&gt;no&lt;/mark&gt;');
+    // quotes escape too, matching python html.escape(quote=True)
+    expect(accentHtml('<mark class="bad">no</mark>')).toBe('&lt;mark class=&quot;bad&quot;&gt;no&lt;/mark&gt;');
     expect(accentHtml('<mark><b>nested</b></mark>')).toBe('<mark><b>nested</b></mark>');
     expect(accentHtml('<strong>open')).toBe('<strong>open</strong>');
     expect(accentHtml('close</em> only')).toBe('close&lt;/em&gt; only');
