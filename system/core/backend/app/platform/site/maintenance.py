@@ -1,8 +1,8 @@
 """Website maintenance: the Website tab's merchant surface for repair-tracking records.
 
 The records are website-side (G11): the merchant books devices that arrive by phone or
-in person, moves them along the repair ladder and cancels wrong records - editing and
-deleting stay out of v1 (docs/studio-maintenance-tracking-design.md, D3). The visitor
+in person, moves them along the repair ladder (setting the customer-visible and internal notes with each move) and
+cancels wrong records - editing the booking itself and deleting stay out of v1 (docs/studio-maintenance-tracking-design.md, D3). The visitor
 side is only the code+phone lookup (slice 3). Every route is guarded by site.manage and
 filtered by the caller's workspace, exactly like the orders surface.
 """
@@ -44,7 +44,15 @@ class MaintenanceIn(BaseModel):
 
 
 class MaintenanceStepIn(BaseModel):
+    """The step call also carries the two notes (mockup: change-step dialog).
+
+    A note left out of the payload stays as it is. A note sent as null or as blank text
+    clears it. public_note is what the visitor sees on the tracking page; internal_note
+    never leaves the back office."""
+
     step: int = Field(ge=0, le=len(MAINTENANCE_STEPS) - 1)
+    public_note: str | None = Field(default=None, max_length=2000)
+    internal_note: str | None = Field(default=None, max_length=2000)
 
 
 def _tenant_id(user: User) -> uuid.UUID:
@@ -138,6 +146,10 @@ async def update_maintenance_step(
     if request.cancelled_at is not None:
         raise HTTPException(status_code=400, detail="لا يمكن تغيير خطوة طلب ملغي")
     request.step = payload.step
+    for field in ("public_note", "internal_note"):
+        if field in payload.model_fields_set:
+            value = getattr(payload, field)
+            setattr(request, field, (value.strip() or None) if isinstance(value, str) else None)
     await db.commit()
     return {"ok": True, "item": _row(request)}
 
