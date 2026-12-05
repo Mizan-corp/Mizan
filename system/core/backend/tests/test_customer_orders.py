@@ -1,9 +1,13 @@
-"""Offline tests for the visitor's own-orders read (design D7): the match is on
-the last ten digits of each side, and a phone that cannot match reads nothing."""
+"""Offline tests for the one rule that links an order to an account (design D7):
+a signed-in checkout sets customer_id, a sign-in claims past guest orders by the
+verified phone, and both the visitor's order history and the merchant panel read
+the same two arms - the customer_id, or the last ten digits of the phone.
+"""
 
 import os
 import sys
 import unittest
+import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -11,7 +15,17 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.
 os.environ.setdefault("SECRET_KEY", "offline-test-not-used-for-signing")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.models.registry import load_all_models
+
+load_all_models()  # mapper configuration cascades across the full registry
+
 from app.platform.site import customer_orders as co
+
+CID = uuid.uuid4()
+
+
+def compiled(condition) -> str:
+    return str(condition.compile(compile_kwargs={"literal_binds": True}))
 
 
 class PhoneDigitsTests(unittest.TestCase):
@@ -27,23 +41,55 @@ class PhoneDigitsTests(unittest.TestCase):
         self.assertEqual(co.phone_digits(""), "")
 
 
+class OwnerConditionTests(unittest.TestCase):
+    """The condition the panel's order list uses: the same three spellings of one
+    number must resolve identically, and a short number must not compare tails."""
+
+    def test_three_spellings_of_one_number_build_the_same_condition(self):
+        shapes = [co.owner_condition(CID, "+201012345678"),
+                  co.owner_condition(CID, "01012345678"),
+                  co.owner_condition(CID, "00201012345678")]
+        texts = {compiled(shape) for shape in shapes}
+        self.assertEqual(len(texts), 1)
+        self.assertIn("1012345678", texts.pop())
+        self.assertIn("customer_id", compiled(shapes[0]))
+
+    def test_a_short_number_never_compares_tails(self):
+        text = compiled(co.owner_condition(CID, "12345"))
+        self.assertNotIn("regexp_replace", text)
+        self.assertIn("customer_id", text)
+
+
 class ReadOrdersTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_short_phone_reads_nothing_and_never_queries(self):
         db = AsyncMock()
         self.assertEqual(await co.read_orders(db, "123"), [])
         db.execute.assert_not_called()
 
-    async def test_it_matches_on_the_last_ten_digits_within_the_tenant_binding(self):
+    async def test_it_matches_on_the_link_or_the_last_ten_digits(self):
         db = AsyncMock()
         out = AsyncMock()
         out.all = lambda: []
         db.execute = AsyncMock(return_value=out)
-        await co.read_orders(db, "+201012345678")
+        await co.read_orders(db, "+201012345678", CID)
         sql, params = db.execute.await_args.args[0].text, db.execute.await_args.args[1]
         self.assertIn("FROM storefront_orders", sql)
+        self.assertIn("customer_id = :c OR", sql)
         self.assertIn("right(regexp_replace(customer_phone, '[^0-9]', '', 'g'), 10)", sql)
         self.assertEqual(params["digits"], "1012345678")
+        self.assertEqual(params["c"], CID)
         self.assertEqual(params["limit"], co.ORDER_LIMIT)
+
+    async def test_a_signed_in_visitor_without_a_usable_phone_still_reads_by_id(self):
+        db = AsyncMock()
+        out = AsyncMock()
+        out.all = lambda: []
+        db.execute = AsyncMock(return_value=out)
+        await co.read_orders(db, None, CID)
+        params = db.execute.await_args.args[1]
+        self.assertEqual(params["c"], CID)
+        # No tail to compare, so the phone arm binds NULL and can never be true.
+        self.assertIsNone(params["digits"])
 
     async def test_it_returns_the_rows_as_dicts(self):
         db = AsyncMock()
@@ -57,3 +103,30 @@ class ReadOrdersTests(unittest.IsolatedAsyncioTestCase):
         db.execute = AsyncMock(return_value=out)
         rows = await co.read_orders(db, "+201012345678")
         self.assertEqual(rows[0]["order_number"], "ORD-2026-1042")
+
+
+class ClaimOrdersTests(unittest.IsolatedAsyncioTestCase):
+    async def test_it_claims_only_unlinked_orders_with_the_same_phone(self):
+        db = AsyncMock()
+        db.execute = AsyncMock(return_value=type("R", (), {"rowcount": 2})())
+        claimed = await co.claim_orders(db, CID, "01012345678")
+        sql, params = db.execute.await_args.args[0].text, db.execute.await_args.args[1]
+        self.assertEqual(claimed, 2)
+        self.assertIn("UPDATE storefront_orders SET customer_id = :c", sql)
+        self.assertIn("customer_id IS NULL", sql)
+        self.assertIn("right(regexp_replace(customer_phone, '[^0-9]', '', 'g'), 10) = :digits", sql)
+        self.assertEqual(params, {"c": CID, "digits": "1012345678"})
+
+    async def test_a_second_sign_in_has_nothing_left_to_claim(self):
+        db = AsyncMock()
+        db.execute = AsyncMock(return_value=type("R", (), {"rowcount": 0})())
+        self.assertEqual(await co.claim_orders(db, CID, "+201012345678"), 0)
+
+    async def test_a_phone_too_short_to_match_claims_nothing_and_never_writes(self):
+        db = AsyncMock()
+        self.assertEqual(await co.claim_orders(db, CID, "123"), 0)
+        db.execute.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

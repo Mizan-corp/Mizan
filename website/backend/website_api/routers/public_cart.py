@@ -37,6 +37,7 @@ from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
+from .public_accounts import _visitor
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
 
 router = APIRouter(tags=["Public site cart"])
@@ -277,6 +278,8 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     order is created COD/unpaid/pending (stock moves on merchant confirm, by
     design), and the cart flips open -> converted so a repeated submit
     redirects to the same confirmation instead of duplicating the order.
+    A signed-in visitor's order carries their customer_id (design D7); a guest
+    order leaves it NULL, and guest checkout is otherwise untouched.
     Lines that stopped being exposable drop out silently; a cart whose lines
     span more than one currency cannot become one COD order, so it just
     redirects back.
@@ -357,6 +360,10 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
 
     try:
         await bind_tenant(db, row.tid)
+        # Storefront accounts (D7): a signed-in visitor's order is linked to their
+        # account, a guest's stays NULL. The id comes from the session cookie's
+        # row, never from the posted form.
+        visitor = await _visitor(db, request, slug)
         cart = (await db.execute(text(
             "SELECT id, items, status, order_number FROM site_carts WHERE token_hash = :h"
         ), {"h": _token_hash(token)})).first()
@@ -434,6 +441,7 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             order_number=order_number,
             customer_name=name,
             customer_phone=phone,
+            customer_id=visitor["customer_id"] if visitor else None,
             delivery_type="delivery",
             delivery_address=address or None,
             notes=notes or None,

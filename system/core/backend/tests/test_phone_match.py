@@ -84,12 +84,17 @@ class BothSidesUseItTests(unittest.IsolatedAsyncioTestCase):
             compile_kwargs={"literal_binds": True}))
         self.assertIn(phone_digits(customer.phone_e164), compiled)
         self.assertIn("regexp_replace", compiled)
+        # D7's other arm: an order the checkout linked to this account is this
+        # customer's whatever phone it carries.
+        self.assertIn("storefront_orders.customer_id", compiled)
 
     async def test_the_panel_counts_orders_under_the_same_key(self):
         customer = SimpleNamespace(
             id=uuid.uuid4(), phone_e164="+201012345678", name="Ammar",
             verified_at=None, last_seen_at=None, created_at=None)
-        rows = [("1012345678", 3, None)]
+        # Grouped by the two arms of D7's rule: the customer_id an order carries
+        # and the phone tail it was placed with.
+        rows = [(customer.id, "1012345678", 3, None)]
 
         def _first():
             out = AsyncMock()
@@ -106,3 +111,7 @@ class BothSidesUseItTests(unittest.IsolatedAsyncioTestCase):
         out = await customers.list_customers(search=None, page=1, page_size=50, db=db,
                                              user=SimpleNamespace(tenant_id=TID))
         self.assertEqual(out["items"][0]["orders_count"], 3)
+        count_sql = str(db.execute.call_args_list[1][0][0].compile(
+            compile_kwargs={"literal_binds": True}))
+        self.assertIn("storefront_orders.customer_id", count_sql)
+        self.assertIn(phone_digits(customer.phone_e164), count_sql)

@@ -78,6 +78,7 @@ def db_scripted(results):
         out.first = lambda: res
         out.scalar = lambda: res
         out.fetchall = lambda: res or []
+        out.rowcount = 1
         return out
 
     db.execute = AsyncMock(side_effect=_execute)
@@ -312,6 +313,21 @@ class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
         # The session row is the last write, in the same transaction.
         self.assertIn("INSERT INTO site_customer_sessions",
                       db.execute.await_args_list[-1].args[0].text)
+        db.commit.assert_awaited()
+
+    async def test_a_correct_code_claims_this_customers_past_guest_orders(self):
+        # D7: signing in links the guest orders whose phone is this number, and
+        # only the ones no customer holds yet.
+        pending = self._pending()
+        db = db_scripted([pending, None, None, None])
+        res = await self._post(db, [("phone", "01012345678"), ("code", "123456")])
+        self.assertIn("account=ok", res.headers["location"])
+        claim = next(call for call in db.execute.await_args_list
+                     if "UPDATE storefront_orders" in call.args[0].text)
+        self.assertIn("customer_id IS NULL", claim.args[0].text)
+        self.assertEqual(claim.args[1]["digits"], "1012345678")
+        self.assertIsNotNone(claim.args[1]["c"])
+        # The claim commits with the session, in the same transaction.
         db.commit.assert_awaited()
 
     async def test_an_existing_customer_is_touched_not_duplicated(self):

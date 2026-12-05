@@ -13,6 +13,7 @@ DB is mocked like test_public_cart.py.
 import types
 import unittest
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import os, sys
@@ -67,7 +68,7 @@ GOOD_FORM = make_form([("name", "Ammar"), ("phone", "01001234567"),
 
 
 def make_request(host=HOST, ip="203.0.113.10", form=GOOD_FORM, query=None, origin="default",
-                 content_length=None, cookie=TOKEN):
+                 content_length=None, cookie=TOKEN, account_cookie=None):
     async def _form():
         return form if form is not None else make_form([])
 
@@ -82,6 +83,8 @@ def make_request(host=HOST, ip="203.0.113.10", form=GOOD_FORM, query=None, origi
     if content_length is not None:
         headers["content-length"] = content_length
     cookies = {pc._CART_COOKIE: cookie} if cookie else {}
+    if account_cookie:
+        cookies["mizan_acct_site"] = account_cookie
     return types.SimpleNamespace(headers=headers, client=types.SimpleNamespace(host=ip),
                                  query_params=query or {}, form=_form,
                                  stream=lambda: _stream(), cookies=cookies)
@@ -192,6 +195,31 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         # The cart carries the order number and is cleared.
         final = db.executed[-1][1]
         self.assertEqual(final["n"], order.order_number)
+
+    async def test_a_signed_in_checkout_links_the_order_to_the_account(self):
+        # D7: the customer id comes from the session cookie's row, never the form.
+        customer_id = uuid.uuid4()
+        visitor_row = MagicMock(session_id=uuid.uuid4(), customer_id=customer_id,
+                                phone_e164="+201012345678", name="منى",
+                                last_seen_at=datetime.now(timezone.utc))
+        out = [None, activation_row(), None, None, visitor_row,
+               cart_row([{"p": PRODUCT_A, "q": 1}]), ("rc", 1), ("rc", 1)]
+        db = db_scripted(out)
+        p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("1.00")}))
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(account_cookie="a" * 43), db)
+        self.assertEqual(res.status_code, 303)
+        order = db.add.call_args.args[0]
+        self.assertEqual(order.customer_id, customer_id)
+        self.assertEqual(order.customer_phone, "01001234567")  # what the visitor typed
+
+    async def test_a_guest_checkout_leaves_the_link_empty(self):
+        db = db_scripted(script(cart=cart_row([{"p": PRODUCT_A, "q": 1}])))
+        p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("1.00")}))
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertIsNone(db.add.call_args.args[0].customer_id)
 
     async def test_converted_cart_redirects_to_its_own_confirmation(self):
         db = db_scripted(script(cart=cart_row([], status="converted", order_number="ORD-202612-0001"),
