@@ -771,6 +771,16 @@ PAGE_BLOCKS = {
                          "settings": {"visible": "bool"},
                          "content": {"title": ("text", 120), "empty_message": ("text", 200),
                                      "starting_price_label": ("text", 40)}},
+    # A visitor asks for one of the services the merchant published (Help Desk
+    # catalogue). It posts name, phone, the chosen service and a note, and lands
+    # in Help Desk as an enquiry: never an order, never a price.
+    "service_request": {"version": 1, "category": "basic",
+                        "settings": {"visible": "bool"},
+                        "content": {"title": ("text", 120), "intro": ("text", 300),
+                                    "name_label": ("text", 40), "phone_label": ("text", 40),
+                                    "service_label": ("text", 40), "note_label": ("text", 40),
+                                    "submit_label": ("text", 40), "success_message": ("text", 200),
+                                    "empty_message": ("text", 200)}},
     "spacer": {"version": 1, "category": "basic",
                "settings": {"visible": "bool", "height": _choices(*PAGE_SPACING)},
                "content": {}},

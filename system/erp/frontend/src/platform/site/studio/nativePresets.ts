@@ -1,7 +1,7 @@
 import {pageRecipes} from './library/pages/recipes';
 import type { PageNode } from './pagetree';
 import { nativeNodes } from './nativeTree';
-export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog';
+export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog'|'service_request';
 export type TemplateKind='studio'|'service'|'editorial';
 export {blockCatalog} from './library/blocks/catalog';
 export const templateCatalog:{id:TemplateKind;name:string;description:string}[]=[
@@ -41,6 +41,7 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  if(kind==='checkout')return row([col([node('checkout',{title:'Checkout',name_label:'Name',phone_label:'Phone',address_label:'Address',notes_label:'Notes',submit_label:'Place order',success_message:'Thank you! We will call you to confirm your order.',order_label:'Order number'})])]);
  if(kind==='maintenance_track')return row([col([node('maintenance_track',{title:'Track your repair',code_label:'Tracking code',phone_label:'Phone',submit_label:'Track my device',not_found_text:'We could not find a repair for that code and phone number. Check both and try again.'})])]);
  if(kind==='account')return row([col([node('account',{title:'Your account',phone_label:'Phone number',send_label:'Send me a code',code_label:'The code',verify_label:'Verify',signed_in_message:'You are signed in.',signout_label:'Sign out',error_text:'That code is not right. Try again.'})])]);
+ if(kind==='service_request')return row([col([node('service_request',{title:'Request a service',intro:'Tell us what you need and we will call you.',name_label:'Your name',phone_label:'Phone number',service_label:'Service',note_label:'What do you need?',submit_label:'Send request',success_message:'Thank you. We will contact you soon.',empty_message:'No services are available to request yet.'})])]);
  if(kind==='services_catalog')return row([col([node('services_catalog',{title:'Our services',empty_message:'No services are listed yet.',starting_price_label:'Starting from'})])]);
  if(kind==='account_wishlist')return row([col([node('account_wishlist',{title:'Saved items',empty_text:'You have not saved anything yet.',signin_text:'Sign in to see your saved items.',remove_label:'Remove'})])]);
  if(kind==='account_orders')return row([col([node('account_orders',{title:'Your orders',empty_text:'You have not placed an order yet.',signin_text:'Sign in to see your orders.',status_pending:'Pending',status_confirmed:'Confirmed',status_preparing:'Preparing',status_out_for_delivery:'Out for delivery',status_completed:'Completed',status_cancelled:'Cancelled'})])]);

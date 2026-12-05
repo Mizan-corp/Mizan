@@ -409,6 +409,29 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    case 'service_request': {
+      // Studio always renders the disabled sample (mirrors render.py without
+      // services data): the fields and a disabled button, nothing that can post.
+      const srTitle = typeof c.title === 'string' ? c.title : '';
+      const srIntro = typeof c.intro === 'string' ? c.intro : '';
+      const srLabel = (key: string, fallback: string) => String(c[key] ?? fallback);
+      inner = (
+        <div className="mz-form mz-form-inert mz-service-request">
+          {srTitle && <p className="mz-form-title">{srTitle}</p>}
+          {srIntro && <p className="mz-form-note">{srIntro}</p>}
+          {[['name_label', 'Your name'], ['phone_label', 'Phone number'], ['service_label', 'Service'],
+            ['note_label', 'What do you need?']].map(([key, fallback]) => (
+            <div className="mz-form-field" key={key}>
+              <span className="mz-form-label">{srLabel(key, fallback)}</span>
+              <div className="mz-form-input" aria-hidden="true" />
+            </div>
+          ))}
+          <button className="mz-button mz-button-primary mz-form-submit" type="button" disabled>
+            {srLabel('submit_label', 'Send request')}
+          </button>
+        </div>
+      ); break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;

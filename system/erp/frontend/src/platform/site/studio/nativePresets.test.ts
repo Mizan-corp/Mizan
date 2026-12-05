@@ -91,3 +91,14 @@ it('the block library lists the saved items under Functions',()=>{
  expect(entry?.category).toBe('Functions');
  expect(entry?.description).toContain('save-for-later');
 });
+it('service_request preset is a valid native tree with one request block and no price',()=>{
+ const tree=toPageTree(initialProject);
+ const state=changeStructure({tree,past:[] as typeof tree[],future:[] as typeof tree[]},{kind:'preset',preset:'service_request'});
+ assertNativeTree(state.tree);
+ const blocks=nativeNodes(state.tree).filter(n=>n.type==='service_request');
+ expect(blocks).toHaveLength(1);
+ expect(blocks[0].content.en?.title).toBe('Request a service');
+ expect(JSON.stringify(blocks[0].content)).not.toMatch(/price|EGP/i);
+ const entry=blockCatalog.find(b=>b.id==='service_request');
+ expect(entry?.category).toBe('Catalog');
+});

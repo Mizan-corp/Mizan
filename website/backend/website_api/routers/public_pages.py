@@ -120,17 +120,27 @@ def _has_address_block(node) -> bool:
     return False
 
 
+def _has_request_block(node) -> bool:
+    """True when the tree carries the service request form, which also needs each
+    published service's opaque key to post."""
+    if isinstance(node, dict):
+        if node.get("type") == "service_request":
+            return True
+        return any(_has_request_block(c) for c in (node.get("children") or []))
+    return False
+
+
 def _has_services_block(node) -> bool:
     """True when the tree carries the services catalogue block: the only block that
     reads the Help Desk module's published offerings."""
     if isinstance(node, dict):
-        if node.get("type") == "services_catalog":
+        if node.get("type") in ("services_catalog", "service_request"):
             return True
         return any(_has_services_block(c) for c in (node.get("children") or []))
     return False
 
 
-async def _services_items(db, tenant_id) -> dict:
+async def _services_items(db, tenant_id, with_keys: bool = False) -> dict:
     """The offerings this merchant published for the site, read through the Help
     Desk module's own consent-scoped collection provider - the same one the
     Studio's collection picker discovers, so the site can never show more than
@@ -146,10 +156,17 @@ async def _services_items(db, tenant_id) -> dict:
         items = await helpdesk_providers(db)[0].read(ctx, 24)
     except (SourceUnavailable, ValueError):
         return {"items": []}
-    return {"items": [{"name": item.get("name"),
-                       "description": item.get("description"),
-                       "starting_price": item.get("starting_price")}
-                      for item in items if isinstance(item, dict)]}
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        entry = {"name": item.get("name"),
+                 "description": item.get("description"),
+                 "starting_price": item.get("starting_price")}
+        if with_keys:
+            entry["key"] = item.get("item_key")
+        out.append(entry)
+    return {"items": out}
 
 
 def _has_checkout_block(node) -> bool:
@@ -557,7 +574,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # selection, so it reads in connected scope only (a synthetic activation has
         # no connected data by definition) and needs no session.
         if _has_services_block(page.published_tree) and row.allow_data:
-            services_data = await _services_items(db, row.tid)
+            services_data = await _services_items(db, row.tid, with_keys=_has_request_block(page.published_tree))
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(
