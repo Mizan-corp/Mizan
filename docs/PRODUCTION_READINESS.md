@@ -1,5 +1,12 @@
 # Production readiness of the general modules
 
+> **Status 2026-12-05: this is an audit record, not a live to-do list.** Phases B, C and D shipped
+> (#164, #166, #167) and were released on 2026-11-21 as release `607534cd`; see "Done" below. The
+> "Status (2026-11-17)" table, the "What remains after phase A" list and the "Order of work" section
+> are the 2026-11-17 snapshot, kept for history. Their BLOCKER tags (FIN-2, HR-1, OPS-1, REP-1..4,
+> STO-0) are closed audit findings, not open blockers. Current open work is tracked in
+> `docs/studio-gap-register.md` and the workspace todos, not here.
+
 Owner's request (2026-11-17): make every general module production-ready; activity variants are out of
 scope for now. Decided the same day: **the 11 built modules first**; the 11 placeholders stay hidden
 (status `planned`, never mounted) and are built afterwards one at a time; the storefront becomes the

@@ -337,6 +337,10 @@ def check_settings(value) -> dict:
             if header["surface"] not in ("default", "dark"):
                 raise HTTPException(422, "Invalid header surface")
             out["header"]["surface"] = header["surface"]
+        if "sticky" in header:
+            if not isinstance(header["sticky"], bool):
+                raise HTTPException(422, "تثبيت الترويسة غير صالح")
+            out["header"]["sticky"] = header["sticky"]
         if "search_enabled" in header:
             if not isinstance(header["search_enabled"], bool):
                 raise HTTPException(422, "بحث الترويسة غير صالح")

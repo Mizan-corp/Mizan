@@ -339,6 +339,7 @@ export type HeaderIconName = 'whatsapp'|'cart'|'heart'|'user'|'phone'|'globe'|'s
 export interface ThemeChrome {
   layout?: 'inline'|'centered';
   surface?: 'default'|'dark';
+  sticky?: boolean;
   brand?: string;
   logo?: string;
   links?: { label: string; href: string }[];
@@ -477,7 +478,7 @@ export function ThemeHeader({ header, device }: { header?: ThemeChrome; device?:
   if (!logo && !brand && !links.length && !actions.length && !rich) return null;
   if (!rich) {
     return (
-      <header className={`mz-site-header${header?.layout==='centered'?' mz-header-centered':''}${header?.surface==='dark'?' mz-site-header-dark':''}`}>
+      <header className={`mz-site-header${header?.layout==='centered'?' mz-header-centered':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.sticky?' mz-sticky':''}`}>
         {logo && <img className="mz-site-logo" src={logo} alt="" />}
         {brand && <span className="mz-site-brand">{brand}</span>}
         {!!links.length && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
@@ -486,7 +487,7 @@ export function ThemeHeader({ header, device }: { header?: ThemeChrome; device?:
     );
   }
   return (
-    <header className={`mz-site-header mz-header-rich${header?.surface==='dark'?' mz-site-header-dark':''}${header?.search_style==='outline'?' mz-search-outline':''}${header?.bar_style==='plain'?' mz-bar-plain':''}${(devOver?.density ?? header?.density)==='compact'?' mz-density-compact':''}${header?.row_align?` mz-row-${header.row_align}`:''}${header?.row_gap?` mz-gap-${header.row_gap}`:''}${typeof header?.gap_px==='number'?' mz-gap-custom':''}${header?.element_order?.length?' mz-reorder':''}`} style={typeof header?.gap_px==='number'?({'--row-gap':header.gap_px+'px'} as CSSProperties):undefined}>
+    <header className={`mz-site-header mz-header-rich${header?.sticky?' mz-sticky':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.search_style==='outline'?' mz-search-outline':''}${header?.bar_style==='plain'?' mz-bar-plain':''}${(devOver?.density ?? header?.density)==='compact'?' mz-density-compact':''}${header?.row_align?` mz-row-${header.row_align}`:''}${header?.row_gap?` mz-gap-${header.row_gap}`:''}${typeof header?.gap_px==='number'?' mz-gap-custom':''}${header?.element_order?.length?' mz-reorder':''}`} style={typeof header?.gap_px==='number'?({'--row-gap':header.gap_px+'px'} as CSSProperties):undefined}>
       <div className="mz-header-main">
         {logo && <img className="mz-site-logo" style={brandStyle} src={logo} alt="" />}
         {brand && <span className="mz-site-brand" style={brandStyle}>{brand}</span>}

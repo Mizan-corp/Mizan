@@ -1,5 +1,11 @@
 # Studio Gap Register (feat/studio-render-parity)
 
+> **Status 2026-12-05.** The branch in this file's title (`feat/studio-render-parity`) is merged, so
+> the title is historical; the register itself is still the acceptance checklist. Its last full pass
+> predates the store-commerce slices (#207-#211), maintenance tracking (#212-#218) and the 2026-12-05
+> confirmation that image storage is built and live in production (see G3 in
+> `studio-allwirya-recreation-gaps.md`). Read Done/Open markers with that gap in mind.
+
 Durable register of every capability gap discovered while rebuilding a real
 site (Wirya) through the Studio UI only. Each gap is a missing Studio
 capability, not a site-specific shortcut. Items move to **Done** only when the
