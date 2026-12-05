@@ -1,9 +1,10 @@
 """Anonymous visitor writes through the REAL middleware stack.
 
 The visitor runtime ships zero JavaScript, so every visitor write is a native
-HTML form and cannot echo a double-submit CSRF token. Two such surfaces exist:
-the contact form (POST /forms/{slug}/{page}/{node}) and the cart
-(POST /cart/{slug}/{page}/(add|set|checkout)). Each route carries its own
+HTML form and cannot echo a double-submit CSRF token. Three such surfaces exist:
+the contact form (POST /forms/{slug}/{page}/{node}), the cart
+(POST /cart/{slug}/{page}/(add|set|checkout)) and the account code pair
+(POST /account/{slug}/{page}/(code|verify)). Each route carries its own
 cross-site boundary - activation host match, Origin allowlist, rate limits,
 body caps, honeypot, uniform 303 - so the middleware exemption is limited to
 exactly those shapes and to POST, and nothing else widens.
@@ -95,10 +96,18 @@ class AnonymousWriteCsrfExemptionTests(unittest.IsolatedAsyncioTestCase):
         res = await self._call("POST", "/modules/inventory/products", headers={"Authorization": "Bearer t"})
         self.assertEqual(res.status_code, 200)
 
-    async def test_account_write_is_not_exempt_yet(self):
-        # Accounts land in their own slice; until then their path stays inside
-        # the protected set, which is the safe default.
-        res = await self._call("POST", "/account/site/account/code")
+    async def test_account_writes_pass_without_a_csrf_token(self):
+        for mode in ("code", "verify"):
+            res = await self._call("POST", f"/account/site/account/{mode}")
+            self.assertEqual(res.status_code, 200, f"{mode}: {res.text}")
+
+    async def test_unknown_account_mode_stays_protected(self):
+        res = await self._call("POST", "/account/site/account/reset")
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("CSRF", res.json()["detail"])
+
+    async def test_account_path_with_an_extra_segment_stays_protected(self):
+        res = await self._call("POST", "/account/site/account/code/extra")
         self.assertEqual(res.status_code, 403)
 
 
@@ -120,9 +129,10 @@ class RealRouterSmokeTests(unittest.IsolatedAsyncioTestCase):
     def _app(self):
         from fastapi import FastAPI
         from app.middleware import add_csrf_middleware
-        from website_api.routers import public_cart, public_forms
+        from website_api.routers import public_accounts, public_cart, public_forms
 
         app = FastAPI()
+        app.include_router(public_accounts.router)
         app.include_router(public_cart.router)
         app.include_router(public_forms.router)
         add_csrf_middleware(app)
@@ -153,6 +163,10 @@ class RealRouterSmokeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self._reaches_route(
             "/forms/site/contact/n_form01",
             {"name": "Ammar", "email": "ammar@example.com", "message": "hello", "website": ""}))
+
+    async def test_account_code_reaches_the_route(self):
+        self.assertTrue(await self._reaches_route(
+            "/account/site/account/code", {"phone": "01012345678", "website": ""}))
 
     async def test_middleware_is_installed_in_this_app(self):
         res = await self._post("/site/forms/site/contact/n_form01", {"name": "x"})
