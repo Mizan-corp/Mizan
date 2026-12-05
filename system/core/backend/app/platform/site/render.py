@@ -436,6 +436,107 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 + f'<form method="post" action="{_esc(action)}">' + phone_field + honeypot
                 + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
                 + f'{_esc(c.get("send_label") or "Send me a code")}</button></form></div>')
+    if ntype == "account_addresses":
+        # D8: the visitor's address book. Each address is editable in place and
+        # every write is its own native form posting to the account address
+        # routes. Previews, exports and the Studio canvas get an inert sample.
+        info = account if isinstance(account, dict) else None
+        base = str((info or {}).get("post_base") or "").rstrip("/")
+        node_id = node.get("id") if isinstance(node.get("id"), str) else ""
+        honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                    '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+        title_html = (f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>'
+                      if c.get("title") else "")
+
+        def labelled(name: str, label: object, value: str, kind: str, maxlength: int) -> str:
+            ident = f"mz-addr-{_esc(node_id)}-{name}"
+            if kind == "textarea":
+                control = (f'<textarea class="mz-form-input" id="{ident}" name="{name}"'
+                           f' maxlength="{maxlength}" rows="3" required>{_esc(value)}</textarea>')
+            else:
+                control = (f'<input class="mz-form-input" id="{ident}" name="{name}" type="{kind}"'
+                           f' value="{_esc(value)}" maxlength="{maxlength}" required>')
+            return (f'<div class="mz-form-field"><label class="mz-form-label" for="{ident}">'
+                    f'{_esc(label)}</label>{control}</div>')
+
+        def address_fields(a: dict | None) -> str:
+            a = a or {}
+            return "".join([
+                labelled("label", c.get("label_label") or "Label",
+                         str(a.get("label") or ""), "text", 40),
+                labelled("recipient", c.get("name_label") or "Recipient name",
+                         str(a.get("recipient_name") or ""), "text", 120),
+                labelled("phone", c.get("phone_label") or "Phone",
+                         str(a.get("phone_e164") or ""), "tel", 32),
+                labelled("address", c.get("address_label") or "Address",
+                         str(a.get("address_text") or ""), "textarea", 500),
+            ])
+
+        if info is None:
+            return ('<div class="mz-form mz-form-inert mz-addresses">' + title_html
+                    + '<div class="mz-address-row"><span class="mz-address-badge">'
+                    + _esc(c.get("default_badge") or "Default") + '</span>'
+                    + '<p class="mz-address-line">Sample recipient &middot; Sample address</p></div>'
+                    + '<div class="mz-address-row">'
+                    + '<div class="mz-form-field"><label class="mz-form-label">'
+                    + _esc(c.get("name_label") or "Recipient name") + '</label>'
+                    + '<input class="mz-form-input" type="text" disabled></div>'
+                    + '<div class="mz-form-field"><label class="mz-form-label">'
+                    + _esc(c.get("address_label") or "Address") + '</label>'
+                    + '<textarea class="mz-form-input" rows="3" disabled></textarea></div>'
+                    + '<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>'
+                    + _esc(c.get("save_label") or "Save address") + '</button></div></div>')
+
+        if info.get("state") != "signed_in":
+            return ('<div class="mz-form mz-addresses">' + title_html
+                    + '<p class="mz-form-note">'
+                    + _esc(c.get("signin_text") or "Sign in to see your addresses.") + '</p></div>')
+
+        marker = info.get("marker")
+        message = ""
+        if marker == "addr_ok":
+            message = ('<p class="mz-form-success" role="status">'
+                       + _esc(c.get("saved_text") or "Saved.") + '</p>')
+        elif marker == "addr_full":
+            message = ('<p class="mz-form-error" role="alert">'
+                       + _esc(c.get("full_text") or "You can save up to ten addresses.") + '</p>')
+        elif marker in ("addr_bad", "addr_out"):
+            message = ('<p class="mz-form-error" role="alert">'
+                       + _esc(c.get("error_text") or "Check the name, phone and address.") + '</p>')
+
+        rows = []
+        for a in info.get("addresses") or []:
+            aid = _esc(str(a.get("id") or ""))
+            badge = ('<span class="mz-address-badge">'
+                     + _esc(c.get("default_badge") or "Default") + '</span>'
+                     if a.get("is_default") else "")
+            actions = ('' if a.get("is_default") else
+                       f'<form method="post" action="{_esc(base)}/address/default?lang={lang}">'
+                       + f'<input type="hidden" name="id" value="{aid}">' + honeypot
+                       + '<button class="mz-button mz-button-ghost" type="submit">'
+                       + _esc(c.get("default_label") or "Make default") + '</button></form>')
+            actions += (f'<form method="post" action="{_esc(base)}/address/delete?lang={lang}">'
+                        + f'<input type="hidden" name="id" value="{aid}">' + honeypot
+                        + '<button class="mz-button mz-button-ghost" type="submit">'
+                        + _esc(c.get("delete_label") or "Delete") + '</button></form>')
+            rows.append('<div class="mz-address-row">' + badge
+                        + f'<form method="post" action="{_esc(base)}/address/save?lang={lang}">'
+                        + f'<input type="hidden" name="id" value="{aid}">' + honeypot
+                        + address_fields(a)
+                        + '<button class="mz-button mz-button-secondary mz-form-submit" type="submit">'
+                        + _esc(c.get("save_label") or "Save address") + '</button></form>'
+                        + '<div class="mz-address-actions">' + actions + '</div></div>')
+
+        empty = ("" if rows else
+                 '<p class="mz-form-note">'
+                 + _esc(c.get("empty_text") or "You have not saved an address yet.") + '</p>')
+        add = ('<div class="mz-address-row mz-address-new">'
+               + f'<form method="post" action="{_esc(base)}/address/save?lang={lang}">' + honeypot
+               + address_fields(None)
+               + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
+               + _esc(c.get("save_label") or "Save address") + '</button></form></div>')
+        return ('<div class="mz-form mz-addresses">' + title_html + message
+                + "".join(rows) + empty + add + '</div>')
     if ntype == "cart":
         parts = []
         if c.get("title"):

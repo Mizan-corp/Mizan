@@ -58,10 +58,12 @@ def test_the_registry_covers_the_contract_blocks():
     # 'account' joined with the storefront accounts slice 4: the block, its
     # renderer branch (three states on the published site, inert sample while
     # editing) and the sign-in session it renders from land together.
+    # 'account_addresses' joined with accounts slice 5: the address book block,
+    # its renderer branch and the address table and routes land together.
     assert set(PAGE_BLOCKS) == {"section", "columns", "column", "canvas", "heading", "text", "image",
                                 "gallery", "video_embed", "button", "icon", "icon_list", "spacer",
                                 "divider", "html", "form", "cart", "add_to_cart", "checkout",
-                                "maintenance_track", "account"}
+                                "maintenance_track", "account", "account_addresses"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 

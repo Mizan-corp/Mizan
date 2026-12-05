@@ -704,6 +704,19 @@ PAGE_BLOCKS = {
                             "send_label": ("text", 40), "code_label": ("text", 40),
                             "verify_label": ("text", 40), "signed_in_message": ("text", 200),
                             "signout_label": ("text", 40), "error_text": ("text", 200)}},
+    # Storefront accounts (docs/storefront-accounts-design.md D8): the visitor's
+    # address book. Up to ten addresses, each editable in place, one default.
+    # Every write is a native form posting to the account address routes, and
+    # previews and exports render an inert sample.
+    "account_addresses": {"version": 1, "category": "basic",
+                          "settings": {"visible": "bool"},
+                          "content": {"title": ("text", 120), "empty_text": ("text", 200),
+                                      "label_label": ("text", 40), "name_label": ("text", 40),
+                                      "phone_label": ("text", 40), "address_label": ("text", 40),
+                                      "save_label": ("text", 40), "delete_label": ("text", 40),
+                                      "default_label": ("text", 40), "default_badge": ("text", 40),
+                                      "saved_text": ("text", 200), "error_text": ("text", 200),
+                                      "full_text": ("text", 200), "signin_text": ("text", 200)}},
     "cart": {"version": 1, "category": "basic",
              "settings": {"visible": "bool"},
              "content": {"title": ("text", 120), "empty_message": ("text", 200),
