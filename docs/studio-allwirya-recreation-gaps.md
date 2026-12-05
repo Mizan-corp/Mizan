@@ -123,10 +123,14 @@ G7. MOSTLY RESOLVED 2026-12-05 (#221): typography offers IBM Plex Sans Arabic as
     font-size clamps (mz-size-*) in both renderers. Remaining: no customer font
     upload (the families are fixed ids, not arbitrary names), and no separate
     heading/text size scales.
-G8. Color: no per-element color overrides. Partially addressed 2026-11-25 (N1
-    shipped): theme gained a second surface pair (dark / dark-foreground) and
-    sections/columns accept background=dark, so dark/light alternation is now
-    reachable; accent-on-dark still routes through the single primary role.
+G8. MOSTLY RESOLVED 2026-12-05 (#222): heading and text blocks accept a bounded
+    `tone` (primary / muted / on_dark) rendered as an mz-tone-* class on the node
+    wrapper, so one heading or paragraph can take the accent color, a muted tone
+    or the on-dark text color without changing its section. Earlier (2026-11-25,
+    N1): theme gained a second surface pair (dark / dark-foreground) and
+    sections/columns accept background=dark, so dark/light alternation is
+    reachable. Remaining by design: colors stay theme roles, never arbitrary
+    per-element hex values, and buttons/images have no per-element tone.
 G9. RESOLVED 2026-11-26: doc drift - the "Category cards" preset already exists
     (eabbc70e, Catalog category: artwork + name + text + browse link per card,
     editable in Studio) and covers the category card grid; the service price list
@@ -150,9 +154,9 @@ G11. RULE 2026-12-01 (owner decision): cart, wishlist, account and similar
 With current capabilities a normal user can reproduce the page's STRUCTURE and
 Arabic RTL copy (hero, two cards, services list as pricing_cards, CTA band as
 heading+text+button, footer links) at a recognizable but visually plainer level.
-A faithful clone is blocked mainly by G3 (images), G6 remainder (inline-band
-input layout), G7 remainder (font upload), G8 (color depth), G4
-(heading accent). G1 catalog
+A faithful clone is blocked mainly by G6 remainder (inline-band input layout) and
+G4 (rich text spans). G3 (images), G7 (fonts, except customer upload) and
+G8 (color depth, except arbitrary hex values) are addressed, see the entries. G1 catalog
 search shipped 2026-11-26 (header chrome + `?q=` filtering); only the in-page
 filter and static-content site search variants remain open there.
 

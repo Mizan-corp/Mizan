@@ -18,7 +18,7 @@ const ENUM_SETTINGS: Record<string, string[]> = {
   background: ['background', 'card', 'primary', 'dark', 'dark_raised'],
   size: ['auto', 's', 'm', 'l'],
   wrap: ['normal', 'balance'],
-  tone: ['none', 'primary', 'dark', 'card'],
+  tone: ['none', 'primary', 'dark', 'card', 'muted', 'on_dark'],
   max_width: ['narrow', 'normal', 'wide', 'full'],
   width: ['auto', 'full', 'half', 'third', 'two_thirds', 'three_fifths', 'fit'],
   align: ['start', 'center', 'end'],
