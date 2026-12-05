@@ -32,6 +32,7 @@ from app.db.base import get_db
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
+from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import current_tenant_id, bind_tenant
 
 router = APIRouter(tags=["Public site pages"])
@@ -77,6 +78,16 @@ def _public_host(request: Request) -> str | None:
     if not host or "," in host or ":" in host or not _HOST_RE.fullmatch(host):
         return None
     return host
+
+
+def _has_account_block(node) -> bool:
+    """Whether this tree carries the Account block at all: without it the visitor
+    route does not read a session cookie or touch the sessions table."""
+    if isinstance(node, dict):
+        if node.get("type") == "account":
+            return True
+        return any(_has_account_block(c) for c in (node.get("children") or []))
+    return False
 
 
 def _rate_ok(key: str) -> bool:
@@ -269,7 +280,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          form_sent: str | None = None, cart_cookie: str | None = None,
                          cart_set_base: str | None = None, cart_allow_data: bool = False,
                          cart_add_base: str | None = None, checkout: dict | None = None,
-                         track: dict | None = None) -> str:
+                         track: dict | None = None, account: dict | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -316,7 +327,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
-                           checkout=checkout, track=track)
+                           checkout=checkout, track=track, account=account)
 
 
 @router.api_route("/site/{slug}/{page_path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -393,6 +404,27 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 track["result"] = await consume_lookup(db, tr_token)
                 await db.commit()
                 await bind_tenant(db, row.tid)
+        # Storefront accounts (D11): which of the Account block's three states this
+        # visitor gets. A session cookie decides "signed in"; the redirect marker
+        # decides "code entry"; anything else is signed out. A refresh of the
+        # sliding expiry commits, so the tenant is bound again afterwards.
+        account = None
+        if _has_account_block(page.published_tree):
+            token = (getattr(request, "cookies", None) or {}).get(f"mizan_acct_{slug}")
+            visitor, wrote = await read_visitor(db, token)
+            if wrote:
+                await db.commit()
+                await bind_tenant(db, row.tid)
+            marker = request.query_params.get("account")
+            state = "signed_in" if visitor else (
+                "code_entry" if marker in ("sent", "bad") else "signed_out")
+            account = {
+                "post_base": f"/account/{slug}/{page_path}",
+                "state": state,
+                "error": marker == "bad",
+                "name": (visitor or {}).get("name"),
+                "phone": (visitor or {}).get("phone_e164"),
+            }
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(
@@ -412,6 +444,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
                           "ordered": request.query_params.get("ordered")},
                 track=track,
+                account=account,
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),

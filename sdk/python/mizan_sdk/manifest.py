@@ -695,6 +695,15 @@ PAGE_BLOCKS = {
              "content": {"title": ("text", 120), "name_label": ("text", 40), "email_label": ("text", 40),
                          "phone_label": ("text", 40), "message_label": ("text", 40),
                          "submit_label": ("text", 40), "success_message": ("text", 200)}},
+    # Storefront accounts (docs/storefront-accounts-design.md D11): one block that
+    # renders signed-out (phone form), code-entry and signed-in states on the
+    # published runtime, and an inert sample everywhere else.
+    "account": {"version": 1, "category": "basic",
+                "settings": {"visible": "bool"},
+                "content": {"title": ("text", 120), "phone_label": ("text", 40),
+                            "send_label": ("text", 40), "code_label": ("text", 40),
+                            "verify_label": ("text", 40), "signed_in_message": ("text", 200),
+                            "signout_label": ("text", 40), "error_text": ("text", 200)}},
     "cart": {"version": 1, "category": "basic",
              "settings": {"visible": "bool"},
              "content": {"title": ("text", 120), "empty_message": ("text", 200),

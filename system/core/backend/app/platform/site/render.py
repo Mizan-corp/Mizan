@@ -206,7 +206,8 @@ def _icon_svg(name: str) -> str:
 def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None = None,
                        form_action_base: str | None = None, form_sent: str | None = None,
                        cart: dict | None = None, cart_add_base: str | None = None,
-                       checkout: dict | None = None, track: dict | None = None) -> str:
+                       checkout: dict | None = None, track: dict | None = None,
+                       account: dict | None = None) -> str:
     ntype = node.get("type")
     if ntype not in PAGE_BLOCKS:
         return ""
@@ -214,7 +215,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     # become CSS classes on the single-render visitor route); inner renders content.
     s = _settings(node, device)
     c = _content(node, lang)
-    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track)
+    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track, account)
                    for k in node.get("children") or [] if isinstance(k, dict))
 
     if ntype == "section":
@@ -259,7 +260,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             track_style = f' style="--mz-tracks-m:{m_weights}"'
         if s.get("reverse") is True:
             kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
-                                        checkout, track)
+                                        checkout, track, account)
                            for k in reversed(node.get("children") or []) if isinstance(k, dict))
         return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
     if ntype == "column":
@@ -378,6 +379,63 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         return (f'<div class="mz-form mz-form-inert{align_cls}">'
                 + "".join(parts)
                 + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
+    if ntype == "account":
+        # D11: one block, three states on the published runtime - signed out (phone
+        # form), code entry, signed in. The visitor route passes `account`; in
+        # previews and exports it is absent, so the block renders a signed-out
+        # sample that can never post, the same rule as the form and cart blocks.
+        # No phone number rides in a URL: the code-entry state asks for it again.
+        parts = []
+        if c.get("title"):
+            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
+        honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+                    '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+        node_id = node.get("id") if isinstance(node.get("id"), str) else ""
+        info = account if isinstance(account, dict) else None
+        state = info.get("state") if info else None
+        base = str((info or {}).get("post_base") or "").rstrip("/")
+        phone_label = c.get("phone_label") or "Phone number"
+        phone_field = (
+            f'<div class="mz-form-field"><label class="mz-form-label" for="mz-acct-{_esc(node_id)}-phone">'
+            f'{_esc(phone_label)}</label>'
+            f'<input class="mz-form-input" id="mz-acct-{_esc(node_id)}-phone" name="phone" type="tel"'
+            f' autocomplete="tel" maxlength="32" required></div>')
+        if state == "signed_in":
+            who = info.get("name") or info.get("phone") or ""
+            greeting = c.get("signed_in_message") or "You are signed in."
+            action = f"{base}/signout?lang={lang}"
+            return ('<div class="mz-form mz-account mz-account-in">' + "".join(parts)
+                    + f'<p class="mz-form-success" role="status">{_esc(greeting)}</p>'
+                    + (f'<p class="mz-account-who">{_esc(who)}</p>' if who else "")
+                    + f'<form method="post" action="{_esc(action)}">' + honeypot
+                    + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
+                    + f'{_esc(c.get("signout_label") or "Sign out")}</button></form></div>')
+        if state == "code_entry":
+            action = f"{base}/verify?lang={lang}"
+            error = ""
+            if info.get("error") is True:
+                error = ('<p class="mz-form-error" role="alert">'
+                         + _esc(c.get("error_text") or "That code is not right. Try again.") + '</p>')
+            code_field = (
+                f'<div class="mz-form-field"><label class="mz-form-label" for="mz-acct-{_esc(node_id)}-code">'
+                + _esc(c.get("code_label") or "The code") + '</label>'
+                f'<input class="mz-form-input" id="mz-acct-{_esc(node_id)}-code" name="code" type="text"'
+                ' inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>')
+            return ('<div class="mz-form mz-account mz-account-code">' + "".join(parts) + error
+                    + f'<form method="post" action="{_esc(action)}">' + phone_field + code_field + honeypot
+                    + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
+                    + f'{_esc(c.get("verify_label") or "Verify")}</button></form></div>')
+        if info is None:
+            return ('<div class="mz-form mz-form-inert mz-account">' + "".join(parts)
+                    + f'<div class="mz-form-field"><label class="mz-form-label">{_esc(phone_label)}</label>'
+                      '<input class="mz-form-input" type="tel" disabled></div>'
+                    + '<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>'
+                    + f'{_esc(c.get("send_label") or "Send me a code")}</button></div>')
+        action = f"{base}/code?lang={lang}"
+        return ('<div class="mz-form mz-account mz-account-out">' + "".join(parts)
+                + f'<form method="post" action="{_esc(action)}">' + phone_field + honeypot
+                + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
+                + f'{_esc(c.get("send_label") or "Send me a code")}</button></form></div>')
     if ntype == "cart":
         parts = []
         if c.get("title"):
@@ -561,7 +619,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
 def _render_node(node: dict, lang: str, device: str, link_base: str | None = None,
                  form_action_base: str | None = None, form_sent: str | None = None,
                  cart: dict | None = None, cart_add_base: str | None = None,
-                 checkout: dict | None = None, track: dict | None = None) -> str:
+                 checkout: dict | None = None, track: dict | None = None,
+                 account: dict | None = None) -> str:
     # Per-device visibility on the single-render visitor route: the page is
     # rendered once (desktop settings) and narrow viewports adapt through media
     # queries, so a mobile `visible` override becomes a CSS class instead of a
@@ -575,7 +634,7 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
     elif device == "desktop" and ((node.get("settings") or {}).get("mobile") or {}).get("visible") is False:
         device_visibility_class = "mz-hide-mobile"
     rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
-                                  checkout, track)
+                                  checkout, track, account)
     if not rendered:
         return ""
     if device_visibility_class:
@@ -732,7 +791,7 @@ def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate:
                 link_base: str | None = None, form_action_base: str | None = None,
                 form_sent: str | None = None, cart: dict | None = None,
                 cart_add_base: str | None = None, checkout: dict | None = None,
-                track: dict | None = None) -> str:
+                track: dict | None = None, account: dict | None = None) -> str:
     """The page body: every visible block of the published tree, in order.
     `form_action_base`: per-page submission URL prefix (e.g. "/forms/studio/about");
     when set, form blocks render as live POST forms to <base>/<node_id>. `form_sent`:
@@ -755,7 +814,7 @@ def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate:
     if unresolved(tree):
         raise ValueError("Dynamic content requires authorized provider resolution before rendering.")
     return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout,
-                        track)
+                        track, account)
 
 
 def _site_link(href: str, link_base: str | None) -> str:
@@ -1070,7 +1129,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     device: str = "desktop", link_base: str | None = None,
                     form_action_base: str | None = None, form_sent: str | None = None,
                     cart: dict | None = None, cart_add_base: str | None = None,
-                    checkout: dict | None = None, track: dict | None = None) -> str:
+                    checkout: dict | None = None, track: dict | None = None,
+                    account: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -1125,6 +1185,6 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,
-                                     checkout=checkout, track=track) + footer_html
+                                     checkout=checkout, track=track, account=account) + footer_html
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme), body=body)

@@ -3,7 +3,7 @@ import {toPageTree} from './pagetree';
 import {initialProject} from './model';
 import {changeStructure} from './nativeStructure';
 import {nativeNodes,nativeUndo,assertNativeTree} from './nativeTree';
-import {readableName} from './nativePresets';
+import {readableName,blockCatalog} from './nativePresets';
 it('adds editable presets with unique IDs while leaving prior content untouched',()=>{
  const tree=toPageTree(initialProject),original=structuredClone(tree);
  let state={tree,past:[] as typeof tree[],future:[] as typeof tree[]};
@@ -23,4 +23,20 @@ it('contact_form preset is a valid native tree with a real form block',()=>{
  expect(forms[0].settings.desktop?.field_name).toBe(true);
  expect(forms[0].content.en?.email_label).toBe('Email');
  expect(readableName(forms[0])).toBe('Contact us');
+});
+it('account preset is a valid native tree with one account block',()=>{
+ const tree=toPageTree(initialProject);
+ const state=changeStructure({tree,past:[] as typeof tree[],future:[] as typeof tree[]},{kind:'preset',preset:'account'});
+ assertNativeTree(state.tree);
+ const blocks=nativeNodes(state.tree).filter(n=>n.type==='account');
+ expect(blocks).toHaveLength(1);
+ expect(blocks[0].content.en?.send_label).toBe('Send me a code');
+ expect(blocks[0].content.en?.verify_label).toBe('Verify');
+ // Interactive blocks label by type in the layers list, like cart and checkout.
+ expect(readableName(blocks[0])).toBe('account');
+});
+it('the block library lists the account block under Functions',()=>{
+ const entry=blockCatalog.find(b=>b.id==='account');
+ expect(entry?.category).toBe('Functions');
+ expect(entry?.description).toContain('WhatsApp');
 });
