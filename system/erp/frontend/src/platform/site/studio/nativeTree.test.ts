@@ -76,3 +76,17 @@ describe('icon_list native editing',()=>{
     expect(()=>assertNativeTree(bad)).toThrow();
   });
 });
+
+it('accepts the text color tones on heading and text and refuses them elsewhere', () => {
+  const base = structuredClone(compositions()[1]);
+  const column = base.children![0].children![0];
+  (column.children![0].settings.desktop as Record<string,unknown>).tone='muted';
+  (column.children![1].settings.desktop as Record<string,unknown>).tone='on_dark';
+  expect(()=>assertNativeTree(base)).not.toThrow();
+  const unknown = structuredClone(base);
+  (unknown.children![0].children![0].children![1].settings.desktop as Record<string,unknown>).tone='neon';
+  expect(()=>assertNativeTree(unknown)).toThrow();
+  const otherBlock = structuredClone(base);
+  (otherBlock.children![0].children![0].children![0].settings.desktop as Record<string,unknown>).tone='card';
+  expect(()=>assertNativeTree(otherBlock)).toThrow();
+});

@@ -511,3 +511,11 @@ re-verified as fixed:
 - Studio: the design panel offers the new text family and the optional heading family, the native preview applies both (`--mz-font-display`), and the older canvas maps the new id to its CSS stack instead of dropping it on load.
 - Not covered yet (debt unchanged): separate heading/text size scales, and uploading a customer's own font files. The families are fixed ids, not arbitrary family names.
 - Proof: backend `tests/test_site_fonts.py` (face rules, allow-lists, route whitelist and traversal), frontend `treerender.test.ts` and `sharedChrome.test.ts` cases, plus a published-page screenshot in the PR.
+
+## 2026-12-05 — PER-ELEMENT TEXT COLOR (tone) ON HEADINGS AND TEXT
+
+- `heading` and `text` blocks accept a bounded `tone` setting: `primary` (the site's accent role), `muted` (the foreground at 62%), or `on_dark` (the dark-surface text role). It is a registry enum in `manifest.py`, so the generic class builder emits `mz-tone-*` on the node wrapper and no CSS ever comes from the tree.
+- CSS colors the node only where the block is actually a heading or a text block (`.mz-node:has(>.mz-heading).mz-tone-primary`, same for `.mz-text`), so the existing icon-badge tones keep their own meaning.
+- Studio: the per-node "التنسيق وإعدادات الجهاز" panel picks the tone up automatically from the mirrored settings map (`nativeTree.ts`), and the preview carries the same classes (`studio.css`).
+- Remaining color depth (by design, not debt): colors are theme roles, never arbitrary per-element hex values; buttons and images have no per-element tone.
+- Proof: `tests/test_site_text_tone.py` (three tones accepted per block, unknown and cross-block tones refused, class emitted, CSS present, no class when unset) and a `nativeTree.test.ts` case for the mirrored map.
