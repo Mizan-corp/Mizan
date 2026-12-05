@@ -41,6 +41,12 @@ export type SiteCustomerOrders = {
   items: SiteOrder[];
 };
 
+export type SenderStatus = {
+  channel: "whatsapp" | "merchant_visible";
+  state: string | null;
+  ready: boolean;
+};
+
 export function createSiteCustomersClient({ baseUrl }: { baseUrl: string }) {
   return {
     listPendingCodes: () =>
@@ -49,5 +55,6 @@ export function createSiteCustomersClient({ baseUrl }: { baseUrl: string }) {
       siteJsonRequest<SiteCustomersList>(baseUrl, "GET", "/site/customers"),
     customerOrders: (customerId: string) =>
       siteJsonRequest<SiteCustomerOrders>(baseUrl, "GET", `/site/customers/${customerId}/orders`),
+    senderStatus: () => siteJsonRequest<SenderStatus>(baseUrl, "GET", "/site/customers/sender"),
   };
 }

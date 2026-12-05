@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.0.1/unused")
 os.environ.setdefault("SECRET_KEY", "offline-test-not-used-for-signing")
@@ -123,6 +123,55 @@ class PendingCodeTests(unittest.IsolatedAsyncioTestCase):
         out = await customers.list_pending_codes(db=db, user=user)
         self.assertEqual(out["items"], [])
         self.assertEqual(db.execute.await_count, 1)
+
+
+class SenderStatusTests(unittest.IsolatedAsyncioTestCase):
+    """The panel's sender line: the fallback says so, and a WhatsApp session
+    reports its own state once, then from a short cache."""
+
+    def setUp(self):
+        customers._sender_cache.clear()
+
+    async def test_the_default_channel_is_the_merchant_visible_fallback(self):
+        user = SimpleNamespace(tenant_id=TID)
+        out = await customers.sender_status(user=user)
+        self.assertEqual(out["channel"], "merchant_visible")
+        self.assertIsNone(out["state"])
+        self.assertFalse(out["ready"])
+
+    async def test_a_ready_whatsapp_session_is_reported_and_cached(self):
+        class Sender:
+            channel = "whatsapp"
+            cache_key = "http://gw|otp"
+            calls = 0
+
+            async def session_state(self):
+                type(self).calls += 1
+                return "ready"
+
+        with patch.object(customers, "build_code_sender", return_value=Sender()), \
+                patch.object(customers, "WhatsAppSender", Sender):
+            user = SimpleNamespace(tenant_id=TID)
+            first = await customers.sender_status(user=user)
+            second = await customers.sender_status(user=user)
+        self.assertEqual(first, {"channel": "whatsapp", "state": "ready", "ready": True})
+        self.assertEqual(second, first)
+        self.assertEqual(Sender.calls, 1)  # the second answer came from the cache
+
+    async def test_a_dropped_session_reports_its_state(self):
+        class Sender:
+            channel = "whatsapp"
+            cache_key = "http://gw|otp"
+
+            async def session_state(self):
+                return "disconnected"
+
+        with patch.object(customers, "build_code_sender", return_value=Sender()), \
+                patch.object(customers, "WhatsAppSender", Sender):
+            user = SimpleNamespace(tenant_id=TID)
+            out = await customers.sender_status(user=user)
+        self.assertEqual(out["state"], "disconnected")
+        self.assertFalse(out["ready"])
 
 
 class CustomerListTests(unittest.IsolatedAsyncioTestCase):

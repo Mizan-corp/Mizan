@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // Website tab customers section: the pending one-time codes the merchant reads out,
 // the site's customers with their order counts, and one customer's orders on demand.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
   listPendingCodes: vi.fn(),
   listCustomers: vi.fn(),
   customerOrders: vi.fn(),
+  senderStatus: vi.fn(),
 }));
 
 vi.mock("./siteCustomers", () => ({
@@ -15,6 +16,7 @@ vi.mock("./siteCustomers", () => ({
     listPendingCodes: state.listPendingCodes,
     listCustomers: state.listCustomers,
     customerOrders: state.customerOrders,
+    senderStatus: state.senderStatus,
   }),
 }));
 
@@ -64,6 +66,10 @@ const order = {
   items: [],
 };
 
+beforeEach(() => {
+  state.senderStatus.mockResolvedValue({ channel: "merchant_visible", state: null, ready: false });
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -94,6 +100,31 @@ describe("WebsiteCustomers", () => {
     // Collapsing drops the order list again.
     fireEvent.click(screen.getByRole("button", { name: "طلبات +201012345678" }));
     await waitFor(() => expect(screen.queryByText("WEB-1001")).toBeNull());
+  });
+
+  it("says which channel carries codes and when WhatsApp is down", async () => {
+    state.listPendingCodes.mockResolvedValue({ items: [code], interim: true });
+    state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
+    state.senderStatus.mockResolvedValue({ channel: "whatsapp", state: "disconnected", ready: false });
+    render(<WebsiteCustomers apiBase="/api" />);
+    expect(await screen.findByText("واتساب مش متصل - الأكواد هنا بس")).toBeTruthy();
+    expect(screen.getByText("disconnected")).toBeTruthy();
+  });
+
+  it("says the panel is the interim path when WhatsApp is not configured", async () => {
+    state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
+    state.listCustomers.mockResolvedValue({ items: [], page: 1, page_size: 50 });
+    render(<WebsiteCustomers apiBase="/api" />);
+    expect(await screen.findByText("المسار المؤقت: الأكواد بتظهر هنا")).toBeTruthy();
+  });
+
+  it("keeps the panel usable when the sender check fails", async () => {
+    state.listPendingCodes.mockResolvedValue({ items: [code], interim: true });
+    state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
+    state.senderStatus.mockRejectedValue(new Error("gateway down"));
+    render(<WebsiteCustomers apiBase="/api" />);
+    expect(await screen.findByText("123456")).toBeTruthy();
+    expect(screen.queryByText("واتساب مش متصل - الأكواد هنا بس")).toBeNull();
   });
 
   it("shows the empty state when there are no codes and no customers", async () => {
