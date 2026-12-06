@@ -22,6 +22,7 @@ os.environ.setdefault('PUBLIC_SITE_HOST', 'sites.example')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
 
+from website_api import ratelimit
 from website_api.routers import public_accounts as pa
 from website_api.routers import public_pages as pp
 
@@ -94,6 +95,13 @@ def visitor_row():
 
 class WishlistWriteTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pa._code_hits.clear()
         pa._verify_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST

@@ -103,8 +103,21 @@ class RateLimitTests(unittest.IsolatedAsyncioTestCase):
         delete = next(c for c in s.calls if c[0].startswith('DELETE'))
         self.assertEqual(delete[1]['prefix'], '3600:%')
 
-    async def test_windows_outside_one_second_to_one_hour_are_refused(self):
-        for bad in (0, -1, 3601):
+    async def test_the_day_class_is_allowed_and_keeps_two_days(self):
+        s = FakeSession([1])
+        with patch.object(rl, '_open_session', opener(s)):
+            self.assertIs(await rl.allow('verify:host:site:+201000000000', 86400, 30,
+                                         lambda: self.fail('no fallback')), True)
+        delete = next(c for c in s.calls if c[0].startswith('DELETE'))
+        self.assertEqual(delete[1]['prefix'], '86400:%')
+        window_start = s.calls[0][1]['w']
+        self.assertEqual(delete[1]['cutoff'], window_start - 2 * 86400)
+        bucket = s.calls[0][1]['b']
+        self.assertTrue(bucket.startswith('86400:'))
+        self.assertNotIn('201000000000', bucket)
+
+    async def test_windows_outside_one_second_to_one_day_are_refused(self):
+        for bad in (0, -1, 86401):
             with self.assertRaises(ValueError):
                 await rl.allow('k', bad, 5, lambda: True)
 

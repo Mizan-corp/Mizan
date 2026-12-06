@@ -28,6 +28,7 @@ os.environ.setdefault('PUBLIC_SITE_HOST', 'sites.example')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
 
+from website_api import ratelimit
 from website_api.routers import public_accounts as pa
 from website_api.routers import public_pages as pp
 
@@ -105,6 +106,13 @@ class NormalizePhoneTests(unittest.TestCase):
 
 class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pa._code_hits.clear()
         pa._verify_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
@@ -190,12 +198,33 @@ class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.status_code, 404)
 
 
+    async def test_the_shared_counter_denies_without_reading_the_database(self):
+        db = db_scripted([])
+        shared = AsyncMock(return_value=False)
+        with patch.object(ratelimit, "allow", shared):
+            with self.assertRaises(HTTPException) as caught:
+                await self._post(db, "code", [("phone", "01012345678")])
+        self.assertEqual(caught.exception.status_code, 404)
+        key, window, limit = shared.await_args.args[:3]
+        self.assertEqual(key, f"code:203.0.113.10:{HOST}:site")
+        self.assertEqual((window, limit), (pa._CODE_RATE_WINDOW_SECONDS,
+                                           pa._CODE_RATE_MAX_REQUESTS))
+        db.execute.assert_not_called()
+
+
 class CodeDeliveryTests(unittest.IsolatedAsyncioTestCase):
     """D5 wiring: the row is written as the merchant-visible fallback, and a
     sender that carries the code takes the plaintext copy away. A sender that is
     down changes nothing and never fails the visitor's request."""
 
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pa._code_hits.clear()
         pa._verify_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
@@ -258,6 +287,13 @@ class CodeDeliveryTests(unittest.IsolatedAsyncioTestCase):
 
 class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pa._code_hits.clear()
         pa._verify_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
@@ -277,6 +313,19 @@ class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
         return types.SimpleNamespace(
             id=uuid.uuid4(), attempts=attempts, code_salt=salt,
             code_hash=hashlib.sha256((salt + ":" + code).encode("ascii")).hexdigest())
+
+    async def test_the_verify_window_is_a_shared_day_per_phone(self):
+        db = db_scripted([self._pending()])
+        # First call is the code-request window in the shared gate, second is the
+        # per-phone verification window this test pins.
+        shared = AsyncMock(side_effect=[True, False])
+        with patch.object(ratelimit, "allow", shared):
+            res = await self._post(db, [("phone", "01012345678"), ("code", "123456")])
+        self.assertIn("account=bad", res.headers["location"])
+        self.assertTrue(shared.await_args_list[0].args[0].startswith("code:"))
+        key, window, limit = shared.await_args_list[1].args[:3]
+        self.assertEqual(key, f"verify:{HOST}:site:+201012345678")
+        self.assertEqual((window, limit), (24 * 60 * 60, 30))
 
     async def test_a_malformed_code_is_uniform(self):
         db = db_scripted([])
@@ -346,6 +395,13 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
     the row and clears the cookie."""
 
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pa._code_hits.clear()
         pa._verify_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
