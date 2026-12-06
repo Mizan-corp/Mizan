@@ -26,6 +26,7 @@ from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.platform.site.models import SiteFormSubmission
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
+from .. import ratelimit
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
 
 router = APIRouter(tags=["Public site forms"])
@@ -112,7 +113,9 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
         except ValueError:
             raise _not_found() from None
     client = request.client.host if request.client else "unknown"
-    if not _form_rate_ok(f"{client}:{host}:{slug}:{page_path}:{node_id}"):
+    visitor_key = f"{client}:{host}:{slug}:{page_path}:{node_id}"
+    if not await ratelimit.allow(visitor_key, _FORM_RATE_WINDOW_SECONDS, _FORM_RATE_MAX_REQUESTS,
+                                 lambda: _form_rate_ok(visitor_key)):
         raise _not_found()
 
     lang = request.query_params.get("lang")
