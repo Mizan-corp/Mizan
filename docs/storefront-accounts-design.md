@@ -128,6 +128,15 @@ the code clears `code_plain` and records `sent_via`, and a sender that is down
 changes nothing and the visitor still gets the same uniform answer. A send never
 claims delivery - the gateway's 201 means accepted, not received.
 
+**Delivery settings and retries moved to their own document.**
+`docs/storefront-otp-delivery.md` carries the environment variables, the gateway
+contract, the one-retry policy and every failure case. One thing it records that
+belongs here too: an **email fallback is deferred**. A visitor has no address on
+file - `site_customers` is keyed by phone and the sign-in form posts a phone only -
+so the only fallback today is the merchant-visible panel. Adding email would mean
+collecting an address on the sign-in form and changing the uniform-answer rule,
+which is the owner's decision, not a wiring change.
+
 **D6 - Accounts are scoped per merchant site and never shared.** Two merchants
 in the same deployment keep separate customer rows for the same phone. There is
 no cross-site identity, no shared session cookie, no directory of phones, and
