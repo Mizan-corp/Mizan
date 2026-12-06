@@ -66,9 +66,32 @@ _HEADERS = {
 
 def _configured_host() -> str | None:
     """The registered public host from trusted server configuration (env), not
-    from any client header. Empty means the visitor route is disabled here."""
+    from any client header. Empty means the visitor route is disabled here.
+    A suffix form (".c.example" or "*.c.example") is not a literal host and is
+    handled by _workspace_label instead."""
     host = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    if _configured_suffix():
+        return None
     return host if host and _HOST_RE.fullmatch(host) else None
+
+
+def _configured_suffix() -> str | None:
+    """".domain" when PUBLIC_SITE_HOST is the per-workspace suffix form."""
+    value = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    if value.startswith("*."):
+        value = value[1:]
+    if not value.startswith(".") or not _HOST_RE.fullmatch(value[1:]):
+        return None
+    return value
+
+
+def _workspace_label(host: str | None) -> str | None:
+    """The single DNS label in front of the configured suffix, or None."""
+    suffix = _configured_suffix()
+    if host is None or suffix is None or not host.endswith(suffix):
+        return None
+    label = host[: -len(suffix)]
+    return label if _SLUG_RE.fullmatch(label) else None
 
 
 def _public_host(request: Request) -> str | None:
@@ -377,7 +400,8 @@ def _synthetic_ok(tree, host: str) -> bool:
     return not _has_bound_node(tree) and _urls_stay_on_host(tree, host)
 
 
-async def _activation(db: AsyncSession, host: str, slug: str, page_path: str):
+async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
+                      by_tenant_slug: bool = False):
     """Minimum unbound platform lookup: exactly one row keyed by the exact
     (host, slug, page_path) triple. One row per publishable page, so an
     unrelated published page in the same site is never servable through this
@@ -390,6 +414,7 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str):
             " a.theme AS activation_theme"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.page_path = :p AND a.enabled IS TRUE"
+            + (" AND t.slug = :s" if by_tenant_slug else "")
         ), {"h": host, "s": slug, "p": page_path})).first()
     finally:
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
@@ -483,7 +508,15 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
     configured = _configured_host()
     # The request must have arrived through the registered domain this
     # deployment is configured for; a matching Host alone is never enough.
-    if host is None or configured is None or host != configured:
+    label = None
+    if configured is None:
+        # Per-workspace suffix host: the workspace is the tenant whose own slug
+        # equals the host label. The URL path never selects the workspace; it
+        # must simply agree with it.
+        label = _workspace_label(host)
+        if label is None or slug != label:
+            raise _not_found()
+    elif host is None or host != configured:
         raise _not_found()
     if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
         raise _not_found()
@@ -491,7 +524,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
     if not _rate_ok(f"{client}:{host}"):
         raise _not_found()
 
-    row = await _activation(db, host, slug, page_path)
+    row = await _activation(db, host, slug, page_path, by_tenant_slug=label is not None)
     if row is None or row.tstatus != "active":
         raise _not_found()
 

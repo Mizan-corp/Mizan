@@ -45,6 +45,35 @@ async def _respond(send, status: int, body: dict) -> None:
 ROBOTS = b"User-agent: *\nDisallow: /\n"
 
 
+# --- Public storefront hosts -------------------------------------------------
+# PUBLIC_SITE_HOST may name one literal host (exact match, unchanged) or a
+# suffix form for per-workspace storefronts: ".c.allmizan.live" or
+# "*.c.allmizan.live". A suffix form sends exactly one label of host under that
+# suffix to the website backend, which then resolves the workspace from the
+# tenant row. The label map below is untouched for every other host.
+_PUBLIC_SITE_HOST = (os.environ.get("PUBLIC_SITE_HOST") or "").strip().lower()
+
+
+def _public_host_suffix(value: str) -> str:
+    """The suffix form of PUBLIC_SITE_HOST as ".domain", or "" for a literal."""
+    if value.startswith("*."):
+        return value[1:]
+    if value.startswith("."):
+        return value
+    return ""
+
+
+def _public_workspace_label(host: str) -> str | None:
+    """The single workspace label a suffix-form public host carries, or None."""
+    suffix = _public_host_suffix(_PUBLIC_SITE_HOST)
+    if not suffix or not host.endswith(suffix):
+        return None
+    label = host[: -len(suffix)]
+    if not label or "." in label or label in BY_LABEL:
+        return None
+    return label
+
+
 def _noindex(send):
     """The APIs are not for search engines (ADR-016): every answer says so."""
     async def wrapped(message):
@@ -83,7 +112,10 @@ async def app(scope, receive, send):
             await send({"type": "http.response.body", "body": ROBOTS})
             return
     host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"host"), "")
-    target = BY_LABEL.get(host.split(":")[0].split(".")[0].lower())
+    bare = host.split(":")[0].lower()
+    target = BY_LABEL.get(bare.split(".")[0])
+    if target is None and _public_workspace_label(bare) is not None:
+        target = APPS["website"]
     if target is None:
         if scope["type"] == "http":
             await _respond(send, 404, {"detail": "Unknown API host"})
