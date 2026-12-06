@@ -39,6 +39,38 @@ RUN find website/frontend/dist -type f \( -name '*.html' -o -name '*.js' -o -nam
 FROM nginx:1.27-alpine
 RUN rm /etc/nginx/conf.d/default.conf
 COPY deploy/server/nginx.conf /etc/nginx/conf.d/mizan.conf
+
+# Per-workspace public storefront hosts (<slug>-c.allmizan.live). The tunnel's
+# catch-all lands every label under the domain on this server, and these go to the
+# API, whose dispatcher sends a pattern host to the website backend. The host shape
+# comes from PUBLIC_SITE_HOST_PATTERN and is never written out by hand: {slug} is
+# replaced by a one-label matcher. Pass the same pattern PUBLIC_SITE_HOST carries at
+# build time (--build-arg) when the shape changes; with no {slug} in it, no block is
+# generated and per-workspace hosts keep today's behaviour (the ERP shell).
+ARG PUBLIC_SITE_HOST_PATTERN="{slug}-c.allmizan.live"
+RUN set -eu; \
+    if printf '%s' "$PUBLIC_SITE_HOST_PATTERN" | grep -q '{slug}'; then \
+      before=$(printf '%s' "${PUBLIC_SITE_HOST_PATTERN%%\{slug\}*}" | sed 's/\./\\./g'); \
+      after=$(printf '%s' "${PUBLIC_SITE_HOST_PATTERN#*\{slug\}}" | sed 's/\./\\./g'); \
+      { \
+        echo '# Generated at build time from PUBLIC_SITE_HOST_PATTERN.'; \
+        echo 'server {'; \
+        echo '    listen 8080;'; \
+        echo "    server_name ~^${before}[a-z0-9][a-z0-9-]*${after}\$;"; \
+        echo '    resolver 127.0.0.11 valid=10s ipv6=off;'; \
+        echo '    set $mizan_api api:8000;'; \
+        echo '    location / {'; \
+        echo '        proxy_set_header Host $host;'; \
+        echo '        proxy_set_header X-Forwarded-Proto $scheme;'; \
+        echo '        proxy_set_header X-Real-IP $remote_addr;'; \
+        echo '        proxy_pass http://$mizan_api;'; \
+        echo '    }'; \
+        echo '}'; \
+      } >> /etc/nginx/conf.d/mizan.conf; \
+      echo "public storefront hosts: ${before}[a-z0-9][a-z0-9-]*${after}"; \
+    else \
+      echo "public storefront hosts: none (PUBLIC_SITE_HOST_PATTERN has no {slug})"; \
+    fi
 COPY deploy/server/mizan-common.conf deploy/server/mizan-panel-headers.conf deploy/server/mizan-panels.conf /etc/nginx/
 COPY --from=build /repo/website/frontend/dist /srv/web/website
 COPY --from=build /repo/system/erp/frontend/dist /srv/web/system

@@ -64,11 +64,72 @@ _HEADERS = {
 }
 
 
+_SLUG_SLOT = "{slug}"
+
+
+def _host_pattern() -> tuple[str, str] | None:
+    """(before, after) around the workspace slug in PUBLIC_SITE_HOST, or None
+    when the setting names one literal host.
+
+    The shape is configuration, never code: "{slug}-c.example.com",
+    "site-{slug}.example.com", "{slug}.example.com" all work, and
+    ".example.com" / "*.example.com" are shorthand for "{slug}.example.com".
+    """
+    value = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    if not value:
+        return None
+    if _SLUG_SLOT not in value:
+        if value.startswith("*."):
+            value = value[1:]
+        if not value.startswith("."):
+            return None
+        value = _SLUG_SLOT + value
+    before, _, after = value.partition(_SLUG_SLOT)
+    if _SLUG_SLOT in after or not _HOST_RE.fullmatch((before + "a" + after).replace("..", ".")):
+        return None
+    return before, after
+
+
 def _configured_host() -> str | None:
     """The registered public host from trusted server configuration (env), not
-    from any client header. Empty means the visitor route is disabled here."""
+    from any client header. Empty means the visitor route is disabled here.
+    A per-workspace pattern is not one literal host: _workspace_label handles
+    it, and this returns None."""
     host = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    if _host_pattern() is not None:
+        return None
     return host if host and _HOST_RE.fullmatch(host) else None
+
+
+def _workspace_label(host: str | None) -> str | None:
+    """The workspace slug carried by a per-workspace host, or None."""
+    pattern = _host_pattern()
+    if host is None or pattern is None:
+        return None
+    before, after = pattern
+    if not host.startswith(before) or not host.endswith(after):
+        return None
+    label = host[len(before): len(host) - len(after)] if after else host[len(before):]
+    return label if _SLUG_RE.fullmatch(label) else None
+
+
+def _workspace_gate(host: str | None, slug: str) -> str | None:
+    """The host boundary every anonymous visitor route shares.
+
+    Literal PUBLIC_SITE_HOST: the host must equal it exactly, unchanged; returns
+    None. Pattern PUBLIC_SITE_HOST: the host must match the pattern and the URL
+    slug must be the workspace label; returns that label, so the activation
+    lookup keys on the tenant.
+    """
+    configured = _configured_host()
+    if configured is not None:
+        if host is None or host != configured:
+            raise _not_found()
+        return None
+    label = _workspace_label(host)
+    if label is None or slug != label:
+        raise _not_found()
+    return label
 
 
 def _public_host(request: Request) -> str | None:
@@ -377,12 +438,18 @@ def _synthetic_ok(tree, host: str) -> bool:
     return not _has_bound_node(tree) and _urls_stay_on_host(tree, host)
 
 
-async def _activation(db: AsyncSession, host: str, slug: str, page_path: str):
+async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
+                      by_tenant_slug: bool | None = None):
     """Minimum unbound platform lookup: exactly one row keyed by the exact
     (host, slug, page_path) triple. One row per publishable page, so an
     unrelated published page in the same site is never servable through this
     route. Runs under the request-local bypass because no tenant is bound yet;
     the bypass is cleared before any tenant-scoped read."""
+    if by_tenant_slug is None:
+        # A per-workspace host must also be this tenant's own host, so the row's
+        # tenant slug has to match the host label; a literal host keeps the
+        # exact (host, slug, page_path) lookup it always had.
+        by_tenant_slug = _workspace_label(host) is not None
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
     try:
         row = (await db.execute(text(
@@ -390,6 +457,7 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str):
             " a.theme AS activation_theme"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.page_path = :p AND a.enabled IS TRUE"
+            + (" AND t.slug = :s" if by_tenant_slug else "")
         ), {"h": host, "s": slug, "p": page_path})).first()
     finally:
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
@@ -480,11 +548,11 @@ async def public_page_item(slug: str, page_path: str, kind: str, item_id: str, r
 async def _serve_public(slug: str, page_path: str, kind: str | None, route_item: str | None,
                         request: Request, db: AsyncSession):
     host = _public_host(request)
-    configured = _configured_host()
     # The request must have arrived through the registered domain this
     # deployment is configured for; a matching Host alone is never enough.
-    if host is None or configured is None or host != configured:
-        raise _not_found()
+    # Per-workspace host: the workspace is the tenant whose own slug fills the
+    # configured pattern. The URL path never selects it; it must agree with it.
+    _workspace_gate(host, slug)
     if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
         raise _not_found()
     client = request.client.host if request.client else "unknown"

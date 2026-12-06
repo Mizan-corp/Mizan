@@ -1,0 +1,88 @@
+# Per-workspace public site host
+
+`PUBLIC_SITE_HOST` selects how the visitor route (`/site/<slug>/<page>`) is addressed.
+
+## Literal form (unchanged)
+
+`PUBLIC_SITE_HOST=c.example.com` serves one host. The workspace slug in every
+`site_activation` row is the fixed synthetic slug `studio`. Nothing about this form
+changed: same host match, same lookup, same 404s.
+
+## Pattern form (new)
+
+Put `{slug}` in `PUBLIC_SITE_HOST` and each workspace gets its own host:
+
+| Setting | A workspace with slug `shop-one` serves at |
+| --- | --- |
+| `{slug}-c.allmizan.live` | `shop-one-c.allmizan.live` |
+| `{slug}.c.allmizan.live` | `shop-one.c.allmizan.live` |
+| `site-{slug}.allmizan.live` | `site-shop-one.allmizan.live` |
+| `{slug}.allmizan.live` | `shop-one.allmizan.live` |
+| `.c.allmizan.live` (shorthand) | `shop-one.c.allmizan.live` |
+| `*.c.allmizan.live` (shorthand) | `shop-one.c.allmizan.live` |
+
+Nothing in the code assumes a separator, a label, or the domain: the whole shape is the
+setting. `.` and `*.` prefixes are only shorthand for `{slug}.` in front.
+
+- The workspace is the tenant whose `tenants.slug` equals the part of the host that fills
+  `{slug}`. The label is checked against the activation row's tenant, so the request path
+  never selects a workspace. The slug in the URL path must equal that label, otherwise 404.
+- Studio keys `site_activation` by `(host = <pattern with slug>, slug = <tenant slug>,
+  page_path)` instead of the constant `studio`, and shows the address
+  `https://<pattern with slug>/site/<slug>/<page>`.
+- A host that does not match the pattern, no matching tenant, or no enabled activation row
+  all return the same 404 as today. A malformed host never reaches the database.
+- The deploy dispatcher (`deploy/server/asgi.py`) sends pattern hosts to the website
+  backend. Labels already used by the four APIs (`api`, `owner-api`, `web-api`,
+  `admin-api`) keep their meaning.
+
+## Choosing a shape
+
+The shape is limited by DNS, not by this code. Two facts decide it:
+
+1. DNS and Cloudflare tunnels only accept a wildcard as the whole leftmost label
+   (`*.example.com`). `*-c.example.com` is not a wildcard.
+2. Cloudflare's free universal certificate covers `example.com` and `*.example.com`, one
+   level only. `*.c.example.com` needs Advanced Certificate Manager (paid).
+
+On `allmizan.live` today, `*.allmizan.live` already exists as a proxied wildcard to the
+tunnel, and the tunnel's catch-all lands on the web container. So:
+
+- `{slug}-c.allmizan.live` needs no DNS record and no tunnel change. It is one level under
+  `allmizan.live`, so the free certificate covers it. The web image now carries the routing:
+  at build time it reads `PUBLIC_SITE_HOST_PATTERN` (default `{slug}-c.allmizan.live`) and
+  generates the server block below with `{slug}` turned into a one-label matcher. With a
+  pattern that has no `{slug}` in it, no block is generated and per-workspace hosts keep
+  today's behaviour. The shape therefore lives in two places and nowhere else:
+  `PUBLIC_SITE_HOST` in `mizan.env`, and the build arg of the same shape.
+
+  ```nginx
+  server {
+      listen 8080;
+      server_name ~^[a-z0-9][a-z0-9-]*-c\.allmizan\.live$;
+      resolver 127.0.0.11 valid=10s ipv6=off;
+      set $mizan_api api:8000;
+      location / {
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_pass http://$mizan_api;
+      }
+  }
+  ```
+
+  The name is resolved per request through Docker's DNS, so the web container still starts
+  when the API is not up yet.
+
+- `{slug}.c.allmizan.live` needs a new `*.c.allmizan.live` wildcard record, a tunnel
+  ingress rule for it, and a paid certificate. Not worth it while `-c` works.
+- Adding one Cloudflare public hostname per workspace (`<slug>-c` -> `http://api:8000`)
+  needs no code and no image rebuild, but it is manual for every new workspace.
+
+## Covered routes
+
+Every anonymous visitor route shares the same host boundary
+(`public_pages._workspace_gate`): the visitor pages, the cart and checkout, the
+forms, the account endpoints, the maintenance track, the service requests, and the
+uploads check that decides whether an asset is referenced publicly. On a pattern host
+each of them keys its activation row on the tenant's own slug and accepts posts only
+from that host's own origin. The literal form is unchanged on all of them.

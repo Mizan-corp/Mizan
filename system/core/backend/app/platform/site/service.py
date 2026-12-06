@@ -28,6 +28,7 @@ from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_HOST_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")
 LANGUAGES = ("ar", "en")  # ADR-015 D7: Arabic and English first.
 MAX_TREE_BYTES = 200_000  # the bound the studio's preview bridge enforces
 MAX_REVISIONS = 50  # per page; the oldest stay (history is never rewritten)
@@ -161,13 +162,13 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
     # covers it: the synthetic request-time boundary refuses bound trees, so
     # publishing would silently break a live public URL. Refuse that one case
     # with a readable error BEFORE any mutation, keeping the previous snapshot.
-    from app.core.config import settings as _settings
-    _host = (_settings.PUBLIC_SITE_HOST or "").strip().lower()
+    _slug = await _site_slug(db)
+    _host = _public_host_for(_slug)
     if _host and _has_bound_node(page.draft_tree):
         row = (await db.execute(text(
             "SELECT allow_connected_data, approved_sources FROM site_activation"
             " WHERE host = :h AND slug = :s AND page_path = :p AND enabled IS TRUE"
-        ), {"h": _host, "s": PUBLIC_SITE_SLUG, "p": page.slug})).first()
+        ), {"h": _host, "s": _slug, "p": page.slug})).first()
         if row is not None and not row.allow_connected_data:
             raise HTTPException(409, "This page is public in synthetic scope, which cannot serve connected data. "
                                 "Disable public access first, then publish again; the previously published page is unchanged.")
@@ -496,6 +497,77 @@ def check_settings(value) -> dict:
 # business data exposure stays a manual, separately reviewed operation; this
 # flow can never create it.
 PUBLIC_SITE_SLUG = "studio"
+
+
+_SLUG_SLOT = "{slug}"
+
+
+def _public_host_pattern() -> tuple[str, str] | None:
+    """(before, after) around the workspace slug in PUBLIC_SITE_HOST, or None
+    when the setting names one literal host. The shape is configuration:
+    "{slug}-c.example.com", "site-{slug}.example.com" and "{slug}.example.com"
+    all work; ".example.com" and "*.example.com" are shorthand for the last."""
+    from app.core.config import settings
+    value = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    if not value:
+        return None
+    if _SLUG_SLOT not in value:
+        if value.startswith("*."):
+            value = value[1:]
+        if not value.startswith("."):
+            return None
+        value = _SLUG_SLOT + value
+    before, _, after = value.partition(_SLUG_SLOT)
+    if _SLUG_SLOT in after or not _HOST_RE.fullmatch((before + "a" + after).replace("..", ".")):
+        return None
+    return before, after
+
+
+async def _tenant_site_slug(db: AsyncSession) -> str | None:
+    """This workspace's public slug from the tenant row, or None when unset."""
+    tid = current_tenant_id.get()
+    if tid is None:
+        return None
+    value = (await db.execute(
+        text("SELECT slug FROM tenants WHERE id = :tid"), {"tid": tid}
+    )).scalar()
+    value = (value or "").strip().lower()
+    return value or None
+
+
+async def _site_slug(db: AsyncSession) -> str:
+    """Activation slug for this workspace on this deployment's public host.
+
+    Literal PUBLIC_SITE_HOST: the fixed synthetic slug, exactly as before.
+    Suffix PUBLIC_SITE_HOST: the tenant's own slug, which is also the subdomain
+    label the visitor route accepts.
+    """
+    if _public_host_pattern() is None:
+        return PUBLIC_SITE_SLUG
+    slug = await _tenant_site_slug(db)
+    if not slug:
+        raise HTTPException(409, "This workspace has no public site slug")
+    return slug
+
+
+def _public_host_for(slug: str | None) -> str:
+    """Configured public host for one workspace; "" when unconfigured."""
+    from app.core.config import settings
+    base = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    pattern = _public_host_pattern()
+    if pattern is None:
+        return base
+    if not slug:
+        return ""
+    before, after = pattern
+    return f"{before}{slug}{after}"
+
+
+def _require_public_host(slug: str | None) -> str:
+    host = _public_host_for(slug)
+    if not host:
+        raise HTTPException(409, "This deployment has no public site host configured")
+    return host
 _AUDIENCE_POLICY = "v1"
 _BOUND_KEYS = ("bindings", "card", "repeat")
 
@@ -555,19 +627,11 @@ def synthetic_scope_violations(tree, host: str, *, include_bound: bool = True) -
     return problems
 
 
-def _public_host() -> str:
-    from app.core.config import settings
-    host = (settings.PUBLIC_SITE_HOST or "").strip().lower()
-    if not host:
-        raise HTTPException(409, "This deployment has no public site host configured")
-    return host
-
-
 async def get_public_access(db: AsyncSession, page_id: uuid.UUID) -> dict:
     """Activation state for one page on this deployment's public host."""
     page = await get_page(db, page_id)
-    from app.core.config import settings
-    host = (settings.PUBLIC_SITE_HOST or "").strip().lower() or None
+    slug = await _site_slug(db)
+    host = _public_host_for(slug) or None
     enabled = False
     connected = False
     sources: list = []
@@ -575,13 +639,13 @@ async def get_public_access(db: AsyncSession, page_id: uuid.UUID) -> dict:
         row = (await db.execute(text(
             "SELECT enabled, allow_connected_data, approved_sources FROM site_activation"
             " WHERE host = :h AND slug = :s AND page_path = :p"
-        ), {"h": host, "s": PUBLIC_SITE_SLUG, "p": page.slug})).first()
+        ), {"h": host, "s": slug, "p": page.slug})).first()
         enabled = bool(row and row.enabled)
         connected = bool(row and row.allow_connected_data)
         if connected and isinstance(row.approved_sources, list):
             sources = [s for s in row.approved_sources if isinstance(s, str)]
     return {"enabled": enabled, "host": host,
-            "url": f"https://{host}/site/{PUBLIC_SITE_SLUG}/{page.slug}" if host and enabled else None,
+            "url": f"https://{host}/site/{slug}/{page.slug}" if host and enabled else None,
             "connected_data": connected, "sources": sources}
 
 
@@ -713,7 +777,8 @@ async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, ena
     page = await get_page(db, page_id, locked=True)
     if page.status != "published" or page.published_tree is None:
         raise HTTPException(409, "Publish the page before changing connected-data access")
-    host = _public_host()
+    slug = await _site_slug(db)
+    host = _require_public_host(slug)
     if enabled:
         if not _has_bound_node(page.published_tree):
             raise HTTPException(409, "This page reads no business data; use ordinary public access")
@@ -787,7 +852,7 @@ async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, ena
             SET enabled = true, allow_connected_data = true, theme = CAST(:theme AS jsonb),
                 audience_policy_version = :apv, approved_sources = CAST(:src AS jsonb),
                 activated_by = :uid, updated_at = now()
-        """), {"tid": current_tenant_id.get(), "h": host, "s": PUBLIC_SITE_SLUG,
+        """), {"tid": current_tenant_id.get(), "h": host, "s": slug,
                "p": page.slug, "theme": json.dumps(theme, ensure_ascii=False),
                "apv": AUDIENCE_POLICY_CONNECTED, "src": json.dumps(sources), "uid": user_id})
         await db.commit()
@@ -795,7 +860,7 @@ async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, ena
         await db.execute(text(
             "UPDATE site_activation SET enabled = false, updated_at = now()"
             " WHERE host = :h AND slug = :s AND page_path = :p AND allow_connected_data IS TRUE"
-        ), {"h": host, "s": PUBLIC_SITE_SLUG, "p": page.slug})
+        ), {"h": host, "s": slug, "p": page.slug})
         await db.commit()
     return await get_public_access(db, page_id)
 
@@ -817,7 +882,8 @@ async def set_public_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bo
         # before that rule or through any other path. Synthetic scope serves
         # content only.
         raise HTTPException(409, "Pages that read business data cannot be made public in synthetic scope")
-    host = _public_host()
+    slug = await _site_slug(db)
+    host = _require_public_host(slug)
     # Fail-closed on managed rows (review F1): an activation row carrying
     # allow_connected_data=True can only come from a separately approved
     # operation. An ordinary availability toggle must not re-enable such a
@@ -829,7 +895,7 @@ async def set_public_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bo
     existing = (await db.execute(text(
         "SELECT enabled, allow_connected_data, audience_policy_version FROM site_activation"
         " WHERE host = :h AND slug = :s AND page_path = :p"
-    ), {"h": host, "s": PUBLIC_SITE_SLUG, "p": page.slug})).first()
+    ), {"h": host, "s": slug, "p": page.slug})).first()
     managed = existing is not None and existing.allow_connected_data
     effective_apv = (existing.audience_policy_version if managed and existing.audience_policy_version
                      else _AUDIENCE_POLICY)
@@ -857,7 +923,7 @@ async def set_public_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bo
         ON CONFLICT (host, slug, page_path) DO UPDATE
         SET enabled = :en, theme = CAST(:theme AS jsonb), audience_policy_version = :apv,
             activated_by = :uid, updated_at = now()
-    """), {"tid": current_tenant_id.get(), "h": host, "s": PUBLIC_SITE_SLUG,
+    """), {"tid": current_tenant_id.get(), "h": host, "s": slug,
            "p": page.slug, "en": enabled, "theme": json.dumps(theme, ensure_ascii=False),
            "apv": effective_apv, "uid": user_id})
     await db.commit()
@@ -871,12 +937,14 @@ async def _refresh_activation_theme(db: AsyncSession, page) -> None:
     host = (settings.PUBLIC_SITE_HOST or "").strip().lower()
     if not host:
         return
+    slug = await _site_slug(db)
+    host = _public_host_for(slug)
     theme = await resolved_settings(db)
     await db.execute(text(
         "UPDATE site_activation SET theme = CAST(:theme AS jsonb), updated_at = now()"
         " WHERE host = :h AND slug = :s AND page_path = :p"
     ), {"theme": json.dumps(theme, ensure_ascii=False), "h": host,
-        "s": PUBLIC_SITE_SLUG, "p": page.slug})
+        "s": slug, "p": page.slug})
     await db.commit()
 
 
@@ -891,11 +959,13 @@ async def refresh_activation_themes(db: AsyncSession) -> None:
         return
     if (await get_settings(db)).get("follow_workspace") is not True:
         return
+    slug = await _site_slug(db)
+    host = _public_host_for(slug)
     theme = await resolved_settings(db)
     await db.execute(text(
         "UPDATE site_activation SET theme = CAST(:theme AS jsonb), updated_at = now()"
         " WHERE host = :h AND slug = :s"
-    ), {"theme": json.dumps(theme, ensure_ascii=False), "h": host, "s": PUBLIC_SITE_SLUG})
+    ), {"theme": json.dumps(theme, ensure_ascii=False), "h": host, "s": slug})
     await db.commit()
 
 

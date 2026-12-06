@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -43,6 +44,53 @@ async def _respond(send, status: int, body: dict) -> None:
 
 
 ROBOTS = b"User-agent: *\nDisallow: /\n"
+
+
+# --- Public storefront hosts -------------------------------------------------
+# PUBLIC_SITE_HOST may name one literal host (exact match, unchanged) or a
+# per-workspace pattern with "{slug}" in it ("{slug}-c.allmizan.live"), where
+# ".c.allmizan.live" and "*.c.allmizan.live" are shorthand for
+# "{slug}.c.allmizan.live". A pattern host goes to the website backend, which
+# resolves the workspace from the tenant row. The label map is untouched for
+# every other host.
+_PUBLIC_SITE_HOST = (os.environ.get("PUBLIC_SITE_HOST") or "").strip().lower()
+
+
+_SLUG_SLOT = "{slug}"
+
+
+def _public_host_pattern() -> tuple[str, str] | None:
+    """(before, after) around the workspace slug in PUBLIC_SITE_HOST, or None
+    when the setting names one literal host. The shape is configuration:
+    "{slug}-c.example.com", "site-{slug}.example.com" and "{slug}.example.com"
+    all work; ".example.com" and "*.example.com" are shorthand for the last."""
+    value = _PUBLIC_SITE_HOST
+    if not value:
+        return None
+    if _SLUG_SLOT not in value:
+        if value.startswith("*."):
+            value = value[1:]
+        if not value.startswith("."):
+            return None
+        value = _SLUG_SLOT + value
+    before, _, after = value.partition(_SLUG_SLOT)
+    if _SLUG_SLOT in after or not re.fullmatch(r"[a-z0-9.-]*", before + after):
+        return None
+    return before, after
+
+
+def _public_workspace_label(host: str) -> str | None:
+    """The workspace slug a per-workspace public host carries, or None."""
+    pattern = _public_host_pattern()
+    if pattern is None:
+        return None
+    before, after = pattern
+    if not host.startswith(before) or not host.endswith(after):
+        return None
+    label = host[len(before): len(host) - len(after)] if after else host[len(before):]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", label) or label in BY_LABEL:
+        return None
+    return label
 
 
 def _noindex(send):
@@ -83,7 +131,10 @@ async def app(scope, receive, send):
             await send({"type": "http.response.body", "body": ROBOTS})
             return
     host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"host"), "")
-    target = BY_LABEL.get(host.split(":")[0].split(".")[0].lower())
+    bare = host.split(":")[0].lower()
+    target = BY_LABEL.get(bare.split(".")[0])
+    if target is None and _public_workspace_label(bare) is not None:
+        target = APPS["website"]
     if target is None:
         if scope["type"] == "http":
             await _respond(send, 404, {"detail": "Unknown API host"})
