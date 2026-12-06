@@ -49,29 +49,40 @@ On `allmizan.live` today, `*.allmizan.live` already exists as a proxied wildcard
 tunnel, and the tunnel's catch-all lands on the web container. So:
 
 - `{slug}-c.allmizan.live` needs no DNS record and no tunnel change. It is one level under
-  `allmizan.live`, so the free certificate covers it. What is missing is routing: the web
-  container must send those hosts to the API. One server block in the web image does it:
+  `allmizan.live`, so the free certificate covers it. The web image now carries the routing:
+  at build time it reads `PUBLIC_SITE_HOST_PATTERN` (default `{slug}-c.allmizan.live`) and
+  generates the server block below with `{slug}` turned into a one-label matcher. With a
+  pattern that has no `{slug}` in it, no block is generated and per-workspace hosts keep
+  today's behaviour. The shape therefore lives in two places and nowhere else:
+  `PUBLIC_SITE_HOST` in `mizan.env`, and the build arg of the same shape.
 
   ```nginx
   server {
       listen 8080;
-      server_name ~-c\.allmizan\.live$;
+      server_name ~^[a-z0-9][a-z0-9-]*-c\.allmizan\.live$;
+      resolver 127.0.0.11 valid=10s ipv6=off;
+      set $mizan_api api:8000;
       location / {
           proxy_set_header Host $host;
           proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_pass http://api:8000;
+          proxy_pass http://$mizan_api;
       }
   }
   ```
+
+  The name is resolved per request through Docker's DNS, so the web container still starts
+  when the API is not up yet.
 
 - `{slug}.c.allmizan.live` needs a new `*.c.allmizan.live` wildcard record, a tunnel
   ingress rule for it, and a paid certificate. Not worth it while `-c` works.
 - Adding one Cloudflare public hostname per workspace (`<slug>-c` -> `http://api:8000`)
   needs no code and no image rebuild, but it is manual for every new workspace.
 
-## Not covered yet
+## Covered routes
 
-The anonymous write and asset routes (`public_cart`, `public_forms`, `public_accounts`,
-`public_track`, `public_requests`, and the `uploads` public-asset check) still compare
-against a literal host and answer 404 in pattern form. They need the same handling before a
-pattern host can run carts, checkout or forms. Follow-up PR.
+Every anonymous visitor route shares the same host boundary
+(`public_pages._workspace_gate`): the visitor pages, the cart and checkout, the
+forms, the account endpoints, the maintenance track, the service requests, and the
+uploads check that decides whether an asset is referenced publicly. On a pattern host
+each of them keys its activation row on the tenant's own slug and accepts posts only
+from that host's own origin. The literal form is unchanged on all of them.
