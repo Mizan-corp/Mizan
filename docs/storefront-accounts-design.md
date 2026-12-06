@@ -287,9 +287,13 @@ The same path covers `action_required` (the passkey gate) and a `failed` start.
 ## Abuse and privacy limits
 
 - Codes: six digits, hashed, five minutes, single use, five attempts, sixty
-  second resend cooldown, per-(IP, host, phone) and per-phone fixed windows.
-  In-memory windows, so per-instance on serverless: they blunt abuse, they are
-  not a global quota.
+  second resend cooldown. Rate limits: 5 code requests per 300 s per (IP, host,
+  slug) and 30 verification attempts per 24 hours per (host, slug, phone), on top
+  of the 10-codes-per-phone daily guard that is read from the rows themselves.
+  Every one of those windows counts in `site_rate_hits`, so all instances share
+  one count, and the bucket is a SHA-256 of the key, so no address or phone is
+  stored. The in-memory counter is only the fail-open fallback when the database
+  is unreachable: docs/anonymous-rate-limits.md.
 - Sessions: 256-bit tokens, hashed at rest, `HttpOnly`, `SameSite=Lax`,
   `Secure`, path-scoped, 30-day sliding expiry, revoked on sign-out and on any
   phone change.
