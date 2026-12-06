@@ -10,7 +10,7 @@ DB is mocked like test_public_item_routes.py.
 import types
 import unittest
 import uuid
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import os, sys
 from pathlib import Path
@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
 
 from app.platform.tenancy.context import current_tenant_id
+from website_api import ratelimit
 from website_api.routers import public_forms as pf
 from website_api.routers import public_pages as pp
 
@@ -42,6 +43,18 @@ FORM_TREE = {
         }],
     }],
 }
+
+
+
+def _offline_counter(case):
+    """No database counter: the in-memory limit answers (the fail-open path)."""
+    def _no_db():
+        raise ConnectionRefusedError("offline test")
+    patcher = patch.object(ratelimit, "_open_session", _no_db)
+    patcher.start()
+    case.addCleanup(patcher.stop)
+    ratelimit._degraded = True  # already logged: keeps the offline run quiet
+    case.addCleanup(setattr, ratelimit, "_degraded", False)
 
 
 class FakeForm(dict):
@@ -110,6 +123,7 @@ GOOD_FORM = make_form([("name", "Ammar"), ("email", "ammar@example.com"),
 
 class PublicFormTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        _offline_counter(self)
         pf._form_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
         pp.settings.PUBLIC_SITE_HOST = HOST
@@ -365,6 +379,7 @@ class PublicFormMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         return app
 
     def setUp(self):
+        _offline_counter(self)
         pf._form_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
         pp.settings.PUBLIC_SITE_HOST = HOST
