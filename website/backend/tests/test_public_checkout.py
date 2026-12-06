@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
 
 from app.framework.storefront_runtime import SourceUnavailable
+from website_api import ratelimit
 from website_api.routers import public_cart as pc
 from website_api.routers import public_pages as pp
 
@@ -152,6 +153,13 @@ def with_patches(reader, fn):
 
 class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pc._cart_hits.clear()
         pc._checkout_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
@@ -159,6 +167,19 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
 
     def tearDown(self):
         pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    async def test_shared_checkout_limit_is_separate_from_cart_limit(self):
+        db = AsyncMock()
+        shared = AsyncMock(side_effect=[True, False])
+        with patch.object(ratelimit, "allow", shared):
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(cm.exception.status_code, 404)
+        calls = shared.await_args_list
+        self.assertTrue(calls[0].args[0].startswith("cart:"))
+        self.assertTrue(calls[1].args[0].startswith("checkout:"))
+        self.assertEqual(calls[1].args[1:3], (60, 5))
+        db.execute.assert_not_called()
 
     async def test_creates_repriced_cod_order_and_converts_cart(self):
         items = [{"p": PRODUCT_A, "q": 2}, {"p": PRODUCT_B, "q": 1}]

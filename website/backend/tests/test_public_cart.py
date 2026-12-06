@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
 
 from app.framework.storefront_runtime import SourceUnavailable
+from website_api import ratelimit
 from website_api.routers import public_cart as pc
 from website_api.routers import public_pages as pp
 
@@ -110,12 +111,29 @@ def patched(item={"name": "Lens"}):
 
 class PublicCartTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pc._cart_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
         pp.settings.PUBLIC_SITE_HOST = HOST
 
     def tearDown(self):
         pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    async def test_shared_counter_denial_stops_cart_without_database_reads(self):
+        db = AsyncMock()
+        shared = AsyncMock(return_value=False)
+        with patch.object(ratelimit, "allow", shared):
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
+        self.assertEqual(cm.exception.status_code, 404)
+        self.assertEqual(shared.await_args.args[:3], (f"cart:203.0.113.10:{HOST}:site", 60, 20))
+        db.execute.assert_not_called()
 
     async def test_bad_host_and_slug_are_generic_404_without_db(self):
         db = AsyncMock()
