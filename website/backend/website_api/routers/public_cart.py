@@ -17,8 +17,8 @@ on a public product route. Pricing happens at cart render and checkout, never
 here.
 
 Anonymous rate limit: a stricter fixed window than the page route, keyed per
-(client IP, host, slug). In-memory, so per-instance on serverless; it blunts
-abuse, it is not a global quota.
+(client IP, host, slug). Shared through site_rate_hits across instances, with a bounded database
+counter and the in-memory counter below as the fail-open fallback.
 """
 import hashlib
 import json
@@ -37,6 +37,7 @@ from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
+from .. import ratelimit
 from .public_accounts import _visitor
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
 
@@ -120,7 +121,9 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
         except ValueError:
             raise _not_found() from None
     client = request.client.host if request.client else "unknown"
-    if not _cart_rate_ok(f"{client}:{host}:{slug}"):
+    visitor_key = f"{client}:{host}:{slug}"
+    if not await ratelimit.allow(f"cart:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
+                                 _CART_RATE_MAX_REQUESTS, lambda: _cart_rate_ok(visitor_key)):
         raise _not_found()
 
     lang = request.query_params.get("lang")
@@ -302,7 +305,12 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
         except ValueError:
             raise _not_found() from None
     client = request.client.host if request.client else "unknown"
-    if not _cart_rate_ok(f"{client}:{host}:{slug}") or not _checkout_rate_ok(f"{client}:{host}:{slug}"):
+    visitor_key = f"{client}:{host}:{slug}"
+    if (not await ratelimit.allow(f"cart:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
+                                  _CART_RATE_MAX_REQUESTS, lambda: _cart_rate_ok(visitor_key))
+            or not await ratelimit.allow(f"checkout:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
+                                         _CHECKOUT_RATE_MAX_REQUESTS,
+                                         lambda: _checkout_rate_ok(visitor_key))):
         raise _not_found()
 
     lang = request.query_params.get("lang")
@@ -355,7 +363,9 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     token = request.cookies.get(_CART_COOKIE)
     if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):
         return back
-    if not _checkout_rate_ok(f"token:{_token_hash(token)}"):
+    token_key = f"token:{_token_hash(token)}"
+    if not await ratelimit.allow(f"checkout:{token_key}", _CART_RATE_WINDOW_SECONDS,
+                                 _CHECKOUT_RATE_MAX_REQUESTS, lambda: _checkout_rate_ok(token_key)):
         return back
 
     try:
