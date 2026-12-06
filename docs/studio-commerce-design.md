@@ -109,22 +109,38 @@ itself is website-side and needs no module consent.
 
 ## Abuse and privacy limits
 
-- No shopper accounts and no shopper identity in v1; the cart cookie is
-  an unguessable random token with no personal data.
+- The cart stays anonymous: its cookie is an unguessable random token with no
+  personal data. Storefront accounts shipped after this design (see the status
+  note at the end), so a signed-in checkout links the order to the account row
+  (`customer_id`) while a guest order keeps it NULL.
 - Checkout fields (name, phone, address, notes) are length-capped
   server-side at the model's own column limits; phone is required
   (merchant calls to confirm, matching the COD flow).
 - Cart rows expire after 30 days of no activity; expiry is a documented
   cleanup, not a security control.
-- Rate limits on cart/checkout POSTs are stricter than the contact
-  form's; checkout is additionally limited per cart token.
+- Rate limits on cart/checkout POSTs are stricter than the contact form's: 20
+  cart mutations per 60 s per visitor, and checkout 5 per 60 s per visitor plus 5
+  per 60 s per cart token. They count in `site_rate_hits`, shared across
+  instances, with the in-memory counter as the fail-open fallback
+  (docs/anonymous-rate-limits.md).
 - The visitor never sees stock quantities, cost prices or other
   workspaces' data; product visibility follows the existing publication
   selection owned by Inventory.
 
 ## Out of scope for v1
 
-Wishlist and account blocks (Functions category, later slices), online
-payments, coupons, taxes, refunds and visitor-side cancellation,
-delivery zones, order tracking for visitors (needs the separately
+Online payments, coupons, taxes, refunds and visitor-side cancellation,
+delivery zones, and order tracking for visitors (which needs the separately
 reviewed unguessable capability per the boundary proposal).
+
+## Status 2026-12-06
+
+Two things in this document are now out of date, recorded here rather than
+rewritten above:
+
+- Wishlist and the account blocks are no longer out of scope. The wishlist, the
+  address book, order history and the Account block shipped (slices 5a to 5c and
+  6), together with visitor sign-in by phone code; see
+  `docs/storefront-accounts-design.md`.
+- The cart and checkout rate limits are no longer per-instance only: they count
+  in `site_rate_hits` (docs/anonymous-rate-limits.md).
