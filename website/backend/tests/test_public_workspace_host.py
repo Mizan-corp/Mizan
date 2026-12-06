@@ -100,7 +100,6 @@ class WorkspaceHostTests(unittest.IsolatedAsyncioTestCase):
     async def test_unknown_host_or_missing_activation_is_404_not_500(self):
         for configured, host in SHAPES:
             settings.PUBLIC_SITE_HOST = configured
-            prefix, suffix = configured.replace("{slug}", "").replace("*", ""), ""
             bad = [host.replace("shop-one", "shop.one"), host.replace("shop-one", "Shop_One"),
                    "elsewhere.example.test"]
             for candidate in bad:
