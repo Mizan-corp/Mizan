@@ -42,6 +42,7 @@ from app.platform.site.visitor_session import read_visitor
 from app.platform.site.wishlist import WISHLIST_LIMIT, exposable_name
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
+from .. import ratelimit
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
 
 router = APIRouter(tags=["Public site accounts"])
@@ -51,10 +52,11 @@ _CODE_RATE_WINDOW_SECONDS = 300
 _CODE_RATE_MAX_REQUESTS = 5
 _code_hits: dict[str, list[float]] = {}
 
-# Per (host, slug, phone): wrong guesses against one number. In memory, so
-# per-instance on serverless like the other windows here - it blunts a burst,
-# it is not a global quota. The five-attempt cap on a single code is the hard
-# limit; this one stops a visitor being ground through code after code.
+# Per (host, slug, phone): wrong guesses against one number, counted in
+# site_rate_hits so every instance shares the count. Thirty attempts a day per
+# number, unchanged. The bucket is the SHA-256 of the key, so the table never
+# holds a phone number. The five-attempt cap on a single code is the hard limit;
+# this one stops a visitor being ground through code after code.
 _VERIFY_WINDOW_SECONDS = 24 * 60 * 60
 _VERIFY_MAX_REQUESTS = 30
 _verify_hits: dict[str, list[float]] = {}
@@ -174,7 +176,9 @@ async def _gate(slug: str, page_path: str, request: Request) -> tuple[str, Redir
         except ValueError:
             raise _not_found() from None
     client = request.client.host if request.client else "unknown"
-    if not _rate_ok(f"{client}:{host}:{slug}"):
+    code_key = f"code:{client}:{host}:{slug}"
+    if not await ratelimit.allow(code_key, _CODE_RATE_WINDOW_SECONDS, _CODE_RATE_MAX_REQUESTS,
+                                 lambda: _rate_ok(f"{client}:{host}:{slug}")):
         raise _not_found()
 
     lang = request.query_params.get("lang")
@@ -325,7 +329,9 @@ async def account_verify(slug: str, page_path: str, request: Request,
     row = await _activation_or_404(db, host, slug, page_path)
     try:
         await bind_tenant(db, row.tid)
-        if not _verify_ok(f"{host}:{slug}:{phone}"):
+        verify_key = f"verify:{host}:{slug}:{phone}"
+        if not await ratelimit.allow(verify_key, _VERIFY_WINDOW_SECONDS, _VERIFY_MAX_REQUESTS,
+                                     lambda: _verify_ok(f"{host}:{slug}:{phone}")):
             return _back(back, "bad")
 
         pending = (await db.execute(text(

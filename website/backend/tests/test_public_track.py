@@ -14,7 +14,7 @@ import hashlib
 import types
 import unittest
 import uuid
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import os, sys
 from pathlib import Path
@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' /
 from fastapi import HTTPException
 
 from website_api.routers import public_pages as pp
+from website_api import ratelimit
 from website_api.routers import public_track as pt
 
 TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
@@ -104,6 +105,13 @@ def good_form(code=CODE, phone=PHONE):
 
 class TrackBoundaryTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pt._track_hits.clear()
         self._host, pp.settings.PUBLIC_SITE_HOST = getattr(pp.settings, "PUBLIC_SITE_HOST", None), HOST
 
@@ -160,8 +168,28 @@ class TrackBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.status_code, 404)
 
 
+    async def test_the_shared_counter_denies_without_reading_the_database(self):
+        shared = AsyncMock(return_value=False)
+        with patch.object(ratelimit, "allow", shared):
+            with self.assertRaises(HTTPException) as ctx:
+                await pt.track_lookup("s", "p", make_request(form=make_form([])),
+                                      db=db_scripted([]))
+        self.assertEqual(ctx.exception.status_code, 404)
+        key, window, limit = shared.await_args.args[:3]
+        self.assertEqual(key, "track:203.0.113.10:sites.example:s")
+        self.assertEqual((window, limit), (pt._TRACK_RATE_WINDOW_SECONDS,
+                                           pt._TRACK_RATE_MAX_REQUESTS))
+
+
 class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
         pt._track_hits.clear()
         self._host, pp.settings.PUBLIC_SITE_HOST = getattr(pp.settings, "PUBLIC_SITE_HOST", None), HOST
 

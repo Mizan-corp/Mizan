@@ -21,6 +21,19 @@ second from distinct addresses is at most 24,000 live rows in that class, about
 3 MB with its index. One-hour classes (a workspace-wide limit) add one row per
 active workspace per hour.
 
+One class is longer than an hour: the per-phone verification window is 24 hours,
+so a number's thirty attempts cannot be reset by waiting out an hour or by
+hitting a second instance. A fixed 24-hour window is one row per key per day, and
+two days are kept, so a phone-site pair that verifies every day holds two rows.
+The key carries the phone number, but the bucket is its SHA-256, so the table
+never stores one.
+
+Retention is two of a class's own windows: two minutes for the 60 second classes,
+two hours for the one-hour class, two days for the 24-hour class. On a 2 GB box
+the whole table stays small: a 200 request/second flood from distinct addresses
+is about 24,000 rows in the 60 second class (about 3 MB with the index), and the
+24-hour class adds at most two rows per phone-site pair that ever verifies.
+
 If the database cannot be reached the limit falls back to the caller's in-memory
 counter, so a database problem never blocks real visitors. That is logged once when
 it starts and once when it recovers, never per request.
@@ -33,7 +46,7 @@ from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
-MAX_WINDOW_SECONDS = 3600
+MAX_WINDOW_SECONDS = 24 * 60 * 60
 PRUNE_EVERY_SECONDS = 30
 
 _last_prune: dict[int, float] = {}
@@ -57,7 +70,7 @@ async def allow(key: str, window: int, limit: int, fallback) -> bool:
     """
     global _degraded
     if not 0 < window <= MAX_WINDOW_SECONDS:
-        raise ValueError("window must be between 1 and 3600 seconds")
+        raise ValueError("window must be between 1 and 86400 seconds")
     now = time.time()
     window_start = int(now) // window * window
     bucket = bucket_for(key, window)

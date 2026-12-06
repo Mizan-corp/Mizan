@@ -35,6 +35,7 @@ from app.db.base import get_db
 from app.platform.site.models import MAINTENANCE_STEPS
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
+from .. import ratelimit
 from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
 
 router = APIRouter(tags=["Public site maintenance tracking"])
@@ -154,7 +155,9 @@ async def track_lookup(slug: str, page_path: str, request: Request,
         except ValueError:
             raise _not_found() from None
     client = request.client.host if request.client else "unknown"
-    if not _track_rate_ok(f"{client}:{host}:{slug}"):
+    track_key = f"track:{client}:{host}:{slug}"
+    if not await ratelimit.allow(track_key, _TRACK_RATE_WINDOW_SECONDS, _TRACK_RATE_MAX_REQUESTS,
+                                 lambda: _track_rate_ok(f"{client}:{host}:{slug}")):
         raise _not_found()
 
     lang = request.query_params.get("lang")
