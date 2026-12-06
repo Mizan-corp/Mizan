@@ -64,33 +64,52 @@ _HEADERS = {
 }
 
 
+_SLUG_SLOT = "{slug}"
+
+
+def _host_pattern() -> tuple[str, str] | None:
+    """(before, after) around the workspace slug in PUBLIC_SITE_HOST, or None
+    when the setting names one literal host.
+
+    The shape is configuration, never code: "{slug}-c.example.com",
+    "site-{slug}.example.com", "{slug}.example.com" all work, and
+    ".example.com" / "*.example.com" are shorthand for "{slug}.example.com".
+    """
+    value = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    if not value:
+        return None
+    if _SLUG_SLOT not in value:
+        if value.startswith("*."):
+            value = value[1:]
+        if not value.startswith("."):
+            return None
+        value = _SLUG_SLOT + value
+    before, _, after = value.partition(_SLUG_SLOT)
+    if _SLUG_SLOT in after or not _HOST_RE.fullmatch((before + "a" + after).replace("..", ".")):
+        return None
+    return before, after
+
+
 def _configured_host() -> str | None:
     """The registered public host from trusted server configuration (env), not
     from any client header. Empty means the visitor route is disabled here.
-    A suffix form (".c.example" or "*.c.example") is not a literal host and is
-    handled by _workspace_label instead."""
+    A per-workspace pattern is not one literal host: _workspace_label handles
+    it, and this returns None."""
     host = (settings.PUBLIC_SITE_HOST or "").strip().lower()
-    if _configured_suffix():
+    if _host_pattern() is not None:
         return None
     return host if host and _HOST_RE.fullmatch(host) else None
 
 
-def _configured_suffix() -> str | None:
-    """".domain" when PUBLIC_SITE_HOST is the per-workspace suffix form."""
-    value = (settings.PUBLIC_SITE_HOST or "").strip().lower()
-    if value.startswith("*."):
-        value = value[1:]
-    if not value.startswith(".") or not _HOST_RE.fullmatch(value[1:]):
-        return None
-    return value
-
-
 def _workspace_label(host: str | None) -> str | None:
-    """The single DNS label in front of the configured suffix, or None."""
-    suffix = _configured_suffix()
-    if host is None or suffix is None or not host.endswith(suffix):
+    """The workspace slug carried by a per-workspace host, or None."""
+    pattern = _host_pattern()
+    if host is None or pattern is None:
         return None
-    label = host[: -len(suffix)]
+    before, after = pattern
+    if not host.startswith(before) or not host.endswith(after):
+        return None
+    label = host[len(before): len(host) - len(after)] if after else host[len(before):]
     return label if _SLUG_RE.fullmatch(label) else None
 
 

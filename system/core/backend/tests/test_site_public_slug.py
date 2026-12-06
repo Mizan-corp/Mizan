@@ -1,4 +1,4 @@
-"""Studio side of the per-workspace public host: the address and activation slug."""
+"""Studio side of the per-workspace public host: address and activation slug."""
 import unittest
 import uuid
 from unittest.mock import AsyncMock, MagicMock
@@ -8,6 +8,14 @@ from fastapi import HTTPException
 from app.core.config import settings
 from app.platform.site import service
 from app.platform.tenancy.context import current_tenant_id
+
+SHAPES = [
+    ("{slug}.c.example.test", "shop-one.c.example.test"),
+    (".c.example.test", "shop-one.c.example.test"),
+    ("*.c.example.test", "shop-one.c.example.test"),
+    ("{slug}-c.example.test", "shop-one-c.example.test"),
+    ("site-{slug}.example.test", "site-shop-one.example.test"),
+]
 
 
 class PublicSlugTests(unittest.IsolatedAsyncioTestCase):
@@ -33,10 +41,14 @@ class PublicSlugTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(service._public_host_for("studio"), "c.example.test")
         db.execute.assert_not_awaited()
 
-    async def test_suffix_host_uses_tenant_slug_for_slug_and_address(self):
-        settings.PUBLIC_SITE_HOST = "*.c.example.test"
-        slug = await service._site_slug(self.db_with_slug("Shop-One"))
-        self.assertEqual(slug, "shop-one")
-        self.assertEqual(service._public_host_for(slug), "shop-one.c.example.test")
+    async def test_every_configured_shape_uses_the_tenant_slug(self):
+        for configured, host in SHAPES:
+            settings.PUBLIC_SITE_HOST = configured
+            slug = await service._site_slug(self.db_with_slug("Shop-One"))
+            self.assertEqual(slug, "shop-one", configured)
+            self.assertEqual(service._public_host_for(slug), host, configured)
+
+    async def test_workspace_without_a_slug_is_refused(self):
+        settings.PUBLIC_SITE_HOST = "{slug}-c.example.test"
         with self.assertRaises(HTTPException):
             await service._site_slug(self.db_with_slug(None))

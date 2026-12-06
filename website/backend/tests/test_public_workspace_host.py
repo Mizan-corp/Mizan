@@ -1,9 +1,10 @@
-"""Per-workspace public host: PUBLIC_SITE_HOST in suffix form (".c.example").
+"""Per-workspace public host: PUBLIC_SITE_HOST as a pattern.
 
-A literal PUBLIC_SITE_HOST keeps today's exact behaviour (covered by
-test_public_pages.py plus the first test here). In suffix form the workspace is
-the tenant whose own slug equals the single host label; the URL path never
-selects it. An unknown host or a missing activation row is the same 404.
+A literal PUBLIC_SITE_HOST keeps today's exact behaviour (test_public_pages.py
+plus the first test here). In pattern form the workspace is the tenant whose own
+slug matches the host pattern; the URL path never selects it. An unknown host or
+a missing activation row is the same 404. The host shape comes from
+configuration, so every separator form is covered here.
 """
 import types
 import unittest
@@ -17,7 +18,16 @@ from app.platform.tenancy.context import current_tenant_id
 from website_api.routers import public_pages as pp
 
 TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
-SUFFIX = ".c.example.test"
+
+# (configured PUBLIC_SITE_HOST, host for workspace "shop-one")
+SHAPES = [
+    ("{slug}.c.example.test", "shop-one.c.example.test"),
+    (".c.example.test", "shop-one.c.example.test"),
+    ("*.c.example.test", "shop-one.c.example.test"),
+    ("{slug}-c.example.test", "shop-one-c.example.test"),
+    ("site-{slug}.example.test", "site-shop-one.example.test"),
+    ("{slug}.example.test", "shop-one.example.test"),
+]
 
 
 def request(host):
@@ -63,41 +73,48 @@ class WorkspaceHostTests(unittest.IsolatedAsyncioTestCase):
         sql, params = db.seen[1]
         self.assertEqual(params, {"h": "c.example.test", "s": "studio", "p": "home"})
         self.assertNotIn("t.slug", sql)
-        self.assertIsNone(pp._configured_suffix())
+        self.assertIsNone(pp._host_pattern())
         self.assertEqual(pp._configured_host(), "c.example.test")
 
-    async def test_suffix_host_keys_the_lookup_on_the_tenant_slug(self):
-        for configured in (SUFFIX, "*" + SUFFIX):
+    async def test_every_configured_shape_keys_the_lookup_on_the_tenant_slug(self):
+        for configured, host in SHAPES:
             settings.PUBLIC_SITE_HOST = configured
             pp._rate_hits.clear()
             db = db_recording([None, row(), None, None, None])  # page missing: stops after the lookup
             with self.assertRaises(HTTPException):
-                await pp.public_page("shop-one", "home", request("shop-one" + SUFFIX), db)
+                await pp.public_page("shop-one", "home", request(host), db)
             sql, params = db.seen[1]
-            self.assertEqual(params, {"h": "shop-one" + SUFFIX, "s": "shop-one", "p": "home"})
-            self.assertIn("t.slug = :s", sql)
+            self.assertEqual(params, {"h": host, "s": "shop-one", "p": "home"}, configured)
+            self.assertIn("t.slug = :s", sql, configured)
+            self.assertIsNone(pp._configured_host(), configured)
 
     async def test_request_path_cannot_pick_another_workspace(self):
-        settings.PUBLIC_SITE_HOST = SUFFIX
-        db = db_recording([])
-        with self.assertRaises(HTTPException) as cm:
-            await pp.public_page("shop-two", "home", request("shop-one" + SUFFIX), db)
-        self.assertEqual(cm.exception.status_code, 404)
-        db.execute.assert_not_awaited()
-
-    async def test_unknown_host_or_missing_activation_is_404_not_500(self):
-        settings.PUBLIC_SITE_HOST = SUFFIX
-        for host in ("c.example.test", "a.b" + SUFFIX, "x.other.test", "bad_label" + SUFFIX):
-            pp._rate_hits.clear()
+        for configured, host in SHAPES:
+            settings.PUBLIC_SITE_HOST = configured
             db = db_recording([])
             with self.assertRaises(HTTPException) as cm:
-                await pp.public_page("shop-one", "home", request(host), db)
-            self.assertEqual(cm.exception.status_code, 404, host)
+                await pp.public_page("shop-two", "home", request(host), db)
+            self.assertEqual(cm.exception.status_code, 404, configured)
             db.execute.assert_not_awaited()
+
+    async def test_unknown_host_or_missing_activation_is_404_not_500(self):
+        for configured, host in SHAPES:
+            settings.PUBLIC_SITE_HOST = configured
+            prefix, suffix = configured.replace("{slug}", "").replace("*", ""), ""
+            bad = [host.replace("shop-one", "shop.one"), host.replace("shop-one", "Shop_One"),
+                   "elsewhere.example.test"]
+            for candidate in bad:
+                pp._rate_hits.clear()
+                db = db_recording([])
+                with self.assertRaises(HTTPException) as cm:
+                    await pp.public_page("shop-one", "home", request(candidate), db)
+                self.assertEqual(cm.exception.status_code, 404, (configured, candidate))
+                db.execute.assert_not_awaited()
+        settings.PUBLIC_SITE_HOST = SHAPES[0][0]
         pp._rate_hits.clear()
         db = db_recording([None, None, None])  # no tenant, or no enabled activation row
         with self.assertRaises(HTTPException) as cm:
-            await pp.public_page("shop-one", "home", request("shop-one" + SUFFIX), db)
+            await pp.public_page("shop-one", "home", request("shop-one.c.example.test"), db)
         self.assertEqual(cm.exception.status_code, 404)
         self.assertIsNone(current_tenant_id.get())
 

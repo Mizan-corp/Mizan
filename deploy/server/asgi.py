@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -47,29 +48,47 @@ ROBOTS = b"User-agent: *\nDisallow: /\n"
 
 # --- Public storefront hosts -------------------------------------------------
 # PUBLIC_SITE_HOST may name one literal host (exact match, unchanged) or a
-# suffix form for per-workspace storefronts: ".c.allmizan.live" or
-# "*.c.allmizan.live". A suffix form sends exactly one label of host under that
-# suffix to the website backend, which then resolves the workspace from the
-# tenant row. The label map below is untouched for every other host.
+# per-workspace pattern with "{slug}" in it ("{slug}-c.allmizan.live"), where
+# ".c.allmizan.live" and "*.c.allmizan.live" are shorthand for
+# "{slug}.c.allmizan.live". A pattern host goes to the website backend, which
+# resolves the workspace from the tenant row. The label map is untouched for
+# every other host.
 _PUBLIC_SITE_HOST = (os.environ.get("PUBLIC_SITE_HOST") or "").strip().lower()
 
 
-def _public_host_suffix(value: str) -> str:
-    """The suffix form of PUBLIC_SITE_HOST as ".domain", or "" for a literal."""
-    if value.startswith("*."):
-        return value[1:]
-    if value.startswith("."):
-        return value
-    return ""
+_SLUG_SLOT = "{slug}"
+
+
+def _public_host_pattern() -> tuple[str, str] | None:
+    """(before, after) around the workspace slug in PUBLIC_SITE_HOST, or None
+    when the setting names one literal host. The shape is configuration:
+    "{slug}-c.example.com", "site-{slug}.example.com" and "{slug}.example.com"
+    all work; ".example.com" and "*.example.com" are shorthand for the last."""
+    value = _PUBLIC_SITE_HOST
+    if not value:
+        return None
+    if _SLUG_SLOT not in value:
+        if value.startswith("*."):
+            value = value[1:]
+        if not value.startswith("."):
+            return None
+        value = _SLUG_SLOT + value
+    before, _, after = value.partition(_SLUG_SLOT)
+    if _SLUG_SLOT in after or not re.fullmatch(r"[a-z0-9.-]*", before + after):
+        return None
+    return before, after
 
 
 def _public_workspace_label(host: str) -> str | None:
-    """The single workspace label a suffix-form public host carries, or None."""
-    suffix = _public_host_suffix(_PUBLIC_SITE_HOST)
-    if not suffix or not host.endswith(suffix):
+    """The workspace slug a per-workspace public host carries, or None."""
+    pattern = _public_host_pattern()
+    if pattern is None:
         return None
-    label = host[: -len(suffix)]
-    if not label or "." in label or label in BY_LABEL:
+    before, after = pattern
+    if not host.startswith(before) or not host.endswith(after):
+        return None
+    label = host[len(before): len(host) - len(after)] if after else host[len(before):]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", label) or label in BY_LABEL:
         return None
     return label
 

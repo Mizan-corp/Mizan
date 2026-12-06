@@ -28,6 +28,7 @@ from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_HOST_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")
 LANGUAGES = ("ar", "en")  # ADR-015 D7: Arabic and English first.
 MAX_TREE_BYTES = 200_000  # the bound the studio's preview bridge enforces
 MAX_REVISIONS = 50  # per page; the oldest stay (history is never rewritten)
@@ -498,19 +499,28 @@ def check_settings(value) -> dict:
 PUBLIC_SITE_SLUG = "studio"
 
 
-def _public_host_suffix(value: str) -> str:
-    """Suffix form of PUBLIC_SITE_HOST as ".domain", or "" for a literal host.
+_SLUG_SLOT = "{slug}"
 
-    A literal keeps today's exact-match behaviour and the fixed synthetic
-    "studio" slug, byte for byte. A suffix form (".c.allmizan.live" or
-    "*.c.allmizan.live") is a per-workspace public host: the workspace label is
-    the tenant's own slug, never anything read from the request path.
-    """
-    if value.startswith("*."):
-        return value[1:]
-    if value.startswith("."):
-        return value
-    return ""
+
+def _public_host_pattern() -> tuple[str, str] | None:
+    """(before, after) around the workspace slug in PUBLIC_SITE_HOST, or None
+    when the setting names one literal host. The shape is configuration:
+    "{slug}-c.example.com", "site-{slug}.example.com" and "{slug}.example.com"
+    all work; ".example.com" and "*.example.com" are shorthand for the last."""
+    from app.core.config import settings
+    value = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    if not value:
+        return None
+    if _SLUG_SLOT not in value:
+        if value.startswith("*."):
+            value = value[1:]
+        if not value.startswith("."):
+            return None
+        value = _SLUG_SLOT + value
+    before, _, after = value.partition(_SLUG_SLOT)
+    if _SLUG_SLOT in after or not _HOST_RE.fullmatch((before + "a" + after).replace("..", ".")):
+        return None
+    return before, after
 
 
 async def _tenant_site_slug(db: AsyncSession) -> str | None:
@@ -532,9 +542,7 @@ async def _site_slug(db: AsyncSession) -> str:
     Suffix PUBLIC_SITE_HOST: the tenant's own slug, which is also the subdomain
     label the visitor route accepts.
     """
-    from app.core.config import settings
-    base = (settings.PUBLIC_SITE_HOST or "").strip().lower()
-    if not _public_host_suffix(base):
+    if _public_host_pattern() is None:
         return PUBLIC_SITE_SLUG
     slug = await _tenant_site_slug(db)
     if not slug:
@@ -546,10 +554,13 @@ def _public_host_for(slug: str | None) -> str:
     """Configured public host for one workspace; "" when unconfigured."""
     from app.core.config import settings
     base = (settings.PUBLIC_SITE_HOST or "").strip().lower()
-    suffix = _public_host_suffix(base)
-    if not suffix:
+    pattern = _public_host_pattern()
+    if pattern is None:
         return base
-    return f"{slug}{suffix}" if slug else ""
+    if not slug:
+        return ""
+    before, after = pattern
+    return f"{before}{slug}{after}"
 
 
 def _require_public_host(slug: str | None) -> str:
