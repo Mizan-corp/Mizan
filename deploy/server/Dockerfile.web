@@ -48,30 +48,13 @@ COPY deploy/server/nginx.conf /etc/nginx/conf.d/mizan.conf
 # build time (--build-arg) when the shape changes; with no {slug} in it, no block is
 # generated and per-workspace hosts keep today's behaviour (the ERP shell).
 ARG PUBLIC_SITE_HOST_PATTERN="{slug}-c.allmizan.live"
-RUN set -eu; \
-    if printf '%s' "$PUBLIC_SITE_HOST_PATTERN" | grep -q '{slug}'; then \
-      before=$(printf '%s' "${PUBLIC_SITE_HOST_PATTERN%%\{slug\}*}" | sed 's/\./\\./g'); \
-      after=$(printf '%s' "${PUBLIC_SITE_HOST_PATTERN#*\{slug\}}" | sed 's/\./\\./g'); \
-      { \
-        echo '# Generated at build time from PUBLIC_SITE_HOST_PATTERN.'; \
-        echo 'server {'; \
-        echo '    listen 8080;'; \
-        echo "    server_name ~^${before}[a-z0-9][a-z0-9-]*${after}\$;"; \
-        echo '    resolver 127.0.0.11 valid=10s ipv6=off;'; \
-        echo '    set $mizan_api api:8000;'; \
-        echo '    location / {'; \
-        echo '        proxy_set_header Host $host;'; \
-        echo '        proxy_set_header X-Forwarded-Proto $scheme;'; \
-        echo '        proxy_set_header X-Real-IP $remote_addr;'; \
-        echo '        proxy_pass http://$mizan_api;'; \
-        echo '    }'; \
-        echo '}'; \
-      } >> /etc/nginx/conf.d/mizan.conf; \
-      echo "public storefront hosts: ${before}[a-z0-9][a-z0-9-]*${after}"; \
-    else \
-      echo "public storefront hosts: none (PUBLIC_SITE_HOST_PATTERN has no {slug})"; \
-    fi
+# The shared nginx snippets first: the generated block includes them, and the
+# build checks the whole config with nginx -t below.
 COPY deploy/server/mizan-common.conf deploy/server/mizan-panel-headers.conf deploy/server/mizan-panels.conf /etc/nginx/
+COPY deploy/server/storefront-hosts.sh /usr/local/bin/storefront-hosts
+RUN set -eu; \
+    sh /usr/local/bin/storefront-hosts "$PUBLIC_SITE_HOST_PATTERN" >> /etc/nginx/conf.d/mizan.conf; \
+    nginx -t
 COPY --from=build /repo/website/frontend/dist /srv/web/website
 COPY --from=build /repo/system/erp/frontend/dist /srv/web/system
 COPY --from=build /repo/system/erp/frontend/dist-studio/assets/ /srv/web/system/assets/

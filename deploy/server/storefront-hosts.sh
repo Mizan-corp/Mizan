@@ -1,0 +1,45 @@
+#!/bin/sh
+# Emit the per-workspace public storefront server block for nginx.
+#
+# Usage: storefront-hosts.sh '<PUBLIC_SITE_HOST_PATTERN>'
+#
+# {slug} marks the workspace label in the pattern. The block goes to stdout so
+# the image can append it to the nginx config; build notes go to stderr. A
+# pattern with no {slug} emits nothing, so per-workspace hosts keep the ERP shell.
+set -eu
+pattern="${1:-}"
+if ! printf '%s' "$pattern" | grep -q '{slug}'; then
+  echo "public storefront hosts: none (PUBLIC_SITE_HOST_PATTERN has no {slug})" >&2
+  exit 0
+fi
+before=$(printf '%s' "${pattern%%\{slug\}*}" | sed 's/\./\\./g')
+after=$(printf '%s' "${pattern#*\{slug\}}" | sed 's/\./\\./g')
+cat <<EOF
+# Generated at build time from PUBLIC_SITE_HOST_PATTERN.
+server {
+    listen 8080;
+    server_name ~^${before}[a-z0-9][a-z0-9-]*${after}\$;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set \$mizan_api api:8000;
+
+    # The Studio illustrations a storefront page points at by a root-relative
+    # path (/studio-assets/<name>.svg) live in the ERP static root, which this
+    # host does not serve: without this block the proxy hands them to the API
+    # and they 404, so every storefront image renders as a broken icon. Static
+    # wins over the proxy (^~) and a missing file is a real 404, never the app
+    # shell.
+    location ^~ /studio-assets/ {
+        root /srv/web/system;
+        try_files \$uri =404;
+        expires 7d;
+    }
+
+    location / {
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_pass http://\$mizan_api;
+    }
+}
+EOF
+echo "public storefront hosts: ${before}[a-z0-9][a-z0-9-]*${after}" >&2
