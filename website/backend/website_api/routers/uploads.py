@@ -129,8 +129,29 @@ async def _product_image_public(db: AsyncSession, tid: str, owner_id: str | None
     return image_url == url
 
 
+async def _public_host_for(db: AsyncSession, tid: str) -> str:
+    """The public host this workspace's storefront uses on this deployment.
+
+    A literal PUBLIC_SITE_HOST is that host for every workspace; a per-workspace
+    pattern fills its {slug} slot with this tenant's own slug.
+    """
+    from .public_pages import _host_pattern
+    value = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    pattern = _host_pattern()
+    if pattern is None:
+        return value
+    slug = (await db.execute(
+        text("SELECT slug FROM tenants WHERE id = :t"), {"t": tid}
+    )).scalar()
+    slug = (slug or "").strip().lower()
+    if not slug:
+        return ""
+    before, after = pattern
+    return f"{before}{slug}{after}"
+
+
 async def _referenced_publicly(db: AsyncSession, tid: str, kind: str, owner_id: str | None, url: str) -> bool:
-    host = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    host = await _public_host_for(db, tid)
     if not host:
         return False
     if kind in ("logo", "logo_icon", "cover"):

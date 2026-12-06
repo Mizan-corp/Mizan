@@ -69,9 +69,11 @@ tunnel, and the tunnel's catch-all lands on the web container. So:
 - Adding one Cloudflare public hostname per workspace (`<slug>-c` -> `http://api:8000`)
   needs no code and no image rebuild, but it is manual for every new workspace.
 
-## Not covered yet
+## Covered routes
 
-The anonymous write and asset routes (`public_cart`, `public_forms`, `public_accounts`,
-`public_track`, `public_requests`, and the `uploads` public-asset check) still compare
-against a literal host and answer 404 in pattern form. They need the same handling before a
-pattern host can run carts, checkout or forms. Follow-up PR.
+Every anonymous visitor route shares the same host boundary
+(`public_pages._workspace_gate`): the visitor pages, the cart and checkout, the
+forms, the account endpoints, the maintenance track, the service requests, and the
+uploads check that decides whether an asset is referenced publicly. On a pattern host
+each of them keys its activation row on the tenant's own slug and accepts posts only
+from that host's own origin. The literal form is unchanged on all of them.

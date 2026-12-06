@@ -113,6 +113,25 @@ def _workspace_label(host: str | None) -> str | None:
     return label if _SLUG_RE.fullmatch(label) else None
 
 
+def _workspace_gate(host: str | None, slug: str) -> str | None:
+    """The host boundary every anonymous visitor route shares.
+
+    Literal PUBLIC_SITE_HOST: the host must equal it exactly, unchanged; returns
+    None. Pattern PUBLIC_SITE_HOST: the host must match the pattern and the URL
+    slug must be the workspace label; returns that label, so the activation
+    lookup keys on the tenant.
+    """
+    configured = _configured_host()
+    if configured is not None:
+        if host is None or host != configured:
+            raise _not_found()
+        return None
+    label = _workspace_label(host)
+    if label is None or slug != label:
+        raise _not_found()
+    return label
+
+
 def _public_host(request: Request) -> str | None:
     """Normalized exact host, or None when malformed. Ports, duplicates and
     odd encodings are rejected; client-supplied tenant hints
@@ -420,12 +439,17 @@ def _synthetic_ok(tree, host: str) -> bool:
 
 
 async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
-                      by_tenant_slug: bool = False):
+                      by_tenant_slug: bool | None = None):
     """Minimum unbound platform lookup: exactly one row keyed by the exact
     (host, slug, page_path) triple. One row per publishable page, so an
     unrelated published page in the same site is never servable through this
     route. Runs under the request-local bypass because no tenant is bound yet;
     the bypass is cleared before any tenant-scoped read."""
+    if by_tenant_slug is None:
+        # A per-workspace host must also be this tenant's own host, so the row's
+        # tenant slug has to match the host label; a literal host keeps the
+        # exact (host, slug, page_path) lookup it always had.
+        by_tenant_slug = _workspace_label(host) is not None
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
     try:
         row = (await db.execute(text(
@@ -524,26 +548,18 @@ async def public_page_item(slug: str, page_path: str, kind: str, item_id: str, r
 async def _serve_public(slug: str, page_path: str, kind: str | None, route_item: str | None,
                         request: Request, db: AsyncSession):
     host = _public_host(request)
-    configured = _configured_host()
     # The request must have arrived through the registered domain this
     # deployment is configured for; a matching Host alone is never enough.
-    label = None
-    if configured is None:
-        # Per-workspace suffix host: the workspace is the tenant whose own slug
-        # equals the host label. The URL path never selects the workspace; it
-        # must simply agree with it.
-        label = _workspace_label(host)
-        if label is None or slug != label:
-            raise _not_found()
-    elif host is None or host != configured:
-        raise _not_found()
+    # Per-workspace host: the workspace is the tenant whose own slug fills the
+    # configured pattern. The URL path never selects it; it must agree with it.
+    _workspace_gate(host, slug)
     if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
         raise _not_found()
     client = request.client.host if request.client else "unknown"
     if not _rate_ok(f"{client}:{host}"):
         raise _not_found()
 
-    row = await _activation(db, host, slug, page_path, by_tenant_slug=label is not None)
+    row = await _activation(db, host, slug, page_path)
     if row is None or row.tstatus != "active":
         raise _not_found()
 

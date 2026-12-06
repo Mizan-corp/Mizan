@@ -36,7 +36,7 @@ from app.platform.site.models import MAINTENANCE_STEPS
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
-from .public_pages import _SLUG_RE, _activation, _configured_host, _not_found, _public_host
+from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
 
 router = APIRouter(tags=["Public site maintenance tracking"])
 
@@ -138,14 +138,12 @@ async def consume_lookup(db: AsyncSession, token) -> dict | None:
 async def track_lookup(slug: str, page_path: str, request: Request,
                        db: AsyncSession = Depends(get_db)):
     host = _public_host(request)
-    configured = _configured_host()
-    if host is None or configured is None or host != configured:
-        raise _not_found()
+    _workspace_gate(host, slug)
     if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
         raise _not_found()
     origin = request.headers.get("origin")
     if origin is not None and origin.strip().lower() not in (
-            f"https://{configured}", f"http://{configured}"):
+            f"https://{host}", f"http://{host}"):
         raise _not_found()
     length = request.headers.get("content-length")
     if length is not None:
