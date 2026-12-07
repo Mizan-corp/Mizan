@@ -1512,10 +1512,15 @@ def _theme_style(theme: dict | None) -> str:
             faces = _font_faces(family)
         if family in _FONT_VARIABLE_FACES:
             faces += _variable_faces(family)
+            # A latin-only family: the stack falls through to IBM Plex Sans Arabic for
+            # Arabic text, so those faces have to ship with the page too - otherwise
+            # Arabic lands on whatever face the visitor's machine happens to have.
+            faces += _font_faces("plex-arabic")
         if display in _FONT_FACE_FILES and display != family:
             faces += _font_faces(display)
         if display in _FONT_VARIABLE_FACES and display != family:
             faces += _variable_faces(display)
+            faces += _font_faces("plex-arabic")
         if stack:
             rules.append(f"body{{font-family:{stack}}}")
         if display_stack:
