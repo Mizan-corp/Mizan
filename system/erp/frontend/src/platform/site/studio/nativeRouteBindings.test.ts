@@ -30,9 +30,12 @@ describe('route category card repeat (v2)',()=>{
   const col=changeCardRepeat(t,column.id,'en',slots,plan);assertNativeTree(col);
   expect(col.children![0].children![0].repeat!.schema).toBe(repeatCategorySchema);
   expect(changeCardRepeat(col,column.id,'en',slots,null)).toEqual(t);});
- it('refuses non-route categories and unknown sources',()=>{
+ it('accepts a chosen category, refuses malformed ones and unknown sources',()=>{
   const v2=(p:unknown)=>({schema:repeatCategorySchema,slots,content:{en:p}});
-  expect(cardRepeatProblem(v2({...plan,category:'b2c075bd-43bd-5924-a645-d53079717d60'}),'column')).toBe(true);
+  // A pinned category id is the shipped "Category products, chosen here" control, so it
+  // validates; only a malformed category token is refused.
+  expect(cardRepeatProblem(v2({...plan,category:'b2c075bd-43bd-5924-a645-d53079717d60'}),'column')).toBe(false);
+  expect(cardRepeatProblem(v2({...plan,category:'not-a-category'}),'column')).toBe(true);
   expect(cardRepeatProblem(v2({module:'inventory',source:'category_products',limit:8,on_missing:'hide'}),'column')).toBe(true);
   expect(cardRepeatProblem(v2(plan),'column')).toBe(false);
   expect(cardRepeatProblem(v2(plan),'heading')).toBe(true);});
