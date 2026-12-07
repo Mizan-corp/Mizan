@@ -27,6 +27,8 @@ export interface WarehouseRow {
 export interface ProductRow {
   id: string;
   name: string;
+  /** Public address segment on the storefront product route; null when unset. */
+  slug?: string | null;
   code: string | null;
   barcode: string | null;
   unit: string;
