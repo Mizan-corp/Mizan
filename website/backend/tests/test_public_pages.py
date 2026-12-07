@@ -454,3 +454,33 @@ class RealRendererChecks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TextListVariantTests(unittest.TestCase):
+    """The picker offers bullet_list and number_list; the schema has to accept
+    them and the renderer has to draw a real list, or an author picks a variant
+    the save path then refuses."""
+
+    def _node(self, variant, html):
+        return {"id": "n_list0001", "type": "text",
+                "settings": {"desktop": {"variant": variant}},
+                "content": {"en": {"html": html}}}
+
+    def test_bullet_list_renders_ul_with_markers(self):
+        from app.framework.manifest import page_problems
+        from app.platform.site.render import _render_node_inner
+        tree = {"id": "n_root01", "type": "section", "settings": {}, "content": {},
+                "children": [{"id": "n_cols01", "type": "columns", "settings": {}, "content": {},
+                              "children": [{"id": "n_col01", "type": "column", "settings": {}, "content": {},
+                                            "children": [self._node("bullet_list", "- First line.\n- Second line.")]}]}]}
+        self.assertEqual(page_problems(tree, ("en", "ar")), [])
+        html = _render_node_inner(self._node("bullet_list", "- First line.\n- Second line."), "en", "desktop")
+        self.assertIn("mz-text-bullet_list", html)
+        self.assertIn("<ul>", html)
+        self.assertNotIn("- First line.", html)
+
+    def test_number_list_renders_ol(self):
+        from app.platform.site.render import _render_node_inner
+        html = _render_node_inner(self._node("number_list", "1. First line.\n2. Second line."), "en", "desktop")
+        self.assertIn("mz-text-number_list", html)
+        self.assertIn("<ol>", html)
