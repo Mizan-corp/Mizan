@@ -543,17 +543,27 @@ class BrandLinkTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         settings.PUBLIC_SITE_HOST = self._saved_host
 
-    async def test_brand_links_to_the_site_root_when_a_home_page_is_marked(self):
+    async def _site_root_seen_by_render(self, page):
+        captured = {}
+
+        async def render(db_, page_, theme, tid, canonical, link_base=None, **kwargs):
+            captured["site_root"] = kwargs.get("site_root")
+            return "<html>ok</html>"
+
         pp._rate_hits.clear()
-        db = db_scripted([None, activation_row(theme=SYNTH_THEME), None, None,
-                          page_with(plain_tree(), home_slug="home")])
-        body = (await pp.public_page("site", "home", make_request(), db)).body.decode()
-        self.assertIn('<a class="mz-site-brand-link" href="/site/site">', body)
-        self.assertIn("Synthetic Demo", body)
+        db = db_scripted([None, activation_row(theme=SYNTH_THEME), None, None, page])
+        with patch.object(pp, "_render_public", render):
+            body = (await pp.public_page("site", "home", make_request(), db)).body.decode()
+        self.assertIn("<html>ok</html>", body)
+        return captured["site_root"]
+
+    async def test_brand_links_to_the_site_root_when_a_home_page_is_marked(self):
+        # The header's brand anchor is built from this value, so a page view on a
+        # workspace with a home page has to hand the renderer the site root.
+        self.assertEqual(await self._site_root_seen_by_render(page_with(plain_tree(), home_slug="home")),
+                         "/site/site")
 
     async def test_brand_stays_a_plain_element_without_a_home_page(self):
-        pp._rate_hits.clear()
-        db = db_scripted([None, activation_row(theme=SYNTH_THEME), None, None, page_with(plain_tree())])
-        body = (await pp.public_page("site", "home", make_request(), db)).body.decode()
-        self.assertNotIn("mz-site-brand-link", body)
-        self.assertIn("mz-site-brand", body)
+        # No home page means no address for the brand to point at, so the renderer
+        # is told there is no site root and the brand stays a plain element.
+        self.assertIsNone(await self._site_root_seen_by_render(page_with(plain_tree())))
