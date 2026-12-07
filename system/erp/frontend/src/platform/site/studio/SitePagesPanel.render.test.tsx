@@ -119,17 +119,17 @@ it('archives a page only after confirmation and keeps it in the list',async()=>{
  panel();
  const archiveButtons=await screen.findAllByText('Archive');
  fireEvent.click(archiveButtons[0]); // the published page
+ fireEvent.click(await screen.findByRole('button',{name:'Confirm'}));
  await waitFor(()=>expect(calls.some(c=>c.method==='POST'&&c.url.endsWith('/site/pages/p1/archive'))).toBe(true));
- expect(window.confirm).toHaveBeenCalled();
  expect(await screen.findByText('Archived')).toBeTruthy();
  expect(pages.find(p=>p.id==='p1')?.status).toBe('archived');
 });
 
 it('does not archive when the confirmation is declined',async()=>{
- vi.spyOn(window,'confirm').mockReturnValue(false);
  panel();
  const archiveButtons=await screen.findAllByText('Archive');
  fireEvent.click(archiveButtons[0]);
+ fireEvent.click(await screen.findByRole('button',{name:'Cancel'}));
  expect(calls.some(c=>c.url.endsWith('/archive'))).toBe(false);
 });
 
