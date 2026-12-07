@@ -4996,3 +4996,18 @@ MIGRATIONS.append(("v138_site_rate_hits", """
         END IF;
     END $$;
 """))
+
+# Public product addresses (/product/<slug>): optional, unique per workspace
+# case-insensitively, so two products can never answer the same public URL.
+MIGRATIONS.append(("v139_products_slug", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS slug character varying(120);
+    UPDATE products p SET slug = s.slug
+      FROM (SELECT id, btrim(regexp_replace(lower(name), '[^0-9a-z\u0621-\u064a]+', '-', 'g'), '-') AS slug
+              FROM products) s
+     WHERE p.id = s.id AND p.slug IS NULL AND s.slug <> ''
+       AND (SELECT count(*) FROM products q
+             WHERE q.tenant_id = p.tenant_id
+               AND btrim(regexp_replace(lower(q.name), '[^0-9a-z\u0621-\u064a]+', '-', 'g'), '-') = s.slug) = 1;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_products_tenant_slug
+        ON products (tenant_id, lower(slug)) WHERE slug IS NOT NULL;
+"""))

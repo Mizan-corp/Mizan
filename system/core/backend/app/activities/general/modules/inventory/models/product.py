@@ -48,6 +48,9 @@ class Product(TenantScoped, Base):
     subcategory_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("subcategories.id", ondelete="RESTRICT"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     code: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    # Public product address segment (/product/<slug>). Optional: a product without one
+    # simply has no public page. Unique per workspace, case-insensitively (v113).
+    slug: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     barcode: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     unit: Mapped[str] = mapped_column(String(32), nullable=False, default="عدد")
     retail_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
@@ -83,6 +86,8 @@ class Product(TenantScoped, Base):
     )
     # A barcode belongs to one active product of the workspace (v101; a scan finds one product).
     __table_args__ = (
+        Index("uq_products_tenant_slug", "tenant_id", text("lower(slug)"), unique=True,
+              postgresql_where=text("slug IS NOT NULL")),
         Index("uq_products_tenant_barcode_active", "tenant_id", "barcode", unique=True,
               postgresql_where=text("is_active AND barcode IS NOT NULL AND barcode <> ''")),
     )
