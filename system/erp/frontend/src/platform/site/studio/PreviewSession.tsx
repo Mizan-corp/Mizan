@@ -3,9 +3,10 @@ import NativeStudio from './NativeStudio';
 import NewPage from './NewPage';
 import DraftPageKit from './DraftPageKit';
 import {type PreviewConfig} from './previewConfig';
-import {siteRequestHeaders,ssoWorkspace} from './sitePages';
+import {createSitePagesClient,siteRequestHeaders,ssoWorkspace,type PageStatus} from './sitePages';
+import PageActions from './PageActions';
 import {t,getUILang,useUILang,uiDir} from './uiStrings';
-type Page={id:string;slug:string;titles:Record<string,string>;status:string;updated_at?:string|null;published?:boolean};
+type Page={id:string;slug:string;titles:Record<string,string>;status:PageStatus;has_draft:boolean;created_at:string|null;updated_at:string|null;published:boolean};
 function arNum(n:number){return getUILang()==='en'?String(n):n.toLocaleString('ar-EG')}
 function pagesWord(n:number){if(n===1)return t('صفحة');if(n===2)return t('صفحتين');if(n>=3&&n<=10)return t('صفحات');return t('صفحة')}
 function ago(iso:string|null|undefined):string{
@@ -40,15 +41,21 @@ export default function PreviewSession({config}:{config:PreviewConfig}){
  const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[workspace,setWorkspace]=useState(()=>ssoWorkspace(config.apiBase==='/api'?null:localStorage.getItem('mizan.tenant'),'studio-test').slug);
  const workspaceLabel=ssoWorkspace(config.apiBase==='/api'?null:localStorage.getItem('mizan.tenant'),workspace).label;
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[pages,setPages]=useState<Page[]>([]);
+ const [notice,setNotice]=useState('');
+ const api=useMemo(()=>createSitePagesClient({baseUrl:config.apiBase}),[config.apiBase]);
  const [creating,setCreating]=useState(false),[kitOpen,setKitOpen]=useState(false),[query,setQuery]=useState('');
  const [displayName,setDisplayName]=useState('');
  const [pageId,setPageId]=useState(()=>new URLSearchParams(location.search).get('page')??'');
- async function check(){
+ async function loadPages():Promise<boolean>{
   const result=await fetch(config.apiBase+'/site/pages',{credentials:'include',cache:'no-store',headers:siteRequestHeaders(config.apiBase,'GET',false,document.cookie)});
-  if(result.status===401){setState('signin');return;}
+  if(result.status===401){setState('signin');return false}
   if(!result.ok)throw Error(result.status===403?t('الحساب ده مش من حقه يعدّل الموقع ده. سجّل دخولك بحساب الاستوديو بتاعك.'):t('مقدرناش نفتح مساحة العمل. صفحاتك زي ما هي، جرّب تاني.'));
   const data=await result.json();if(!Array.isArray(data.items))throw Error(t('مقدرناش نحمّل صفحاتك. جرّب تاني.'));
-  setPages(data.items.filter((p:Page)=>p.status!=='archived'));setState('ready');
+  setPages(data.items);return true;
+ }
+ async function check(){
+  if(!await loadPages())return;
+  setState('ready');
   fetch(config.apiBase+'/auth/me',{credentials:'include',cache:'no-store',headers:siteRequestHeaders(config.apiBase,'GET',false,document.cookie)}).then(r=>r.ok?r.json():null).then(me=>{const n=(me?.full_name??'').trim();if(n)setDisplayName(n.split(/\s+/)[0])}).catch(()=>{});
  }
  useEffect(()=>{check().catch(e=>{setError(e.message);setState('signin')})},[]);
@@ -93,13 +100,17 @@ export default function PreviewSession({config}:{config:PreviewConfig}){
     </div>
    </div>
    <div className="mz-sec-head"><h2>{t('صفحاتك')}</h2><span className="mz-count">{arNum(filtered.length)} {pagesWord(filtered.length)}{query.trim()?(getUILang()==='en'?` (of ${pages.length})`:` (من ${arNum(pages.length)})`):''}</span>{query.trim()&&<button className="mz-more" onClick={()=>setQuery('')}>{t('كل الصفحات')} {go}</button>}</div>
-   {creating?<NewPage apiBase={config.apiBase} onCancel={()=>setCreating(false)} onCreated={page=>{setCreating(false);open(page.id)}}/>
+   {notice&&<p className="mz-home-notice" role="status">{notice}</p>}
+   {creating?<NewPage api={api} onCancel={()=>setCreating(false)} onCreated={page=>{setCreating(false);open(page.id)}}/>
    :kitOpen?<DraftPageKit apiBase={config.apiBase} onCancel={()=>setKitOpen(false)} onDone={()=>{setKitOpen(false);check().catch(()=>{})}}/>
    :filtered.length===0?<div className="mz-empty">{pages.length===0?t('لسه مفيش صفحات. ابدأ بأول صفحة ليك من الزرار اللي فوق.'):t('مفيش صفحة بالاسم ده.')}</div>
-   :<div className="mz-cards">{filtered.map((p,i)=><button key={p.id} className="mz-pcard" onClick={()=>open(p.id)}>
-     <div className="mz-thumb"><Thumb tone={(['store','blog','land'] as const)[i%3]}/></div>
-     <div className="mz-meta"><div><div className="mz-name">{pageTitle(p)}</div><div className="mz-sub">{ago(p.updated_at)}</div></div><span className={'mz-status '+(p.published||p.status==='published'?'pub':'draft')}>{p.published||p.status==='published'?t('منشورة'):t('مسودة')}</span><span className="mz-go">{go}</span></div>
-    </button>)}</div>}
+   :<div className="mz-cards">{filtered.map((p,i)=><article key={p.id} className={'mz-pcard'+(p.status==='archived'?' is-archived':'')}>
+     <button type="button" className="mz-pcard-open" disabled={p.status==='archived'} onClick={()=>open(p.id)}>
+      <div className="mz-thumb"><Thumb tone={(['store','blog','land'] as const)[i%3]}/></div>
+      <div className="mz-meta"><div><div className="mz-name">{pageTitle(p)}</div><div className="mz-sub" dir="ltr">/{p.slug}</div><div className="mz-sub">{ago(p.updated_at)}</div></div><span className={'mz-status '+(p.status==='archived'?'arch':p.published||p.status==='published'?'pub':'draft')}>{p.status==='archived'?t('مؤرشفة'):p.published||p.status==='published'?t('منشورة'):t('مسودة')}</span><span className="mz-go">{go}</span></div>
+     </button>
+     <PageActions api={api} page={p} onChanged={()=>{setNotice('');void loadPages().catch(()=>{})}} onNotice={setNotice}/>
+    </article>)}</div>}
    <div className="mz-sec-head" id="mz-templates"><h2>{t('قوالب تبدأ منها')}</h2><span className="mz-count">{t('صفحات جاهزة تتعدل بمزاجك، وبتتساب كمسودات لحد ما تنشر بنفسك')}</span></div>
    <div className="mz-cards">
     <button className="mz-pcard" onClick={()=>{setCreating(false);setKitOpen(true)}}><div className="mz-thumb" style={{background:'#EFF4F1'}}><Thumb tone="store"/></div><div className="mz-meta"><div><div className="mz-name">{t('مجموعة المتجر التقني')}</div><div className="mz-sub">{t('٤ صفحات مترابطة كمسودات')}</div></div><span className="mz-go">{go}</span></div></button>

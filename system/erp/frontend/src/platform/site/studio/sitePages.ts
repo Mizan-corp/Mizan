@@ -208,6 +208,7 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
   const fetchImpl = options.fetchImpl ?? fetch;
   const call = <T>(method: string, path: string, body?: unknown) => request<T>(fetchImpl, baseUrl, method, path, body);
   return {
+    baseUrl,
     discoverData: () => call<{modules:unknown[];collections?:unknown[]}>('GET','/site/data'),
     previewData: (tree:PageNode,language:string,device:string) => call<{tree:PageNode;html:string}>('POST','/site/data/preview',{tree,language,device}),
     listPages: () => call<ListResponse<PageSummary>>('GET', '/site/pages'),
@@ -215,6 +216,9 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
     createNativePage: (payload: {slug:string;titles:Record<string,string>;tree:PageNode}) => call<PageDetail>('POST', '/site/pages', payload),
     getPage: (pageId: string) => call<PageDetail>('GET', `/site/pages/${pageId}`),
     saveTreeDraft: (pageId: string, tree: PageNode, expectedToken?: string, titles?:Record<string,string>) => call<PageDetail>('PUT', `/site/pages/${pageId}/draft`, { tree, ...(expectedToken?{expected_token:expectedToken}:{}),...(titles?{titles}:{}) }),
+    // Rename: the titles only. The address and both trees stay, and a published page
+    // keeps its public title until the next publish (page-engine.md).
+    renamePage: (pageId: string, titles: Record<string, string>) => call<PageDetail>('PUT', `/site/pages/${pageId}/titles`, { titles }),
     saveDraft: (pageId: string, project: Project, titles?: Record<string, string>) => call<PageDetail>('PUT', `/site/pages/${pageId}/draft`, { ...draftPayload(project), ...(titles ? { titles } : {}) }),
     publish: (pageId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/publish`),
     getPublicAccess: (pageId: string) => call<PublicAccess>('GET', `/site/pages/${pageId}/public-access`),
@@ -232,3 +236,6 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
     reopen: (pageId: string) => call<PageSummary>('POST', `/site/pages/${pageId}/reopen`),
   };
 }
+
+/** The client the page lists and the create form share. */
+export type SitePagesClient = ReturnType<typeof createSitePagesClient>;

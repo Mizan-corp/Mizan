@@ -242,6 +242,35 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cm.exception.status_code, 404)
         self.assertIsNone(current_tenant_id.get())
 
+    async def test_a_page_with_two_titles_serves_both_content_languages(self):
+        # A page created with an Arabic and an English title is served in both: the
+        # default is Arabic, ?lang=en renders the English title and direction, and the
+        # header offers the switch between them. A language the page does not offer is
+        # ignored (the default still renders).
+        page = MagicMock(slug="home", titles={"ar": "من نحن", "en": "About us"},
+                         published_tree=plain_tree())
+
+        async def fetch(lang_param):
+            pp._rate_hits.clear()
+            req = make_request()
+            if lang_param is not None:
+                req.query_params = {"lang": lang_param}
+            db = db_scripted([None, activation_row(), None, None, page])
+            return (await pp.public_page("site", "home", req, db)).body.decode()
+
+        default_html = await fetch(None)
+        self.assertIn('lang="ar"', default_html)
+        self.assertIn("<title>من نحن</title>", default_html)
+        self.assertIn("hreflang=\"en\"", default_html)
+
+        english_html = await fetch("en")
+        self.assertIn('lang="en"', english_html)
+        self.assertIn("<title>About us</title>", english_html)
+        self.assertIn('dir="ltr"', english_html)
+
+        unknown_html = await fetch("fr")
+        self.assertIn("<title>من نحن</title>", unknown_html)
+
     async def test_synthetic_refuses_offhost_destinations_and_mailto(self):
         for tree in (OFFHOST_IMG_TREE, MAILTO_TREE):
             pp._rate_hits.clear()

@@ -562,3 +562,44 @@
 .preview-frame .mz-site-header.mz-sticky{position:sticky;top:0;z-index:30;background:var(--background,#FAF6F0)}.mz-site-header.mz-sticky.mz-site-header-dark{background:var(--dark,#20303C)}
 .preview-frame :is(h1,h2,h3,h4){font-family:var(--mz-font-display,inherit)}
 .preview-frame .mz-node:has(>.mz-heading).mz-tone-primary,.preview-frame .mz-node:has(>.mz-text).mz-tone-primary{color:var(--primary,#651E2C)}.preview-frame .mz-node:has(>.mz-heading).mz-tone-muted,.preview-frame .mz-node:has(>.mz-text).mz-tone-muted{color:color-mix(in srgb,currentColor 62%,transparent)}.preview-frame .mz-node:has(>.mz-heading).mz-tone-on_dark,.preview-frame .mz-node:has(>.mz-text).mz-tone-on_dark{color:var(--dark-foreground,#F3EEE4)}.preview-frame .mz-background-dark .mz-node.mz-tone-primary{color:color-mix(in srgb,var(--primary,#651E2C) 40%,var(--dark-foreground,#F3EEE4))}
+
+/* Pages manager: one page list shared by the Studio home and the editor's Pages panel
+   (open, create, rename, archive, reopen). */
+.pages-manager{display:grid;gap:10px}
+.pages-manager-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.pages-manager .entry-primary{border:1px solid #0E7C66;background:#0E7C66;color:#fff;padding:7px 10px;font-size:10px;border-radius:6px}
+.pages-manager .entry-primary:disabled{opacity:.6}
+.explorer-pages{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.explorer-pages>li{display:grid;gap:6px;background:#FFFDFA;border:1px solid #E7E1D6;border-radius:9px;padding:10px 9px;min-width:0}
+.explorer-pages>li.current{background:#E2F0EB;border-color:#C9E4DB}
+.explorer-page{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;text-align:start;color:#1F2A26;min-width:0;width:100%;cursor:pointer}
+.explorer-page:disabled{cursor:default;opacity:.6}
+.explorer-page b{display:block;font-size:11px;word-break:break-word}
+.explorer-page small{display:block;font-size:9px;color:#8A948E;margin-top:3px;direction:ltr;text-align:start}
+.explorer-page .mz-status{margin-inline-start:auto;font-size:9px;padding:3px 8px}
+.page-actions{display:flex;gap:6px;flex-wrap:wrap}
+.page-actions button{border:1px solid #E7E1D6;background:white;padding:5px 8px;font-size:10px;color:#0A5C4C;border-radius:6px}
+.page-actions button:disabled{opacity:.5}
+.page-rename{display:grid;gap:6px;border-top:1px dashed #E7E1D6;padding-top:8px}
+.page-rename label{display:grid;gap:3px;font-size:10px;color:#5C6862}
+.page-rename input{border:1px solid #E7E1D6;border-radius:6px;padding:6px;font-size:11px;background:#fff;color:#1F2A26}
+.page-rename [role=alert]{font-size:10px;color:#A23B2A;margin:0}
+.page-rename-actions{display:flex;gap:6px}
+.page-rename-actions button{border:1px solid #E7E1D6;background:white;padding:6px 9px;font-size:10px;border-radius:6px;color:#0A5C4C}
+.page-rename-actions .entry-primary{background:#0E7C66;color:#fff;border-color:#0E7C66}
+.entry-new-hint{font-size:11px;color:#5C6862;line-height:1.6;margin:0}
+.studio-layers .entry-new-page{background:#FFFDFA;border:1px solid #E7E1D6;border-radius:10px;padding:12px}
+.studio-layers .entry-new-page h2{font-size:13px;margin:0 0 6px;color:#1F2A26}
+.studio-layers .entry-new-page p,.studio-layers .entry-new-page small{font-size:10px;color:#5C6862;line-height:1.6}
+.studio-layers .entry-new-page label{display:grid;gap:4px;font-size:10px;color:#5C6862;margin-bottom:8px}
+.studio-layers .entry-new-page input,.studio-layers .entry-new-page select{border:1px solid #E7E1D6;border-radius:6px;padding:7px;font-size:11px;background:#fff;color:#1F2A26}
+.studio-layers .entry-new-page .entry-new-actions{display:flex;gap:6px}
+.studio-layers .entry-new-page .entry-new-actions button{border:1px solid #E7E1D6;background:white;padding:7px 9px;font-size:10px;border-radius:6px;color:#0A5C4C}
+.studio-layers .entry-new-page .entry-new-actions .entry-primary{background:#0E7C66;color:#fff;border-color:#0E7C66}
+/* Studio home cards: the open area and the page actions share one card. */
+.mz-pcard-open{display:block;width:100%;text-align:inherit;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit}
+.mz-pcard-open:disabled{cursor:default;opacity:.65}
+.mz-pcard .page-actions{padding:0 16px 14px}
+.mz-pcard.is-archived{opacity:.85}
+.mz-status.arch{background:#EFEAE2;color:#6B6257}
+.mz-home-notice{font-size:13px;color:var(--ink-2);margin:10px 0 0}

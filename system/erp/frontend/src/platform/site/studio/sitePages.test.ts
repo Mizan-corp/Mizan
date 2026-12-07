@@ -261,3 +261,15 @@ describe('studio workspace label', () => {
     for (const bad of [null, '', 'oops', '{}', 'null', '{"name":5,"slug":7}']) expect(ssoWorkspace(bad, 'studio-test')).toEqual({ slug: 'studio-test', label: 'studio-test' });
   });
 });
+
+describe('site page rename', () => {
+  it('renames through the titles route and never sends a tree', async () => {
+    const { calls, fetchImpl } = mockFetch(200, { ...okList.items[0], titles: { ar: 'من نحن' }, edit_token: 'a'.repeat(64) });
+    const client = createSitePagesClient({ baseUrl: 'https://erp.example', fetchImpl });
+    await client.renamePage('p1', { ar: 'من نحن' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].input).toBe('https://erp.example/site/pages/p1/titles');
+    expect(calls[0].init?.method).toBe('PUT');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ titles: { ar: 'من نحن' } });
+  });
+});
