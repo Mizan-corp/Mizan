@@ -43,4 +43,4 @@ def test_a_heading_renders_the_inline_markup_inside_its_own_tag():
         }],
     }
     html = render_page(tree, lang="ar")
-    assert '<h2 class="mz-heading"><strong>قوي</strong> و<mark>أكسنت</mark></h2>' in html
+    assert '<h2 class="mz-heading" dir="auto"><strong>قوي</strong> و<mark>أكسنت</mark></h2>' in html

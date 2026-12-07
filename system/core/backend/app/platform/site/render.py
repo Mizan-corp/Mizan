@@ -275,7 +275,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         prefix = ""
         if isinstance(icon, str) and icon in _ICON_MARKUP:
             prefix = f'<span class="mz-heading-icon" aria-hidden="true">{_icon_svg(icon)}</span>'
-        return f'<h{level} class="mz-heading">{prefix}{_accented(c.get("text", ""))}</h{level}>'
+        # dir="auto": a heading's base direction comes from its own text, not the
+        # page's. A bound value in a script other than the page language (an
+        # Arabic product name on the English render, card titles included) then
+        # keeps its logical order instead of reordering its Latin run and digits.
+        return f'<h{level} class="mz-heading" dir="auto">{prefix}{_accented(c.get("text", ""))}</h{level}>'
     if ntype == "text":
         variant = s.get("variant") if s.get("variant") in ("eyebrow", "note", "check_list",
                                                            "bullet_list", "number_list") else ""

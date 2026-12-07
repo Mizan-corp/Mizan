@@ -64,7 +64,7 @@ class ScopedItems:
         if binding['field'] == 'availability':
             label = ('متوفر' if value == 'available' else 'غير متوفر') if context.language == 'ar' else (
                 'In stock' if value == 'available' else 'Out of stock')
-            return '<p>%s</p>' % _html.escape(label) if field == 'html' else label
+            return '<p><bdi dir="auto">%s</bdi></p>' % _html.escape(label) if field == 'html' else label
         if binding['field'] == 'description':
             if not isinstance(value, str):
                 raise SourceUnavailable('Item binding value is unavailable.')
@@ -76,5 +76,5 @@ class ScopedItems:
         else:
             raise SourceUnavailable('Item binding value is unavailable.')
         if field == 'html':
-            return '<p>%s</p>' % _html.escape(text)
+            return '<p><bdi dir="auto">%s</bdi></p>' % _html.escape(text)
         return text
