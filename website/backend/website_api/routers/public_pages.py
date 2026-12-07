@@ -803,7 +803,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 account=account,
                 services=services_data,
                 site_root=site_root,
-                consent_choice=request.cookies.get(CONSENT_COOKIE, ""),
+                consent_choice=((getattr(request, "cookies", None) or {}).get(CONSENT_COOKIE) or ""),
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),
