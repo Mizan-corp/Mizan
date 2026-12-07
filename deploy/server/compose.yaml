@@ -66,6 +66,9 @@ services:
       - "127.0.0.1:18080:8080"
     mem_limit: 64m
     logging: *logging
+    volumes:
+      - /srv/data/mizan/uploads:/data/uploads:ro
+
 
   tunnel:
     image: cloudflare/cloudflared:latest

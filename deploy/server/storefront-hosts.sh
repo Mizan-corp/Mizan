@@ -34,6 +34,15 @@ server {
         expires 7d;
     }
 
+    # Uploaded files live on the shared uploads volume the API writes. Serve them
+    # as bytes: the proxy would hand them to the API and the app shell would come
+    # back instead of the image.
+    location ^~ /uploads/ {
+        alias /data/uploads/;
+        try_files \$uri =404;
+        expires 7d;
+    }
+
     location / {
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-Proto \$scheme;
