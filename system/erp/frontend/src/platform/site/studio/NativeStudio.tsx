@@ -24,7 +24,7 @@ import NativeChrome from './NativeChrome';
 import LibraryOverview from './LibraryOverview';
 import { createSitePagesClient, mergeSiteSettings, type PageDetail, type PublicAccess, type Revision,type DraftSnapshot, SiteApiError } from './sitePages';
 import { createMediaClient, registerMediaClient } from './mediaLibrary';
-import { assertNativeTree, nativeTreeKey, nativeChange, nativeNodes, nativeUndo, nativeRedo, nativeSettingChoices, nativeSettingUrls, type NativeHistory, type NativeEdit, type NativeDevice } from './nativeTree';
+import {safeNativeUrl, assertNativeTree, nativeTreeKey, nativeChange, nativeNodes, nativeUndo, nativeRedo, nativeSettingChoices, nativeSettingUrls, type NativeHistory, type NativeEdit, type NativeDevice } from './nativeTree';
 import TreePreview, { type ThemeSpec } from './treerender';
 import type {PageNode} from './pagetree';
 import { createOperationGate } from './saveState';
@@ -202,7 +202,20 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
   };
   const save=async()=>{
     if(!history||!page||conflict||!gate.current.start())return;
-    const snapshot=structuredClone(history.tree),snapshotKey=nativeTreeKey(snapshot),titleSnapshot=structuredClone(titles);setBusy(true);setNotice('Saving native tree snapshot...');
+    // Whatever an accepted link field is showing is what gets saved. The fields commit on
+    // blur, so a value filled without a blur (bulk fill, paste then keyboard-save) used to
+    // be dropped and the previous address saved instead. Read them here, before the
+    // snapshot is taken, and refuse only what the field itself refuses.
+    let base=history;
+    document.querySelectorAll<HTMLInputElement>('input[data-native-field][data-node-id]').forEach(input=>{
+      const id=input.dataset.nodeId,field=input.dataset.field,fieldLang=input.dataset.lang;
+      const value=input.value.trim();
+      if(!id||!field||(fieldLang!=='ar'&&fieldLang!=='en')||!value)return;
+      if(!safeNativeUrl(value,field==='src'))return;
+      try{base=nativeChange(base,{kind:'content',id,lang:fieldLang,field,value});}catch{/* the tree refused it; keep what it holds */ }
+    });
+    if(base!==history)setHistory(base);
+    const snapshot=structuredClone(base.tree),snapshotKey=nativeTreeKey(snapshot),titleSnapshot=structuredClone(titles);setBusy(true);setNotice('Saving native tree snapshot...');
     try{
       const detail=await api.saveTreeDraft(page.id,snapshot,page.edit_token,titleSnapshot);
       if(!/^[0-9a-f]{64}$/.test(detail.edit_token??'')||detail.status==='archived'||detail.id!==page.id||nativeTreeKey(detail.draft_tree)!==snapshotKey||pageTitlesKey(detail.titles)!==pageTitlesKey(titleSnapshot))throw Error('Backend response differs from the submitted tree. Save not verified.');
