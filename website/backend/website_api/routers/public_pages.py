@@ -23,8 +23,8 @@ import time
 import uuid
 from html import escape as html_escape
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -532,6 +532,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             "default_language": default_lang}
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
+                           consent_choice=request.cookies.get(CONSENT_COOKIE, ""),
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
                            checkout=checkout, track=track, account=account, services=services,
                            brand_href=site_root)
@@ -575,6 +576,23 @@ def _no_home_page_html() -> str:
 async def public_home(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
     """The site root: the page the workspace marked as its home."""
     return await _serve_public(slug, "", None, None, request, db, at_root=True)
+
+
+CONSENT_COOKIE = "mizan_consent"
+_CONSENT_MAX_AGE = 60 * 60 * 24 * 180
+
+
+@router.post("/site/consent")
+async def set_analytics_consent(choice: str = Form(...), next: str = Form(default="/")):
+    """The visitor's analytics choice, set without JavaScript so it works under the site's CSP.
+    A same-site path is the only redirect target; anything else falls back to the root."""
+    if choice not in ("allow", "deny"):
+        raise HTTPException(status_code=400, detail="Unknown consent choice.")
+    target = next if next.startswith("/") and not next.startswith("//") else "/"
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(CONSENT_COOKIE, choice, max_age=_CONSENT_MAX_AGE, path="/",
+                        samesite="lax", secure=True)
+    return response
 
 
 @router.api_route("/site/{slug}/{page_path}", methods=["GET", "HEAD"], response_class=HTMLResponse)

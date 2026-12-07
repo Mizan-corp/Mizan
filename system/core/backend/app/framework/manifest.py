@@ -820,6 +820,20 @@ PAGE_BLOCKS = {
     "html": {"version": 1, "category": "advanced",
              "settings": {"visible": "bool"},
              "content": {"html": ("text", 50000)}},
+    "consent": {"version": 1, "category": "advanced",
+                "settings": {"visible": "bool", "align": _choices("start", "center", "end"),
+                             "tone": _choices("primary", "muted", "on_dark")},
+                "content": {"title": ("text", 120), "body": ("text", 600),
+                            "allow_label": ("text", 60), "deny_label": ("text", 60),
+                            "change_label": ("text", 60), "allowed_text": ("text", 120),
+                            "denied_text": ("text", 120), "unset_text": ("text", 120)}},
+    "consent": {"version": 1, "category": "advanced",
+                "settings": {"visible": "bool", "align": _choices("start", "center", "end"),
+                             "tone": _choices("primary", "muted", "on_dark")},
+                "content": {"title": ("text", 120), "body": ("text", 600),
+                            "allow_label": ("text", 60), "deny_label": ("text", 60),
+                            "change_label": ("text", 60), "allowed_text": ("text", 120),
+                            "denied_text": ("text", 120), "unset_text": ("text", 120)}},
 }
 
 

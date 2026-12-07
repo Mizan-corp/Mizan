@@ -13,6 +13,7 @@ a tree reaches this renderer.
 """
 from __future__ import annotations
 
+import contextvars
 import html as _html
 import re
 
@@ -321,6 +322,34 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # Arabic product name on the English render, card titles included) then
         # keeps its logical order instead of reordering its Latin run and digits.
         return f'<h{level} class="mz-heading" dir="auto">{prefix}{_accented(c.get("text", ""))}</h{level}>'
+    if ntype == "consent":
+        choice = _CONSENT_CHOICE.get()
+        state = "allowed" if choice == "allow" else "denied" if choice == "deny" else "unset"
+        title = str(c.get("title") or "").strip()
+        body = str(c.get("body") or "").strip()
+        allow_label = str(c.get("allow_label") or "").strip()
+        deny_label = str(c.get("deny_label") or "").strip()
+        change_label = str(c.get("change_label") or "").strip()
+        state_text = str(c.get({"allowed": "allowed_text", "denied": "denied_text"}.get(state, "unset_text")) or "").strip()
+        parts = ['<div class="mz-consent mz-consent-' + state + '">']
+        if title:
+            parts.append(f'<p class="mz-consent-title">{_esc(title)}</p>')
+        if body:
+            parts.append(f'<p class="mz-consent-body">{_esc(body)}</p>')
+        if state_text:
+            parts.append(f'<p class="mz-consent-state" role="status">{_esc(state_text)}</p>')
+        if allow_label or deny_label:
+            if change_label and state != "unset":
+                parts.append(f'<p class="mz-consent-change">{_esc(change_label)}</p>')
+            buttons = ""
+            if allow_label:
+                buttons += f'<button type="submit" name="choice" value="allow" class="mz-button">{_esc(allow_label)}</button>'
+            if deny_label:
+                buttons += f'<button type="submit" name="choice" value="deny" class="mz-button mz-button-secondary">{_esc(deny_label)}</button>'
+            parts.append('<form class="mz-consent-form" method="post" action="/site/consent">'
+                         f'<input type="hidden" name="next" value="{_esc(_CONSENT_NEXT.get() or "/")}">{buttons}</form>')
+        parts.append('</div>')
+        return "".join(parts)
     if ntype == "text":
         variant = s.get("variant") if s.get("variant") in ("eyebrow", "note", "check_list",
                                                            "bullet_list", "number_list") else ""
@@ -1202,8 +1231,8 @@ _BASE_CSS = """
 .mz-node.mz-hover-glow:hover>:first-child{box-shadow:0 0 0 2px color-mix(in srgb,var(--primary,#007DA6) 55%,transparent),0 8px 28px color-mix(in srgb,var(--primary,#007DA6) 35%,transparent)}
 @media(prefers-reduced-motion:reduce){.mz-node.mz-hover-lift:hover>:first-child{transform:none}}.mz-canvas{position:relative;display:flex;flex-wrap:wrap;gap:16px}.mz-bg-image{background-size:cover;background-position:center}.mz-bg-band{position:relative}.mz-bg-band::before{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:40%;background-image:var(--mz-bg);background-size:cover;background-position:center;border-start-end-radius:inherit;border-end-end-radius:inherit}.mz-bg-band>*{position:relative}@media(max-width:768px){.mz-bg-band::before{display:none}}.mz-content-width-three_fifths>.mz-column{width:60%}@media(max-width:768px){.mz-content-width-three_fifths>.mz-column{width:100%}}html{overflow-x:clip}.mz-site{overflow-x:clip}.mz-node.mz-bleed{margin-inline:calc(50% - 50vw);padding-inline:max(calc(50vw - 50%),16px)}.mz-show-mobile{display:none}@media(max-width:768px){.mz-show-mobile{display:block}.mz-hide-mobile{display:none}}.mz-site-header-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4);border-bottom-color:color-mix(in srgb,var(--dark-foreground,#F3EEE4) 14%,transparent)}
 .mz-art{min-height:320px;height:100%;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;background:radial-gradient(ellipse at 45% 25%,#f2f4e8,transparent 65%),#d9e3d5}.mz-art-orb{width:150px;height:195px;border-radius:48% 48% 38% 38%;background:linear-gradient(115deg,#c0caac,#718463 75%,#516a50);box-shadow:inset -18px -10px 30px #344a3229,20px 25px 30px #40543f30;position:relative;z-index:2;transform:rotate(-12deg) translateY(-20px)}.mz-art-orb:before{content:'';display:block;width:60px;height:14px;background:#536b49;border-radius:50%;margin:15px auto;box-shadow:inset 0 5px 8px #182d1b66}.mz-art-plinth{position:absolute;width:220px;height:120px;background:linear-gradient(90deg,#ececdb,#b9c4ae);bottom:35px;border-radius:50% 50% 8% 8%;box-shadow:0 20px 30px #6879602a}.mz-art-sculpture-alt{background:radial-gradient(ellipse at 45% 25%,#f2f4e8,transparent 65%),#d8d4c7}.mz-art-sculpture-alt .mz-art-orb{border-radius:50%;width:185px;height:185px;background:linear-gradient(115deg,#e5d1a8,#ad8f60);transform:rotate(15deg) translateY(-20px)}
+.mz-consent{border:1px solid color-mix(in srgb,var(--foreground,#262321) 16%,transparent);border-radius:var(--radius,12px);padding:20px;margin:0 0 24px;background:var(--card,#fff)}.mz-consent-title{font-weight:700;margin:0 0 8px}.mz-consent-body{margin:0 0 12px}.mz-consent-state{font-weight:600;margin:0 0 12px}.mz-consent-change{margin:0 0 8px}.mz-consent-form{display:flex;gap:10px;flex-wrap:wrap;margin:0}.mz-consent-form button{cursor:pointer;font:inherit}
 .mz-text ul{list-style:disc;padding-inline-start:1.4em;margin:0 0 24px}.mz-text ol{list-style:decimal;padding-inline-start:1.4em;margin:0 0 24px}.mz-text li{margin:0 0 10px}.mz-text li>p{margin:0}
-.mz-text-eyebrow p{text-transform:uppercase;letter-spacing:.14em;font-size:13px;opacity:.75}.mz-text-check_list ul{list-style:none;padding-inline-start:0}.mz-text-check_list li{position:relative;padding-inline-start:30px;margin-bottom:10px}.mz-text-check_list li::before{content:"";position:absolute;inset-inline-start:2px;top:4px;width:17px;height:17px;background:var(--primary,#651E2C);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 15.6 4.8 10.8l1.4-1.4 3.4 3.4 8.2-8.2 1.4 1.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 15.6 4.8 10.8l1.4-1.4 3.4 3.4 8.2-8.2 1.4 1.4z'/%3E%3C/svg%3E") center/contain no-repeat}.mz-text-bullet_list ul{list-style:disc;padding-inline-start:1.35em}.mz-text-number_list ol{list-style:decimal;padding-inline-start:1.35em}.mz-text-bullet_list li,.mz-text-number_list li{margin-bottom:8px}.mz-text-note p{text-transform:uppercase;letter-spacing:.1em;font-size:12px;opacity:.55}
 .mz-site-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 32px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}.mz-site-header nav{display:flex;gap:20px}.mz-site-header a{color:inherit;text-decoration:none}.mz-site-brand{font-weight:750;font-size:20px}.mz-site-header .mz-site-actions{display:flex;gap:16px;font-size:15px}
 .mz-site-header.mz-sticky{position:sticky;top:0;z-index:30;background:var(--background,#FAF6F0)}.mz-site-header.mz-sticky.mz-site-header-dark{background:var(--dark,#20303C)}
 .mz-node:has(>.mz-heading).mz-tone-primary,.mz-node:has(>.mz-text).mz-tone-primary{color:var(--primary,#651E2C)}.mz-node:has(>.mz-heading).mz-tone-muted,.mz-node:has(>.mz-text).mz-tone-muted{color:color-mix(in srgb,currentColor 62%,transparent)}.mz-node:has(>.mz-heading).mz-tone-on_dark,.mz-node:has(>.mz-text).mz-tone-on_dark{color:var(--dark-foreground,#F3EEE4)}.mz-background-dark .mz-node.mz-tone-primary,.mz-background-dark-raised .mz-node.mz-tone-primary,.mz-background-dark_raised .mz-node.mz-tone-primary{color:color-mix(in srgb,var(--primary,#651E2C) 40%,var(--dark-foreground,#F3EEE4))}
@@ -1418,6 +1447,11 @@ def _text_list_html(html, tag: str) -> str:
 
 
 _LOCALE_LABELS = {"ar": "العربية", "en": "English"}
+# The visitor's analytics choice and the page they are on, threaded from the request into the
+# renderer without widening every call signature. The consent block reads them; nothing else does.
+_CONSENT_CHOICE: contextvars.ContextVar[str] = contextvars.ContextVar("mizan_consent_choice", default="")
+_CONSENT_NEXT: contextvars.ContextVar[str] = contextvars.ContextVar("mizan_consent_next", default="/")
+
 
 _HEADER_ICONS = {
     "whatsapp": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
@@ -1779,12 +1813,16 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     cart: dict | None = None, cart_add_base: str | None = None,
                     checkout: dict | None = None, track: dict | None = None,
                     account: dict | None = None, services: dict | None = None,
-                    brand_href: str | None = None) -> str:
+                    brand_href: str | None = None,
+                    consent_choice: str = "") -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
     under a mounted site path (e.g. \"/site/studio\"), root-relative theme links are prefixed
     with it so site navigation resolves for visitors."""
+    _CONSENT_CHOICE.set(consent_choice)
+    canonical = str(meta.get("canonical") or "")
+    _CONSENT_NEXT.set("/" + canonical.split("/", 3)[3] if canonical.count("/") >= 3 else "/")
     titles = meta.get("titles") or {}
     descriptions = meta.get("descriptions") or {}
     title = titles.get(lang) or next(iter(titles.values()), "")
