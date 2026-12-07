@@ -526,6 +526,46 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                            checkout=checkout, track=track, account=account, services=services)
 
 
+async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:
+    """The workspace's home page path for this site, or None when it has not marked one.
+
+    Minimum unbound lookup under the request-local bypass, like _activation: the
+    activation rows say which workspace owns this (host, slug), and the workspace's
+    home page says which path to serve.
+    """
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    tenant = (await db.execute(text(
+        "SELECT a.tenant_id FROM site_activation a"
+        " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE LIMIT 1"
+    ), {"h": host, "s": slug})).scalar()
+    if tenant is None:
+        return None
+    return await db.scalar(text(
+        "SELECT slug FROM site_pages WHERE tenant_id = :t AND is_home AND status = 'published'"
+        " AND published_tree IS NOT NULL"
+    ), {"t": tenant})
+
+
+def _no_home_page_html() -> str:
+    """The root of a site that has not marked a home page: a plain page that says so,
+    never a JSON body, because this is the address a visitor and the brand link reach."""
+    return ("<!doctype html>\n<html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"robots\" content=\"noindex\"><title>الصفحة الرئيسية لسه ما اتحددتش</title>"
+            "<style>body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;"
+            "place-items:center;background:#f7f7f5;color:#1f2933}main{max-width:34rem;padding:2rem;"
+            "text-align:center}h1{font-size:1.25rem;margin:0 0 .75rem}p{margin:0;line-height:1.7;"
+            "color:#52606d}</style></head><body><main><h1>الصفحة الرئيسية لسه ما اتحددتش</h1>"
+            "<p>الموقع ده ما فيش فيه صفحة متعينة تكون الصفحة الرئيسية. صاحب الموقع يحددها من استوديو "
+            "الموقع، وبعد كده العنوان ده هيفتحها.</p></main></body></html>")
+
+
+@router.api_route("/site/{slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
+@router.api_route("/site/{slug}/", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def public_home(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
+    """The site root: the page the workspace marked as its home."""
+    return await _serve_public(slug, "", None, None, request, db, at_root=True)
+
+
 @router.api_route("/site/{slug}/{page_path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def public_page(slug: str, page_path: str, request: Request, db: AsyncSession = Depends(get_db)):
     return await _serve_public(slug, page_path, None, None, request, db)
@@ -563,13 +603,23 @@ async def public_product(slug: str, item_slug: str, request: Request, db: AsyncS
 
 
 async def _serve_public(slug: str, page_path: str, kind: str | None, route_item: str | None,
-                        request: Request, db: AsyncSession, route_slug: str | None = None):
+                        request: Request, db: AsyncSession, route_slug: str | None = None,
+                        at_root: bool = False):
     host = _public_host(request)
     # The request must have arrived through the registered domain this
     # deployment is configured for; a matching Host alone is never enough.
     # Per-workspace host: the workspace is the tenant whose own slug fills the
     # configured pattern. The URL path never selects it; it must agree with it.
     _workspace_gate(host, slug)
+    if at_root:
+        # The root carries no page path, and serving is keyed by (host, slug, page_path).
+        # Resolve the page the workspace marked as its home and serve it through that
+        # page's own activation; the canonical below stays at the root, so the same
+        # page is not published at two addresses as far as search is concerned.
+        home = await _home_page_path(db, host, slug)
+        if home is None:
+            return HTMLResponse(_no_home_page_html(), status_code=404)
+        page_path = home
     if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
         raise _not_found()
     client = request.client.host if request.client else "unknown"
@@ -693,7 +743,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             html = await _render_public(
                 db, page, theme, row.tid,
-                f"https://{host}/site/{slug}/{page_path}{suffix}",
+                f"https://{host}/site/{slug}" if at_root else f"https://{host}/site/{slug}/{page_path}{suffix}",
                 link_base=f"/site/{slug}",
                 query=request.query_params.get("q"),
                 lang_override=request.query_params.get("lang"),

@@ -109,6 +109,18 @@ def ok_script(tree=None, **row_kw):
     return [None, row, None, None, page_with(tree or plain_tree())]
 
 
+def test_a_site_without_a_home_page_says_so_in_html_not_json():
+    """The root is what a visitor and the brand link reach, so a site with no home page
+    marked answers with a plain page that explains it, never a JSON body."""
+    from website_api.routers.public_pages import _no_home_page_html
+
+    html = _no_home_page_html()
+    assert html.startswith('<!doctype html>')
+    assert 'dir="rtl"' in html and 'noindex' in html
+    assert 'الصفحة الرئيسية' in html
+    assert '"detail"' not in html  # a JSON body, not this page
+
+
 class Tests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         pp._rate_hits.clear()
