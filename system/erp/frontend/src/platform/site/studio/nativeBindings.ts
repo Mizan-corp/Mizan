@@ -127,8 +127,13 @@ export const repeatCardSchema='mizan.page-repeat.experimental.v1';
 export const repeatCategorySchema='mizan.page-repeat.experimental.v2';
 export type NativeCardSlots={heading:string;text?:string;text2?:string;text3?:string;image?:string};
 export type NativeCardRepeatPlan={module:string;source:string;limit:number;on_missing:'hide'|'empty'};
-export type NativeCategoryRepeatPlan={module:string;source:string;category:'route';limit:number;on_missing:'hide'|'empty'};
+// v2 category repeat: the item set is one category's consented products. The
+// category is either the literal "route" (the visitor URL's /c/<id>) or one
+// category id chosen in the Studio, so a page needs no category link.
+export const categoryIdPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export type NativeCategoryRepeatPlan={module:string;source:string;category:string;limit:number;on_missing:'hide'|'empty'};
 export type NativeCardRepeat={schema:typeof repeatCardSchema|typeof repeatCategorySchema;slots:NativeCardSlots;content:Partial<Record<'en'|'ar',NativeCardRepeatPlan|NativeCategoryRepeatPlan>>};
+function validCategory(value:unknown):boolean{return value==='route'||(typeof value==='string'&&categoryIdPattern.test(value));}
 export function cardRepeatProblem(value:unknown,type:string):boolean{
  if(!value||typeof value!=='object'||Array.isArray(value))return true;const v=value as NativeCardRepeat;
  if(type!=='column'||Object.keys(v).sort().join()!=='content,schema,slots'||(v.schema!==repeatCardSchema&&v.schema!==repeatCategorySchema))return true;
@@ -138,7 +143,7 @@ export function cardRepeatProblem(value:unknown,type:string):boolean{
  if(!Object.values(slots).every(s=>typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)))return true;
  if(!v.content||typeof v.content!=='object'||Array.isArray(v.content)||!Object.keys(v.content).length)return true;
  const planKeys=v.schema===repeatCategorySchema?'category,limit,module,on_missing,source':'limit,module,on_missing,source';
- return Object.entries(v.content).some(([lang,p])=>!['en','ar'].includes(lang)||!p||Object.keys(p).sort().join()!==planKeys||(v.schema===repeatCategorySchema&&(p as NativeCategoryRepeatPlan).category!=='route')||!Number.isInteger(p.limit)||p.limit<1||p.limit>24||!['hide','empty'].includes(p.on_missing)||![p.module,p.source].every(s=>typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)));
+ return Object.entries(v.content).some(([lang,p])=>!['en','ar'].includes(lang)||!p||Object.keys(p).sort().join()!==planKeys||(v.schema===repeatCategorySchema&&!validCategory((p as NativeCategoryRepeatPlan).category))||!Number.isInteger(p.limit)||p.limit<1||p.limit>24||!['hide','empty'].includes(p.on_missing)||![p.module,p.source].every(s=>typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)));
 }
 /** Template column children must match the declared typed slots exactly. */
 export function cardSlotProblem(children:PageNode[]|undefined,slots:NativeCardSlots):boolean{

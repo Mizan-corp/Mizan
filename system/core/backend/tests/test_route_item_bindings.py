@@ -196,14 +196,17 @@ class RouteEnvelopeShapeTests(unittest.TestCase):
         self.assertNotEqual(manifest.page_binding_problems(pinned, 'heading'), [])
 
     def test_v2_category_repeat_declaration(self):
-        ok = {'schema': manifest.PAGE_REPEAT_CATEGORY_SCHEMA, 'slots': {'heading': 'name'},
-              'content': {'en': {'module': 'inventory', 'source': 'category_products',
-                                 'category': 'route', 'limit': 12, 'on_missing': 'hide'}}}
-        self.assertEqual(manifest.page_repeat_problems(ok, 'column'), [])
-        bad = {'schema': manifest.PAGE_REPEAT_CATEGORY_SCHEMA, 'slots': {'heading': 'name'},
-               'content': {'en': {'module': 'inventory', 'source': 'category_products',
-                                  'category': str(CAT), 'limit': 12, 'on_missing': 'hide'}}}
-        self.assertNotEqual(manifest.page_repeat_problems(bad, 'column'), [])
+        def decl(category):
+            return {'schema': manifest.PAGE_REPEAT_CATEGORY_SCHEMA, 'slots': {'heading': 'name'},
+                    'content': {'en': {'module': 'inventory', 'source': 'category_products',
+                                       'category': category, 'limit': 12, 'on_missing': 'hide'}}}
+        # The visitor URL's category, or one category chosen in the Studio.
+        self.assertEqual(manifest.page_repeat_problems(decl('route'), 'column'), [])
+        self.assertEqual(manifest.page_repeat_problems(decl(str(CAT)), 'column'), [])
+        for bad in ('../../etc/passwd', '', str(CAT).upper(), str(CAT)[:-1],
+                    str(CAT) + 'x', None, 7, [str(CAT)]):
+            self.assertNotEqual(manifest.page_repeat_problems(decl(bad), 'column'), [],
+                                'accepted a bad category: %r' % (bad,))
 
     def test_route_item_context_requires_a_uuid(self):
         SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(P1))
@@ -213,3 +216,28 @@ class RouteEnvelopeShapeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ChosenCategoryRepeatTests(unittest.IsolatedAsyncioTestCase):
+    """A category chosen in the Studio: the v2 declaration carries one category
+    id instead of the literal "route", so the same repeating card works on a
+    page with no /c/<id> link. The provider keeps its own consent gate; the
+    expander only moves the id into the source context's route item, which
+    read_category_products already validates against the v4 policy and the
+    publication allowlist."""
+
+    def test_chosen_category_becomes_the_route_item(self):
+        from app.platform.site.storefront import collection_projection as cp
+        plan = {'module': 'inventory', 'source': 'category_products',
+                'category': str(CAT), 'limit': 4, 'on_missing': 'hide'}
+        ctx = SourceContext(A, 'en', frozenset({'inventory'}))
+        self.assertEqual(cp._read_context(ctx, plan).route_item, str(CAT))
+
+    def test_route_plan_keeps_the_context_route_item(self):
+        from app.platform.site.storefront import collection_projection as cp
+        plan = {'module': 'inventory', 'source': 'category_products',
+                'category': 'route', 'limit': 4, 'on_missing': 'hide'}
+        ctx = SourceContext(A, 'en', frozenset({'inventory'}))
+        self.assertIsNone(cp._read_context(ctx, plan).route_item)
+        on_route = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(CAT))
+        self.assertEqual(cp._read_context(on_route, plan).route_item, str(CAT))

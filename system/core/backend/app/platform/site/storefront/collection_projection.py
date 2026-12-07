@@ -6,7 +6,8 @@ Sources never supply structure.
 """
 from __future__ import annotations
 
-_CATEGORY_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+import re
+
 from copy import deepcopy
 import hashlib
 import html
@@ -14,6 +15,9 @@ import json
 from app.framework.manifest import page_problems, PAGE_MAX_NODES, PAGE_NODE_ID
 from app.framework.storefront_collections import CollectionRuntime, KEY
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
+
+# One category id chosen in the Studio (canonical lowercase UUID).
+_CATEGORY_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 def checked_template(tree: dict, plan: dict, runtime: CollectionRuntime, context: SourceContext):
@@ -177,6 +181,17 @@ def checked_card_template(tree:dict, plan:dict, slots:dict, runtime:CollectionRu
     return static,found
 
 
+def _read_context(context:SourceContext, plan:dict)->SourceContext:
+    """The context a repeat's provider read uses. A category chosen in the Studio
+    reads exactly like a /c/<id> visit: the id becomes the route item, the
+    provider still owns the consent gate, and the page needs no category link."""
+    fixed=plan.get('category') if isinstance(plan,dict) else None
+    if isinstance(fixed,str) and fixed!='route':
+        return SourceContext(context.tenant_id,context.language,context.active_modules,
+                             audience=context.audience,route_item=fixed)
+    return context
+
+
 def _derived_id(module:str,source:str,node_id:str,item_key:str)->str:
     identity=json.dumps([module,source,node_id,item_key],separators=(',',':'))
     return 'n_'+hashlib.sha256(identity.encode()).hexdigest()[:16]
@@ -186,12 +201,7 @@ async def expand_card_collection(tree:dict, plan:dict, slots:dict, runtime:Colle
     # All plan/native/source metadata checks precede the first provider read.
     static,(parent,template)=checked_card_template(tree,plan,slots,runtime,context)
     contract=runtime.declaration(context,plan['module'],plan['source'])
-    fixed=plan.get('category') if isinstance(plan,dict) else None
-    if isinstance(fixed,str) and fixed!='route':
-        # A category chosen in the Studio reads exactly like a /c/<id> visit: the
-        # provider still owns the consent gate, and the page needs no category link.
-        context=SourceContext(context.tenant_id,context.language,context.active_modules,
-                              audience=context.audience,route_item=fixed)
+    context=_read_context(context,plan)
     items=await runtime.items(context,plan['module'],plan['source'],plan['limit'])
     items=_filter_items(items,slots['heading'],plan,runtime,context,query)
     result=[]
