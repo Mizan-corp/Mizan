@@ -11,7 +11,7 @@ const IMG='/uploads/t/00000000-0000-4000-8000-000000000000/product_image/a.png';
 
 // tree: section > columns (row) > column (template) > heading/text/image
 function fixture(){
- const tree=newPagePayload({title:'Static',slug:'static',language:'en'}).tree;
+ const tree=newPagePayload({titles:{en:'Static'},slug:'static'}).tree;
  const row=tree.children![0];
  const column=row.children![0];
  const heading=column.children![0];

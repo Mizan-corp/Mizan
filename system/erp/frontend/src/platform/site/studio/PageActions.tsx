@@ -1,0 +1,74 @@
+import {useState} from 'react';
+import {t} from './uiStrings';
+import {pageTitlesKey} from './pageTitles';
+import {SiteApiError,type PageDetail,type PageSummary,type SitePagesClient} from './sitePages';
+
+/** Rename, archive and reopen one page, from either page list (the Studio home and the
+    editor's Pages panel). Rename writes the draft titles only: the address and both
+    trees stay, and a published page keeps its public title until the next publish.
+    Archive keeps the draft, the published tree and every revision - the public site
+    simply stops serving it - so reopening restores the page exactly as it was. */
+export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
+ api:SitePagesClient;page:PageSummary;onRenamed?:(page:PageDetail)=>void;onChanged:()=>void;onNotice?:(message:string)=>void;
+}){
+ const [renaming,setRenaming]=useState(false),[titleAr,setTitleAr]=useState(''),[titleEn,setTitleEn]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const archived=page.status==='archived';
+ const name=page.titles.ar||page.titles.en||page.slug;
+ function startRename(){setTitleAr(page.titles.ar??'');setTitleEn(page.titles.en??'');setError('');setRenaming(true)}
+ async function rename(e:React.FormEvent){
+  e.preventDefault();
+  if(busy)return;
+  const titles:Record<string,string>={};
+  if(titleAr.trim())titles.ar=titleAr.trim();
+  if(titleEn.trim())titles.en=titleEn.trim();
+  if(!Object.keys(titles).length){setError(t('اكتب اسم واحد على الأقل، عربي أو إنجليزي.'));return}
+  if(Object.values(titles).some(v=>v.length>120)){setError(t('الاسم أطول من ١٢٠ حرف.'));return}
+  setBusy(true);setError('');
+  try{
+   const detail=await api.renamePage(page.id,titles);
+   if(detail.id!==page.id||pageTitlesKey(detail.titles)!==pageTitlesKey(titles))throw Error('Rename response did not match');
+   setRenaming(false);onRenamed?.(detail);
+   onNotice?.(page.published?t('الاسم اتغير في المسودة. الصفحة المنشورة هتفضل بعنوانها الحالي لحد ما تنشر تاني.'):t('الاسم اتغير.'));
+  }catch(err){
+   setError(err instanceof SiteApiError&&err.isConflict?t('مقدرناش نغيّر الاسم: الصفحة مؤرشفة أو اتغيرت من مكان تاني.')
+    :err instanceof SiteApiError&&err.isForbidden?t('الحساب ده مش من حقه يعدّل الصفحة دي.')
+    :t('مقدرناش نغيّر الاسم. حاول تاني.'));
+  }finally{setBusy(false)}
+ }
+ async function archive(){
+  if(busy)return;
+  if(!window.confirm(t('تأرشف صفحة «')+name+t('»؟ الصفحة هتختفي من الموقع العام، والمسودة والنسخة المنشورة وكل النسخ القديمة بتفضل محفوظة. تقدر ترجّعها في أي وقت.')))return;
+  setBusy(true);
+  try{
+   const summary=await api.archive(page.id);
+   if(summary.id!==page.id||summary.status!=='archived')throw Error('Archive response did not match');
+   onChanged();onNotice?.(t('الصفحة اتأرشفت. بياناتها محفوظة ومش بتتعرض للزوار.'));
+  }catch{onNotice?.(t('مقدرناش نأرشف الصفحة. مفيش حاجة اتغيرت. حاول تاني.'))}
+  finally{setBusy(false)}
+ }
+ async function reopen(){
+  if(busy)return;
+  setBusy(true);
+  try{
+   const summary=await api.reopen(page.id);
+   if(summary.id!==page.id||summary.status==='archived')throw Error('Reopen response did not match');
+   onChanged();onNotice?.(t('الصفحة رجعت زي ما كانت.'));
+  }catch{onNotice?.(t('مقدرناش نرجّع الصفحة. حاول تاني.'))}
+  finally{setBusy(false)}
+ }
+ if(renaming)return <form className="page-rename" onSubmit={rename} aria-busy={busy}>
+  <label>{t('الاسم بالعربية')}<input dir="rtl" value={titleAr} maxLength={120} onChange={e=>{setTitleAr(e.target.value);setError('')}} autoFocus/></label>
+  <label>{t('الاسم بالإنجليزية')}<input dir="ltr" value={titleEn} maxLength={120} onChange={e=>{setTitleEn(e.target.value);setError('')}}/></label>
+  {error&&<p role="alert">{error}</p>}
+  <div className="page-rename-actions">
+   <button type="submit" className="entry-primary" disabled={busy}>{busy?t('بنحفظ…'):t('احفظ الاسم')}</button>
+   <button type="button" onClick={()=>setRenaming(false)} disabled={busy}>{t('إلغاء')}</button>
+  </div>
+ </form>;
+ return <div className="page-actions">
+  <button type="button" disabled={busy||archived} onClick={startRename}>{t('إعادة تسمية')}</button>
+  {archived?<button type="button" disabled={busy} onClick={()=>void reopen()}>{t('رجّع الصفحة')}</button>
+   :<button type="button" disabled={busy} onClick={()=>void archive()}>{t('أرشفة')}</button>}
+ </div>;
+}

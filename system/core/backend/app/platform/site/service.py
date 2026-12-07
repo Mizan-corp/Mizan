@@ -262,6 +262,25 @@ async def reopen(db: AsyncSession, page_id: uuid.UUID) -> SitePage:
     return page
 
 
+async def rename_page(db: AsyncSession, page_id: uuid.UUID, *, titles: dict) -> SitePage:
+    """Rename a page: its titles per language, and nothing else.
+
+    The address and both trees stay exactly as they are, so renaming never moves a
+    page, never rewrites a revision and never touches a public URL. A published page
+    keeps the title (and languages) it was published with until the next publish:
+    page-engine.md's rule that nothing reaches the public site before publish holds
+    here too. Archived pages are read-only until reopened."""
+    page = await get_page(db, page_id, locked=True)
+    if page.status == "archived":
+        raise HTTPException(409, "الصفحة مؤرشفة؛ أعد فتحها قبل التعديل")
+    page.titles = check_titles(titles)
+    await db.commit()
+    # func.now() onupdate leaves updated_at expired; refresh it inside the session,
+    # an expired-attribute read after commit is implicit IO and breaks under async.
+    await db.refresh(page)
+    return page
+
+
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 COLOR_TOKENS = {"background", "foreground", "card", "primary", "primary-foreground", "dark", "dark-foreground", "dark-raised"}
 HEADER_ICON_NAMES = ("whatsapp", "cart", "heart", "user", "phone", "globe", "search")

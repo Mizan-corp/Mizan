@@ -283,3 +283,70 @@ async def test_published_titles_separate_from_draft_titles(fresh_engine):
             assert row.titles == {"en": "Contact Us", "ar": "اتصل بينا"}
         finally:
             await db.rollback()
+
+
+@pytestmark_db
+async def test_rename_writes_titles_only_and_archive_keeps_everything(fresh_engine):
+    """Rename (PUT /site/pages/{id}/titles) changes the draft titles and nothing else:
+    the address, the draft tree and the published tree stay byte-identical, the public
+    page keeps the title it was published with until the next publish, and an archived
+    page refuses a rename without losing anything."""
+    from fastapi import HTTPException
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.site import service
+    from app.platform.tenancy.context import bind_tenant
+    from app.platform.tenancy.models import Tenant
+
+    tid = uuid.uuid4()
+    async with AsyncSessionLocal() as db:
+        tenant = Tenant(id=tid, name=f"site-{tid.hex[:8]}", sector="retail", scale="small")
+        db.add(tenant)
+        await db.commit()
+        await bind_tenant(db, tid)
+        try:
+            page = await service.create_page(db, slug="about", titles={"ar": "من نحن"})
+            await service.save_draft(db, page.id, tree=tree(), titles={"ar": "من نحن"})
+            await service.publish(db, page.id, None)
+            before = await service.get_page(db, page.id)
+
+            renamed = await service.rename_page(db, page.id, titles={"ar": "مين إحنا", "en": "Who we are"})
+            assert renamed.slug == "about"
+            assert renamed.titles == {"ar": "مين إحنا", "en": "Who we are"}
+            # The public offering waits for publish (page-engine.md).
+            assert renamed.published_titles == {"ar": "من نحن"}
+            assert renamed.draft_tree == before.draft_tree
+            assert renamed.published_tree == before.published_tree
+            assert len(await service.list_revisions(db, page.id)) == 1
+
+            # Publishing carries the rename to the public page and writes revision 2.
+            await service.publish(db, page.id, None)
+            page = await service.get_page(db, page.id)
+            assert page.published_titles == {"ar": "مين إحنا", "en": "Who we are"}
+            assert [r.number for r in await service.list_revisions(db, page.id)] == [2, 1]
+
+            # Invalid titles are refused before anything is written.
+            with pytest.raises(HTTPException):
+                await service.rename_page(db, page.id, titles={})
+            with pytest.raises(HTTPException):
+                await service.rename_page(db, page.id, titles={"fr": "A propos"})
+            assert (await service.get_page(db, page.id)).titles == {"ar": "مين إحنا", "en": "Who we are"}
+
+            # An archived page is read-only, and archiving kept every byte of it.
+            await service.archive(db, page.id)
+            with pytest.raises(HTTPException) as exc:
+                await service.rename_page(db, page.id, titles={"ar": "اسم تاني"})
+            assert exc.value.status_code == 409
+            archived = await service.get_page(db, page.id)
+            assert archived.status == "archived"
+            assert archived.titles == {"ar": "مين إحنا", "en": "Who we are"}
+            assert archived.draft_tree is not None and archived.published_tree is not None
+            assert len(await service.list_revisions(db, page.id)) == 2
+
+            # Reopening restores the published state, rename included.
+            await service.reopen(db, page.id)
+            reopened = await service.get_page(db, page.id)
+            assert reopened.status == "published"
+            assert reopened.published_titles == {"ar": "مين إحنا", "en": "Who we are"}
+        finally:
+            await db.rollback()

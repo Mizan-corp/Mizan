@@ -27,6 +27,10 @@ class PageIn(BaseModel):
     tree: dict | None = None
 
 
+class TitlesIn(BaseModel):
+    titles: dict[str, str]
+
+
 class DraftIn(BaseModel):
     tree: dict
     expected_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
@@ -83,6 +87,14 @@ async def save_draft(page_id: uuid.UUID, data: DraftIn, db: AsyncSession = Depen
 async def publish(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                   user: User = Depends(require_perm("site.manage"))):
     return _detail(await service.publish(db, page_id, user.id))
+
+
+@pages_router.put("/{page_id}/titles")
+async def rename_page(page_id: uuid.UUID, data: TitlesIn, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(require_perm("site.manage"))):
+    """Rename a page (its titles per language). The address and both trees are untouched,
+    and a published page keeps its public title until the next publish."""
+    return _detail(await service.rename_page(db, page_id, titles=data.titles))
 
 
 @pages_router.get("/{page_id}/revisions")
