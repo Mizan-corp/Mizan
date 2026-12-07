@@ -5011,3 +5011,12 @@ MIGRATIONS.append(("v139_products_slug", """
     CREATE UNIQUE INDEX IF NOT EXISTS uq_products_tenant_slug
         ON products (tenant_id, lower(slug)) WHERE slug IS NOT NULL;
 """))
+
+# One home page per workspace: the page a visitor reaches at the site root. The
+# partial unique index is the rule - marking a new home cannot leave two, and the
+# previous home simply stops being home while keeping its own address.
+MIGRATIONS.append(("v141_site_page_home", """
+    ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS is_home boolean NOT NULL DEFAULT false;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_site_pages_home
+        ON site_pages (tenant_id) WHERE is_home;
+"""))
