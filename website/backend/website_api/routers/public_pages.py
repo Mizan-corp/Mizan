@@ -489,6 +489,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          services: dict | None = None,
                          track: dict | None = None, account: dict | None = None,
                          site_root: str | None = None) -> str:
+                         consent_choice: str = "") -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -532,7 +533,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             "default_language": default_lang}
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
-                           consent_choice=request.cookies.get(CONSENT_COOKIE, ""),
+                           consent_choice=consent_choice,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
                            checkout=checkout, track=track, account=account, services=services,
                            brand_href=site_root)
@@ -802,6 +803,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 account=account,
                 services=services_data,
                 site_root=site_root,
+                consent_choice=request.cookies.get(CONSENT_COOKIE, ""),
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),
