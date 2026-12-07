@@ -603,3 +603,9 @@
 .mz-pcard.is-archived{opacity:.85}
 .mz-status.arch{background:#EFEAE2;color:#6B6257}
 .mz-home-notice{font-size:13px;color:var(--ink-2);margin:10px 0 0}
+
+/* A refused publish: loud at the top of the dialog, never a quiet line under the fold. */
+.mz-publish-refusal{margin:0 0 16px;padding:12px 14px;border:1px solid #b4232b;border-inline-start:4px solid #b4232b;border-radius:10px;background:#fdf1f1;color:#7a1a1f}
+.mz-publish-refusal strong{display:block;margin:0 0 6px}
+.mz-publish-refusal p{margin:0 0 6px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.mz-publish-refusal small{display:block;opacity:.85}
