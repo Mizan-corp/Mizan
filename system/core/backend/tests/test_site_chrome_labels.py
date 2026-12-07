@@ -22,11 +22,17 @@ THEME = {
     },
     "footer": {
         "lines": [{"ar": "وريا السويس", "en": "Wirya Suez"}],
-        "groups": [{
-            "title": "Shop",
-            "title_labels": {"ar": "المتجر"},
-            "links": [{"label": "All products", "labels": {"ar": "كل المنتجات"}, "href": "/products"}],
-        }],
+        "groups": [
+            {
+                "title": "Shop",
+                "title_labels": {"ar": "المتجر", "en": "Shop"},
+                "links": [{"label": "All products", "labels": {"ar": "كل المنتجات"}, "href": "/products"}],
+            },
+            {
+                "title": "Legal",
+                "links": [{"label": "Privacy", "href": "/privacy"}],
+            },
+        ],
     },
 }
 
@@ -43,10 +49,18 @@ class ChromeLabelRenderTests(unittest.TestCase):
         for text in ("About", "Book a repair", "Search products", "Shop", "Wirya Suez"):
             self.assertIn(text, head + foot)
         self.assertNotIn("من نحن", head + foot)
+        self.assertNotIn("المتجر", head + foot)
 
     def test_a_plain_label_is_the_fallback_for_a_language_that_has_none(self):
-        head, _ = render._theme_chrome(THEME, lang="ar")
-        self.assertIn("Contact", head)
+        head, foot = render._theme_chrome(THEME, lang="ar")
+        self.assertIn(">Contact<", head)
+        self.assertIn("Legal", foot)
+        self.assertIn(">Privacy<", foot)
+
+    def test_a_plain_label_still_renders_on_the_english_page(self):
+        _, foot = render._theme_chrome(THEME, lang="en")
+        self.assertIn("Legal", foot)
+        self.assertIn(">Privacy<", foot)
 
     def test_the_other_language_covers_a_missing_one(self):
         theme = {"header": {"links": [{"label": "x", "labels": {"en": "Only English"}, "href": "/a"}]}}
@@ -58,6 +72,16 @@ class ChromeLabelRenderTests(unittest.TestCase):
         head, _ = render._theme_chrome(theme, lang="ar")
         self.assertNotIn('href="/a"', head)
 
+    def test_a_theme_with_no_labels_renders_as_before(self):
+        plain = {"header": {"links": [{"label": "About", "href": "/about"}], "bar_cta_label": "Call us",
+                            "bar_cta_href": "/contact", "search_placeholder": "Search"},
+                 "footer": {"lines": ["Suez, Egypt"], "groups": [{"title": "Shop",
+                            "links": [{"label": "All", "href": "/products"}]}]}}
+        for lang in ("ar", "en"):
+            head, foot = render._theme_chrome(plain, lang=lang)
+            for text in ("About", "Call us", "Search", "Suez, Egypt", "Shop", ">All<"):
+                self.assertIn(text, head + foot)
+
 
 class ChromeLabelSettingsTests(unittest.TestCase):
     def test_labels_round_trip(self):
@@ -66,7 +90,7 @@ class ChromeLabelSettingsTests(unittest.TestCase):
         self.assertEqual(checked["header"]["bar_cta_labels"]["ar"], "احجز صيانة")
         self.assertEqual(checked["header"]["search_placeholder_labels"]["en"], "Search products")
         self.assertEqual(checked["footer"]["lines"][0], {"ar": "وريا السويس", "en": "Wirya Suez"})
-        self.assertEqual(checked["footer"]["groups"][0]["title_labels"], {"ar": "المتجر"})
+        self.assertEqual(checked["footer"]["groups"][0]["title_labels"], {"ar": "المتجر", "en": "Shop"})
 
     def test_a_plain_label_still_saves_unchanged(self):
         checked = service.check_settings({"header": {"links": [{"label": "About", "href": "/about"}]}})
