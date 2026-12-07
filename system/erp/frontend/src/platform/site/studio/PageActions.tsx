@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {t} from './uiStrings';
 import {pageTitlesKey} from './pageTitles';
 import {SiteApiError,type PageDetail,type PageSummary,type SitePagesClient} from './sitePages';
@@ -14,6 +14,18 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
  const [renaming,setRenaming]=useState(false),[titleAr,setTitleAr]=useState(''),[titleEn,setTitleEn]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const archived=page.status==='archived';
+ const [access,setAccess]=useState<boolean|null>(null);
+ useEffect(()=>{if(page.status!=='published'){setAccess(null);return}let cancelled=false;api.getPublicAccess(page.id).then(a=>{if(!cancelled)setAccess(a.enabled)}).catch(()=>{if(!cancelled)setAccess(null)});return()=>{cancelled=true}},[page.id,page.status]);
+ async function toggleAccess(){
+  if(busy||access===null)return;
+  setBusy(true);
+  try{
+   const out=await api.setPublicAccess(page.id,!access);
+   setAccess(out.enabled);
+   onNotice?.(out.enabled?t('الصفحة بقت متاحة للناس على عنوانها العام.'):t('الصفحة بقت خاصة. العنوان العام مش بيفتح لحد ما تسمح بالإتاحة تاني.'));
+  }catch{onNotice?.(t('مقدرناش نغيّر الإتاحة. مفيش حاجة اتغيرت.'))}
+  finally{setBusy(false)}
+ }
  const name=page.titles.ar||page.titles.en||page.slug;
  function startRename(){setTitleAr(page.titles.ar??'');setTitleEn(page.titles.en??'');setError('');setRenaming(true)}
  async function rename(e:React.FormEvent){
@@ -67,8 +79,11 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
   </div>
  </form>;
  return <div className="page-actions">
+  {page.status==='published'&&access!==null&&<span className={`mz-status ${access?'pub':'draft'}`}>{access?t('متاحة للناس'):t('خاصة')}</span>}
   <button type="button" disabled={busy||archived} onClick={startRename}>{t('إعادة تسمية')}</button>
   {archived?<button type="button" disabled={busy} onClick={()=>void reopen()}>{t('رجّع الصفحة')}</button>
    :<button type="button" disabled={busy} onClick={()=>void archive()}>{t('أرشفة')}</button>}
+  {page.status==='published'&&access!==null&&<button type="button" disabled={busy} onClick={()=>void toggleAccess()}>{access?t('وقّف الإتاحة'):t('خلّيها متاحة للناس')}</button>}
  </div>;
 }
+
