@@ -902,7 +902,7 @@ PAGE_BINDINGS_ROUTE_SCHEMA = "mizan.page-bindings.experimental.v2"
 # record scope are runtime checks (docs/studio-consent-scope-v2.md).
 _BINDING_ITEM_TARGETS = {
     "heading": ("text", frozenset({"name"})),
-    "text": ("html", frozenset({"name", "price", "description"})),
+    "text": ("html", frozenset({"name", "price", "description", "availability"})),
     "image": ("src", frozenset({"image"})),
     # The URL-selected record fills the add-to-cart block, so the button posts the
     # product the page was rendered for (v2 route bindings only).

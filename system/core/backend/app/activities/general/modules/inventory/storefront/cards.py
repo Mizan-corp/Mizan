@@ -66,7 +66,9 @@ def card_policy(raw, *, schema=SCHEMA):
         raise SourceUnavailable('No implicit unused currency.')
     # Older wordings never named description: it reads as refused there.
     show_description = bool(value.get('show_description')) if schema == SCHEMA_V4 else False
-    return {'products': parsed, 'show_price': value['show_price'], 'show_image': value['show_image'], 'show_description': show_description, 'currency': currency}
+    # Availability is its own opt-in: an older policy that never named it reads as refused.
+    show_availability = bool(value.get('show_availability')) if schema == SCHEMA_V4 else False
+    return {'products': parsed, 'show_price': value['show_price'], 'show_image': value['show_image'], 'show_description': show_description, 'show_availability': show_availability, 'currency': currency}
 
 
 def stored_policy(raw):
@@ -357,7 +359,7 @@ async def read_route_item(db, context, item_key, fields):
         raise SourceUnavailable('Invalid bound record identity.') from None
     if str(product_id) != item_key:
         raise SourceUnavailable('Invalid bound record identity.')
-    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 5 or set(fields) - {'id', 'name', 'price', 'image', 'description'}:
+    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 6 or set(fields) - {'id', 'name', 'price', 'image', 'description', 'availability'}:
         raise SourceUnavailable('Invalid bound field selection.')
     raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
@@ -371,6 +373,24 @@ async def read_route_item(db, context, item_key, fields):
     if product_id not in consent['products']:
         return None
     return await _read_item_row(db, context, product_id, fields, consent)
+
+
+async def _availability(db, context, product_id):
+    """In stock or not, from the same numbers the POS sells against: an
+    untracked product is always sellable, a tracked one is sellable only while
+    its recorded movements leave a positive balance."""
+    from sqlalchemy import case, func
+    from app.activities.general.modules.inventory.models.stock import IN_TYPES, StockMovement
+    tracked = await db.scalar(select(Product.stock_status).where(
+        Product.tenant_id == context.tenant_id, Product.id == product_id))
+    if tracked != 'tracked':
+        return 'available'
+    balance = await db.scalar(select(func.coalesce(func.sum(case(
+        (StockMovement.movement_type.in_(IN_TYPES), StockMovement.qty),
+        else_=-StockMovement.qty)), 0)).where(
+        StockMovement.tenant_id == context.tenant_id,
+        StockMovement.product_id == product_id))
+    return 'available' if balance and balance > 0 else 'out_of_stock'
 
 
 async def _read_item_row(db, context, product_id, fields, consent):
@@ -390,6 +410,8 @@ async def _read_item_row(db, context, product_id, fields, consent):
     if not isinstance(name, str) or not name.strip() or len(name) > 200:
         raise SourceUnavailable('Invalid bounded website product name.')
     item = {'name': name, 'price': None, 'image': None, 'description': None}
+    if 'availability' in fields and consent.get('show_availability'):
+        item['availability'] = await _availability(db, context, product_id)
     if 'id' in fields:
         # The record identity the URL selected: what an add-to-cart block posts.
         item['id'] = str(product_id)
