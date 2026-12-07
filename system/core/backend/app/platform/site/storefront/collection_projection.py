@@ -5,6 +5,8 @@ uses ordinary native nodes, not a parallel renderer or arbitrary expressions.
 Sources never supply structure.
 """
 from __future__ import annotations
+
+_CATEGORY_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 from copy import deepcopy
 import hashlib
 import html
@@ -120,7 +122,8 @@ def checked_card_template(tree:dict, plan:dict, slots:dict, runtime:CollectionRu
     filled from one collection item each. All checks precede any provider read."""
     if not isinstance(plan,dict) or set(plan) not in ({'template_id','module','source','limit','on_missing'},{'template_id','module','source','category','limit','on_missing'}):
         raise SourceUnavailable('Exact card collection plan required.')
-    if 'category' in plan and plan['category']!='route':
+    if ('category' in plan and plan['category']!='route'
+            and not (isinstance(plan['category'],str) and _CATEGORY_ID_PATTERN.fullmatch(plan['category']))):
         raise SourceUnavailable('Exact card collection plan required.')
     if not isinstance(plan['template_id'],str) or not PAGE_NODE_ID.fullmatch(plan['template_id']):
         raise SourceUnavailable('Invalid card template identity.')
@@ -183,6 +186,12 @@ async def expand_card_collection(tree:dict, plan:dict, slots:dict, runtime:Colle
     # All plan/native/source metadata checks precede the first provider read.
     static,(parent,template)=checked_card_template(tree,plan,slots,runtime,context)
     contract=runtime.declaration(context,plan['module'],plan['source'])
+    fixed=plan.get('category') if isinstance(plan,dict) else None
+    if isinstance(fixed,str) and fixed!='route':
+        # A category chosen in the Studio reads exactly like a /c/<id> visit: the
+        # provider still owns the consent gate, and the page needs no category link.
+        context=SourceContext(context.tenant_id,context.language,context.active_modules,
+                              audience=context.audience,route_item=fixed)
     items=await runtime.items(context,plan['module'],plan['source'],plan['limit'])
     items=_filter_items(items,slots['heading'],plan,runtime,context,query)
     result=[]
