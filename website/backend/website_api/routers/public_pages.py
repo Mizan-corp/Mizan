@@ -17,6 +17,7 @@ shared site_settings (business profile fields) are never read. The
 private-preview consent (inventory_website_cards_v0) is not public-audience
 consent and is never consulted on this route.
 """
+import logging
 import re
 import time
 import uuid
@@ -289,6 +290,9 @@ def _not_found() -> HTTPException:
     # One generic response for unknown host, unknown/disabled site, unknown,
     # draft or archived page: no existence oracle, no private reason.
     return HTTPException(404, "Not found")
+
+
+logger = logging.getLogger(__name__)
 
 
 def _unavailable() -> HTTPException:
@@ -711,7 +715,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),
                                 status_code=404, headers=_HEADERS)
-        except (SourceUnavailable, ProjectionInvalid, ValueError):
+        except (SourceUnavailable, ProjectionInvalid, ValueError) as exc:
+            # The client response stays opaque on purpose; the operator needs the reason.
+            logger.warning("public page render unavailable: %s: %s", type(exc).__name__, exc)
             raise _unavailable() from None
         return HTMLResponse(html, headers=_HEADERS)
     finally:
