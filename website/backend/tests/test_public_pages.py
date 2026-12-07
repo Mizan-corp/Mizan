@@ -535,6 +535,14 @@ class BrandLinkTests(unittest.IsolatedAsyncioTestCase):
     """The header brand and logo link to the site root when, and only when, the
     workspace has a home page for that address to serve."""
 
+    def setUp(self):
+        pp._rate_hits.clear()
+        self._saved_host = settings.PUBLIC_SITE_HOST
+        settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        settings.PUBLIC_SITE_HOST = self._saved_host
+
     async def test_brand_links_to_the_site_root_when_a_home_page_is_marked(self):
         pp._rate_hits.clear()
         db = db_scripted([None, activation_row(theme=SYNTH_THEME), None, None,
