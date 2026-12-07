@@ -169,8 +169,10 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       inner = <Tag className="mz-heading">{iconName && <span className="mz-heading-icon" aria-hidden="true"><IconGlyph name={iconName} /></span>}<span dangerouslySetInnerHTML={{ __html: accentHtml(String(c.text ?? '')) }} /></Tag>; break;
     }
     case 'text': {
-      const variant = s.variant === 'eyebrow' || s.variant === 'note' || s.variant === 'check_list' ? ` mz-text-${s.variant}` : '';
-      inner = <div className={`mz-text${variant}`} dangerouslySetInnerHTML={{ __html: sanitizeHtml(c.html) }} />; break;
+      const variant = s.variant === 'eyebrow' || s.variant === 'note' || s.variant === 'check_list'
+        || s.variant === 'bullet_list' || s.variant === 'number_list' ? ` mz-text-${s.variant}` : '';
+      const listTag = s.variant === 'bullet_list' ? 'ul' : s.variant === 'number_list' ? 'ol' : '';
+      inner = <div className={`mz-text${variant}`} dangerouslySetInnerHTML={{ __html: listTag ? textListHtml(String(c.html ?? ''), listTag) : sanitizeHtml(c.html) }} />; break;
     }
     case 'image': {
       const src = safeUrl(contentRef(node, lang, 'src'), 'url');
@@ -722,4 +724,17 @@ export default function TreePreview({ tree, lang, device, theme }: { tree: PageN
       <ThemeFooter footer={theme?.footer} lang={lang} />
     </div>
   );
+}
+
+// A list variant turns the block's own lines into real list markup, mirroring render.py's
+// _text_list_html: an existing list is kept, otherwise each top-level paragraph is one item.
+export function textListHtml(html: string, tag: 'ul' | 'ol'): string {
+  const clean = sanitizeHtml(html);
+  if (/<(ul|ol)[\s>]/i.test(clean)) return clean;
+  const items = (clean.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) || [])
+    .map(p => p.replace(/^<p[^>]*>/i, '').replace(/<\/p>$/i, '').trim())
+    .filter(Boolean);
+  const list = items.length ? items : (clean.trim() ? [clean.trim()] : []);
+  if (!list.length) return '';
+  return `<${tag}>${list.map(i => `<li>${i}</li>`).join('')}</${tag}>`;
 }

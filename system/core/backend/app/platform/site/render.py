@@ -277,9 +277,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             prefix = f'<span class="mz-heading-icon" aria-hidden="true">{_icon_svg(icon)}</span>'
         return f'<h{level} class="mz-heading">{prefix}{_accented(c.get("text", ""))}</h{level}>'
     if ntype == "text":
-        variant = s.get("variant") if s.get("variant") in ("eyebrow", "note", "check_list") else ""
+        variant = s.get("variant") if s.get("variant") in ("eyebrow", "note", "check_list",
+                                                           "bullet_list", "number_list") else ""
         cls = f"mz-text mz-text-{variant}" if variant else "mz-text"
-        return f'<div class="{cls}">{sanitize_html(c.get("html", ""))}</div>'
+        tag = _TEXT_LIST_TAGS.get(variant or "")
+        body = _text_list_html(c.get("html", ""), tag) if tag else sanitize_html(c.get("html", ""))
+        return f'<div class="{cls}">{body}</div>'
     if ntype == "image":
         src = _safe_src(_content_ref(node, lang, "src"))
         if src is None:
@@ -1087,6 +1090,7 @@ _BASE_CSS = """
 .mz-node.mz-hover-glow:hover>:first-child{box-shadow:0 0 0 2px color-mix(in srgb,var(--primary,#007DA6) 55%,transparent),0 8px 28px color-mix(in srgb,var(--primary,#007DA6) 35%,transparent)}
 @media(prefers-reduced-motion:reduce){.mz-node.mz-hover-lift:hover>:first-child{transform:none}}.mz-canvas{position:relative;display:flex;flex-wrap:wrap;gap:16px}.mz-bg-image{background-size:cover;background-position:center}.mz-bg-band{position:relative}.mz-bg-band::before{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:40%;background-image:var(--mz-bg);background-size:cover;background-position:center;border-start-end-radius:inherit;border-end-end-radius:inherit}.mz-bg-band>*{position:relative}@media(max-width:768px){.mz-bg-band::before{display:none}}.mz-content-width-three_fifths>.mz-column{width:60%}@media(max-width:768px){.mz-content-width-three_fifths>.mz-column{width:100%}}html{overflow-x:clip}.mz-site{overflow-x:clip}.mz-node.mz-bleed{margin-inline:calc(50% - 50vw);padding-inline:max(calc(50vw - 50%),16px)}.mz-show-mobile{display:none}@media(max-width:768px){.mz-show-mobile{display:block}.mz-hide-mobile{display:none}}.mz-site-header-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4);border-bottom-color:color-mix(in srgb,var(--dark-foreground,#F3EEE4) 14%,transparent)}
 .mz-art{min-height:320px;height:100%;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;background:radial-gradient(ellipse at 45% 25%,#f2f4e8,transparent 65%),#d9e3d5}.mz-art-orb{width:150px;height:195px;border-radius:48% 48% 38% 38%;background:linear-gradient(115deg,#c0caac,#718463 75%,#516a50);box-shadow:inset -18px -10px 30px #344a3229,20px 25px 30px #40543f30;position:relative;z-index:2;transform:rotate(-12deg) translateY(-20px)}.mz-art-orb:before{content:'';display:block;width:60px;height:14px;background:#536b49;border-radius:50%;margin:15px auto;box-shadow:inset 0 5px 8px #182d1b66}.mz-art-plinth{position:absolute;width:220px;height:120px;background:linear-gradient(90deg,#ececdb,#b9c4ae);bottom:35px;border-radius:50% 50% 8% 8%;box-shadow:0 20px 30px #6879602a}.mz-art-sculpture-alt{background:radial-gradient(ellipse at 45% 25%,#f2f4e8,transparent 65%),#d8d4c7}.mz-art-sculpture-alt .mz-art-orb{border-radius:50%;width:185px;height:185px;background:linear-gradient(115deg,#e5d1a8,#ad8f60);transform:rotate(15deg) translateY(-20px)}
+.mz-text ul{list-style:disc;padding-inline-start:1.4em;margin:0 0 24px}.mz-text ol{list-style:decimal;padding-inline-start:1.4em;margin:0 0 24px}.mz-text li{margin:0 0 10px}.mz-text li>p{margin:0}
 .mz-text-eyebrow p{text-transform:uppercase;letter-spacing:.14em;font-size:13px;opacity:.75}.mz-text-check_list ul{list-style:none;padding-inline-start:0}.mz-text-check_list li{position:relative;padding-inline-start:30px;margin-bottom:10px}.mz-text-check_list li::before{content:"";position:absolute;inset-inline-start:2px;top:4px;width:17px;height:17px;background:var(--primary,#651E2C);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 15.6 4.8 10.8l1.4-1.4 3.4 3.4 8.2-8.2 1.4 1.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 15.6 4.8 10.8l1.4-1.4 3.4 3.4 8.2-8.2 1.4 1.4z'/%3E%3C/svg%3E") center/contain no-repeat}.mz-text-note p{text-transform:uppercase;letter-spacing:.1em;font-size:12px;opacity:.55}
 .mz-site-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 32px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}.mz-site-header nav{display:flex;gap:20px}.mz-site-header a{color:inherit;text-decoration:none}.mz-site-brand{font-weight:750;font-size:20px}.mz-site-header .mz-site-actions{display:flex;gap:16px;font-size:15px}
 .mz-site-header.mz-sticky{position:sticky;top:0;z-index:30;background:var(--background,#FAF6F0)}.mz-site-header.mz-sticky.mz-site-header-dark{background:var(--dark,#20303C)}
@@ -1239,8 +1243,26 @@ def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: st
 
 
 
-_LOCALE_LABELS = {"ar": "العربية", "en": "English"}
+_TEXT_LIST_TAGS = {"bullet_list": "ul", "number_list": "ol"}
 
+
+def _text_list_html(html, tag: str) -> str:
+    """A list variant turns the block's own lines into real list markup, so a published page
+    carries ul/li (or ol/li) and the browser draws the markers. Existing list markup is kept
+    as it is; otherwise each top-level paragraph becomes one list item."""
+    markup = sanitize_html(html)
+    if "<ul" in markup or "<ol" in markup:
+        return markup
+    items = [m.strip() for m in re.findall(r"<p[^>]*>(.*?)</p>", markup, flags=re.S) if m.strip()]
+    if not items:
+        items = [markup.strip()] if markup.strip() else []
+    if not items:
+        return ""
+    return f"<{tag}>" + "".join(f"<li>{item}</li>" for item in items) + f"</{tag}>"
+
+
+
+_LOCALE_LABELS = {"ar": "العربية", "en": "English"}
 
 _HEADER_ICONS = {
     "whatsapp": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
