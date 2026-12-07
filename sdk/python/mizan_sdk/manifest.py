@@ -904,6 +904,9 @@ _BINDING_ITEM_TARGETS = {
     "heading": ("text", frozenset({"name"})),
     "text": ("html", frozenset({"name", "price", "description"})),
     "image": ("src", frozenset({"image"})),
+    # The URL-selected record fills the add-to-cart block, so the button posts the
+    # product the page was rendered for (v2 route bindings only).
+    "add_to_cart": ("product", frozenset({"id"})),
 }
 
 
@@ -1014,6 +1017,9 @@ def page_binding_problems(value, node_type, languages=None) -> list[str]:
 PAGE_REPEAT_SCHEMA = "mizan.page-repeat.experimental.v0"
 PAGE_REPEAT_CARD_SCHEMA = "mizan.page-repeat.experimental.v1"
 PAGE_REPEAT_CATEGORY_SCHEMA = "mizan.page-repeat.experimental.v2"
+# One category id chosen in the Studio (canonical lowercase UUID). The v2
+# repeat accepts this or the literal "route" for the visitor URL's category.
+_CATEGORY_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # A card offers one heading slot, up to three ordered text slots (text, text2,
 # text3) bound to successive text children, and one image slot.
 _REPEAT_CARD_SLOT_TYPES = {"heading": ("text",), "text": ("text", "money"),
@@ -1104,8 +1110,9 @@ def _page_repeat_category_problems(value, node_type, languages=None) -> list[str
         for name in ("module", "source"):
             if not isinstance(plan[name], str) or re.fullmatch(r"[a-z][a-z0-9_]{0,47}", plan[name]) is None:
                 errors.append("repeat: invalid identifier")
-        if plan.get("category") != "route":
-            errors.append("repeat: explicit route category selection required")
+        category = plan.get("category")
+        if category != "route" and not (isinstance(category, str) and _CATEGORY_ID_PATTERN.fullmatch(category)):
+            errors.append("repeat: explicit category selection required")
         if type(plan.get("limit")) is not int or not 1 <= plan["limit"] <= 24 or plan["on_missing"] not in ("hide", "empty"):
             errors.append("repeat: explicit bounded limit and missing behavior required")
     return errors
