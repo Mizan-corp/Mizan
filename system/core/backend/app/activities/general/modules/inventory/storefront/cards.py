@@ -42,11 +42,16 @@ def card_policy(raw, *, schema=SCHEMA):
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
     expected = {'schema', 'products', 'show_price', 'show_image', 'currency'} | ({'show_description'} if schema == SCHEMA_V4 else set())
-    if not isinstance(value, dict) or set(value) != expected or value['schema'] != schema:
+    # Availability is an optional v4 key: a writer that records it stays readable,
+    # and any key this reader does not know still refuses the policy outright.
+    optional = {'show_availability'} if schema == SCHEMA_V4 else set()
+    if not isinstance(value, dict) or set(value) - optional != expected or value['schema'] != schema:
         raise SourceUnavailable('Exact website card policy required.')
     if type(value['show_price']) is not bool or type(value['show_image']) is not bool:
         raise SourceUnavailable('Explicit field choices required.')
     if schema == SCHEMA_V4 and type(value['show_description']) is not bool:
+        raise SourceUnavailable('Explicit field choices required.')
+    if schema == SCHEMA_V4 and 'show_availability' in value and type(value['show_availability']) is not bool:
         raise SourceUnavailable('Explicit field choices required.')
     ids = value['products']
     if not isinstance(ids, list) or len(ids) > 200 or any(not isinstance(x, str) for x in ids):
