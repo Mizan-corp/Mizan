@@ -476,7 +476,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          cart_set_base: str | None = None, cart_allow_data: bool = False,
                          cart_add_base: str | None = None, checkout: dict | None = None,
                          services: dict | None = None,
-                         track: dict | None = None, account: dict | None = None) -> str:
+                         track: dict | None = None, account: dict | None = None,
+                         site_root: str | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -523,7 +524,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
-                           checkout=checkout, track=track, account=account, services=services)
+                           checkout=checkout, track=track, account=account, services=services,
+                           brand_href=site_root)
 
 
 async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:
@@ -645,11 +647,17 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 raise _not_found()
             kind = "p"
         page = (await db.execute(text(
-            "SELECT slug, COALESCE(published_titles, titles) AS titles, published_tree FROM site_pages"
-            " WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
-        ), {"p": page_path})).first()
+            "SELECT slug, COALESCE(published_titles, titles) AS titles, published_tree,"
+            " (SELECT h.slug FROM site_pages h WHERE h.tenant_id = :t AND h.is_home"
+            "  AND h.status = 'published' AND h.published_tree IS NOT NULL LIMIT 1) AS home_slug"
+            " FROM site_pages WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
+        ), {"p": page_path, "t": row.tid})).first()
         if page is None:
             raise _not_found()
+        # The header's brand links to the site root only when the workspace has a home
+        # page that address can serve. The home lookup rides along with the page read, so
+        # a page view costs no extra round trip.
+        site_root = f"/site/{slug}" if getattr(page, "home_slug", None) else None
         if row.allow_data:
             # Connected scope: same activation-snapshot theme as synthetic. The
             # approval time snapshot is the public theme; the tenant's shared
@@ -761,6 +769,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 track=track,
                 account=account,
                 services=services_data,
+                site_root=site_root,
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),

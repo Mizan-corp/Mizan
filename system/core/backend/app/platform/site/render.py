@@ -1314,7 +1314,8 @@ def _social_icon(name: str) -> str:
     return ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{path}</svg>')
 
-def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar") -> tuple[str, str]:
+def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar",
+                  brand_href: str | None = None) -> tuple[str, str]:
     """Constrained v0 site chrome: escaped brand, allow-listed links; no markup from the theme."""
     if not isinstance(theme, dict):
         return "", ""
@@ -1336,6 +1337,17 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         brand_html = f'<span class="mz-site-brand"{brand_style}>{_esc(str(brand)[:80])}</span>' if brand else ""
         logo = _safe_src(header.get("logo"))
         logo_html = f'<img class="mz-site-logo"{brand_style} src="{_esc(logo)}" alt="">' if logo else ""
+        if brand_href and (brand_html or logo_html):
+            # The brand and the logo are the way back to the site root, so they are one
+            # link when the workspace has a home page for that address to serve. With no
+            # home page marked the root only answers with the explanatory page, so they
+            # stay plain elements instead of linking to a page that says none is set.
+            # The anchor carries the reorder variable so the header row keeps its layout,
+            # and it adds no styling: .mz-site-header a already inherits the colour and
+            # drops the underline.
+            brand_html = (f'<a class="mz-site-brand-link"{brand_style} href="{_esc(brand_href)}">'
+                          f'{logo_html}{brand_html}</a>')
+            logo_html = ""
         links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("links"), link_base=link_base, lang=lang))
         actions = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("actions"), 4, link_base=link_base, lang=lang))
         nav = f"<nav>{links}</nav>" if links else ""
@@ -1612,7 +1624,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     form_action_base: str | None = None, form_sent: str | None = None,
                     cart: dict | None = None, cart_add_base: str | None = None,
                     checkout: dict | None = None, track: dict | None = None,
-                    account: dict | None = None, services: dict | None = None) -> str:
+                    account: dict | None = None, services: dict | None = None,
+                    brand_href: str | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -1663,7 +1676,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                   "switches": [(code, _LOCALE_LABELS.get(code, code), _lang_url(code))
                                for code in languages if code != lang]}
 
-    header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang)
+    header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang,
+                                            brand_href=brand_href)
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,

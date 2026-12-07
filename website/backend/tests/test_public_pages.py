@@ -97,8 +97,8 @@ SETTINGS = MagicMock(value={"colors": {"light": {"background": "#FFFFFF"}}})
 SYNTH_THEME = {"colors": {"light": {"primary": "#123456"}}, "header": {"brand": "Synthetic Demo"}}
 
 
-def page_with(tree):
-    return MagicMock(slug="home", titles={"en": "Home"}, published_tree=tree)
+def page_with(tree, home_slug=None):
+    return MagicMock(slug="home", titles={"en": "Home"}, published_tree=tree, home_slug=home_slug)
 
 
 def ok_script(tree=None, **row_kw):
@@ -292,6 +292,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         async def render(db_, page_, theme, tid, canonical, link_base="", **kwargs):
             captured["canonical"] = canonical
             captured["link_base"] = link_base
+            captured["site_root"] = kwargs.get("site_root")
             return "<html>ok</html>"
 
         pp._rate_hits.clear()
@@ -303,6 +304,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<html>ok</html>", html)
         self.assertEqual(captured["canonical"], f"https://{HOST}/site/site")
         self.assertEqual(captured["link_base"], "/site/site")
+        # The home page's own render keeps the brand link, pointing at the root.
+        self.assertEqual(captured["site_root"], "/site/site")
 
     async def test_the_root_without_a_home_page_says_so_in_html(self):
         pp._rate_hits.clear()
@@ -527,3 +530,22 @@ class TextListVariantTests(unittest.TestCase):
         html = _render_node_inner(self._node("number_list", "1. First line.\n2. Second line."), "en", "desktop")
         self.assertIn("mz-text-number_list", html)
         self.assertIn("<ol>", html)
+
+class BrandLinkTests(unittest.IsolatedAsyncioTestCase):
+    """The header brand and logo link to the site root when, and only when, the
+    workspace has a home page for that address to serve."""
+
+    async def test_brand_links_to_the_site_root_when_a_home_page_is_marked(self):
+        pp._rate_hits.clear()
+        db = db_scripted([None, activation_row(theme=SYNTH_THEME), None, None,
+                          page_with(plain_tree(), home_slug="home")])
+        body = (await pp.public_page("site", "home", make_request(), db)).body.decode()
+        self.assertIn('<a class="mz-site-brand-link" href="/site/site">', body)
+        self.assertIn("Synthetic Demo", body)
+
+    async def test_brand_stays_a_plain_element_without_a_home_page(self):
+        pp._rate_hits.clear()
+        db = db_scripted([None, activation_row(theme=SYNTH_THEME), None, None, page_with(plain_tree())])
+        body = (await pp.public_page("site", "home", make_request(), db)).body.decode()
+        self.assertNotIn("mz-site-brand-link", body)
+        self.assertIn("mz-site-brand", body)
