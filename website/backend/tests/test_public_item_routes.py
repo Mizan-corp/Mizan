@@ -169,5 +169,29 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resp.headers.get("x-content-type-options"), "nosniff")
 
 
+    async def test_render_failure_is_logged_and_the_response_stays_opaque(self):
+        # A 503 that discards the exception leaves an operator a status code and
+        # no traceback. The reason is logged with its type; the client gets nothing.
+        db = db_scripted(ok_script())
+
+        async def render(db_, page, theme, tid, canonical, link_base=None, query=None,
+                         lang_override=None, route_item=None, route_kind=None,
+                         form_action_base=None, form_sent=None, cart_cookie=None, cart_set_base=None,
+                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None):
+            raise pp.SourceUnavailable('Exact website card policy required.')
+
+        with patch.object(pp, "_render_public", new=render), \
+                self.assertLogs(pp.__name__, level="WARNING") as logs:
+            with self.assertRaises(pp.HTTPException) as raised:
+                await pp.public_page_item("site", "product", "p", str(PID), make_request(), db)
+
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertEqual(raised.exception.detail, "Unavailable")
+        logged = "\n".join(logs.output)
+        self.assertIn("SourceUnavailable", logged)
+        self.assertIn("Exact website card policy required.", logged)
+        self.assertNotIn("card policy", str(raised.exception.detail))
+
+
 if __name__ == '__main__':
     unittest.main()
