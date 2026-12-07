@@ -534,7 +534,7 @@ export interface ThemeSpec {
   typography?: { family?: string; display?: string };
   shape?: { radius?: number };
   header?: ThemeChrome;
-  footer?: { layout?:'split'|'stacked'; lines?: string[]; links?: { label: string; href: string }[]; groups?: { title: string; links: { label: string; href: string }[] }[]; socials?: { icon: string; label: string; href: string }[] };
+  footer?: { layout?:'split'|'stacked'; surface?:'default'|'dark'; lines?: string[]; links?: { label: string; href: string }[]; groups?: { title: string; links: { label: string; href: string }[] }[]; socials?: { icon: string; label: string; href: string }[] };
 }
 
 function cleanLinks(entries: ThemeChrome['links'], limit = 8) {
@@ -548,9 +548,11 @@ const FONT_STACKS: Record<string, string> = {
   serif: "Georgia,'Times New Roman',serif",
   monospace: 'ui-monospace,Menlo,monospace',
   'plex-arabic': "'IBM Plex Sans Arabic','IBM Plex Sans','Noto Sans Arabic',sans-serif",
+  'exo': "'Exo','IBM Plex Sans Arabic','IBM Plex Sans',sans-serif",
 };
 const DISPLAY_STACKS: Record<string, string> = {
   'plex-arabic': FONT_STACKS['plex-arabic'],
+  'exo': FONT_STACKS['exo'],
   cairo: "'Cairo','IBM Plex Sans Arabic',sans-serif",
 };
 
@@ -677,7 +679,7 @@ export function ThemeFooter({ footer }: { footer?: ThemeSpec['footer'] }) {
     .filter((e): e is { icon: string; href: string; label: string } => !!e.href && !!e.label && e.icon in SOCIAL_ICON_PATHS);
   if (!lines.length && !links.length && !groups.length && !socials.length) return null;
   return (
-    <footer className={`mz-site-footer${footer?.layout==='stacked'?' mz-footer-stacked':''}`}>
+    <footer className={`mz-site-footer${footer?.layout==='stacked'?' mz-footer-stacked':''}${footer?.surface==='dark'?' mz-site-footer-dark':''}`}>
       {lines.map((x, i) => <span key={i}>{x}</span>)}
       {links.map((l, i) => <a key={`l${i}`} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}
       {!!groups.length && <div className="mz-footer-groups">{groups.map((g, i) => (

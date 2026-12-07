@@ -1107,6 +1107,12 @@ _BASE_CSS = """
 _BASE_CSS += """
 .mz-node{--mz-duration:.6s;--mz-delay:0s}.mz-animation-fade{animation:mz-fade var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-rise{animation:mz-rise var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-slide{animation:mz-slide var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-zoom{animation:mz-zoom var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-speed-quick{--mz-duration:.3s}.mz-animation-speed-normal{--mz-duration:.6s}.mz-animation-speed-slow{--mz-duration:1s}.mz-animation-delay-none{--mz-delay:0s}.mz-animation-delay-short{--mz-delay:.15s}.mz-animation-delay-long{--mz-delay:.35s}@keyframes mz-fade{from{opacity:0}to{opacity:1}}@keyframes mz-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}@keyframes mz-slide{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}@keyframes mz-zoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.mz-animation-fade,.mz-animation-rise,.mz-animation-slide,.mz-animation-zoom{animation:none!important;opacity:1;transform:none}}
 """
+_BASE_CSS += (".mz-node.mz-rounded.mz-shadow-s{box-shadow:0 1px 3px rgb(0 0 0/.12),0 1px 2px rgb(0 0 0/.08)}"
+              ".mz-node.mz-rounded.mz-shadow-m{box-shadow:0 6px 16px rgb(0 0 0/.12),0 2px 6px rgb(0 0 0/.08)}"
+              ".mz-node.mz-rounded.mz-shadow-l{box-shadow:0 18px 44px rgb(0 0 0/.18),0 6px 14px rgb(0 0 0/.10)}"
+              ".mz-node.mz-rounded.mz-shadow-s>:first-child,.mz-node.mz-rounded.mz-shadow-m>:first-child,"
+              ".mz-node.mz-rounded.mz-shadow-l>:first-child{box-shadow:none}")
+_BASE_CSS += ".mz-site-footer.mz-site-footer-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4);border-top-color:color-mix(in srgb,var(--dark-foreground,#F3EEE4) 14%,transparent)}.mz-site-footer-dark a{color:inherit}"
 _BASE_CSS += ".mz-header-centered{flex-direction:column;text-align:center}.mz-footer-stacked{flex-direction:column;align-items:center;text-align:center}"
 _BASE_CSS += ".mz-header-rich{display:block;padding:0;position:relative}.mz-header-rich .mz-header-main{display:flex;align-items:center;gap:14px;padding:10px 32px;flex-wrap:wrap}.mz-header-search{flex:1;min-width:200px;max-width:640px;margin-inline:auto;display:flex;align-items:center;gap:8px;padding:4px;padding-inline-start:16px;border-radius:999px;background:#fff;color:#00171f}.mz-header-search input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:15px;color:#00171f;outline:none}.mz-header-search input::placeholder{color:#475a64}.mz-header-search button{flex:none;width:36px;height:36px;border:0;border-radius:999px;display:grid;place-items:center;cursor:pointer;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}.mz-header-search button svg{width:18px;height:18px}.mz-header-icons{display:flex;align-items:center;gap:2px}.mz-header-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:inherit}.mz-header-icon:hover{background:color-mix(in srgb,currentColor 10%,transparent)}.mz-header-icon svg{width:20px;height:20px}.mz-header-menu{display:none}.mz-header-bar{display:flex;align-items:center;gap:10px;padding:6px 32px;min-height:48px;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent)}.mz-header-bar nav{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}.mz-header-bar nav a{white-space:nowrap;font-size:15px;min-height:36px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-header-bar nav a:hover{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit}.mz-header-bar nav a:first-child{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit;font-weight:600}.mz-header-cta{white-space:nowrap;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0);padding:8px 16px;border-radius:var(--radius,8px);font-size:14px;text-decoration:none}@media(max-width:768px){.mz-header-rich .mz-header-main{padding:8px 14px;gap:8px}.mz-header-rich .mz-site-brand{font-size:18px}.mz-header-search{order:9;flex-basis:100%;max-width:none}.mz-header-bar{display:none}.mz-header-menu{display:block;margin-inline-start:auto}.mz-header-menu summary{list-style:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;cursor:pointer}.mz-header-menu summary::-webkit-details-marker{display:none}.mz-header-menu summary svg{width:22px;height:22px}.mz-header-menu summary .mz-menu-close{display:none}.mz-header-menu[open] summary .mz-menu-close{display:block}.mz-header-menu[open] summary .mz-menu-open{display:none}.mz-header-menu nav{position:absolute;inset-inline:0;top:100%;z-index:20;display:flex;flex-direction:column;gap:2px;padding:8px 14px 14px;background:var(--background,#FAF6F0);color:var(--foreground,#262321);border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}.mz-site-header-dark .mz-header-menu nav{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4)}.mz-header-menu nav a{padding:10px 12px;border-radius:8px;text-decoration:none;color:inherit}.mz-header-menu nav a:hover{background:color-mix(in srgb,currentColor 8%,transparent)}.mz-header-menu nav .mz-header-cta{margin-top:8px;text-align:center}}"
 _BASE_CSS += ".mz-search-outline .mz-header-search{background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);color:inherit}.mz-search-outline .mz-header-search input{color:inherit}.mz-search-outline .mz-header-search input::placeholder{color:color-mix(in srgb,currentColor 55%,transparent)}.mz-bar-plain .mz-header-bar{border-top:0}.mz-bar-plain .mz-header-bar nav a{border-radius:6px;min-height:32px}.mz-bar-plain .mz-header-bar nav a:first-child{background:none;font-weight:500;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-bar-plain .mz-header-bar nav a:first-child:hover{color:inherit}.mz-density-compact .mz-header-main{padding:6px 32px;gap:10px}.mz-density-compact .mz-header-search{max-width:560px}.mz-density-compact .mz-header-search button{width:30px;height:30px}.mz-density-compact .mz-header-icon{width:34px;height:34px}.mz-density-compact .mz-header-bar{padding:4px 32px;min-height:40px}.mz-density-compact .mz-header-bar nav a{min-height:30px;font-size:14px}@media(max-width:768px){.mz-density-compact .mz-header-main{padding:4px 14px}}"
@@ -1390,6 +1396,8 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         parts = "".join(f"<span>{_esc(x)}</span>" for x in lines) + links + groups_html + socials_html
         if parts:
             footer_class = "mz-site-footer mz-footer-stacked" if footer.get("layout") == "stacked" else "mz-site-footer"
+            if footer.get("surface") == "dark":
+                footer_class += " mz-site-footer-dark"
             foot_html = f'<footer class="{footer_class}">{parts}</footer>'
     return head_html, foot_html
 
@@ -1399,12 +1407,14 @@ _FONT_STACKS = {
     "serif": "Georgia,'Times New Roman',serif",
     "monospace": "ui-monospace,Menlo,monospace",
     "plex-arabic": "'IBM Plex Sans Arabic','IBM Plex Sans','Noto Sans Arabic',sans-serif",
+    "exo": "'Exo','IBM Plex Sans Arabic','IBM Plex Sans',sans-serif",
 }
 
 # Optional heading family, separate from the body family.
 _DISPLAY_STACKS = {
     "plex-arabic": _FONT_STACKS["plex-arabic"],
     "cairo": "'Cairo','IBM Plex Sans Arabic',sans-serif",
+    "exo": _FONT_STACKS["exo"],
 }
 
 # Self-hosted woff2 faces, served by the website API at /site/assets/fonts/<file> (see fonts.py).
@@ -1419,6 +1429,17 @@ _FONT_SUBSETS = {
               "U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFF",
     "latin": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,"
              "U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
+    "latin-ext": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,"
+                 "U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,"
+                 "U+2113,U+2C60-2C7F,U+A720-A7FF",
+}
+# Variable families: one file per subset covers the whole weight range, so the face
+# declares a weight range instead of one face per weight. Exo ships as a variable
+# font with latin subsets only: Arabic has no Exo glyphs and falls through to the
+# next family in the stack (IBM Plex Sans Arabic), which is why the stack carries
+# Plex right after Exo.
+_FONT_VARIABLE_FACES = {
+    "exo": ("Exo", "Exo-var", (400, 800), ("latin", "latin-ext")),
 }
 FONT_URL_BASE = "/site/assets/fonts/"
 
@@ -1436,6 +1457,24 @@ def _font_faces(family: str) -> str:
             rules.append(f"@font-face{{font-family:'{css_name}';font-style:normal;font-weight:{weight};"
                          f"font-display:swap;src:url({FONT_URL_BASE}{file}) format('woff2');"
                          f"unicode-range:{unicode_range}}}")
+    return "".join(rules)
+
+
+def _variable_faces(family: str) -> str:
+    """@font-face rules for a self-hosted variable family: one face per subset, weight range."""
+    spec = _FONT_VARIABLE_FACES.get(family)
+    if not spec:
+        return ""
+    css_name, stem, (low, high), subsets = spec
+    rules = []
+    for subset in subsets:
+        unicode_range = _FONT_SUBSETS.get(subset)
+        if not unicode_range:
+            continue
+        file = f"{stem}-{subset}.woff2"
+        rules.append(f"@font-face{{font-family:'{css_name}';font-style:normal;font-weight:{low} {high};"
+                     f"font-display:swap;src:url({FONT_URL_BASE}{file}) format('woff2');"
+                     f"unicode-range:{unicode_range}}}")
     return "".join(rules)
 
 
@@ -1471,8 +1510,12 @@ def _theme_style(theme: dict | None) -> str:
         display_stack = _DISPLAY_STACKS.get(display)
         if family in _FONT_FACE_FILES:
             faces = _font_faces(family)
+        if family in _FONT_VARIABLE_FACES:
+            faces += _variable_faces(family)
         if display in _FONT_FACE_FILES and display != family:
             faces += _font_faces(display)
+        if display in _FONT_VARIABLE_FACES and display != family:
+            faces += _variable_faces(display)
         if stack:
             rules.append(f"body{{font-family:{stack}}}")
         if display_stack:
