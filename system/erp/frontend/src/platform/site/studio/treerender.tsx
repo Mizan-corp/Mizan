@@ -542,18 +542,18 @@ export interface ThemeSpec {
 
 // Mirrors render.py's _chrome_label: the active language wins, then the other language,
 // then the plain label every saved theme already carries, then the row is dropped.
-export function chromeLabel(value: unknown, lang: string, limit = 40): string {
+export function chromeLabel(value: unknown, lang: string, limit = 40, plain = ''): string {
   const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, limit) : '');
-  if (typeof value === 'string') return pick(value);
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    const map = value as Record<string, unknown>;
-    return pick(map[lang]) || pick(map[lang === 'ar' ? 'en' : 'ar']);
-  }
-  return '';
+  const map = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  const active = map ? pick(map[lang]) : pick(value);
+  if (active) return active;
+  const fallback = pick(plain);
+  if (fallback) return fallback;
+  return map ? pick(map[lang === 'ar' ? 'en' : 'ar']) : '';
 }
 
 export function linkLabel(entry: { label?: unknown; labels?: ChromeLabels } | undefined, lang: string, limit = 40): string {
-  return (entry?.labels ? chromeLabel(entry.labels, lang, limit) : '') || chromeLabel(entry?.label, lang, limit);
+  return chromeLabel(entry?.labels, lang, limit, typeof entry?.label === 'string' ? entry.label : '');
 }
 
 function cleanLinks(entries: ThemeChrome['links'], limit = 8, lang = 'ar') {
@@ -627,12 +627,12 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   const brand = header.brand ? String(header.brand).slice(0, 80) : '';
   const logo = header.logo ? safeUrl(header.logo, 'url') : null;
   const searchTarget = !devOver?.hide_search && header.search_enabled && header.search_target ? safeUrl(header.search_target, 'href') : null;
-  const searchPlaceholder = chromeLabel(header.search_placeholder_labels, lang, 80) || String(header.search_placeholder ?? '').slice(0, 80);
+  const searchPlaceholder = chromeLabel(header.search_placeholder_labels, lang, 80, String(header.search_placeholder ?? ''));
   const icons = (header.icons ?? []).slice(0, 6)
     .map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
     .filter((e): e is { icon: string; href: string; label: string } => !!e.href && !!e.label && e.icon in HEADER_ICON_PATHS);
   const barLinks = devOver?.hide_bar ? [] : cleanLinks(header.bar_links, 12, lang);
-  const ctaLabel = chromeLabel(header.bar_cta_labels, lang) || String(header.bar_cta_label ?? '').trim().slice(0, 40);
+  const ctaLabel = chromeLabel(header.bar_cta_labels, lang, 40, String(header.bar_cta_label ?? ''));
   const ctaHref = header.bar_cta_href ? safeUrl(header.bar_cta_href, 'href') : null;
   const rich = !!(searchTarget || icons.length || barLinks.length || (ctaLabel && ctaHref));
   const orderMap: Record<string, number> = {};
@@ -691,7 +691,7 @@ export function ThemeFooter({ footer, lang = 'ar' }: { footer?: ThemeSpec['foote
   const lines = (footer.lines || []).slice(0, 4).map(x => chromeLabel(x, lang, 120)).filter(Boolean);
   const links = cleanLinks(footer.links, 8, lang);
   const groups = (footer.groups ?? []).slice(0, 4)
-    .map(g => ({ title: chromeLabel(g?.title_labels, lang) || String(g?.title ?? '').trim().slice(0, 40), links: cleanLinks(g?.links, 6, lang) }))
+    .map(g => ({ title: chromeLabel(g?.title_labels, lang, 40, String(g?.title ?? '')), links: cleanLinks(g?.links, 6, lang) }))
     .filter(g => g.title && g.links.length);
   const socials = (footer.socials ?? []).slice(0, 6)
     .map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))

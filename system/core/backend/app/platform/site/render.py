@@ -1194,24 +1194,35 @@ def _site_link(href: str, link_base: str | None) -> str:
     return href
 
 
-def _chrome_label(value, lang: str) -> str:
+def _chrome_label(value, lang: str, plain: str = "") -> str:
     """A chrome label is a plain string or a per-language object {ar, en}. The active
-    language wins, then the other one, then nothing: the row is dropped, never printed empty."""
+    language wins, then the plain label every saved theme already carries, then the other
+    language, then nothing: the row is dropped, never printed empty. The plain label sits
+    before the other language on purpose, so adding an Arabic label to a site whose plain
+    labels are English never turns its English pages Arabic."""
+    text = ""
     if isinstance(value, str):
-        return value.strip()
+        text = value.strip()
+    elif isinstance(value, dict):
+        active = value.get(lang)
+        if isinstance(active, str):
+            text = active.strip()
+    if text:
+        return text
+    fallback = plain.strip() if isinstance(plain, str) else ""
+    if fallback:
+        return fallback
     if isinstance(value, dict):
-        for key in (lang, "en" if lang == "ar" else "ar"):
-            text = value.get(key)
-            if isinstance(text, str) and text.strip():
-                return text.strip()
+        other = value.get("en" if lang == "ar" else "ar")
+        if isinstance(other, str) and other.strip():
+            return other.strip()
     return ""
 
 
 def _link_label(entry, lang: str) -> str:
     """Per-language labels first, then the plain label every saved theme already carries."""
-    labels = entry.get("labels")
-    text = _chrome_label(labels, lang) if isinstance(labels, dict) else ""
-    return text or _chrome_label(entry.get("label"), lang)
+    plain = entry.get("label")
+    return _chrome_label(entry.get("labels"), lang, plain if isinstance(plain, str) else "")
 
 
 def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: str = "ar") -> list:
@@ -1298,7 +1309,8 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         if header.get("search_enabled") is True:
             target = header.get("search_target")
             if isinstance(target, str) and target.startswith("/") and page_url(target, "href"):
-                placeholder = (_chrome_label(header.get("search_placeholder_labels"), lang) or str(header.get("search_placeholder") or ""))[:80]
+                placeholder = _chrome_label(header.get("search_placeholder_labels"), lang,
+                                            str(header.get("search_placeholder") or ""))[:80]
                 hidden_lang = ""
                 if locale and locale.get("current") != locale.get("default"):
                     hidden_lang = f'<input type="hidden" name="lang" value="{_esc(str(locale["current"]))}">'
@@ -1328,7 +1340,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             locale_html = f'<div class="mz-header-locale">{switch_links}</div>'
         bar_html = ""
         bar_links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("bar_links"), 12, link_base=link_base, lang=lang))
-        cta_label = _chrome_label(header.get("bar_cta_labels"), lang) or header.get("bar_cta_label")
+        cta_label = _chrome_label(header.get("bar_cta_labels"), lang, str(header.get("bar_cta_label") or ""))
         cta_href = _safe_href(header.get("bar_cta_href"))
         cta_html = ""
         if isinstance(cta_label, str) and cta_label.strip() and cta_href is not None:
@@ -1391,7 +1403,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             for group in groups[:4]:
                 if not isinstance(group, dict):
                     continue
-                title = _chrome_label(group.get("title_labels"), lang) or group.get("title")
+                title = _chrome_label(group.get("title_labels"), lang, str(group.get("title") or ""))
                 glinks = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(group.get("links"), 6, link_base=link_base, lang=lang))
                 if isinstance(title, str) and title.strip() and glinks:
                     groups_html += (f'<div class="mz-footer-group"><span class="mz-footer-group-title">'

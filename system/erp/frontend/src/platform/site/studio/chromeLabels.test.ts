@@ -47,32 +47,39 @@ describe('per-language chrome labels in the editor preview', () => {
 
   it('renders the English labels on the English page', () => {
     const html = head('en') + foot('en');
-    for (const text of ['About', 'Book a repair', 'Search products', 'Wirya Suez']) {
+    for (const text of ['About', 'Book a repair', 'Search products', 'Shop', 'Wirya Suez']) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('من نحن');
+    expect(html).not.toContain('المتجر');
   });
 
-  it('falls back to the other language before the plain label, the same as a block', () => {
-    // The category link and the footer column title only ever had an Arabic value, so the
-    // English page shows the Arabic one rather than the older plain label.
+  it('gives the plain label the English page when only an Arabic label was added', () => {
+    // The order is active language, then the plain label, then the other language. A site
+    // whose plain labels are English keeps English pages English after Arabic is typed in.
     const html = head('en') + foot('en');
-    expect(html).toContain('كل المنتجات');
-    expect(html).toContain('المتجر');
+    expect(html).toContain('All products');
+    expect(html).not.toContain('كل المنتجات');
   });
 
-  it('falls back to the plain label, then to the other language', () => {
+  it('falls back to the plain label, then to the other language, then drops the row', () => {
     expect(head('ar')).toContain('Contact');
-    const only = { links: [{ label: 'x', labels: { en: 'Only English' }, href: '/a' }] } as ThemeChrome;
+    const only = { links: [{ label: '', labels: { en: 'Only English' }, href: '/a' }] } as ThemeChrome;
     expect(renderToStaticMarkup(createElement(ThemeHeader, { header: only, lang: 'ar' }))).toContain('Only English');
+    const none = { links: [{ label: '', href: '/gone' }] } as ThemeChrome;
+    expect(renderToStaticMarkup(createElement(ThemeHeader, { header: none, lang: 'ar' }))).not.toContain('/gone');
   });
 
   it('resolves a label the same way the renderer does', () => {
     expect(chromeLabel({ ar: 'عربي', en: 'English' }, 'ar')).toBe('عربي');
     expect(chromeLabel({ en: 'English' }, 'ar')).toBe('English');
+    expect(chromeLabel({ ar: 'عربي' }, 'en', 40, 'Plain')).toBe('Plain');
+    expect(chromeLabel({ ar: 'عربي' }, 'ar', 40, 'Plain')).toBe('عربي');
     expect(chromeLabel('plain', 'en')).toBe('plain');
     expect(chromeLabel(undefined, 'en')).toBe('');
     expect(linkLabel({ label: 'plain', labels: { ar: 'عربي' } }, 'ar')).toBe('عربي');
+    expect(linkLabel({ label: 'Shop', labels: { ar: 'المتجر' } }, 'en')).toBe('Shop');
+    expect(linkLabel({ label: '', labels: { ar: 'المتجر' } }, 'en')).toBe('المتجر');
   });
 });
 

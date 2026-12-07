@@ -51,6 +51,13 @@ class ChromeLabelRenderTests(unittest.TestCase):
         self.assertNotIn("من نحن", head + foot)
         self.assertNotIn("المتجر", head + foot)
 
+    def test_the_plain_label_beats_the_other_language_on_a_page_that_has_none(self):
+        # The category link only ever got an Arabic label, so the English page keeps the
+        # plain label it already had instead of turning Arabic.
+        head, foot = render._theme_chrome(THEME, lang="en")
+        self.assertIn("All products", head + foot)
+        self.assertNotIn("كل المنتجات", head + foot)
+
     def test_a_plain_label_is_the_fallback_for_a_language_that_has_none(self):
         head, foot = render._theme_chrome(THEME, lang="ar")
         self.assertIn(">Contact<", head)
@@ -62,8 +69,8 @@ class ChromeLabelRenderTests(unittest.TestCase):
         self.assertIn("Legal", foot)
         self.assertIn(">Privacy<", foot)
 
-    def test_the_other_language_covers_a_missing_one(self):
-        theme = {"header": {"links": [{"label": "x", "labels": {"en": "Only English"}, "href": "/a"}]}}
+    def test_the_other_language_covers_a_row_with_no_plain_label(self):
+        theme = {"header": {"links": [{"label": "", "labels": {"en": "Only English"}, "href": "/a"}]}}
         head, _ = render._theme_chrome(theme, lang="ar")
         self.assertIn("Only English", head)
 
