@@ -31,6 +31,7 @@ interface Product {
   id: string;
   name: string;
   code: string | null;
+  slug: string | null;
   barcode: string | null;
   unit: string;
   retail_price: string;
