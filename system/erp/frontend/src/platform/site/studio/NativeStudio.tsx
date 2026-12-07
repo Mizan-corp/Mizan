@@ -22,7 +22,7 @@ import NativeLibrary from './NativeLibrary';
 import SitePagesPanel from './SitePagesPanel';
 import NativeChrome from './NativeChrome';
 import LibraryOverview from './LibraryOverview';
-import { createSitePagesClient, mergeSiteSettings, type PageDetail, type PublicAccess, type Revision, SiteApiError } from './sitePages';
+import { createSitePagesClient, mergeSiteSettings, type PageDetail, type PublicAccess, type Revision,type DraftSnapshot, SiteApiError } from './sitePages';
 import { createMediaClient, registerMediaClient } from './mediaLibrary';
 import { assertNativeTree, nativeTreeKey, nativeChange, nativeNodes, nativeUndo, nativeRedo, nativeSettingChoices, nativeSettingUrls, type NativeHistory, type NativeEdit, type NativeDevice } from './nativeTree';
 import TreePreview, { type ThemeSpec } from './treerender';
@@ -116,6 +116,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
   useEffect(()=>{if(pubRefusal)pubCardRef.current?.scrollTo({top:0,behavior:'smooth'})},[pubRefusal]);
   const [pubAccess,setPubAccess]=useState<PublicAccess|null>(null);
   const [revisions,setRevisions]=useState<Revision[]>([]);
+  const [snapshots,setSnapshots]=useState<DraftSnapshot[]>([]);
   const [resolved,setResolved]=useState<{key:string;tree:PageNode}|null>(null),[dataError,setDataError]=useState('');
   const dynamic=!!history&&hasBindings(history.tree);
   const resolutionKey=key+'|'+lang+'|'+device+'|'+dataRevision;
@@ -212,8 +213,8 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
   const openPublish=async()=>{
     if(!page)return;
     setPublishOpen(true);setPubDone(false);setPubError('');setPubRefusal('');
-    try{const [acc,revs]=await Promise.all([api.getPublicAccess(page.id),api.listRevisions(page.id)]);setPubAccess(acc);setRevisions(revs.items)}
-    catch{setPubAccess(null);setRevisions([])}
+    try{const [acc,revs,snaps]=await Promise.all([api.getPublicAccess(page.id),api.listRevisions(page.id),api.listDraftSnapshots(page.id)]);setPubAccess(acc);setRevisions(revs.items);setSnapshots(snaps.items)}
+    catch{setPubAccess(null);setRevisions([]);setSnapshots([])}
   };
   const doPublish=async()=>{
     if(!page||pubBusy)return;
@@ -222,7 +223,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       const detail=await api.publish(page.id);
       if(detail.id!==page.id||!detail.published)throw Error('Publish response could not be verified.');
       setPage(detail);
-      const [acc,revs]=await Promise.all([api.getPublicAccess(page.id),api.listRevisions(page.id)]);setPubAccess(acc);setRevisions(revs.items);setPubDone(true);
+      const [acc,revs,snaps]=await Promise.all([api.getPublicAccess(page.id),api.listRevisions(page.id),api.listDraftSnapshots(page.id)]);setPubAccess(acc);setRevisions(revs.items);setSnapshots(snaps.items);setPubDone(true);
     }catch(e){setPubRefusal(e instanceof SiteApiError?(e.isAuth?t('انتهت الجلسة. سجّل دخول من جديد، تغييراتك المحفوظة زي ما هي.'):e.isForbidden?t('الحساب ده مش من حقه ينشر الصفحة دي.'):e.isConflict?(arPreflight(e.detail||'')||t('النشر اترفض: ')+(e.detail||t('تعارض مع الحالة الحالية.'))):e.isInvalid?(arPreflight(e.detail||'')||t('النشر اترفض في مراجعة ما قبل النشر. المسودة محفوظة والنسخة المنشورة زي ما هي.')):e.message):t('تعذّر النشر. حاول تاني.'));}
     finally{setPubBusy(false)}
   };
@@ -268,6 +269,19 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       setNotice(t('النسخة اترجعت للمسودة. الصفحة بتتحمل من جديد بالمحتوى المسترجع. النسخة العامة زي ما هي لحد ما تنشر.'));
       openPage(detail.id);
     }catch(e){setPubError(e instanceof SiteApiError?(e.isForbidden?t('الحساب ده مش من حقه يرجّع النسخ.'):e.message):t('تعذّر الترجيع. حاول تاني.'))}
+    finally{setPubBusy(false)}
+  };
+  const doRestoreSnapshot=async(sid:string,label:string)=>{
+    if(!page||pubBusy)return;
+    if(!window.confirm(t('ترجّع المسودة لحالتها في ')+label+t('؟ المسودة الحالية هتتستبدل، وهتتحفظ كنسخة تقدر ترجعها. الصفحة العامة مش بتتغير غير بعد ما تنشر من تاني.')))return;
+    setPubBusy(true);setPubError('');
+    try{
+      const detail=await api.restoreDraftSnapshot(page.id,sid);
+      if(detail.id!==page.id)throw Error('Restore response could not be verified.');
+      setPublishOpen(false);
+      setNotice(t('المسودة رجعت للحالة المختارة. الصفحة العامة زي ما هي لحد ما تنشر.'));
+      openPage(detail.id);
+    }catch(e){setPubError(e instanceof SiteApiError?(e.isForbidden?t('الحساب ده مش من حقه يرجّع المسودات.'):e.message):t('تعذّر الترجيع. حاول تاني.'))}
     finally{setPubBusy(false)}
   };
   const urlLine=(u:string)=><span dir="ltr" className="mz-url">{u.split('/').map((seg,i)=><span key={i}>{i>0?'/':''}{seg}<wbr/></span>)}</span>;
@@ -354,7 +368,8 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       <p className="motion-note">{pubAccess?.enabled?t('الصفحة متاحة للناس على العنوان ده.'):publishedBound?t('الصفحة لسه خاصة. الإتاحة بتتفعّل بالموافقة على عرض البيانات من فوق.'):t('الصفحة لسه خاصة. فعّل الإتاحة عشان العنوان يفتح للناس.')}</p>
       {pubAccess&&!publishedBound&&<button className="mz-btn ghost" disabled={pubBusy} onClick={()=>void togglePublic()}>{pubAccess.enabled?t('وقّف الإتاحة'):t('خلّيها متاحة للناس')}</button>}
       {pubError&&<p role="alert" className="mz-publish-error">{pubError}</p>}
-      <details className="mz-publish-revisions"><summary>{t('النسخ المحفوظة')} ({revisions.length})</summary>{revisions.map(r=><div className="mz-revision" key={r.id}><span>{t('نسخة')} {r.number}{r.created_at?` · ${new Date(r.created_at).toLocaleString('ar-EG')}`:''}</span><button className="mz-inline" disabled={pubBusy} onClick={()=>void doRollback(r.id)}>{t('رجّع النسخة دي')}</button></div>)}</details>
+      <details className="mz-publish-revisions"><summary>{t('المسودات المحفوظة')} ({snapshots.length})</summary>{snapshots.length?snapshots.map(sn=><div className="mz-revision" key={sn.id}><span>{sn.created_at?new Date(sn.created_at).toLocaleString('ar-EG'):t('مسودة')}</span><button className="mz-inline" disabled={pubBusy} onClick={()=>void doRestoreSnapshot(sn.id,sn.created_at?new Date(sn.created_at).toLocaleString('ar-EG'):'')}>{t('رجّع المسودة دي')}</button></div>):<p className="hint">{t('مفيش مسودات محفوظة لسه. كل حفظ بيسجّل الحالة اللي قبله.')}</p>}</details>
+      <details className="mz-publish-revisions"><summary>{t('النسخ المنشورة')} ({revisions.length})</summary>{revisions.map(r=><div className="mz-revision" key={r.id}><span>{t('نسخة')} {r.number}{r.created_at?` · ${new Date(r.created_at).toLocaleString('ar-EG')}`:''}</span><button className="mz-inline" disabled={pubBusy} onClick={()=>void doRollback(r.id)}>{t('رجّع النسخة دي')}</button></div>)}</details>
       <div className="mz-publish-actions"><button className="mz-btn primary" onClick={()=>setPublishOpen(false)}>{t('رجوع للتعديل')}</button></div>
       </>}
       </div></div>}
