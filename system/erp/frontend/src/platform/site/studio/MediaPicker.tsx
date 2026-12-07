@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isInUseError, mediaClient, type MediaItem } from './mediaLibrary';
 import { t } from './uiStrings';
+import {confirmAction} from './confirmDialog';
 
 function fileName(url: string): string {
   try { return decodeURIComponent(url.split('/').pop() ?? url) || url; } catch { return url; }
@@ -98,7 +99,7 @@ export default function MediaPickerField({ onSelect }: { onSelect: (url: string)
   const remove = async (item: MediaItem) => {
     const api = mediaClient();
     if (!api) return;
-    if (!window.confirm(t('تحذف الصورة دي من المكتبة؟ لو مش مستخدمة في صفحة هتتمسح نهائيًا.'))) return;
+    if (!await confirmAction(t('تحذف الصورة دي من المكتبة؟ لو مش مستخدمة في صفحة هتتمسح نهائيًا.'))) return;
     setBusy(true);
     try {
       await api.remove(item.id);

@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {t} from './uiStrings';
 import {pageTitlesKey} from './pageTitles';
 import {SiteApiError,type PageDetail,type PageSummary,type SitePagesClient} from './sitePages';
+import {confirmAction} from './confirmDialog';
 
 /** Rename, archive and reopen one page, from either page list (the Studio home and the
     editor's Pages panel). Rename writes the draft titles only: the address and both
@@ -50,7 +51,7 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
  }
  async function discardDraft(){
   if(busy||!page.published)return;
-  if(!window.confirm(t('تتجاهل مسودة «')+name+t('»؟ المسودة هتترجع لمحتوى الصفحة المنشورة، وأي تعديل لسه ما اتنشرش هيضيع. المسودة اللي هتتجاهلها بتتحفظ كنسخة تقدر ترجعها من جوه الصفحة.')))return;
+  if(!await confirmAction(t('تتجاهل مسودة «')+name+t('»؟ المسودة هتترجع لمحتوى الصفحة المنشورة، وأي تعديل لسه ما اتنشرش هيضيع. المسودة اللي هتتجاهلها بتتحفظ كنسخة تقدر ترجعها من جوه الصفحة.')))return;
   setBusy(true);
   try{
    const detail=await api.discardDraft(page.id);
@@ -62,8 +63,8 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
  async function toggleHome(){
   if(busy)return;
   const making=!page.is_home;
-  if(making&&!window.confirm(t('تخلي «')+name+t('» الصفحة الرئيسية للموقع؟ الصفحة دي هتفتح على عنوان الموقع نفسه، وأي صفحة كانت رئيسية قبل كده هتفضل على عنوانها زي ما هي.')))return;
-  if(!making&&!window.confirm(t('تشيل «')+name+t('» من إنها الصفحة الرئيسية؟ عنوان الموقع مش هيفتح صفحة لحد ما تحدد واحدة تانية.')))return;
+  if(making&&!await confirmAction(t('تخلي «')+name+t('» الصفحة الرئيسية للموقع؟ الصفحة دي هتفتح على عنوان الموقع نفسه، وأي صفحة كانت رئيسية قبل كده هتفضل على عنوانها زي ما هي.')))return;
+  if(!making&&!await confirmAction(t('تشيل «')+name+t('» من إنها الصفحة الرئيسية؟ عنوان الموقع مش هيفتح صفحة لحد ما تحدد واحدة تانية.')))return;
   setBusy(true);
   try{
    const detail=making?await api.setHome(page.id):await api.clearHome(page.id);
@@ -74,7 +75,7 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
  }
  async function archive(){
   if(busy)return;
-  if(!window.confirm(t('تأرشف صفحة «')+name+t('»؟ الصفحة هتختفي من الموقع العام، والمسودة والنسخة المنشورة وكل النسخ القديمة بتفضل محفوظة. تقدر ترجّعها في أي وقت.')))return;
+  if(!await confirmAction(t('تأرشف صفحة «')+name+t('»؟ الصفحة هتختفي من الموقع العام، والمسودة والنسخة المنشورة وكل النسخ القديمة بتفضل محفوظة. تقدر ترجّعها في أي وقت.')))return;
   setBusy(true);
   try{
    const summary=await api.archive(page.id);

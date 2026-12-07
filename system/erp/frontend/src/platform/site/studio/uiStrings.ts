@@ -388,6 +388,7 @@ const en:Record<string,string>={
   "أنشئ المسودة":"Create draft",
   "أول ٢٠٠ اختيار بس الظاهرين. الاختيارات الموجودة بره القايمة محفوظة.":"Only the first 200 choices are shown. Existing choices outside the list stay saved.",
   "إلغاء":"Cancel",
+  "تأكيد":"Confirm",
   "احفظ سياسة كروت منتجات الموقع":"Save the site product-card policy",
   "احفظ سياسة عرض منتجات الموقع":"Save the site product display policy",
   "المخزون · موافقة عرض المنتجات على الموقع (كروت وقوائم متكررة)":"Inventory · Website product display consent (cards and repeating lists)",

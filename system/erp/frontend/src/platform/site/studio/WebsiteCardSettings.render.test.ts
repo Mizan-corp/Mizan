@@ -16,7 +16,6 @@ import {setUILang} from './uiStrings';
 
 const policy={products:['p1'],show_price:false,show_image:false,show_description:false,currency:null};
 const choices={products:{items:[{id:'p1',name:'Widget'}]}};
-let confirmText='';
 let puts:Array<{path:string;body:unknown}>=[];
 
 function fetchMock(input:RequestInfo|URL,init?:RequestInit){
@@ -29,9 +28,8 @@ function fetchMock(input:RequestInfo|URL,init?:RequestInit){
 
 beforeEach(()=>{
  setUILang('ar');
- puts=[];confirmText='';
+ puts=[];
  vi.stubGlobal('fetch',fetchMock);
- vi.stubGlobal('confirm',(text:string)=>{confirmText=text;return true});
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals()});
 
@@ -52,6 +50,11 @@ it('currency select offers real EGP with an empty fallback and saves the consent
  // authenticated previews only, no publication/checkout.
  fireEvent.change(select,{target:{value:'EGP'}});
  fireEvent.click(getByRole('button',{name:'احفظ سياسة عرض منتجات الموقع'}));
+ // The consent question renders inside the page now, not in a native dialog:
+ // read it, then accept it.
+ const dialog=await waitFor(()=>getByRole('dialog'));
+ const confirmText=dialog.textContent??'';
+ fireEvent.click(getByRole('button',{name:'تأكيد'}));
  await waitFor(()=>expect(puts).toHaveLength(1));
  expect(confirmText).toContain('repeating product lists');
  expect(confirmText).toContain('individually bound elements');
