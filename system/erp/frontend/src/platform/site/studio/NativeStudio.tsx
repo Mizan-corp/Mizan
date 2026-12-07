@@ -10,6 +10,7 @@ import NativeItemControls from './NativeItemControls';
 import {hasBindings,changeBinding,changeItemBinding,changeRepeat,changeCardRepeat,validResolvedTree,itemBindingSchema,itemRouteBindingSchema,type NativeBinding,type NativeItemBinding,type NativeRouteItemBinding,type NativeRepeatPlan,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
 import {needsWiderApproval} from './connectedApproval';
 import {updatedPageTitles,pageTitlesKey} from './pageTitles';
+import {readDraft,writeDraft,clearDraft} from './nativeDraftCache';
 import { useEffect, useRef, useState } from 'react';
 import { changeStructure, childTypes, newNativeId, type StructureEdit } from './nativeStructure';
 import { readableName, readableType } from './nativePresets';
@@ -168,11 +169,17 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
         assertNativeTree(tree);
         try {const settings=await api.getSettings();if(cancelled)return;setTheme(structuredClone(settings.resolved??settings.value));setThemeBase(settings.base);}
         catch {if(cancelled)return;}
-        setPage(detail);setTitles(detail.titles);setSavedTitles(detail.titles);setTitleOpen(false);setHistory({tree:structuredClone(tree),past:[],future:[]});setSaved(nativeTreeKey(tree));setSelected(tree.id);
+        setPage(detail);setTitles(detail.titles);setSavedTitles(detail.titles);setTitleOpen(false);
+        // Unsaved work outranks the server copy: if this page has a cached draft that differs
+        // from what was last saved, restore it with its undo stack instead of dropping it.
+        const serverKey=nativeTreeKey(tree),cached=readDraft(id),restore=cached&&cached.key!==serverKey?cached:null;
+        setHistory(restore?{tree:restore.tree as never,past:(restore.past??[]) as never,future:[]}:{tree:structuredClone(tree),past:[],future:[]});setSaved(serverKey);setSelected((restore?((restore.tree as {id:string}).id):tree.id));
         setLang(previous=>pickContentLanguage(Object.keys(detail.titles),previous,!loadedOnce.current));loadedOnce.current=true;setNotice('Native tree loaded. IDs, other languages and untouched fields are preserved. '+(apiBase==='/__studio/api'?'Local test backend only.':'Workspace backend: saves go to this workspace.'));
       }catch(e){if(!cancelled)setError(e instanceof Error?e.message:'Load failed. Source is protected.');}
     })();return()=>{cancelled=true};
   },[pageId]);
+  // Mirror every edit into the local cache so nothing the author has not saved can vanish.
+  useEffect(()=>{if(!pageId||!history)return;const key=nativeTreeKey(history.tree);if(key===saved){clearDraft(pageId);return;}writeDraft(pageId,{key,tree:history.tree,past:history.past,future:history.future,at:Date.now()});},[pageId,history,saved]);
   useEffect(()=>{
     if(!busy&&!moduleDirty&&(!key||!dirty))return;
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
@@ -194,7 +201,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
     try{
       const detail=await api.saveTreeDraft(page.id,snapshot,page.edit_token,titleSnapshot);
       if(!/^[0-9a-f]{64}$/.test(detail.edit_token??'')||detail.status==='archived'||detail.id!==page.id||nativeTreeKey(detail.draft_tree)!==snapshotKey||pageTitlesKey(detail.titles)!==pageTitlesKey(titleSnapshot))throw Error('Backend response differs from the submitted tree. Save not verified.');
-      setPage(detail);setSaved(snapshotKey);setSavedTitles(titleSnapshot);setNotice(nativeTreeKey(current.current?.tree)===snapshotKey?'Page saved. Your live website has not changed.':'Earlier native snapshot saved. Newer edits remain unsaved.');
+      setPage(detail);setSaved(snapshotKey);clearDraft(page.id);setSavedTitles(titleSnapshot);setNotice(nativeTreeKey(current.current?.tree)===snapshotKey?'Page saved. Your live website has not changed.':'Earlier native snapshot saved. Newer edits remain unsaved.');
     }catch(e){if(e instanceof SiteApiError&&e.isConflict)setConflict(true);setNotice(`Native save failed or unverified: ${e instanceof Error?e.message:'unreachable'}. Editor copy retained.`);}
     finally{gate.current.finish();setBusy(false);}
   };
