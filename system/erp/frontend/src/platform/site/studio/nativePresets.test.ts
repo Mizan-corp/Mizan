@@ -1,9 +1,9 @@
 import {it,expect} from 'vitest';
-import {toPageTree} from './pagetree';
+import {toPageTree,type PageNode} from './pagetree';
 import {initialProject} from './model';
 import {changeStructure} from './nativeStructure';
 import {nativeNodes,nativeUndo,assertNativeTree} from './nativeTree';
-import {readableName,blockCatalog} from './nativePresets';
+import {readableName,blockCatalog,createPreset} from './nativePresets';
 it('adds editable presets with unique IDs while leaving prior content untouched',()=>{
  const tree=toPageTree(initialProject),original=structuredClone(tree);
  let state={tree,past:[] as typeof tree[],future:[] as typeof tree[]};
@@ -101,4 +101,28 @@ it('service_request preset is a valid native tree with one request block and no 
  expect(JSON.stringify(blocks[0].content)).not.toMatch(/price|EGP/i);
  const entry=blockCatalog.find(b=>b.id==='service_request');
  expect(entry?.category).toBe('Catalog');
+});
+
+// Rule zero: a block's default has to make it look finished and do its job,
+// without forcing one visual style across every site.
+it('callout carries its own contrast, the hero stays light and finished, the story stays neutral',()=>{
+ const tree=toPageTree(initialProject);
+ const desk=(n:PageNode)=>((n.settings?.desktop??{}) as unknown) as Record<string,unknown>;
+ const callout=createPreset(tree,'callout');
+ expect(desk(callout)).toMatchObject({background:'dark',bleed:true});
+ const copy=callout.children![0];
+ expect(desk(copy)).toMatchObject({padding:'l'});
+ const tones=nativeNodes(copy).filter(n=>n.type==='heading'||n.type==='text').map(n=>desk(n).tone);
+ expect(tones.length).toBeGreaterThan(0);
+ expect(tones.every(t=>t==='on_dark')).toBe(true);
+ expect(nativeNodes(callout).find(n=>n.type==='button')?.settings.desktop).toMatchObject({style:'soft'});
+
+ const hero=createPreset(tree,'hero');
+ expect(desk(hero).background).toBeUndefined();
+ expect(desk(hero).bleed).toBeUndefined();
+ expect(nativeNodes(hero).find(n=>n.type==='heading')?.settings.desktop).toMatchObject({level:1,size:'l'});
+ expect(desk(hero.children![0]).padding).toBe('l');
+
+ const story=createPreset(tree,'story');
+ expect(desk(story).background).toBeUndefined();
 });
