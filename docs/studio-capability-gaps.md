@@ -140,6 +140,26 @@ Status legend: **shipped** (merged or in PR, second-tenant proof recorded), **in
 - The warranty page's eyebrow casing is a deliberate choice.
 - The privacy page has no consent section until the consent block ships (PR #271).
 
+## Product pages
+
+Written from the acceptance walk on the rebuild tenant, once the product route actually rendered.
+
+### 11. Nothing links to a product record
+
+The connected product cards show name, price and image, and carry add-to-cart and save-for-later, but neither the image nor the name is a link. A visitor can reach a product page only by typing its address. The card is the one place a product is discovered, so the card has to lead to the record.
+
+General shape: a card links its image and its name to that product's canonical address. The address is an address, not a display field: it is not something the site owner consents to display, it is how the record is reached, so it travels with the row the way the item key already does. Default look: the whole card surface is a link target, with a visible focus ring and a hover state that says it is clickable.
+
+Second-tenant proof: a site with its own products, drop in the cards block, click a card, land on that product's page.
+
+### 12. Two address shapes for one record
+
+A product is reachable at `/<page>/p/<id>` and at `/product/<slug>`. The first is not guessable and the second is; keeping both means every link, every share and every future surface has to pick one, and they will not pick the same one.
+
+Decision, applied rather than special-cased: one canonical public shape, `/product/<slug>`. The slug stays UTF-8 derived from the product's display name, because the audience reads Arabic and a transliterated address does not match the name on the page. Every layer already carries UTF-8 slugs end to end, verified on the live host: the edge, the route, the resolver and the render all handle a percent-encoded Arabic slug and return the page.
+
+The item route keeps working for the surfaces that already use it (cart posts, bound elements), but it is not a public address anyone is given, and any public link the product generates points at the canonical shape.
+
 ## Also on the list, from the same pages
 
 - **Hero band brand pattern:** the pattern applied as a layer rather than a section image does not
