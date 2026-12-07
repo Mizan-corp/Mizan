@@ -1194,16 +1194,36 @@ def _site_link(href: str, link_base: str | None) -> str:
     return href
 
 
-def _theme_links(entries, limit: int = 8, link_base: str | None = None) -> list:
+def _chrome_label(value, lang: str) -> str:
+    """A chrome label is a plain string or a per-language object {ar, en}. The active
+    language wins, then the other one, then nothing: the row is dropped, never printed empty."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        for key in (lang, "en" if lang == "ar" else "ar"):
+            text = value.get(key)
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+    return ""
+
+
+def _link_label(entry, lang: str) -> str:
+    """Per-language labels first, then the plain label every saved theme already carries."""
+    labels = entry.get("labels")
+    text = _chrome_label(labels, lang) if isinstance(labels, dict) else ""
+    return text or _chrome_label(entry.get("label"), lang)
+
+
+def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: str = "ar") -> list:
     links = []
     for entry in (entries or [])[:limit]:
         if not isinstance(entry, dict):
             continue
         href = _safe_href(entry.get("href"))
-        label = entry.get("label")
-        if href is None or not isinstance(label, str) or not label.strip():
+        label = _link_label(entry, lang)
+        if href is None or not label:
             continue
-        links.append((_site_link(href, link_base), label.strip()[:40]))
+        links.append((_site_link(href, link_base), label[:40]))
     return links
 
 
@@ -1248,7 +1268,7 @@ def _social_icon(name: str) -> str:
     return ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{path}</svg>')
 
-def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None) -> tuple[str, str]:
+def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar") -> tuple[str, str]:
     """Constrained v0 site chrome: escaped brand, allow-listed links; no markup from the theme."""
     if not isinstance(theme, dict):
         return "", ""
@@ -1270,15 +1290,15 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         brand_html = f'<span class="mz-site-brand"{brand_style}>{_esc(str(brand)[:80])}</span>' if brand else ""
         logo = _safe_src(header.get("logo"))
         logo_html = f'<img class="mz-site-logo"{brand_style} src="{_esc(logo)}" alt="">' if logo else ""
-        links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("links"), link_base=link_base))
-        actions = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("actions"), 4, link_base=link_base))
+        links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("links"), link_base=link_base, lang=lang))
+        actions = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("actions"), 4, link_base=link_base, lang=lang))
         nav = f"<nav>{links}</nav>" if links else ""
         act = f'<div class="mz-site-actions">{actions}</div>' if actions else ""
         search_html = ""
         if header.get("search_enabled") is True:
             target = header.get("search_target")
             if isinstance(target, str) and target.startswith("/") and page_url(target, "href"):
-                placeholder = str(header.get("search_placeholder") or "")[:80]
+                placeholder = (_chrome_label(header.get("search_placeholder_labels"), lang) or str(header.get("search_placeholder") or ""))[:80]
                 hidden_lang = ""
                 if locale and locale.get("current") != locale.get("default"):
                     hidden_lang = f'<input type="hidden" name="lang" value="{_esc(str(locale["current"]))}">'
@@ -1307,8 +1327,8 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                 for code, label, href in locale["switches"])
             locale_html = f'<div class="mz-header-locale">{switch_links}</div>'
         bar_html = ""
-        bar_links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("bar_links"), 12, link_base=link_base))
-        cta_label = header.get("bar_cta_label")
+        bar_links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("bar_links"), 12, link_base=link_base, lang=lang))
+        cta_label = _chrome_label(header.get("bar_cta_labels"), lang) or header.get("bar_cta_label")
         cta_href = _safe_href(header.get("bar_cta_href"))
         cta_html = ""
         if isinstance(cta_label, str) and cta_label.strip() and cta_href is not None:
@@ -1363,16 +1383,16 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
     footer = theme.get("footer")
     foot_html = ""
     if isinstance(footer, dict):
-        lines = [str(x)[:120] for x in (footer.get("lines") or [])[:4] if isinstance(x, str) and x.strip()]
-        links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(footer.get("links"), link_base=link_base))
+        lines = [t[:120] for t in (_chrome_label(x, lang) for x in (footer.get("lines") or [])[:4]) if t]
+        links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(footer.get("links"), link_base=link_base, lang=lang))
         groups_html = ""
         groups = footer.get("groups")
         if isinstance(groups, list):
             for group in groups[:4]:
                 if not isinstance(group, dict):
                     continue
-                title = group.get("title")
-                glinks = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(group.get("links"), 6, link_base=link_base))
+                title = _chrome_label(group.get("title_labels"), lang) or group.get("title")
+                glinks = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(group.get("links"), 6, link_base=link_base, lang=lang))
                 if isinstance(title, str) and title.strip() and glinks:
                     groups_html += (f'<div class="mz-footer-group"><span class="mz-footer-group-title">'
                                     f'{_esc(title.strip()[:40])}</span>{glinks}</div>')
@@ -1596,7 +1616,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                   "switches": [(code, _LOCALE_LABELS.get(code, code), _lang_url(code))
                                for code in languages if code != lang]}
 
-    header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale)
+    header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang)
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,

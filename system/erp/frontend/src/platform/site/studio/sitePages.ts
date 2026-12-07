@@ -137,12 +137,14 @@ export function draftPayload(project: Project): { tree: PageNode; titles: Record
 
 // Durable site settings (theme + chrome): one record per workspace, read back on load
 // so theme choices survive a wiped browser. Same validation rules as the renderer.
+/** Per-language chrome labels. A plain `label` string stays valid and is the fallback. */
+export type ChromeLabels = { ar?: string; en?: string };
 export type SiteSettingsValue = {
   colors?: { light?: Record<string, string> };
   typography?: { family?: string; display?: string };
   shape?: { radius?: number };
-  header?: { layout?: 'inline'|'centered'; surface?: 'default'|'dark'; sticky?: boolean; brand?: string; logo?: string; links?: { label: string; href: string }[]; actions?: { label: string; href: string }[]; search_enabled?: boolean; search_target?: string; search_placeholder?: string; search_style?: 'filled'|'outline'; bar_style?: 'pills'|'plain'; density?: 'comfortable'|'compact'; row_align?: 'start'|'center'|'end'|'between'|'around'|'evenly'; row_gap?: 'tight'|'wide'; gap_px?: number; tablet?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean }; mobile?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean }; element_order?: ('brand'|'search'|'icons')[]; icons?: { icon: 'whatsapp'|'cart'|'heart'|'user'|'phone'|'globe'|'search'; label: string; href: string }[]; bar_links?: { label: string; href: string }[]; bar_cta_label?: string; bar_cta_href?: string };
-  footer?: { layout?: 'split'|'stacked'; surface?: 'default'|'dark'; lines?: string[]; links?: { label: string; href: string }[]; groups?: { title: string; links: { label: string; href: string }[] }[]; socials?: { icon: string; label: string; href: string }[] };
+  header?: { layout?: 'inline'|'centered'; surface?: 'default'|'dark'; sticky?: boolean; brand?: string; logo?: string; links?: { label: string; href: string; labels?: ChromeLabels }[]; actions?: { label: string; href: string; labels?: ChromeLabels }[]; search_enabled?: boolean; search_target?: string; search_placeholder?: string; search_style?: 'filled'|'outline'; bar_style?: 'pills'|'plain'; density?: 'comfortable'|'compact'; row_align?: 'start'|'center'|'end'|'between'|'around'|'evenly'; row_gap?: 'tight'|'wide'; gap_px?: number; tablet?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean }; mobile?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean }; element_order?: ('brand'|'search'|'icons')[]; icons?: { icon: 'whatsapp'|'cart'|'heart'|'user'|'phone'|'globe'|'search'; label: string; href: string }[]; bar_links?: { label: string; href: string; labels?: ChromeLabels }[]; bar_cta_label?: string; bar_cta_labels?: ChromeLabels; bar_cta_href?: string; search_placeholder_labels?: ChromeLabels };
+  footer?: { layout?: 'split'|'stacked'; surface?: 'default'|'dark'; lines?: (string | ChromeLabels)[]; links?: { label: string; href: string; labels?: ChromeLabels }[]; groups?: { title: string; title_labels?: ChromeLabels; links: { label: string; href: string; labels?: ChromeLabels }[] }[]; socials?: { icon: string; label: string; href: string }[] };
   /** Server-owned flag the editor does not edit but must round-trip untouched. */
   follow_workspace?: boolean;
 };
@@ -193,7 +195,7 @@ export function applySettings(project: Project, value: SiteSettingsValue): Proje
     if (validChromeLinks(footerLinks, 8)) chrome.footerLinks = footerLinks.map(l => ({ label: l.label.trim(), href: l.href }));
     if (validChromeLinks(links, 8)) chrome.links = links.map(l => ({ label: l.label.trim(), href: l.href }));
     if (validChromeLinks(actions, 4)) chrome.actions = actions.map(l => ({ label: l.label.trim(), href: l.href }));
-    if (Array.isArray(lines) && lines.length <= 4 && lines.every(x => typeof x === 'string' && x.trim() && x.length <= 120)) chrome.footer = lines.map(x => x.trim());
+    if (Array.isArray(lines) && lines.length <= 4 && lines.every(x => (typeof x === 'string' && x.trim() && x.length <= 120) || (x && typeof x === 'object' && ['ar','en'].some(k => typeof (x as ChromeLabels)[k as 'ar'|'en'] === 'string')))) chrome.footer = lines.map(x => (typeof x === 'string' ? x.trim() : (x.ar ?? x.en ?? '').trim())).filter(Boolean);
     if (typeof logo === 'string' && logo.trim() && logo.length <= 300 && safeNativeUrl(logo, true) && /^(\/|https:\/\/)/.test(logo)) chrome.logo = logo;
     if (validFooterGroups(footerGroups)) chrome.footerGroups = footerGroups.map(g => ({ title: g.title, links: g.links.map(l => ({ label: l.label, href: l.href })) }));
     next.chrome = chrome;

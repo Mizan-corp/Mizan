@@ -459,6 +459,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
   return <div id={node.id} className={cls} style={Object.keys(nodeStyle).length ? nodeStyle : undefined}>{inner}</div>;
 }
 
+export type ChromeLabels = { ar?: string; en?: string };
 export type HeaderIconName = 'whatsapp'|'cart'|'heart'|'user'|'phone'|'globe'|'search';
 
 export interface ThemeChrome {
@@ -467,8 +468,8 @@ export interface ThemeChrome {
   sticky?: boolean;
   brand?: string;
   logo?: string;
-  links?: { label: string; href: string }[];
-  actions?: { label: string; href: string }[];
+  links?: { label: string; href: string; labels?: ChromeLabels }[];
+  actions?: { label: string; href: string; labels?: ChromeLabels }[];
   search_enabled?: boolean;
   search_target?: string;
   search_placeholder?: string;
@@ -482,8 +483,10 @@ export interface ThemeChrome {
   mobile?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean };
   element_order?: ('brand'|'search'|'icons')[];
   icons?: { icon: HeaderIconName; label: string; href: string }[];
-  bar_links?: { label: string; href: string }[];
+  bar_links?: { label: string; href: string; labels?: ChromeLabels }[];
   bar_cta_label?: string;
+  bar_cta_labels?: ChromeLabels;
+  search_placeholder_labels?: ChromeLabels;
   bar_cta_href?: string;
 }
 
@@ -534,12 +537,28 @@ export interface ThemeSpec {
   typography?: { family?: string; display?: string };
   shape?: { radius?: number };
   header?: ThemeChrome;
-  footer?: { layout?:'split'|'stacked'; surface?:'default'|'dark'; lines?: string[]; links?: { label: string; href: string }[]; groups?: { title: string; links: { label: string; href: string }[] }[]; socials?: { icon: string; label: string; href: string }[] };
+  footer?: { layout?:'split'|'stacked'; surface?:'default'|'dark'; lines?: (string|ChromeLabels)[]; links?: { label: string; href: string; labels?: ChromeLabels }[]; groups?: { title: string; title_labels?: ChromeLabels; links: { label: string; href: string; labels?: ChromeLabels }[] }[]; socials?: { icon: string; label: string; href: string }[] };
 }
 
-function cleanLinks(entries: ThemeChrome['links'], limit = 8) {
+// Mirrors render.py's _chrome_label: the active language wins, then the other language,
+// then the plain label every saved theme already carries, then the row is dropped.
+export function chromeLabel(value: unknown, lang: string, limit = 40): string {
+  const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, limit) : '');
+  if (typeof value === 'string') return pick(value);
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const map = value as Record<string, unknown>;
+    return pick(map[lang]) || pick(map[lang === 'ar' ? 'en' : 'ar']);
+  }
+  return '';
+}
+
+export function linkLabel(entry: { label?: unknown; labels?: ChromeLabels } | undefined, lang: string, limit = 40): string {
+  return (entry?.labels ? chromeLabel(entry.labels, lang, limit) : '') || chromeLabel(entry?.label, lang, limit);
+}
+
+function cleanLinks(entries: ThemeChrome['links'], limit = 8, lang = 'ar') {
   return (entries || []).slice(0, limit)
-    .map(e => ({ href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
+    .map(e => ({ href: safeUrl(e?.href, 'href'), label: linkLabel(e, lang) }))
     .filter((e): e is { href: string; label: string } => !!e.href && !!e.label);
 }
 
@@ -600,20 +619,20 @@ export function themeStyle(theme?: ThemeSpec): CSSProperties {
   return style as CSSProperties;
 }
 
-export function ThemeHeader({ header, device }: { header?: ThemeChrome; device?: Device }) {
+export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChrome; device?: Device; lang?: string }) {
   if (!header) return null;
   const devOver = device && device !== 'desktop' ? header[device] : undefined;
-  const links = cleanLinks(header.links);
-  const actions = cleanLinks(header.actions, 4);
+  const links = cleanLinks(header.links, 8, lang);
+  const actions = cleanLinks(header.actions, 4, lang);
   const brand = header.brand ? String(header.brand).slice(0, 80) : '';
   const logo = header.logo ? safeUrl(header.logo, 'url') : null;
   const searchTarget = !devOver?.hide_search && header.search_enabled && header.search_target ? safeUrl(header.search_target, 'href') : null;
-  const searchPlaceholder = String(header.search_placeholder ?? '').slice(0, 80);
+  const searchPlaceholder = chromeLabel(header.search_placeholder_labels, lang, 80) || String(header.search_placeholder ?? '').slice(0, 80);
   const icons = (header.icons ?? []).slice(0, 6)
     .map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
     .filter((e): e is { icon: string; href: string; label: string } => !!e.href && !!e.label && e.icon in HEADER_ICON_PATHS);
-  const barLinks = devOver?.hide_bar ? [] : cleanLinks(header.bar_links, 12);
-  const ctaLabel = String(header.bar_cta_label ?? '').trim().slice(0, 40);
+  const barLinks = devOver?.hide_bar ? [] : cleanLinks(header.bar_links, 12, lang);
+  const ctaLabel = chromeLabel(header.bar_cta_labels, lang) || String(header.bar_cta_label ?? '').trim().slice(0, 40);
   const ctaHref = header.bar_cta_href ? safeUrl(header.bar_cta_href, 'href') : null;
   const rich = !!(searchTarget || icons.length || barLinks.length || (ctaLabel && ctaHref));
   const orderMap: Record<string, number> = {};
@@ -667,12 +686,12 @@ export function ThemeHeader({ header, device }: { header?: ThemeChrome; device?:
   );
 }
 
-export function ThemeFooter({ footer }: { footer?: ThemeSpec['footer'] }) {
+export function ThemeFooter({ footer, lang = 'ar' }: { footer?: ThemeSpec['footer']; lang?: string }) {
   if (!footer) return null;
-  const lines = (footer.lines || []).slice(0, 4).filter(x => typeof x === 'string' && x.trim()).map(x => String(x).slice(0, 120));
-  const links = cleanLinks(footer.links);
+  const lines = (footer.lines || []).slice(0, 4).map(x => chromeLabel(x, lang, 120)).filter(Boolean);
+  const links = cleanLinks(footer.links, 8, lang);
   const groups = (footer.groups ?? []).slice(0, 4)
-    .map(g => ({ title: String(g?.title ?? '').trim().slice(0, 40), links: cleanLinks(g?.links, 6) }))
+    .map(g => ({ title: chromeLabel(g?.title_labels, lang) || String(g?.title ?? '').trim().slice(0, 40), links: cleanLinks(g?.links, 6, lang) }))
     .filter(g => g.title && g.links.length);
   const socials = (footer.socials ?? []).slice(0, 6)
     .map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
@@ -698,9 +717,9 @@ export function ThemeFooter({ footer }: { footer?: ThemeSpec['footer'] }) {
 export default function TreePreview({ tree, lang, device, theme }: { tree: PageNode; lang: string; device: Device; theme?: ThemeSpec }) {
   return (
     <div className="mz-site" dir={lang.split('-')[0] === 'ar' ? 'rtl' : 'ltr'} style={themeStyle(theme)}>
-      <ThemeHeader header={theme?.header} device={device} />
+      <ThemeHeader header={theme?.header} device={device} lang={lang} />
       <NodeView node={tree} lang={lang} device={device} />
-      <ThemeFooter footer={theme?.footer} />
+      <ThemeFooter footer={theme?.footer} lang={lang} />
     </div>
   );
 }
