@@ -32,15 +32,15 @@ describe('a refused publish', () => {
 
   it('says the live page is unchanged, and names the last good publish when there was one', () => {
     const html = render(REFUSAL);
-    expect(html).toContain('مفيش نسخة جديدة اتحفظت');
-    expect(html).toContain('آخر نسخة اتنشرت بنجاح');
+    expect(html).toContain('no new version was saved');
+    expect(html).toContain('the last version that published successfully');
     // A first-ever publish has no earlier version to point at.
-    expect(render(REFUSAL, false, false)).not.toContain('آخر نسخة اتنشرت بنجاح');
+    expect(render(REFUSAL, false, false)).not.toContain('the last version that published successfully');
   });
 
   it('shows nothing at all when the publish was not refused', () => {
     const html = render('', true);
     expect(html).not.toContain('role="alert"');
-    expect(html).not.toContain('النشر اترفض');
+    expect(html).not.toContain('Publishing was refused');
   });
 });
