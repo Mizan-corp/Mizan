@@ -627,3 +627,5 @@
    inside the wrapper. */
 .preview-frame .mz-section>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]),
 .preview-frame .mz-canvas>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]){padding-top:0}
+/* Consent block, preview parity with render.py's .mz-consent rules. */
+.preview-frame .mz-consent{border:1px solid color-mix(in srgb,var(--foreground,#262321) 16%,transparent);border-radius:var(--radius,12px);padding:20px;margin:0 0 24px;background:var(--card,#fff)}.preview-frame .mz-consent-title{font-weight:700;margin:0 0 8px}.preview-frame .mz-consent-body{margin:0 0 12px}.preview-frame .mz-consent-state{font-weight:600;margin:0 0 12px}.preview-frame .mz-consent-change{margin:0 0 8px}.preview-frame .mz-consent-form{display:flex;gap:10px;flex-wrap:wrap;margin:0}.preview-frame .mz-consent-form .mz-button{margin:0}
