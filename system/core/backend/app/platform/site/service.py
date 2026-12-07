@@ -290,6 +290,23 @@ DISPLAY_FAMILIES = ("cairo", "plex-arabic", "exo")
 MAX_SETTINGS_BYTES = 20_000
 
 
+def _check_labels(raw, limit: int = 40) -> dict:
+    """Per-language chrome labels: {ar?, en?}. A plain `label` string stays valid and is the
+    fallback for every language, so saved themes keep rendering exactly as before."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or any(k not in ("ar", "en") for k in raw):
+        raise HTTPException(422, "روابط الموقع غير صالحة")
+    out = {}
+    for lang, text in raw.items():
+        if text is None or text == "":
+            continue
+        if not isinstance(text, str) or not text.strip() or len(text.strip()) > limit:
+            raise HTTPException(422, "روابط الموقع غير صالحة")
+        out[lang] = text.strip()
+    return out
+
+
 def _check_links(entries, limit: int) -> list:
     if entries is None:
         return []
@@ -303,7 +320,11 @@ def _check_links(entries, limit: int) -> list:
         if (not isinstance(label, str) or not label.strip() or len(label) > 40
                 or not isinstance(href, str) or not href.startswith(("#", "/", "https://")) or len(href) > 200):
             raise HTTPException(422, "روابط الموقع غير صالحة")
-        out.append({"label": label.strip(), "href": href})
+        item = {"label": label.strip(), "href": href}
+        labels = _check_labels(entry.get("labels"))
+        if labels:
+            item["labels"] = labels
+        out.append(item)
     return out
 
 
@@ -382,6 +403,9 @@ def check_settings(value) -> dict:
             if not isinstance(search_placeholder, str) or len(search_placeholder.strip()) > 80:
                 raise HTTPException(422, "نص بحث الترويسة غير صالح")
             out["header"]["search_placeholder"] = search_placeholder.strip()
+        search_labels = _check_labels(header.get("search_placeholder_labels"), 80)
+        if search_labels:
+            out["header"]["search_placeholder_labels"] = search_labels
         for field, allowed in (("search_style", ("filled", "outline")),
                                ("bar_style", ("pills", "plain")),
                                ("density", ("comfortable", "compact")),
@@ -447,6 +471,9 @@ def check_settings(value) -> dict:
                 raise HTTPException(422, "زر شريط الترويسة غير صالح")
             if cta_label.strip():
                 out["header"]["bar_cta_label"] = cta_label.strip()
+        cta_labels = _check_labels(header.get("bar_cta_labels"))
+        if cta_labels:
+            out["header"]["bar_cta_labels"] = cta_labels
         cta_href = header.get("bar_cta_href")
         if cta_href is not None and cta_href != "":
             if not isinstance(cta_href, str) or not page_url(cta_href, "href"):
@@ -457,10 +484,20 @@ def check_settings(value) -> dict:
         if not isinstance(footer, dict):
             raise HTTPException(422, "تذييل الموقع غير صالح")
         lines = footer.get("lines") or []
-        if not isinstance(lines, list) or len(lines) > 4 or any(
-                not isinstance(x, str) or not x.strip() or len(x) > 120 for x in lines):
+        if not isinstance(lines, list) or len(lines) > 4:
             raise HTTPException(422, "تذييل الموقع غير صالح")
-        out["footer"] = {"lines": [x.strip() for x in lines], "links": _check_links(footer.get("links"), 8)}
+        checked_lines = []
+        for x in lines:
+            if isinstance(x, str):
+                if not x.strip() or len(x) > 120:
+                    raise HTTPException(422, "تذييل الموقع غير صالح")
+                checked_lines.append(x.strip())
+            else:
+                pair = _check_labels(x, 120)
+                if not pair:
+                    raise HTTPException(422, "تذييل الموقع غير صالح")
+                checked_lines.append(pair)
+        out["footer"] = {"lines": checked_lines, "links": _check_links(footer.get("links"), 8)}
         groups = footer.get("groups")
         if groups is not None:
             if not isinstance(groups, list) or len(groups) > 4:
@@ -473,7 +510,11 @@ def check_settings(value) -> dict:
                 if (not isinstance(title, str) or not title.strip()
                         or len(title) > 40 or title != title.strip()):
                     raise HTTPException(422, "تذييل الموقع غير صالح")
-                checked_groups.append({"title": title, "links": _check_links(group.get("links"), 6)})
+                item = {"title": title, "links": _check_links(group.get("links"), 6)}
+                title_labels = _check_labels(group.get("title_labels"))
+                if title_labels:
+                    item["title_labels"] = title_labels
+                checked_groups.append(item)
             if checked_groups:
                 out["footer"]["groups"] = checked_groups
         socials = footer.get("socials")
