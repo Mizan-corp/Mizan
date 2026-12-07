@@ -66,7 +66,9 @@ def card_policy(raw, *, schema=SCHEMA):
         raise SourceUnavailable('No implicit unused currency.')
     # Older wordings never named description: it reads as refused there.
     show_description = bool(value.get('show_description')) if schema == SCHEMA_V4 else False
-    return {'products': parsed, 'show_price': value['show_price'], 'show_image': value['show_image'], 'show_description': show_description, 'currency': currency}
+    # Availability is its own opt-in: an older policy that never named it reads as refused.
+    show_availability = bool(value.get('show_availability')) if schema == SCHEMA_V4 else False
+    return {'products': parsed, 'show_price': value['show_price'], 'show_image': value['show_image'], 'show_description': show_description, 'show_availability': show_availability, 'currency': currency}
 
 
 def stored_policy(raw):
@@ -357,7 +359,7 @@ async def read_route_item(db, context, item_key, fields):
         raise SourceUnavailable('Invalid bound record identity.') from None
     if str(product_id) != item_key:
         raise SourceUnavailable('Invalid bound record identity.')
-    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 4 or set(fields) - {'name', 'price', 'image', 'description'}:
+    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 6 or set(fields) - {'id', 'name', 'price', 'image', 'description', 'availability'}:
         raise SourceUnavailable('Invalid bound field selection.')
     raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
@@ -371,6 +373,24 @@ async def read_route_item(db, context, item_key, fields):
     if product_id not in consent['products']:
         return None
     return await _read_item_row(db, context, product_id, fields, consent)
+
+
+async def _availability(db, context, product_id):
+    """In stock or not, from the same numbers the POS sells against: an
+    untracked product is always sellable, a tracked one is sellable only while
+    its recorded movements leave a positive balance."""
+    from sqlalchemy import case, func
+    from app.activities.general.modules.inventory.models.stock import IN_TYPES, StockMovement
+    tracked = await db.scalar(select(Product.stock_status).where(
+        Product.tenant_id == context.tenant_id, Product.id == product_id))
+    if tracked != 'tracked':
+        return 'available'
+    balance = await db.scalar(select(func.coalesce(func.sum(case(
+        (StockMovement.movement_type.in_(IN_TYPES), StockMovement.qty),
+        else_=-StockMovement.qty)), 0)).where(
+        StockMovement.tenant_id == context.tenant_id,
+        StockMovement.product_id == product_id))
+    return 'available' if balance and balance > 0 else 'out_of_stock'
 
 
 async def _read_item_row(db, context, product_id, fields, consent):
@@ -390,6 +410,11 @@ async def _read_item_row(db, context, product_id, fields, consent):
     if not isinstance(name, str) or not name.strip() or len(name) > 200:
         raise SourceUnavailable('Invalid bounded website product name.')
     item = {'name': name, 'price': None, 'image': None, 'description': None}
+    if 'availability' in fields and consent.get('show_availability'):
+        item['availability'] = await _availability(db, context, product_id)
+    if 'id' in fields:
+        # The record identity the URL selected: what an add-to-cart block posts.
+        item['id'] = str(product_id)
     if 'description' in fields and consent['show_description']:
         text = optional.pop()
         if text is not None and (not isinstance(text, str) or len(text) > _DESCRIPTION_MAX):
@@ -410,6 +435,53 @@ async def _read_item_row(db, context, product_id, fields, consent):
                 raise SourceUnavailable('Product image provenance unavailable.')
             item['image'] = media_value(url, name, context.tenant_id)
     return item
+
+
+def _public_slug_key(value):
+    """The public address key for a product name or a stored slug: lowercase,
+    one dash between words, letters and digits only (Arabic kept)."""
+    import re, unicodedata
+    if not isinstance(value, str):
+        return ''
+    text = unicodedata.normalize('NFKC', value).strip().lower()
+    text = re.sub(r'[^0-9a-z\u0621-\u064a]+', '-', text).strip('-')
+    return re.sub(r'-{2,}', '-', text)[:120].strip('-')
+
+
+async def resolve_route_item_slug(db, context, slug):
+    """Public address -> consented product id (/product/<slug>).
+
+    Address resolution never widens consent: the segment is matched only inside
+    the recorded v4 policy's product list, so an unconsented product answers
+    exactly like one that does not exist. A product's own slug wins; a product
+    without one falls back to its normalized name. An ambiguous key resolves to
+    nothing rather than picking one."""
+    if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        raise SourceUnavailable('Website element source unavailable.')
+    wanted = _public_slug_key(slug)
+    if not wanted:
+        return None
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded != SCHEMA_V4:
+        return None
+    consent = card_policy(raw, schema=SCHEMA_V4)
+    if not consent['products']:
+        return None
+    rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.id.in_(consent['products'])))).all()
+    by_slug = [r.id for r in rows if r.slug and _public_slug_key(r.slug) == wanted]
+    if len(by_slug) == 1:
+        return str(by_slug[0])
+    if by_slug:
+        return None
+    by_name = [r.id for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
+    return str(by_name[0]) if len(by_name) == 1 else None
 
 
 async def probe_route_items(db, context, limit=24):

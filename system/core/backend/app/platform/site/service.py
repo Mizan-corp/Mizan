@@ -285,8 +285,8 @@ HEX = re.compile(r"#[0-9a-fA-F]{6}")
 COLOR_TOKENS = {"background", "foreground", "card", "primary", "primary-foreground", "dark", "dark-foreground", "dark-raised"}
 HEADER_ICON_NAMES = ("whatsapp", "cart", "heart", "user", "phone", "globe", "search")
 SOCIAL_ICON_NAMES = ("whatsapp", "facebook", "instagram", "x", "youtube", "linkedin")
-FONT_FAMILIES = ("sans-serif", "serif", "monospace", "plex-arabic")
-DISPLAY_FAMILIES = ("cairo", "plex-arabic")
+FONT_FAMILIES = ("sans-serif", "serif", "monospace", "plex-arabic", "exo")
+DISPLAY_FAMILIES = ("cairo", "plex-arabic", "exo")
 MAX_SETTINGS_BYTES = 20_000
 
 
@@ -494,6 +494,10 @@ def check_settings(value) -> dict:
             if footer["layout"] not in ("split", "stacked"):
                 raise HTTPException(422, "Invalid footer layout")
             out["footer"]["layout"] = footer["layout"]
+        if "surface" in footer:
+            if footer["surface"] not in ("default", "dark"):
+                raise HTTPException(422, "Invalid footer surface")
+            out["footer"]["surface"] = footer["surface"]
     follow = value.get("follow_workspace")
     if follow is not None:
         if not isinstance(follow, bool):

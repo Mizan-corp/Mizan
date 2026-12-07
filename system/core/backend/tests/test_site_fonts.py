@@ -53,6 +53,20 @@ class FontFaceRules(unittest.TestCase):
                 for subset in render._FONT_SUBSETS:
                     name = f"{stem}-{weight}-{subset}.woff2"
                     self.assertIn(name, fonts.FONT_FILES, name)
+        for family in ("exo",):
+            css_name, stem, weights, subsets = render._FONT_VARIABLE_FACES[family]
+            for subset in subsets:
+                name = f"{stem}-{subset}.woff2"
+                self.assertIn(name, fonts.FONT_FILES, name)
+
+    def test_a_latin_only_family_ships_the_arabic_fallback_faces(self):
+        # Exo has no Arabic glyphs: the stack falls through to IBM Plex Sans Arabic, so the
+        # page has to carry those faces too or Arabic lands on whatever the visitor has.
+        css = render._theme_style({"typography": {"family": "exo"}})
+        self.assertIn("body{font-family:'Exo','IBM Plex Sans Arabic'", css)
+        self.assertIn("/site/assets/fonts/Exo-var-latin.woff2", css)
+        self.assertIn("/site/assets/fonts/IBMPlexSansArabic-400-arabic.woff2", css)
+        self.assertEqual(css.count("@font-face"), 10)  # 2 exo subsets + 8 plex
 
 
 class SettingsValidation(unittest.TestCase):

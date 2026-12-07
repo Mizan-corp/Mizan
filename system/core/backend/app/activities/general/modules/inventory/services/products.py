@@ -301,6 +301,27 @@ async def ensure_barcode_free(db: AsyncSession, barcode: str | None, product_id:
         raise ConflictError(_barcode_taken(barcode, name))
 
 
+def clean_slug(value: str) -> str | None:
+    """A public address segment: lowercase, one dash between words, letters and
+    digits only (Arabic kept). An empty result means the product has no public
+    address yet; it is never an error."""
+    import re, unicodedata
+    text = unicodedata.normalize("NFKC", str(value)).strip().lower()
+    text = re.sub(r"[^0-9a-z\u0621-\u064a]+", "-", text).strip("-")
+    text = re.sub(r"-{2,}", "-", text)[:120].strip("-")
+    return text or None
+
+
+async def ensure_slug_free(db: AsyncSession, slug: str, exclude_id: uuid.UUID | None = None) -> None:
+    """Two products must never answer the same public address. The unique index
+    is the backstop for a race; this is the message that names the problem."""
+    q = select(Product.id).where(Product.slug == slug)
+    if exclude_id is not None:
+        q = q.where(Product.id != exclude_id)
+    if await db.scalar(q):
+        raise ConflictError("That public address is already used by another product.")
+
+
 async def _check_subcategory_exists(db: AsyncSession, subcategory_id: uuid.UUID | None) -> None:
     if subcategory_id and not await db.scalar(select(Subcategory.id).where(Subcategory.id == subcategory_id)):
         raise NotFoundError(SUBCATEGORY_NOT_FOUND)
@@ -314,6 +335,10 @@ async def create_product(db: AsyncSession, data: ProductCreate, current_user_id:
     await _check_subcategory_exists(db, data.subcategory_id)
     await ensure_barcode_free(db, payload["barcode"])
     payload["extra"] = await _clean_extra(db, payload.get("extra"))
+    if payload.get("slug"):
+        payload["slug"] = clean_slug(payload["slug"])
+        if payload["slug"]:
+            await ensure_slug_free(db, payload["slug"])
     p = Product(**payload)
     db.add(p)
     await _commit_or_conflict(db, _barcode_in_use(payload["barcode"]))
@@ -369,6 +394,10 @@ async def update_product(
             payload[key] = None  # "" clears it
     if "subcategory_id" in payload:
         await _check_subcategory_exists(db, payload["subcategory_id"])
+    if "slug" in payload:
+        payload["slug"] = clean_slug(payload["slug"]) if payload["slug"] else None
+        if payload["slug"]:
+            await ensure_slug_free(db, payload["slug"], p.id)
     barcode = payload.get("barcode", p.barcode)
     if payload.get("is_active", p.is_active) and barcode and (barcode != p.barcode or not p.is_active):
         await ensure_barcode_free(db, barcode, p.id)

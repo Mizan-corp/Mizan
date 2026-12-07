@@ -10,17 +10,19 @@ export function bindingProblem(value:unknown,type:string):boolean{
  return Object.entries(x.content).some(([lang,f])=>!['en','ar'].includes(lang)||!f||Object.keys(f).join()!=='text'||!f.text||Object.keys(f.text).sort().join()!=='field,mode,module,on_missing,source'||f.text.mode!=='dynamic'||!['hide','empty'].includes(f.text.on_missing)||!Object.entries({module:f.text.module,source:f.text.source,field:f.text.field}).every(([k,v])=>typeof v==='string'&&(k==='module'?/^[a-z][a-z0-9_]{0,47}(\.[a-z][a-z0-9_]{0,47})?$/:/^[a-z][a-z0-9_]{0,47}$/).test(v)));
 }
 export const itemBindingSchema='mizan.page-bindings.experimental.v1';
-export type NativeItemBinding={mode:'dynamic';module:string;source:string;item_key:string;field:'name'|'price'|'image'|'description';on_missing:'hide'|'empty'};
+export type NativeItemBinding={mode:'dynamic';module:string;source:string;item_key:string;field:NativeItemField;on_missing:'hide'|'empty'};
 export type NativeItemBindings={schema:typeof itemBindingSchema;content:Partial<Record<'en'|'ar',Record<string,NativeItemBinding>>>};
 // Which content field each node type may bind to a consented record, and which
 // provider fields may fill it. Mirrors the platform manifest allowlist.
-export const itemBindingTargets:Record<string,Record<string,ReadonlyArray<NativeItemBinding['field']>>>={heading:{text:['name']},text:{html:['name','price','description']},image:{src:['image']}};
+export type NativeItemField='name'|'price'|'image'|'description';
+export type NativeRouteItemField=NativeItemField|'id'|'availability';
+export const itemBindingTargets:Record<string,Record<string,ReadonlyArray<NativeItemField>>>={heading:{text:['name']},text:{html:['name','price','description']},image:{src:['image']}};
+export const itemRouteBindingTargets:Record<string,Record<string,ReadonlyArray<NativeRouteItemField>>>={heading:{text:['name']},text:{html:['name','price','description','availability']},image:{src:['image']},add_to_cart:{product:['id']}};
 // v2 route mode ("current item"): the visitor URL's item segment selects the
 // record, so the declaration carries no pinned item_key. Mirrors the manifest.
 export const itemRouteBindingSchema='mizan.page-bindings.experimental.v2';
-export type NativeRouteItemBinding={mode:'route';module:string;source:string;field:'name'|'price'|'image'|'description';on_missing:'hide'|'empty'};
+export type NativeRouteItemBinding={mode:'route';module:string;source:string;field:NativeRouteItemField;on_missing:'hide'|'empty'};
 export type NativeRouteItemBindings={schema:typeof itemRouteBindingSchema;content:Partial<Record<'en'|'ar',Record<string,NativeRouteItemBinding>>>};
-export const itemRouteBindingTargets=itemBindingTargets;
 export function itemRouteBindingProblem(value:unknown,type:string):boolean{
  if(!value||typeof value!=='object'||Array.isArray(value))return true;
  const x=value as NativeRouteItemBindings;
@@ -32,12 +34,12 @@ export function itemBindingProblem(value:unknown,type:string):boolean{
  if(!value||typeof value!=='object'||Array.isArray(value))return true;
  const x=value as NativeItemBindings;
  if(Object.keys(x).sort().join()!=='content,schema'||x.schema!==itemBindingSchema||!x.content||typeof x.content!=='object'||Array.isArray(x.content)||!Object.keys(x.content).length)return true;
- const target=itemBindingTargets[type];if(!target)return true;
+ const target=itemRouteBindingTargets[type] as Record<string,ReadonlyArray<NativeRouteItemField>>|undefined;if(!target)return true;
  return Object.entries(x.content).some(([lang,f])=>!['en','ar'].includes(lang)||!f||typeof f!=='object'||Array.isArray(f)||Object.keys(f).join()!==Object.keys(target).join()||Object.entries(f).some(([field,b])=>!b||Object.keys(b).sort().join()!=='field,item_key,mode,module,on_missing,source'||b.mode!=='dynamic'||!['hide','empty'].includes(b.on_missing)||!target[field].includes(b.field)||!/^[A-Za-z0-9_-]{1,64}$/.test(b.item_key)||!Object.entries({module:b.module,source:b.source}).every(([k,v])=>typeof v==='string'&&(k==='module'?/^[a-z][a-z0-9_]{0,47}(\.[a-z][a-z0-9_]{0,47})?$/:/^[a-z][a-z0-9_]{0,47}$/).test(v))));
 }
 export function changeItemBinding(tree:PageNode,id:string,language:'en'|'ar',binding:NativeItemBinding|NativeRouteItemBinding|null):PageNode{
  const next=structuredClone(tree);const visit=(n:PageNode):boolean=>{if(n.id===id){
-  const target=itemBindingTargets[n.type];if(!target||n.repeat||n.card)throw Error('Remove collection or cards before item binding.');
+  const target=itemRouteBindingTargets[n.type] as Record<string,ReadonlyArray<NativeRouteItemField>>|undefined;if(!target||n.repeat||n.card)throw Error('Remove collection or cards before item binding.');
   const field=Object.keys(target)[0];
   const schema=binding?.mode==='route'?itemRouteBindingSchema:itemBindingSchema;
   if(n.bindings&&n.bindings.schema!==itemBindingSchema&&n.bindings.schema!==itemRouteBindingSchema)throw Error('Remove the existing binding first.');

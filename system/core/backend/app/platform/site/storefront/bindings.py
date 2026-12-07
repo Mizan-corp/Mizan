@@ -13,7 +13,8 @@ TARGETS={'heading': {'text':{'type':'text','semantic':'plain_text','cardinality'
 # Experimental v1 (individually bound elements): content fields a node type may
 # bind to a consented record. Shape is checked by manifest page_binding_problems;
 # consent and record scope are runtime checks in item_bindings.ScopedItems.
-ITEM_TARGETS={'heading': frozenset({'text'}), 'text': frozenset({'html'}), 'image': frozenset({'src'})}
+ITEM_TARGETS={'heading': frozenset({'text'}), 'text': frozenset({'html'}), 'image': frozenset({'src'}),
+              'add_to_cart': frozenset({'product'})}
 
 
 def separate_bindings(tree: dict, validate_static, items=None):

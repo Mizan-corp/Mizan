@@ -51,6 +51,8 @@ class ProductCreate(BaseModel):
     subcategory_id: uuid.UUID | None = None
     name: str = Field(..., min_length=1, max_length=256)
     code: str | None = Field(None, max_length=32)
+    # Public product address segment (/product/<slug>); normalized in the service.
+    slug: str | None = Field(None, max_length=120)
     barcode: str | None = Field(None, max_length=64)
     unit: str = Field("عدد", min_length=1, max_length=32)
     retail_price: Decimal = Field(default=Decimal("0"), ge=0, le=PRICE_MAX)
@@ -75,6 +77,7 @@ class ProductUpdate(BaseModel):
     model_config = _TRIM
     name: str | None = Field(None, min_length=1, max_length=256)
     code: str | None = Field(None, max_length=32)
+    slug: str | None = Field(None, max_length=120)
     barcode: str | None = Field(None, max_length=64)
     unit: str | None = Field(None, min_length=1, max_length=32)
     retail_price: Decimal | None = Field(None, ge=0, le=PRICE_MAX)
@@ -105,6 +108,7 @@ class ProductOut(BaseModel):
     subcategory_id: uuid.UUID | None = None
     name: str
     code: str | None = None
+    slug: str | None = None
     barcode: str | None
     unit: str
     retail_price: Decimal

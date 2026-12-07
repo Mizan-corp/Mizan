@@ -16,7 +16,7 @@ from app.framework.storefront_runtime import SourceContext, SourceUnavailable
 _MODULE = 'inventory'
 _SOURCE = 'products'
 # Which content field each provider field may fill.
-_FIELD_TARGETS = {'name': frozenset({'text', 'html'}), 'price': frozenset({'html'}), 'image': frozenset({'src'}), 'description': frozenset({'text', 'html'})}
+_FIELD_TARGETS = {'id': frozenset({'product'}), 'availability': frozenset({'html', 'text'}), 'name': frozenset({'text', 'html'}), 'price': frozenset({'html'}), 'image': frozenset({'src'}), 'description': frozenset({'text', 'html'})}
 
 
 class ScopedItems:
@@ -61,6 +61,10 @@ class ScopedItems:
             return None
         if binding['field'] == 'image':
             return value['src']
+        if binding['field'] == 'availability':
+            label = ('متوفر' if value == 'available' else 'غير متوفر') if context.language == 'ar' else (
+                'In stock' if value == 'available' else 'Out of stock')
+            return '<p>%s</p>' % _html.escape(label) if field == 'html' else label
         if binding['field'] == 'description':
             if not isinstance(value, str):
                 raise SourceUnavailable('Item binding value is unavailable.')

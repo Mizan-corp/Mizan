@@ -14,6 +14,8 @@ export const blockCatalog: {id:PresetKind;name:string;category:string;descriptio
 {id:'contact',name:'Contact invitation',category:'Contact',description:'A contact headline and editable contact-page link.'},
 {id:'contact_form',name:'Contact form',category:'Contact',description:'A working contact form: visitors send a message from the published page, you read every message in the Website tab. Email and message are always asked; name and phone are switches.'},
 {id:'hero_center',name:'Centered introduction',category:'Hero sections',description:'A centered headline with art beneath.'},
+{id:'page_hero',name:'Page hero band',category:'Hero sections',description:'A full-width dark band that opens a page: an eyebrow line, the page title, one introduction line and a button. Put it first, then edit each line.'},
+{id:'content_card',name:'Content card',category:'Sections',description:'A white rounded card with a soft shadow, sitting on the page background, holding a heading and your content.'},
 {id:'feedback_cards',name:'Two customer stories',category:'Feedback',description:'Two editable testimonial cards. Replace all sample quotes.'},
 {id:'features_split',name:'Benefit + illustration',category:'Features',description:'An illustration beside a focused benefit story.'},
 {id:'pricing_cards',name:'Three plans',category:'Pricing',description:'Editable plan copy and enquiry links. No checkout connection.'},
