@@ -414,3 +414,53 @@ async def test_draft_history_and_discard_draft(fresh_engine):
         finally:
             await db.rollback()
             await unbind_tenant(db)
+
+
+@pytestmark_db
+async def test_home_page_is_single_and_reversible(fresh_engine):
+    """One home per workspace: marking a new one unmarks the old, the previous home
+    keeps its own address, an unpublished page cannot be the home, and clearing
+    leaves the workspace with none."""
+    from fastapi import HTTPException
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.site import service
+    from app.platform.tenancy.context import bind_tenant, unbind_tenant
+    from app.platform.tenancy.models import Tenant
+
+    tid = uuid.uuid4()
+    async with AsyncSessionLocal() as db:
+        tenant = Tenant(id=tid, name=f"site-home-{tid.hex[:8]}", sector="retail", scale="small")
+        db.add(tenant)
+        await db.commit()
+        await bind_tenant(db, tid)
+        try:
+            first = await service.create_page(db, slug="landing", titles={"ar": "البداية"})
+            second = await service.create_page(db, slug="shop", titles={"ar": "المتجر"})
+
+            # Nothing published yet: the root would have nothing to serve.
+            with pytest.raises(HTTPException) as exc:
+                await service.set_home_page(db, first.id)
+            assert exc.value.status_code == 409
+            assert await service.home_page_path(db) is None
+
+            await service.save_draft(db, first.id, tree=tree())
+            await service.publish(db, first.id, None)
+            await service.set_home_page(db, first.id)
+            assert await service.home_page_path(db) == "landing"
+            assert (await service.get_page(db, first.id)).is_home is True
+
+            # Marking a second home unmarks the first; the first keeps its address.
+            await service.save_draft(db, second.id, tree=tree())
+            await service.publish(db, second.id, None)
+            await service.set_home_page(db, second.id)
+            assert await service.home_page_path(db) == "shop"
+            old = await service.get_page(db, first.id)
+            assert old.is_home is False and old.slug == "landing" and old.status == "published"
+
+            # Clearing leaves the workspace without a home rather than picking one.
+            await service.clear_home_page(db, second.id)
+            assert await service.home_page_path(db) is None
+        finally:
+            await db.rollback()
+            await unbind_tenant(db)

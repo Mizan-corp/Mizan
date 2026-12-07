@@ -318,6 +318,40 @@ async def discard_draft(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID
     return page
 
 
+async def set_home_page(db: AsyncSession, page_id: uuid.UUID) -> SitePage:
+    """Mark this page as the workspace's home. The previous home is unmarked in the
+    same transaction and keeps its own address; a page that was never published
+    cannot be the home, because the root would have nothing to serve."""
+    page = await get_page(db, page_id, locked=True)
+    if page.published_tree is None:
+        raise HTTPException(409, "الصفحة دي ما اتنشرتش قبل كده، فمش ممكن تكون الصفحة الرئيسية. انشرها الأول.")
+    for previous in (await db.execute(select(SitePage).where(SitePage.is_home.is_(True)))).scalars().all():
+        previous.is_home = False
+    # The partial unique index allows one home per workspace, so the unmark has to
+    # reach the database before the new home is written.
+    await db.flush()
+    page.is_home = True
+    await db.commit()
+    await db.refresh(page)
+    return page
+
+
+async def clear_home_page(db: AsyncSession, page_id: uuid.UUID) -> SitePage:
+    """Stop treating this page as the home; the workspace is left without one."""
+    page = await get_page(db, page_id, locked=True)
+    page.is_home = False
+    await db.commit()
+    await db.refresh(page)
+    return page
+
+
+async def home_page_path(db: AsyncSession) -> str | None:
+    """The home page's own page path, or None when the workspace has not marked one."""
+    return await db.scalar(select(SitePage.slug).where(SitePage.is_home.is_(True),
+                                                      SitePage.status == "published",
+                                                      SitePage.published_tree.is_not(None)))
+
+
 async def archive(db: AsyncSession, page_id: uuid.UUID) -> SitePage:
     """Archive instead of delete (docs/MODULE_STANDARD.md); the public site stops serving
     the page, the draft and the revisions stay."""

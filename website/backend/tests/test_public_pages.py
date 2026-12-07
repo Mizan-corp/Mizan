@@ -109,6 +109,18 @@ def ok_script(tree=None, **row_kw):
     return [None, row, None, None, page_with(tree or plain_tree())]
 
 
+def test_a_site_without_a_home_page_says_so_in_html_not_json():
+    """The root is what a visitor and the brand link reach, so a site with no home page
+    marked answers with a plain page that explains it, never a JSON body."""
+    from website_api.routers.public_pages import _no_home_page_html
+
+    html = _no_home_page_html()
+    assert html.startswith('<!doctype html>')
+    assert 'dir="rtl"' in html and 'noindex' in html
+    assert 'الصفحة الرئيسية' in html
+    assert '"detail"' not in html  # a JSON body, not this page
+
+
 class Tests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         pp._rate_hits.clear()
@@ -270,6 +282,37 @@ class Tests(unittest.IsolatedAsyncioTestCase):
 
         unknown_html = await fetch("fr")
         self.assertIn("<title>من نحن</title>", unknown_html)
+
+    async def test_the_root_serves_the_page_marked_as_home(self):
+        # The root carries no page path, so it resolves the workspace's home page and
+        # serves it through that page's own activation, with the canonical at the root.
+        page = MagicMock(slug="landing", titles={"ar": "البداية"}, published_tree=plain_tree())
+        captured = {}
+
+        async def render(db_, page_, theme, tid, canonical, link_base="", **kwargs):
+            captured["canonical"] = canonical
+            captured["link_base"] = link_base
+            return "<html>ok</html>"
+
+        pp._rate_hits.clear()
+        with patch.object(pp, "_render_public", render), \
+                patch.object(pp, "_home_page_path", AsyncMock(return_value="landing")):
+            db = db_scripted([None, activation_row(), None, None, page])
+            html = (await pp.public_home("site", make_request(), db)).body.decode()
+
+        self.assertIn("<html>ok</html>", html)
+        self.assertEqual(captured["canonical"], f"https://{HOST}/site/site")
+        self.assertEqual(captured["link_base"], "/site/site")
+
+    async def test_the_root_without_a_home_page_says_so_in_html(self):
+        pp._rate_hits.clear()
+        with patch.object(pp, "_home_page_path", AsyncMock(return_value=None)):
+            resp = await pp.public_home("site", make_request(), db_scripted([]))
+        self.assertEqual(resp.status_code, 404)
+        self.assertIn("text/html", resp.headers.get("content-type", ""))
+        body = resp.body.decode()
+        self.assertIn("الصفحة الرئيسية", body)
+        self.assertNotIn('"detail"', body)
 
     async def test_synthetic_refuses_offhost_destinations_and_mailto(self):
         for tree in (OFFHOST_IMG_TREE, MAILTO_TREE):

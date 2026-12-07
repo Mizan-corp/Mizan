@@ -9,6 +9,7 @@ import { safeNativeUrl } from './nativeTree';
 export type PageStatus = 'draft' | 'published' | 'archived';
 
 export type PageSummary = {
+  is_home?: boolean;
   id: string;
   slug: string;
   titles: Record<string, string>;
@@ -238,6 +239,8 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
     connectedDataAudienceVersion: 'mizan.site-audience.connected-data.v1' as const,
     listRevisions: (pageId: string) => call<ListResponse<Revision>>('GET', `/site/pages/${pageId}/revisions`),
     rollback: (pageId: string, revisionId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/rollback/${revisionId}`),
+    setHome: (pageId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/home`),
+    clearHome: (pageId: string) => call<PageDetail>('DELETE', `/site/pages/${pageId}/home`),
     listDraftSnapshots: (pageId: string) => call<ListResponse<DraftSnapshot>>('GET', `/site/pages/${pageId}/draft-snapshots`),
     restoreDraftSnapshot: (pageId: string, snapshotId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/draft-snapshots/${snapshotId}/restore`),
     discardDraft: (pageId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/discard-draft`),
