@@ -16,6 +16,11 @@ export function useUILang():UILang{return useSyncExternalStore(f=>{listeners.add
 export function uiDir(l:UILang):'rtl'|'ltr'{return l==='ar'?'rtl':'ltr';}
 
 const en:Record<string,string>={
+  "متاحة للناس":"Public",
+  "خاصة":"Private",
+  "الصفحة بقت متاحة للناس على عنوانها العام.":"The page is now available to people at its public address.",
+  "الصفحة بقت خاصة. العنوان العام مش بيفتح لحد ما تسمح بالإتاحة تاني.":"The page is private now. Its public address stops opening until you allow access again.",
+  "مقدرناش نغيّر الإتاحة. مفيش حاجة اتغيرت.":"We could not change access. Nothing changed.",
   "العنوان بالعربية":"Arabic title",
   "العنوان بالإنجليزية":"English title",
   "اكتب عنوان واحد على الأقل: عربي أو إنجليزي. الصفحة اللي ليها عنوانين بتتعرض باللغتين على الموقع.":"Write at least one title, Arabic or English. A page with both titles is served in both languages on the site.",
@@ -655,3 +660,4 @@ const en:Record<string,string>={
   "التركيب مش متأكد منه.":"Installation unverified.",
 };
 export function t(ar:string):string{if(current==='ar')return ar;const v=en[ar];return v&&v.length>0?v:ar;}
+
