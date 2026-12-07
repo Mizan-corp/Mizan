@@ -7,6 +7,31 @@ states the capability, the symptom on the rebuild that exposed it, the general s
 should take, and the proof required before it counts as done. It outranks any single page: a
 shape that only works because one site happens to have it is not a capability.
 
+## Rule zero: blocks arrive finished
+
+A user takes blocks, and they already look excellent. Customisation is optional, for someone who wants it. No block may land unstyled or need styling before it looks finished.
+
+Four things follow, and every entry below is judged against them:
+
+1. Every block and every preset ships with a finished default look that would be acceptable on a real business site with no edits: real type scale, spacing, colour, radius and contrast from the site's own tokens, not a blank canvas.
+2. Dropping a block in must never produce a worse-looking page than the page already was. If a block cannot look right without choices, it asks for them in the panel with sensible defaults already filled.
+3. The rebuild's job is to prove this. A page that only looked right because someone styled it by hand is a defect in the block's defaults, not in the page.
+4. Second-tenant proof is: drop the block in with no styling at all, publish, and it looks finished.
+
+### Measured failures on the rebuild's five pages
+
+Four blocks needed hand-styling on every page they were used on. Each is a default doing the wrong thing, not a user choice.
+
+**1. Hero band: arrives on the page background.** It should ship as the dark, full-bleed hero, with the heading tone already set for a dark surface. All five pages needed both settings by hand.
+
+**2. CTA band: the same two settings, and the plain default is wrong for the block's purpose.** Four pages sat as a light band on a light page until it was caught. It should ship dark and full-bleed with the heading tone set for a dark surface, because that contrast is what distinguishes it from a paragraph band.
+
+**3. Page body card: the white surface behind a page's text is a Column background the author set by hand.** A page body should get the card surface by default.
+
+**4. List variant: no marker anywhere in the editor.** Typed dashes were the only route to a bullet because the default variant renders no marker. The default should be a marked list.
+
+The rest of the library is being checked the same way before the second-tenant proof: drop each block in with no styling, publish, and see whether it looks finished. Each entry below gains its default-look requirement as that check reaches it.
+
 ## The rule
 
 Every gap ships as a general capability, and each one is proven on a **second tenant with
