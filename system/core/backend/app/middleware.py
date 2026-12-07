@@ -70,6 +70,14 @@ _ANON_PUBLIC_CART_RE = re.compile(r"/cart/[^/]+/[^/]+/(?:add|set|checkout)")
 _ANON_PUBLIC_ACCOUNT_RE = re.compile(
     r"/account/[^/]+/[^/]+/(?:code|verify|signout|address/(?:save|delete|default)"
     r"|wishlist/(?:add|remove))")
+# The repair-tracking lookup (public_track.py) and the service-request form
+# (public_requests.py): the same zero-JavaScript runtime, the same native-form
+# problem, and the same cross-site boundary already on the route - activation
+# host match, Origin allowlist, body cap, rate limit, uniform 303. Both were
+# answering 403 "CSRF token missing or invalid" to real visitors on a published
+# site while their router-level tests stayed green.
+_ANON_PUBLIC_TRACK_RE = re.compile(r"/track/[^/]+/[^/]+")
+_ANON_PUBLIC_REQUEST_RE = re.compile(r"/requests/[^/]+/[^/]+/[^/]+")
 
 
 def _script_rel_path(path: str) -> str:
@@ -116,7 +124,9 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         anon_public_form = request.method == "POST" and (
             _ANON_PUBLIC_FORM_RE.fullmatch(rel_path)
             or _ANON_PUBLIC_CART_RE.fullmatch(rel_path)
-            or _ANON_PUBLIC_ACCOUNT_RE.fullmatch(rel_path))
+            or _ANON_PUBLIC_ACCOUNT_RE.fullmatch(rel_path)
+            or _ANON_PUBLIC_TRACK_RE.fullmatch(rel_path)
+            or _ANON_PUBLIC_REQUEST_RE.fullmatch(rel_path))
 
         needs_check = (
             request.method in MUTATING_METHODS

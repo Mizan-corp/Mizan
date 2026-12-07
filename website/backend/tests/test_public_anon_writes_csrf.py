@@ -9,9 +9,12 @@ cross-site boundary - activation host match, Origin allowlist, rate limits,
 body caps, honeypot, uniform 303 - so the middleware exemption is limited to
 exactly those shapes and to POST, and nothing else widens.
 
-Regression pinned here: the cart exemption was missing, so every add-to-cart,
+Regressions pinned here: the cart exemption was missing, so every add-to-cart,
 quantity change and checkout on a published site answered 403 "CSRF token
-missing or invalid" while the router-level cart tests stayed green.
+missing or invalid" while the router-level cart tests stayed green; and the same
+was true of the repair-tracking lookup (POST /track/{slug}/{page}) and the
+service-request form (POST /requests/{slug}/{page}/{node}), which left both
+blocks showing raw JSON to a visitor on a published page.
 """
 import os
 import sys
@@ -110,6 +113,27 @@ class AnonymousWriteCsrfExemptionTests(unittest.IsolatedAsyncioTestCase):
         res = await self._call("POST", "/account/site/account/code/extra")
         self.assertEqual(res.status_code, 403)
 
+    async def test_track_lookup_passes_without_a_csrf_token(self):
+        res = await self._call("POST", "/track/site/home")
+        self.assertEqual(res.status_code, 200, res.text)
+
+    async def test_service_request_passes_without_a_csrf_token(self):
+        res = await self._call("POST", "/requests/site/home/n_form01")
+        self.assertEqual(res.status_code, 200, res.text)
+
+    async def test_track_path_with_an_extra_segment_stays_protected(self):
+        res = await self._call("POST", "/track/site/home/extra")
+        self.assertEqual(res.status_code, 403)
+
+    async def test_requests_path_with_an_extra_segment_stays_protected(self):
+        res = await self._call("POST", "/requests/site/home/n_form01/extra")
+        self.assertEqual(res.status_code, 403)
+
+    async def test_track_and_requests_are_exempt_only_for_post(self):
+        for path in ("/track/site/home", "/requests/site/home/n_form01"):
+            res = await self._call("PUT", path)
+            self.assertEqual(res.status_code, 403, path)
+
     async def test_unknown_account_write_mode_stays_protected(self):
         for mode in ("signout/extra", "session", "signin"):
             res = await self._call("POST", f"/account/site/account/{mode}")
@@ -134,12 +158,15 @@ class RealRouterSmokeTests(unittest.IsolatedAsyncioTestCase):
     def _app(self):
         from fastapi import FastAPI
         from app.middleware import add_csrf_middleware
-        from website_api.routers import public_accounts, public_cart, public_forms
+        from website_api.routers import (public_accounts, public_cart, public_forms,
+                                 public_requests, public_track)
 
         app = FastAPI()
         app.include_router(public_accounts.router)
         app.include_router(public_cart.router)
         app.include_router(public_forms.router)
+        app.include_router(public_track.router)
+        app.include_router(public_requests.router)
         add_csrf_middleware(app)
         return app
 
@@ -172,6 +199,15 @@ class RealRouterSmokeTests(unittest.IsolatedAsyncioTestCase):
     async def test_account_code_reaches_the_route(self):
         self.assertTrue(await self._reaches_route(
             "/account/site/account/code", {"phone": "01012345678", "website": ""}))
+
+    async def test_track_lookup_reaches_the_route(self):
+        self.assertTrue(await self._reaches_route(
+            "/track/site/home", {"code": "MZ-1234", "phone": "01012345678"}))
+
+    async def test_service_request_reaches_the_route(self):
+        self.assertTrue(await self._reaches_route(
+            "/requests/site/home/n_form01",
+            {"name": "Ammar", "phone": "01012345678", "details": "screen cracked"}))
 
     async def test_middleware_is_installed_in_this_app(self):
         res = await self._post("/site/forms/site/contact/n_form01", {"name": "x"})
