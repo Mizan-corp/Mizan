@@ -660,7 +660,7 @@ PAGE_BLOCKS = {
                 "content": {"text": ("text", 200)}},
     "text": {"version": 1, "category": "basic",
              "settings": {"visible": "bool", "align": _choices("start", "center", "end"),
-                          "variant": _choices("body", "eyebrow", "note", "check_list"),
+                          "variant": _choices("body", "eyebrow", "note", "check_list", "bullet_list", "number_list"),
                           "tone": _choices("primary", "muted", "on_dark"),
                           "width": _choices("auto", "full", "half", "third", "two_thirds", "three_fifths", "fit"), "width_pct": _count(10, 100)},
              "content": {"html": ("text", 20000)}},

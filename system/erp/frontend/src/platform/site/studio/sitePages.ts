@@ -35,6 +35,13 @@ export type Revision = {
   created_at: string | null;
 };
 
+export type DraftSnapshot = {
+  id: string;
+  titles: Record<string, string>;
+  created_by: string | null;
+  created_at: string | null;
+};
+
 type ListResponse<T> = { items: T[] };
 
 export class SiteApiError extends Error {
@@ -234,6 +241,9 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
     rollback: (pageId: string, revisionId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/rollback/${revisionId}`),
     setHome: (pageId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/home`),
     clearHome: (pageId: string) => call<PageDetail>('DELETE', `/site/pages/${pageId}/home`),
+    listDraftSnapshots: (pageId: string) => call<ListResponse<DraftSnapshot>>('GET', `/site/pages/${pageId}/draft-snapshots`),
+    restoreDraftSnapshot: (pageId: string, snapshotId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/draft-snapshots/${snapshotId}/restore`),
+    discardDraft: (pageId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/discard-draft`),
     getSettings: () => call<SiteSettingsResponse>('GET', '/site/settings'),
     saveSharedSettings: (value:SiteSettingsValue, expectedToken:string) => call<SiteSettingsResponse>('PUT','/site/settings',{value,expected_token:expectedToken}),
     putSettings: (project: Project) => call<{ value: SiteSettingsValue }>('PUT', '/site/settings', { value: settingsPayload(project) }),

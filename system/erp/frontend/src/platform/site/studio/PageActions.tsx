@@ -48,6 +48,17 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
     :t('مقدرناش نغيّر الاسم. حاول تاني.'));
   }finally{setBusy(false)}
  }
+ async function discardDraft(){
+  if(busy||!page.published)return;
+  if(!window.confirm(t('تتجاهل مسودة «')+name+t('»؟ المسودة هتترجع لمحتوى الصفحة المنشورة، وأي تعديل لسه ما اتنشرش هيضيع. المسودة اللي هتتجاهلها بتتحفظ كنسخة تقدر ترجعها من جوه الصفحة.')))return;
+  setBusy(true);
+  try{
+   const detail=await api.discardDraft(page.id);
+   if(detail.id!==page.id)throw Error('Discard response did not match');
+   onChanged();onNotice?.(t('المسودة رجعت لمحتوى الصفحة المنشورة. الصفحة العامة زي ما هي.'));
+  }catch{onNotice?.(t('مقدرناش نتجاهل المسودة. مفيش حاجة اتغيرت. حاول تاني.'))}
+  finally{setBusy(false)}
+ }
  async function toggleHome(){
   if(busy)return;
   const making=!page.is_home;
@@ -96,6 +107,8 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
   <button type="button" disabled={busy||archived} onClick={startRename}>{t('إعادة تسمية')}</button>
   {page.is_home&&<span className="mz-status pub">{t('الصفحة الرئيسية')}</span>}
   {page.published&&!archived&&<button type="button" disabled={busy} onClick={()=>void toggleHome()}>{page.is_home?t('شيلها من الرئيسية'):t('اجعلها الصفحة الرئيسية')}</button>}
+  {page.published&&!archived&&<button type="button" disabled={busy} onClick={()=>void discardDraft()}>{t('تجاهل المسودة')}</button>}
+  {!page.published&&!archived&&<span className="hint">{t('لسه ما اتنشرتش، فمفيش نسخة منشورة تتجاهل المسودة ليه.')}</span>}
   {archived?<button type="button" disabled={busy} onClick={()=>void reopen()}>{t('رجّع الصفحة')}</button>
    :<button type="button" disabled={busy} onClick={()=>void archive()}>{t('أرشفة')}</button>}
   {page.status==='published'&&access!==null&&<button type="button" disabled={busy} onClick={()=>void toggleAccess()}>{access?t('وقّف الإتاحة'):t('خلّيها متاحة للناس')}</button>}

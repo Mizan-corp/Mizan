@@ -26,3 +26,11 @@ def test_background_image_url_setting():
     assert page_problems(tree, languages=("en",)) == []
     column["settings"]["desktop"]["background_image"] = "https://x.test/a).png"
     assert page_problems(tree, languages=("en",))
+
+
+def test_text_list_variants_are_schema_values():
+    """The Studio picker generates its options from these; a value it can pick
+    must be one the schema accepts."""
+    from mizan_sdk.manifest import PAGE_BLOCKS
+    variants = PAGE_BLOCKS["text"]["settings"]["variant"][1]
+    assert "bullet_list" in variants and "number_list" in variants

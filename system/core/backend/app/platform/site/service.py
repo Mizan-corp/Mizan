@@ -23,7 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework.manifest import page_problems, page_url
-from app.platform.site.models import SitePage, SitePageRevision, SiteSettings
+from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
@@ -32,6 +32,7 @@ _HOST_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")
 LANGUAGES = ("ar", "en")  # ADR-015 D7: Arabic and English first.
 MAX_TREE_BYTES = 200_000  # the bound the studio's preview bridge enforces
 MAX_REVISIONS = 50  # per page; the oldest stay (history is never rewritten)
+MAX_DRAFT_SNAPSHOTS = 30  # per page; the oldest are pruned on write (a draft is not history)
 
 
 def check_tree(tree) -> None:
@@ -134,6 +135,9 @@ async def save_draft(db: AsyncSession, page_id: uuid.UUID, *, tree: dict, titles
     if page.status == "archived":
         raise HTTPException(409, "الصفحة مؤرشفة؛ أعد فتحها قبل التعديل")
     await check_bound_tree(db, tree)
+    # The state being replaced stays recoverable: a wrong delete or a bad bulk edit
+    # is undoable tomorrow and from another machine, not only in this session.
+    await _snapshot_draft(db, page)
     page.draft_tree = tree
     if titles is not None:
         page.titles = check_titles(titles)
@@ -234,6 +238,82 @@ async def rollback(db: AsyncSession, page_id: uuid.UUID, revision_id: uuid.UUID)
     await db.commit()
     # func.now() onupdate leaves updated_at expired; refresh it inside the session,
     # an expired-attribute read after commit is implicit IO and breaks under async.
+    await db.refresh(page)
+    return page
+
+
+async def _snapshot_draft(db: AsyncSession, page: SitePage, user_id: uuid.UUID | None = None) -> None:
+    """Record the page's current draft, then prune the oldest rows past the cap.
+
+    Written BEFORE the draft is overwritten, so every row is a state the page
+    actually had. A draft identical to the newest snapshot is skipped: autosave
+    fires on every save, and a history of identical rows is noise, not history.
+    """
+    tree = page.draft_tree
+    if tree is None:
+        return
+    newest = (await db.execute(
+        select(SitePageDraftSnapshot).where(SitePageDraftSnapshot.page_id == page.id)
+        .order_by(SitePageDraftSnapshot.created_at.desc()).limit(1)
+    )).scalar_one_or_none()
+    if newest is not None and newest.tree == tree and (newest.titles or {}) == (page.titles or {}):
+        return
+    db.add(SitePageDraftSnapshot(page_id=page.id, tree=tree, titles=dict(page.titles or {}),
+                                 created_by=user_id))
+    await db.flush()
+    stale = (await db.execute(
+        select(SitePageDraftSnapshot).where(SitePageDraftSnapshot.page_id == page.id)
+        .order_by(SitePageDraftSnapshot.created_at.desc())
+        .offset(MAX_DRAFT_SNAPSHOTS)
+    )).scalars().all()
+    for row in stale:
+        await db.delete(row)
+
+
+async def list_draft_snapshots(db: AsyncSession, page_id: uuid.UUID) -> list[SitePageDraftSnapshot]:
+    """The page's recoverable draft states, newest first."""
+    page = await get_page(db, page_id)
+    rows = (await db.execute(
+        select(SitePageDraftSnapshot).where(SitePageDraftSnapshot.page_id == page.id)
+        .order_by(SitePageDraftSnapshot.created_at.desc()).limit(MAX_DRAFT_SNAPSHOTS)
+    )).scalars().all()
+    return list(rows)
+
+
+async def restore_draft_snapshot(db: AsyncSession, page_id: uuid.UUID, snapshot_id: uuid.UUID,
+                                 user_id: uuid.UUID | None = None) -> SitePage:
+    """Put one recorded draft state back. The state being replaced is snapshotted
+    first, so a restore is itself undoable."""
+    page = await get_page(db, page_id, locked=True)
+    if page.status == "archived":
+        raise HTTPException(409, "الصفحة مؤرشفة؛ أعد فتحها قبل التعديل")
+    snapshot = await db.scalar(
+        select(SitePageDraftSnapshot).where(SitePageDraftSnapshot.id == snapshot_id,
+                                            SitePageDraftSnapshot.page_id == page.id))
+    if snapshot is None:
+        raise HTTPException(404, "النسخة المطلوبة مش موجودة للصفحة دي")
+    await _snapshot_draft(db, page, user_id)
+    page.draft_tree = snapshot.tree
+    page.titles = dict(snapshot.titles or {})
+    await db.commit()
+    await db.refresh(page)
+    return page
+
+
+async def discard_draft(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | None = None) -> SitePage:
+    """Throw the draft away and put the published tree back in its place.
+
+    The discarded draft is snapshotted first, so this is recoverable too. A page
+    that was never published has nothing to go back to; it says so plainly
+    instead of pretending to discard.
+    """
+    page = await get_page(db, page_id, locked=True)
+    if page.published_tree is None:
+        raise HTTPException(409, "الصفحة دي ما اتنشرتش قبل كده، فمفيش نسخة منشورة ترجعلها. المسودة الحالية هي كل اللي موجود.")
+    await _snapshot_draft(db, page, user_id)
+    page.draft_tree = page.published_tree
+    page.titles = dict(page.published_titles or page.titles or {})
+    await db.commit()
     await db.refresh(page)
     return page
 

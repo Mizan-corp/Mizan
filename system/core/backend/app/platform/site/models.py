@@ -62,6 +62,24 @@ class SitePageRevision(TenantScoped, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class SitePageDraftSnapshot(TenantScoped, Base):
+    """The draft as it stood at one save. Written before the draft is overwritten
+    (autosave, explicit save, restore, discard), so every row is a state the page
+    actually had and the newest one is never a duplicate of the current draft.
+    Capped per page by the service, which prunes the oldest rows on write."""
+
+    __tablename__ = "site_page_draft_snapshots"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("site_pages.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tree: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    titles: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class SiteFormSubmission(TenantScoped, Base):
     """One visitor submission of a published form block. Written only by the
     public form endpoint after the activation gate, rate limit, honeypot and

@@ -5012,6 +5012,31 @@ MIGRATIONS.append(("v139_products_slug", """
         ON products (tenant_id, lower(slug)) WHERE slug IS NOT NULL;
 """))
 
+# Draft history: a snapshot of the draft on every save, so a bad edit or an
+# accidental delete is recoverable tomorrow or from another machine, not only
+# from this session's undo stack. Capped per page; the oldest rows are pruned on
+# write (service.DRAFT_SNAPSHOT_CAP), so a long editing session cannot grow it
+# without bound.
+MIGRATIONS.append(("v140_site_page_draft_snapshots", """
+    CREATE TABLE IF NOT EXISTS site_page_draft_snapshots (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        page_id uuid NOT NULL REFERENCES site_pages(id) ON DELETE CASCADE,
+        tree jsonb NOT NULL,
+        titles jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_by uuid,
+        created_at timestamptz DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS ix_site_page_draft_snapshots_page
+        ON site_page_draft_snapshots (page_id, created_at DESC);
+    ALTER TABLE site_page_draft_snapshots ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_page_draft_snapshots FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_page_draft_snapshots;
+    CREATE POLICY tenant_isolation ON site_page_draft_snapshots
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
+
 # One home page per workspace: the page a visitor reaches at the site root. The
 # partial unique index is the rule - marking a new home cannot leave two, and the
 # previous home simply stops being home while keeping its own address.

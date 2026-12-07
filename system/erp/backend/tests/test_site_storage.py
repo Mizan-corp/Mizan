@@ -353,6 +353,70 @@ async def test_rename_writes_titles_only_and_archive_keeps_everything(fresh_engi
 
 
 @pytestmark_db
+async def test_draft_history_and_discard_draft(fresh_engine):
+    """A draft is recoverable after a reload: every save records the state it replaced,
+    the newest snapshot is never a duplicate, the history is capped, and discarding a
+    draft puts the published tree back (and is itself undoable)."""
+    from fastapi import HTTPException
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.site import service
+    from app.platform.tenancy.context import bind_tenant, unbind_tenant
+    from app.platform.tenancy.models import Tenant
+
+    def draft_text(page):
+        return page.draft_tree["children"][0]["children"][0]["children"][0]["content"]["ar"]["text"]
+
+    def snap_text(snapshot):
+        return snapshot.tree["children"][0]["children"][0]["children"][0]["content"]["ar"]["text"]
+
+    tid = uuid.uuid4()
+    async with AsyncSessionLocal() as db:
+        tenant = Tenant(id=tid, name=f"site-hist-{tid.hex[:8]}", sector="retail", scale="small")
+        db.add(tenant)
+        await db.commit()
+        await bind_tenant(db, tid)
+        try:
+            page = await service.create_page(db, slug="hist", titles={"ar": "سجل"})
+
+            # Never published: discarding says so plainly instead of pretending.
+            with pytest.raises(HTTPException) as exc:
+                await service.discard_draft(db, page.id, None)
+            assert exc.value.status_code == 409
+
+            await service.save_draft(db, page.id, tree=tree("one"))
+            await service.publish(db, page.id, None)
+            await service.save_draft(db, page.id, tree=tree("two"))
+            await service.save_draft(db, page.id, tree=tree("three"))
+
+            # Each save recorded the state it replaced, newest first, no duplicate rows.
+            snaps = await service.list_draft_snapshots(db, page.id)
+            assert [snap_text(s) for s in snaps] == ["two", "one"]
+
+            # Restoring an older draft also keeps the state it replaced recoverable.
+            await service.restore_draft_snapshot(db, page.id, snaps[1].id, None)
+            page = await service.get_page(db, page.id)
+            assert draft_text(page) == "one"
+            assert [snap_text(s) for s in await service.list_draft_snapshots(db, page.id)][0] == "three"
+
+            # Discard draft: the published tree is back in the draft, the public page untouched.
+            await service.discard_draft(db, page.id, None)
+            page = await service.get_page(db, page.id)
+            assert draft_text(page) == "one"
+            assert page.published_tree["children"][0]["children"][0]["children"][0]["content"]["ar"]["text"] == "one"
+
+            # The cap holds: a long session cannot grow the table without bound.
+            for i in range(service.MAX_DRAFT_SNAPSHOTS + 10):
+                await service.save_draft(db, page.id, tree=tree(f"v{i}"))
+            capped = await service.list_draft_snapshots(db, page.id)
+            assert len(capped) == service.MAX_DRAFT_SNAPSHOTS
+            assert snap_text(capped[0]) == f"v{service.MAX_DRAFT_SNAPSHOTS + 8}"
+        finally:
+            await db.rollback()
+            await unbind_tenant(db)
+
+
+@pytestmark_db
 async def test_home_page_is_single_and_reversible(fresh_engine):
     """One home per workspace: marking a new one unmarks the old, the previous home
     keeps its own address, an unpublished page cannot be the home, and clearing
