@@ -16,7 +16,7 @@ from app.framework.storefront_runtime import SourceContext, SourceUnavailable
 _MODULE = 'inventory'
 _SOURCE = 'products'
 # Which content field each provider field may fill.
-_FIELD_TARGETS = {'name': frozenset({'text', 'html'}), 'price': frozenset({'html'}), 'image': frozenset({'src'}), 'description': frozenset({'text', 'html'})}
+_FIELD_TARGETS = {'id': frozenset({'product'}), 'name': frozenset({'text', 'html'}), 'price': frozenset({'html'}), 'image': frozenset({'src'}), 'description': frozenset({'text', 'html'})}
 
 
 class ScopedItems:

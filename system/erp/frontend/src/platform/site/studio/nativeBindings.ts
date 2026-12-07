@@ -14,11 +14,11 @@ export type NativeItemBinding={mode:'dynamic';module:string;source:string;item_k
 export type NativeItemBindings={schema:typeof itemBindingSchema;content:Partial<Record<'en'|'ar',Record<string,NativeItemBinding>>>};
 // Which content field each node type may bind to a consented record, and which
 // provider fields may fill it. Mirrors the platform manifest allowlist.
-export const itemBindingTargets:Record<string,Record<string,ReadonlyArray<NativeItemBinding['field']>>>={heading:{text:['name']},text:{html:['name','price','description']},image:{src:['image']}};
+export const itemBindingTargets:Record<string,Record<string,ReadonlyArray<NativeItemBinding['field']>>>={heading:{text:['name']},text:{html:['name','price','description']},image:{src:['image']},add_to_cart:{product:['id']}};
 // v2 route mode ("current item"): the visitor URL's item segment selects the
 // record, so the declaration carries no pinned item_key. Mirrors the manifest.
 export const itemRouteBindingSchema='mizan.page-bindings.experimental.v2';
-export type NativeRouteItemBinding={mode:'route';module:string;source:string;field:'name'|'price'|'image'|'description';on_missing:'hide'|'empty'};
+export type NativeRouteItemBinding={mode:'route';module:string;source:string;field:'name'|'price'|'image'|'description'|'id';on_missing:'hide'|'empty'};
 export type NativeRouteItemBindings={schema:typeof itemRouteBindingSchema;content:Partial<Record<'en'|'ar',Record<string,NativeRouteItemBinding>>>};
 export const itemRouteBindingTargets=itemBindingTargets;
 export function itemRouteBindingProblem(value:unknown,type:string):boolean{

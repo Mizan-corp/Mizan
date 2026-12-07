@@ -904,6 +904,9 @@ _BINDING_ITEM_TARGETS = {
     "heading": ("text", frozenset({"name"})),
     "text": ("html", frozenset({"name", "price", "description"})),
     "image": ("src", frozenset({"image"})),
+    # The URL-selected record fills the add-to-cart block, so the button posts the
+    # product the page was rendered for (v2 route bindings only).
+    "add_to_cart": ("product", frozenset({"id"})),
 }
 
 

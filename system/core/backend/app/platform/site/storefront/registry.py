@@ -31,6 +31,16 @@ def route_probe(db):
         return []
     return sample
 
+def route_item_by_slug(db):
+    """Public product address (/product/<slug>) -> the same consented record
+    identity the /p/<id> route takes. Explicit trusted registration, never
+    client metadata."""
+    from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+    async def resolve(context, slug):
+        return await inventory_cards.resolve_route_item_slug(db, context, slug)
+    return resolve
+
+
 def route_availability(db):
     """Visitor-notice gate for dynamic template routes (/site/.../{p|c}/<id>).
 

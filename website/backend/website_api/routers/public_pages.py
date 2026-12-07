@@ -545,8 +545,21 @@ async def public_page_item(slug: str, page_path: str, kind: str, item_id: str, r
     return await _serve_public(slug, page_path, kind, normalized, request, db)
 
 
+_PRODUCT_SLUG_RE = re.compile(r"[^\s/]{1,120}")
+
+
+# Public product pages: one published template page (its own slug is the page
+# path below) rendered once per catalogue record, addressed by the product's
+# own slug. Arabic by default, ?lang=en for English, like every other page.
+@router.api_route("/site/{slug}/product/{item_slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def public_product(slug: str, item_slug: str, request: Request, db: AsyncSession = Depends(get_db)):
+    if not _PRODUCT_SLUG_RE.fullmatch(item_slug):
+        raise _not_found()
+    return await _serve_public(slug, "product", "p", None, request, db, route_slug=item_slug)
+
+
 async def _serve_public(slug: str, page_path: str, kind: str | None, route_item: str | None,
-                        request: Request, db: AsyncSession):
+                        request: Request, db: AsyncSession, route_slug: str | None = None):
     host = _public_host(request)
     # The request must have arrived through the registered domain this
     # deployment is configured for; a matching Host alone is never enough.
@@ -565,6 +578,18 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
 
     try:
         await bind_tenant(db, row.tid)
+        if route_slug is not None:
+            # Public product address: the URL segment selects the record, and the
+            # resolver only ever matches records the recorded consent already
+            # names, so an unconsented product answers like a missing one.
+            from app.framework.storefront_runtime import SourceContext
+            from app.platform.site.storefront.registry import route_item_by_slug
+            slug_context = SourceContext(row.tid, "ar", frozenset(await get_active_modules(db)),
+                                         audience="public", route_item=None)
+            route_item = await route_item_by_slug(db)(slug_context, route_slug)
+            if route_item is None:
+                raise _not_found()
+            kind = "p"
         page = (await db.execute(text(
             "SELECT slug, COALESCE(published_titles, titles) AS titles, published_tree FROM site_pages"
             " WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
