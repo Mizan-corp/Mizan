@@ -50,6 +50,14 @@ def _detail(page) -> dict:
     return {**_summary(page), "draft_tree": page.draft_tree, "published_tree": page.published_tree, "edit_token": service.page_token(page)}
 
 
+def _draft_snapshot(snapshot) -> dict:
+    return {
+        "id": str(snapshot.id), "titles": snapshot.titles,
+        "created_by": str(snapshot.created_by) if snapshot.created_by else None,
+        "created_at": snapshot.created_at.isoformat() if snapshot.created_at else None,
+    }
+
+
 def _revision(rev) -> dict:
     return {
         "id": str(rev.id), "number": rev.number, "titles": rev.titles,
@@ -107,6 +115,24 @@ async def revisions(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 async def rollback(page_id: uuid.UUID, revision_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                    user: User = Depends(require_perm("site.manage"))):
     return _detail(await service.rollback(db, page_id, revision_id))
+
+
+@pages_router.get("/{page_id}/draft-snapshots")
+async def draft_snapshots(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_perm("site.manage"))):
+    return {"items": [_draft_snapshot(s) for s in await service.list_draft_snapshots(db, page_id)]}
+
+
+@pages_router.post("/{page_id}/draft-snapshots/{snapshot_id}/restore")
+async def restore_draft_snapshot(page_id: uuid.UUID, snapshot_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                                 user: User = Depends(require_perm("site.manage"))):
+    return _detail(await service.restore_draft_snapshot(db, page_id, snapshot_id, user.id))
+
+
+@pages_router.post("/{page_id}/discard-draft")
+async def discard_draft(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_perm("site.manage"))):
+    return _detail(await service.discard_draft(db, page_id, user.id))
 
 
 @pages_router.post("/{page_id}/archive")
