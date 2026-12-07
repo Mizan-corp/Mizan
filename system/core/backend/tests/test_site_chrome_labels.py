@@ -74,7 +74,8 @@ class ChromeLabelRenderTests(unittest.TestCase):
 
     def test_a_theme_with_no_labels_renders_as_before(self):
         plain = {"header": {"links": [{"label": "About", "href": "/about"}], "bar_cta_label": "Call us",
-                            "bar_cta_href": "/contact", "search_placeholder": "Search"},
+                            "bar_cta_href": "/contact", "search_enabled": True,
+                            "search_target": "/search", "search_placeholder": "Search"},
                  "footer": {"lines": ["Suez, Egypt"], "groups": [{"title": "Shop",
                             "links": [{"label": "All", "href": "/products"}]}]}}
         for lang in ("ar", "en"):
