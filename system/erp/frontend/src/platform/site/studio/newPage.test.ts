@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {newPagePayload} from './newPage';
+import type {PageNode} from './pagetree';
 import {assertNativeTree,nativeNodes} from './nativeTree';
 describe('new native page',()=>{
  it('creates editable S2 content with an exact title and address',()=>{
@@ -33,4 +34,17 @@ describe('new native page',()=>{
   for(const slug of ['','UPPER','a b','/about','a--b','-abc','abc-','x'.repeat(81)])
    expect(()=>newPagePayload({titles:{en:'Title'},slug})).toThrow();
  });
+});
+
+// Rule zero: a page that begins as an unstyled surface is the defect. The body
+// column arrives as the card the content_card preset uses, so a fresh page
+// looks finished before anyone styles it. Existing pages are untouched: this
+// runs only when a page is created.
+it('a new page body arrives as a finished card',()=>{
+ const {tree}=newPagePayload({slug:'about',titles:{en:'About'}});
+ const desk=(n:PageNode)=>((n.settings?.desktop??{}) as unknown) as Record<string,unknown>;
+ const body=tree.children![0].children![0];
+ expect(body.type).toBe('column');
+ expect(desk(body)).toMatchObject({background:'card',rounded:true,shadow:'m',padding:'l'});
+ expect(body.children![0].type).toBe('heading');
 });
