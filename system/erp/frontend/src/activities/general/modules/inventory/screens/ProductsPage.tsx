@@ -27,11 +27,11 @@ import { ProductDetailModal } from "@activities/general/modules/inventory/compon
 import { groupSubcategories } from "@activities/general/modules/inventory/lib";
 
 interface Product extends ProductRow {
-  size?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
+  size?: string | null; name_en?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", slug: "", barcode: "", unit: "قطعة", retail_price: "", wholesale_price: "", cost_price: "", subcategory_id: "", tax_code: "standard" as TaxCode };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", retail_price: "", wholesale_price: "", cost_price: "", subcategory_id: "", tax_code: "standard" as TaxCode };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -66,7 +66,7 @@ export default function ProductsPage() {
   }
   function openEdit(p: Product) {
     setForm({
-      name: p.name, slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit,
+      name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit,
       retail_price: p.retail_price, wholesale_price: p.wholesale_price,
       cost_price: p.cost_price ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
     });
@@ -77,7 +77,7 @@ export default function ProductsPage() {
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = {
-        name: form.name, slug: form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
+        name: form.name, name_en: form.name_en.trim() || null, slug: form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
         retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0",
         subcategory_id: form.subcategory_id || null, tax_code: form.tax_code,
         extra: cleanExtra(extra),
@@ -189,6 +189,7 @@ export default function ProductsPage() {
             onExtra={setExtra}
             builtin={{
               name: <Input id="f-product-name" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />,
+              name_en: <Input id="f-product-name_en" dir="ltr" value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />,
               barcode: <Input id="f-product-barcode" className="num" dir="ltr" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />,
               slug: <Input id="f-product-slug" className="num" dir="ltr" placeholder="dell-latitude-5490" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />,
               unit: <Input id="f-product-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />,

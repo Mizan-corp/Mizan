@@ -106,6 +106,10 @@
           "locked": true
         },
         {
+          "key": "name_en",
+          "label": "الاسم بالإنجليزي"
+        },
+        {
           "key": "barcode",
           "label": "الباركود"
         },

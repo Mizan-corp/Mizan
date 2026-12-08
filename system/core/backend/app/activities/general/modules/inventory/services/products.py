@@ -329,7 +329,7 @@ async def _check_subcategory_exists(db: AsyncSession, subcategory_id: uuid.UUID 
 
 async def create_product(db: AsyncSession, data: ProductCreate, current_user_id: uuid.UUID) -> ProductOut:
     payload = data.model_dump()
-    for key in ("code", "barcode"):
+    for key in ("code", "barcode", "name_en"):
         if not payload.get(key):
             payload[key] = None
     await _check_subcategory_exists(db, data.subcategory_id)
@@ -389,7 +389,7 @@ async def update_product(
     payload = data.model_dump(exclude_none=True)
     if payload.pop("clear_subcategory", False) and "subcategory_id" not in payload:
         payload["subcategory_id"] = None
-    for key in ("code", "barcode"):
+    for key in ("code", "barcode", "name_en"):
         if key in payload and not payload[key]:
             payload[key] = None  # "" clears it
     if "subcategory_id" in payload:
