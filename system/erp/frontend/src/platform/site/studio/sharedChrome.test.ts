@@ -39,3 +39,15 @@ it('accepts the show-brand-with-logo switch losslessly and refuses a non-boolean
  (bad.header as any).show_brand_with_logo='yes';
  expect(chromeProblems(bad)).not.toEqual([]);
 });
+
+it('refuses a nav link that has no name of its own',()=>{
+ // The add buttons used to prefill "New link", so an untouched link shipped to the
+ // public header labelled "New link" pointing at the site root. The label starts
+ // empty now and this guard is what stops it reaching a save.
+ const next=structuredClone(value);
+ next.header!.links=[{label:'',href:'/'}];
+ expect(chromeProblems(next)).not.toEqual([]);
+ const named=structuredClone(value);
+ named.header!.links=[{label:'Store',href:'/'}];
+ expect(chromeProblems(named)).toEqual([]);
+});
