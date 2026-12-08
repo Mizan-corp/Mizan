@@ -69,30 +69,33 @@ class DescriptionScopeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v3_row_never_unlocks_description(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V3, [P1])
-        self.db.execute.return_value = first_row(P1, 'Widget')
+        # The name's other language is part of the name consent, so the row
+        # carries it. Contract widened deliberately (v4 name-languages note),
+        # not relaxed: optional fields stay out until they are opted in.
+        self.db.execute.return_value = first_row(P1, 'Widget', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], None)
         # The description column was not even selected.
         stmt = self.db.execute.call_args.args[0]
-        self.assertEqual(len(stmt.selected_columns), 2)
+        self.assertEqual(len(stmt.selected_columns), 3)  # id, name, name_en
 
     async def test_v4_without_show_description_selects_no_description(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=False)
-        self.db.execute.return_value = first_row(P1, 'Widget')
+        self.db.execute.return_value = first_row(P1, 'Widget', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], None)
         stmt = self.db.execute.call_args.args[0]
-        self.assertEqual(len(stmt.selected_columns), 2)
+        self.assertEqual(len(stmt.selected_columns), 3)  # id, name, name_en
 
     async def test_v4_with_show_description_returns_bounded_text(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', 'A plain description.')
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'A plain description.')
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], 'A plain description.')
 
     async def test_over_bound_description_fails_closed(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', 'x' * 2001)
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'x' * 2001)
         with self.assertRaises(SourceUnavailable):
             await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
 
@@ -112,7 +115,7 @@ class DescriptionScopeTests(unittest.IsolatedAsyncioTestCase):
     async def test_public_audience_accepts_v4_for_elements(self):
         ctx = SourceContext(A, 'en', frozenset({'inventory'}), audience='public')
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', 'Public-safe text.')
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'Public-safe text.')
         item = await c.read_scoped_item(self.db, ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], 'Public-safe text.')
 
@@ -238,7 +241,7 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_item_row_query_is_tenant_scoped(self):
         self.db.scalar = AsyncMock(return_value=policy(c.SCHEMA_V4, [P1], show_description=False))
-        self.db.execute.return_value = first_row(P1, 'Widget')
+        self.db.execute.return_value = first_row(P1, 'Widget', None)
         item = await c.read_route_item(self.db, self.ctx, str(P1), ('name',))
         self.assertEqual(item['name'], 'Widget')
         sql = where_sql(self.db.execute.call_args.args[0])
