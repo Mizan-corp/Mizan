@@ -1336,7 +1336,13 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         icons_style = f' style="--ord-icons:{order_map["icons"]}"' if order_map else ""
         brand_html = f'<span class="mz-site-brand"{brand_style}>{_esc(str(brand)[:80])}</span>' if brand else ""
         logo = _safe_src(header.get("logo"))
-        logo_html = f'<img class="mz-site-logo"{brand_style} src="{_esc(logo)}" alt="">' if logo else ""
+        # An empty alt on the logo left screen readers with an unlabelled image on every
+        # page. Site settings may name it; otherwise the site name stands in for it.
+        logo_alt = header.get("logo_alt")
+        if not isinstance(logo_alt, str) or not logo_alt.strip():
+            logo_alt = brand if isinstance(brand, str) else ""
+        logo_html = (f'<img class="mz-site-logo"{brand_style} src="{_esc(logo)}" alt="{_esc(logo_alt.strip()[:120])}">'
+                     if logo else "")
         if brand_href and (brand_html or logo_html):
             # The brand and the logo are the way back to the site root, so they are one
             # link when the workspace has a home page for that address to serve. With no

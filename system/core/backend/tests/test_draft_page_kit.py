@@ -180,7 +180,7 @@ class ChromeLogoGroupTests(unittest.TestCase):
   theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg','links':[{'label':'Shop','href':'/shop'}]},
                'footer':{'lines':['حقوق النشر'],'groups':[{'title':'الشركة','links':[{'label':'من نحن','href':'/about'}]},{'title':'Escaped <b>','links':[{'label':'x','href':'/x'}]}]}}
   head,foot=_theme_chrome(theme_value,link_base='/site/studio')
-  self.assertIn('<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="">',head)
+  self.assertIn('<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="ويريا">',head)
   self.assertIn('mz-site-brand',head)
   self.assertIn('mz-footer-groups',foot);self.assertIn('الشركة',foot);self.assertIn('href="/site/studio/about"',foot)
   self.assertIn('Escaped &lt;b&gt;',foot)
@@ -192,7 +192,7 @@ class ChromeLogoGroupTests(unittest.TestCase):
   self.assertIn('<span class="mz-site-brand">ويريا</span>',head)
   head,_=_theme_chrome(theme_value,link_base='/site/studio',brand_href='/site/studio')
   self.assertIn('<a class="mz-site-brand-link" href="/site/studio">'
-                '<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="">'
+                '<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="ويريا">'
                 '<span class="mz-site-brand">ويريا</span></a>',head)
   self.assertNotIn('href="javascript:',head)
  def test_render_drops_unsafe_logo(self):

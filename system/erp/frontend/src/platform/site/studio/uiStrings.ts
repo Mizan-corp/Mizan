@@ -376,6 +376,8 @@ const en:Record<string,string>={
   "مجموعة جديدة":"New group",
   "رابط اللوجو (اختياري)":"Logo URL (optional)",
   "لوجو الموقع":"Site logo URL",
+  "نص بديل اللوجو (اختياري)":"Logo alt text (optional)",
+  "نص بديل اللوجو":"Logo alt text",
   "ضيف مجموعة":"Add group",
   "ضيف":"Add",
   "تحريك":"Move",
