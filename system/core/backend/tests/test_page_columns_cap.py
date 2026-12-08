@@ -36,7 +36,12 @@ class ColumnsCap(unittest.TestCase):
         self.assertTrue(any("columns holds 1 to 12 column nodes" in p for p in problems), problems)
 
     def test_twelve_columns_render_one_grid_cell_each(self):
-        from app.platform.site.render import render_page
+        # The body carries one cell per column; the grid rule and its narrow-viewport
+        # fallbacks live in the document's stylesheet, so they are asserted there.
+        from app.platform.site.render import render_document, render_page
         html = render_page(tree(12), lang="en")
-        self.assertIn("mz-columns-12", html)
-        self.assertIn(".mz-columns-12{grid-template-columns:repeat(12,minmax(0,1fr))}", html)
+        self.assertIn('class="mz-columns mz-columns-12"', html)
+        self.assertEqual(html.count('<div class="mz-column">'), 12)
+        document = render_document(tree(12), {"titles": {"en": "Hi"}, "languages": ["en"]}, lang="en")
+        self.assertIn(".mz-columns-12{grid-template-columns:repeat(12,minmax(0,1fr))}", document)
+        self.assertIn(".mz-columns-12{grid-template-columns:1fr}", document)
