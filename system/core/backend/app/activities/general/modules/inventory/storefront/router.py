@@ -57,10 +57,24 @@ async def choices(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=D
     await read(db)
     tid=current_tenant_id.get();out={}
     for kind,model in [('products',Product),('categories',Category)]:
-        query=select(model.id,model.name).where(model.tenant_id==tid)
-        if kind=='products':query=query.where(Product.is_active.is_(True))
+        if kind=='products':
+            # What an author needs to pick a product for a card: the name in both
+            # languages, the price the card would print, and whether it has an image.
+            # This is the signed-in workspace's own catalogue; consent for the public
+            # page stays a separate policy.
+            query=select(Product.id,Product.name,Product.name_en,Product.retail_price,
+                         Product.image_url,Product.stock_status).where(
+                Product.tenant_id==tid,Product.is_active.is_(True))
+        else:
+            query=select(model.id,model.name).where(model.tenant_id==tid)
         rows=(await db.execute(query.order_by(model.name,model.id).limit(201))).all()
-        out[kind]={'items':[{'id':str(key),'name':name} for key,name in rows[:200]],'truncated':len(rows)>200}
+        if kind=='products':
+            items=[{'id':str(r[0]),'name':r[1],'name_en':r[2] or None,
+                    'price':format(r[3],'f') if r[3] is not None else None,
+                    'image_url':r[4] or None,'stock_status':r[5] or None} for r in rows[:200]]
+        else:
+            items=[{'id':str(r[0]),'name':r[1]} for r in rows[:200]]
+        out[kind]={'items':items,'truncated':len(rows)>200}
     return out
 
 class CardPublicationIn(BaseModel):
