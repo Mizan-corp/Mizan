@@ -2,12 +2,13 @@ import {useState} from 'react';
 import type {PageNode} from './pagetree';
 import type {CardPlan} from './nativeCards';
 import {getUILang,t} from './uiStrings';
+import {siteRequestHeaders} from './sitePages';
 export default function NativeCardControls({node,language,onChange,apiBase,soloRow,onSoloRow}:{node:PageNode;language:'en'|'ar';apiBase:string;soloRow:boolean;onSoloRow:()=>void;onChange:(plan:CardPlan|null)=>void}){
  const ar=true; // Arabic-first UI chrome, content lang suffix kept
  const plan=node.card?.content[language];
  const [choices,setChoices]=useState<Array<{id:string;name:string}>|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
  async function loadChoices(){setLoading(true);setError('');try{
-  const [p,c]=await Promise.all(['/site/module-settings/inventory/cards','/site/module-settings/inventory/choices'].map(async path=>{const response=await fetch(apiBase+path,{credentials:'include'});if(!response.ok)throw Error('Unavailable');return response.json()}));
+  const [p,c]=await Promise.all(['/site/module-settings/inventory/cards','/site/module-settings/inventory/choices'].map(async path=>{const response=await fetch(apiBase+path,{credentials:'include',headers:siteRequestHeaders(apiBase,'GET',false,document.cookie)});if(!response.ok)throw Error('Unavailable');return response.json()}));
   if(!Array.isArray(p.value?.products)||!p.value.products.every((x:unknown)=>typeof x==='string')||!Array.isArray(c.products?.items))throw Error('Unverified');
   const allowed=new Set(p.value.products);const rows=c.products.items.filter((x:{id:string})=>allowed.has(x.id));
   if(rows.some((x:{id:unknown;name:unknown})=>typeof x.id!=='string'||typeof x.name!=='string'))throw Error('Unverified');setChoices(rows);
