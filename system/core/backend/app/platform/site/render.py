@@ -1046,15 +1046,17 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
     # Only registry enum tokens become classes, never arbitrary CSS from the tree.
     settings = _settings(node, device)
     schema = PAGE_BLOCKS[node["type"]]["settings"]
-    # A card draws its background, padding and corner radius on the element inside the
-    # wrapper (see its branch in _render_node_inner), so those tokens must not also land
-    # on the wrapper.
+    # A card draws its background, padding, corner radius and edge on the element inside the
+    # wrapper (see its branch in _render_node_inner). A section echoes its padding on the
+    # inner <section> for the same reason. Either way the token must not also land on the
+    # wrapper, or the box would be padded twice.
     surface_owned = node["type"] == "card"
+    inner_owned = {"card": ("background", "padding", "border"), "section": ("padding",)}.get(node["type"], ())
     for key, value in settings.items():
-        if surface_owned and key in ("background", "padding"):
+        if key in inner_owned:
             continue
         spec = schema.get(key)
-        if isinstance(spec, tuple) and spec[0] == "choice" and value in spec[1]:
+        if isinstance(spec, tuple) and spec[0] in ("choice", "border") and value in spec[1]:
             classes.append("mz-" + key.replace("_", "-") + "-" + value)
     if settings.get("rounded") is True and not surface_owned:
         classes.append("mz-rounded")
@@ -1091,6 +1093,65 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
     class_value = _esc(" ".join(classes))
     style_attr = f' style="{style}"' if style else ""
     return f'<div id="{_esc(node["id"])}" class="mz-node {class_value}"{style_attr}>{rendered}</div>'
+
+
+_DEVICE_QUERIES = {"tablet": "(min-width:769px) and (max-width:1024px)", "mobile": "(max-width:768px)"}
+
+
+def _device_override_css(tree: dict) -> str:
+    """Per-device settings the single desktop render cannot express as a class.
+
+    The visitor page is rendered once from desktop settings. `visible` travels as a class and
+    width/min-height as a custom property, but padding, gap and column count decide the shape
+    of the box itself, so a declared tablet/mobile value becomes one id-scoped rule per node
+    under the matching breakpoint (docs/builder/responsive-publish.md). Only registry enum
+    tokens and whole column counts are emitted, never CSS from the tree, and the id selector
+    outranks the base `.mz-*` classes, so a device value wins wherever the cascade puts it.
+    A node that declares nothing for a device inherits the desktop value, exactly as the
+    studio's per-device preview merges settings."""
+    rules: dict[str, list[str]] = {"tablet": [], "mobile": []}
+
+    def walk(node) -> None:
+        if not isinstance(node, dict):
+            return
+        nid, ntype = node.get("id"), node.get("type")
+        declared = node.get("settings") if isinstance(node.get("settings"), dict) else {}
+        if isinstance(nid, str) and nid and PAGE_NODE_ID.fullmatch(nid) and ntype in PAGE_BLOCKS:
+            for device in ("tablet", "mobile"):
+                segment = declared.get(device) if isinstance(declared.get(device), dict) else {}
+                if not segment:
+                    continue
+                out = rules[device]
+                pad = segment.get("padding")
+                gap = segment.get("gap")
+                if ntype == "section":
+                    # Padding and gap sit on the inner <section>, the box the desktop render
+                    # already echoes the token onto.
+                    if isinstance(pad, str) and pad in _SPACER_PX:
+                        out.append(f"#{nid}>.mz-section{{padding:{_SPACER_PX[pad]}px}}")
+                    if isinstance(gap, str) and gap in _SPACER_PX:
+                        out.append(f"#{nid}>.mz-section{{gap:{_SPACER_PX[gap]}px}}")
+                elif ntype == "columns":
+                    stack = segment.get("stack")
+                    count = segment.get("columns")
+                    if stack is True:
+                        out.append(f"#{nid}>.mz-columns{{grid-template-columns:1fr}}")
+                    elif isinstance(count, int) and not isinstance(count, bool) and 1 <= count <= 12:
+                        out.append(f"#{nid}>.mz-columns{{grid-template-columns:repeat({count},minmax(0,1fr))}}")
+                    if isinstance(gap, str) and gap in _SPACER_PX:
+                        out.append(f"#{nid}>.mz-columns{{gap:{_SPACER_PX[gap]}px}}")
+                elif ntype == "column":
+                    if isinstance(pad, str) and pad in _SPACER_PX:
+                        out.append(f"#{nid}{{padding:{_SPACER_PX[pad]}px}}")
+                elif ntype == "card":
+                    if isinstance(pad, str) and pad in _SPACER_PX:
+                        out.append(f"#{nid}>.mz-card{{padding:{_SPACER_PX[pad]}px}}")
+        for child in node.get("children") or []:
+            walk(child)
+
+    walk(tree)
+    return "".join(f"@media{_DEVICE_QUERIES[device]}{{{''.join(rules[device])}}}"
+                   for device in ("tablet", "mobile") if rules[device])
 
 
 def _background_image_style(node_type: str, settings: dict, lang: str = "ar") -> str:
@@ -1177,6 +1238,16 @@ a.mz-card:focus-visible{outline:2px solid var(--primary,#651E2C);outline-offset:
 .mz-column:has(>.mz-node>.mz-card){display:flex;flex-direction:column}
 .mz-column>.mz-node:has(>.mz-card){display:flex;flex-direction:column;flex:1 0 auto;min-height:0}
 .mz-column>.mz-node:has(>.mz-card)>.mz-card{flex:1 0 auto}
+"""
+_BASE_CSS += """
+/* One seam between two padded bands (docs/builder/responsive-publish.md). Padding is the only
+   thing that separates one row from the next, so two padded rows used to sit 64px apart when
+   each column carried 32px. A row that follows another row gives up the top padding of its
+   columns, so the seam is one padding instead of two. A column that paints its own background
+   keeps its full box, and a card is untouched: its padding lives on the surface inside the
+   wrapper. */
+.mz-section>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]),
+.mz-canvas>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]){padding-top:0}
 """
 _BASE_CSS += """
 .mz-node{--mz-duration:.6s;--mz-delay:0s}.mz-animation-fade{animation:mz-fade var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-rise{animation:mz-rise var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-slide{animation:mz-slide var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-zoom{animation:mz-zoom var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-speed-quick{--mz-duration:.3s}.mz-animation-speed-normal{--mz-duration:.6s}.mz-animation-speed-slow{--mz-duration:1s}.mz-animation-delay-none{--mz-delay:0s}.mz-animation-delay-short{--mz-delay:.15s}.mz-animation-delay-long{--mz-delay:.35s}@keyframes mz-fade{from{opacity:0}to{opacity:1}}@keyframes mz-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}@keyframes mz-slide{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}@keyframes mz-zoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.mz-animation-fade,.mz-animation-rise,.mz-animation-slide,.mz-animation-zoom{animation:none!important;opacity:1;transform:none}}
@@ -1761,5 +1832,9 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                      cart=cart, cart_add_base=cart_add_base,
                                      checkout=checkout, track=track, account=account,
                                      services=services) + footer_html
+    # The tree's own per-device rules go last so a declared tablet/mobile value wins over the
+    # base stylesheet and the theme, and over the desktop token the body carries as a class.
+    device_css = _device_override_css(tree)
     return _DOCUMENT.render(language=lang, direction=direction,
-                            head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme), body=body)
+                            head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme)
+                                 + (f"<style>{device_css}</style>" if device_css else ""), body=body)

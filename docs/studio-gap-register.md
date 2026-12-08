@@ -587,3 +587,12 @@ needs no handling; the studio harness scripts that navigate to
 `studio.html?editor=tree` keep working against the native editor. The `/studio/` app
 built by `vite.studio.config.ts` and its deploy routes are untouched, so packaging is
 unchanged.
+
+## 2026-12-08 - PER-DEVICE PUBLISH + BLOCK PADDING, COLUMN BORDER, APOSTROPHE LINKS
+
+- GAP CLOSED: the published page ignored per-device settings. The visitor render ran once from the desktop segment; only `visible` and width/min-height were per-device. `render_document` now emits id-scoped media rules for the tablet (769-1024px) and mobile (<=768px) segments the tree declares: section padding and gap, columns track count and stack, columns gap, column padding, card padding. A page with no per-device value gets no rule and no extra bytes. Follow-up still desktop-only: background, border, rounded, hover, align, min-height tokens, section max-width.
+- GAP CLOSED: section padding was emitted on the wrapper div and the inner `<section>`, so a `padding-l` section served 64px top and bottom; card background/padding/border doubled the same way. Tokens owned by the inner box are now skipped on the wrapper.
+- Capability changed (insert defaults): a block that needs a box arrives with 16px wrapper padding (`s`, was `m`); one-line blocks (heading, text, button, icon, divider, spacer, add_to_cart) arrive with a bare column; new cards and the `card_row`/`quote`/`contact` presets moved `m` to `s`. A seam rule makes the columns of a row that follows another row give up their top padding, so two padded rows sit one padding apart instead of two.
+- Capability added: `column.settings.border` with the card's token list (none/hairline/strong/brand); the API no longer answers 422 "'border' isn't a column setting".
+- Capability added: a raw apostrophe is accepted in `href` (it is a legal sub-delimiter; `%27` still works). Angle brackets and double quotes stay refused, and `url`/`embed` stay stricter because those values can land in a style.
+- Proof: 21 python renderer/manifest tests + 34 SDK tests green; 48 vitest files / 307 tests green over `src/platform/site`. Details and per-item old-page behaviour: docs/builder/responsive-publish.md.

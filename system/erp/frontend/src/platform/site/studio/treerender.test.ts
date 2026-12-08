@@ -391,3 +391,33 @@ describe('account_wishlist block preview', () => {
     expect(html).toContain('disabled');
   });
 });
+
+describe('a column edge and a link that carries an apostrophe', () => {
+  const bandTree = {
+    id: 'n_rootedge', type: 'section', settings: { desktop: {} }, content: {},
+    children: [{
+      id: 'n_colsedge', type: 'columns', settings: { desktop: { columns: 1 } }, content: {},
+      children: [{
+        id: 'n_coledge', type: 'column',
+        settings: { desktop: { background: 'card', padding: 'm', border: 'hairline' } }, content: {},
+        children: [{
+          id: 'n_btnedge', type: 'button', settings: {},
+          content: { en: { label: 'Chat', href: "https://wa.me/201558695202?text=I'd%20like" } },
+        }],
+      }],
+    }],
+  };
+  const html = () => renderToStaticMarkup(
+    createElement(TreePreview, { tree: bandTree as never, lang: 'en', device: 'desktop' }),
+  );
+  it('draws the border token on the column wrapper beside its background and padding', () => {
+    const tag = html().match(/<div[^>]*id="n_coledge"[^>]*>/)?.[0] ?? '';
+    expect(tag).toContain('mz-background-card');
+    expect(tag).toContain('mz-padding-m');
+    expect(tag).toContain('mz-border-hairline');
+  });
+  it('keeps a raw apostrophe in a link instead of dropping the link', () => {
+    // The link survives; React escapes the apostrophe inside the quoted attribute.
+    expect(html()).toContain("href=\"https://wa.me/201558695202?text=I&#x27;d%20like\"");
+  });
+});
