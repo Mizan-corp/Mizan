@@ -8,7 +8,7 @@ import WebsiteModuleSettings from './WebsiteModuleSettings';
 import NativeRepeatControls from './NativeRepeatControls';
 import NativeDataControls from './NativeDataControls';
 import NativeItemControls from './NativeItemControls';
-import {hasBindings,changeBinding,changeItemBinding,changeRepeat,changeCardRepeat,validResolvedTree,itemBindingSchema,itemRouteBindingSchema,type NativeBinding,type NativeItemBinding,type NativeRouteItemBinding,type NativeRepeatPlan,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
+import {hasBindings,hasDataReads,serviceSources,changeBinding,changeItemBinding,changeRepeat,changeCardRepeat,validResolvedTree,itemBindingSchema,itemRouteBindingSchema,type NativeBinding,type NativeItemBinding,type NativeRouteItemBinding,type NativeRepeatPlan,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
 import {needsWiderApproval} from './connectedApproval';
 import {updatedPageTitles,pageTitlesKey} from './pageTitles';
 import {readDraft,writeDraft,clearDraft} from './nativeDraftCache';
@@ -42,7 +42,7 @@ function arPreflight(detail:string):string{
  if(detail.startsWith('This page cannot be made public'))return getUILang()==='en'?`This page has external addresses (${list}) and cannot be made public right now. Only ${host?host+' ':''}addresses or relative links are allowed. Edit the page, publish it again, then enable public access. The page stays private until then.`:`الصفحة دي فيها عناوين خارجية (${list}) ومينفعش تتاح للعامة دلوقتي. المسموح بس عناوين ${host?host+' ':''}أو روابط نسبية. عدّل الصفحة وانشرها تاني وبعدين فعّل الإتاحة العامة. الصفحة بتفضل خاصة لحد كده.`;
  if(detail.startsWith('This address is public under a managed connected-data activation'))return getUILang()==='en'?'This address is public under a managed connected-data activation. The ordinary availability toggle cannot change a managed activation; its current state is unchanged.':'العنوان ده متاح للعامة تحت تفعيل بيانات متصلة مُدار. زر الإتاحة العادي مبيغيرش تفعيل مُدار؛ حالته الحالية زي ما هي.';
  if(detail.startsWith('This address has a managed connected-data activation'))return getUILang()==='en'?'This address has a managed connected-data activation, currently disabled. Re-enabling public access needs the separately approved operation; the ordinary toggle leaves it unchanged.':'العنوان ده عليه تفعيل بيانات متصلة مُدار، متوقف حاليًا. إعادة تفعيل الإتاحة العامة محتاجة العملية المعتمدة بشكل منفصل؛ الزر العادي بيسيبه زي ما هو.';
- if(detail.startsWith('Pages that read business data cannot be made public'))return getUILang()==='en'?'Pages that read business data cannot be made public in synthetic scope. Remove the connected-data elements first; the page stays private.':'الصفحات اللي بتقرا بيانات الشغل مينفعش تتاح للعامة في النطاق التجريبي. شيل العناصر المربوطة بالبيانات الأول؛ الصفحة بتفضل خاصة.';
+ if(detail.startsWith('Pages that read business data cannot be made public'))return getUILang()==='en'?'This page reads business data, so the ordinary toggle cannot make it public. Approve connected-data access in the section above instead; the page stays private until you do.':'الصفحة دي بتقرا بيانات من شغلك، فزر الإتاحة العادي مش هيفتحها للعامة. وافق على عرض البيانات المتصلة من القسم اللي فوق؛ الصفحة بتفضل خاصة لحد ما توافق.';
  if(detail.startsWith('This page is public in synthetic scope'))return getUILang()==='en'?'This page is public in synthetic scope, which cannot serve connected data. Disable public access first, then publish again. The previously published version is unchanged.':'الصفحة دي متاحة للعامة في النطاق التجريبي، وده مبيقدمش بيانات متصلة. وقّف الإتاحة العامة الأول، وبعدين انشر تاني. النسخة المنشورة السابقة زي ما هي.';
  if(detail.startsWith('The edited page reads data sources beyond the approved public set')){const m=detail.match(/\(([^)]+)\)/);const srcs=m?m[1]:'';return getUILang()==='en'?`The edited page reads data sources beyond the approved public set (${srcs}). Publishing was refused before any change. Approve the wider set from the connected-data section, then publish again; the previously published page is unchanged.`:`الصفحة المعدّلة بتقرا مصادر بيانات زيادة عن المجموعة العامة المعتمدة (${srcs}). النشر اترفض قبل أي تغيير. وافق على المجموعة الأوسع من قسم البيانات المتصلة، وبعدين انشر تاني؛ النسخة المنشورة السابقة زي ما هي.`;}
  if(detail.startsWith('A data source on this page is not currently exposable'))return getUILang()==='en'?detail:'مصدر بيانات على الصفحة دي مش متاح للعرض العام دلوقتي. راجع موافقة واختيار عرض الوحدة من إعدادات الموقع، وبعدين وافق تاني.';
@@ -251,8 +251,8 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
     catch(e){setPubError(e instanceof SiteApiError?(e.isForbidden?t('الحساب ده مش من حقه يغيّر الإتاحة.'):e.isConflict?(arPreflight(e.detail||'')||t('الإتاحة العامة اترفضت. الصفحة بتفضل خاصة.')):e.isInvalid?(arPreflight(e.detail||'')||t('مراجعة ما قبل النشر رفضت الإتاحة العامة. الصفحة بتفضل خاصة.')):t('تعذّر تغيير الإتاحة. حاول تاني.')):t('تعذّر تغيير الإتاحة. حاول تاني.'))}
     finally{setPubBusy(false)}
   };
-  const publishedBound=!!page?.published&&!!page.published_tree&&hasBindings(page.published_tree);
-  const publishedSources=publishedBound?collectBoundSources(page.published_tree as PageNode):[];
+  const publishedBound=!!page?.published&&!!page.published_tree&&hasDataReads(page.published_tree);
+  const publishedSources=publishedBound?[...new Set([...collectBoundSources(page.published_tree as PageNode),...serviceSources(page.published_tree as PageNode)])].sort():[];
   const toggleConnected=async(enable:boolean)=>{
     if(!page||pubBusy)return;
     setPubBusy(true);setPubError('');
