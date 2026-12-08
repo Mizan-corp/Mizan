@@ -47,6 +47,9 @@ class Product(TenantScoped, Base):
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     subcategory_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("subcategories.id", ondelete="RESTRICT"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
+    # Secondary-language name. The record's own name stays the Arabic one; a bilingual
+    # storefront falls back to it whenever this is empty.
+    name_en: Mapped[str | None] = mapped_column(String(256), nullable=True)
     code: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     # Public product address segment (/product/<slug>). Optional: a product without one
     # simply has no public page. Unique per workspace, case-insensitively (v113).

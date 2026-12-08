@@ -541,6 +541,8 @@ MIGRATIONS = [
         ALTER TABLE products             ADD COLUMN IF NOT EXISTS code varchar(32);
         ALTER TABLE products             ADD COLUMN IF NOT EXISTS shelf_number varchar(32);
         ALTER TABLE products             ADD COLUMN IF NOT EXISTS description text;
+        -- Secondary-language product name for bilingual storefronts.
+        ALTER TABLE products             ADD COLUMN IF NOT EXISTS name_en varchar(256);
         ALTER TABLE sales                ADD COLUMN IF NOT EXISTS returns_total numeric(12,2) NOT NULL DEFAULT 0;
         ALTER TABLE sales                ADD COLUMN IF NOT EXISTS last_paid_at timestamptz;
         ALTER TABLE customer_payments    ADD COLUMN IF NOT EXISTS sale_id uuid;

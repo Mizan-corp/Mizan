@@ -50,6 +50,7 @@ class ProductCreate(BaseModel):
     # Optional (INV-9): a workspace that hasn't made categories yet can still add products.
     subcategory_id: uuid.UUID | None = None
     name: str = Field(..., min_length=1, max_length=256)
+    name_en: str | None = Field(None, max_length=256)
     code: str | None = Field(None, max_length=32)
     # Public product address segment (/product/<slug>); normalized in the service.
     slug: str | None = Field(None, max_length=120)
@@ -76,6 +77,7 @@ class ProductCreate(BaseModel):
 class ProductUpdate(BaseModel):
     model_config = _TRIM
     name: str | None = Field(None, min_length=1, max_length=256)
+    name_en: str | None = Field(None, max_length=256)
     code: str | None = Field(None, max_length=32)
     slug: str | None = Field(None, max_length=120)
     barcode: str | None = Field(None, max_length=64)
@@ -107,6 +109,7 @@ class ProductOut(BaseModel):
     id: uuid.UUID
     subcategory_id: uuid.UUID | None = None
     name: str
+    name_en: str | None = None
     code: str | None = None
     slug: str | None = None
     barcode: str | None
