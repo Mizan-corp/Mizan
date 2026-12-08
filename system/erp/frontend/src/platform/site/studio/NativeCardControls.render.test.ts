@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {it,expect,vi,beforeEach,afterEach} from 'vitest';
+import {it,expect,vi,afterEach} from 'vitest';
 import {createElement as h} from 'react';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
 import NativeCardControls from './NativeCardControls';
