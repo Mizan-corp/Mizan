@@ -184,6 +184,17 @@ class ChromeLogoGroupTests(unittest.TestCase):
   self.assertIn('mz-site-brand',head)
   self.assertIn('mz-footer-groups',foot);self.assertIn('الشركة',foot);self.assertIn('href="/site/studio/about"',foot)
   self.assertIn('Escaped &lt;b&gt;',foot)
+ def test_brand_links_to_the_site_root_only_when_a_home_page_is_marked(self):
+  from app.platform.site.render import _theme_chrome
+  theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg'}}
+  head,_=_theme_chrome(theme_value,link_base='/site/studio')
+  self.assertNotIn('mz-site-brand-link',head)
+  self.assertIn('<span class="mz-site-brand">ويريا</span>',head)
+  head,_=_theme_chrome(theme_value,link_base='/site/studio',brand_href='/site/studio')
+  self.assertIn('<a class="mz-site-brand-link" href="/site/studio">'
+                '<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="">'
+                '<span class="mz-site-brand">ويريا</span></a>',head)
+  self.assertNotIn('href="javascript:',head)
  def test_render_drops_unsafe_logo(self):
   from app.platform.site.render import _theme_chrome
   head,_=_theme_chrome({'header':{'logo':'javascript:alert(1)','brand':'B'}},link_base=None)
