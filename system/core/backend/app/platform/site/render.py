@@ -1334,8 +1334,14 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         brand_style = f' style="--ord-brand:{order_map["brand"]}"' if order_map else ""
         search_style_attr = f' style="--ord-search:{order_map["search"]}"' if order_map else ""
         icons_style = f' style="--ord-icons:{order_map["icons"]}"' if order_map else ""
-        brand_html = f'<span class="mz-site-brand"{brand_style}>{_esc(str(brand)[:80])}</span>' if brand else ""
         logo = _safe_src(header.get("logo"))
+        # A logo and a brand name used to print together, so a site whose logo is a
+        # wordmark read its own name twice. The name still exists and still feeds the
+        # logo's alt text; it renders as visible text only when there is no logo, or
+        # when the author asks for both.
+        show_brand = header.get("show_brand_with_logo") is True
+        brand_html = (f'<span class="mz-site-brand"{brand_style}>{_esc(str(brand)[:80])}</span>'
+                      if brand and (not logo or show_brand) else "")
         # An empty alt on the logo left screen readers with an unlabelled image on every
         # page. Site settings may name it; otherwise the site name stands in for it.
         logo_alt = header.get("logo_alt")

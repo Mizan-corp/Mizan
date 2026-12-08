@@ -129,6 +129,7 @@ const en:Record<string,string>={
   "اختار العنصر الفرعي":"Choose the child element",
   "اختار مجموعة":"Choose a collection",
   "إعدادات الصفحة":"Page settings",
+  "اعرض اسم الموقع جنب اللوجو":"Show the site name next to the logo",
   "مفيش مصدر بيانات فيه حقول تناسب أطفال العمود ده.":"No collection has fields that fit this column children.",
   "اختار منتجات القسم ده":"Choose this category's products",
   "اختار نص متوافق من موديول مفعّل. النص الثابت محفوظ ومش بيُستخدم لو المصدر مش متوفر.":"Pick a compatible text source from an active module. The static text stays saved and is used if the source is unavailable.",
