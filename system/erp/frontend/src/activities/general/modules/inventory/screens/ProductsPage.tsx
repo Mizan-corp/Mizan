@@ -27,11 +27,11 @@ import { ProductDetailModal } from "@activities/general/modules/inventory/compon
 import { groupSubcategories } from "@activities/general/modules/inventory/lib";
 
 interface Product extends ProductRow {
-  size?: string | null; name_en?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
+  size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", retail_price: "", wholesale_price: "", cost_price: "", subcategory_id: "", tax_code: "standard" as TaxCode };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", retail_price: "", wholesale_price: "", cost_price: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -66,7 +66,7 @@ export default function ProductsPage() {
   }
   function openEdit(p: Product) {
     setForm({
-      name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit,
+      name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit, description: p.description ?? "",
       retail_price: p.retail_price, wholesale_price: p.wholesale_price,
       cost_price: p.cost_price ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
     });
@@ -78,6 +78,7 @@ export default function ProductsPage() {
     mutationFn: () => {
       const body: Record<string, unknown> = {
         name: form.name, name_en: form.name_en.trim() || null, slug: form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
+        description: form.description.trim() || null,
         retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0",
         subcategory_id: form.subcategory_id || null, tax_code: form.tax_code,
         extra: cleanExtra(extra),
@@ -193,6 +194,7 @@ export default function ProductsPage() {
               barcode: <Input id="f-product-barcode" className="num" dir="ltr" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />,
               slug: <Input id="f-product-slug" className="num" dir="ltr" placeholder="dell-latitude-5490" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />,
               unit: <Input id="f-product-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />,
+              description: <Input id="f-product-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />,
               retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,
               wholesale_price: <Input id="f-product-wholesale_price" className="num" inputMode="decimal" value={form.wholesale_price} onChange={(e) => setForm({ ...form, wholesale_price: e.target.value })} />,
               cost_price: <Input id="f-product-cost_price" className="num" inputMode="decimal" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />,
