@@ -1,0 +1,67 @@
+# A services page reads business data
+
+2026-12-08. Why a visitor could not ask for a service, and the rule that now says so.
+
+## What was wrong
+
+The serving path was already complete. `website_api/routers/public_pages.py` loads the
+merchant's published offerings for any page that carries a services catalogue or a request
+form (`_services_items`, through the Help Desk module's own consent-scoped provider), and
+`render.py` renders the real names, descriptions, starting prices and dropdown options when
+it receives them. With no data it renders its sample rows instead, which is what a visitor
+saw: "Sample service / Another service" and the note that the published site shows only what
+the merchant publishes.
+
+The data never arrived because the page could not be given connected-data access. That
+operation refuses a page that "reads no business data", and the check behind it,
+`_has_bound_node`, only recognised `bindings`, `card` and `repeat` payloads. The two Help
+Desk blocks read the module's publication without any of those, so the page looked static to
+the gate and live to the renderer. Every attempt to publish the offerings therefore ended in
+the sample path.
+
+## The rule
+
+`app/platform/site/data_reads.py` owns it, free of framework imports so it can be tested
+directly:
+
+- `has_data_reads(tree)`: true when the tree carries a binding, a card plan, a repeat plan,
+  or a `services_catalog` / `service_request` block.
+- `data_read_sources(tree)`: the sorted `module.source` pairs the tree reads, including
+  `helpdesk.services` for those two blocks.
+
+`service.py` delegates its `_has_bound_node` and `bound_sources` to those two functions, so
+every gate that asks the question gets the same answer.
+
+## What the gates do with it
+
+- Making a page public in synthetic scope refuses a page that reads business data. A services
+  page therefore cannot be made public with sample data; it needs the connected-data
+  approval.
+- Enabling connected-data access requires such a page and records `helpdesk.services` in
+  `approved_sources`.
+- Publishing a page into an activation that is already public in synthetic scope is refused,
+  and republishing a connected page refuses a source set wider than the approved one. Adding
+  a services block to an already approved page is inside the approval; adding a binding to a
+  different module is not.
+
+## How a merchant makes the offerings live
+
+1. Publish the page.
+2. If it was already public with the ordinary toggle, turn that off first; the synthetic
+   scope cannot serve connected data.
+3. Turn on connected-data access and confirm the audience wording. The approval pins
+   `helpdesk.services`.
+4. The visitor page then renders the published offerings, and the request form's dropdown
+   lists exactly those, each with the opaque key the form posts.
+
+## What is still missing
+
+- **One name per offering.** `helpdesk_offerings.name` is a single column, so a bilingual
+  site shows Arabic service names on its English page. That is a second migration of the same
+  shape as `products.name_en`, not part of this change.
+- **The Studio canvas shows the samples.** Previews, exports and the canvas never receive
+  live offerings, so the sample rows stay there by design while the published page is real.
+- **The data panel lists the source, not a picker.** `GET /site/data` discovers
+  `helpdesk.services` from the collection registry when the module is active. The services
+  blocks do not need a binding to read it: the module's website publication is the
+  selection.

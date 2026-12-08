@@ -52,6 +52,20 @@ export function changeItemBinding(tree:PageNode,id:string,language:'en'|'ar',bin
  if(!visit(next))throw Error('Element not found.');return next;
 }
 export function hasBindings(tree:PageNode):boolean{return !!tree.bindings||!!tree.repeat||!!tree.card||(tree.children??[]).some(hasBindings);}
+
+// Mirrors app/platform/site/data_reads.py: the Help Desk service blocks read the module's
+// website publication without a binding payload, so a page carrying one still reads business
+// data. Without this mirror the publish dialog offered such a page the ordinary public
+// toggle, the server refused it as connected data, and the approval that makes the
+// offerings live was unreachable from the UI.
+export const SERVICE_DATA_BLOCKS:Record<string,string>={services_catalog:'helpdesk.services',service_request:'helpdesk.services'};
+export function serviceSources(tree:PageNode):string[]{
+ const found=new Set<string>();
+ const visit=(n:PageNode)=>{const source=SERVICE_DATA_BLOCKS[String(n.type)];if(source)found.add(source);(n.children??[]).forEach(visit);};
+ visit(tree);
+ return [...found].sort();
+}
+export function hasDataReads(tree:PageNode):boolean{return hasBindings(tree)||serviceSources(tree).length>0;}
 export function changeBinding(tree:PageNode,id:string,language:'en'|'ar',binding:NativeBinding|null):PageNode{
  const next=structuredClone(tree);const visit=(n:PageNode):boolean=>{if(n.id===id){if(n.type!=='heading'||n.repeat)throw Error('Remove collection before scalar binding.');if(n.bindings&&n.bindings.schema!==bindingSchema)throw Error('Remove the existing binding first.');const content:Partial<Record<'en'|'ar',{text:NativeBinding}>>={...(n.bindings?.schema===bindingSchema?(n.bindings as NativeBindings).content:{})};if(binding)content[language]={text:structuredClone(binding)};else delete content[language];if(Object.keys(content).length)n.bindings={schema:bindingSchema,content};else delete n.bindings;return true;}return(n.children??[]).some(visit);};
  if(!visit(next))throw Error('Heading not found.');return next;
