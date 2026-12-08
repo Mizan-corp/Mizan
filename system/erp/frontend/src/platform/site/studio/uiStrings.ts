@@ -128,6 +128,7 @@ const en:Record<string,string>={
   "احفظ مسودة الصفحة دي. تصميم الموقع ليه حفظ لوحده.":"Save this page draft. Site design has its own separate save.",
   "اختار العنصر الفرعي":"Choose the child element",
   "اختار مجموعة":"Choose a collection",
+  "مفيش مصدر بيانات فيه حقول تناسب أطفال العمود ده.":"No collection has fields that fit this column children.",
   "اختار منتجات القسم ده":"Choose this category's products",
   "اختار نص متوافق من موديول مفعّل. النص الثابت محفوظ ومش بيُستخدم لو المصدر مش متوفر.":"Pick a compatible text source from an active module. The static text stays saved and is used if the source is unavailable.",
   "اختيار الصفحة بيحدد عنوان بس. المسودات بتفضل خاصة، وده مش بيعمل مسار عام. راجع تسمية كل لينك قبل الحفظ.":"Choosing a page only fills an address. Drafts stay private and no public route is created. Review every link label before saving.",
