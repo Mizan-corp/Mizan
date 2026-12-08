@@ -53,6 +53,7 @@ The canon. Code, reviews and designs are measured against these.
 - Native pages: [draft page set](native-draft-page-set.md), [page creation](native-page-creation.md), [page titles](native-page-titles.md), [product card acceptance](native-product-card-local-acceptance.md)
 - Visitor runtime: [boundary proposal](visitor-runtime-boundary-proposal.md), [V1](visitor-runtime-v1-milestone.md), [V2](visitor-runtime-v2-milestone.md), [V3](visitor-runtime-v3-multipage-milestone.md), [V4](visitor-runtime-v4-gallery-titles-milestone.md)
 - [builder/](builder/) — the S2 page engine and page storage
+- [builder/card-block.md](builder/card-block.md) — the card block: border tokens, one-link cards, equal height across a row
 - [branding-onboarding-design.md](branding-onboarding-design.md) — workspace branding and onboarding redesign
 - [core-site-reflection-scope.md](core-site-reflection-scope.md) — shared core website reflection scope
 
