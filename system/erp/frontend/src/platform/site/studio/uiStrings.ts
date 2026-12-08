@@ -243,6 +243,8 @@ const en:Record<string,string>={
   "تعذّر التأكد من المنتجات المسموحة. اختيار القسم ما اتغيرش.":"Could not verify allowed products. Category selection unchanged.",
   "تعذّر التأكد من مصادر البيانات. المحتوى الحالي ما اتغيرش.":"Could not verify data sources. Current content unchanged.",
   "تعذّر التأكد من مصادر المجموعات.":"Could not verify collection sources.",
+  "السماح بحالة توفر المنتج":"Allow product availability",
+  "السماح بحالة توفر المنتج للموقع":"Allow product availability for the site",
   "تعذّر الترجيع. حاول تاني.":"Restore failed. Try again.",
   "تعذّر النشر. حاول تاني.":"Publishing failed. Try again.",
   "تعذّر تغيير الإتاحة. حاول تاني.":"Could not change availability. Try again.",
