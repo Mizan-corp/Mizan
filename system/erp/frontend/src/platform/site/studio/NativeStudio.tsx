@@ -1,5 +1,6 @@
 import {nativeProjectionMap} from './nativeProjectionMap';
 import {missingCopyCounts,pickContentLanguage} from './contentLang';
+import {deadLinkCount} from './deadLinks';
 import NativeCardControls from './NativeCardControls';
 import NativeCardRepeatControls from './NativeCardRepeatControls';
 import {changeCard,type CardPlan} from './nativeCards';
@@ -117,6 +118,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
   const pubCardRef=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{if(pubRefusal)pubCardRef.current?.scrollTo({top:0,behavior:'smooth'})},[pubRefusal]);
   const [pubAccess,setPubAccess]=useState<PublicAccess|null>(null);
+  const [pubPages,setPubPages]=useState<{slug:string;status?:string;is_home?:boolean}[]>([]);
   const [revisions,setRevisions]=useState<Revision[]>([]);
   const [snapshots,setSnapshots]=useState<DraftSnapshot[]>([]);
   const [resolved,setResolved]=useState<{key:string;tree:PageNode}|null>(null),[dataError,setDataError]=useState('');
@@ -228,8 +230,8 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
   const openPublish=async()=>{
     if(!page)return;
     setPublishOpen(true);setPubDone(false);setPubError('');setPubRefusal('');
-    try{const [acc,revs,snaps]=await Promise.all([api.getPublicAccess(page.id),api.listRevisions(page.id),api.listDraftSnapshots(page.id)]);setPubAccess(acc);setRevisions(revs.items);setSnapshots(snaps.items)}
-    catch{setPubAccess(null);setRevisions([]);setSnapshots([])}
+    try{const [acc,revs,snaps,listed]=await Promise.all([api.getPublicAccess(page.id),api.listRevisions(page.id),api.listDraftSnapshots(page.id),api.listPages()]);setPubAccess(acc);setRevisions(revs.items);setSnapshots(snaps.items);setPubPages(Array.isArray(listed.items)?listed.items:[])}
+    catch{setPubAccess(null);setRevisions([]);setSnapshots([]);setPubPages([])}
   };
   const doPublish=async()=>{
     if(!page||pubBusy)return;
@@ -407,6 +409,11 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
         ].filter(Boolean);
         if (!parts.length) return null;
         return <p className="mz-publish-missing">{`قبل النشر: ${parts.join('، و')}. الصفحة بتنشر عادي، والناقص بيظهر باللغة التانية.`}</p>;
+      })()}
+      {(() => {
+        const dead = deadLinkCount(history?.tree ?? page.draft_tree, theme, pubPages);
+        if (!dead) return null;
+        return <p className="mz-publish-missing">{`قبل النشر: ${dead} لينك مش وراه صفحة. الصفحة بتنشر عادي.`}</p>;
       })()}
       {page.published&&pubAccess&&!publishedBound&&<div className="mz-publish-actions"><button className="mz-btn ghost" disabled={pubBusy} onClick={()=>void togglePublic()}>{pubAccess.enabled?t('وقّف الإتاحة'):t('خلّيها متاحة للناس')}</button></div>}
       {pubError&&<p role="alert" className="mz-publish-error">{pubError}</p>}
