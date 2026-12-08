@@ -90,3 +90,12 @@ it('accepts the text color tones on heading and text and refuses them elsewhere'
   (otherBlock.children![0].children![0].children![0].settings.desktop as Record<string,unknown>).tone='card';
   expect(()=>assertNativeTree(otherBlock)).toThrow();
 });
+
+it('accepts a row of twelve columns and refuses thirteen',()=>{
+ const column=(i:number):PageNode=>({id:`n_col${String(i).padStart(2,'0')}`,type:'column',settings:{},content:{},children:[
+   {id:`n_hd${String(i).padStart(3,'0')}`,type:'heading',settings:{desktop:{level:2}},content:{en:{text:'Hi'}}}]} as PageNode);
+ const row=(n:number):PageNode=>({id:'n_root9',type:'section',settings:{desktop:{}},content:{},children:[
+   {id:'n_cols9',type:'columns',settings:{},content:{},children:Array.from({length:n},(_,i)=>column(i))}]} as PageNode);
+ expect(()=>assertNativeTree(row(12))).not.toThrow();
+ expect(()=>assertNativeTree(row(13))).toThrow();
+});
