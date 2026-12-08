@@ -468,6 +468,17 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     return row
 
 
+def _page_language(titles, lang_override: str | None) -> str:
+    """The language a page serves: the workspace default, or a requested one it carries.
+    The renderer and the services read both use this, so the offerings a visitor sees are
+    in the same language as the page around them."""
+    languages = [k for k in (titles or {}).keys() if isinstance(k, str) and k] or ["en"]
+    default_lang = "ar" if "ar" in languages else languages[0]
+    if isinstance(lang_override, str) and lang_override in languages:
+        return lang_override
+    return default_lang
+
+
 async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id: uuid.UUID, canonical: str,
                          link_base: str | None = None, query: str | None = None,
                          lang_override: str | None = None, route_item: str | None = None,
@@ -489,11 +500,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
 
     tree = page.published_tree
     titles = page.titles or {}
-    languages = [k for k in titles.keys() if isinstance(k, str) and k] or ["en"]
-    default_lang = "ar" if "ar" in languages else languages[0]
-    lang = default_lang
-    if isinstance(lang_override, str) and lang_override in languages:
-        lang = lang_override
+    lang = _page_language(titles, lang_override)
+    default_lang = _page_language(titles, None)
 
     await service.check_bound_tree(db, tree)
     ctx = SourceContext(tenant_id, lang, frozenset(await get_active_modules(db)), audience="public",
@@ -734,9 +742,12 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # selection, so it reads in connected scope only (a synthetic activation has
         # no connected data by definition) and needs no session.
         if _has_services_block(page.published_tree) and row.allow_data:
+            # The offerings follow the page's own language, so an English page never shows
+            # Arabic service names.
             services_data = await _services_items(db, row.tid,
                                                   with_keys=_has_request_block(page.published_tree),
-                                                  language=lang)
+                                                  language=_page_language(page.titles,
+                                                                          request.query_params.get("lang")))
             service_q = request.query_params.get("service")
             if isinstance(services_data, dict) and isinstance(service_q, str) and _SERVICE_KEY.fullmatch(service_q):
                 # Matched against the published options at render time; a key that is not
