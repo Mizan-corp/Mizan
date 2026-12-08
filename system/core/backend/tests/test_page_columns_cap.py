@@ -45,3 +45,17 @@ class ColumnsCap(unittest.TestCase):
         document = render_document(tree(12), {"titles": {"en": "Hi"}, "languages": ["en"]}, lang="en")
         self.assertIn(".mz-columns-12{grid-template-columns:repeat(12,minmax(0,1fr))}", document)
         self.assertIn(".mz-columns-12{grid-template-columns:1fr}", document)
+
+    def test_a_twelve_weight_track_list_passes(self):
+        # Dragging the dividers of a wide row stores one weight per column; the
+        # validator's track rule was still bounded at six, so a resized twelve-column
+        # row was refused after it had already been drawn.
+        page = tree(12)
+        page["children"][0]["settings"] = {"desktop": {"tracks": [1] * 12}}
+        self.assertEqual(page_problems(page, languages=("en",)), [])
+
+    def test_thirteen_track_weights_are_refused(self):
+        page = tree(12)
+        page["children"][0]["settings"] = {"desktop": {"tracks": [1] * 13}}
+        problems = page_problems(page, languages=("en",))
+        self.assertTrue(any("2 to 12 track weights" in p for p in problems), problems)

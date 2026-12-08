@@ -888,9 +888,9 @@ def _page_setting_problems(where: str, kind, value) -> list[str]:
         ok = isinstance(value, int) and not isinstance(value, bool) and kind[1] <= value <= kind[2]
         return [] if ok else [f"{where} must be a whole number between {kind[1]} and {kind[2]}"]
     if isinstance(kind, tuple) and kind[0] == "tracks":
-        ok = (isinstance(value, list) and 2 <= len(value) <= 6
+        ok = (isinstance(value, list) and 2 <= len(value) <= 12
               and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0.2 <= v <= 8 for v in value))
-        return [] if ok else [f"{where} must be 2 to 6 track weights between 0.2 and 8"]
+        return [] if ok else [f"{where} must be 2 to 12 track weights between 0.2 and 8"]
     return [f"{where} has a kind this validator doesn't know"]  # a registry bug, not user data
 
 
