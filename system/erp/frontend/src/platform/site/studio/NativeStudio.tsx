@@ -1,5 +1,5 @@
 import {nativeProjectionMap} from './nativeProjectionMap';
-import {pickContentLanguage} from './contentLang';
+import {missingCopyCounts,pickContentLanguage} from './contentLang';
 import NativeCardControls from './NativeCardControls';
 import NativeCardRepeatControls from './NativeCardRepeatControls';
 import {changeCard,type CardPlan} from './nativeCards';
@@ -399,6 +399,15 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       <li className={Object.values(titles).some(x=>typeof x==='string'&&x.trim())?'ok':'warn'}>{Object.values(titles).some(x=>typeof x==='string'&&x.trim())?t('الصفحة ليها عنوان'):t('الصفحة محتاجة عنوان قبل النشر')}</li>
       <li className="info">{page.published?t('الصفحة منشورة قبل كده. النشر بيحدّث النسخة العامة وبيحفظ نسخة جديدة.'):t('أول نشرة للصفحة دي. كل نشر بيتحفظ كنسخة تقدر ترجع لها.')}</li>
       </ul>
+      {(() => {
+        const missing = missingCopyCounts(history?.tree ?? page.draft_tree);
+        const parts = [
+          missing.ar ? `${missing.ar} عنصر ناقصه النسخة العربية` : '',
+          missing.en ? `${missing.en} عنصر ناقصه النسخة الإنجليزية` : '',
+        ].filter(Boolean);
+        if (!parts.length) return null;
+        return <p className="mz-publish-missing">{`قبل النشر: ${parts.join('، و')}. الصفحة بتنشر عادي، والناقص بيظهر باللغة التانية.`}</p>;
+      })()}
       {page.published&&pubAccess&&!publishedBound&&<div className="mz-publish-actions"><button className="mz-btn ghost" disabled={pubBusy} onClick={()=>void togglePublic()}>{pubAccess.enabled?t('وقّف الإتاحة'):t('خلّيها متاحة للناس')}</button></div>}
       {pubError&&<p role="alert" className="mz-publish-error">{pubError}</p>}
       <div className="mz-publish-actions"><button className="mz-btn primary" disabled={pubBusy||dirty||moduleDirty||sharedDirty||!Object.values(titles).some(x=>typeof x==='string'&&x.trim())} onClick={()=>void doPublish()}>{pubBusy?t('بننشر…'):t('انشر الصفحة')}</button><button className="mz-btn ghost" disabled={pubBusy} onClick={()=>setPublishOpen(false)}>{t('كمان مراجعة')}</button></div>

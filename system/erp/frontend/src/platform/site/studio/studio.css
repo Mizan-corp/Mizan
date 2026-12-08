@@ -419,6 +419,7 @@
 .mz-publish-checks li.ok{background:var(--teal-tint);border-color:var(--teal-soft);color:var(--teal-dark)}
 .mz-publish-checks li.warn{background:var(--amber-tint);border-color:#EBD9B4;color:#8a5c0e}
 .mz-publish-checks li.info{color:var(--ink-2)}
+.mz-publish-missing{margin:0;border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.7;border:1px dashed var(--gold-soft, #d9b46a);background:var(--sand);color:var(--ink)}
 .mz-publish-actions{display:flex;gap:10px}
 .mz-publish-link{display:block;background:var(--teal-tint);border:1px solid var(--teal-soft);color:var(--teal-dark);border-radius:12px;padding:12px 14px;font-size:13px;text-align:center;word-break:break-all;text-decoration:none;font-weight:600}
 .mz-publish-error{font-size:12.5px;color:var(--danger);background:#FBEAEA;border:1px solid #F0C9C9;border-radius:12px;padding:10px 14px;line-height:1.7}
