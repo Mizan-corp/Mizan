@@ -140,6 +140,7 @@ const en:Record<string,string>={
   "ادخل على مساحة العمل بتاعتك عشان تكمّل شغل على صفحاتك. مفيش أي حاجة هتتنشر من غير ما تختار بنفسك.":"Sign in to your workspace to keep working on your pages. Nothing publishes unless you choose it yourself.",
   "استخدم العمود ده ككارت منتج":"Use this column as a product card",
   "حط العمود في صف لوحده":"Put this column in its own row",
+  "الكارت محتاج تلات عناصر مربوطة قبل ما يشتغل: عنوان للاسم، ونص للسعر، وصورة.":"A product card needs three targets picked before it can be committed: a heading for the name, a text for the price, and an image.",
   "الكارت محتاج العمود يكون لوحده في صفه. الصف الحالي فيه أكتر من عمود.":"A product card needs its column alone in its row. This row holds more than one column.",
   "استخدم القالب ده":"Use this template",
   "استخدم عنوان صفحة موجودة":"Use an existing page address",
