@@ -137,6 +137,8 @@ const en:Record<string,string>={
   "اختيارات الصفحات مش متاحة. اللينكات الموجودة زي ما هي.":"Page choices unavailable. Existing links are unchanged.",
   "ادخل على مساحة العمل بتاعتك عشان تكمّل شغل على صفحاتك. مفيش أي حاجة هتتنشر من غير ما تختار بنفسك.":"Sign in to your workspace to keep working on your pages. Nothing publishes unless you choose it yourself.",
   "استخدم العمود ده ككارت منتج":"Use this column as a product card",
+  "حط العمود في صف لوحده":"Put this column in its own row",
+  "الكارت محتاج العمود يكون لوحده في صفه. الصف الحالي فيه أكتر من عمود.":"A product card needs its column alone in its row. This row holds more than one column.",
   "استخدم القالب ده":"Use this template",
   "استخدم عنوان صفحة موجودة":"Use an existing page address",
   "استدارة الحواف":"Corner radius",
