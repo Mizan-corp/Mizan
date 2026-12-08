@@ -471,6 +471,7 @@ export interface ThemeChrome {
   brand?: string;
   logo?: string;
   logo_alt?: string;
+  show_brand_with_logo?: boolean;
   links?: { label: string; href: string; labels?: ChromeLabels }[];
   actions?: { label: string; href: string; labels?: ChromeLabels }[];
   search_enabled?: boolean;
@@ -653,7 +654,7 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
     return (
       <header className={`mz-site-header${header?.layout==='centered'?' mz-header-centered':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.sticky?' mz-sticky':''}`}>
         {logo && <img className="mz-site-logo" src={logo} alt={logoAlt} />}
-        {brand && <span className="mz-site-brand">{brand}</span>}
+        {brand && (!logo || header.show_brand_with_logo === true) && <span className="mz-site-brand">{brand}</span>}
         {!!links.length && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
         {!!actions.length && <div className="mz-site-actions">{actions.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</div>}
       </header>
@@ -663,7 +664,7 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
     <header className={`mz-site-header mz-header-rich${header?.sticky?' mz-sticky':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.search_style==='outline'?' mz-search-outline':''}${header?.bar_style==='plain'?' mz-bar-plain':''}${(devOver?.density ?? header?.density)==='compact'?' mz-density-compact':''}${header?.row_align?` mz-row-${header.row_align}`:''}${header?.row_gap?` mz-gap-${header.row_gap}`:''}${typeof header?.gap_px==='number'?' mz-gap-custom':''}${header?.element_order?.length?' mz-reorder':''}`} style={typeof header?.gap_px==='number'?({'--row-gap':header.gap_px+'px'} as CSSProperties):undefined}>
       <div className="mz-header-main">
         {logo && <img className="mz-site-logo" style={brandStyle} src={logo} alt={logoAlt} />}
-        {brand && <span className="mz-site-brand" style={brandStyle}>{brand}</span>}
+        {brand && (!logo || header.show_brand_with_logo === true) && <span className="mz-site-brand" style={brandStyle}>{brand}</span>}
         {searchTarget && <form className="mz-header-search" style={searchStyle} role="search" action={searchTarget ?? undefined} method="get" onSubmit={e => e.preventDefault()}>
           <input type="search" name="q" placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
           <button type="submit" aria-label={searchPlaceholder || 'Search'}><HeaderIcon name="search" /></button>
