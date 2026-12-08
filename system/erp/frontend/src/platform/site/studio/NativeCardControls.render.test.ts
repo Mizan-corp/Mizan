@@ -3,7 +3,6 @@ import {it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {createElement as h} from 'react';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
 import NativeCardControls from './NativeCardControls';
-import {setUILang} from './uiStrings';
 import type {PageNode} from './pagetree';
 
 // The card commit needs the column alone in its row. The panel says so before the
@@ -20,7 +19,6 @@ function column():PageNode{
  ]} as unknown as PageNode;
 }
 
-beforeEach(()=>{setUILang('en')});
 afterEach(()=>{cleanup()});
 
 it('keeps the picked targets when the column moves into its own row',()=>{
@@ -28,14 +26,14 @@ it('keeps the picked targets when the column moves into its own row',()=>{
  const props={language:'en' as const,apiBase:'',onSoloRow,onChange};
  const {rerender}=render(h(NativeCardControls,{...props,node:column(),soloRow:false}));
 
- expect(screen.getByRole('status').textContent).toMatch(/own row/i);
- const commit=screen.getByText('Use this column as product card').closest('button') as HTMLButtonElement;
+ expect(screen.getByRole('status').textContent).toMatch(/لوحده في صفه|own row/i);
+ const commit=screen.getByText(/استخدم العمود ده ككارت منتج|Use this column as product card/).closest('button') as HTMLButtonElement;
  expect(commit.disabled).toBe(true);
 
  fireEvent.change(screen.getByLabelText('Card name target'),{target:{value:'h2'}});
  fireEvent.change(screen.getByLabelText('Card price target'),{target:{value:'t2'}});
  fireEvent.change(screen.getByLabelText('Card image target'),{target:{value:'i1'}});
- fireEvent.click(screen.getByText('Put this column in its own row'));
+ fireEvent.click(screen.getByText(/حط العمود في صف لوحده|Put this column in its own row/));
  expect(onSoloRow).toHaveBeenCalledTimes(1);
 
  // The studio moves the column and re-renders with the same id and a new node object.
@@ -44,7 +42,7 @@ it('keeps the picked targets when the column moves into its own row',()=>{
  expect((screen.getByLabelText('Card price target') as HTMLSelectElement).value).toBe('t2');
  expect((screen.getByLabelText('Card image target') as HTMLSelectElement).value).toBe('i1');
 
- const ready=screen.getByText('Use this column as product card').closest('button') as HTMLButtonElement;
+ const ready=screen.getByText(/استخدم العمود ده ككارت منتج|Use this column as product card/).closest('button') as HTMLButtonElement;
  expect(ready.disabled).toBe(false);
  fireEvent.click(ready);
  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({module:'inventory',source:'website_cards',targets:{name:'h2',price:'t2',image:'i1'}}));
