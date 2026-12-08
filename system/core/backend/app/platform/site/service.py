@@ -490,11 +490,16 @@ def check_settings(value) -> dict:
             if (not isinstance(logo_alt, str) or logo_alt != logo_alt.strip()
                     or len(logo_alt) > 120 or any(ord(c) < 32 for c in logo_alt)):
                 raise HTTPException(422, "نص بديل الشعار غير صالح")
+        show_brand = header.get("show_brand_with_logo")
+        if show_brand is not None and not isinstance(show_brand, bool):
+            raise HTTPException(422, "اختيار عرض الاسم مع الشعار غير صالح")
         out["header"] = {"brand": (brand or "").strip(),
                          "links": _check_links(header.get("links"), 8),
                          "actions": _check_links(header.get("actions"), 4)}
         if logo:
             out["header"]["logo"] = logo
+        if show_brand:
+            out["header"]["show_brand_with_logo"] = True
         if logo_alt:
             # The logo's alt text lives in site settings, never per page, and falls back
             # to the site name in the renderer when it is not set.
