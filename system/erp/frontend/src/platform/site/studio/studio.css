@@ -609,3 +609,11 @@
 .mz-publish-refusal strong{display:block;margin:0 0 6px}
 .mz-publish-refusal p{margin:0 0 6px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .mz-publish-refusal small{display:block;opacity:.85}
+
+/* Below 760px the studio dropped the left panel outright, so the pages list and the
+   New page form inside it were unreachable on a narrow window and on a phone: the
+   panel's own toggle still opened it, but nothing was painted. The panel keeps its
+   open/closed state ([hidden]) and stacks above the canvas instead of disappearing. */
+@media(max-width:760px){
+  .studio-layers:not([hidden]){display:flex;flex-direction:column;border-right:0;border-bottom:1px solid #d9e1da;max-height:60dvh;overflow:auto}
+}
