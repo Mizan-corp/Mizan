@@ -470,6 +470,7 @@ export interface ThemeChrome {
   sticky?: boolean;
   brand?: string;
   logo?: string;
+  logo_alt?: string;
   links?: { label: string; href: string; labels?: ChromeLabels }[];
   actions?: { label: string; href: string; labels?: ChromeLabels }[];
   search_enabled?: boolean;
