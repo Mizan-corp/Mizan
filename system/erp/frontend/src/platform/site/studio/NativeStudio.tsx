@@ -273,15 +273,28 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       <button className="mz-btn primary" disabled={pubBusy} onClick={()=>void toggleConnected(true)}>{t('أوافق، خلّي البيانات دي عامة')}</button>
     </>}
   </div>:null;
+  // A rollback or a snapshot restore replaces the draft on the server, so the editor has to adopt
+  // the detail the response carries. openPage() refuses the page that is already open, which left
+  // the pre-restore edit_token in state: the next save was refused with 409 "page changed in
+  // another session" and the author lost the edit they had just made.
+  const adoptRestoredDraft=(detail:Awaited<ReturnType<typeof api.getPage>>)=>{
+    const tree=detail.draft_tree??detail.published_tree;
+    if(!tree)throw Error('This editor needs an existing supported tree.');
+    assertNativeTree(tree);
+    clearDraft(detail.id);
+    const serverKey=nativeTreeKey(tree);
+    setPage(detail);setTitles(detail.titles);setSavedTitles(detail.titles);setTitleOpen(false);setConflict(false);
+    setHistory({tree:structuredClone(tree),past:[],future:[]});setSaved(serverKey);setSelected(tree.id);
+  };
   const doRollback=async(rid:string)=>{
     if(!page||pubBusy||!await confirmAction(t('رجّع النسخة دي للمسودة؟ مسودتك الحالية هتتستبدل بمحتوى النسخة المختارة. النسخة العامة مش بتتغير غير بعد ما تنشر من تاني.')))return;
     setPubBusy(true);setPubError('');
     try{
       const detail=await api.rollback(page.id,rid);
       if(detail.id!==page.id)throw Error('Rollback response could not be verified.');
+      adoptRestoredDraft(detail);
       setPublishOpen(false);
-      setNotice(t('النسخة اترجعت للمسودة. الصفحة بتتحمل من جديد بالمحتوى المسترجع. النسخة العامة زي ما هي لحد ما تنشر.'));
-      openPage(detail.id);
+      setNotice(t('النسخة اترجعت للمسودة، والمحرر بقى على المحتوى المسترجع. النسخة العامة زي ما هي لحد ما تنشر.'));
     }catch(e){setPubError(e instanceof SiteApiError?(e.isForbidden?t('الحساب ده مش من حقه يرجّع النسخ.'):e.message):t('تعذّر الترجيع. حاول تاني.'))}
     finally{setPubBusy(false)}
   };
@@ -292,9 +305,9 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
     try{
       const detail=await api.restoreDraftSnapshot(page.id,sid);
       if(detail.id!==page.id)throw Error('Restore response could not be verified.');
+      adoptRestoredDraft(detail);
       setPublishOpen(false);
-      setNotice(t('المسودة رجعت للحالة المختارة. الصفحة العامة زي ما هي لحد ما تنشر.'));
-      openPage(detail.id);
+      setNotice(t('المسودة رجعت للحالة المختارة، والمحرر بقى عليها. الصفحة العامة زي ما هي لحد ما تنشر.'));
     }catch(e){setPubError(e instanceof SiteApiError?(e.isForbidden?t('الحساب ده مش من حقه يرجّع المسودات.'):e.message):t('تعذّر الترجيع. حاول تاني.'))}
     finally{setPubBusy(false)}
   };
