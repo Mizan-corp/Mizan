@@ -100,6 +100,28 @@ the tree validator will take it. Angle brackets and double quotes are still refu
 
 **Pages built before the change:** `%27` keeps working, so nothing moves.
 
+## Next increment: the rest of the per-device surface
+
+The media block above carries padding, gap, columns and card padding. Six settings still
+render desktop-only, and each one is the same bug with a different property. They are listed
+here so the next change starts from this list instead of rediscovering it:
+
+| Setting | Where it has to land |
+| --- | --- |
+| `background` (section, column, card) | `background` / `background-image` on the same inner box the desktop value uses, tokens only; a background image is already restricted to the `url` kind |
+| `border` (column, card) | `border` on the wrapper for a column, on `.mz-card` for a card |
+| `rounded` (card, image) | `border-radius` |
+| `hover` (card, image, button) | gate on `(hover:hover)`, not on a width breakpoint: it is a pointer capability, not a viewport size |
+| `align` (heading, text, button) | `text-align` / `align-items` |
+| `min_height` (section, canvas, token form) | `min-height` |
+| `max_width` (section) | `max-width` on `.mz-section` |
+
+The test shape is the one this change established, one test per setting in
+`test_page_device_publish.py`: set the value on the mobile segment only, assert the served
+markup gains the rule, and assert the desktop body is byte-identical to the same page rendered
+without it. A setting that cannot change the served markup is not per-device yet, whatever the
+inspector shows.
+
 ## Tests
 
 - `system/core/backend/tests/test_page_device_publish.py`: a mobile-only setting changes the
