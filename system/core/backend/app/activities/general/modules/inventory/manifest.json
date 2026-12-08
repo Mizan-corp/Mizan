@@ -137,6 +137,10 @@
         {
           "key": "tax_code",
           "label": "ضريبة القيمة المضافة"
+        },
+        {
+          "key": "description",
+          "label": "الوصف"
         }
       ]
     }
