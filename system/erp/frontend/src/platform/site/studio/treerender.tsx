@@ -628,6 +628,8 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   const actions = cleanLinks(header.actions, 4, lang);
   const brand = header.brand ? String(header.brand).slice(0, 80) : '';
   const logo = header.logo ? safeUrl(header.logo, 'url') : null;
+  // Same fallback the server uses: site settings name it, the site name stands in otherwise.
+  const logoAlt = (typeof header.logo_alt === 'string' && header.logo_alt.trim()) || (typeof brand === 'string' ? brand : '') || '';
   const searchTarget = !devOver?.hide_search && header.search_enabled && header.search_target ? safeUrl(header.search_target, 'href') : null;
   const searchPlaceholder = chromeLabel(header.search_placeholder_labels, lang, 80, String(header.search_placeholder ?? ''));
   const icons = (header.icons ?? []).slice(0, 6)
@@ -649,7 +651,7 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   if (!rich) {
     return (
       <header className={`mz-site-header${header?.layout==='centered'?' mz-header-centered':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.sticky?' mz-sticky':''}`}>
-        {logo && <img className="mz-site-logo" src={logo} alt="" />}
+        {logo && <img className="mz-site-logo" src={logo} alt={logoAlt} />}
         {brand && <span className="mz-site-brand">{brand}</span>}
         {!!links.length && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
         {!!actions.length && <div className="mz-site-actions">{actions.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</div>}
@@ -659,7 +661,7 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   return (
     <header className={`mz-site-header mz-header-rich${header?.sticky?' mz-sticky':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.search_style==='outline'?' mz-search-outline':''}${header?.bar_style==='plain'?' mz-bar-plain':''}${(devOver?.density ?? header?.density)==='compact'?' mz-density-compact':''}${header?.row_align?` mz-row-${header.row_align}`:''}${header?.row_gap?` mz-gap-${header.row_gap}`:''}${typeof header?.gap_px==='number'?' mz-gap-custom':''}${header?.element_order?.length?' mz-reorder':''}`} style={typeof header?.gap_px==='number'?({'--row-gap':header.gap_px+'px'} as CSSProperties):undefined}>
       <div className="mz-header-main">
-        {logo && <img className="mz-site-logo" style={brandStyle} src={logo} alt="" />}
+        {logo && <img className="mz-site-logo" style={brandStyle} src={logo} alt={logoAlt} />}
         {brand && <span className="mz-site-brand" style={brandStyle}>{brand}</span>}
         {searchTarget && <form className="mz-header-search" style={searchStyle} role="search" action={searchTarget ?? undefined} method="get" onSubmit={e => e.preventDefault()}>
           <input type="search" name="q" placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
