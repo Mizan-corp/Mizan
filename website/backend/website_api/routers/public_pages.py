@@ -207,7 +207,7 @@ def _has_services_block(node) -> bool:
     return False
 
 
-async def _services_items(db, tenant_id, with_keys: bool = False) -> dict:
+async def _services_items(db, tenant_id, with_keys: bool = False, language: str = "en") -> dict:
     """The offerings this merchant published for the site, read through the Help
     Desk module's own consent-scoped collection provider - the same one the
     Studio's collection picker discovers, so the site can never show more than
@@ -218,7 +218,7 @@ async def _services_items(db, tenant_id, with_keys: bool = False) -> dict:
     from app.framework.activation import get_active_modules
     from app.framework.storefront_runtime import SourceContext, SourceUnavailable
     try:
-        ctx = SourceContext(tenant_id, "en", frozenset(await get_active_modules(db)),
+        ctx = SourceContext(tenant_id, language, frozenset(await get_active_modules(db)),
                             audience="public")
         items = await helpdesk_providers(db)[0].read(ctx, 24)
     except (SourceUnavailable, ValueError):
@@ -734,7 +734,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # selection, so it reads in connected scope only (a synthetic activation has
         # no connected data by definition) and needs no session.
         if _has_services_block(page.published_tree) and row.allow_data:
-            services_data = await _services_items(db, row.tid, with_keys=_has_request_block(page.published_tree))
+            services_data = await _services_items(db, row.tid,
+                                                  with_keys=_has_request_block(page.published_tree),
+                                                  language=lang)
             service_q = request.query_params.get("service")
             if isinstance(services_data, dict) and isinstance(service_q, str) and _SERVICE_KEY.fullmatch(service_q):
                 # Matched against the published options at render time; a key that is not

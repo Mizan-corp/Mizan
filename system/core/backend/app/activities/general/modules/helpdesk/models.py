@@ -14,6 +14,8 @@ class HelpdeskOffering(TenantScoped, Base):
     __tablename__ = "helpdesk_offerings"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
     name: Mapped[str] = mapped_column(String(256), nullable=False)
+    # English name for a bilingual site; empty means the page falls back to `name`.
+    name_en: Mapped[str | None] = mapped_column(String(256), nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default=text("''"))
     starting_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)

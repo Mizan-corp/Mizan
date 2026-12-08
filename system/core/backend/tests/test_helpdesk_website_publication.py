@@ -94,7 +94,7 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         db = AsyncMock()
         db.scalar.return_value = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
         result = MagicMock()
-        result.all.return_value = [(A, 'صيانة تكييف')]
+        result.all.return_value = [(A, 'صيانة تكييف', None)]
         db.execute.return_value = result
         runtime = CollectionRuntime(prov.helpdesk_providers(db))
         token = current_tenant_id.set(A)
@@ -109,11 +109,44 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         finally:
             current_tenant_id.reset(token)
 
+    async def test_english_page_gets_the_english_name(self):
+        # A bilingual site shows the offering in the page's own language; the contract
+        # still carries one name field, so nothing about the consent changes.
+        db = AsyncMock()
+        db.scalar.return_value = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
+        result = MagicMock()
+        result.all.return_value = [(A, 'صيانة تكييف', 'Air conditioning service')]
+        db.execute.return_value = result
+        runtime = CollectionRuntime(prov.helpdesk_providers(db))
+        token = current_tenant_id.set(A)
+        try:
+            en = await runtime.items(SourceContext(A, 'en', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
+            ar = await runtime.items(SourceContext(A, 'ar', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
+            self.assertEqual(dict(en[0].values)['name'], 'Air conditioning service')
+            self.assertEqual(dict(ar[0].values)['name'], 'صيانة تكييف')
+        finally:
+            current_tenant_id.reset(token)
+
+    async def test_offering_without_an_english_name_keeps_its_own(self):
+        for name_en in (None, '', '   '):
+            db = AsyncMock()
+            db.scalar.return_value = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
+            result = MagicMock()
+            result.all.return_value = [(A, 'صيانة تكييف', name_en)]
+            db.execute.return_value = result
+            runtime = CollectionRuntime(prov.helpdesk_providers(db))
+            token = current_tenant_id.set(A)
+            try:
+                items = await runtime.items(SourceContext(A, 'en', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
+                self.assertEqual(dict(items[0].values)['name'], 'صيانة تكييف')
+            finally:
+                current_tenant_id.reset(token)
+
     async def test_oversize_name_fails_closed(self):
         db = AsyncMock()
         db.scalar.return_value = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
         result = MagicMock()
-        result.all.return_value = [(A, 'x' * 201)]
+        result.all.return_value = [(A, 'x' * 201, None)]
         db.execute.return_value = result
         runtime = CollectionRuntime(prov.helpdesk_providers(db))
         token = current_tenant_id.set(A)

@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS helpdesk_offerings (
     tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
         DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
     name varchar(256) NOT NULL,
+    name_en varchar(256),
     description text NOT NULL DEFAULT '',
     starting_amount numeric(14,2) NOT NULL CONSTRAINT helpdesk_amount_nonnegative CHECK (starting_amount >= 0),
     currency varchar(3) NOT NULL CHECK (currency IN ('EGP','USD','EUR','GBP','SAR','AED','QAR')),

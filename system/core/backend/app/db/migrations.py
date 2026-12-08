@@ -5057,3 +5057,11 @@ MIGRATIONS.append(("v141_site_page_home", """
 MIGRATIONS.append(("v142_products_name_en", """
     ALTER TABLE products ADD COLUMN IF NOT EXISTS name_en varchar(256);
 """))
+
+# helpdesk_offerings.name_en for bilingual sites. Same shape and same reason as
+# v142_products_name_en: an offering carried one name column, so a bilingual site showed
+# Arabic service names on its English page. Additive and idempotent; the model expects the
+# column, so a database already past v142 needs this line to pass the migrate-time check.
+MIGRATIONS.append(("v143_helpdesk_offerings_name_en", """
+    ALTER TABLE helpdesk_offerings ADD COLUMN IF NOT EXISTS name_en varchar(256);
+"""))
