@@ -16,6 +16,7 @@ export function useUILang():UILang{return useSyncExternalStore(f=>{listeners.add
 export function uiDir(l:UILang):'rtl'|'ltr'{return l==='ar'?'rtl':'ltr';}
 
 const en:Record<string,string>={
+  "من غير اللوجو الاسم بيظهر لوحده دايمًا، واللوجو بياخد الاسم كنص بديل لو محدش كتب واحد.":"With no logo the name always shows on its own, and the logo takes the site name as its alt text when none is set.",
   "متاحة للناس":"Public",
   "خاصة":"Private",
   "الصفحة بقت متاحة للناس على عنوانها العام.":"The page is now available to people at its public address.",

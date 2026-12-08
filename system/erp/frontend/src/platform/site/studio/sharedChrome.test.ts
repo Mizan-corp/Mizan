@@ -29,3 +29,13 @@ it('warns while a logo has no alt text and no site name to stand in for it',()=>
  expect(logoAltNotice({...logoOnly,header:{...logoOnly.header!,brand:'Allwirya'}})).toBe(null);
  expect(logoAltNotice(value)).toBe(null);
 });
+
+it('accepts the show-brand-with-logo switch losslessly and refuses a non-boolean',()=>{
+ const next=structuredClone(value);
+ next.header!.logo='https://cdn.example.com/logo.svg';
+ next.header!.show_brand_with_logo=true;
+ expect(chromeProblems(next)).toEqual([]);
+ const bad=structuredClone(next);
+ (bad.header as any).show_brand_with_logo='yes';
+ expect(chromeProblems(bad)).not.toEqual([]);
+});
