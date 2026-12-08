@@ -133,14 +133,32 @@ def _settings(node: dict, device: str) -> dict:
 
 
 def _content(node: dict, lang: str) -> dict:
-    return (node.get("content") or {}).get(lang) or {}
+    """A node's content in the active language, falling back to the other one.
+
+    A bilingual site is partly translated for months. A node with nothing in the
+    active language used to render nothing, so an Arabic view of an English-only
+    page was a hole where the site's own copy belongs. Rendering the other language
+    reads as untranslated, which is the honest and useful state. Chrome labels stay
+    strict: they are site furniture, not the author's copy.
+    """
+    langs = node.get("content") or {}
+    active = langs.get(lang) or {}
+    if active:
+        return active
+    for other in ("en", "ar"):
+        if other == lang:
+            continue
+        other_content = langs.get(other) or {}
+        if other_content:
+            return other_content
+    return {}
 
 
 # Language-neutral references that may fall back across languages: an image's
 # src and a button's href. Fallback applies only when the active language never
 # set the key; an explicit empty value is respected, so a deliberately blank
-# link or image stays blank. Text fields (label, alt, html, text) never fall
-# back - mixing languages into copy silently would be worse than an honest gap.
+# link or image stays blank. Body copy falls back the same way at node level in
+# _content: an untranslated node shows the other language instead of a hole.
 def _content_ref(node: dict, lang: str, key: str):
     langs = node.get("content") or {}
     active = langs.get(lang) or {}
