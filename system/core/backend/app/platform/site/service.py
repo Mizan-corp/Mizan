@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework.manifest import page_problems, page_url
+from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
@@ -761,18 +762,12 @@ def _require_public_host(slug: str | None) -> str:
         raise HTTPException(409, "This deployment has no public site host configured")
     return host
 _AUDIENCE_POLICY = "v1"
-_BOUND_KEYS = ("bindings", "card", "repeat")
 
 
 def _has_bound_node(node) -> bool:
-    """Any data binding/provider node anywhere in the tree."""
-    if isinstance(node, dict):
-        if any(k in node for k in _BOUND_KEYS):
-            return True
-        return any(_has_bound_node(v) for v in node.values())
-    if isinstance(node, list):
-        return any(_has_bound_node(v) for v in node)
-    return False
+    """Any node that reads business data: a binding, a card plan, a repeat plan, or one
+    of the Help Desk service blocks (data_reads.py owns the rule)."""
+    return has_data_reads(node)
 
 
 _ABS_URL_RE = re.compile(r"^(https?://|mailto:|tel:)", re.IGNORECASE)
@@ -908,44 +903,8 @@ route_references = _route_references
 
 
 def bound_sources(tree) -> list[str]:
-    """The sorted module.source pairs a tree reads, from scalar bindings, item
-    bindings, repeat plans and card plans, in every language. Defensive shape
-    handling: anything unrecognized simply yields no pair; validation of the
-    binding itself happens in check_bound_tree / the resolve dry-run."""
-    found: set[str] = set()
-
-    def collect(payload) -> None:
-        if isinstance(payload, dict):
-            module, source = payload.get("module"), payload.get("source")
-            if isinstance(module, str) and isinstance(source, str):
-                found.add(f"{module}.{source}")
-
-    def visit(node) -> None:
-        if isinstance(node, dict):
-            bindings = node.get("bindings")
-            if isinstance(bindings, dict):
-                content = bindings.get("content")
-                if isinstance(content, dict):
-                    for fields in content.values():
-                        if isinstance(fields, dict):
-                            for binding in fields.values():
-                                collect(binding)
-            for key in ("repeat", "card"):
-                payload = node.get(key)
-                if isinstance(payload, dict):
-                    collect(payload)
-                    content = payload.get("content")
-                    if isinstance(content, dict):
-                        for plan in content.values():
-                            collect(plan)
-            for value in node.values():
-                visit(value)
-        elif isinstance(node, list):
-            for value in node:
-                visit(value)
-
-    visit(tree)
-    return sorted(found)
+    """The sorted module.source pairs a tree reads (data_reads.py owns the rule)."""
+    return data_read_sources(tree)
 
 
 async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bool,
