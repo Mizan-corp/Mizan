@@ -11,11 +11,16 @@ export type Device = 'desktop' | 'tablet' | 'mobile';
 const SPACER_PX: Record<string, number> = { none: 0, xs: 8, s: 16, m: 32, l: 64, xl: 128 };
 
 // Registry enum tokens that become mz-<key>-<value> classes (must mirror PAGE_BLOCKS).
+// Border tokens (mirrors PAGE_BORDER in the shared manifest): a column draws its edge on the
+// wrapper beside its background and padding, so a white band and a light band can be
+// separated by one hairline. A card draws the same tokens on its own surface instead.
+const BORDER_TOKENS = ['none', 'hairline', 'strong', 'brand'];
 const ENUM_SETTINGS: Record<string, string[]> = {
   padding: ['none', 'xs', 's', 'm', 'l', 'xl'],
   gap: ['none', 'xs', 's', 'm', 'l', 'xl'],
   height: ['none', 'xs', 's', 'm', 'l', 'xl'],
   background: ['background', 'card', 'primary', 'dark', 'dark_raised'],
+  border: BORDER_TOKENS,
   size: ['auto', 's', 'm', 'l'],
   wrap: ['normal', 'balance'],
   tone: ['none', 'primary', 'dark', 'card', 'muted', 'on_dark'],
@@ -31,9 +36,8 @@ const ENUM_SETTINGS: Record<string, string[]> = {
   animation_delay:['none','short','long'],
 };
 
-// Card border tokens (mirrors PAGE_BORDER in the shared manifest). Deliberately not an
-// ENUM_SETTINGS entry: the card draws them on its own surface element, not on the wrapper.
-const BORDER_TOKENS = ['none', 'hairline', 'strong', 'brand'];
+// Card border tokens (mirrors PAGE_BORDER in the shared manifest). The card draws them on its
+// own surface element, so they must not land on the wrapper (see enumClasses).
 
 function settingsOf(node: PageNode, device: Device): Record<string, string | number | boolean | number[]> {
   const per = node.settings || {};
@@ -66,7 +70,11 @@ const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed
 
 function safeUrl(value: unknown, kind: 'href' | 'url' | 'embed'): string | null {
   if (typeof value !== 'string' || !value || value.length > 2000) return null;
-  if (/[\x00-\x20\x7f\\<>"']/.test(value)) return null;
+  // Mirrors page_url in the shared manifest: no controls, backslashes or attribute-breaking
+  // characters. An apostrophe is legal in a URL (a sub-delimiter) and every href is emitted
+  // inside a double-quoted attribute, so a link may carry one; a background/embed URL may not.
+  if (/[\x00-\x20\x7f\\<>"]/.test(value)) return null;
+  if (kind !== 'href' && value.includes("'")) return null;
   if (value.startsWith('/')) return kind !== 'embed' && !value.startsWith('//') ? value : null;
   if (value.startsWith('#')) return kind === 'href' ? value : null;
   try {
@@ -103,11 +111,11 @@ export function sanitizeHtml(markup: unknown): string {
 
 function enumClasses(s: Record<string, string | number | boolean | number[]>, nodeType = ''): string[] {
   const out: string[] = [];
-  // A card draws its background, padding and corner radius on the element inside the
+  // A card draws its background, padding, corner radius and edge on the element inside the
   // wrapper (see its case in NodeView), so those tokens must not also land on the wrapper.
   const surfaceOwned = nodeType === 'card';
   for (const [key, tokens] of Object.entries(ENUM_SETTINGS)) {
-    if (surfaceOwned && (key === 'background' || key === 'padding')) continue;
+    if (surfaceOwned && (key === 'background' || key === 'padding' || key === 'border')) continue;
     const v = s[key];
     if (typeof v === 'string' && tokens.includes(v)) out.push(`mz-${key.replace('_', '-')}-${v}`);
   }

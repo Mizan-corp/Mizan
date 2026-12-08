@@ -114,3 +114,19 @@ def test_the_document_carries_the_border_rules_and_the_row_height():
                  ".mz-column:has(>.mz-node>.mz-card){display:flex;flex-direction:column}",
                  ".mz-column>.mz-node:has(>.mz-card)>.mz-card{flex:1 0 auto}"):
         assert rule in document, rule
+
+
+def test_a_column_takes_the_same_border_tokens_as_a_card():
+    """The two-band rhythm: a white band and a light band separated by one hairline. The
+    column carries the same bounded token list the card does, drawn on the wrapper beside its
+    background and padding, so the edge wraps the whole band and never a raw CSS value."""
+    tree = page()
+    column = tree["children"][0]["children"][0]
+    column["settings"] = {"desktop": {"background": "card", "padding": "m", "border": "hairline"}}
+    assert PAGE_BLOCKS["column"]["settings"]["border"] == ("border", PAGE_BORDER)
+    assert page_problems(tree, languages=("en",)) == []
+    html = render_page(tree, lang="en")
+    assert f'id="{column["id"]}" class="mz-node mz-background-card mz-padding-m mz-border-hairline"' in html
+    column["settings"]["desktop"]["border"] = "4px solid red"
+    assert any("border must be one of: none, hairline, strong, brand" in p
+               for p in page_problems(tree, languages=("en",)))

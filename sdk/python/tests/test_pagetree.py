@@ -53,3 +53,40 @@ def test_card_block_sits_in_a_column_with_a_border_token():
     assert page_problems(tree, languages=("en",)) == []
     card["settings"]["desktop"]["border"] = "4px solid red"
     assert page_problems(tree, languages=("en",))
+
+
+def test_a_column_takes_the_card_border_tokens():
+    """The two-band rhythm: a white band and a light band separated by one hairline. A column
+    accepts the same bounded token list the card does, and nothing else."""
+    from mizan_sdk.manifest import PAGE_BLOCKS, PAGE_BORDER
+
+    assert PAGE_BLOCKS["column"]["settings"]["border"] == ("border", PAGE_BORDER)
+    column = {"id": "n_col01", "type": "column",
+              "settings": {"desktop": {"background": "card", "border": "hairline"}}, "content": {}}
+    tree = {"id": "n_root1", "type": "section", "settings": {}, "content": {},
+            "children": [{"id": "n_cols1", "type": "columns", "settings": {}, "content": {},
+                          "children": [column]}]}
+    assert page_problems(tree, languages=("en",)) == []
+    column["settings"]["desktop"]["border"] = "1px solid #ccc"
+    assert page_problems(tree, languages=("en",))
+
+
+def _button_page(href):
+    return {"id": "n_root1", "type": "section", "settings": {}, "content": {},
+            "children": [{"id": "n_cols1", "type": "columns", "settings": {}, "content": {},
+                          "children": [{"id": "n_col01", "type": "column", "settings": {}, "content": {},
+                                        "children": [{"id": "n_btn01", "type": "button", "settings": {},
+                                                      "content": {"en": {"label": "Chat", "href": href}}}]}]}]}
+
+
+def test_a_link_may_carry_a_raw_apostrophe_but_a_background_url_may_not():
+    """An apostrophe is a legal URL character (a sub-delimiter), so a WhatsApp link with
+    "I'd" in its text no longer has to be hand-encoded to %27. Angle brackets and double
+    quotes stay refused, and a background URL stays stricter because it can land in a style."""
+    assert page_problems(_button_page("https://wa.me/201558695202?text=I'd%20like"), languages=("en",)) == []
+    assert page_problems(_button_page("https://wa.me/201558695202?text=I%27d"), languages=("en",)) == []
+    assert page_problems(_button_page('https://x.test/a"b'), languages=("en",))
+    assert page_problems(_button_page("https://x.test/a<b"), languages=("en",))
+    tree = _button_page("/contact")
+    tree["children"][0]["children"][0]["settings"] = {"desktop": {"background_image": "https://x.test/a'b.png"}}
+    assert page_problems(tree, languages=("en",))

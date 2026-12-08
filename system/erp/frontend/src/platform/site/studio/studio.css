@@ -619,3 +619,11 @@
 @media(max-width:760px){
   .studio-layers:not([hidden]){display:flex;flex-direction:column;border-right:0;border-bottom:1px solid #d9e1da;max-height:60dvh;overflow:auto}
 }
+
+/* One seam between two padded bands (mirrors render.py): padding is the only thing that
+   separates one row from the next, so a row that follows another row gives up the top padding
+   of its columns and the seam is one padding instead of two. A column that paints its own
+   background keeps its full box, and a card is untouched: its padding lives on the surface
+   inside the wrapper. */
+.preview-frame .mz-section>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]),
+.preview-frame .mz-canvas>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]){padding-top:0}

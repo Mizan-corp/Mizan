@@ -646,7 +646,11 @@ PAGE_BLOCKS = {
                 "content": {}},
     "column": {"version": 1, "category": "layout", "children": "blocks",
                "settings": {"visible": "bool", "width": _choices("auto", "full", "half", "third", "two_thirds", "fit"), "padding": _choices(*PAGE_SPACING),
-                            "align": _choices("start", "center", "end"), "background": _choices("background", "card", "primary", "dark", "dark_raised"), "rounded": "bool",
+                            "align": _choices("start", "center", "end"), "background": _choices("background", "card", "primary", "dark", "dark_raised"),
+                            # Same bounded tokens as the card: a column band draws its edge from
+                            # the theme, so a white band and a light band can be separated by one
+                            # hairline without inventing a width, colour or style.
+                            "border": ("border", PAGE_BORDER), "rounded": "bool",
                             "shadow": _choices("s", "m", "l"), "gradient": _choices("soft", "brand", "dark"), "hover": _choices("lift", "glow"),
                             "min_height": _choices("s", "m", "l"),
                             "background_image": "url", "background_dim": _choices("none", "soft", "strong"),
@@ -830,7 +834,12 @@ def page_url(value, kind: str = "href") -> bool:
         return False
     if any(ord(c) < 33 or ord(c) == 127 for c in value) or "\\" in value:
         return False
-    if any(c in value for c in '<>"\''):
+    # Attribute-breaking characters never travel: the renderers escape what they emit, and
+    # this keeps markup out of the tree altogether. An apostrophe is the one exception, and
+    # only for a link: it is a legal URL character (a sub-delimiter, so ?text=I'd reads as
+    # written), and every href is emitted inside a double-quoted attribute. Background and
+    # embed URLs stay stricter because a background URL can land inside a style value.
+    if any(c in value for c in ('<', '>', '"')) or (kind != "href" and "'" in value):
         return False
     if value.startswith("/"):
         return kind != "embed" and not value.startswith("//")
