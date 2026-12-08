@@ -30,6 +30,16 @@ consent was narrower than it is. If the owner wants the record itself to show
 the amended words as a distinct version, that is a one-line version bump and
 the writer can stamp v5 without changing what is read.
 
+## The rule this pins
+
+The approval covers the name in every language recorded for it, including a name
+entered after the approval was saved. The owner enters both names in their own
+ERP; typing an English name for a product is a request for the site to show it
+in English, so serving it is their intent rather than a new disclosure. No
+re-approval step and no fresh opt-in gate. A product outside the approved set
+still never appears at all. Pinned by
+`tests/test_route_item_bindings.py::RouteItemReadTests::test_an_approved_item_shows_the_name_in_each_page_language`.
+
 ## Scope of the change
 
 Older saved rows keep their recorded version and their recorded scope. The
