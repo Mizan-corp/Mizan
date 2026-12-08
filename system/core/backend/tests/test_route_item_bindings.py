@@ -92,6 +92,24 @@ class RouteItemReadTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await c.read_route_item(db, self.ctx, str(P1), ('name',)))
             db.execute.assert_not_called()
 
+    async def test_an_approved_item_shows_the_name_in_each_page_language(self):
+        # The consent covers the product name in every language recorded for it,
+        # including an English name entered AFTER the approval was saved: the
+        # owner types it in their own ERP, so serving it is their intent, not a
+        # new disclosure (docs/studio-consent-scope-v4-name-languages.md).
+        recorded = policy(c.SCHEMA_V4, [P1])
+        en = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(P1))
+        ar = SourceContext(A, 'ar', frozenset({'inventory'}), route_item=str(P1))
+        row = first_row(P1, '\u0634\u0627\u0634\u0629', 'Screen')
+        item_en = await c.read_route_item(self.db(scalars=[recorded], result=row), en, str(P1), ('name',))
+        item_ar = await c.read_route_item(self.db(scalars=[recorded], result=row), ar, str(P1), ('name',))
+        self.assertEqual(item_en['name'], 'Screen')
+        self.assertEqual(item_ar['name'], '\u0634\u0627\u0634\u0629')
+
+    async def test_a_product_outside_the_approval_never_appears(self):
+        db = self.db(scalars=[policy(c.SCHEMA_V4, [P1])])
+        self.assertIsNone(await c.read_route_item(db, self.ctx, str(P2), ('name',)))
+
     async def test_public_audience_also_requires_v4(self):
         ctx = SourceContext(A, 'en', frozenset({'inventory'}), audience='public', route_item=str(P1))
         db = self.db(scalars=[policy(c.SCHEMA_V3, [P1])])
