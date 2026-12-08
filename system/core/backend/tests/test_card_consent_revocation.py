@@ -38,7 +38,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
 
     async def test_partially_revoked_selection_keeps_consented_products(self):
         self.db.scalar.return_value = policy([P1])
-        r = MagicMock(); r.all.return_value = [(P1, 'Kept name')]; self.db.execute.return_value = r
+        r = MagicMock(); r.all.return_value = [(P1, 'Kept name', None)]; self.db.execute.return_value = r
         rows = await c.read_cards(self.db, self.ctx, 6, products=[str(P1), str(P2)])
         self.assertEqual(rows, [{'item_key': str(P1), 'name': 'Kept name', 'price': None, 'image': None}])
         stmt = self.db.execute.call_args.args[0]
@@ -60,7 +60,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             if schema == c.SCHEMA_V4:
                 value['show_description'] = False  # v4 rows carry the exact six-key shape
             self.db.scalar.return_value = json.dumps(value)
-            r = MagicMock(); r.all.return_value = [(P1, 'Versioned name')]; self.db.execute.return_value = r
+            r = MagicMock(); r.all.return_value = [(P1, 'Versioned name', None)]; self.db.execute.return_value = r
             rows = await c.read_cards(self.db, self.ctx, 6)
             self.assertEqual(rows, [{'item_key': str(P1), 'name': 'Versioned name', 'price': None, 'image': None}], schema)
 
@@ -79,7 +79,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             if schema == c.SCHEMA_V4:
                 value['show_description'] = False  # v4 rows carry the exact six-key shape
             self.db.scalar.return_value = json.dumps(value)
-            r = MagicMock(); r.all.return_value = [(P1, 'Public name')]; self.db.execute.return_value = r
+            r = MagicMock(); r.all.return_value = [(P1, 'Public name', None)]; self.db.execute.return_value = r
             rows = await c.read_cards(self.db, public_ctx, 6)
             self.assertEqual(rows, [{'item_key': str(P1), 'name': 'Public name', 'price': None, 'image': None}], schema)
 
