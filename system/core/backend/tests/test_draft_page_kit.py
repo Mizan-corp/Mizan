@@ -177,7 +177,7 @@ class ChromeLogoGroupTests(unittest.TestCase):
   self.assertIn('aria-label="واتساب"',foot)
  def test_render_header_logo_and_footer_groups(self):
   from app.platform.site.render import _theme_chrome
-  theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg','links':[{'label':'Shop','href':'/shop'}]},
+  theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg','show_brand_with_logo':True,'links':[{'label':'Shop','href':'/shop'}]},
                'footer':{'lines':['حقوق النشر'],'groups':[{'title':'الشركة','links':[{'label':'من نحن','href':'/about'}]},{'title':'Escaped <b>','links':[{'label':'x','href':'/x'}]}]}}
   head,foot=_theme_chrome(theme_value,link_base='/site/studio')
   self.assertIn('<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="ويريا">',head)
@@ -186,7 +186,7 @@ class ChromeLogoGroupTests(unittest.TestCase):
   self.assertIn('Escaped &lt;b&gt;',foot)
  def test_brand_links_to_the_site_root_only_when_a_home_page_is_marked(self):
   from app.platform.site.render import _theme_chrome
-  theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg'}}
+  theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg','show_brand_with_logo':True}}
   head,_=_theme_chrome(theme_value,link_base='/site/studio')
   self.assertNotIn('mz-site-brand-link',head)
   self.assertIn('<span class="mz-site-brand">ويريا</span>',head)
