@@ -3,10 +3,13 @@ import { createPreset, createTemplate, type TemplateKind, type PresetKind } from
 import { assertNativeTree, nativeNodes, type NativeHistory } from './nativeTree';
 
 export type StructureEdit = {kind:'template';template:TemplateKind} | {kind:'preset';preset:PresetKind;index?:number} | { kind:'insert'; parentId:string; type:string; id:string; index?:number } | {kind:'remove'; id:string} | {kind:'move'; id:string; direction:-1|1} | {kind:'relocate'; id:string; parentId:string; index:number};
-export function childTypes(type:string):string[]{return type==='section'?['columns']:type==='columns'?['column']:type==='column'?['heading','text','image','button','icon','add_to_cart']:[];}
+export function childTypes(type:string):string[]{return type==='section'?['columns']:type==='columns'?['column']:type==='column'?['card','heading','text','image','button','icon','add_to_cart']:type==='card'?['heading','text','image','button','icon','add_to_cart']:[];}
 function createNode(type:string,id:string):PageNode {
   const content: Record<string,Record<string,unknown>> = type==='heading'?{en:{text:'New heading'}}:type==='text'?{en:{html:'<p>New text</p>'}}:type==='image'?{en:{alt:''}}:type==='button'?{en:{label:'New button',href:'#'}}:{};
-  return {id,type,settings:type==='columns'?{desktop:{columns:1}}:{},content,...(['section','columns','column'].includes(type)?{children:[]}: {})};
+  // A new card arrives finished: a hairline edge on the card surface, rounded, padded and
+  // lifting on hover like a column. Its border is the token, never a CSS value.
+  const settings:PageNode['settings']=type==='columns'?{desktop:{columns:1}}:type==='card'?{desktop:{border:'hairline',background:'card',rounded:true,padding:'m',hover:'lift'}}:{};
+  return {id,type,settings,content,...(['section','columns','column','card'].includes(type)?{children:[]}: {})};
 }
 export function changeStructure(state:NativeHistory,edit:StructureEdit):NativeHistory {
   assertNativeTree(state.tree);
@@ -21,22 +24,32 @@ export function changeStructure(state:NativeHistory,edit:StructureEdit):NativeHi
     // Direct-manipulation wrap: a card, column or content block dropped straight
     // onto a section gets the row (and column) it needs instead of a rejection,
     // so an empty section accepts the first drop as users expect.
-    const effType=edit.type==='card'?'column':edit.type;
+    const effType=edit.type;
     if(parent.type==='section'&&(effType==='column'||childTypes('column').includes(effType))){
       const index=edit.index??(parent.children?.length??0);
       if(!Number.isInteger(index)||index<0||index>(parent.children?.length??0))throw Error('Invalid drop position.');
       const row=createNode('columns',newNativeId(next));
       const col=createNode('column',effType==='column'?edit.id:newNativeId(next));
-      if(edit.type==='card')col.settings={desktop:{background:'card',padding:'s',rounded:true}};
       if(effType!=='column')col.children=[createNode(effType,edit.id)];
       row.children=[col];row.settings={desktop:{columns:1}};
       parent.children=[...(parent.children??[])];parent.children.splice(index,0,row);
       assertNativeTree(next);return {tree:next,past:[...state.past.slice(-29),state.tree],future:[]};
     }
+    // A card needs a column of its own: dropped straight into a row, it arrives inside a
+    // new column instead of being refused, so a row of cards is built by dropping cards.
+    if(parent.type==='columns'&&effType==='card'){
+      const index=edit.index??(parent.children?.length??0);
+      if(!Number.isInteger(index)||index<0||index>(parent.children?.length??0))throw Error('Invalid drop position.');
+      if((parent.children?.length??0)>=12)throw Error('At most twelve columns.');
+      const col=createNode('column',newNativeId(next));
+      col.children=[createNode('card',edit.id)];
+      parent.children=[...(parent.children??[])];parent.children.splice(index,0,col);
+      parent.settings={...parent.settings,desktop:{...parent.settings.desktop,columns:parent.children.length}};
+      assertNativeTree(next);return {tree:next,past:[...state.past.slice(-29),state.tree],future:[]};
+    }
     if(!childTypes(parent.type).includes(effType))throw Error('This node cannot contain that block.');
     if(parent.type==='columns'&&(parent.children?.length??0)>=12)throw Error('At most twelve columns.');
     const added=createNode(effType,edit.id);
-    if(edit.type==='card')added.settings={desktop:{background:'card',padding:'s',rounded:true}};
     if(effType==='columns'){let childId=newNativeId(next);while(childId===edit.id)childId=newNativeId(next);added.children=[createNode('column',childId)];}
     const index=edit.index??(parent.children?.length??0);
     if(!Number.isInteger(index)||index<0||index>(parent.children?.length??0))throw Error('Invalid drop position.');

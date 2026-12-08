@@ -56,14 +56,16 @@ it('places inserts and moves across compatible columns with original subtree IDs
  expect(state.tree).toEqual(tree);
 });
 
-it('wraps a card dropped straight onto a section in a row, styled as a card',()=>{
+it('wraps a card dropped straight onto a section in a row and a column, with the card inside',()=>{
  const tree=toPageTree(initialProject),state={tree,past:[],future:[]};
  const next=changeStructure(state,{kind:'insert',parentId:tree.id,type:'card',id:'n_newcard'});
  const row=next.tree.children!.at(-1)!;
  expect(row.type).toBe('columns');expect(row.settings.desktop.columns).toBe(1);
  const col=row.children![0];
- expect(col.type).toBe('column');expect(col.id).toBe('n_newcard');
- expect(col.settings.desktop).toEqual({background:'card',padding:'s',rounded:true});
+ expect(col.type).toBe('column');
+ expect(col.children![0]).toMatchObject({id:'n_newcard',type:'card'});
+ // The card arrives finished: a hairline edge, the card surface, rounded, padded, lifting.
+ expect(col.children![0].settings.desktop).toEqual({border:'hairline',background:'card',rounded:true,padding:'m',hover:'lift'});
 });
 it('wraps a content block dropped straight onto a section in a row and column',()=>{
  const tree=toPageTree(initialProject),state={tree,past:[],future:[]};
@@ -85,12 +87,12 @@ it('wraps a column relocated onto a section in a fresh row and keeps the source 
  expect(source.settings.desktop.columns).toBe(source.children!.length);
 });
 
-it('drops a card into an existing row as a styled column and grows the track count',()=>{
+it('drops a card into an existing row inside a new column and grows the track count',()=>{
  const tree=toPageTree(initialProject),row=tree.children![0],before=row.children!.length,state={tree,past:[],future:[]};
  const next=changeStructure(state,{kind:'insert',parentId:row.id,type:'card',id:'n_card2',index:0});
  const newRow=next.tree.children![0];
  expect(newRow.children).toHaveLength(before+1);
  expect(newRow.settings.desktop.columns).toBe(before+1);
- expect(newRow.children![0]).toMatchObject({id:'n_card2',type:'column'});
- expect(newRow.children![0].settings.desktop).toEqual({background:'card',padding:'s',rounded:true});
+ expect(newRow.children![0].type).toBe('column');
+ expect(newRow.children![0].children![0]).toMatchObject({id:'n_card2',type:'card'});
 });

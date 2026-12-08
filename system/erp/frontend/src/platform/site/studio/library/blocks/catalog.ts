@@ -15,6 +15,7 @@ export const blockCatalog: {id:PresetKind;name:string;category:string;descriptio
 {id:'contact_form',name:'Contact form',category:'Contact',description:'A working contact form: visitors send a message from the published page, you read every message in the Website tab. Email and message are always asked; name and phone are switches.'},
 {id:'hero_center',name:'Centered introduction',category:'Hero sections',description:'A centered headline with art beneath.'},
 {id:'page_hero',name:'Page hero band',category:'Hero sections',description:'A full-width dark band that opens a page: an eyebrow line, the page title, one introduction line and a button. Put it first, then edit each line.'},
+{id:'card_row',name:'Card row',category:'Sections',description:'Three cards in one row. Each card is a bordered, rounded, padded surface holding a heading and a line of text; the row keeps them equal height and each card lifts on hover. Replace the copy, or make a card one link.'},
 {id:'content_card',name:'Content card',category:'Sections',description:'A white rounded card with a soft shadow, sitting on the page background, holding a heading and your content.'},
 {id:'feedback_cards',name:'Two customer stories',category:'Feedback',description:'Two editable testimonial cards. Replace all sample quotes.'},
 {id:'features_split',name:'Benefit + illustration',category:'Features',description:'An illustration beside a focused benefit story.'},

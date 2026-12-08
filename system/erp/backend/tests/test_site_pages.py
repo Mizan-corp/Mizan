@@ -64,7 +64,11 @@ def test_the_registry_covers_the_contract_blocks():
     # read-only, matched on the verified phone.
     # 'wishlist_toggle' and 'account_wishlist' joined with accounts slice 5: the
     # save-for-later entry the card projection appends and the list it fills.
-    assert set(PAGE_BLOCKS) == {"section", "columns", "column", "canvas", "heading", "text", "image",
+    # 'card' joined as the container an author can put inside a column: a bordered, padded
+    # surface that holds basic blocks, fills its row and can be one link (docs/builder/card-block.md).
+    # It brought the "border" setting kind with it, so the block, its renderer branch, the
+    # border tokens and the studio's inspector controls land together.
+    assert set(PAGE_BLOCKS) == {"section", "columns", "column", "card", "canvas", "heading", "text", "image",
                                 "gallery", "video_embed", "button", "icon", "icon_list", "spacer",
                                 "divider", "html", "form", "cart", "add_to_cart", "checkout",
                                 "maintenance_track", "account", "account_addresses",

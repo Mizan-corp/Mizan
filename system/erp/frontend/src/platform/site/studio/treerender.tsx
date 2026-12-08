@@ -31,6 +31,10 @@ const ENUM_SETTINGS: Record<string, string[]> = {
   animation_delay:['none','short','long'],
 };
 
+// Card border tokens (mirrors PAGE_BORDER in the shared manifest). Deliberately not an
+// ENUM_SETTINGS entry: the card draws them on its own surface element, not on the wrapper.
+const BORDER_TOKENS = ['none', 'hairline', 'strong', 'brand'];
+
 function settingsOf(node: PageNode, device: Device): Record<string, string | number | boolean | number[]> {
   const per = node.settings || {};
   return { ...(per.desktop || {}), ...(device === 'desktop' ? {} : (per[device] || {})) };
@@ -97,13 +101,17 @@ export function sanitizeHtml(markup: unknown): string {
   return [...doc.body.childNodes].map(walk).join('');
 }
 
-function enumClasses(s: Record<string, string | number | boolean | number[]>): string[] {
+function enumClasses(s: Record<string, string | number | boolean | number[]>, nodeType = ''): string[] {
   const out: string[] = [];
+  // A card draws its background, padding and corner radius on the element inside the
+  // wrapper (see its case in NodeView), so those tokens must not also land on the wrapper.
+  const surfaceOwned = nodeType === 'card';
   for (const [key, tokens] of Object.entries(ENUM_SETTINGS)) {
+    if (surfaceOwned && (key === 'background' || key === 'padding')) continue;
     const v = s[key];
     if (typeof v === 'string' && tokens.includes(v)) out.push(`mz-${key.replace('_', '-')}-${v}`);
   }
-  if (s.rounded === true) out.push('mz-rounded');
+  if (s.rounded === true && !surfaceOwned) out.push('mz-rounded');
   if (s.bleed === true) out.push('mz-bleed');
   if (s.background_fit === 'end_band' && typeof s.background_image === 'string' && s.background_image) out.push('mz-bg-band');
   return out;
@@ -161,6 +169,25 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       inner = <div className={`mz-columns mz-columns-${count}${s.stack ? ' mz-stack' : ''}${okTracks ? ' mz-cols-custom' : ''}${!okTracks && okTracksM ? ' mz-cols-custom-m' : ''}`} style={trackStyle}>{kids}</div>; break;
     }
     case 'column': inner = <div className="mz-column">{kids}</div>; break;
+    case 'card': {
+      // Mirrors render.py: the surface (border, background, radius, padding) lives on the
+      // element inside the wrapper, so a card that is one link has its whole surface
+      // clickable. The preview never navigates; a click selects the card instead.
+      const cardClasses = ['mz-card'];
+      const background = s.background;
+      if (typeof background === 'string' && ENUM_SETTINGS.background.includes(background)) cardClasses.push(`mz-background-${background}`);
+      if (s.rounded === true) cardClasses.push('mz-rounded');
+      const pad = s.padding;
+      if (typeof pad === 'string' && ENUM_SETTINGS.padding.includes(pad)) cardClasses.push(`mz-padding-${pad}`);
+      const border = s.border;
+      if (typeof border === 'string' && BORDER_TOKENS.includes(border)) cardClasses.push(`mz-border-${border}`);
+      const href = safeUrl(contentRef(node, lang, 'href'), 'href');
+      const className = cardClasses.join(' ');
+      inner = href
+        ? <a className={className} href={href} onClick={e => e.preventDefault()}>{kids}</a>
+        : <div className={className}>{kids}</div>;
+      break;
+    }
     case 'canvas': inner = <div className="mz-canvas">{kids}</div>; break;
     case 'heading': {
       const level = typeof s.level === 'number' && s.level >= 1 && s.level <= 6 ? s.level : 2;
@@ -456,7 +483,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
   const minHM = pickMinH(rawMobile.min_height_px);
   const widthPct = pickWidth(rawDesktop.width_pct);
   const widthPctM = pickWidth(rawMobile.width_pct);
-  const cls = `mz-node ${enumClasses(s).join(' ')}${bgStyle ? ' mz-bg-image' : ''}${(minH || minHM) ? ' mz-minh-custom' : ''}${(widthPct || widthPctM) ? ' mz-width-custom' : ''}`;
+  const cls = `mz-node ${enumClasses(s, node.type).join(' ')}${bgStyle ? ' mz-bg-image' : ''}${(minH || minHM) ? ' mz-minh-custom' : ''}${(widthPct || widthPctM) ? ' mz-width-custom' : ''}`;
   const nodeStyle = { ...(bgStyle ?? {}), ...(minH ? { ['--mz-minh' as string]: `${minH}px` } : {}), ...(minHM ? { ['--mz-minh-m' as string]: `${minHM}px` } : {}), ...(widthPct ? { ['--mz-width' as string]: `${widthPct}%` } : {}), ...(widthPctM ? { ['--mz-width-m' as string]: `${widthPctM}%` } : {}) } as React.CSSProperties;
   return <div id={node.id} className={cls} style={Object.keys(nodeStyle).length ? nodeStyle : undefined}>{inner}</div>;
 }

@@ -20,7 +20,7 @@ import nh3
 from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
-from app.framework.manifest import PAGE_BLOCKS, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
+from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
 
 # Order numbers the checkout block echoes on its confirmation state.
 ORDER_NUMBER = re.compile(r"^ORD-\d{6}-\d{4}$")
@@ -283,6 +283,29 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
     if ntype == "column":
         return f'<div class="mz-column">{kids}</div>'
+    if ntype == "card":
+        # A card draws its own surface: border, background, corner radius and padding sit on
+        # the element inside the wrapper, so a card that is one link (content href) has its
+        # whole surface clickable, padding included. The wrapper keeps visibility, animation
+        # and the hover/shadow treatments, which already act on a block's first child.
+        card_classes = ["mz-card"]
+        background = s.get("background")
+        if isinstance(background, str) and background in PAGE_BLOCKS["card"]["settings"]["background"][1]:
+            card_classes.append(f"mz-background-{background}")
+        if s.get("rounded") is True:
+            card_classes.append("mz-rounded")
+        pad = s.get("padding")
+        if isinstance(pad, str) and pad in _SPACER_PX:
+            card_classes.append(f"mz-padding-{pad}")
+        border = s.get("border")
+        if isinstance(border, str) and border in PAGE_BORDER:
+            card_classes.append(f"mz-border-{border}")
+        card_class = _esc(" ".join(card_classes))
+        href = _content_ref(node, lang, "href")
+        link = _safe_href(href) if isinstance(href, str) else None
+        if link:
+            return f'<a class="{card_class}" href="{_esc(link)}">{kids}</a>'
+        return f'<div class="{card_class}">{kids}</div>'
     if ntype == "canvas":
         return f'<div class="mz-canvas">{kids}</div>'
     if ntype == "heading":
@@ -1023,11 +1046,17 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
     # Only registry enum tokens become classes, never arbitrary CSS from the tree.
     settings = _settings(node, device)
     schema = PAGE_BLOCKS[node["type"]]["settings"]
+    # A card draws its background, padding and corner radius on the element inside the
+    # wrapper (see its branch in _render_node_inner), so those tokens must not also land
+    # on the wrapper.
+    surface_owned = node["type"] == "card"
     for key, value in settings.items():
+        if surface_owned and key in ("background", "padding"):
+            continue
         spec = schema.get(key)
         if isinstance(spec, tuple) and spec[0] == "choice" and value in spec[1]:
             classes.append("mz-" + key.replace("_", "-") + "-" + value)
-    if settings.get("rounded") is True:
+    if settings.get("rounded") is True and not surface_owned:
         classes.append("mz-rounded")
     if settings.get("bleed") is True and node["type"] == "columns":
         classes.append("mz-bleed")
@@ -1129,6 +1158,25 @@ _BASE_CSS = """
    (toPageTree sets stack on multi-column blocks for mobile). */
 @media(max-width:1024px){.mz-columns-4,.mz-columns-5,.mz-columns-6,.mz-columns-7,.mz-columns-8,.mz-columns-9,.mz-columns-10,.mz-columns-11,.mz-columns-12{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+"""
+# Card surface (docs/builder/card-block.md). Border, background, corner radius and padding
+# are drawn on the element inside the wrapper, so a card that is one link has the whole
+# surface clickable. Every value is a theme token or a registry enum token; the border
+# tokens are the ones PAGE_BORDER declares and nothing else is expressible.
+_BASE_CSS += """
+.mz-card{display:flex;flex-direction:column;min-width:0;padding:32px;border:1px solid transparent;border-radius:var(--radius,16px)}
+:where(.mz-card){color:inherit}
+a.mz-card{text-decoration:none}
+a.mz-card:focus-visible{outline:2px solid var(--primary,#651E2C);outline-offset:2px}
+.mz-border-none{border:0}
+.mz-border-hairline{border:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.mz-border-strong{border:1px solid color-mix(in srgb,currentColor 45%,transparent)}
+.mz-border-brand{border:1px solid var(--primary,#651E2C)}
+/* Equal height across a row: the grid already stretches the cell, so the column hands its
+   height to the card and the card fills it. Only columns that actually hold a card change. */
+.mz-column:has(>.mz-node>.mz-card){display:flex;flex-direction:column}
+.mz-column>.mz-node:has(>.mz-card){display:flex;flex-direction:column;flex:1 0 auto;min-height:0}
+.mz-column>.mz-node:has(>.mz-card)>.mz-card{flex:1 0 auto}
 """
 _BASE_CSS += """
 .mz-node{--mz-duration:.6s;--mz-delay:0s}.mz-animation-fade{animation:mz-fade var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-rise{animation:mz-rise var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-slide{animation:mz-slide var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-zoom{animation:mz-zoom var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-speed-quick{--mz-duration:.3s}.mz-animation-speed-normal{--mz-duration:.6s}.mz-animation-speed-slow{--mz-duration:1s}.mz-animation-delay-none{--mz-delay:0s}.mz-animation-delay-short{--mz-delay:.15s}.mz-animation-delay-long{--mz-delay:.35s}@keyframes mz-fade{from{opacity:0}to{opacity:1}}@keyframes mz-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}@keyframes mz-slide{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}@keyframes mz-zoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.mz-animation-fade,.mz-animation-rise,.mz-animation-slide,.mz-animation-zoom{animation:none!important;opacity:1;transform:none}}

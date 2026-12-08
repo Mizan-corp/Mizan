@@ -34,3 +34,22 @@ def test_text_list_variants_are_schema_values():
     from mizan_sdk.manifest import PAGE_BLOCKS
     variants = PAGE_BLOCKS["text"]["settings"]["variant"][1]
     assert "bullet_list" in variants and "number_list" in variants
+
+
+def test_card_block_sits_in_a_column_with_a_border_token():
+    """The card is the one container allowed among the basic blocks, and its border is a
+    bounded token list: the SDK validates the same shapes the studio and the server do."""
+    from mizan_sdk.manifest import PAGE_BLOCKS, PAGE_BORDER
+
+    assert PAGE_BLOCKS["card"]["settings"]["border"] == ("border", PAGE_BORDER)
+    card = {"id": "n_crd1", "type": "card",
+            "settings": {"desktop": {"border": "brand", "padding": "m", "rounded": True}},
+            "content": {"en": {"href": "/services"}},
+            "children": [{"id": "n_hd01", "type": "heading", "settings": {}, "content": {"en": {"text": "Repairs"}}}]}
+    tree = {"id": "n_root1", "type": "section", "settings": {}, "content": {},
+            "children": [{"id": "n_cols1", "type": "columns", "settings": {}, "content": {},
+                          "children": [{"id": "n_col01", "type": "column", "settings": {}, "content": {},
+                                        "children": [card]}]}]}
+    assert page_problems(tree, languages=("en",)) == []
+    card["settings"]["desktop"]["border"] = "4px solid red"
+    assert page_problems(tree, languages=("en",))
