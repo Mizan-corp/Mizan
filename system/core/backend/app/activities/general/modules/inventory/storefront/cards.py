@@ -3,7 +3,7 @@ import json
 from uuid import UUID
 from sqlalchemy import select
 from app.framework.storefront_runtime import SourceUnavailable
-from app.framework.storefront_values import money_value, media_value
+from app.framework.storefront_values import money_value, media_value, product_name_for_language
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import current_tenant_id
 from app.framework.files import WorkspaceFile
@@ -177,7 +177,7 @@ async def read_cards(db, context, limit, products=None):
     if not selected:
         return []
     # Do not even select optional fields before explicit field-level opt-in.
-    columns = [Product.id, Product.name]
+    columns = [Product.id, Product.name, Product.name_en]
     if policy['show_price']:
         columns.append(Product.retail_price)
     if policy['show_image']:
@@ -185,9 +185,10 @@ async def read_cards(db, context, limit, products=None):
     rows = (await db.execute(select(*columns).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(selected)).order_by(Product.id).limit(limit))).all()
     out = []
     for row in rows:
-        product_id, name, *optional = row
+        product_id, name, name_en, *optional = row
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise SourceUnavailable('Invalid bounded website product name.')
+        name = product_name_for_language(name, name_en, context.language)
         price = money_value(optional.pop(0), policy['currency']) if policy['show_price'] else None
         image = None
         if policy['show_image']:
@@ -244,7 +245,7 @@ async def read_category_products(db, context, category_id, limit):
     if not policy['products']:
         return []
     from app.activities.general.modules.inventory.models.product import Subcategory
-    columns = [Product.id, Product.name]
+    columns = [Product.id, Product.name, Product.name_en]
     if policy['show_price']:
         columns.append(Product.retail_price)
     if policy['show_image']:
@@ -257,9 +258,10 @@ async def read_category_products(db, context, category_id, limit):
         .order_by(Product.id).limit(limit))).all()
     out = []
     for row in rows:
-        product_id, name, *optional = row
+        product_id, name, name_en, *optional = row
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise SourceUnavailable('Invalid bounded website product name.')
+        name = product_name_for_language(name, name_en, context.language)
         price = money_value(optional.pop(0), policy['currency']) if policy['show_price'] else None
         image = None
         if policy['show_image']:
@@ -399,7 +401,7 @@ async def _availability(db, context, product_id):
 
 
 async def _read_item_row(db, context, product_id, fields, consent):
-    columns = [Product.id, Product.name]
+    columns = [Product.id, Product.name, Product.name_en]
     if 'price' in fields and consent['show_price']:
         columns.append(Product.retail_price)
     if 'image' in fields and consent['show_image']:
@@ -411,9 +413,10 @@ async def _read_item_row(db, context, product_id, fields, consent):
         Product.id == product_id))).first()
     if row is None:
         return None
-    product_id, name, *optional = row
+    product_id, name, name_en, *optional = row
     if not isinstance(name, str) or not name.strip() or len(name) > 200:
         raise SourceUnavailable('Invalid bounded website product name.')
+    name = product_name_for_language(name, name_en, context.language)
     item = {'name': name, 'price': None, 'image': None, 'description': None}
     if 'availability' in fields and consent.get('show_availability'):
         item['availability'] = await _availability(db, context, product_id)

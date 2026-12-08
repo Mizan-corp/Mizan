@@ -72,3 +72,15 @@ def check_media(value, tenant_id):
     if not isinstance(value, dict) or set(value) != {'schema', 'src', 'alt'} or value['schema'] != MEDIA_SCHEMA:
         raise ProjectionInvalid('Exact typed media required.')
     return media_value(value['src'], value['alt'], tenant_id)
+
+
+def product_name_for_language(name, name_en, language):
+    """The name a card prints, in the page's language.
+
+    The record's own name is the Arabic one. The secondary name is used only when the
+    page asks for that language and only when it has text, so a half-translated
+    catalogue still reads instead of showing an empty heading.
+    """
+    if language == 'en' and isinstance(name_en, str) and name_en.strip():
+        return name_en.strip()
+    return name
