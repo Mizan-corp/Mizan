@@ -19,6 +19,17 @@ describe('media library client', () => {
     expect(calls).toEqual(['/__studio/api/site/media']);
   });
 
+  it('sends the hosted session bearer on the list call', async () => {
+    vi.stubEnv('VITE_STUDIO_API', 'https://studio.example/api');
+    (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => JSON.stringify({ token: 'tok-abc' }) };
+    let seen: RequestInit | undefined;
+    const api = createMediaClient({ baseUrl: 'https://studio.example/api', fetchImpl: async (_i, init) => { seen = init; return res(200, { items: [item], total_bytes: 10 }); } });
+    await api.list();
+    expect((seen?.headers as Record<string, string>)['Authorization']).toBe('Bearer tok-abc');
+    vi.unstubAllEnvs();
+    delete (globalThis as { localStorage?: unknown }).localStorage;
+  });
+
   it('uploads as multipart with the CSRF echo, never a JSON content type', async () => {
     (globalThis as { document?: unknown }).document = { cookie: 'csrf_token=tok123' };
     let seen: { url: string; init?: RequestInit } | null = null;
