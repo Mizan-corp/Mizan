@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMediaClient, isInUseError, registerMediaClient, mediaClient } from './mediaLibrary';
 import { SiteApiError } from './sitePages';
 
