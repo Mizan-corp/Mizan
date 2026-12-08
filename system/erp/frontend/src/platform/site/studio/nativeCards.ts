@@ -24,6 +24,14 @@ export function assertCardScope(tree:PageNode){
  }
  if(Math.max(...Object.values(totals))>500||Math.max(...Object.values(counts))>12)throw Error('Expanded sections exceed 12 cards or page node limit.');
 }
+/** A product-card column has to be the only child of its row: the card expands into
+    repeated columns there, so a row shared with other columns can never host it. The
+    panel asks this before it offers the commit, instead of letting a filled-in form be
+    refused after the fact. */
+export function cardRowIsSolo(tree:PageNode,columnId:string):boolean{
+ const row=nodes(tree).find(n=>n.children?.some(c=>c.id===columnId));
+ return row?.type==='columns'&&row.children?.length===1;
+}
 export function changeCard(tree:PageNode,nodeId:string,language:'en'|'ar',plan:CardPlan|null):PageNode{
  const next=structuredClone(tree),n=nodes(next).find(n=>n.id===nodeId);if(!n||n.type!=='column')throw Error('Select a native product column.');
  const content={...n.card?.content};if(plan)content[language]=structuredClone(plan);else delete content[language];if(Object.keys(content).length)n.card={schema:cardSchema,content};else delete n.card;assertCardScope(next);return next;
