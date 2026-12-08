@@ -485,11 +485,20 @@ def check_settings(value) -> dict:
             if (not isinstance(logo, str) or logo != logo.strip() or len(logo) > 300
                     or not logo.startswith(("/", "https://")) or not page_url(logo, "url")):
                 raise HTTPException(422, "شعار الموقع غير صالح")
+        logo_alt = header.get("logo_alt")
+        if logo_alt is not None:
+            if (not isinstance(logo_alt, str) or logo_alt != logo_alt.strip()
+                    or len(logo_alt) > 120 or any(ord(c) < 32 for c in logo_alt)):
+                raise HTTPException(422, "نص بديل الشعار غير صالح")
         out["header"] = {"brand": (brand or "").strip(),
                          "links": _check_links(header.get("links"), 8),
                          "actions": _check_links(header.get("actions"), 4)}
         if logo:
             out["header"]["logo"] = logo
+        if logo_alt:
+            # The logo's alt text lives in site settings, never per page, and falls back
+            # to the site name in the renderer when it is not set.
+            out["header"]["logo_alt"] = logo_alt
         if "layout" in header:
             if header["layout"] not in ("inline", "centered"):
                 raise HTTPException(422, "Invalid header layout")
