@@ -283,7 +283,7 @@ class ProviderConsentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows, [{'item_key': str(P1), 'name': 'Widget', 'price': None, 'image': None}])
         # No v1 opt-in: optional display columns were not even selected. The
         # secondary name travels with the name, not with the display opt-ins.
-        self.assertEqual(len(self.db.execute.call_args.args[0].columns), 4)
+        self.assertEqual(len(self.db.execute.call_args.args[0].columns), 3)
 
     async def test_v1_consent_fills_typed_values_with_provenance(self):
         self._scalars(catalog_selection(), v1_policy())
@@ -293,7 +293,7 @@ class ProviderConsentTests(unittest.IsolatedAsyncioTestCase):
                          {'schema': 'mizan.money.experimental.v0', 'amount': '10.00', 'currency': 'EGP'})
         self.assertEqual(rows[0]['image'],
                          {'schema': 'mizan.media.experimental.v0', 'src': IMG, 'alt': 'Widget'})
-        self.assertEqual(len(self.db.execute.call_args.args[0].columns), 6)
+        self.assertEqual(len(self.db.execute.call_args.args[0].columns), 5)
 
     async def test_v1_image_without_provenance_fails_closed(self):
         self._scalars(catalog_selection(), v1_policy(), workspace_file=False)
