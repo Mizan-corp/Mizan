@@ -10,8 +10,8 @@ import type { SitePagesClient } from './sitePages';
 import TreePreview, { type ThemeSpec } from './treerender';
 import {t} from './uiStrings';
 
-type Props={requestedPreview?:{kind:'block'|'template';id:string};mode:'blocks'|'templates'|'explorer';tree:PageNode;theme?:ThemeSpec;lang:'en'|'ar';pageId:string;busy:boolean;api:SitePagesClient;onOpen:(id:string)=>void;onBlock:(id:PresetKind)=>void;onTemplate:(id:TemplateKind)=>boolean;onNotice?:(message:string)=>void};
-export default function NativeLibrary({requestedPreview,mode,tree,theme,lang,pageId,busy,api,onOpen,onBlock,onTemplate,onNotice}:Props){
+type Props={requestedPreview?:{kind:'block'|'template';id:string};mode:'blocks'|'templates'|'explorer';tree:PageNode;theme?:ThemeSpec;lang:'en'|'ar';pageId:string;productPage?:boolean;busy:boolean;api:SitePagesClient;onOpen:(id:string)=>void;onBlock:(id:PresetKind)=>void;onTemplate:(id:TemplateKind)=>boolean;onNotice?:(message:string)=>void};
+export default function NativeLibrary({requestedPreview,mode,tree,theme,lang,pageId,productPage,busy,api,onOpen,onBlock,onTemplate,onNotice}:Props){
  const [previewDevice,setPreviewDevice]=useState<'desktop'|'mobile'>(()=>matchMedia('(max-width:760px)').matches?'mobile':'desktop');
  useEffect(()=>{const media=matchMedia('(max-width:760px)');const update=()=>setPreviewDevice(media.matches?'mobile':'desktop');media.addEventListener('change',update);return()=>media.removeEventListener('change',update)},[]);
  const cardStart=useRef<{x:number;y:number}|null>(null);
@@ -23,7 +23,7 @@ export default function NativeLibrary({requestedPreview,mode,tree,theme,lang,pag
  useEffect(()=>{setQuery('');setPreview(null)},[mode]);
  useEffect(()=>{if(!requestedPreview)return;const valid=requestedPreview.kind==='block'?blockCatalog.some(b=>b.id===requestedPreview.id):templateCatalog.some(x=>x.id===requestedPreview.id);if(valid)setPreview(requestedPreview as {kind:'block';id:PresetKind}|{kind:'template';id:TemplateKind})},[requestedPreview]);
  const term=query.trim().toLowerCase();
- const blocks=blockCatalog.filter(b=>`${b.category} ${b.name} ${b.description} ${categoryAr[b.category]??''} ${blockAr[b.id]?.n??''} ${blockAr[b.id]?.d??''}`.toLowerCase().includes(term));
+ const blocks=blockCatalog.filter(b=>(productPage||b.id!=='add_to_cart')&&`${b.category} ${b.name} ${b.description} ${categoryAr[b.category]??''} ${blockAr[b.id]?.n??''} ${blockAr[b.id]?.d??''}`.toLowerCase().includes(term));
  const templates=templateCatalog.filter(x=>`${x.name} ${x.description} ${templateAr[x.id]?.n??''} ${templateAr[x.id]?.d??''}`.toLowerCase().includes(term));
  const previewTree=useMemo(()=>{if(!preview)return null;const result=preview.kind==='template'?createTemplate(tree,preview.id):{...tree,children:[createPreset(tree,preview.id)]};const isolate=(n:PageNode):PageNode=>({...n,id:'preview_'+n.id,...(n.children?{children:n.children.map(isolate)}:{})});return isolate(result)},[tree,preview]);
  return <div className="native-library" data-library-mode={mode}>
