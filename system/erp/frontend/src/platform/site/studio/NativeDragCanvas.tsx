@@ -26,7 +26,7 @@ export default function NativeDragCanvas({tree,projectionMap,selected,onSelect,o
   if(item.kind==='preset')return parent.id===tree.id;
   // Sections accept a card, column or content block directly; the drop wraps it
   // in the row (and column) it needs (see nativeStructure.changeStructure).
-  const effType=item.kind==='new'&&item.type==='card'?'column':item.type;
+  const effType=item.type;
   if(parent.type==='section'&&(effType==='column'||childTypes('column').includes(effType)))return true;
   if(!childTypes(parent.type).includes(effType))return false;
   if(item.kind==='node'){
