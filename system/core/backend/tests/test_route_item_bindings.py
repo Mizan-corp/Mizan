@@ -174,7 +174,7 @@ class CategoryProductsProviderTests(unittest.IsolatedAsyncioTestCase):
     async def test_route_category_delegates_to_the_v4_gate(self):
         db = AsyncMock()
         db.scalar = AsyncMock(side_effect=[policy(c.SCHEMA_V4, [P1]), publication([CAT])])
-        db.execute = AsyncMock(return_value=all_rows((P1, 'Screen')))
+        db.execute = AsyncMock(return_value=all_rows((P1, 'Screen', None)))
         provider = p.category_products_provider(db)
         ctx = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(CAT))
         rows = await provider.read(ctx, 5)

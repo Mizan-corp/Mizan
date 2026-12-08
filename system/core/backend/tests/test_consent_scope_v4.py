@@ -145,7 +145,7 @@ class CategoryLinkageTests(unittest.IsolatedAsyncioTestCase):
             policy(c.SCHEMA_V4, [P1], show_description=False),
             publication([CAT]),
         ])
-        self.db.execute.return_value = all_rows((P1, 'In category', None))
+        self.db.execute.return_value = all_rows((P1, 'In category', None, None))
         rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
         self.assertEqual(rows, [{'item_key': str(P1), 'name': 'In category', 'price': None, 'image': None}])
         stmt = self.db.execute.call_args.args[0]
@@ -205,7 +205,7 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
             policy(c.SCHEMA_V4, [P1], show_description=False),
             publication([CAT]),
         ])
-        self.db.execute.return_value = all_rows((P1, 'In category', None))
+        self.db.execute.return_value = all_rows((P1, 'In category', None, None))
         rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
         self.assertEqual(len(rows), 1)
         # Consent policy and publication allowlist come only from this tenant's rows.

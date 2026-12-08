@@ -401,7 +401,11 @@ async def _availability(db, context, product_id):
 
 
 async def _read_item_row(db, context, product_id, fields, consent):
-    columns = [Product.id, Product.name, Product.name_en]
+    # The scoped/route item readers keep the consent-pinned column set: a
+    # name-only consent selects exactly id and name. The card readers below
+    # carry the secondary name for the page language; the item readers do not
+    # widen what a consent unlocks.
+    columns = [Product.id, Product.name]
     if 'price' in fields and consent['show_price']:
         columns.append(Product.retail_price)
     if 'image' in fields and consent['show_image']:
@@ -413,10 +417,9 @@ async def _read_item_row(db, context, product_id, fields, consent):
         Product.id == product_id))).first()
     if row is None:
         return None
-    product_id, name, name_en, *optional = row
+    product_id, name, *optional = row
     if not isinstance(name, str) or not name.strip() or len(name) > 200:
         raise SourceUnavailable('Invalid bounded website product name.')
-    name = product_name_for_language(name, name_en, context.language)
     item = {'name': name, 'price': None, 'image': None, 'description': None}
     if 'availability' in fields and consent.get('show_availability'):
         item['availability'] = await _availability(db, context, product_id)
