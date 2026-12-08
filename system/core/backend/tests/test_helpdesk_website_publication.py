@@ -310,7 +310,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v0_rows_never_select_richer_columns(self):
         stored = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
-        items, db = await self._run(stored, [(A, 'صيانة تكييف')])
+        items, db = await self._run(stored, [(A, 'صيانة تكييف', None)])
         sql = str(db.execute.call_args.args[0])
         for forbidden in ['description', 'starting_amount', 'currency']:
             self.assertNotIn(forbidden, sql)
@@ -320,7 +320,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
     async def test_v1_unchecked_fields_never_selected(self):
         stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
                              'show_description': False, 'show_starting_price': False})
-        items, db = await self._run(stored, [(A, 'تنظيف')])
+        items, db = await self._run(stored, [(A, 'تنظيف', None)])
         sql = str(db.execute.call_args.args[0])
         for forbidden in ['description', 'starting_amount', 'currency']:
             self.assertNotIn(forbidden, sql)
@@ -329,7 +329,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
         from decimal import Decimal
         stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
                              'show_description': True, 'show_starting_price': True})
-        items, db = await self._run(stored, [(A, 'دعم فني', 'دعم عن بعد', Decimal('1500.00'), 'EGP')])
+        items, db = await self._run(stored, [(A, 'دعم فني', None, 'دعم عن بعد', Decimal('1500.00'), 'EGP')])
         sql = str(db.execute.call_args.args[0])
         for col in ['description', 'starting_amount', 'currency']:
             self.assertIn(col, sql)
@@ -342,7 +342,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
                              'show_description': True, 'show_starting_price': True})
         from app.framework.storefront_collections import ProjectionInvalid
         with self.assertRaises((SourceUnavailable, ProjectionInvalid)):
-            await self._run(stored, [(A, 'دعم فني', 'x' * 201, Decimal('1.00'), 'EGP')])
+            await self._run(stored, [(A, 'دعم فني', None, 'x' * 201, Decimal('1.00'), 'EGP')])
 
 
 class V1RouterTests(unittest.IsolatedAsyncioTestCase):

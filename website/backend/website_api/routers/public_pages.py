@@ -500,6 +500,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
 
     tree = page.published_tree
     titles = page.titles or {}
+    languages = [k for k in titles.keys() if isinstance(k, str) and k] or ["en"]
     lang = _page_language(titles, lang_override)
     default_lang = _page_language(titles, None)
 
