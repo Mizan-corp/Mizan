@@ -1246,8 +1246,8 @@ def page_problems(tree: dict, languages: tuple[str, ...] | None = None) -> list[
             if not isinstance(children, list):
                 problems.append(f"{label}: children must be a list")
                 return
-            if ntype == "columns" and not 1 <= len(children) <= 6:
-                problems.append(f"{label}: columns holds 1 to 6 column nodes")
+            if ntype == "columns" and not 1 <= len(children) <= 12:
+                problems.append(f"{label}: columns holds 1 to 12 column nodes")
             for child in children[:PAGE_MAX_NODES + 1]:
                 walk(child, label, depth + 1, block["children"])
 

@@ -53,7 +53,7 @@ const fields: Record<string, Record<string, number>> = {section:{},columns:{},co
 const urlSettings: Record<string, readonly string[]> = {section:['background_image'],column:['background_image']};
 // Free numeric settings written by border/divider drags (never arbitrary CSS). A null edit
 // removes the key, resetting the block to content-based sizing. Mirrored from the manifest.
-const tracksRule=(v:unknown)=>Array.isArray(v)&&v.length>=2&&v.length<=6&&v.every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0.2&&x<=8);
+const tracksRule=(v:unknown)=>Array.isArray(v)&&v.length>=2&&v.length<=12&&v.every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0.2&&x<=8);
 const minHeightPxRule=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=40&&v<=1200;
 const widthPctRule=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=10&&v<=100;
 const freeSettings: Record<string, Record<string,(v:unknown)=>boolean>> = {};
@@ -113,7 +113,7 @@ export function assertNativeTree(tree: PageNode): void {
     }
     if (n.children !== undefined && !Array.isArray(n.children)) throw Error('Malformed children.');
     if (!['section','columns','column'].includes(n.type) && n.children?.length) throw Error('Leaf node has children.');
-    if (n.type==='columns' && ((n.children?.length ?? 0)<1 || (n.children?.length ?? 0)>6)) throw Error('A row needs one to six columns.');
+    if (n.type==='columns' && ((n.children?.length ?? 0)<1 || (n.children?.length ?? 0)>12)) throw Error('A row needs one to twelve columns.');
     for(const child of n.children ?? []) visit(child,n.type,depth+1);
   };
   visit(tree,null,0);

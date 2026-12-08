@@ -34,7 +34,7 @@ export function changeStructure(state:NativeHistory,edit:StructureEdit):NativeHi
       assertNativeTree(next);return {tree:next,past:[...state.past.slice(-29),state.tree],future:[]};
     }
     if(!childTypes(parent.type).includes(effType))throw Error('This node cannot contain that block.');
-    if(parent.type==='columns'&&(parent.children?.length??0)>=6)throw Error('At most six columns.');
+    if(parent.type==='columns'&&(parent.children?.length??0)>=12)throw Error('At most twelve columns.');
     const added=createNode(effType,edit.id);
     if(edit.type==='card')added.settings={desktop:{background:'card',padding:'s',rounded:true}};
     if(effType==='columns'){let childId=newNativeId(next);while(childId===edit.id)childId=newNativeId(next);added.children=[createNode('column',childId)];}
@@ -65,7 +65,7 @@ export function changeStructure(state:NativeHistory,edit:StructureEdit):NativeHi
     if(nativeNodes(node).some(n=>n.id===target.id))throw Error('A node cannot contain itself.');
     if(!Number.isInteger(edit.index)||edit.index<0||edit.index>(target.children?.length??0))throw Error('Invalid drop position.');
     if(source!==target&&source.type==='columns'&&source.children.length===1)throw Error('Keep at least one column in the source row.');
-    if(source!==target&&target.type==='columns'&&(target.children?.length??0)>=6)throw Error('At most six columns.');
+    if(source!==target&&target.type==='columns'&&(target.children?.length??0)>=12)throw Error('At most twelve columns.');
     const oldIndex=source.children.findIndex(n=>n.id===node.id);source.children.splice(oldIndex,1);
     const index=source===target&&oldIndex<edit.index?edit.index-1:edit.index;
     target.children??=[];target.children.splice(index,0,node);
