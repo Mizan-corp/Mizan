@@ -14,7 +14,7 @@ import {setUILang} from './uiStrings';
 // wording: v3 surfaces plus URL-selected detail pages, category linkage and
 // the explicit description field.
 
-const policy={products:['p1'],show_price:false,show_image:false,show_description:false,currency:null};
+const policy={products:['p1'],show_price:false,show_image:false,show_description:false,show_availability:false,currency:null};
 const choices={products:{items:[{id:'p1',name:'Widget'}]}};
 let puts:Array<{path:string;body:unknown}>=[];
 
@@ -68,6 +68,6 @@ it('currency select offers real EGP with an empty fallback and saves the consent
  expect(confirmText).toContain('صفحات التصنيفات');
  expect(confirmText).toContain('does not enable checkout');
  expect(confirmText).toContain('مش بيفعّل الدفع');
- expect(puts[0].body).toEqual({expected_token:'tok1',consent_version:'mizan.inventory-website-cards.experimental.v4',products:['p1'],show_price:true,show_image:false,show_description:false,currency:'EGP'});
+ expect(puts[0].body).toEqual({expected_token:'tok1',consent_version:'mizan.inventory-website-cards.experimental.v4',products:['p1'],show_price:true,show_image:false,show_description:false,show_availability:false,currency:'EGP'});
  expect(container.textContent).toContain('الدفع يفضل غير متاح');
 });
