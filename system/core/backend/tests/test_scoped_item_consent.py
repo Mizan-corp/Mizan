@@ -65,12 +65,12 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v2_happy_path_name_only_selects_no_optional_columns(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1])
-        self.db.execute.return_value = rows(P1, 'Fixture Card Widget')
+        self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name',))
         self.assertEqual(item, {'name': 'Fixture Card Widget', 'price': None, 'image': None, 'description': None})
         stmt = self.db.execute.call_args.args[0]
         columns = {col.name for col in stmt.selected_columns}
-        self.assertEqual(columns, {'id', 'name'})
+        self.assertEqual(columns, {'id', 'name', 'name_en'})
         where = {getattr(getattr(w, 'left', None), 'name', None) for w in stmt._where_criteria}
         self.assertIn('is_active', where)
 
@@ -111,31 +111,31 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_price_column_selected_only_after_price_opt_in(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1], show_price=True, currency='EGP')
-        self.db.execute.return_value = rows(P1, 'Fixture Card Widget', Decimal('42.50'))
+        self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None, Decimal('42.50'))
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'price'))
         self.assertEqual(item['price'], {'schema': 'mizan.money.experimental.v0', 'amount': '42.50', 'currency': 'EGP'})
         columns = {col.name for col in self.db.execute.call_args.args[0].selected_columns}
-        self.assertEqual(columns, {'id', 'name', 'retail_price'})
+        self.assertEqual(columns, {'id', 'name', 'name_en', 'retail_price'})
 
     async def test_requested_price_without_opt_in_stays_hidden(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1])
-        self.db.execute.return_value = rows(P1, 'Fixture Card Widget')
+        self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'price'))
         self.assertIsNone(item['price'])
         columns = {col.name for col in self.db.execute.call_args.args[0].selected_columns}
-        self.assertEqual(columns, {'id', 'name'})
+        self.assertEqual(columns, {'id', 'name', 'name_en'})
 
     async def test_image_requires_workspace_file_provenance(self):
         url = '/uploads/t/%s/product_image/img.png' % A
         self.db.scalar.side_effect = [policy(c.SCHEMA_V2, [P1], show_image=True), uuid.uuid4()]
-        self.db.execute.return_value = rows(P1, 'Fixture Card Widget', url)
+        self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None, url)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'image'))
         self.assertEqual(item['image']['src'], url)
         self.assertEqual(item['image']['alt'], 'Fixture Card Widget')
 
     async def test_image_without_provenance_fails_closed(self):
         self.db.scalar.side_effect = [policy(c.SCHEMA_V2, [P1], show_image=True), None]
-        self.db.execute.return_value = rows(P1, 'Fixture Card Widget', '/uploads/t/%s/product_image/img.png' % A)
+        self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None, '/uploads/t/%s/product_image/img.png' % A)
         with self.assertRaises(SourceUnavailable):
             await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'image'))
 
@@ -146,7 +146,7 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_record_name_fails_closed(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1])
-        self.db.execute.return_value = rows(P1, '   ')
+        self.db.execute.return_value = rows(P1, '   ', None)
         with self.assertRaises(SourceUnavailable):
             await c.read_scoped_item(self.db, self.ctx, str(P1), ('name',))
 
