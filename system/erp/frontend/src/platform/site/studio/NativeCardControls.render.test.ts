@@ -26,7 +26,7 @@ it('keeps the picked targets when the column moves into its own row',()=>{
  const props={language:'en' as const,apiBase:'',onSoloRow,onChange};
  const {rerender}=render(h(NativeCardControls,{...props,node:column(),soloRow:false}));
 
- expect(screen.getByRole('status').textContent).toMatch(/own row/i);
+ expect(screen.getByRole('status').textContent).toMatch(/alone in its row/i);
  const commit=screen.getByText('Use this column as a product card').closest('button') as HTMLButtonElement;
  expect(commit.disabled).toBe(true);
 
