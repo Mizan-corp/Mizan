@@ -5047,3 +5047,13 @@ MIGRATIONS.append(("v141_site_page_home", """
     CREATE UNIQUE INDEX IF NOT EXISTS uq_site_pages_home
         ON site_pages (tenant_id) WHERE is_home;
 """))
+
+
+# products.name_en for bilingual storefronts. The column was first written into
+# v26_model_column_backfill, which every existing database had already applied, so the
+# statement never ran there and the release refused to migrate ("columns the code
+# expects but the database lacks"). A new migration is the only way to reach a database
+# that is already past v26; v26 keeps its line so a fresh database still gets the column.
+MIGRATIONS.append(("v142_products_name_en", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS name_en varchar(256);
+"""))
