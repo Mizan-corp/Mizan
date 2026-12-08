@@ -94,7 +94,7 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         db = AsyncMock()
         db.scalar.return_value = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
         result = MagicMock()
-        result.all.return_value = [(A, 'صيانة تكييف')]
+        result.all.return_value = [(A, 'صيانة تكييف', None)]
         db.execute.return_value = result
         runtime = CollectionRuntime(prov.helpdesk_providers(db))
         token = current_tenant_id.set(A)
@@ -109,11 +109,44 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         finally:
             current_tenant_id.reset(token)
 
+    async def test_english_page_gets_the_english_name(self):
+        # A bilingual site shows the offering in the page's own language; the contract
+        # still carries one name field, so nothing about the consent changes.
+        db = AsyncMock()
+        db.scalar.return_value = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
+        result = MagicMock()
+        result.all.return_value = [(A, 'صيانة تكييف', 'Air conditioning service')]
+        db.execute.return_value = result
+        runtime = CollectionRuntime(prov.helpdesk_providers(db))
+        token = current_tenant_id.set(A)
+        try:
+            en = await runtime.items(SourceContext(A, 'en', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
+            ar = await runtime.items(SourceContext(A, 'ar', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
+            self.assertEqual(dict(en[0].values)['name'], 'Air conditioning service')
+            self.assertEqual(dict(ar[0].values)['name'], 'صيانة تكييف')
+        finally:
+            current_tenant_id.reset(token)
+
+    async def test_offering_without_an_english_name_keeps_its_own(self):
+        for name_en in (None, '', '   '):
+            db = AsyncMock()
+            db.scalar.return_value = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
+            result = MagicMock()
+            result.all.return_value = [(A, 'صيانة تكييف', name_en)]
+            db.execute.return_value = result
+            runtime = CollectionRuntime(prov.helpdesk_providers(db))
+            token = current_tenant_id.set(A)
+            try:
+                items = await runtime.items(SourceContext(A, 'en', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
+                self.assertEqual(dict(items[0].values)['name'], 'صيانة تكييف')
+            finally:
+                current_tenant_id.reset(token)
+
     async def test_oversize_name_fails_closed(self):
         db = AsyncMock()
         db.scalar.return_value = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
         result = MagicMock()
-        result.all.return_value = [(A, 'x' * 201)]
+        result.all.return_value = [(A, 'x' * 201, None)]
         db.execute.return_value = result
         runtime = CollectionRuntime(prov.helpdesk_providers(db))
         token = current_tenant_id.set(A)
@@ -277,7 +310,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v0_rows_never_select_richer_columns(self):
         stored = json.dumps({'schema': prov.SCHEMA, 'offerings': [str(A)]})
-        items, db = await self._run(stored, [(A, 'صيانة تكييف')])
+        items, db = await self._run(stored, [(A, 'صيانة تكييف', None)])
         sql = str(db.execute.call_args.args[0])
         for forbidden in ['description', 'starting_amount', 'currency']:
             self.assertNotIn(forbidden, sql)
@@ -287,7 +320,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
     async def test_v1_unchecked_fields_never_selected(self):
         stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
                              'show_description': False, 'show_starting_price': False})
-        items, db = await self._run(stored, [(A, 'تنظيف')])
+        items, db = await self._run(stored, [(A, 'تنظيف', None)])
         sql = str(db.execute.call_args.args[0])
         for forbidden in ['description', 'starting_amount', 'currency']:
             self.assertNotIn(forbidden, sql)
@@ -296,7 +329,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
         from decimal import Decimal
         stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
                              'show_description': True, 'show_starting_price': True})
-        items, db = await self._run(stored, [(A, 'دعم فني', 'دعم عن بعد', Decimal('1500.00'), 'EGP')])
+        items, db = await self._run(stored, [(A, 'دعم فني', None, 'دعم عن بعد', Decimal('1500.00'), 'EGP')])
         sql = str(db.execute.call_args.args[0])
         for col in ['description', 'starting_amount', 'currency']:
             self.assertIn(col, sql)
@@ -309,7 +342,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
                              'show_description': True, 'show_starting_price': True})
         from app.framework.storefront_collections import ProjectionInvalid
         with self.assertRaises((SourceUnavailable, ProjectionInvalid)):
-            await self._run(stored, [(A, 'دعم فني', 'x' * 201, Decimal('1.00'), 'EGP')])
+            await self._run(stored, [(A, 'دعم فني', None, 'x' * 201, Decimal('1.00'), 'EGP')])
 
 
 class V1RouterTests(unittest.IsolatedAsyncioTestCase):

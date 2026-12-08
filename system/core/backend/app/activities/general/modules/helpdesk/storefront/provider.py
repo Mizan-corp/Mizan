@@ -85,7 +85,7 @@ def helpdesk_providers(db):
         # Under v0 wording only the name column is ever selected. Description and
         # starting amount/currency are selected only on a recorded v1 row whose
         # explicit field flags are set.
-        columns = [HelpdeskOffering.id, HelpdeskOffering.name]
+        columns = [HelpdeskOffering.id, HelpdeskOffering.name, HelpdeskOffering.name_en]
         if policy['show_description']:
             columns.append(HelpdeskOffering.description)
         if policy['show_starting_price']:
@@ -98,11 +98,15 @@ def helpdesk_providers(db):
             .order_by(HelpdeskOffering.id).limit(limit))).all()
         result = []
         for row in rows:
-            key, name = row[0], row[1]
+            key, name, name_en = row[0], row[1], row[2]
+            # The contract carries one name field; a bilingual site gets the name in the
+            # page's own language, and an offering with no English name keeps its own.
+            if context.language == 'en' and isinstance(name_en, str) and name_en.strip():
+                name = name_en
             if not isinstance(name, str) or not name.strip() or len(name) > 200:
                 raise SourceUnavailable('Selected service text exceeds reviewed bound.')
             item = {'item_key': str(key), 'name': name, 'description': None, 'starting_price': None}
-            pos = 2
+            pos = 3
             if policy['show_description']:
                 description = row[pos]; pos += 1
                 if description is not None and (not isinstance(description, str) or len(description) > 200):

@@ -12,8 +12,11 @@ from app.db.migrations import MIGRATIONS
 
 
 class ProductsNameEnMigration(unittest.TestCase):
-    def test_it_is_the_last_migration(self):
-        self.assertEqual(MIGRATIONS[-1][0], "v142_products_name_en")
+    def test_it_comes_after_the_last_migration_that_database_already_applied(self):
+        # Later migrations may follow it; what matters is that it is not v26, which every
+        # live database had already applied when the column was added there.
+        names = [name for name, _ in MIGRATIONS]
+        self.assertGreater(names.index("v142_products_name_en"), names.index("v141_site_page_home"))
 
     def test_it_adds_the_column_to_products(self):
         sql = dict(MIGRATIONS)["v142_products_name_en"]
