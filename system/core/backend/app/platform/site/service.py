@@ -1263,4 +1263,10 @@ async def put_settings(db: AsyncSession, *, value: dict, expected_token: str | N
         row.value = clean
     await db.commit()
     await db.refresh(row)
+    # Public pages render the header and footer from the snapshot taken into their
+    # activation row, so a design change used to stay invisible on every live page
+    # until that page was republished, with nothing telling the author. Refresh the
+    # snapshots that follow this workspace now; a site with its own settings keeps
+    # its own snapshot untouched.
+    await refresh_activation_themes(db)
     return dict(row.value)
