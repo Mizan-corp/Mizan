@@ -37,11 +37,14 @@ export function internalTargets(tree: ContentNode | null | undefined, chrome: Ch
   const out: string[] = [];
   const walk = (node: ContentNode | null | undefined) => {
     if (!node || typeof node !== 'object') return;
+    // One element with a link is one link, however many languages carry it.
+    const here = new Set<string>();
     for (const fields of Object.values(node.content ?? {})) {
       if (!fields || typeof fields !== 'object') continue;
       const href = (fields as { href?: unknown }).href;
-      if (typeof href === 'string') out.push(href);
+      if (typeof href === 'string') here.add(href);
     }
+    out.push(...here);
     for (const child of node.children ?? []) walk(child);
   };
   walk(tree);
