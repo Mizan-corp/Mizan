@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {chromeCatalog,chromePreset,chromeProblems} from './sharedChrome';
+import {chromeCatalog,chromePreset,chromeProblems,logoAltNotice} from './sharedChrome';
 import type {SiteSettingsValue} from './sitePages';
 const value:SiteSettingsValue={colors:{light:{primary:'#123456'}},typography:{family:'serif'},shape:{radius:12},header:{brand:'Brand',links:[{label:'About',href:'/about'}],actions:[]},footer:{lines:['A real footer'],links:[]}};
 it('all four shared variants preserve content, links and unrelated theme without body nodes',()=>{for(const c of chromeCatalog){const next=chromePreset(value,c.id);expect(chromeProblems(next)).toEqual([]);expect(next.colors).toEqual(value.colors);expect(next.typography).toEqual(value.typography);expect(next.shape).toEqual(value.shape);expect(next.header?.brand).toBe('Brand');expect(next.footer?.lines).toEqual(value.footer?.lines);expect(next.header?.links).toEqual(value.header?.links);expect(next).not.toHaveProperty('children')}expect(value.header).not.toHaveProperty('layout')});
@@ -19,3 +19,13 @@ it('accepts header appearance variants losslessly and rejects unsupported values
 it('accepts a sticky header and refuses a non-boolean value',()=>{const next=structuredClone(value);next.header!.sticky=true;expect(chromeProblems(next)).toEqual([]);const bad=structuredClone(next);(bad.header as any).sticky='yes';expect(chromeProblems(bad).length).toBeGreaterThan(0)});
 it('accepts the self-hosted text and heading families and refuses unknown ones',()=>{const both=structuredClone(value);both.typography={family:'plex-arabic',display:'cairo'};expect(chromeProblems(both)).toEqual([]);const textOnly=structuredClone(value);textOnly.typography={family:'plex-arabic'};expect(chromeProblems(textOnly)).toEqual([]);const badFamily=structuredClone(value);badFamily.typography={family:'comic'};expect(chromeProblems(badFamily).length).toBeGreaterThan(0);const badDisplay=structuredClone(value);badDisplay.typography={family:'serif',display:'comic'};expect(chromeProblems(badDisplay).length).toBeGreaterThan(0)});
 it('preserves the server-owned follow_workspace flag without blocking saves',()=>{const next:SiteSettingsValue={...structuredClone(value),follow_workspace:true};expect(chromeProblems(next)).toEqual([]);const bad=structuredClone(next);(bad as Record<string,unknown>).follow_workspace='yes';expect(chromeProblems(bad).some(e=>e.includes('follow_workspace'))).toBe(true)});
+
+it('warns while a logo has no alt text and no site name to stand in for it',()=>{
+ const logoOnly=structuredClone(value);
+ logoOnly.header!.logo='https://cdn.example.com/logo.svg';
+ delete logoOnly.header!.brand;
+ expect(logoAltNotice(logoOnly)).toMatch(/نص بديل/);
+ expect(logoAltNotice({...logoOnly,header:{...logoOnly.header!,logo_alt:'Allwirya'}})).toBe(null);
+ expect(logoAltNotice({...logoOnly,header:{...logoOnly.header!,brand:'Allwirya'}})).toBe(null);
+ expect(logoAltNotice(value)).toBe(null);
+});
