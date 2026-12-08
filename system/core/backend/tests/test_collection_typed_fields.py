@@ -90,7 +90,7 @@ files_mod.WorkspaceFile = stub_model(id='id', tenant_id='tenant_id', kind='kind'
 tenancy = types.ModuleType('app.platform.tenancy.context')
 tenancy.current_tenant_id = ContextVar('typed_fields_test_tenant', default=None)
 
-Product = stub_model(id='id', name='name', tenant_id='tenant_id', is_active='is_active',
+Product = stub_model(id='id', name='name', name_en='name_en', tenant_id='tenant_id', is_active='is_active',
                      retail_price='retail_price', image_url='image_url')
 Category = stub_model(id='id', name='name', tenant_id='tenant_id')
 product_mod = types.ModuleType('app.activities.general.modules.inventory.models.product')

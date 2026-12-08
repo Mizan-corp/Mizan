@@ -64,7 +64,7 @@ def inventory_providers(db):
                 # The product name prints in the page language: its other
                 # language travels with the name, not with the display opt-ins
                 # (docs/studio-consent-scope-v4-name-languages.md).
-                columns.append(Product.name_en)
+                columns.append(model.name_en)
             if consent is not None and consent['show_price']:columns.append(Product.retail_price)
             if consent is not None and consent['show_image']:columns.append(Product.image_url)
             query=select(*columns).where(model.tenant_id==context.tenant_id,model.id.in_(selected))
