@@ -183,6 +183,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           {groups.map((group) => (
             <div key={group.id} className="flex flex-col gap-1">
               <p className="px-3 pb-1 text-[11px] font-medium text-sidebar-foreground/50">{group.label}</p>
+              <div className="flex flex-col gap-4">
               {group.items.map((item) => {
                 const active = isPathActive(item.path);
                 const Icon = iconFor(item.icon);
@@ -193,7 +194,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+                      "flex h-[35px] items-center gap-3 rounded-[8px] px-3 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
                       active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
                     )}
                   >
@@ -202,6 +203,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                   </Link>
                 );
               })}
+              </div>
             </div>
           ))}
         </div>
@@ -440,7 +442,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
         <MizanAppLauncher />
 
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 font-medium border-border/80 hover:bg-muted/50" />}>
+          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 font-medium border-border bg-white hover:bg-muted/50" />}>
             <Building2 className="size-3.5 text-primary" data-icon="inline-start" />
             <span className="max-w-32 truncate text-xs font-semibold">{branchName}</span>
             <ChevronDown className="size-3 opacity-50" />
@@ -647,7 +649,7 @@ export default function Shell() {
         <OnPremLicenceBanner />
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
         <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />
-        <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">
+        <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
           <PageTransition routeKey={pathname}>
             <Outlet />
           </PageTransition>
