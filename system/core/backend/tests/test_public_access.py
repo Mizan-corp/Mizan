@@ -422,8 +422,11 @@ class ResponsiveCssTests(unittest.TestCase):
     def test_root_relative_theme_links_resolve_under_the_site_base(self):
         html = self._chrome_html([{"label": "Welcome", "href": "/welcome"}], link_base="/site/studio")
         self.assertIn('href="/site/studio/welcome"', html)
-        # Header and footer share the same base handling: two occurrences.
-        self.assertEqual(html.count('href="/site/studio/welcome"'), 2)
+        # Header, the header's mobile menu and footer share the same base handling:
+        # three occurrences. The count changed on purpose (2026-12-09): the plain
+        # header now also carries the hamburger menu, so its links appear twice in
+        # the header and the mobile rules hide the inline copy.
+        self.assertEqual(html.count('href="/site/studio/welcome"'), 3)
         self.assertNotIn('href="/welcome"', html)
 
     def test_theme_links_unchanged_without_link_base(self):
