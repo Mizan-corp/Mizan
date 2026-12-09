@@ -37,6 +37,12 @@ The compose file passes the image tag (the commit SHA) to the api container as
 `MIZAN_COMMIT`, so the answer comes from the same value that chose the image. A
 local run has no such value and answers `null` rather than a guess.
 
+The endpoint belongs to the api host: `https://api.allmizan.live/api/version`. The
+marketing host serves the built frontend, and its router answers every unknown
+path, `/api/version` included, with the app's own 404 page, so a 404 there says
+nothing about the release. Check the api host, or read the `Deployed <sha>` line
+in the release job's log, which is the record a rollback starts from.
+
 ## The release guard
 
 `deploy/server/verify-release.sh` runs as its own job between `build` and `deploy` and exits

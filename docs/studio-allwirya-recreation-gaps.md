@@ -258,3 +258,23 @@ footer socials).
   in `system/core/backend/tests/test_public_access.py`.
 - Open usability gaps: the row cannot be picked from Layers, and the refusal
   message for editing a repeat column does not say to detach the repeat first.
+
+## Header shapes: the navigation band and per-language search text (2026-12-09)
+
+- The reference storefront keeps the brand, the search and the account icons in
+  the first row and the site navigation in a second band next to the call to
+  action, which is what lets the search take most of the row. `layout` now has a
+  third shape, `band`: the renderer moves the links and the actions into
+  `.mz-header-bar`, leaves the main row without a nav, keeps the CTA on the far
+  side, and still lists every link behind the mobile hamburger. The Studio's
+  header shapes offer it as "Navigation band". Inline and centered are untouched,
+  and a site that never set a shape keeps the markup it had.
+- The search placeholder is now per language: `search_placeholder_labels.ar` and
+  `.en` win over the single `search_placeholder`, which stays the fallback so no
+  site loses its placeholder. The header panel writes the selected label language
+  into `search_placeholder_labels` and shows the shared value as the placeholder
+  hint.
+- Evidence: `system/core/backend/tests/test_header_band_layout.py` pins the band
+  markup and CSS, and the Studio panel's per-language field is covered by the
+  shared-chrome tests. The test host was flipped to the band shape through the
+  panel and re-shot in both languages.

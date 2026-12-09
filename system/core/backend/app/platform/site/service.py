@@ -506,7 +506,7 @@ def check_settings(value) -> dict:
             # to the site name in the renderer when it is not set.
             out["header"]["logo_alt"] = logo_alt
         if "layout" in header:
-            if header["layout"] not in ("inline", "centered"):
+            if header["layout"] not in ("inline", "centered", "band"):
                 raise HTTPException(422, "Invalid header layout")
             out["header"]["layout"] = header["layout"]
         if "surface" in header:
