@@ -9,17 +9,24 @@ negative in silence.
 
 `app/activities/general/modules/inventory/storefront/stock.py`
 
-- `stock_state(db, tenant_id, product_id)` returns `(available, extra)`. `available`
+- `stock_state(db, tenant_id, product_id)` returns `(available, allow_backorder)`. `available`
   is `None` for a product that is not stock-counted (`Product.stock_status` other
   than `tracked`), otherwise the movement balance the POS itself sells against:
   the sum of incoming movement types minus the sum of outgoing ones, across
   warehouses. It mirrors the availability rule the card reader already applies
   (`cards._availability`), which answers in-stock/out-of-stock; this one answers
   with the number a quantity has to fit into.
-- `exceeds_available(available, requested, extra)` is the decision, kept pure so
-  it can be tested without a database.
-- `allows_backorder(extra)` reads the per-product flag from `Product.extra` under
-  `allow_backorder`. Only a real boolean `true` enables it.
+- `exceeds_available(available, requested, allow_backorder)` is the decision, kept
+  pure so it can be tested without a database.
+- `allows_backorder(flag)` reads the per-product flag from the product's own
+  `allow_backorder` column. Only a real boolean `true` enables it.
+
+The flag is a column next to `stock_status`, not a key in `Product.extra`. It was
+an `extra` key first, and that could not work: `extra` only accepts keys a variant
+or the workspace declares as fields (`framework/fields.py`, `clean_extra`), and no
+variant declares this one, so on every shop the product form's save was refused
+with «حقل غير معروف: allow_backorder» and the setting never persisted. A column is
+there for every workspace whatever activity variant it runs.
 
 ## Where it is applied
 
@@ -36,13 +43,27 @@ negative in silence.
 
 ## What the visitor sees
 
-A refusal is a 303 back to the page with `cart_error=stock`. The render turns that
-code into fixed copy in the page's language - `_cart_notice` in
-`app/platform/site/render.py` - and draws it in whichever block the visitor was
-using: the cart block (the notice above the lines), the add-to-cart block (next to
-the button that did nothing), or the checkout form. A product page with no cart
-block still carries the notice because the visitor route passes the reason code
-even when there is no cart to draw.
+A refusal is a 303 back to the page with a reason code. The render turns that code
+into fixed copy in the page's language - `_cart_notice` in
+`app/platform/site/render.py` - and one refusal gets one notice, in the block that
+holds the button the visitor pressed:
+
+- an add or a quantity change answers `cart_error=stock`, drawn next to the add
+  button that did nothing;
+- a refused checkout answers `cart_error=checkout_stock`, drawn in the checkout
+  form above its fields.
+
+The cart block draws no notice at all: on a page that holds a cart, an add button
+and a checkout form, the same sentence used to appear three times.
+
+A refusal on a product template returns to that product's own address
+(`/site/<slug>/product/<slug>?cart_error=stock`), not to the bare template. The
+bare template has no record behind it, so the shopper landed on an empty product
+card with an error under it, which reads as a broken shop rather than a refusal.
+The canonical `/product/<slug>` shape is used because the page-scoped
+`/product/p/<id>` form answers with a redirect of its own, and a redirect target
+cannot carry the reason code; a slug that will not resolve falls back to the plain
+page so the nicety can never turn a refusal into an error.
 
 The code is one the router chose; the visitor's request can never put text on the
 page through it, and any other value renders nothing.
@@ -55,11 +76,14 @@ manifest (`forms.product.fields`) and rendered by the product screen
 
 - «يتتبع المخزون» - `stock_status`. Only a tracked product is counted, and only a
   tracked product can be refused. An untracked product is always sellable.
-- «السماح بالبيع عند نفاد المخزون» - `extra.allow_backorder`. A tracked product
-  that may be sold past zero on purpose.
+- «السماح بالبيع عند نفاد المخزون» - `allow_backorder` (a product column, added by
+  migration `v144_products_allow_backorder`). A tracked product that may be sold
+  past zero on purpose.
 
 Each reads the stored value when the form opens and sends a real value either way,
-so turning one back off reaches the server. The products API accepts both directly.
+so turning one back off reaches the server. The products API carries both as
+columns: `stock_status` on create is fixed at `untracked` (it is set on the update
+path), `allow_backorder` on both, and both come back on every product read.
 
 A shop that never marks anything tracked gets no refusals and no change in
 behaviour: the guard is inert until the merchant turns tracking on, product by

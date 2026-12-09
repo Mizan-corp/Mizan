@@ -662,18 +662,29 @@ ERP wrote a sale movement that took the balance to -1. Nothing in the flow said 
   cart, add-to-cart and checkout blocks render the reason as fixed copy in the page's language
   (`الكمية المطلوبة أكتر من المتاح في المخزن.`). Nothing is written: no cart row, no order, and the
   claim on the cart is rolled back so the cart stays open for the visitor to fix.
-- Capability added: per-product backorders. A product whose `extra.allow_backorder` is `true` may
-  be sold past zero on purpose; anything else - absent, a string, a number - does not, so a client
-  mistake cannot silently unlock overselling. No schema change: `extra` is already read and written
-  by the products API. A product that is not stock-counted (`stock_status` other than `tracked`) is
-  always sellable and never refused, and `qty` 0 (removing a line) is never a sale.
+- Capability added: per-product backorders. A product whose `allow_backorder` is `true` may be
+  sold past zero on purpose; anything else - absent, a string, a number - does not, so a client
+  mistake cannot silently unlock overselling. It is a product column next to `stock_status`
+  (migration `v144_products_allow_backorder`), not an `extra` key: `extra` only accepts keys a
+  variant or the workspace declares as fields, and no variant declares this one, so the first cut
+  of this (an `extra` key) could not be saved at all - the product form's save came back «حقل غير
+  معروف: allow_backorder» and the switch never persisted on any shop. A product that is not
+  stock-counted (`stock_status` other than `tracked`) is always sellable and never refused, and
+  `qty` 0 (removing a line) is never a sale.
 - GAP CLOSED (same PR): the ERP's product form carries the switches now - «يتتبع المخزون»
   (`stock_status`, the column the guard counts on) and «السماح بالبيع عند نفاد المخزون»
-  (`extra.allow_backorder`), both declared by the inventory manifest's product form, reading the
+  (`allow_backorder`), both declared by the inventory manifest's product form, reading the
   stored value on open and sending a real boolean either way. Before this neither was reachable
   from the ERP at all: the flag only through the products API, and tracking not even there in the
   UI. On the test tenant every one of the 95 products was `untracked`, so the guard could not have
   fired for any of them until a merchant could mark one tracked.
+- GAP CLOSED (same PR): the refusal keeps the shopper on the product and says it once. A refused
+  add used to redirect to the bare `/site/<slug>/product` address, which has no record behind it -
+  the visitor got an empty product card with the error under it, which reads as a broken shop. It
+  now returns to the product's canonical `/product/<slug>` address. The notice used to render in
+  the cart block, the add block and the checkout form at once; it now renders once, in the block
+  that holds the button that was pressed (the add button for `cart_error=stock`, the checkout form
+  for `cart_error=checkout_stock`).
 - Still open: the refusal names no number. Telling the visitor what is actually available ("المتاح:
   2") needs the balance at render time, which the page does not read today; the copy is generic
   until then.

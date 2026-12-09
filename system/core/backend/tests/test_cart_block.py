@@ -128,18 +128,16 @@ class LiveRender(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-    def test_a_refused_quantity_is_explained_in_arabic(self):
-        # The visitor route hands the reason code over as cart["error"]; the
-        # block turns it into fixed copy, in the page's language.
-        html = render_page(cart_tree(cart_content={"ar": {"title": "السلة"}}), lang="ar",
-                           cart={"lines": [], "error": "stock"}, cart_set_base=SET_BASE)
-        self.assertIn('role="alert"', html)
-        self.assertIn("الكمية المطلوبة أكتر من المتاح في المخزن.", html)
-
-    def test_a_refused_quantity_is_explained_in_english(self):
-        html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
-                           cart={"lines": [], "error": "stock"}, cart_set_base=SET_BASE)
-        self.assertIn("The requested quantity is more than we have in stock.", html)
+    def test_the_cart_block_does_not_repeat_a_refusal_notice(self):
+        # One refusal, one notice: the add button and the checkout form are the
+        # buttons a visitor presses, so they carry the copy. A page that holds
+        # both a cart and an add button used to print the same sentence three
+        # times over.
+        for code in ("stock", "checkout_stock"):
+            html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
+                               cart={"lines": [], "error": code}, cart_set_base=SET_BASE)
+            self.assertNotIn('role="alert"', html, code)
+            self.assertNotIn("The requested quantity is more than we have in stock.", html, code)
 
     def test_no_notice_without_a_refusal(self):
         html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",

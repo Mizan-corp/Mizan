@@ -128,8 +128,8 @@ def price(amount, currency="EGP"):
     return {"schema": "mizan.money.experimental.v0", "amount": amount, "currency": currency}
 
 
-def stock(value, extra=None):
-    return patch(_STOCK, new=AsyncMock(return_value=(value, extra or {})))
+def stock(value, backorder=False):
+    return patch(_STOCK, new=AsyncMock(return_value=(value, backorder)))
 
 
 class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
@@ -148,10 +148,10 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         pp.settings.PUBLIC_SITE_HOST = self._saved_host
 
-    def patches(self, available=None, extra=None, item=None):
+    def patches(self, available=None, backorder=False, item=None):
         return (patch(_MODULES, new=AsyncMock(return_value=[])),
                 patch(_CARDS, new=AsyncMock(return_value=item or {"name": "Lens"})),
-                stock(available, extra))
+                stock(available, backorder))
 
     async def test_an_add_above_the_balance_is_refused_and_stores_nothing(self):
         db = db_scripted(add_script())  # no cart write row: any write would run dry
@@ -211,7 +211,7 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_backorder_product_may_be_oversold(self):
         db = db_scripted(add_script() + [None])
-        p1, p2, p3 = self.patches(available=0, extra={"allow_backorder": True})
+        p1, p2, p3 = self.patches(available=0, backorder=True)
         with p1, p2, p3:
             res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
         self.assertEqual(res.headers["location"], "/site/site/shop")
@@ -236,6 +236,81 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.headers["location"], "/site/site/shop")
 
 
+class StockGuardRefusalAddressTests(unittest.IsolatedAsyncioTestCase):
+    """A refused add goes back to the product the shopper was looking at.
+
+    The bare template address (/site/<slug>/product) has no record behind it, so
+    the shopper landed on an empty product card with an error under it - which
+    reads as a broken shop, not a refusal. The redirect carries the product's own
+    canonical address, and a slug that cannot be resolved falls back to the plain
+    page rather than turning the refusal into an error.
+    """
+
+    def setUp(self):
+        def no_db():
+            raise ConnectionRefusedError("offline test")
+        counter = patch.object(ratelimit, "_open_session", no_db)
+        counter.start()
+        self.addCleanup(counter.stop)
+        ratelimit._degraded = True
+        self.addCleanup(setattr, ratelimit, "_degraded", False)
+        pc._cart_hits.clear()
+        self._saved_host = pp.settings.PUBLIC_SITE_HOST
+        pp.settings.PUBLIC_SITE_HOST = HOST
+
+    def tearDown(self):
+        pp.settings.PUBLIC_SITE_HOST = self._saved_host
+
+    def patches(self, slug_result=None, slug_error=None):
+        def resolve(_db):
+            if slug_error is not None:
+                async def boom(_ctx, _item):
+                    raise slug_error
+                return boom
+            async def found(_ctx, _item):
+                return slug_result
+            return found
+        return (patch(_MODULES, new=AsyncMock(return_value=[])),
+                patch(_CARDS, new=AsyncMock(return_value={"name": "Lens"})),
+                stock(0),
+                patch("app.platform.site.storefront.registry.public_slug_for_item",
+                      new=MagicMock(side_effect=resolve)))
+
+    async def test_a_refused_add_returns_to_the_product_page(self):
+        db = db_scripted(add_script())
+        p1, p2, p3, p4 = self.patches(slug_result="lens-50mm")
+        with p1, p2, p3, p4:
+            res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"],
+                         "/site/site/product/lens-50mm?cart_error=stock")
+
+    async def test_the_product_address_keeps_the_language(self):
+        db = db_scripted(add_script())
+        p1, p2, p3, p4 = self.patches(slug_result="lens-50mm")
+        with p1, p2, p3, p4:
+            res = await pc.cart_add("site", "product",
+                                    make_request(form=GOOD_ADD, query={"lang": "ar"}), db)
+        self.assertEqual(res.headers["location"],
+                         "/site/site/product/lens-50mm?cart_error=stock&lang=ar")
+
+    async def test_an_unresolvable_slug_falls_back_to_the_plain_page(self):
+        # The refusal must never become an error because the address nicety failed.
+        db = db_scripted(add_script())
+        p1, p2, p3, p4 = self.patches(slug_error=RuntimeError("no slug"))
+        with p1, p2, p3, p4:
+            res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/product?cart_error=stock")
+
+    async def test_a_listing_page_refusal_stays_on_the_listing(self):
+        db = db_scripted(add_script())
+        p1, p2, p3, p4 = self.patches(slug_result="lens-50mm")
+        with p1, p2, p3, p4:
+            res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
+        self.assertEqual(res.headers["location"], "/site/site/shop?cart_error=stock")
+
+
 class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         def no_db():
@@ -253,12 +328,12 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         pp.settings.PUBLIC_SITE_HOST = self._saved_host
 
-    def patches(self, available=None, extra=None, amount="12.50"):
+    def patches(self, available=None, backorder=False, amount="12.50"):
         return (patch(_MODULES, new=AsyncMock(return_value=[])),
                 patch(_CARDS, new=AsyncMock(return_value={"name": "Lens", "price": price(amount)})),
                 patch(f"{_MODELS}.StorefrontOrder", FakeOrder),
                 patch(f"{_MODELS}.StorefrontOrderItem", FakeItem),
-                stock(available, extra))
+                stock(available, backorder))
 
     async def test_a_checkout_above_the_balance_is_refused_before_anything_is_written(self):
         db = db_scripted(checkout_script(cart_row([{"p": PRODUCT, "q": 2}])))
@@ -266,7 +341,7 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
         with p1, p2, p3, p4, p5:
             res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM, cookie=TOKEN), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/home?cart_error=stock")
+        self.assertEqual(res.headers["location"], "/site/site/home?cart_error=checkout_stock")
         # The claim is rolled back, so the cart stays open and nothing is created.
         db.rollback.assert_awaited()
         db.commit.assert_not_awaited()
@@ -284,7 +359,7 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_backorder_product_does_not_block_the_checkout(self):
         db = db_scripted(checkout_script(cart_row([{"p": PRODUCT, "q": 5}])) + [("rc", 1)])
-        p1, p2, p3, p4, p5 = self.patches(available=0, extra={"allow_backorder": True})
+        p1, p2, p3, p4, p5 = self.patches(available=0, backorder=True)
         with p1, p2, p3, p4, p5:
             res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM, cookie=TOKEN), db)
         self.assertIn("ordered=ORD-", res.headers["location"])

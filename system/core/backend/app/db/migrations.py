@@ -5065,3 +5065,20 @@ MIGRATIONS.append(("v142_products_name_en", """
 MIGRATIONS.append(("v143_helpdesk_offerings_name_en", """
     ALTER TABLE helpdesk_offerings ADD COLUMN IF NOT EXISTS name_en varchar(256);
 """))
+
+
+# The storefront stock guard's per-product backorder setting. It used to be read
+# from the product's `extra` JSON, which only accepts keys a variant or the
+# workspace declares as fields - so on every shop whose activity declares no such
+# field the setting could not be saved at all (the product form's save was
+# refused with "unknown field"). A real column next to stock_status: every
+# workspace has it, whatever activity variant it runs. Additive and idempotent;
+# existing rows default to false, and any value an earlier build managed to store
+# in extra is carried over.
+MIGRATIONS.append(("v144_products_allow_backorder", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS allow_backorder boolean NOT NULL DEFAULT false;
+    UPDATE products SET allow_backorder = true
+     WHERE allow_backorder = false
+       AND extra IS NOT NULL
+       AND lower(COALESCE(extra->>'allow_backorder', '')) IN ('true', 't', '1');
+"""))
