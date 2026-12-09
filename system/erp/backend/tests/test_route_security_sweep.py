@@ -51,6 +51,7 @@ needs_db = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs 
 PUBLIC = {
     ("GET", "/"): "the API's name and links",
     ("GET", "/health"): "health check (no data)",
+    ("GET", "/version"): "the live release's commit: which build is running, no workspace data",
     ("POST", "/auth/login"): "signs in (10 a minute per address)",
     ("POST", "/auth/logout"): "ends the session the request carries, if any",
     ("POST", "/account/login"): "the owner's sign-in (rate limited)",
