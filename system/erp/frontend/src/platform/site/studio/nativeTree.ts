@@ -68,7 +68,12 @@ const motion={animation:['none','fade','rise','slide','zoom'],animation_speed:['
 for(const schema of Object.values(settings))Object.assign(schema,motion);
 export function safeNativeUrl(value: string, image = false): boolean {
   if (!value) return true;
-  if (/[\x00-\x20\x7f\\<>"']/.test(value) || value.startsWith('//')) return false;
+  // An apostrophe is a legal URL character (a sub-delimiter), so ?text=I'd is accepted as typed
+  // instead of having to be hand-encoded as %27. It never breaks markup: every href is emitted
+  // inside a double-quoted attribute, and an image address stays strict because it can land in a
+  // style value. This mirrors page_url in app/framework/manifest.py.
+  const breaking = image ? /[\x00-\x20\x7f\\<>"']/ : /[\x00-\x20\x7f\\<>"]/;
+  if (breaking.test(value) || value.startsWith('//')) return false;
   if (value.startsWith('/')) return true;
   if (!image && value.startsWith('#')) return true;
   try { const u=new URL(value); return ['http:','https:'].includes(u.protocol) && !u.username && !u.password && (!u.port || ['80','443'].includes(u.port)); } catch { return false; }
