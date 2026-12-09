@@ -55,7 +55,10 @@ def test_override_with_unknown_screen_drops_it_like_any_layout():
     out = screens.resolve({}, "retail", "cashier", ALL_PERMS, ["core"],
                           activity_override={"menu": [{"id": "main", "label": "رئيسي",
                                                        "items": [{"screen": "no.such.screen"}]}]})
-    assert out["menu"] == []  # empty groups drop, same as file defaults
+    # Empty groups drop, same as file defaults. The resolver's placement rule does not resurrect
+    # this menu: with only `core` installed the one screen it could append is the index screen,
+    # which the shell reaches on its own.
+    assert out["menu"] == []
 
 
 def test_draft_shape_validates_with_check_layout():

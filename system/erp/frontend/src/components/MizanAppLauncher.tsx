@@ -20,6 +20,7 @@ import {
   Dumbbell,
   Factory,
   Blocks,
+  Headset,
   Search,
   ExternalLink,
 } from "lucide-react";
@@ -44,7 +45,7 @@ interface AppTile {
   isCore?: boolean;
 }
 
-const ALL_SYSTEM_APPS: AppTile[] = [
+export const ALL_SYSTEM_APPS: AppTile[] = [
   {
     id: "pos",
     label: "نقطة البيع (POS)",
@@ -100,6 +101,15 @@ const ALL_SYSTEM_APPS: AppTile[] = [
     to: "/website",
     icon: Globe,
     color: "from-fuchsia-500 to-purple-600",
+  },
+  {
+    // The Help Desk is an independent module: it shows up here only where it is installed.
+    id: "helpdesk",
+    label: "مكتب الخدمات والدعم",
+    labelEn: "Help Desk",
+    to: "/helpdesk",
+    icon: Headset,
+    color: "from-cyan-600 to-sky-700",
   },
   {
     id: "restaurant",
