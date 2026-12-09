@@ -39,9 +39,22 @@ gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100
   --jq '.check_runs[] | [.name, .status, (.conclusion // "")] | @tsv' > "$checks"
 
 # Every required check must exist on this commit, completed and successful.
+#
+# The same check is named two ways depending on who ran it: a pull request run gives the
+# bare name ("Unit tests (backends · installer · sdk)"), while the master run wraps it in
+# the reusable workflow that produced it ("Fast tiers (frontend · backend · unit · manage)
+# / Unit tests (backends · installer · sdk)"). So a required name matches a check-run whose
+# name equals it or ends with " / " and it - never by pasting today's prefix, which would
+# bind the guard to the current workflow layout and break the day it is renamed.
 printf '%s\n' "$REQUIRED_CHECKS" | while IFS= read -r name; do
   [ -z "$name" ] && continue
-  row=$(awk -F'\t' -v n="$name" '$1 == n { print; exit }' "$checks")
+  row=$(awk -F'\t' -v n="$name" '
+    function endsWith(s, suffix) {
+      return length(s) >= length(suffix) && substr(s, length(s) - length(suffix) + 1) == suffix
+    }
+    $1 == n { print; exit }
+    endsWith($1, " / " n) { print; exit }
+  ' "$checks")
   if [ -z "$row" ]; then
     echo "required check '$name' has not run on $SHA" >> "$problems"
     continue
@@ -64,6 +77,10 @@ awk -F'\t' -v self="$SELF" '
 
 if [ -s "$problems" ]; then
   sed 's/^/refusing: /' "$problems" >&2
+  # The whole truth in one place: what the commit actually carries, so a name that has
+  # changed shape is visible in the refusal instead of needing a second trip to the API.
+  echo "checks on $SHA:" >&2
+  cut -f1,2,3 "$checks" | sed 's/^/  /; s/\t/ = /g' >&2
   exit 1
 fi
 
