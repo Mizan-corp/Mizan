@@ -24,7 +24,7 @@ import uuid
 from html import escape as html_escape
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -570,6 +570,31 @@ def _no_home_page_html() -> str:
             "الموقع، وبعد كده العنوان ده هيفتحها.</p></main></body></html>")
 
 
+async def _route_item_by_slug(db: AsyncSession, tid, route_slug: str) -> str | None:
+    """The consented record a public product address (/product/<slug>) names.
+
+    Same resolver the page-scoped id route is checked against, so the slug address
+    can never widen what the id address allows."""
+    from app.framework.storefront_runtime import SourceContext
+    from app.platform.site.storefront.registry import route_item_by_slug
+    context = SourceContext(tid, "ar", frozenset(await get_active_modules(db)),
+                            audience="public", route_item=None)
+    return await route_item_by_slug(db)(context, route_slug)
+
+
+async def _public_slug_for_item(db: AsyncSession, tid, item_key: str) -> str | None:
+    """The canonical public address segment for a consented product id.
+
+    One hop through the same consent-checked resolver the /product/<slug> route
+    uses, so the id address can only ever redirect to an address that resolves
+    back to the same record."""
+    from app.framework.storefront_runtime import SourceContext
+    from app.platform.site.storefront.registry import public_slug_for_item
+    context = SourceContext(tid, "ar", frozenset(await get_active_modules(db)),
+                            audience="public", route_item=None)
+    return await public_slug_for_item(db)(context, item_key)
+
+
 @router.api_route("/site/{slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @router.api_route("/site/{slug}/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def public_home(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
@@ -647,11 +672,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # Public product address: the URL segment selects the record, and the
             # resolver only ever matches records the recorded consent already
             # names, so an unconsented product answers like a missing one.
-            from app.framework.storefront_runtime import SourceContext
-            from app.platform.site.storefront.registry import route_item_by_slug
-            slug_context = SourceContext(row.tid, "ar", frozenset(await get_active_modules(db)),
-                                         audience="public", route_item=None)
-            route_item = await route_item_by_slug(db)(slug_context, route_slug)
+            route_item = await _route_item_by_slug(db, row.tid, route_slug)
             if route_item is None:
                 raise _not_found()
             kind = "p"
@@ -663,6 +684,16 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         ), {"p": page_path, "t": row.tid})).first()
         if page is None:
             raise _not_found()
+        if route_slug is None and kind == "p" and page_path == "product":
+            # The canonical product address is /product/<slug> (owner decision). The
+            # page-scoped /product/p/<id> shape stays reachable so old links and a
+            # changed slug keep working, and answers here with a permanent redirect to
+            # the canonical address. The page row is read first, so a workspace whose
+            # product page is unpublished still gets the plain 404 rather than a
+            # redirect into one.
+            canonical_slug = await _public_slug_for_item(db, row.tid, route_item)
+            if canonical_slug:
+                return RedirectResponse(f"/site/{slug}/product/{canonical_slug}", status_code=301)
         # The header's brand links to the site root only when the workspace has a home
         # page that address can serve. The home lookup rides along with the page read, so
         # a page view costs no extra round trip.
@@ -763,9 +794,18 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 services_data = {**services_data, "sent_ref": sent_ref}
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
+            # The canonical is the address the owner named for the record: the slug
+            # address when the visitor arrived through it, never the id shape the
+            # page-scoped route uses internally.
+            if at_root:
+                canonical = f"https://{host}/site/{slug}"
+            elif route_slug is not None:
+                canonical = f"https://{host}/site/{slug}/product/{route_slug}"
+            else:
+                canonical = f"https://{host}/site/{slug}/{page_path}{suffix}"
             html = await _render_public(
                 db, page, theme, row.tid,
-                f"https://{host}/site/{slug}" if at_root else f"https://{host}/site/{slug}/{page_path}{suffix}",
+                canonical,
                 link_base=f"/site/{slug}",
                 query=request.query_params.get("q"),
                 lang_override=request.query_params.get("lang"),
