@@ -25,6 +25,9 @@ const gradient = ['soft','brand','dark'];
 const hover = ['lift','glow'];
 const widthBasic = ['auto','full','half','third','two_thirds','fit'];
 const widthFull = ['auto','full','half','third','two_thirds','three_fifths','fit'];
+// A card that is one link may not hold a control the anchor would swallow. Mirrors
+// CARD_LINK_CONFLICTS in the shared page-tree manifest (system/core/backend/app/framework).
+const CARD_LINK_CONFLICTS=new Map<string,string>([['button','a button'],['form','a form'],['add_to_cart','an add-to-cart button']]);
 // Deliberately bounded authoring subset, not the complete platform validator.
 const settings: Record<string, Record<string, readonly (string|number|boolean)[]>> = {
   section:{visible:[true,false],padding:spacing,shadow,gradient,gap:spacing,background:['background','card','primary','dark','dark_raised'],max_width:['narrow','normal','wide','full'],background_dim:['none','soft','strong']},
@@ -90,9 +93,13 @@ export function assertNativeTree(tree: PageNode): void {
     ids.add(n.id);
     if (Object.keys(n).some(k=>!['id','type','settings','content','children','bindings','repeat','card'].includes(k))) throw Error('Unsupported node metadata. Source is protected.');
     if (parent === null ? n.type !== 'section' : parent === 'section' ? n.type !== 'columns' : parent === 'columns' ? n.type !== 'column' : parent === 'column' ? ['section','columns','column'].includes(n.type) : parent === 'card' ? ['section','columns','column','card'].includes(n.type) : true) throw Error('Unsupported composition.');
-    // A card that is one link cannot also hold a button: a link inside a link is not valid
-    // HTML, and the browser would break the card open. Mirrors page_problems().
-    if (n.type==='card' && (n.children??[]).some(c=>c.type==='button') && Object.values(n.content).some(c=>!!c && typeof c==='object' && typeof (c as Record<string,unknown>).href==='string' && !!(c as Record<string,unknown>).href)) throw Error('A card that is one link cannot also hold a button.');
+    // A card that is one link cannot also hold a button, a form or the add-to-cart block: a
+    // link inside a link is not valid HTML, and the browser would break the card open.
+    // Mirrors page_problems().
+    if (n.type==='card' && Object.values(n.content).some(c=>!!c && typeof c==='object' && typeof (c as Record<string,unknown>).href==='string' && !!(c as Record<string,unknown>).href)) {
+      const clash=(n.children??[]).find(c=>CARD_LINK_CONFLICTS.has(c.type));
+      if (clash) throw Error(`A card that is one link cannot also hold ${CARD_LINK_CONFLICTS.get(clash.type)}.`);
+    }
     if (!n.settings || !n.content || typeof n.settings !== 'object' || typeof n.content !== 'object' || Array.isArray(n.settings) || Array.isArray(n.content)) throw Error('Malformed node fields.');
     for (const [device,values] of Object.entries(n.settings)) {
       if (!['desktop','tablet','mobile'].includes(device) || !values || typeof values!=='object' || Array.isArray(values)) throw Error('Unsupported device settings.');

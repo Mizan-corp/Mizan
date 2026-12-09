@@ -45,10 +45,13 @@ radius, padding) is drawn on the element inside the block wrapper, so the anchor
 padding too: clicking anywhere on the card follows the link, and the focus ring sits on the
 surface. Like a button's link, `href` falls back across languages.
 
-A linked card may not also hold a button. A link inside a link is not valid HTML, and the
-browser would break the card open, so `page_problems()` refuses that combination with a message
-naming the rule, and the studio's tree assert refuses it too. A card without an `href` holds a
-button like any other container.
+A linked card may not hold a control the anchor would swallow: a button, a form, or the
+add-to-cart block, which renders a form of its own. A link inside a link is not valid HTML, and
+the browser would break the card open, so `page_problems()` refuses each of those combinations
+with a message naming the block (`CARD_LINK_CONFLICTS` in the manifest keeps the three in one
+place), and the studio's tree assert refuses them too: the editor shows it as
+"Structure edit refused: …" and the edit does not land. A card without an `href` holds any of
+them like any other container.
 
 ## Equal height across a row
 

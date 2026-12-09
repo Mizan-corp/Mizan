@@ -601,6 +601,11 @@ PAGE_SPACING = ("none", "xs", "s", "m", "l", "xl")
 # the studio's inspector lists the same set; a token is a drawn edge on the theme, never a
 # width, colour or style the author typed.
 PAGE_BORDER = ("none", "hairline", "strong", "brand")
+# Blocks a card that is one link may not hold: each one renders a control the anchor would
+# swallow (a button, a form, or the add-to-cart form). A link inside a link is not valid HTML,
+# and the browser breaks the card open, so page_problems() refuses the combination and names
+# the block. The studio's tree assert carries the same list.
+CARD_LINK_CONFLICTS = {"button": "a button", "form": "a form", "add_to_cart": "an add-to-cart button"}
 PAGE_NODE_ID = re.compile(r"^n_[a-z0-9]{4,16}$")
 PAGE_LANGUAGE = re.compile(r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$")  # ar, en, en-US
 PAGE_MAX_NODES = 500
@@ -1258,9 +1263,11 @@ def page_problems(tree: dict, languages: tuple[str, ...] | None = None) -> list[
         if ntype == "card":
             linked = any(isinstance(fields, dict) and isinstance(fields.get("href"), str) and fields["href"]
                          for fields in content.values())
-            if linked and any(isinstance(child, dict) and child.get("type") == "button"
-                              for child in node.get("children") or []):
-                problems.append(f"{label}: a card that is one link can't also hold a button")
+            if linked:
+                for child in node.get("children") or []:
+                    kind = child.get("type") if isinstance(child, dict) else None
+                    if kind in CARD_LINK_CONFLICTS:
+                        problems.append(f"{label}: a card that is one link can't also hold {CARD_LINK_CONFLICTS[kind]}")
 
         if "bindings" in node:
             problems.extend(f"{label}: {problem}" for problem in page_binding_problems(node["bindings"], ntype, languages))

@@ -83,6 +83,20 @@ def test_a_linked_card_cannot_hold_a_button():
     assert page_problems(plain, languages=("en",)) == []
 
 
+def test_a_linked_card_cannot_hold_a_form_or_an_add_to_cart():
+    """A form and the add-to-cart block are the same invalid nesting the button rule refuses:
+    each renders a control the card's own anchor would swallow, so the browser breaks the card
+    open. Without the card's link both are ordinary children."""
+    form = {"id": "n_fm01", "type": "form", "settings": {}, "content": {"en": {}}}
+    add_to_cart = {"id": "n_ac01", "type": "add_to_cart", "settings": {}, "content": {"en": {}}}
+    for child, phrase in ((form, "can't also hold a form"),
+                          (add_to_cart, "can't also hold an add-to-cart button")):
+        linked = page(card(children=[child]))
+        assert any(phrase in p for p in page_problems(linked, languages=("en",))), child["type"]
+        plain = page(card(content={"en": {}}, children=[child]))
+        assert page_problems(plain, languages=("en",)) == [], child["type"]
+
+
 def test_the_card_surface_and_its_link_are_rendered():
     html = render_page(page(), lang="en")
     assert '<a class="mz-card mz-background-card mz-rounded mz-padding-m mz-border-hairline" href="/services">' in html

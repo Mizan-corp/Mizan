@@ -55,6 +55,27 @@ def test_card_block_sits_in_a_column_with_a_border_token():
     assert page_problems(tree, languages=("en",))
 
 
+def test_a_linked_card_cannot_hold_a_button_a_form_or_add_to_cart():
+    """The same rule the platform and the studio carry: a card that is one link may not hold a
+    control the anchor would swallow."""
+    def linked(children):
+        return {"id": "n_root1", "type": "section", "settings": {}, "content": {},
+                "children": [{"id": "n_cols1", "type": "columns", "settings": {}, "content": {},
+                              "children": [{"id": "n_col01", "type": "column", "settings": {}, "content": {},
+                                            "children": [{"id": "n_crd1", "type": "card",
+                                                          "settings": {"desktop": {"border": "hairline"}},
+                                                          "content": {"en": {"href": "/services"}},
+                                                          "children": children}]}]}]}
+
+    for child, phrase in (
+            ({"id": "n_bt01", "type": "button", "settings": {}, "content": {}}, "can't also hold a button"),
+            ({"id": "n_fm01", "type": "form", "settings": {}, "content": {}}, "can't also hold a form"),
+            ({"id": "n_ac01", "type": "add_to_cart", "settings": {}, "content": {}},
+             "can't also hold an add-to-cart button")):
+        problems = page_problems(linked([child]), languages=("en",))
+        assert any(phrase in p for p in problems), problems
+
+
 def test_a_column_takes_the_card_border_tokens():
     """The two-band rhythm: a white band and a light band separated by one hairline. A column
     accepts the same bounded token list the card does, and nothing else."""
