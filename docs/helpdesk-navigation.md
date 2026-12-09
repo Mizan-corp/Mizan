@@ -26,26 +26,38 @@ workspace's active modules, so a workspace without the module never sees it.
 
 ## The left navigation
 
-That list is not static. `/settings/screens` resolves the acting role's menu from the
-workspace's saved role layout, else the activity's layout, else `general`'s, and then keeps
-only screens of installed modules the role may open.
+That list is not static either. `/settings/screens` resolves the acting role's menu from the
+workspace's saved role layout, else the activity's layout, else `general`'s, and then keeps only
+screens of installed modules the role may open.
 
-- `general`, `consulting`, `maintenance`, `property` and `salon` place `helpdesk.catalog` in
-  their own menus, so a workspace on one of those activities shows the screen in the left
-  navigation as soon as the module is installed and the role may open it.
-- Nineteen activity layouts never place it: construction, electrical, food, gym, healthcare,
-  hotel, logistics, manufacturing, paint, pharmaceuticals, pharmacy, plumbing, restaurant,
-  retail, school, tiles, travel, warehousing, wholesale.
-- A workspace that saved a role layout of its own replaces the activity's menu entirely, so a
-  layout saved before the module was installed keeps the screen out of the left navigation
-  even though the route works.
+Before this change a menu also decided what was reachable: five activity layouts placed
+`helpdesk.catalog` in their own menus (general, consulting, maintenance, property, salon) and
+nineteen never did (construction, electrical, food, gym, healthcare, hotel, logistics,
+manufacturing, paint, pharmaceuticals, pharmacy, plumbing, restaurant, retail, school, tiles,
+travel, warehousing, wholesale), and a workspace whose saved role layout predated the install
+hid the screen even where the activity placed it.
 
-This change does not touch either case: placing the screen in nineteen activity layouts, or
-deciding what a saved layout is allowed to hide, is a navigation design call rather than a
-tile. The app switcher gives the owner a way in today.
+The resolver now says a menu arranges and renames screens; it never hides an installed module
+(`app/framework/screens.py`). After the menu is resolved, any screen of an installed module the
+role may open that no group placed is appended to it, once:
 
-## Test
+- into the group the screen declares on its manifest entry. The Help Desk declares
+  `"group": {"id": "helpdesk", "label": "الخدمات والدعم"}`, so it appears under الخدمات والدعم
+  wherever that group is missing, and inside the activity's own group where it already exists;
+- else into one shared `extra` group labelled وحدات إضافية, the wording the API already used for
+  community modules, rather than a new group per module.
 
-`MizanAppLauncher.test.tsx` pins the tile: it exists once, its two labels are the Arabic and
-English names, and it points at `/helpdesk`. It also renders the launcher with the module
-installed and asserts the tile's link resolves to `/helpdesk`.
+The role's home is exempt, because the shell already features it, and a path already in the menu
+is never added twice. Installation and permission still decide visibility: a workspace without
+the module, or a role without `helpdesk:view` / `helpdesk:work:view`, never sees the entry.
+
+## Tests
+
+- `system/erp/frontend/src/components/MizanAppLauncher.test.tsx` pins the tile: it exists once,
+  its two labels are the Arabic and English names, and it points at `/helpdesk`. It also renders
+  the launcher with the module installed and follows the tile's link to `/helpdesk`.
+- `system/core/backend/tests/test_menu_placement.py` pins the rule: an activity that places the
+  screen keeps its own group, an activity that never placed it still shows it, a saved role
+  layout that predates the install does not hide it, a screen with no declared group lands in the
+  shared fallback, nothing appears twice, the home is left to the shell, an uninstalled module or
+  a forbidden screen is not added, and the output still fits the response schema.
