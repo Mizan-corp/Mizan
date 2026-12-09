@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { type RoleRef, useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { useI18nStore } from "@/i18n";
+import { businessName } from "@/lib/businessName";
 import { AutomationWorkerModal } from "@app/platform/automation_worker/AutomationWorkerModal";
 import { MizanAppLauncher } from "@app/components/MizanAppLauncher";
 import { WorkspaceMark } from "@/components/WorkspaceMark";
@@ -104,6 +105,9 @@ export function useBranch() {
 /* ── 1. Classic Full Sidebar (Tree View) ── */
 function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { can, tenant } = useAuth();
+  const locale = useI18nStore((s) => s.locale);
+  // The name the owner wrote, in this shell's language, ahead of the tenant record.
+  const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
   const { activePreset, presets } = useModulesStore();
   const { tenantTo, isPathActive } = useTenantNav();
   const currentPreset = presets.find((p) => p.id === activePreset);
@@ -127,10 +131,10 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         onClick={onNavigate}
         className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5 transition hover:bg-sidebar-accent/50"
       >
-        <WorkspaceMark name={tenant?.name} logoUrl={tenant?.logo_url} size="md" tone="dark" />
+        <WorkspaceMark name={brand} logoUrl={tenant?.logo_url} size="md" tone="dark" />
         <div className="flex flex-col leading-tight min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="font-bold truncate max-w-[125px]">{tenant?.name ?? "مساحة العمل"}</span>
+            <span className="font-bold truncate max-w-[125px]">{brand || "مساحة العمل"}</span>
             {sectorBadge ? (
               <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {sectorBadge.split(" ")[0]}
@@ -275,6 +279,8 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
 function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const { tenantTo, isPathActive } = useTenantNav();
   const { tenant } = useAuth();
+  const locale = useI18nStore((s) => s.locale);
+  const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
   const setAppearanceModalOpen = useUiStore((s) => s.setAppearanceModalOpen);
 
   const groups = useRoleScreens().data?.menu ?? [];
@@ -286,9 +292,9 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
       <Link
         to={tenantTo("/")}
         className="mb-4 transition hover:scale-105"
-        title={tenant?.name ?? "مساحة العمل"}
+        title={brand || "مساحة العمل"}
       >
-        <WorkspaceMark name={tenant?.name} logoUrl={tenant?.logo_url} size="md" tone="dark" />
+        <WorkspaceMark name={brand} logoUrl={tenant?.logo_url} size="md" tone="dark" />
       </Link>
 
       {/* Nav Icons */}

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
+import { businessName } from "@/lib/businessName";
 import { Button, Card, ErrorBox, Input, Select, Spinner } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
@@ -26,6 +27,8 @@ import { useVat } from "@app/lib/vat";
 
 interface Settings {
   store_name?: string;
+  company_name_ar?: string;
+  company_name_en?: string;
   store_phone?: string;
   store_address?: string;
   currency?: string;
@@ -101,6 +104,8 @@ export default function WorkspaceSettings() {
     mutationFn: () =>
       api.put("/settings", {
         store_name: form.store_name,
+        company_name_ar: form.company_name_ar,
+        company_name_en: form.company_name_en,
         store_phone: form.store_phone,
         store_address: form.store_address,
         currency: form.currency,
@@ -174,6 +179,9 @@ export default function WorkspaceSettings() {
   }
 
   const previewLoginUrl = useHref(tenant?.slug ? `/c/${tenant.slug}/login` : "/login");
+  // What the Arabic sign-in page will actually read: the Arabic name, then the English
+  // one, then the single name, so the preview cannot show a name the page will not.
+  const previewNameAr = businessName(form, form.store_name, true);
 
   type StoreFieldKey =
     | "store_name"
@@ -374,6 +382,45 @@ export default function WorkspaceSettings() {
                     }}
                   />
                 </div>
+
+                {/* The name in each language. A business that writes its name in Arabic
+                    should not read it as Arabic on its English sign-in page by accident,
+                    and the English page should not show the Arabic name when an English
+                    one exists. An empty field falls back to the other language, then to
+                    the single name above. */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-foreground">
+                      الاسم بالعربية
+                    </label>
+                    <Input
+                      dir="rtl"
+                      value={form.company_name_ar ?? ""}
+                      placeholder="ويريا"
+                      onChange={(e) => {
+                        setForm({ ...form, company_name_ar: e.target.value });
+                        setDirty(true);
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-foreground">
+                      الاسم بالإنجليزية
+                    </label>
+                    <Input
+                      dir="ltr"
+                      value={form.company_name_en ?? ""}
+                      placeholder="Wirya"
+                      onChange={(e) => {
+                        setForm({ ...form, company_name_en: e.target.value });
+                        setDirty(true);
+                      }}
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  كل صفحة دخول بتقرأ الاسم بلغتها. لو اللغة فاضية، بتاخد الاسم من اللغة التانية، وبعدين من الاسم الواحد فوق.
+                </p>
 
                 {/* Logo Section */}
                 <div className="space-y-2">
@@ -704,7 +751,7 @@ export default function WorkspaceSettings() {
                           <div className="h-4 w-4 rounded-full bg-accent" />
                         )}
                         <span className="text-[9px] font-bold truncate">
-                          {form.store_name || "ميزان"}
+                          {previewNameAr || "ميزان"}
                         </span>
                       </div>
 
@@ -713,12 +760,12 @@ export default function WorkspaceSettings() {
                           {form.login_title || "مرحباً بعودتك،"}
                         </p>
                         <p className="text-[8px] text-brand-deep-foreground/70 line-clamp-2">
-                          {form.login_subtitle || (form.store_name ? `إلى مساحة عمل ${form.store_name}` : "نظام موحد ومرن لإدارة أعمالك.")}
+                          {form.login_subtitle || (previewNameAr ? `إلى مساحة عمل ${previewNameAr}` : "نظام موحد ومرن لإدارة أعمالك.")}
                         </p>
                       </div>
 
                       <div className="text-[7px] text-brand-deep-foreground/50 font-mono">
-                        © {new Date().getFullYear()} {form.store_name || "Mizan"}
+                        © {new Date().getFullYear()} {previewNameAr || "Mizan"}
                       </div>
                     </div>
 
@@ -727,7 +774,7 @@ export default function WorkspaceSettings() {
                       <div className="space-y-3">
                         <div className="space-y-1">
                           <h4 className="text-xs font-semibold text-foreground truncate">
-                            {form.store_name ? `تسجيل الدخول إلى ${form.store_name}` : "تسجيل الدخول"}
+                            {previewNameAr ? `تسجيل الدخول إلى ${previewNameAr}` : "تسجيل الدخول"}
                           </h4>
                           <p className="text-[8px] text-muted-foreground">
                             أدخل بيانات حسابك للمتابعة
