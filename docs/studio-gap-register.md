@@ -648,3 +648,30 @@ Found while publishing Arabic labels on a live storefront (Wirya rebuild tenant,
   never create a language object that drops the keys it does not translate. And the block
   should say on the canvas that it is inert and why, instead of quietly rendering a dead
   button.
+
+## 2026-12-10 - THE SHOP SOLD PAST ZERO WITHOUT A WORD
+
+Found on a live storefront while running a real order end to end (Wirya rebuild tenant): a product
+with one unit on hand accepted the add, the checkout created the order, and confirming it in the
+ERP wrote a sale movement that took the balance to -1. Nothing in the flow said no.
+
+- GAP CLOSED: the cart accepted any quantity and the checkout created the order from it. A
+  tracked product is now measured against the same movement balance the POS sells against, on the
+  add, on the quantity set, and again on the checkout (stock can move between the two - a confirm,
+  a sale at the counter). A refused action lands back on the page with `cart_error=stock`, and the
+  cart, add-to-cart and checkout blocks render the reason as fixed copy in the page's language
+  (`الكمية المطلوبة أكتر من المتاح في المخزن.`). Nothing is written: no cart row, no order, and the
+  claim on the cart is rolled back so the cart stays open for the visitor to fix.
+- Capability added: per-product backorders. A product whose `extra.allow_backorder` is `true` may
+  be sold past zero on purpose; anything else - absent, a string, a number - does not, so a client
+  mistake cannot silently unlock overselling. No schema change: `extra` is already read and written
+  by the products API. A product that is not stock-counted (`stock_status` other than `tracked`) is
+  always sellable and never refused, and `qty` 0 (removing a line) is never a sale.
+- Still open: the ERP's product form has no field for the flag, so today only the products API can
+  set `allow_backorder`. A merchant who wants backorders has to be told the key by name. The form
+  should carry a switch next to `stock_status` ("allow selling past zero"), the same way it carries
+  the tracking choice.
+- Still open: the refusal names no number. Telling the visitor what is actually available ("المتاح:
+  2") needs the balance at render time, which the page does not read today; the copy is generic
+  until then.
+- Design note: docs/storefront-stock-guard.md.

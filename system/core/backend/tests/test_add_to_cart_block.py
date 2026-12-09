@@ -103,3 +103,22 @@ class AddToCartBlockTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_a_refused_add_is_explained_next_to_the_button(self):
+        # The add happens on a product page, which has no cart block: the notice
+        # has to travel with the button the visitor pressed.
+        html = render_page(add_tree(content={"label": "Add to cart", "product": PRODUCT}),
+                           lang="en", cart_add_base=ADD_BASE,
+                           cart={"error": "stock"})
+        self.assertIn("The requested quantity is more than we have in stock.", html)
+        self.assertIn('role="alert"', html)
+
+    def test_the_refused_add_notice_is_arabic_on_an_arabic_page(self):
+        html = render_page(add_tree(content={"label": "أضف للسلة", "product": PRODUCT}),
+                           lang="ar", cart_add_base=ADD_BASE, cart={"error": "stock"})
+        self.assertIn("الكمية المطلوبة أكتر من المتاح في المخزن.", html)
+
+    def test_a_plain_page_has_no_notice(self):
+        html = render_page(add_tree(content={"label": "Add to cart", "product": PRODUCT}),
+                           lang="en", cart_add_base=ADD_BASE)
+        self.assertNotIn('role="alert"', html)

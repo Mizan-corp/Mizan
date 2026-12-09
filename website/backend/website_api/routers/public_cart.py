@@ -98,6 +98,18 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
+def _refused(slug: str, page_path: str, lang_suffix: str) -> RedirectResponse:
+    """Send the visitor back to the page with the reason code the render reads.
+
+    The code is one this router chose; the render turns it into fixed copy, so
+    a visitor can never put text of their own on the page through it.
+    """
+    query = "cart_error=stock"
+    if lang_suffix:
+        query += "&" + lang_suffix.lstrip("?")
+    return RedirectResponse(f"/site/{slug}/{page_path}?{query}", status_code=303)
+
+
 async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                   db: AsyncSession) -> RedirectResponse:
     host = _public_host(request)
@@ -209,6 +221,17 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                          and isinstance(i.get("q"), int)]
 
         line = next((i for i in items if i["p"] == product_id), None)
+        # A shop must not sell past zero without saying so: the same balance the
+        # POS sells against gates the cart. `set` to 0 is a removal, so only a
+        # positive target quantity is checked. A product allowed to backorder,
+        # and a product that is not stock-counted, are never refused.
+        requested = ((line["q"] if line is not None else 0) + qty
+                     if mode == "add" else qty)
+        if requested > 0:
+            from app.activities.general.modules.inventory.storefront import stock as stock_rules
+            available, extra = await stock_rules.stock_state(db, row.tid, uuid.UUID(product_id))
+            if stock_rules.exceeds_available(available, requested, extra):
+                return _refused(slug, page_path, lang_suffix)
         if mode == "add":
             if line is not None:
                 line["q"] = min(line["q"] + qty, _MAX_QTY)
@@ -457,6 +480,16 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
                 product_id = uuid.UUID(i["p"])
             except (ValueError, TypeError):
                 continue
+            # Re-checked here because the cart is only a wish list: stock may
+            # have moved since the add (a confirm, a sale at the POS), and an
+            # order is the moment the shop promises the goods. Nothing is
+            # committed yet, so the claim above is rolled back with the refusal
+            # and the cart stays open for the visitor to fix.
+            from app.activities.general.modules.inventory.storefront import stock as stock_rules
+            available, extra = await stock_rules.stock_state(db, row.tid, product_id)
+            if stock_rules.exceeds_available(available, i["q"], extra):
+                await db.rollback()
+                return back_to("cart_error=stock")
             lines.append({"product_id": product_id, "name": item["name"][:255],
                           "unit": unit, "qty": i["q"]})
         if not lines or currency is None:

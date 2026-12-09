@@ -119,6 +119,12 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(counter.stop)
         ratelimit._degraded = True
         self.addCleanup(setattr, ratelimit, "_degraded", False)
+        # The stock guard is exercised in test_public_stock_guard.py; here the
+        # product is not stock-counted, so the guard is inert and these tests
+        # keep pinning the cart/checkout mechanics alone.
+        stock_guard = patch('app.activities.general.modules.inventory.storefront.stock.stock_state', new=AsyncMock(return_value=(None, {})))
+        stock_guard.start()
+        self.addCleanup(stock_guard.stop)
         pc._cart_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
         pp.settings.PUBLIC_SITE_HOST = HOST
