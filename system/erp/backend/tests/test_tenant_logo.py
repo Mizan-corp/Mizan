@@ -10,7 +10,7 @@ import uuid
 import main  # noqa: F401
 
 
-def test_the_resolved_tenant_carries_the_workspace_logo():
+async def test_the_resolved_tenant_carries_the_workspace_logo():
     from httpx import ASGITransport, AsyncClient
     from sqlalchemy import text
 
