@@ -25,6 +25,14 @@ current master head. That means a release does not follow a merge immediately - 
 commit's CI is still running at that moment, including the full lane. Wait for it, then release.
 The check is the sequencing rule, not an obstacle to route around.
 
+### Merges and releases take turns
+
+The head check makes a merge and a release mutually exclusive in time. A merge that lands while a
+release is in flight moves master under it, `verify` refuses the release ("<sha> is not the current
+master head"), and the build is wasted. So the order is fixed: merge, wait for the merge commit's
+CI, release, and only then merge the next change. A batch that should ship together merges first and
+releases once; it never merges while the release carrying it is running.
+
 ## Verifying what is live
 
 `GET /api/version` answers with the release the running process is on:
