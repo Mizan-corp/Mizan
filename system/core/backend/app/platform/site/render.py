@@ -887,7 +887,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
         align_cls = " mz-align-center" if s.get("align") == "center" else (" mz-align-end" if s.get("align") == "end" else "")
         label = _esc(c.get("label") or ("أضف للسلة" if lang == "ar" else "Add to cart"))
-        product = c.get("product")
+        # The product id is a language-neutral reference, not copy: a translated
+        # label alone used to hide it (the active-language content object wins as
+        # a whole), which turned the button inert on an Arabic page whose block
+        # carried only its Arabic label. Read it with the per-field fallback the
+        # renderer already uses for an image source or a link.
+        product = _content_ref(node, lang, "product")
         if cart_add_base and isinstance(product, str) and 1 <= len(product) <= 80:
             # lang rides the action URL so the post-add redirect returns the
             # visitor to the same language (same contract as the cart endpoints).
