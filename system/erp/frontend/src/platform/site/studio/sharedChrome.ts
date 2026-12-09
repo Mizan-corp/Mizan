@@ -1,11 +1,11 @@
 import {nativeTreeKey,safeNativeUrl} from './nativeTree';
 import type {SiteSettingsValue} from './sitePages';
 export type ChromePart='header'|'footer';
-export type ChromeVariant='header_inline'|'header_centered'|'footer_split'|'footer_stacked';
-export const chromeCatalog:{id:ChromeVariant;part:ChromePart;name:string}[]=[{id:'header_inline',part:'header',name:'Inline navigation'},{id:'header_centered',part:'header',name:'Centered navigation'},{id:'footer_split',part:'footer',name:'Split footer'},{id:'footer_stacked',part:'footer',name:'Stacked footer'}];
+export type ChromeVariant='header_inline'|'header_centered'|'header_band'|'footer_split'|'footer_stacked';
+export const chromeCatalog:{id:ChromeVariant;part:ChromePart;name:string}[]=[{id:'header_inline',part:'header',name:'Inline navigation'},{id:'header_centered',part:'header',name:'Centered navigation'},{id:'header_band',part:'header',name:'Navigation band'},{id:'footer_split',part:'footer',name:'Split footer'},{id:'footer_stacked',part:'footer',name:'Stacked footer'}];
 export function chromePreset(value:SiteSettingsValue,variant:ChromeVariant):SiteSettingsValue{
  const next=structuredClone(value);
- if(variant.startsWith('header_'))next.header={...next.header,brand:next.header?.brand??'Your brand',links:next.header?.links??[{label:'About',href:'/about'},{label:'Contact',href:'/contact'}],actions:next.header?.actions??[],layout:variant==='header_centered'?'centered':'inline'};
+ if(variant.startsWith('header_'))next.header={...next.header,brand:next.header?.brand??'Your brand',links:next.header?.links??[{label:'About',href:'/about'},{label:'Contact',href:'/contact'}],actions:next.header?.actions??[],layout:variant==='header_centered'?'centered':variant==='header_band'?'band':'inline'};
  else next.footer={...next.footer,lines:next.footer?.lines??['Your brand. Your story.'],links:next.footer?.links??[{label:'Contact',href:'/contact'}],layout:variant==='footer_stacked'?'stacked':'split'};
  return next;
 }
@@ -62,7 +62,7 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
  if(headerIcons!==undefined&&(!Array.isArray(headerIcons)||headerIcons.length>6||headerIcons.some(ic=>!ic||Object.keys(ic).some(k=>!['icon','label','href'].includes(k))||!['whatsapp','cart','heart','user','phone','globe'].includes(ic.icon)||typeof ic.label!=='string'||ic.label!==ic.label.trim()||!ic.label.trim()||ic.label.length>40||typeof ic.href!=='string'||ic.href.length>200||!safeNativeUrl(ic.href)||!/^(\/|#|https:\/\/)/.test(ic.href))))errors.push('كل أيقونة ترويسة تحتاج نوع معروف وتسمية قصيرة ورابط سليم.');
  if(value.header?.bar_cta_label!==undefined&&(typeof value.header.bar_cta_label!=='string'||value.header.bar_cta_label!==value.header.bar_cta_label.trim()||value.header.bar_cta_label.length>40))errors.push('تسمية زر الشريط من غير مسافات زيادة وبحد أقصى ٤٠ حرف.');
  if(value.header?.bar_cta_href!==undefined&&(typeof value.header.bar_cta_href!=='string'||value.header.bar_cta_href.length>200||!safeNativeUrl(value.header.bar_cta_href)||!/^(\/|#|https:\/\/)/.test(value.header.bar_cta_href)))errors.push('رابط زر الشريط لازم يكون /مسار أو #عنصر أو https:// سليم.');
- if(value.header?.layout&&!['inline','centered'].includes(value.header.layout))errors.push('Unsupported header layout.');
+ if(value.header?.layout&&!['inline','centered','band'].includes(value.header.layout))errors.push('Unsupported header layout.');
  if(value.header?.surface&&!['default','dark'].includes(value.header.surface))errors.push('Unsupported header surface.');
  if(value.header?.sticky!==undefined&&typeof value.header.sticky!=='boolean')errors.push('Unsupported header sticky.');
  if(value.footer?.layout&&!['split','stacked'].includes(value.footer.layout))errors.push('Unsupported footer layout.');

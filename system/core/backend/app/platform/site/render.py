@@ -1265,6 +1265,7 @@ _BASE_CSS += (".mz-node.mz-rounded.mz-shadow-s{box-shadow:0 1px 3px rgb(0 0 0/.1
 _BASE_CSS += ".mz-site-footer.mz-site-footer-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4);border-top-color:color-mix(in srgb,var(--dark-foreground,#F3EEE4) 14%,transparent)}.mz-site-footer-dark a{color:inherit}"
 _BASE_CSS += ".mz-header-centered{flex-direction:column;text-align:center}.mz-footer-stacked{flex-direction:column;align-items:center;text-align:center}"
 _BASE_CSS += ".mz-header-rich{display:block;padding:0;position:relative}.mz-header-rich .mz-header-main{display:flex;align-items:center;gap:14px;padding:12px 40px;flex-wrap:wrap}.mz-header-search{flex:1;min-width:200px;max-width:672px;min-height:52px;margin-inline:auto;display:flex;align-items:center;gap:8px;padding:4px;padding-inline-start:16px;border-radius:999px;background:#fff;color:#00171f}.mz-header-search input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:15px;color:#00171f;outline:none}.mz-header-search input::placeholder{color:#475a64}.mz-header-search button{flex:none;width:36px;height:36px;border:0;border-radius:999px;display:grid;place-items:center;cursor:pointer;background:none;color:#475a64}.mz-header-search button:hover{background:color-mix(in srgb,#00171f 8%,transparent)}.mz-header-search button svg{width:18px;height:18px}.mz-header-icons{display:flex;align-items:center;gap:2px}.mz-header-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:inherit}.mz-header-icon:hover{background:color-mix(in srgb,currentColor 10%,transparent)}.mz-header-icon svg{width:20px;height:20px}.mz-header-menu{display:none}.mz-header-bar{display:flex;align-items:center;gap:10px;padding:6px 40px;min-height:49px;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent)}.mz-header-bar nav{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}.mz-header-bar nav a{white-space:nowrap;font-size:15px;min-height:36px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-header-bar nav a:hover{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit}.mz-header-bar nav a:first-child{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit;font-weight:600}.mz-header-cta{white-space:nowrap;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0);padding:8px 16px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none}.mz-site-header a.mz-header-cta{color:var(--primary-foreground,#FAF6F0)}@media(max-width:768px){.mz-header-rich .mz-header-main{padding:8px 14px;gap:8px}.mz-header-rich .mz-site-brand{font-size:18px}.mz-header-search{order:9;flex-basis:100%;max-width:none}.mz-header-bar{display:none}.mz-header-main>nav,.mz-header-main>.mz-site-actions,.mz-site-header>nav,.mz-site-header>.mz-site-actions{display:none}.mz-site-header{position:relative}.mz-header-menu{display:block;margin-inline-start:auto}.mz-header-menu summary{list-style:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;cursor:pointer}.mz-header-menu summary::-webkit-details-marker{display:none}.mz-header-menu summary svg{width:22px;height:22px}.mz-header-menu summary .mz-menu-close{display:none}.mz-header-menu[open] summary .mz-menu-close{display:block}.mz-header-menu[open] summary .mz-menu-open{display:none}.mz-header-menu nav{position:absolute;inset-inline:0;top:100%;z-index:20;display:flex;flex-direction:column;gap:2px;padding:8px 14px 14px;background:var(--background,#FAF6F0);color:var(--foreground,#262321);border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}.mz-site-header-dark .mz-header-menu nav{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4)}.mz-header-menu nav a{padding:10px 12px;border-radius:8px;text-decoration:none;color:inherit}.mz-header-menu nav a:hover{background:color-mix(in srgb,currentColor 8%,transparent)}.mz-header-menu nav .mz-header-cta{margin-top:8px;text-align:center}}"
+_BASE_CSS += ".mz-header-band .mz-header-main>nav,.mz-header-band .mz-header-main>.mz-site-actions{display:none}.mz-header-band .mz-header-search{flex:1 1 auto;max-width:672px;margin-inline:0}.mz-header-band .mz-header-bar{gap:16px}.mz-header-band .mz-header-bar nav{flex:1;min-width:0}.mz-header-band .mz-header-bar nav a:first-child{background:none;font-weight:500;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-header-band .mz-header-bar nav a:first-child:hover{color:inherit}.mz-header-band .mz-header-cta{margin-inline-start:auto;flex:none}"
 _BASE_CSS += ".mz-search-outline .mz-header-search{background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);color:inherit}.mz-search-outline .mz-header-search input{color:inherit}.mz-search-outline .mz-header-search input::placeholder{color:color-mix(in srgb,currentColor 55%,transparent)}.mz-bar-plain .mz-header-bar{border-top:0}.mz-bar-plain .mz-header-bar nav a{border-radius:6px;min-height:32px}.mz-bar-plain .mz-header-bar nav a:first-child{background:none;font-weight:500;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-bar-plain .mz-header-bar nav a:first-child:hover{color:inherit}.mz-density-compact .mz-header-main{padding:6px 32px;gap:10px}.mz-density-compact .mz-header-search{max-width:560px}.mz-density-compact .mz-header-search button{width:30px;height:30px}.mz-density-compact .mz-header-icon{width:34px;height:34px}.mz-density-compact .mz-header-bar{padding:4px 32px;min-height:40px}.mz-density-compact .mz-header-bar nav a{min-height:30px;font-size:14px}@media(max-width:768px){.mz-density-compact .mz-header-main{padding:4px 14px}}"
 _BASE_CSS += ".mz-row-start .mz-header-main{justify-content:flex-start}.mz-row-center .mz-header-main{justify-content:center}.mz-row-end .mz-header-main{justify-content:flex-end}.mz-row-between .mz-header-main{justify-content:space-between}.mz-row-around .mz-header-main{justify-content:space-around}.mz-row-evenly .mz-header-main{justify-content:space-evenly}.mz-row-start .mz-header-search,.mz-row-center .mz-header-search,.mz-row-end .mz-header-search,.mz-row-between .mz-header-search,.mz-row-around .mz-header-search,.mz-row-evenly .mz-header-search{flex:none;min-width:0;width:min(640px,100%);margin-inline:0}.mz-gap-tight .mz-header-main{gap:8px}.mz-gap-wide .mz-header-main{gap:24px}.mz-gap-custom .mz-header-main{gap:var(--row-gap,14px)}"
 _BASE_CSS += ".mz-reorder .mz-site-logo,.mz-reorder .mz-site-brand{order:var(--ord-brand,1)}.mz-reorder .mz-header-search{order:var(--ord-search,2)}.mz-reorder .mz-header-icons{order:var(--ord-icons,3)}.mz-reorder .mz-header-main>nav,.mz-reorder .mz-header-main>.mz-site-actions{order:2}.mz-reorder .mz-header-menu{order:9}"
@@ -1506,6 +1507,10 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         actions = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("actions"), 4, link_base=link_base, lang=lang))
         nav = f"<nav>{links}</nav>" if links else ""
         act = f'<div class="mz-site-actions">{actions}</div>' if actions else ""
+        # The band layout keeps the main row for the brand, the search and the icons and
+        # carries the site navigation in the second row next to the CTA. It is only a
+        # shape: the links, the actions and the bar links themselves are untouched.
+        band_layout = header.get("layout") == "band"
         search_html = ""
         if header.get("search_enabled") is True:
             target = header.get("search_target")
@@ -1541,6 +1546,12 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             locale_html = f'<div class="mz-header-locale">{switch_links}</div>'
         bar_html = ""
         bar_links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("bar_links"), 12, link_base=link_base, lang=lang))
+        if band_layout:
+            # The band shape takes the navigation into the second row, so the main row is
+            # left to the brand, the search and the icons and the search can take the width
+            # the reference header gives it. The mobile menu is built from the same link
+            # strings, so every link still appears behind the hamburger.
+            bar_links = links + actions + bar_links
         cta_label = _chrome_label(header.get("bar_cta_labels"), lang, str(header.get("bar_cta_label") or ""))
         cta_href = _safe_href(header.get("bar_cta_href"))
         cta_html = ""
@@ -1560,6 +1571,8 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                          f'</summary><nav>{links}{actions}{menu_bar_links}{cta_html}</nav></details>')
         if logo_html or brand_html or nav or act or search_html or icons_html or locale_html or bar_html:
             header_class = "mz-site-header mz-header-centered" if header.get("layout") == "centered" else "mz-site-header"
+            if band_layout:
+                header_class += " mz-header-band"
             if header.get("surface") == "dark":
                 header_class += " mz-site-header-dark"
             if header.get("sticky"):
@@ -1590,7 +1603,9 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                     header_class += " " + prefix + "hide-bar"
             if search_html or icons_html or bar_html:
                 header_class += " mz-header-rich"
-                head_html = f'<header class="{header_class}"{header_style}><div class="mz-header-main">{logo_html}{brand_html}{search_html}{nav}{act}{icons_html}{locale_html}{menu_html}</div>{bar_html}</header>'
+                main_nav = "" if band_layout else nav
+                main_act = "" if band_layout else act
+                head_html = f'<header class="{header_class}"{header_style}><div class="mz-header-main">{logo_html}{brand_html}{search_html}{main_nav}{main_act}{icons_html}{locale_html}{menu_html}</div>{bar_html}</header>'
             else:
                 head_html = f'<header class="{header_class}"{header_style}>{logo_html}{brand_html}{nav}{act}{locale_html}{menu_html}</header>'
     footer = theme.get("footer")

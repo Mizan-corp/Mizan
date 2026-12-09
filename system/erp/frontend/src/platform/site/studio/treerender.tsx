@@ -500,7 +500,7 @@ export type ChromeLabels = { ar?: string; en?: string };
 export type HeaderIconName = 'whatsapp'|'cart'|'heart'|'user'|'phone'|'globe'|'search';
 
 export interface ThemeChrome {
-  layout?: 'inline'|'centered';
+  layout?: 'inline'|'centered'|'band';
   surface?: 'default'|'dark';
   sticky?: boolean;
   brand?: string;
@@ -675,7 +675,11 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   const barLinks = devOver?.hide_bar ? [] : cleanLinks(header.bar_links, 12, lang);
   const ctaLabel = chromeLabel(header.bar_cta_labels, lang, 40, String(header.bar_cta_label ?? ''));
   const ctaHref = header.bar_cta_href ? safeUrl(header.bar_cta_href, 'href') : null;
-  const rich = !!(searchTarget || icons.length || barLinks.length || (ctaLabel && ctaHref));
+  // The band shape carries the site navigation in the second row next to the CTA, so the
+  // preview has to move the same links the server moves.
+  const bandLayout = header.layout === 'band';
+  const bandBarItems = bandLayout ? [...links, ...actions, ...barLinks] : barLinks;
+  const rich = !!(searchTarget || icons.length || bandBarItems.length || (ctaLabel && ctaHref));
   const orderMap: Record<string, number> = {};
   if (header.element_order?.length) {
     header.element_order.forEach((tok, i) => { orderMap[tok] = i + 1; });
@@ -706,7 +710,7 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
     );
   }
   return (
-    <header className={`mz-site-header mz-header-rich${header?.sticky?' mz-sticky':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.search_style==='outline'?' mz-search-outline':''}${header?.bar_style==='plain'?' mz-bar-plain':''}${(devOver?.density ?? header?.density)==='compact'?' mz-density-compact':''}${header?.row_align?` mz-row-${header.row_align}`:''}${header?.row_gap?` mz-gap-${header.row_gap}`:''}${typeof header?.gap_px==='number'?' mz-gap-custom':''}${header?.element_order?.length?' mz-reorder':''}`} style={typeof header?.gap_px==='number'?({'--row-gap':header.gap_px+'px'} as CSSProperties):undefined}>
+    <header className={`mz-site-header mz-header-rich${bandLayout?' mz-header-band':''}${header?.sticky?' mz-sticky':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.search_style==='outline'?' mz-search-outline':''}${header?.bar_style==='plain'?' mz-bar-plain':''}${(devOver?.density ?? header?.density)==='compact'?' mz-density-compact':''}${header?.row_align?` mz-row-${header.row_align}`:''}${header?.row_gap?` mz-gap-${header.row_gap}`:''}${typeof header?.gap_px==='number'?' mz-gap-custom':''}${header?.element_order?.length?' mz-reorder':''}`} style={typeof header?.gap_px==='number'?({'--row-gap':header.gap_px+'px'} as CSSProperties):undefined}>
       <div className="mz-header-main">
         {logo && <img className="mz-site-logo" style={brandStyle} src={logo} alt={logoAlt} />}
         {brand && (!logo || header.show_brand_with_logo === true) && <span className="mz-site-brand" style={brandStyle}>{brand}</span>}
@@ -714,8 +718,8 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
           <input type="search" name="q" placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
           <button type="submit" aria-label={searchPlaceholder || 'Search'}><HeaderIcon name="search" /></button>
         </form>}
-        {!!links.length && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
-        {!!actions.length && <div className="mz-site-actions">{actions.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</div>}
+        {!!links.length && !bandLayout && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
+        {!!actions.length && !bandLayout && <div className="mz-site-actions">{actions.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</div>}
         {!!icons.length && <div className="mz-header-icons" style={iconsStyle}>{icons.map((ic, i) => <a key={i} className="mz-header-icon" href={ic.href} aria-label={ic.label} title={ic.label} onClick={e => e.preventDefault()}><HeaderIcon name={ic.icon} /></a>)}</div>}
         {(!!links.length || !!actions.length || !!barLinks.length || (ctaLabel && ctaHref)) && <details className="mz-header-menu">
           <summary aria-label="Menu">
@@ -730,8 +734,8 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
           </nav>
         </details>}
       </div>
-      {(!!barLinks.length || (ctaLabel && ctaHref)) && <div className="mz-header-bar">
-        {!!barLinks.length && <nav>{barLinks.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
+      {(!!bandBarItems.length || (ctaLabel && ctaHref)) && <div className="mz-header-bar">
+        {!!bandBarItems.length && <nav>{bandBarItems.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
         {ctaLabel && ctaHref && <a className="mz-header-cta" href={ctaHref} onClick={e => e.preventDefault()}>{ctaLabel}</a>}
       </div>}
     </header>
