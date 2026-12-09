@@ -70,6 +70,8 @@ class ProductCreate(BaseModel):
     reorder_qty: Decimal = Field(default=Decimal("0"), ge=0, le=QTY_MAX)
     reorder_level: int = Field(default=5, ge=0, le=1_000_000_000)
     tax_code: TaxCode = "standard"
+    # The shop may sell this product past zero on purpose; the storefront guard reads it.
+    allow_backorder: bool = False
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
     extra: dict = Field(default_factory=dict)
 
@@ -99,6 +101,8 @@ class ProductUpdate(BaseModel):
     reorder_level: int | None = Field(default=None, ge=0, le=1_000_000_000)
     # "untracked": stock isn't followed for this product (a service); sales don't check its balance.
     stock_status: str | None = Field(default=None, pattern="^(tracked|untracked)$")
+    # The shop may sell this product past zero on purpose; the storefront guard reads it.
+    allow_backorder: bool | None = None
     description: str | None = Field(None, max_length=5000)
     tax_code: TaxCode | None = None
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
@@ -133,6 +137,7 @@ class ProductOut(BaseModel):
     reorder_qty: Decimal
     reorder_level: int = 5
     stock_status: str = "untracked"
+    allow_backorder: bool = False
     tax_code: str = "standard"
     created_at: datetime
     updated_at: datetime

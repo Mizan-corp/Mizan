@@ -98,16 +98,38 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
-def _refused(slug: str, page_path: str, lang_suffix: str) -> RedirectResponse:
+async def _refused(slug: str, page_path: str, lang_suffix: str, *, db: AsyncSession,
+                    tenant_id, product_id: str | None = None) -> RedirectResponse:
     """Send the visitor back to the page with the reason code the render reads.
 
     The code is one this router chose; the render turns it into fixed copy, so
     a visitor can never put text of their own on the page through it.
+
+    A refused add on a product template goes back to that product's own address,
+    not to the bare template: landing on /product with no record left the
+    shopper staring at an empty product card with an error under it, which reads
+    as a broken shop rather than a refusal. The address is the canonical
+    /product/<slug> shape, because the page-scoped /product/p/<id> form answers
+    with a redirect of its own and a redirect target cannot carry the reason
+    code. Anything that stops the slug resolving falls back to the plain page:
+    a nicety here must never turn a refusal into an error.
     """
+    target = f"/site/{slug}/{page_path}"
+    if product_id and page_path == "product":
+        try:
+            from app.platform.site.storefront.registry import public_slug_for_item
+
+            ctx = SourceContext(tenant_id, "en", frozenset(await get_active_modules(db)),
+                                audience="public")
+            canonical = await public_slug_for_item(db)(ctx, product_id)
+            if isinstance(canonical, str) and canonical:
+                target = f"/site/{slug}/product/{canonical}"
+        except Exception:  # pragma: no cover - the plain page is always a safe answer
+            target = f"/site/{slug}/{page_path}"
     query = "cart_error=stock"
     if lang_suffix:
         query += "&" + lang_suffix.lstrip("?")
-    return RedirectResponse(f"/site/{slug}/{page_path}?{query}", status_code=303)
+    return RedirectResponse(f"{target}?{query}", status_code=303)
 
 
 async def _mutate(slug: str, page_path: str, mode: str, request: Request,
@@ -229,9 +251,10 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                      if mode == "add" else qty)
         if requested > 0:
             from app.activities.general.modules.inventory.storefront import stock as stock_rules
-            available, extra = await stock_rules.stock_state(db, row.tid, uuid.UUID(product_id))
-            if stock_rules.exceeds_available(available, requested, extra):
-                return _refused(slug, page_path, lang_suffix)
+            available, allow_backorder = await stock_rules.stock_state(db, row.tid, uuid.UUID(product_id))
+            if stock_rules.exceeds_available(available, requested, allow_backorder):
+                return await _refused(slug, page_path, lang_suffix, db=db, tenant_id=row.tid,
+                                      product_id=product_id)
         if mode == "add":
             if line is not None:
                 line["q"] = min(line["q"] + qty, _MAX_QTY)
@@ -486,10 +509,13 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             # committed yet, so the claim above is rolled back with the refusal
             # and the cart stays open for the visitor to fix.
             from app.activities.general.modules.inventory.storefront import stock as stock_rules
-            available, extra = await stock_rules.stock_state(db, row.tid, product_id)
-            if stock_rules.exceeds_available(available, i["q"], extra):
+            available, allow_backorder = await stock_rules.stock_state(db, row.tid, product_id)
+            if stock_rules.exceeds_available(available, i["q"], allow_backorder):
                 await db.rollback()
-                return back_to("cart_error=stock")
+                # The checkout is what refused here, and the checkout form is the
+                # only block that says so: its own code keeps the notice from
+                # also landing above an add button on the same page.
+                return back_to("cart_error=checkout_stock")
             lines.append({"product_id": product_id, "name": item["name"][:255],
                           "unit": unit, "qty": i["q"]})
         if not lines or currency is None:

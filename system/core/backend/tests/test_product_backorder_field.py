@@ -1,12 +1,16 @@
 """The product form carries the two switches the stock guard depends on.
 
-A per-product backorder setting nobody can reach is not a setting: the flag lives
-in the product's `extra` JSON (`allow_backorder`), and the product form is where a
-merchant turns it on. The field is declared by the inventory module's manifest, so
-every workspace's product form shows it, and its key is the one the storefront
-stock guard reads - pinned here so the two cannot drift apart. The control itself
-(a switch bound to `extra.allow_backorder`) is pinned in the ERP frontend's
-BackorderSwitch.test.tsx.
+A per-product backorder setting nobody can save is not a setting. The flag is the
+product's own `allow_backorder` column, next to `stock_status`, and the product
+form is where a merchant turns it on. The field is declared by the inventory
+module's manifest, so every workspace's product form shows it, and its key is the
+one the storefront stock guard reads - pinned here so the two cannot drift apart.
+
+It used to live in the product's `extra` JSON. That could not work: `extra` only
+accepts keys a variant or the workspace declares as fields (framework/fields.py,
+clean_extra), and no variant declares this one, so saving the switch was refused
+with "unknown field" on every shop and the setting never persisted. A column is
+there for every workspace whatever activity variant it runs.
 """
 import os
 import sys
@@ -17,8 +21,11 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.
 os.environ.setdefault("SECRET_KEY", "offline-test-not-used-for-signing")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.activities.general.modules.inventory.storefront.stock import BACKORDER_KEY
+from app.activities.general.modules.inventory.models.product import Product
+from app.activities.general.modules.inventory.schemas.product import ProductCreate, ProductOut, ProductUpdate
 from app.framework.layouts import forms
+
+KEY = "allow_backorder"
 
 
 class ProductBackorderFieldTests(unittest.TestCase):
@@ -26,10 +33,10 @@ class ProductBackorderFieldTests(unittest.TestCase):
         self.fields = {f["key"]: f for f in forms()["product"]["fields"]}
 
     def test_the_product_form_declares_the_toggle(self):
-        self.assertIn(BACKORDER_KEY, self.fields)
+        self.assertIn(KEY, self.fields)
 
     def test_it_is_a_labelled_field_a_merchant_can_reach(self):
-        field = self.fields[BACKORDER_KEY]
+        field = self.fields[KEY]
         self.assertTrue(field.get("label"))
         self.assertFalse(field.get("hidden"))
         self.assertFalse(field.get("locked"))
@@ -41,10 +48,57 @@ class ProductBackorderFieldTests(unittest.TestCase):
         self.assertTrue(self.fields["stock_status"].get("label"))
         self.assertFalse(self.fields["stock_status"].get("hidden"))
 
-    def test_the_form_key_is_the_one_the_stock_guard_reads(self):
-        # One key, two sides: the form writes extra.allow_backorder, the guard reads it.
-        self.assertEqual(BACKORDER_KEY, "allow_backorder")
-        self.assertIn(BACKORDER_KEY, self.fields)
+    def test_the_flag_is_a_product_column_the_api_can_set_and_read(self):
+        # The save path is the products API: a column that the schemas do not carry
+        # is as unreachable as an undeclared extra key.
+        self.assertIn(KEY, Product.__table__.columns)
+        self.assertIn(KEY, ProductCreate.model_fields)
+        self.assertIn(KEY, ProductUpdate.model_fields)
+        self.assertIn(KEY, ProductOut.model_fields)
+
+    def test_it_defaults_to_off(self):
+        # Off by default: a shop that says nothing must not oversell.
+        column = Product.__table__.columns[KEY]
+        self.assertFalse(column.nullable)
+        self.assertEqual(str(column.server_default.arg).strip().lower(), "false")
+        self.assertIs(ProductCreate.model_fields[KEY].default, False)
+
+    def test_it_is_the_key_the_stock_guard_reads(self):
+        from app.activities.general.modules.inventory.storefront import stock
+
+        self.assertEqual(KEY, "allow_backorder")
+        self.assertIn(KEY, stock.stock_state.__doc__ or "")
+
+
+class ProductsAllowBackorderMigration(unittest.TestCase):
+    """The column reaches a database that is already live.
+
+    A model column with no migration is not a column: the release's migrate step
+    refuses when the code expects a column the database lacks, so the flag ships
+    with its own appended migration.
+    """
+
+    def test_it_is_appended_after_the_migrations_live_databases_already_applied(self):
+        from app.db.migrations import MIGRATIONS
+
+        names = [name for name, _ in MIGRATIONS]
+        self.assertIn("v144_products_allow_backorder", names)
+        self.assertGreater(names.index("v144_products_allow_backorder"),
+                           names.index("v142_products_name_en"))
+
+    def test_it_adds_the_column_to_products_idempotently(self):
+        from app.db.migrations import MIGRATIONS
+
+        sql = dict(MIGRATIONS)["v144_products_allow_backorder"]
+        self.assertIn("ALTER TABLE products", sql)
+        self.assertIn("ADD COLUMN IF NOT EXISTS allow_backorder", sql)
+        self.assertIn("DEFAULT false", sql)
+
+    def test_it_carries_over_a_flag_an_earlier_build_stored_in_extra(self):
+        from app.db.migrations import MIGRATIONS
+
+        sql = dict(MIGRATIONS)["v144_products_allow_backorder"]
+        self.assertIn("extra->>'allow_backorder'", sql)
 
 
 if __name__ == "__main__":

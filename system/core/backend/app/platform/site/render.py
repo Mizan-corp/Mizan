@@ -221,13 +221,18 @@ def _icon_svg(name: str) -> str:
             f"{inner}</svg>")
 
 
-def _cart_notice(cart, lang: str) -> str:
+def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     """The visitor-facing reason a cart action was refused.
 
     Only a reason code this backend set can produce it - the value never comes
     from the visitor's request, so nothing here is reflected input.
+
+    `code` is which refusal this block answers for: "stock" is an add or a
+    quantity change ("checkout_stock" is a refused checkout). One refusal gets
+    one notice: the block that holds the button the visitor pressed says it, and
+    the other blocks on the page stay quiet instead of repeating it.
     """
-    if not isinstance(cart, dict) or cart.get("error") != "stock":
+    if not isinstance(cart, dict) or cart.get("error") != code:
         return ""
     message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"
                else "The requested quantity is more than we have in stock.")
@@ -865,9 +870,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # A refused add or checkout comes back as a redirect with a reason code,
         # never as a silent no-op: the visitor has to know why the button did
         # nothing. The router sets cart["error"]; nothing else can.
-        notice = _cart_notice(cart, lang)
         if not lines:
-            return ('<div class="mz-cart">' + notice + "".join(parts)
+            return ('<div class="mz-cart">' + "".join(parts)
                     + f'<p class="mz-cart-empty">{_esc(c.get("empty_message") or "Your cart is empty.")}</p></div>')
         # line ids are canonical uuid strings and unit/total are server-priced
         # display text, all built by the visitor route; everything is still
@@ -896,7 +900,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 + remove_form + '</div>')
         grand = (f'<div class="mz-cart-totalrow"><span>{_esc(c.get("total_label") or "Total")}</span>'
                  f'<span class="mz-cart-grand">{_esc(str(cart.get("total") or ""))}</span></div>')
-        return '<div class="mz-cart">' + notice + "".join(parts) + "".join(rows) + grand + '</div>'
+        return '<div class="mz-cart">' + "".join(parts) + "".join(rows) + grand + '</div>'
     if ntype == "add_to_cart":
         # Projection-generated product purchase entry (card sections). Live only
         # when a hosting runtime passes the cart add-action base (the public
@@ -916,7 +920,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             action = f"{cart_add_base.rstrip('/')}?lang={lang}"
             honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                         '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
-            return (_cart_notice(cart, lang)
+            return (_cart_notice(cart, lang, "stock")
                     + f'<form class="mz-addcart{align_cls}" method="post" action="{_esc(action)}">'
                     f'<input type="hidden" name="product" value="{_esc(product)}">' + honeypot
                     + f'<button class="mz-button mz-button-{style} mz-addcart-submit" type="submit">{label}</button></form>')
@@ -939,7 +943,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ('<div class="mz-form mz-checkout mz-checkout-done">' + "".join(parts)
                     + f'<p class="mz-form-success" role="status">{_esc(success)}</p>'
                     + f'<p class="mz-checkout-orderno">{_esc(order_label)}: {_esc(ordered)}</p></div>')
-        parts.append(_cart_notice(cart, lang))
+        parts.append(_cart_notice(cart, lang, "checkout_stock"))
         fields = [("name", c.get("name_label") or "Name", "text", 128, True),
                   ("phone", c.get("phone_label") or "Phone", "tel", 32, True),
                   ("address", c.get("address_label") or "Address", "textarea", 1000, False),

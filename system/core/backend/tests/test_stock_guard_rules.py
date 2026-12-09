@@ -17,45 +17,44 @@ os.environ.setdefault("SECRET_KEY", "offline-test-not-used-for-signing")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.activities.general.modules.inventory.storefront.stock import (
-    BACKORDER_KEY, allows_backorder, exceeds_available)
+    allows_backorder, exceeds_available)
 
 
 class StockGuardRuleTests(unittest.TestCase):
     def test_untracked_product_is_never_exceeded(self):
         # None is "not stock-counted" - the product is always sellable, whatever
         # the requested quantity is.
-        self.assertFalse(exceeds_available(None, 1, {}))
-        self.assertFalse(exceeds_available(None, 999, {}))
+        self.assertFalse(exceeds_available(None, 1, False))
+        self.assertFalse(exceeds_available(None, 999, False))
 
     def test_request_above_the_balance_is_exceeded(self):
-        self.assertTrue(exceeds_available(0, 1, {}))
-        self.assertTrue(exceeds_available(2, 3, {}))
+        self.assertTrue(exceeds_available(0, 1, False))
+        self.assertTrue(exceeds_available(2, 3, False))
 
     def test_request_at_or_below_the_balance_is_fine(self):
-        self.assertFalse(exceeds_available(1, 1, {}))
-        self.assertFalse(exceeds_available(5, 3, {}))
+        self.assertFalse(exceeds_available(1, 1, False))
+        self.assertFalse(exceeds_available(5, 3, False))
 
     def test_a_negative_balance_counts_as_zero(self):
         # The oversold product from the rebuild test: -1 on hand serves nothing.
-        self.assertTrue(exceeds_available(-1, 1, {}))
-        self.assertFalse(exceeds_available(-1, 0, {}))
+        self.assertTrue(exceeds_available(-1, 1, False))
+        self.assertFalse(exceeds_available(-1, 0, False))
 
     def test_backorder_flag_allows_selling_past_zero(self):
-        extra = {BACKORDER_KEY: True}
-        self.assertTrue(allows_backorder(extra))
-        self.assertFalse(exceeds_available(0, 5, extra))
+        self.assertTrue(allows_backorder(True))
+        self.assertFalse(exceeds_available(0, 5, True))
 
     def test_only_a_real_boolean_true_enables_backorders(self):
-        # The flag lives in a JSON blob the products API writes: a string or a
-        # number is a client mistake, and it must not silently allow overselling.
-        for value in ("true", 1, "yes", None):
-            self.assertFalse(allows_backorder({BACKORDER_KEY: value}), value)
-            self.assertTrue(exceeds_available(0, 1, {BACKORDER_KEY: value}), value)
+        # The flag is a boolean column, but it arrives from a JSON API and a stale
+        # client: a string or a number is a client mistake, and it must not
+        # silently allow overselling.
+        for value in ("true", 1, "yes", None, 0, ""):
+            self.assertFalse(allows_backorder(value), value)
+            self.assertTrue(exceeds_available(0, 1, value), value)
 
-    def test_absent_or_malformed_extra_never_enables_backorders(self):
-        for extra in (None, {}, [], "x"):
-            self.assertFalse(allows_backorder(extra), extra)
-            self.assertTrue(exceeds_available(0, 1, extra), extra)
+    def test_the_default_is_off(self):
+        self.assertFalse(allows_backorder(False))
+        self.assertTrue(exceeds_available(0, 1))
 
 
 if __name__ == "__main__":

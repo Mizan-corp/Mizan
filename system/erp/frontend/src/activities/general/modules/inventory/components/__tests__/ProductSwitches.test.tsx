@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// The two per-product switches the storefront's stock rules depend on: tracking (a
-// real column) and backorders (the flag in `extra`). Each shows the stored value and
-// reports both directions, so a flag can be turned back off.
+// The two per-product switches the storefront's stock rules depend on: tracking and
+// backorders, both real product columns. Each shows the stored value and reports both
+// directions, so a flag can be turned back off.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -11,8 +11,7 @@ vi.mock("@/components/kit/switch", () => ({
   ),
 }));
 
-import { BACKORDER_KEY, BackorderSwitch, TrackingSwitch } from "../ProductSwitches";
-import { cleanExtra } from "@app/framework/forms";
+import { BackorderSwitch, TrackingSwitch } from "../ProductSwitches";
 
 afterEach(cleanup);
 
@@ -55,10 +54,13 @@ describe("the product backorder switch", () => {
     expect(onChange).toHaveBeenLastCalledWith(false);
   });
 
-  it("keeps both booleans in the saved extra, and drops only empty values", () => {
-    expect(BACKORDER_KEY).toBe("allow_backorder");
-    expect(cleanExtra({ [BACKORDER_KEY]: true })).toEqual({ allow_backorder: true });
-    expect(cleanExtra({ [BACKORDER_KEY]: false })).toEqual({ allow_backorder: false });
-    expect(cleanExtra({ [BACKORDER_KEY]: undefined, other: "" })).toEqual({});
+  it("takes the flag as the product's own boolean, not an extra value", () => {
+    // The column, not an `extra` key: an extra key only exists where an activity
+    // variant or the workspace declares that field, and on this shop none did, so
+    // the save was refused as an unknown field and the switch never persisted.
+    const { rerender } = render(<BackorderSwitch id="b" value={false} onChange={() => {}} />);
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    rerender(<BackorderSwitch id="b" value={true} onChange={() => {}} />);
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
   });
 });
