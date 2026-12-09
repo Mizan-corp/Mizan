@@ -112,13 +112,13 @@ export default function LoginPage(props: LoginPageProps = {}) {
   return (
     <div
       dir={dir}
-      className={`min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#FAF6F0] text-[#262321] ${
+      className={`min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-background text-foreground ${
         isAr ? "font-body" : "font-sans"
       }`}
     >
-      {/* ── LEFT PANEL: Deep Merlot Architectural Brand Cover (#35151D) ── */}
+      {/* ── LEFT PANEL: deep brand cover (--brand-deep, the storefront header navy) ── */}
       <div
-        className="lg:col-span-5 bg-[#35151D] text-[#FAF6F0] hero-concentric-arcs p-8 sm:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-e border-[#481822]"
+        className="lg:col-span-5 bg-brand-deep text-brand-deep-foreground hero-concentric-arcs p-8 sm:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-e border-brand-deep-foreground/15"
         style={customCover ? { backgroundImage: `linear-gradient(rgba(53, 21, 29, 0.85), rgba(53, 21, 29, 0.94)), url('${customCover}')`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
       >
         {/* Top Header */}
@@ -133,7 +133,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
                   onError={(e) => { e.currentTarget.style.display = "none"; }}
                 />
                 {customCompany && (
-                  <span className="font-semibold text-sm tracking-tight text-[#FAF6F0]">
+                  <span className="font-semibold text-sm tracking-tight text-brand-deep-foreground">
                     {customCompany}
                   </span>
                 )}
@@ -144,9 +144,9 @@ export default function LoginPage(props: LoginPageProps = {}) {
           </a>
           <button
             onClick={toggleLocale}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 text-xs text-[#E7D6C1] hover:bg-white/10 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 text-xs text-brand-deep-foreground/70 hover:bg-white/10 transition-colors"
           >
-            <Globe className="h-3.5 w-3.5 text-[#D4626E]" />
+            <Globe className="h-3.5 w-3.5 text-primary" />
             <span>{isAr ? "English" : "العربية"}</span>
           </button>
         </div>
@@ -169,7 +169,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
           </div>
 
           <h2
-            className={`text-2xl sm:text-3xl lg:text-4xl font-normal text-[#FAF6F0] tracking-tight leading-snug ${
+            className={`text-2xl sm:text-3xl lg:text-4xl font-normal text-brand-deep-foreground tracking-tight leading-snug ${
               isAr ? "font-serif-ar" : "font-serif-en"
             }`}
           >
@@ -179,14 +179,14 @@ export default function LoginPage(props: LoginPageProps = {}) {
               <>
                 {isAr ? "مرحباً بعودتك،" : "Welcome back,"}
                 <br />
-                <span className="italic text-[#D4626E]">
+                <span className="italic text-primary">
                   {customCompany ? customCompany : (isAr ? "لنكمل معاً رحلتك." : "let's continue your journey.")}
                 </span>
               </>
             )}
           </h2>
 
-          <p className="text-xs sm:text-sm text-[#E7D6C1]/80 leading-relaxed font-light">
+          <p className="text-xs sm:text-sm text-brand-deep-foreground/70 leading-relaxed font-light">
             {customSubtitle ? (
               customSubtitle
             ) : isAr ? (
@@ -198,36 +198,36 @@ export default function LoginPage(props: LoginPageProps = {}) {
         </div>
 
         {/* Bottom Status */}
-        <div className="pt-6 border-t border-white/10 flex items-center justify-between text-xs text-[#E7D6C1]/60 z-10 font-mono">
+        <div className="pt-6 border-t border-white/10 flex items-center justify-between text-xs text-brand-deep-foreground/60 z-10 font-mono">
           <span>© {new Date().getFullYear()} {customCompany || "Mizan ERP"}</span>
-          <span className="flex items-center gap-1.5 text-[#27835C]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#27835C]" />
+          <span className="flex items-center gap-1.5 text-brand-deep-foreground/80">
+            <span className="w-1.5 h-1.5 rounded-full bg-success" />
             <span>{isAr ? "المنظومة متصلة" : "All Systems Online"}</span>
           </span>
         </div>
       </div>
 
-      {/* ── RIGHT PANEL: Warm Ivory Form Area (#FAF6F0) ── */}
+      {/* ── RIGHT PANEL: form area on the theme background ── */}
       <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12 lg:p-16">
-        <div className="w-full max-w-md space-y-8 bg-[#FFFFFF] p-8 sm:p-10 rounded-3xl border border-[#DECFC0] shadow-xl">
+        <div className="w-full max-w-md space-y-8 bg-card p-8 sm:p-10 rounded-3xl border border-border shadow-xl">
           <div className="space-y-2 text-start">
             {customLogo && (
               <div className="mb-3 flex items-center gap-2.5">
                 <img
                   src={customLogo}
                   alt={customCompany || "Logo"}
-                  className="h-9 w-auto max-w-[120px] rounded-lg object-contain border border-[#E6DCD2] p-1 bg-[#FAF6F0]"
+                  className="h-9 w-auto max-w-[120px] rounded-lg object-contain border border-border p-1 bg-background"
                   onError={(e) => { e.currentTarget.style.display = "none"; }}
                 />
                 {customCompany && (
-                  <span className="text-xs font-semibold text-[#77716E]">
+                  <span className="text-xs font-semibold text-muted-foreground">
                     {customCompany}
                   </span>
                 )}
               </div>
             )}
             <h1
-              className={`text-2xl sm:text-3xl font-semibold text-[#262321] tracking-tight ${
+              className={`text-2xl sm:text-3xl font-semibold text-foreground tracking-tight ${
                 isAr ? "font-serif-ar" : "font-serif-en"
               }`}
             >
@@ -235,7 +235,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
                 ? (isAr ? `تسجيل الدخول إلى ${customCompany}` : `Sign In to ${customCompany}`)
                 : (isAr ? "تسجيل الدخول" : "Sign In to Mizan")}
             </h1>
-            <p className="text-xs sm:text-sm text-[#77716E]">
+            <p className="text-xs sm:text-sm text-muted-foreground">
               {isAr
                 ? "أدخل بيانات حسابك للوصول إلى لوحة التحكم ومساحة العمل الخاصة بك."
                 : "Enter your credentials to access your enterprise dashboard."}
@@ -243,7 +243,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
           </div>
 
           {handed.notice && !error && (
-            <p role="status" className="rounded-2xl border border-[#E7D6C1] bg-[#FAF6F0] px-4 py-3 text-xs leading-relaxed text-[#262321]">
+            <p role="status" className="rounded-2xl border border-border bg-background px-4 py-3 text-xs leading-relaxed text-foreground">
               {handed.notice}
             </p>
           )}
@@ -251,11 +251,11 @@ export default function LoginPage(props: LoginPageProps = {}) {
 
           <form onSubmit={submit} className="space-y-5">
             <div className="space-y-1.5 text-start">
-              <label htmlFor="login-username" className="text-xs font-semibold text-[#262321]">
+              <label htmlFor="login-username" className="text-xs font-semibold text-foreground">
                 {isAr ? "اسم المستخدم أو البريد" : "Username or Email"}
               </label>
               <div className="relative">
-                <UserIcon className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-[#77716E]" />
+                <UserIcon className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-muted-foreground" />
                 <input
                   id="login-username"
                   type="text"
@@ -265,26 +265,26 @@ export default function LoginPage(props: LoginPageProps = {}) {
                   autoFocus
                   autoComplete="username"
                   placeholder={isAr ? "اسم المستخدم (مثال: admin)" : "Username (e.g. admin)"}
-                  className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-[#262321] placeholder:text-[#77716E]/70 focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
+                  className="w-full rounded-xl border border-border bg-background py-2.5 ps-10 pe-3 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:bg-card focus:outline-none transition-colors"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5 text-start">
               <div className="flex items-center justify-between">
-                <label htmlFor="login-password" className="text-xs font-semibold text-[#262321]">
+                <label htmlFor="login-password" className="text-xs font-semibold text-foreground">
                   {isAr ? "كلمة المرور" : "Password"}
                 </label>
                 <button
                   type="button"
                   onClick={() => setShow(!show)}
-                  className="text-xs text-[#651E2C] hover:underline"
+                  className="text-xs text-primary hover:underline"
                 >
                   {show ? (isAr ? "إخفاء" : "Hide") : (isAr ? "إظهار" : "Show")}
                 </button>
               </div>
               <div className="relative">
-                <Lock className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-[#77716E]" />
+                <Lock className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-muted-foreground" />
                 <input
                   id="login-password"
                   type={show ? "text" : "password"}
@@ -293,12 +293,12 @@ export default function LoginPage(props: LoginPageProps = {}) {
                   required
                   autoComplete="current-password"
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-10 text-sm text-[#262321] placeholder:text-[#77716E]/70 focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
+                  className="w-full rounded-xl border border-border bg-background py-2.5 ps-10 pe-10 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:bg-card focus:outline-none transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShow(!show)}
-                  className="absolute top-1/2 -translate-y-1/2 end-3 text-[#77716E] hover:text-[#262321]"
+                  className="absolute top-1/2 -translate-y-1/2 end-3 text-muted-foreground hover:text-foreground"
                   aria-label={show ? "Hide password" : "Show password"}
                 >
                   {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -310,7 +310,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
               type="submit"
               disabled={busy}
               style={customPrimary ? { backgroundColor: customPrimary } : undefined}
-              className="w-full rounded-full bg-[#651E2C] hover:bg-[#521723] text-[#FAF6F0] py-3 text-sm font-semibold shadow-md transition-all flex items-center justify-center gap-2 hover:scale-[1.01] disabled:opacity-50"
+              className="w-full rounded-full bg-primary hover:bg-primary-hover text-primary-foreground py-3 text-sm font-semibold shadow-md transition-all flex items-center justify-center gap-2 hover:scale-[1.01] disabled:opacity-50"
             >
               {busy ? (
                 <Spinner className="size-4" />
@@ -324,11 +324,11 @@ export default function LoginPage(props: LoginPageProps = {}) {
           </form>
 
           {customSupport && (
-            <div className="p-3.5 rounded-2xl bg-[#FAF6F0] border border-[#DECFC0] text-xs text-center space-y-1">
-              <span className="font-semibold text-[#262321]">
+            <div className="p-3.5 rounded-2xl bg-background border border-border text-xs text-center space-y-1">
+              <span className="font-semibold text-foreground">
                 {isAr ? "للدعم الفني والمساعدة:" : "Need Help & Support?"}
               </span>
-              <p className="text-[#651E2C] font-mono select-all dir-ltr font-semibold">{customSupport}</p>
+              <p className="text-primary font-mono select-all dir-ltr font-semibold">{customSupport}</p>
             </div>
           )}
 
@@ -336,15 +336,15 @@ export default function LoginPage(props: LoginPageProps = {}) {
 
           {isCustomPortal ? (
             showPoweredBy && (
-              <div className="pt-4 border-t border-[#E6DCD2] flex items-center justify-center gap-2 text-xs text-[#77716E]/70 font-mono">
+              <div className="pt-4 border-t border-border flex items-center justify-center gap-2 text-xs text-muted-foreground/70 font-mono">
                 <MizanLogo size="sm" variant="icon" theme="light" />
                 <span>{isAr ? "مشغّل بواسطة منصة ميزان ERP" : "Powered by Mizan ERP Engine"}</span>
               </div>
             )
           ) : IS_ON_PREMISE ? null : (
-            <div className="pt-4 border-t border-[#E6DCD2] text-center text-xs text-[#77716E]">
+            <div className="pt-4 border-t border-border text-center text-xs text-muted-foreground">
               <span>{isAr ? "ليس لديك حساب بعد؟" : "Don't have an account yet?"} </span>
-              <a href={appUrl("website", "/signup")} className="font-semibold text-[#651E2C] hover:underline">
+              <a href={appUrl("website", "/signup")} className="font-semibold text-primary hover:underline">
                 {isAr ? "أنشئ حساباً جديداً مجاناً" : "Start 14-day free trial"}
               </a>
             </div>

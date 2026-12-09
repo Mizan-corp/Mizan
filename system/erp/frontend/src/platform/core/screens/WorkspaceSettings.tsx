@@ -55,7 +55,7 @@ interface UserSettings {
 }
 
 const COLOR_PRESETS = [
-  { label: "عنابي ميزان التحريري", value: "#651E2C" },
+  { label: "فيروزي ويريا", value: "#00A8E8" },
   { label: "كحلي كلاسيكي", value: "#1E3A8A" },
   { label: "زمردي غامق", value: "#134E4A" },
   { label: "عنبري ملكي", value: "#78350F" },
@@ -209,14 +209,14 @@ export default function WorkspaceSettings() {
   }
 
   return (
-    <div className={`mx-auto ${activeTab === "appearance" ? "max-w-[1600px] space-y-3 p-3" : "max-w-4xl space-y-6 p-4 sm:p-6"} text-[#262321]`}>
+    <div className={`mx-auto ${activeTab === "appearance" ? "max-w-[1600px] space-y-3 p-3" : "max-w-4xl space-y-6 p-4 sm:p-6"} text-foreground`}>
       {/* Header */}
-      <div className={`${activeTab === "appearance" ? "hidden" : "flex"} flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DECFC0] pb-5`}>
+      <div className={`${activeTab === "appearance" ? "hidden" : "flex"} flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5`}>
         <div>
-          <h1 className="text-2xl sm:text-3xl font-serif-ar font-bold text-[#35151D] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-serif-ar font-bold text-foreground tracking-tight">
             الإعدادات والتخصيص
           </h1>
-          <p className="text-xs sm:text-sm text-[#77716E] mt-1">
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
             إدارة الهوية البصرية، بوابة تسجيل الدخول، إعدادات الفوترة، والتفضيلات الشخصية.
           </p>
         </div>
@@ -227,7 +227,7 @@ export default function WorkspaceSettings() {
             <Button
               disabled={save.isPending || !dirty}
               onClick={() => save.mutate()}
-              className="bg-[#651E2C] hover:bg-[#521723] text-[#FAF6F0] rounded-xl px-5 py-2 text-sm font-semibold shadow-sm"
+              className="bg-primary hover:bg-primary-hover text-primary-foreground rounded-xl px-5 py-2 text-sm font-semibold shadow-sm"
             >
               {save.isPending ? <Spinner /> : dirty ? "حفظ التغييرات" : "تم الحفظ"}
             </Button>
@@ -238,7 +238,7 @@ export default function WorkspaceSettings() {
                   setForm(q.data ?? {});
                   setDirty(false);
                 }}
-                className="text-[#77716E] hover:text-[#262321]"
+                className="text-muted-foreground hover:text-foreground"
               >
                 تراجع
               </Button>
@@ -248,13 +248,13 @@ export default function WorkspaceSettings() {
       </div>
 
       {/* Tabs Switcher */}
-      <div className="flex items-center gap-1.5 p-1 bg-[#FAF6F0] border border-[#DECFC0] rounded-2xl max-w-fit">
+      <div className="flex items-center gap-1.5 p-1 bg-background border border-border rounded-2xl max-w-fit">
         <button
           onClick={() => setActiveTab("branding")}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "branding"
-              ? "bg-[#651E2C] text-[#FAF6F0] shadow-sm"
-              : "text-[#77716E] hover:text-[#262321] hover:bg-[#FFFFFF]"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground hover:bg-card"
           }`}
         >
           <Paintbrush className="h-4 w-4" />
@@ -265,8 +265,8 @@ export default function WorkspaceSettings() {
           onClick={() => setActiveTab("appearance")}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "appearance"
-              ? "bg-[#651E2C] text-[#FAF6F0] shadow-sm"
-              : "text-[#77716E] hover:text-[#262321] hover:bg-[#FFFFFF]"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground hover:bg-card"
           }`}
         >
           <Paintbrush className="h-4 w-4" />
@@ -277,8 +277,8 @@ export default function WorkspaceSettings() {
           onClick={() => setActiveTab("store")}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "store"
-              ? "bg-[#651E2C] text-[#FAF6F0] shadow-sm"
-              : "text-[#77716E] hover:text-[#262321] hover:bg-[#FFFFFF]"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground hover:bg-card"
           }`}
         >
           <Store className="h-4 w-4" />
@@ -289,8 +289,8 @@ export default function WorkspaceSettings() {
           onClick={() => setActiveTab("personal")}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "personal"
-              ? "bg-[#651E2C] text-[#FAF6F0] shadow-sm"
-              : "text-[#77716E] hover:text-[#262321] hover:bg-[#FFFFFF]"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground hover:bg-card"
           }`}
         >
           <UserIcon className="h-4 w-4" />
@@ -302,8 +302,8 @@ export default function WorkspaceSettings() {
             onClick={() => setActiveTab("devices")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
               activeTab === "devices"
-                ? "bg-[#651E2C] text-[#FAF6F0] shadow-sm"
-                : "text-[#77716E] hover:text-[#262321] hover:bg-[#FFFFFF]"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-card"
             }`}
           >
             <Wifi className="h-4 w-4" />
@@ -321,15 +321,15 @@ export default function WorkspaceSettings() {
       {activeTab === "branding" && (
         <div className="space-y-6">
           {/* Live Preview Header Card */}
-          <Card className="p-5 bg-gradient-to-l from-[#FAF6F0] to-[#FFFFFF] border border-[#DECFC0] rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <Card className="p-5 bg-gradient-to-l from-background to-card border border-border rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <h3 className="text-sm font-semibold text-[#262321]">
+                <h3 className="text-sm font-semibold text-foreground">
                   بوابة تسجيل الدخول المخصصة لشركتك
                 </h3>
               </div>
-              <p className="text-xs text-[#77716E]">
+              <p className="text-xs text-muted-foreground">
                 يصل موظفوك إلى مساحة العمل عبر الرابط المخصص لمنشأتك مع شعارك ورسالتك الترحيبية.
               </p>
             </div>
@@ -338,9 +338,9 @@ export default function WorkspaceSettings() {
               href={previewLoginUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FFFFFF] border border-[#DECFC0] text-xs font-semibold text-[#651E2C] hover:bg-[#FAF6F0] transition-colors shadow-2xs whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-card border border-border text-xs font-semibold text-primary hover:bg-background transition-colors shadow-2xs whitespace-nowrap"
             >
-              <Eye className="h-4 w-4 text-[#651E2C]" />
+              <Eye className="h-4 w-4 text-primary" />
               <span>معاينة صفحة الدخول الحالية</span>
               <ExternalLink className="h-3.5 w-3.5 opacity-60" />
             </a>
@@ -350,14 +350,14 @@ export default function WorkspaceSettings() {
             {/* Form Inputs (Left 7 Cols) */}
             <div className="lg:col-span-7 space-y-6">
               {/* Card: Logo & Identity */}
-              <Card className="p-6 bg-[#FFFFFF] border border-[#DECFC0] rounded-2xl space-y-4">
-                <h3 className="text-base font-semibold text-[#262321] flex items-center gap-2">
-                  <ImageIcon className="h-4 w-4 text-[#651E2C]" />
+              <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
+                <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
+                  <ImageIcon className="h-4 w-4 text-primary" />
                   <span>الشعار واسم المنشأة</span>
                 </h3>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#262321]">
+                  <label className="mb-1.5 block text-xs font-semibold text-foreground">
                     اسم المنشأة / العلامة التجارية (يظهر في عنوان صفحة الدخول)
                   </label>
                   <Input
@@ -372,7 +372,7 @@ export default function WorkspaceSettings() {
 
                 {/* Logo Section */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-[#262321]">
+                  <label className="block text-xs font-semibold text-foreground">
                     شعار المنشأة (Logo)
                   </label>
 
@@ -382,7 +382,7 @@ export default function WorkspaceSettings() {
                         <img
                           src={form.logo_url}
                           alt="Logo"
-                          className="h-16 w-16 rounded-xl border border-[#DECFC0] object-contain p-1 bg-[#FAF6F0]"
+                          className="h-16 w-16 rounded-xl border border-border object-contain p-1 bg-background"
                           onError={(e) => {
                             e.currentTarget.style.display = "none";
                           }}
@@ -400,7 +400,7 @@ export default function WorkspaceSettings() {
                         </button>
                       </div>
                     ) : (
-                      <div className="h-16 w-16 rounded-xl border border-dashed border-[#DECFC0] flex items-center justify-center bg-[#FAF6F0] text-[#77716E]">
+                      <div className="h-16 w-16 rounded-xl border border-dashed border-border flex items-center justify-center bg-background text-muted-foreground">
                         <ImageIcon className="h-6 w-6 opacity-40" />
                       </div>
                     )}
@@ -418,13 +418,13 @@ export default function WorkspaceSettings() {
                         variant="ghost"
                         disabled={uploadingLogo}
                         onClick={() => logoInputRef.current?.click()}
-                        className="w-full border border-[#DECFC0] bg-[#FAF6F0] hover:bg-[#FFFFFF] text-xs font-semibold py-2 rounded-xl flex items-center justify-center gap-2"
+                        className="w-full border border-border bg-background hover:bg-card text-xs font-semibold py-2 rounded-xl flex items-center justify-center gap-2"
                       >
                         {uploadingLogo ? (
                           <Spinner className="size-4" />
                         ) : (
                           <>
-                            <Upload className="h-3.5 w-3.5 text-[#651E2C]" />
+                            <Upload className="h-3.5 w-3.5 text-primary" />
                             <span>رفع شعار من الجهاز (PNG, JPG, WebP)</span>
                           </>
                         )}
@@ -445,14 +445,14 @@ export default function WorkspaceSettings() {
               </Card>
 
               {/* Card: Login Page Texts & Cover */}
-              <Card className="p-6 bg-[#FFFFFF] border border-[#DECFC0] rounded-2xl space-y-4">
-                <h3 className="text-base font-semibold text-[#262321] flex items-center gap-2">
-                  <Paintbrush className="h-4 w-4 text-[#651E2C]" />
+              <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
+                <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
+                  <Paintbrush className="h-4 w-4 text-primary" />
                   <span>تخصيص نصوص ومظهر صفحة تسجيل الدخول</span>
                 </h3>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#262321]">
+                  <label className="mb-1.5 block text-xs font-semibold text-foreground">
                     العنوان الترحيبي الرئيسي (Login Headline)
                   </label>
                   <Input
@@ -463,13 +463,13 @@ export default function WorkspaceSettings() {
                       setDirty(true);
                     }}
                   />
-                  <p className="text-[11px] text-[#77716E] mt-1">
+                  <p className="text-[11px] text-muted-foreground mt-1">
                     اتركه فارغاً لاستخدام العنوان الافتراضي &quot;مرحباً بعودتك&quot;.
                   </p>
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#262321]">
+                  <label className="mb-1.5 block text-xs font-semibold text-foreground">
                     الوصف الترحيبي الفرعي (Login Subtitle)
                   </label>
                   <Input
@@ -484,7 +484,7 @@ export default function WorkspaceSettings() {
 
                 {/* Cover Image */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-[#262321]">
+                  <label className="block text-xs font-semibold text-foreground">
                     صورة الغلاف الجانبي (Cover Background Image)
                   </label>
 
@@ -494,7 +494,7 @@ export default function WorkspaceSettings() {
                         <img
                           src={form.login_cover_url}
                           alt="Cover"
-                          className="h-16 w-24 rounded-xl border border-[#DECFC0] object-cover"
+                          className="h-16 w-24 rounded-xl border border-border object-cover"
                           onError={(e) => {
                             e.currentTarget.style.display = "none";
                           }}
@@ -512,7 +512,7 @@ export default function WorkspaceSettings() {
                         </button>
                       </div>
                     ) : (
-                      <div className="h-16 w-24 rounded-xl border border-dashed border-[#DECFC0] flex items-center justify-center bg-[#FAF6F0] text-[#77716E]">
+                      <div className="h-16 w-24 rounded-xl border border-dashed border-border flex items-center justify-center bg-background text-muted-foreground">
                         <ImageIcon className="h-6 w-6 opacity-40" />
                       </div>
                     )}
@@ -530,13 +530,13 @@ export default function WorkspaceSettings() {
                         variant="ghost"
                         disabled={uploadingCover}
                         onClick={() => coverInputRef.current?.click()}
-                        className="w-full border border-[#DECFC0] bg-[#FAF6F0] hover:bg-[#FFFFFF] text-xs font-semibold py-2 rounded-xl flex items-center justify-center gap-2"
+                        className="w-full border border-border bg-background hover:bg-card text-xs font-semibold py-2 rounded-xl flex items-center justify-center gap-2"
                       >
                         {uploadingCover ? (
                           <Spinner className="size-4" />
                         ) : (
                           <>
-                            <Upload className="h-3.5 w-3.5 text-[#651E2C]" />
+                            <Upload className="h-3.5 w-3.5 text-primary" />
                             <span>رفع صورة غلاف للمنشأة</span>
                           </>
                         )}
@@ -556,15 +556,15 @@ export default function WorkspaceSettings() {
                 </div>
 
                 {/* Primary Theme Color */}
-                <div className="space-y-2 pt-2 border-t border-[#DECFC0]/60">
-                  <label className="block text-xs font-semibold text-[#262321]">
+                <div className="space-y-2 pt-2 border-t border-border/60">
+                  <label className="block text-xs font-semibold text-foreground">
                     لون الزر الرئيسي للعلامة التجارية (Brand Accent Color)
                   </label>
 
                   <div className="flex flex-wrap items-center gap-2">
                     {COLOR_PRESETS.map((preset) => {
                       const isSelected =
-                        (form.theme_primary || "#651E2C").toLowerCase() ===
+                        (form.theme_primary || "#00A8E8").toLowerCase() ===
                         preset.value.toLowerCase();
                       return (
                         <button
@@ -576,8 +576,8 @@ export default function WorkspaceSettings() {
                           }}
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs transition-all ${
                             isSelected
-                              ? "border-[#262321] ring-2 ring-[#651E2C]/20 font-bold bg-[#FAF6F0]"
-                              : "border-[#DECFC0] bg-[#FFFFFF] hover:bg-[#FAF6F0]"
+                              ? "border-foreground ring-2 ring-primary/20 font-bold bg-background"
+                              : "border-border bg-card hover:bg-background"
                           }`}
                         >
                           <span
@@ -585,7 +585,7 @@ export default function WorkspaceSettings() {
                             style={{ backgroundColor: preset.value }}
                           />
                           <span>{preset.label}</span>
-                          {isSelected && <Check className="h-3 w-3 text-[#651E2C]" />}
+                          {isSelected && <Check className="h-3 w-3 text-primary" />}
                         </button>
                       );
                     })}
@@ -593,16 +593,16 @@ export default function WorkspaceSettings() {
                     <div className="flex items-center gap-2 ms-auto">
                       <input
                         type="color"
-                        value={form.theme_primary || "#651E2C"}
+                        value={form.theme_primary || "#00A8E8"}
                         onChange={(e) => {
                           setForm({ ...form, theme_primary: e.target.value });
                           setDirty(true);
                         }}
-                        className="h-8 w-8 cursor-pointer rounded-lg border border-[#DECFC0] p-0.5 bg-transparent"
+                        className="h-8 w-8 cursor-pointer rounded-lg border border-border p-0.5 bg-transparent"
                         title="اختر لوناً مخصصاً"
                       />
                       <Input
-                        value={form.theme_primary || "#651E2C"}
+                        value={form.theme_primary || "#00A8E8"}
                         onChange={(e) => {
                           setForm({ ...form, theme_primary: e.target.value });
                           setDirty(true);
@@ -615,7 +615,7 @@ export default function WorkspaceSettings() {
 
                 {/* Support Contact */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#262321]">
+                  <label className="mb-1.5 block text-xs font-semibold text-foreground">
                     معلومات الدعم الفني والمساعدة (يظهر أسفل نموذج الدخول)
                   </label>
                   <Input
@@ -638,9 +638,9 @@ export default function WorkspaceSettings() {
                       setForm({ ...form, login_show_powered_by: e.target.checked });
                       setDirty(true);
                     }}
-                    className="h-4 w-4 rounded text-[#651E2C] border-[#DECFC0] focus:ring-[#651E2C]"
+                    className="h-4 w-4 rounded text-primary border-border focus:ring-primary"
                   />
-                  <label htmlFor="toggle-powered" className="text-xs text-[#262321] cursor-pointer">
+                  <label htmlFor="toggle-powered" className="text-xs text-foreground cursor-pointer">
                     إظهار شارة &quot;مشغّل بواسطة منصة ميزان ERP&quot; أسفل صفحة الدخول
                   </label>
                 </div>
@@ -651,24 +651,24 @@ export default function WorkspaceSettings() {
             <div className="lg:col-span-5">
               <div className="sticky top-6 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#77716E]">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     محاكاة حية للمظهر
                   </span>
-                  <span className="text-[11px] text-[#77716E]">
+                  <span className="text-[11px] text-muted-foreground">
                     تتحدث تلقائياً مع التعديلات
                   </span>
                 </div>
 
                 {/* Simulated Login Page Preview Container */}
-                <div className="rounded-3xl border border-[#DECFC0] overflow-hidden shadow-lg bg-[#FAF6F0]">
+                <div className="rounded-3xl border border-border overflow-hidden shadow-lg bg-background">
                   {/* Simulated Browser Bar */}
-                  <div className="px-3 py-2 bg-[#FAF6F0] border-b border-[#DECFC0] flex items-center gap-2 text-[10px] text-[#77716E] font-mono">
+                  <div className="px-3 py-2 bg-background border-b border-border flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
                     <div className="flex gap-1">
                       <span className="w-2 h-2 rounded-full bg-red-400" />
                       <span className="w-2 h-2 rounded-full bg-yellow-400" />
                       <span className="w-2 h-2 rounded-full bg-green-400" />
                     </div>
-                    <span className="truncate bg-[#FFFFFF] px-2 py-0.5 rounded border border-[#DECFC0] w-full text-center dir-ltr">
+                    <span className="truncate bg-card px-2 py-0.5 rounded border border-border w-full text-center dir-ltr">
                       mizan.cloud{previewLoginUrl}
                     </span>
                   </div>
@@ -677,11 +677,11 @@ export default function WorkspaceSettings() {
                   <div className="grid grid-cols-12 min-h-[360px]">
                     {/* Left simulated banner (5 cols) */}
                     <div
-                      className="col-span-5 bg-[#35151D] text-[#FAF6F0] p-4 flex flex-col justify-between relative overflow-hidden"
+                      className="col-span-5 bg-brand-deep text-brand-deep-foreground p-4 flex flex-col justify-between relative overflow-hidden"
                       style={
                         form.login_cover_url
                           ? {
-                              backgroundImage: `linear-gradient(rgba(53, 21, 29, 0.85), rgba(53, 21, 29, 0.95)), url('${form.login_cover_url}')`,
+                              backgroundImage: `linear-gradient(rgba(0, 23, 31, 0.85), rgba(0, 23, 31, 0.95)), url('${form.login_cover_url}')`,
                               backgroundSize: "cover",
                               backgroundPosition: "center",
                             }
@@ -696,7 +696,7 @@ export default function WorkspaceSettings() {
                             className="h-6 w-auto max-w-[60px] rounded object-contain bg-white/10 p-0.5"
                           />
                         ) : (
-                          <div className="h-4 w-4 rounded-full bg-[#D4626E]" />
+                          <div className="h-4 w-4 rounded-full bg-accent" />
                         )}
                         <span className="text-[9px] font-bold truncate">
                           {form.store_name || "ميزان"}
@@ -704,57 +704,57 @@ export default function WorkspaceSettings() {
                       </div>
 
                       <div className="my-auto py-2 space-y-1 text-center">
-                        <p className="text-[10px] font-serif-ar leading-tight text-[#FAF6F0]">
+                        <p className="text-[10px] font-serif-ar leading-tight text-brand-deep-foreground">
                           {form.login_title || "مرحباً بعودتك،"}
                         </p>
-                        <p className="text-[8px] text-[#E7D6C1]/80 line-clamp-2">
+                        <p className="text-[8px] text-brand-deep-foreground/70 line-clamp-2">
                           {form.login_subtitle || (form.store_name ? `إلى مساحة عمل ${form.store_name}` : "نظام موحد ومرن لإدارة أعمالك.")}
                         </p>
                       </div>
 
-                      <div className="text-[7px] text-[#E7D6C1]/50 font-mono">
+                      <div className="text-[7px] text-brand-deep-foreground/50 font-mono">
                         © {new Date().getFullYear()} {form.store_name || "Mizan"}
                       </div>
                     </div>
 
                     {/* Right simulated form (7 cols) */}
-                    <div className="col-span-7 bg-[#FFFFFF] p-4 flex flex-col justify-between">
+                    <div className="col-span-7 bg-card p-4 flex flex-col justify-between">
                       <div className="space-y-3">
                         <div className="space-y-1">
-                          <h4 className="text-xs font-semibold text-[#262321] truncate">
+                          <h4 className="text-xs font-semibold text-foreground truncate">
                             {form.store_name ? `تسجيل الدخول إلى ${form.store_name}` : "تسجيل الدخول"}
                           </h4>
-                          <p className="text-[8px] text-[#77716E]">
+                          <p className="text-[8px] text-muted-foreground">
                             أدخل بيانات حسابك للمتابعة
                           </p>
                         </div>
 
                         <div className="space-y-1.5">
-                          <div className="h-6 rounded bg-[#FAF6F0] border border-[#DECFC0] flex items-center px-2 text-[8px] text-[#77716E]">
+                          <div className="h-6 rounded bg-background border border-border flex items-center px-2 text-[8px] text-muted-foreground">
                             اسم المستخدم
                           </div>
-                          <div className="h-6 rounded bg-[#FAF6F0] border border-[#DECFC0] flex items-center px-2 text-[8px] text-[#77716E] justify-between">
+                          <div className="h-6 rounded bg-background border border-border flex items-center px-2 text-[8px] text-muted-foreground justify-between">
                             <span>••••••••</span>
                             <Lock className="h-2.5 w-2.5 opacity-50" />
                           </div>
                           <button
                             type="button"
-                            style={{ backgroundColor: form.theme_primary || "#651E2C" }}
-                            className="w-full text-white text-[9px] font-semibold py-1.5 rounded-full shadow-2xs"
+                            style={{ backgroundColor: form.theme_primary || "#00A8E8" }}
+                            className="w-full text-primary-foreground text-[9px] font-semibold py-1.5 rounded-full shadow-2xs"
                           >
                             تسجيل الدخول
                           </button>
                         </div>
 
                         {form.login_support_contact && (
-                          <div className="p-1.5 rounded bg-[#FAF6F0] border border-[#DECFC0] text-[7px] text-center text-[#77716E] truncate">
+                          <div className="p-1.5 rounded bg-background border border-border text-[7px] text-center text-muted-foreground truncate">
                             {form.login_support_contact}
                           </div>
                         )}
                       </div>
 
                       {(form.login_show_powered_by !== false && form.login_show_powered_by !== "false") && (
-                        <div className="pt-2 border-t border-[#DECFC0]/60 text-center text-[7px] text-[#77716E]/70 font-mono">
+                        <div className="pt-2 border-t border-border/60 text-center text-[7px] text-muted-foreground/70 font-mono">
                           مشغّل بواسطة ميزان ERP
                         </div>
                       )}
@@ -767,7 +767,7 @@ export default function WorkspaceSettings() {
                     href={previewLoginUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs text-[#651E2C] hover:underline font-semibold inline-flex items-center gap-1"
+                    className="text-xs text-primary hover:underline font-semibold inline-flex items-center gap-1"
                   >
                     <span>فتح صفحة تسجيل الدخول كاملة في متصفحك</span>
                     <ExternalLink className="h-3 w-3" />
@@ -784,14 +784,14 @@ export default function WorkspaceSettings() {
 
       {activeTab === "store" && (
         <div className="space-y-6">
-          <Card className="p-6 bg-[#FFFFFF] border border-[#DECFC0] rounded-2xl space-y-4">
-            <h2 className="text-base font-semibold text-[#262321]">
+          <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
+            <h2 className="text-base font-semibold text-foreground">
               إعدادات المتجر والفوترة العامة
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {fields.map((f) => (
                 <div key={f.key}>
-                  <label className="mb-1 block text-xs font-semibold text-[#262321]">
+                  <label className="mb-1 block text-xs font-semibold text-foreground">
                     {f.label}
                   </label>
                   <Input
@@ -806,18 +806,18 @@ export default function WorkspaceSettings() {
             </div>
           </Card>
 
-          <Card className="p-6 bg-[#FFFFFF] border border-[#DECFC0] rounded-2xl space-y-4">
+          <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-[#262321]">ضريبة القيمة المضافة</h2>
-              <p className="text-xs text-[#77716E] mt-0.5">
+              <h2 className="text-base font-semibold text-foreground">ضريبة القيمة المضافة</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
                 تُحسب الضريبة لكل سطر عند إصدار المستند وتُحفظ معه، وتظهر على الفواتير والإيصالات مع رقم التسجيل الضريبي.
                 التغيير يسري على المستندات الجديدة فقط.
               </p>
             </div>
-            <label className="flex items-center gap-3 text-sm text-[#262321] cursor-pointer">
+            <label className="flex items-center gap-3 text-sm text-foreground cursor-pointer">
               <input
                 type="checkbox"
-                className="h-4 w-4 rounded text-[#651E2C] border-[#DECFC0]"
+                className="h-4 w-4 rounded text-primary border-border"
                 checked={on(form.vat_registered, false)}
                 onChange={(e) => {
                   setForm({ ...form, vat_registered: e.target.checked ? "true" : "false" });
@@ -828,7 +828,7 @@ export default function WorkspaceSettings() {
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="tax-number" className="mb-1 block text-xs font-semibold text-[#262321]">
+                <label htmlFor="tax-number" className="mb-1 block text-xs font-semibold text-foreground">
                   رقم التسجيل الضريبي (9 أرقام)
                 </label>
                 <Input
@@ -847,11 +847,11 @@ export default function WorkspaceSettings() {
                 )}
               </div>
               <div>
-                <span className="mb-1 block text-xs font-semibold text-[#262321]">أسعار البيع</span>
-                <label className="flex items-center gap-3 text-sm text-[#262321] cursor-pointer">
+                <span className="mb-1 block text-xs font-semibold text-foreground">أسعار البيع</span>
+                <label className="flex items-center gap-3 text-sm text-foreground cursor-pointer">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 rounded text-[#651E2C] border-[#DECFC0]"
+                    className="h-4 w-4 rounded text-primary border-border"
                     disabled={!on(form.vat_registered, false)}
                     checked={on(form.prices_include_vat, true)}
                     onChange={(e) => {
@@ -861,7 +861,7 @@ export default function WorkspaceSettings() {
                   />
                   الأسعار شاملة الضريبة
                 </label>
-                <p className="mt-1 text-[11px] text-[#77716E]">
+                <p className="mt-1 text-[11px] text-muted-foreground">
                   {on(form.prices_include_vat, true)
                     ? "سعر 114 ج.م لصنف خاضع = 100 قبل الضريبة + 14 ضريبة."
                     : "سعر 100 ج.م لصنف خاضع تُضاف إليه 14 ج.م ضريبة عند البيع."}
@@ -871,10 +871,10 @@ export default function WorkspaceSettings() {
           </Card>
 
           {hasStorefront && tenant?.slug && (
-            <Card className="p-6 bg-[#FFFFFF] border border-[#DECFC0] rounded-2xl flex items-center justify-between">
+            <Card className="p-6 bg-card border border-border rounded-2xl flex items-center justify-between">
               <div>
-                <p className="font-semibold text-sm text-[#262321]">المتجر الإلكتروني العام</p>
-                <p className="text-xs text-[#77716E]">
+                <p className="font-semibold text-sm text-foreground">المتجر الإلكتروني العام</p>
+                <p className="text-xs text-muted-foreground">
                   واجهة العملاء العامة تعمل تلقائياً من هذه البيانات
                 </p>
               </div>
@@ -882,7 +882,7 @@ export default function WorkspaceSettings() {
                 href={`/store/${tenant.slug}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FAF6F0] border border-[#DECFC0] text-xs font-semibold text-[#651E2C] hover:bg-[#FFFFFF] transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-background border border-border text-xs font-semibold text-primary hover:bg-card transition-colors"
               >
                 <span>فتح المتجر الإلكتروني</span>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -895,19 +895,19 @@ export default function WorkspaceSettings() {
       {/* ── TAB 3: PERSONAL SETTINGS ── */}
       {activeTab === "personal" && (
         <div className="space-y-6">
-          <Card className="p-6 bg-[#FFFFFF] border border-[#DECFC0] rounded-2xl space-y-4">
-            <div className="border-b border-[#DECFC0]/60 pb-3">
-              <h2 className="text-base font-semibold text-[#262321]">
+          <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
+            <div className="border-b border-border/60 pb-3">
+              <h2 className="text-base font-semibold text-foreground">
                 إعداداتي (تفضيلات المستخدم الشخصية)
               </h2>
-              <p className="text-xs text-[#77716E] mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 هذه الإعدادات خاصة بحسابك ولا تؤثر على بقية مستخدمي المنشأة.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#262321]">
+                <label className="mb-1 block text-xs font-semibold text-foreground">
                   السمة (Theme)
                 </label>
                 <Select
@@ -924,7 +924,7 @@ export default function WorkspaceSettings() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#262321]">
+                <label className="mb-1 block text-xs font-semibold text-foreground">
                   اللغة (Language)
                 </label>
                 <Select
@@ -940,7 +940,7 @@ export default function WorkspaceSettings() {
               </div>
             </div>
 
-            <div className="space-y-2 pt-2 border-t border-[#DECFC0]/60">
+            <div className="space-y-2 pt-2 border-t border-border/60">
               <div className="flex items-center gap-2">
                 <input
                   id="notify_stock"
@@ -950,9 +950,9 @@ export default function WorkspaceSettings() {
                     setUform({ ...uform, notify_low_stock: e.target.checked });
                     setUdirty(true);
                   }}
-                  className="h-4 w-4 rounded text-[#651E2C] border-[#DECFC0]"
+                  className="h-4 w-4 rounded text-primary border-border"
                 />
-                <label htmlFor="notify_stock" className="text-xs text-[#262321] cursor-pointer">
+                <label htmlFor="notify_stock" className="text-xs text-foreground cursor-pointer">
                   تلقي تنبيهات عند انخفاض المخزون
                 </label>
               </div>
@@ -966,9 +966,9 @@ export default function WorkspaceSettings() {
                     setUform({ ...uform, notify_sales: e.target.checked });
                     setUdirty(true);
                   }}
-                  className="h-4 w-4 rounded text-[#651E2C] border-[#DECFC0]"
+                  className="h-4 w-4 rounded text-primary border-border"
                 />
-                <label htmlFor="notify_sales" className="text-xs text-[#262321] cursor-pointer">
+                <label htmlFor="notify_sales" className="text-xs text-foreground cursor-pointer">
                   تلقي إشعارات المبيعات والعمليات الجديدة
                 </label>
               </div>
@@ -980,7 +980,7 @@ export default function WorkspaceSettings() {
               <Button
                 disabled={usave.isPending || !udirty}
                 onClick={() => usave.mutate()}
-                className="bg-[#651E2C] hover:bg-[#521723] text-[#FAF6F0] rounded-xl px-5 py-2 text-sm font-semibold shadow-sm"
+                className="bg-primary hover:bg-primary-hover text-primary-foreground rounded-xl px-5 py-2 text-sm font-semibold shadow-sm"
               >
                 {usave.isPending ? <Spinner /> : udirty ? "حفظ إعداداتي" : "تم الحفظ"}
               </Button>
@@ -991,7 +991,7 @@ export default function WorkspaceSettings() {
                     setUform(uq.data?.settings ?? {});
                     setUdirty(false);
                   }}
-                  className="text-[#77716E] hover:text-[#262321]"
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   تراجع
                 </Button>

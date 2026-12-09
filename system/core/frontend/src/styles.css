@@ -14,17 +14,19 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   /* Mizan Official Palette */
-  --color-oxblood: #651E2C;
-  --color-merlot: #35151D;
-  --color-merlot-dark: #270F16;
-  --color-rose: #B86B76;
-  --color-rose-coral: #D4626E;
-  --color-ivory: #F5EBDD;
-  --color-ivory-light: #FAF6F0;
-  --color-sand: #E7D6C1;
-  --color-sand-light: #EFE4D6;
-  --color-charcoal: #262321;
-  --color-charcoal-muted: #77716E;
+  /* The old burgundy brand names, now aliases of the theme tokens: a screen that says
+     bg-oxblood or text-rose follows the workspace palette instead of a fixed hex. */
+  --color-oxblood: var(--primary);
+  --color-merlot: var(--brand-deep);
+  --color-merlot-dark: color-mix(in srgb, var(--brand-deep) 82%, black);
+  --color-rose: var(--accent-foreground);
+  --color-rose-coral: var(--primary);
+  --color-ivory: var(--muted);
+  --color-ivory-light: var(--background);
+  --color-sand: var(--secondary);
+  --color-sand-light: var(--muted);
+  --color-charcoal: var(--foreground);
+  --color-charcoal-muted: var(--muted-foreground);
 
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -58,6 +60,9 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-deep-foreground: var(--brand-deep-foreground);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
@@ -107,43 +112,46 @@
   --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.08);
   --shadow-lg: 0 12px 32px -4px rgb(0 0 0 / 0.12);
 
-  /* Mizan Modern Crisp Slate Default Palette (Linear / Stripe Tier) */
-  --background: #F8FAFC;
-  --foreground: #0F172A;
+  /* Wirya default palette: what a workspace sees before any theme pack is applied. */
+  --background: #F1F5F8;
+  --foreground: #0D2430;
   --card: #FFFFFF;
-  --card-foreground: #0F172A;
+  --card-foreground: #0D2430;
   --popover: #FFFFFF;
-  --popover-foreground: #0F172A;
-  --primary: #2563EB;
-  --primary-foreground: #FFFFFF;
-  --secondary: #F1F5F9;
-  --secondary-foreground: #0F172A;
-  --muted: #F1F5F9;
-  --muted-foreground: #64748B;
-  --accent: #F1F5F9;
-  --accent-foreground: #0F172A;
-  --destructive: #EF4444;
-  --success: #10B981;
+  --popover-foreground: #0D2430;
+  --primary: #00A8E8;
+  --primary-foreground: #00171F;
+  --primary-hover: #33BDF0;
+  --brand-deep: #00171F;
+  --brand-deep-foreground: #FFFFFF;
+  --secondary: #F4F8FA;
+  --secondary-foreground: #0D2430;
+  --muted: #F4F8FA;
+  --muted-foreground: #475A64;
+  --accent: #E0F3FB;
+  --accent-foreground: #007EA7;
+  --destructive: #B42318;
+  --success: #12805C;
   --success-foreground: #FFFFFF;
-  --warning: #F59E0B;
+  --warning: #B45309;
   --warning-foreground: #FFFFFF;
-  --border: #E2E8F0;
-  --input: #E2E8F0;
-  --ring: #2563EB;
-  --chart-1: #2563EB;
-  --chart-2: #38BDF8;
-  --chart-3: #10B981;
-  --chart-4: #F59E0B;
-  --chart-5: #6366F1;
+  --border: #D5E0E6;
+  --input: #D5E0E6;
+  --ring: #007EA7;
+  --chart-1: #00A8E8;
+  --chart-2: #007EA7;
+  --chart-3: #12805C;
+  --chart-4: #B45309;
+  --chart-5: #475A64;
 
-  --sidebar: #0F172A;
-  --sidebar-foreground: #F8FAFC;
-  --sidebar-primary: #2563EB;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #0D2430;
+  --sidebar-primary: #007EA7;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #1E293B;
-  --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-ring: #2563EB;
+  --sidebar-accent: #E0F3FB;
+  --sidebar-accent-foreground: #00171F;
+  --sidebar-border: #D5E0E6;
+  --sidebar-ring: #00A8E8;
 
   /* vk aliases */
   --vk-bg: var(--background);
@@ -167,46 +175,52 @@
 
 /* ═══════════════ THEME PALETTES (LIGHT) ═══════════════ */
 
-/* 0. Mizan Warm Editorial Luxury — The Canonical Default */
+/* 0. Wirya - The Canonical Default (light sidebar, teal primary)
+   Colours are the Wirya storefront's own tokens: sidebar #FFFFFF, content #F1F5F8,
+   primary #00A8E8 on #00171F, hover #33BDF0. Registry: app/themes/_palettes/wirya.json */
 html[data-theme="mizan"],
 :root[data-theme="mizan"],
 [data-theme="mizan"] {
-  --background: #FAF6F0;
-  --foreground: #262321;
+  --background: #F1F5F8;
+  --foreground: #0D2430;
   --card: #FFFFFF;
-  --card-foreground: #262321;
+  --card-foreground: #0D2430;
   --popover: #FFFFFF;
-  --popover-foreground: #262321;
-  --primary: #651E2C;
-  --primary-foreground: #FAF6F0;
-  --secondary: #E7D6C1;
-  --secondary-foreground: #262321;
-  --muted: #EFE4D6;
-  --muted-foreground: #77716E;
-  --accent: #EFE4D6;
-  --accent-foreground: #651E2C;
-  --destructive: #C14E50;
-  --success: #27835C;
-  --success-foreground: #FAF6F0;
-  --warning: #C58A35;
-  --warning-foreground: #FAF6F0;
-  --border: #E6DCD2;
-  --input: #E6DCD2;
-  --ring: #651E2C;
-  --chart-1: #651E2C;
-  --chart-2: #B86B76;
-  --chart-3: #D4626E;
-  --chart-4: #27835C;
-  --chart-5: #557DA1;
+  --popover-foreground: #0D2430;
+  --primary: #00A8E8;
+  --primary-foreground: #00171F;
+  --primary-hover: #33BDF0;
+  --brand-deep: #00171F;
+  --brand-deep-foreground: #FFFFFF;
+  --secondary: #F4F8FA;
+  --secondary-foreground: #0D2430;
+  --muted: #F4F8FA;
+  --muted-foreground: #475A64;
+  --accent: #E0F3FB;
+  --accent-foreground: #007EA7;
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --success: #12805C;
+  --success-foreground: #FFFFFF;
+  --warning: #B45309;
+  --warning-foreground: #FFFFFF;
+  --border: #D5E0E6;
+  --input: #D5E0E6;
+  --ring: #007EA7;
+  --chart-1: #00A8E8;
+  --chart-2: #007EA7;
+  --chart-3: #12805C;
+  --chart-4: #B45309;
+  --chart-5: #475A64;
 
-  --sidebar: #35151D;
-  --sidebar-foreground: #FAF6F0;
-  --sidebar-primary: #651E2C;
-  --sidebar-primary-foreground: #FAF6F0;
-  --sidebar-accent: #48151F;
-  --sidebar-accent-foreground: #FAF6F0;
-  --sidebar-border: rgba(255, 255, 255, 0.12);
-  --sidebar-ring: #651E2C;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #0D2430;
+  --sidebar-primary: #007EA7;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #E0F3FB;
+  --sidebar-accent-foreground: #00171F;
+  --sidebar-border: #D5E0E6;
+  --sidebar-ring: #00A8E8;
 
   --vk-bg: var(--background);
   --vk-surface: var(--card);
@@ -374,48 +388,51 @@ html[data-theme="monokai"] {
 
 /* ═══════════════ THEME PALETTES (DARK) ═══════════════ */
 
-/* 0. Mizan Warm Editorial Luxury Dark — The Canonical Default */
+/* 0. Wirya Dark - The Canonical Default */
 .dark,
 .dark[data-theme="mizan"],
 html.dark[data-theme="mizan"] {
   color-scheme: dark;
-  --background: #270F16;
-  --foreground: #FAF6F0;
-  --card: #35151D;
-  --card-foreground: #FAF6F0;
-  --popover: #35151D;
-  --popover-foreground: #FAF6F0;
-  --primary: #D4626E;
-  --primary-foreground: #270F16;
-  --secondary: #481D26;
-  --secondary-foreground: #FAF6F0;
-  --muted: #3D161F;
-  --muted-foreground: #BCA39B;
-  --accent: #4D1B26;
-  --accent-foreground: #FAF6F0;
-  --destructive: #E05A68;
-  --destructive-foreground: #FAF6F0;
-  --success: #34A876;
-  --success-foreground: #FAF6F0;
-  --warning: #E0A346;
-  --warning-foreground: #270F16;
-  --border: rgba(231, 214, 193, 0.15);
-  --input: rgba(231, 214, 193, 0.18);
-  --ring: #D4626E;
-  --chart-1: #D4626E;
-  --chart-2: #B86B76;
-  --chart-3: #E7D6C1;
-  --chart-4: #34A876;
-  --chart-5: #658CB2;
+  --background: #00121A;
+  --foreground: #E3EEF3;
+  --card: #001E29;
+  --card-foreground: #E3EEF3;
+  --popover: #001E29;
+  --popover-foreground: #E3EEF3;
+  --primary: #00A8E8;
+  --primary-foreground: #00171F;
+  --primary-hover: #33BDF0;
+  --brand-deep: #000F15;
+  --brand-deep-foreground: #E3EEF3;
+  --secondary: #002735;
+  --secondary-foreground: #E3EEF3;
+  --muted: #002735;
+  --muted-foreground: #A3B9C3;
+  --accent: #002F42;
+  --accent-foreground: #33BDF0;
+  --destructive: #FF8A80;
+  --destructive-foreground: #00171F;
+  --success: #4CD39B;
+  --success-foreground: #00171F;
+  --warning: #F5B454;
+  --warning-foreground: #00171F;
+  --border: #12394A;
+  --input: #22506A;
+  --ring: #5CCBF5;
+  --chart-1: #00A8E8;
+  --chart-2: #5CCBF5;
+  --chart-3: #4CD39B;
+  --chart-4: #F5B454;
+  --chart-5: #A3B9C3;
 
-  --sidebar: #1F0A11;
-  --sidebar-foreground: #FAF6F0;
-  --sidebar-primary: #D4626E;
-  --sidebar-primary-foreground: #1F0A11;
-  --sidebar-accent: #2E1018;
-  --sidebar-accent-foreground: #FAF6F0;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-ring: #D4626E;
+  --sidebar: #000F15;
+  --sidebar-foreground: #E3EEF3;
+  --sidebar-primary: #33BDF0;
+  --sidebar-primary-foreground: #00171F;
+  --sidebar-accent: #002A45;
+  --sidebar-accent-foreground: #E3EEF3;
+  --sidebar-border: #12394A;
+  --sidebar-ring: #33BDF0;
 
   /* vk aliases for dark mode */
   --vk-bg: var(--background);
@@ -799,54 +816,54 @@ html[dir="ltr"] .font-body {
 }
 
 .text-rose-coral {
-  color: #D4626E;
+  color: var(--primary);
 }
 
 .bg-oxblood {
-  background-color: #651E2C;
+  background-color: var(--primary);
 }
 
 .bg-merlot {
-  background-color: #35151D;
+  background-color: var(--brand-deep);
 }
 
 .bg-ivory {
-  background-color: #F5EBDD;
+  background-color: var(--muted);
 }
 
 .bg-ivory-light {
-  background-color: #FAF6F0;
+  background-color: var(--background);
 }
 
 .bg-sand {
-  background-color: #E7D6C1;
+  background-color: var(--secondary);
 }
 
 .border-sand {
-  border-color: #E7D6C1;
+  border-color: var(--border);
 }
 
 .border-merlot-hairline {
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: color-mix(in srgb, var(--brand-deep-foreground) 14%, transparent);
 }
 
 /* Architectural Concentric Arcs for Hero Section */
 .hero-concentric-arcs {
   background-image: 
-    radial-gradient(circle at 85% 15%, rgba(184, 107, 118, 0.18) 0%, transparent 45%),
-    radial-gradient(circle at 90% 10%, transparent 220px, rgba(184, 107, 118, 0.12) 221px, transparent 222px),
-    radial-gradient(circle at 90% 10%, transparent 340px, rgba(184, 107, 118, 0.10) 341px, transparent 342px),
-    radial-gradient(circle at 90% 10%, transparent 480px, rgba(184, 107, 118, 0.08) 481px, transparent 482px),
-    radial-gradient(circle at 90% 10%, transparent 640px, rgba(184, 107, 118, 0.06) 641px, transparent 642px);
+    radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--brand-deep-foreground) 18%, transparent) 0%, transparent 45%),
+    radial-gradient(circle at 90% 10%, transparent 220px, color-mix(in srgb, var(--brand-deep-foreground) 12%, transparent) 221px, transparent 222px),
+    radial-gradient(circle at 90% 10%, transparent 340px, color-mix(in srgb, var(--brand-deep-foreground) 10%, transparent) 341px, transparent 342px),
+    radial-gradient(circle at 90% 10%, transparent 480px, color-mix(in srgb, var(--brand-deep-foreground) 8%, transparent) 481px, transparent 482px),
+    radial-gradient(circle at 90% 10%, transparent 640px, color-mix(in srgb, var(--brand-deep-foreground) 6%, transparent) 641px, transparent 642px);
 }
 
 html[dir="rtl"] .hero-concentric-arcs {
   background-image: 
-    radial-gradient(circle at 15% 15%, rgba(184, 107, 118, 0.18) 0%, transparent 45%),
-    radial-gradient(circle at 10% 10%, transparent 220px, rgba(184, 107, 118, 0.12) 221px, transparent 222px),
-    radial-gradient(circle at 10% 10%, transparent 340px, rgba(184, 107, 118, 0.10) 341px, transparent 342px),
-    radial-gradient(circle at 10% 10%, transparent 480px, rgba(184, 107, 118, 0.08) 481px, transparent 482px),
-    radial-gradient(circle at 10% 10%, transparent 640px, rgba(184, 107, 118, 0.06) 641px, transparent 642px);
+    radial-gradient(circle at 15% 15%, color-mix(in srgb, var(--brand-deep-foreground) 18%, transparent) 0%, transparent 45%),
+    radial-gradient(circle at 10% 10%, transparent 220px, color-mix(in srgb, var(--brand-deep-foreground) 12%, transparent) 221px, transparent 222px),
+    radial-gradient(circle at 10% 10%, transparent 340px, color-mix(in srgb, var(--brand-deep-foreground) 10%, transparent) 341px, transparent 342px),
+    radial-gradient(circle at 10% 10%, transparent 480px, color-mix(in srgb, var(--brand-deep-foreground) 8%, transparent) 481px, transparent 482px),
+    radial-gradient(circle at 10% 10%, transparent 640px, color-mix(in srgb, var(--brand-deep-foreground) 6%, transparent) 641px, transparent 642px);
 }
 
 /* ── Lenis Smooth Scrolling Styles ── */

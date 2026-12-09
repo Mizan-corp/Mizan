@@ -322,7 +322,7 @@ export default function BankingPage() {
                 sound.click();
                 setIsAccountModalOpen(true);
               }}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              className="bg-primary hover:bg-primary-hover text-primary-foreground"
             >
               <Plus className="ml-2 h-4 w-4" />
               فتح حساب مصرفي (CIF)
@@ -339,7 +339,7 @@ export default function BankingPage() {
                 }
                 setIsTxnModalOpen(true);
               }}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              className="bg-primary hover:bg-primary-hover text-primary-foreground"
             >
               <Plus className="ml-2 h-4 w-4" />
               قيد معاملة مصرفية
@@ -353,7 +353,7 @@ export default function BankingPage() {
                 sound.click();
                 setIsLoanModalOpen(true);
               }}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              className="bg-primary hover:bg-primary-hover text-primary-foreground"
             >
               <Plus className="ml-2 h-4 w-4" />
               طلب تسهيل ائتماني
@@ -370,7 +370,7 @@ export default function BankingPage() {
                 }
                 setIsAlertModalOpen(true);
               }}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              className="bg-primary hover:bg-primary-hover text-primary-foreground"
             >
               <Plus className="ml-2 h-4 w-4" />
               تسجيل إشعار AML
@@ -1068,7 +1068,7 @@ export default function BankingPage() {
                 <Button type="button" variant="outline" onClick={() => setIsAccountModalOpen(false)}>
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground">
+                <Button type="submit" className="bg-primary hover:bg-primary-hover text-primary-foreground">
                   فتح الحساب
                 </Button>
               </div>
@@ -1175,7 +1175,7 @@ export default function BankingPage() {
                 <Button type="button" variant="outline" onClick={() => setIsTxnModalOpen(false)}>
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground">
+                <Button type="submit" className="bg-primary hover:bg-primary-hover text-primary-foreground">
                   قيد الحركة
                 </Button>
               </div>
@@ -1325,7 +1325,7 @@ export default function BankingPage() {
                 <Button type="button" variant="outline" onClick={() => setIsLoanModalOpen(false)}>
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground">
+                <Button type="submit" className="bg-primary hover:bg-primary-hover text-primary-foreground">
                   اعتماد وصرف القرض
                 </Button>
               </div>
