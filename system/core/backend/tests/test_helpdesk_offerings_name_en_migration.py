@@ -11,8 +11,15 @@ from app.db.migrations import MIGRATIONS
 
 
 class HelpdeskOfferingsNameEnMigration(unittest.TestCase):
-    def test_it_is_the_last_migration(self):
-        self.assertEqual(MIGRATIONS[-1][0], "v143_helpdesk_offerings_name_en")
+    def test_it_comes_after_the_migration_that_database_already_applied(self):
+        # Later migrations follow it; what matters is that it is appended after v142,
+        # which every live database had already applied when the column was added to
+        # the model. Pinning "the last migration" instead broke the moment the next
+        # migration landed, which says nothing about whether this one reaches a live
+        # database.
+        names = [name for name, _ in MIGRATIONS]
+        self.assertGreater(names.index("v143_helpdesk_offerings_name_en"),
+                           names.index("v142_products_name_en"))
 
     def test_it_adds_the_column_to_the_offerings_table(self):
         sql = dict(MIGRATIONS)["v143_helpdesk_offerings_name_en"]
