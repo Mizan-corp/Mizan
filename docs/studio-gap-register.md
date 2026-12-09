@@ -596,3 +596,35 @@ unchanged.
 - Capability added: `column.settings.border` with the card's token list (none/hairline/strong/brand); the API no longer answers 422 "'border' isn't a column setting".
 - Capability added: a raw apostrophe is accepted in `href` (it is a legal sub-delimiter; `%27` still works). Angle brackets and double quotes stay refused, and `url`/`embed` stay stricter because those values can land in a style.
 - Proof: 21 python renderer/manifest tests + 34 SDK tests green; 48 vitest files / 307 tests green over `src/platform/site`. Details and per-item old-page behaviour: docs/builder/responsive-publish.md.
+
+## 2026-12-09 - A PUBLIC PAGE THAT GAINS A BOUND BLOCK CANNOT BE REPUBLISHED, AND THE WAY OUT IS AN API CALL
+
+Found while publishing Arabic labels on a live storefront (Wirya rebuild tenant, cart page).
+
+- What happens: a page published before the cart and checkout blocks counted as data reads
+  (`COMMERCE_BLOCKS` in `data_reads.py`, #350) is public under a **synthetic** activation. Add a
+  cart or checkout block, save, publish: the server refuses with "This page is public in synthetic
+  scope, which cannot serve connected data. Disable public access first, then publish again." The
+  refusal is correct - synthetic scope cannot resolve the catalogue - but the instruction is not a
+  way out. Disabling availability and publishing again works, and then the page cannot be made
+  public again at all: `set_public_access` refuses a published tree that holds a bound block
+  ("Pages that read business data cannot be made public in synthetic scope"). The only exit is
+  connected-data approval for that page.
+- The approval was not reachable from the UI. The publish card renders the consent
+  ("اوافق، خلّي البيانات دي عامة") only when `publishedBound` is true, and the frontend mirror of
+  the data-reads rule (`nativeBindings.ts`) knew about the Help Desk service blocks but not the
+  commerce blocks. For a cart-only page the button therefore never appeared, and the only way to
+  publish the page and keep it public was a direct `PUT /api/site/pages/{id}/connected-data-access`
+  with `audience_version: mizan.site-audience.connected-data.v1`. That is what was done, with the
+  owner's approval, on the test tenant.
+- Fixed here: the frontend mirror now includes the commerce blocks (`COMMERCE_DATA_BLOCKS`),
+  `hasDataReads` and the publish card's source list agree with the server again, and the consent
+  button appears for a cart or checkout page.
+- Still open (ideal behaviour): the publish card should warn **before** the first refused publish,
+  not after it. A page whose draft carries a block that will need data approval should say so next
+  to the publish button, naming the source and the one click that grants it, the way a missing
+  translation is already counted before publishing. A normal owner reads today's refusal as "the
+  editor is broken", and the two-step dance (stop availability, publish, approve) is invisible
+  until it is hit. A second, smaller gap in the same family: the refusal names the synthetic-scope
+  rule but not the approval that would satisfy it, so the message tells the owner what will not
+  work and not what will.
