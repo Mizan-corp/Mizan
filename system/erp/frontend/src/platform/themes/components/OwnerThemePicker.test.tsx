@@ -57,6 +57,22 @@ describe("OwnerThemePicker", () => {
     fireEvent.click(screen.getByRole("button", { name: /رجوع إلى الكلاسيكي/ }));
     await waitFor(() => expect(h.put).toHaveBeenCalledWith("/themes/current", savePayload(CLASSIC_DRAFT)));
   });
+  it("picking a theme sets its palette with it, so one choice is enough", async () => {
+    // A workspace recolored to Ruby kept the red palette when the theme changed to Mizan:
+    // the shell stayed red under a teal theme. One choice now decides both.
+    h.get.mockImplementation((path: string) => {
+      if (path === "/themes") return Promise.resolve({ current: "mizan", items: [
+        { id: "mizan", name: "ميزان", swatches: sw, current: true }, { id: "cobalt", name: "كوبالت", swatches: sw, current: false }] });
+      if (path === "/themes/palettes") return Promise.resolve({ items: [{ id: "ruby", swatches: sw }, { id: "ocean", swatches: sw }], families: [] });
+      return Promise.resolve({ id: "mizan", palette: "ruby", fonts: {} });
+    });
+    h.put.mockResolvedValue({ id: "cobalt" });
+    mount();
+    await screen.findByTestId("owner-theme-picker");
+    fireEvent.click(screen.getByRole("button", { name: /كوبالت/ }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ المظهر" }));
+    await waitFor(() => expect(h.put).toHaveBeenCalledWith("/themes/current", { id: "cobalt", palette: "", fonts: {} }));
+  });
   it("opens Studio in a new tab", async () => {
     h.get.mockImplementation(routes);
     const open = vi.spyOn(window, "open").mockReturnValue(null);
