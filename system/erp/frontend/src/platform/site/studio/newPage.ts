@@ -26,5 +26,10 @@ export function newPagePayload(input:NewPageInput):NewPagePayload{
  const heading=node('heading');
  heading.settings={desktop:{level:1}};
  heading.content=Object.fromEntries(Object.entries(titles).map(([language,title])=>[language,{text:title}]));
- return {slug,titles,tree:node('section',[node('columns',[node('column',[heading])])])};
+ // Rule zero: a new page starts as a finished surface, not a bare column. The
+ // card is the default a page body gets; the author can clear it, and pages
+ // that already exist keep whatever they were saved with.
+ const body=node('column',[heading]);
+ body.settings={desktop:{padding:'l',background:'card',rounded:true,shadow:'m'}};
+ return {slug,titles,tree:node('section',[node('columns',[body])])};
 }
