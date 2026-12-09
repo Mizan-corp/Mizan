@@ -329,3 +329,25 @@ optional v4 key.
   outer and inner `section.website-module-settings` elements in the DOM are the
   `WebsiteModuleSettings` wrapper and its card and helpdesk children, which share that
   class name.
+
+## A deactivated product made the card-consent panel unsavable (fixed)
+
+The panel held stored selections it could not show. Deactivating a product the owner had
+already consented leaves its id in the stored policy, the choices list only returns active
+products, so that id had no checkbox anywhere in the panel, and every save re-submitted it.
+The writer refuses any id that is not active in the workspace, so the whole policy was
+refused with `Selected website products are unavailable.` and the owner had no way to clear
+what they could not see. On the rebuild tenant this blocked the panel completely: six
+deactivated products sat in the policy and no card policy could be saved at all.
+
+- `GET /site/module-settings/inventory/choices` now returns `products.unavailable`: the
+  stored selections the catalogue no longer offers, each with its name and a reason
+  (`inactive`, `unlisted` or `missing`), computed by `stale_selections()` in `cards.py`.
+- The panel renders them as checked rows marked unavailable, with a note saying the save
+  stays refused until they are cleared. Unticking one removes it from the submitted set,
+  which is the only way an owner could ever get out of that state.
+- The writer is unchanged. A consent record must never name a product the workspace cannot
+  serve; the defect was the panel's, not the rule's.
+- Evidence: `system/core/backend/tests/test_website_card_stale_selections.py` and the
+  "stored selection the catalogue no longer offers" case in
+  `system/erp/frontend/src/platform/site/studio/WebsiteCardSettings.render.test.ts`.

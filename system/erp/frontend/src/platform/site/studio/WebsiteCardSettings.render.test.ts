@@ -123,3 +123,29 @@ it('a refused save restores the stored policy and leaves the panel usable',async
  expect(box().matches(':disabled')).toBe(false);
  expect(getByRole('button',{name:'احفظ سياسة عرض منتجات الموقع'}).matches(':disabled')).toBe(false);
 });
+
+// A stored selection the catalogue no longer offers (the owner deactivated the product
+// after consenting it) used to be invisible: it was not in the choices list, so there was
+// no checkbox to clear, yet it rode along in every save and the writer refused the whole
+// policy. The panel now shows it as an unavailable row the owner can clear.
+it('shows a stored selection the catalogue no longer offers and lets the owner clear it',async()=>{
+ const stale={id:'gone',name:'Retired Widget',reason:'inactive'};
+ vi.stubGlobal('fetch',(input:RequestInfo|URL,init?:RequestInit)=>{
+  const path=String(input).replace(/^https?:\/\/[^/]+/,'');
+  if(init?.method==='PUT'){const body=JSON.parse(String(init.body));puts.push({path,body});const {expected_token,consent_version,...value}=body;return Promise.resolve(new Response(JSON.stringify({value,edit_token:'tok2'}),{status:200}))}
+  if(path.endsWith('/cards'))return Promise.resolve(new Response(JSON.stringify({value:{...policy,products:['p1','gone']},edit_token:'tok1'}),{status:200}));
+  if(path.endsWith('/choices'))return Promise.resolve(new Response(JSON.stringify({products:{items:[{id:'p1',name:'Widget'}],unavailable:[stale]}}),{status:200}));
+  return Promise.resolve(new Response('{}',{status:404}));
+ });
+ const {getByLabelText,getByRole,getByText}=render(h(WebsiteCardSettings,{apiBase:'https://api.test',onDirty:()=>{},onSaved:()=>{}}));
+ await waitFor(()=>expect(getByLabelText('Unavailable card product Retired Widget')).toBeTruthy());
+ expect(getByText(/غير متاح/)).toBeTruthy();
+ const box=getByLabelText('Unavailable card product Retired Widget') as HTMLInputElement;
+ expect(box.checked).toBe(true);
+ fireEvent.click(box);
+ fireEvent.click(getByRole('button',{name:'احفظ سياسة عرض منتجات الموقع'}));
+ await waitFor(()=>getByRole('dialog'));
+ fireEvent.click(getByRole('button',{name:'تأكيد'}));
+ await waitFor(()=>expect(puts).toHaveLength(1));
+ expect((puts[0].body as {products:string[]}).products).toEqual(['p1']);
+});
