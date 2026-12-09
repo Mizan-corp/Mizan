@@ -43,6 +43,15 @@ describe('the card block in the studio tree',()=>{
   expect(()=>assertNativeTree(unlinked)).not.toThrow();
  });
 
+ it('refuses a linked card that also holds a form or an add-to-cart block',()=>{
+  const form:PageNode={id:'n_fm01',type:'form',settings:{},content:{en:{}}} as PageNode;
+  const add:PageNode={id:'n_ac01',type:'add_to_cart',settings:{},content:{en:{}}} as PageNode;
+  for(const child of [form,add]){
+   expect(()=>assertNativeTree(page(card({children:[child]})))).toThrow(/one link/);
+   expect(()=>assertNativeTree(page(card({content:{en:{}},children:[child]})))).not.toThrow();
+  }
+ });
+
  it('keeps the border to its tokens and the href to a safe link',()=>{
   expect(nativeSettingChoices('card').border).toEqual(['none','hairline','strong','brand']);
   expect(nativeContentFields('card').href).toBe(2000);
