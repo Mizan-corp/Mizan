@@ -30,7 +30,7 @@ MIZAN = json.loads(r"""
         "ref": "almarai"
       }
     ],
-    "body_arabic": "Tajawal",
+    "body_arabic": "IBM Plex Sans Arabic",
     "display_arabic": "Almarai"
   },
   "radius": "0.875rem",

@@ -62,6 +62,12 @@ describe("admin shell palette", () => {
     expect(css).toContain("--primary: #00A8E8;");
   });
 
+  it("the default theme asks for the Arabic face the mockup used", () => {
+    const theme = JSON.parse(readFileSync(here("../../../../../core/backend/app/themes/mizan/theme.json"), "utf8")) as ThemePack;
+    const css = themeCss(theme, "/api");
+    expect(css).toContain('--font-sans: "Manrope", "IBM Plex Sans Arabic"');
+  });
+
   it("primary buttons hover through the token, not a faded primary", () => {
     expect(BUTTON).toContain("hover:bg-primary-hover");
     expect(BUTTON).not.toMatch(/hover:bg-primary\/\d/);

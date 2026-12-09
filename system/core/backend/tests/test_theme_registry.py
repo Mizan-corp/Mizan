@@ -102,6 +102,14 @@ class PaletteRegistryTests(unittest.TestCase):
                      "kind": "theme", "colors": pal["colors"]}
             self.assertEqual(theme_problems(theme), [], pid)
 
+    def test_default_theme_renders_arabic_in_the_mockup_typeface(self):
+        """The owner approved the shell mockup, and it was rendered in IBM Plex Sans Arabic.
+        The default theme must not swap Arabic to another family (it used to ask for Tajawal),
+        while Latin keeps Manrope."""
+        fonts = service.file_themes()["mizan"]["fonts"]
+        self.assertEqual(fonts["body_arabic"], "IBM Plex Sans Arabic")
+        self.assertEqual(fonts["body"], "Manrope")
+
     def test_primary_hover_is_a_registry_token(self):
         """The shell's button hover is a real token, not an opacity trick: the storefront
         palette carries its own hover colour and the API accepts the name."""

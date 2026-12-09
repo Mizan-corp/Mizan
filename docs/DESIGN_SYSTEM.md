@@ -61,7 +61,8 @@ motion. Users choose only what is theirs, on their device: dark mode, layout and
 ## 3. Typography
 
 - **Interface:** IBM Plex Sans Arabic for Arabic, Manrope for Latin (`--font-sans`, which a
-  theme's `fonts.body` replaces).
+  theme's `fonts.body` and `fonts.body_arabic` replace). The default theme keeps exactly that
+  pair, because the approved shell mockup was rendered in IBM Plex Sans Arabic.
 - **Display headings** (`.font-display`): Noto Naskh Arabic in Arabic, Cormorant Garamond in
   English (a theme's `fonts.display` replaces them).
 - **Numbers:** always Western digits (`ar-EG-u-nu-latn`), tabular and isolated from the Arabic
