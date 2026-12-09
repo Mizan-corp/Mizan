@@ -498,6 +498,52 @@ async def resolve_route_item_slug(db, context, slug):
     return str(by_name[0]) if len(by_name) == 1 else None
 
 
+async def public_slug_for_item(db, context, item_key):
+    """Consented product id -> its public address segment (/product/<slug>).
+
+    The reverse of resolve_route_item_slug, used to send the page-scoped id
+    address to the canonical one. A product's own slug wins; a product without
+    one uses its normalized name. Answers None when the record is not currently
+    exposable, or when the key would resolve to a different or ambiguous record,
+    so a redirect never lands on a 404 or on the wrong product."""
+    if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        raise SourceUnavailable('Website element source unavailable.')
+    from uuid import UUID
+    try:
+        product_id = UUID(item_key)
+    except (TypeError, ValueError):
+        return None
+    if str(product_id) != item_key:
+        return None
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded != SCHEMA_V4:
+        return None
+    consent = card_policy(raw, schema=SCHEMA_V4)
+    if not consent['products']:
+        return None
+    rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.id.in_(consent['products'])))).all()
+    mine = [r for r in rows if str(r.id) == item_key]
+    if not mine:
+        return None
+    wanted = _public_slug_key(mine[0].slug or mine[0].name)
+    if not wanted:
+        return None
+    # Mirror the forward resolver exactly: a stored slug answers for its own key,
+    # and a name only answers for products that have no slug at all.
+    by_slug = [str(r.id) for r in rows if r.slug and _public_slug_key(r.slug) == wanted]
+    if by_slug:
+        return wanted if by_slug == [item_key] else None
+    by_name = [str(r.id) for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
+    return wanted if by_name == [item_key] else None
+
+
 async def probe_route_items(db, context, limit=24):
     """Currently exposable product identities for an approval dry-run probe read.
 

@@ -56,6 +56,11 @@ def pp_row():
     return MagicMock(tid=TID, tstatus="active", allow_data=True, activation_theme={})
 
 
+async def no_public_slug(db_, tid, item_key):
+    """The product page's id address keeps the id shape when no public slug applies."""
+    return None
+
+
 class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         pp._rate_hits.clear()
@@ -95,12 +100,12 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
             return "<html>ok</html>"
 
         with patch.object(pp, "_render_public", new=render):
-            resp = await pp.public_page_item("site", "product", "p", str(PID).upper(), make_request(), db)
+            resp = await pp.public_page_item("site", "shop", "p", str(PID).upper(), make_request(), db)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(seen["route_item"], str(PID))
-        self.assertEqual(seen["canonical"], f"https://{HOST}/site/site/product/p/{PID}")
+        self.assertEqual(seen["canonical"], f"https://{HOST}/site/site/shop/p/{PID}")
         self.assertEqual(seen["tid"], TID)
-        self.assertEqual(seen["form_action_base"], "/forms/site/product")
+        self.assertEqual(seen["form_action_base"], "/forms/site/shop")
         self.assertIsNone(seen["form_sent"])
         self.assertIsNone(current_tenant_id.get())
 
@@ -121,6 +126,71 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen["canonical"], f"https://{HOST}/site/site/shop/c/{PID}")
         self.assertEqual(seen["route_kind"], "c")
 
+    async def test_product_id_address_redirects_to_the_canonical_slug(self):
+        # Owner decision: the canonical product address is /product/<slug>. The
+        # page-scoped id shape stays reachable for old links and for a changed slug,
+        # and answers with a permanent redirect instead of serving a second address.
+        db = db_scripted(ok_script())
+        rendered = []
+
+        async def render(*a, **k):
+            rendered.append(a)
+            return "<html>ok</html>"
+
+        async def slug_for(db_, tid, item_key):
+            self.assertEqual(item_key, str(PID))
+            self.assertEqual(tid, TID)
+            return "acme-widget"
+
+        with patch.object(pp, "_render_public", new=render), \
+             patch.object(pp, "_public_slug_for_item", new=slug_for):
+            resp = await pp.public_page_item("site", "product", "p", str(PID), make_request(), db)
+        self.assertEqual(resp.status_code, 301)
+        self.assertEqual(resp.headers["location"], "/site/site/product/acme-widget")
+        self.assertEqual(rendered, [])
+        self.assertIsNone(current_tenant_id.get())
+
+    async def test_product_id_address_without_a_public_slug_still_renders(self):
+        # A record that is not exposable, or whose key would be ambiguous, keeps the
+        # id address: the redirect must never point at a 404 or the wrong product.
+        db = db_scripted(ok_script())
+        seen = {}
+
+        async def render(db_, page, theme, tid, canonical, **k):
+            seen["canonical"] = canonical
+            return "<html>ok</html>"
+
+        async def slug_for(db_, tid, item_key):
+            return None
+
+        with patch.object(pp, "_render_public", new=render), \
+             patch.object(pp, "_public_slug_for_item", new=slug_for):
+            resp = await pp.public_page_item("site", "product", "p", str(PID), make_request(), db)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(seen["canonical"], f"https://{HOST}/site/site/product/p/{PID}")
+
+    async def test_slug_route_emits_the_slug_address_as_canonical(self):
+        # The canonical is the address the owner named, not the id shape the
+        # page-scoped route uses internally: this is what search indexes.
+        db = db_scripted(ok_script())
+        seen = {}
+
+        async def render(db_, page, theme, tid, canonical, **k):
+            seen.update(canonical=canonical, route_item=k.get("route_item"))
+            return "<html>ok</html>"
+
+        async def resolve(db_, tid, item_slug):
+            self.assertEqual(item_slug, "acme-widget")
+            self.assertEqual(tid, TID)
+            return str(PID)
+
+        with patch.object(pp, "_render_public", new=render), \
+             patch.object(pp, "_route_item_by_slug", new=resolve):
+            resp = await pp.public_product("site", "acme-widget", make_request(), db)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(seen["canonical"], f"https://{HOST}/site/site/product/acme-widget")
+        self.assertEqual(seen["route_item"], str(PID))
+
     async def test_missing_route_record_gets_generic_notice(self):
         # A route URL whose record does not resolve renders one generic
         # visitor notice with 404 - never a holed page, never which cause.
@@ -132,7 +202,8 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
                          cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None):
             raise pp.RouteRecordUnavailable()
 
-        with patch.object(pp, "_render_public", new=render):
+        with patch.object(pp, "_public_slug_for_item", new=no_public_slug), \
+             patch.object(pp, "_render_public", new=render):
             resp = await pp.public_page_item("site", "product", "p", str(PID), make_request(), db)
         self.assertEqual(resp.status_code, 404)
         body = resp.body.decode()
@@ -164,7 +235,8 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
                          cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None):
             raise pp.RouteRecordUnavailable()
 
-        with patch.object(pp, "_render_public", new=render):
+        with patch.object(pp, "_public_slug_for_item", new=no_public_slug), \
+             patch.object(pp, "_render_public", new=render):
             resp = await pp.public_page_item("site", "product", "p", str(PID), make_request(), db)
         self.assertEqual(resp.headers.get("x-content-type-options"), "nosniff")
 
@@ -180,7 +252,8 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
                          cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None):
             raise pp.SourceUnavailable('Exact website card policy required.')
 
-        with patch.object(pp, "_render_public", new=render), \
+        with patch.object(pp, "_public_slug_for_item", new=no_public_slug), \
+             patch.object(pp, "_render_public", new=render), \
                 self.assertLogs(pp.__name__, level="WARNING") as logs:
             with self.assertRaises(pp.HTTPException) as raised:
                 await pp.public_page_item("site", "product", "p", str(PID), make_request(), db)
