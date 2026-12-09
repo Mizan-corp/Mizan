@@ -5,9 +5,7 @@ said which commit the live host was serving. The deployment now passes the image
 tag, which is the commit SHA, so the answer comes from the same value that chose
 the image.
 """
-import importlib.util
 import os
-import sys
 import unittest
 from pathlib import Path
 
