@@ -62,6 +62,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
   --color-brand-deep: var(--brand-deep);
+  --color-chip: var(--chip);
+  --color-chip-foreground: var(--chip-foreground);
   --color-brand-deep-foreground: var(--brand-deep-foreground);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
@@ -132,6 +134,11 @@
   --mizan-mark-2: color-mix(in srgb, var(--primary) 58%, #000);
   --mizan-mark-3: color-mix(in srgb, var(--primary) 40%, #000);
   --mizan-mark-4: color-mix(in srgb, var(--primary) 24%, #000);
+  /* Small chips: a pale brand pill with a deep brand label, both derived from the palette
+     primary so every palette gets a pair that clears 4.5:1 at chip size (contrast test:
+     system/core/backend/tests/test_shell_chip_contrast.py). */
+  --chip: color-mix(in srgb, var(--primary) 12%, var(--card));
+  --chip-foreground: color-mix(in srgb, var(--primary) 55%, #000);
   --secondary: #F4F8FA;
   --secondary-foreground: #0D2430;
   --muted: #F4F8FA;
@@ -400,6 +407,7 @@ html[data-theme="monokai"] {
 .dark,
 .dark[data-theme="mizan"],
 html.dark[data-theme="mizan"] {
+  --chip-foreground: color-mix(in srgb, var(--primary) 55%, #fff);
   color-scheme: dark;
   --background: #00121A;
   --foreground: #E3EEF3;

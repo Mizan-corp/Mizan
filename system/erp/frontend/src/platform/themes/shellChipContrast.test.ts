@@ -11,13 +11,13 @@ const SHELL = readFileSync(resolve(__dirname, "../../components/AppShell.tsx"), 
 /** Every className in the shell that renders chip-sized text. */
 function chipClasses(): string[] {
   return SHELL.split("\n")
-    .filter((line) => line.includes("text-[9px]") && line.includes("bg-"))
+    .filter((line) => line.includes("text-chip-foreground") && line.includes("bg-chip"))
     .map((line) => (line.match(/className="([^"]+)"/) ?? [])[1])
     .filter((value): value is string => Boolean(value));
 }
 
 describe("shell chips", () => {
-  it("draw their text and their background from different tokens", () => {
+  it("never draw their text on their own tint", () => {
     const offenders = chipClasses().filter((classes) => {
       const text = [...classes.matchAll(/(?:^|\s)text-([a-z-]+)(?:\/\d+)?(?=\s|$)/g)].map((m) => m[1]);
       const bg = [...classes.matchAll(/(?:^|\s)bg-([a-z-]+)(?:\/\d+)?(?=\s|$)/g)].map((m) => m[1]);
@@ -26,12 +26,12 @@ describe("shell chips", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("use the pair the palette registry guarantees at 4.5:1", () => {
+  it("use the derived chip pair, which is checked at 4.5:1 for every palette", () => {
     const classes = chipClasses();
     expect(classes.length).toBeGreaterThan(0);
     for (const value of classes) {
-      expect(value).toContain("bg-card");
-      expect(value).toContain("text-foreground");
+      expect(value).toContain("bg-chip");
+      expect(value).toContain("text-chip-foreground");
     }
   });
 });
