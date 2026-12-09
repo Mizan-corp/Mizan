@@ -80,6 +80,10 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
     return {
         "id": str(tenant.id),
         "name": tenant.name,
+        # The workspace's own logo, the same value the settings page uploads and the shell draws.
+        # Empty when the owner has not set one: the surfaces then show the workspace's name or
+        # initial, never the platform's mark.
+        "logo_url": login_config["logo_url"] or None,
         "slug": tenant.slug,
         "custom_domain": tenant.custom_domain,
         "business_type": tenant.business_type,

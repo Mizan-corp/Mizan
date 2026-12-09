@@ -30,7 +30,7 @@ import { useModulesStore } from "@app/stores/modules";
 import { useI18nStore } from "@/i18n";
 import { AutomationWorkerModal } from "@app/platform/automation_worker/AutomationWorkerModal";
 import { MizanAppLauncher } from "@app/components/MizanAppLauncher";
-import { MizanLogo } from "@/components/MizanLogo";
+import { WorkspaceMark } from "@/components/WorkspaceMark";
 import { Avatar, AvatarFallback } from "@/components/kit/avatar";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
@@ -127,12 +127,10 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         onClick={onNavigate}
         className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5 transition hover:bg-sidebar-accent/50"
       >
-        <span className="flex size-9 items-center justify-center rounded-lg bg-sidebar-primary/20 p-1 border border-sidebar-border/30">
-          <MizanLogo size="sm" variant="icon" theme="dark" />
-        </span>
+        <WorkspaceMark name={tenant?.name} logoUrl={tenant?.logo_url} size="md" tone="dark" />
         <div className="flex flex-col leading-tight min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="font-bold truncate max-w-[125px]">{tenant?.name ?? "ميزان"}</span>
+            <span className="font-bold truncate max-w-[125px]">{tenant?.name ?? "مساحة العمل"}</span>
             {sectorBadge ? (
               <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {sectorBadge.split(" ")[0]}
@@ -274,6 +272,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
 /* ── 2. Compact Icon Rail (High-Density Screen Real Estate) ── */
 function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const { tenantTo, isPathActive } = useTenantNav();
+  const { tenant } = useAuth();
   const setAppearanceModalOpen = useUiStore((s) => s.setAppearanceModalOpen);
 
   const groups = useRoleScreens().data?.menu ?? [];
@@ -284,10 +283,10 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
       {/* Brand Icon */}
       <Link
         to={tenantTo("/")}
-        className="mb-4 flex size-10 items-center justify-center rounded-lg bg-sidebar-primary/20 p-1 border border-sidebar-border/30 shadow-xs transition hover:scale-105"
-        title="ميزان ERP"
+        className="mb-4 transition hover:scale-105"
+        title={tenant?.name ?? "مساحة العمل"}
       >
-        <MizanLogo size="sm" variant="icon" theme="dark" />
+        <WorkspaceMark name={tenant?.name} logoUrl={tenant?.logo_url} size="md" tone="dark" />
       </Link>
 
       {/* Nav Icons */}
