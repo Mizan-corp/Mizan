@@ -52,13 +52,14 @@ every gate that asks the question gets the same answer.
 3. Turn on connected-data access and confirm the audience wording. The approval pins
    `helpdesk.services`.
 4. The visitor page then renders the published offerings, and the request form's dropdown
-   lists exactly those, each with the opaque key the form posts.
+   lists exactly those, each with the opaque key the form posts. Each offering prints its name
+   in the page's language: `helpdesk_offerings.name_en` (migration v143) is served on an
+   English page, and an offering with no English name keeps its own. The consent is unchanged,
+   since the name in a second language is the same consented field
+   (docs/helpdesk-consent-scope-v1.md).
 
 ## What is still missing
 
-- **One name per offering.** `helpdesk_offerings.name` is a single column, so a bilingual
-  site shows Arabic service names on its English page. That is a second migration of the same
-  shape as `products.name_en`, not part of this change.
 - **The Studio canvas shows the samples.** Previews, exports and the canvas never receive
   live offerings, so the sample rows stay there by design while the published page is real.
 - **The data panel lists the source, not a picker.** `GET /site/data` discovers

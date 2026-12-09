@@ -40,6 +40,18 @@ re-approval step and no fresh opt-in gate. A product outside the approved set
 still never appears at all. Pinned by
 `tests/test_route_item_bindings.py::RouteItemReadTests::test_an_approved_item_shows_the_name_in_each_page_language`.
 
+The same rule governs `helpdesk_offerings.name_en` under the Help Desk v0
+services wording (docs/helpdesk-consent-scope-v1.md): the name field in a second
+language is the same field, so the v0 "names only" wording covers it while the
+description and the starting price stay refused.
+
+Decision (2026-12-09 12:20 EET): keep this behaviour instead of adding a
+localized-name opt-in, because a language is not a new data category. Pinned end
+to end for both modules by `tests/test_old_approval_name_language.py`, whose
+synthetic row is the consent JSON a writer saved before the localized name column
+existed: the English name is served, and no column beyond id, name and name_en is
+selected.
+
 ## Scope of the change
 
 Older saved rows keep their recorded version and their recorded scope. The
