@@ -33,6 +33,7 @@ HOST = "sites.example"
 PRODUCT = "b2c975ac-32ac-4813-9b35-e43069616c5f"
 TOKEN = "a" * 43
 
+_SLUG = 'app.platform.site.storefront.registry.public_slug_for_item'
 _CARDS = 'app.activities.general.modules.inventory.storefront.cards.read_route_item'
 _MODULES = 'website_api.routers.public_cart.get_active_modules'
 
@@ -240,13 +241,30 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         cookie = res.headers["set-cookie"]
         self.assertIn(f"{pc._CART_COOKIE}=", cookie)
         self.assertIn("HttpOnly", cookie)
-        self.assertIn("Path=/site/site", cookie)
+        self.assertIn("Path=/", cookie)
         self.assertIn("samesite=lax", cookie.lower())
         insert_call = db.execute.await_args_list[4]
         params = insert_call.args[1]
         self.assertEqual(params["items"], f'[{{"p": "{PRODUCT}", "q": 1}}]')
         self.assertEqual(len(params["h"]), 64)
         db.commit.assert_awaited()
+
+    async def test_add_lands_the_visitor_on_the_record_they_added(self):
+        # An add from a record page returns the visitor to that record's public
+        # address, not to the bare page shape, so the page they land on still
+        # shows the product they just added.
+        for slug_segment, expected in (("ryzen-3-4300g", "/site/site/product/ryzen-3-4300g?lang=en"),
+                                       (None, "/site/site/shop?lang=en")):
+            pc._cart_hits.clear()
+            # add_script: bypass on, activation, bypass off, bind; then the write,
+            # then the second activation (_activation is three statements).
+            db = db_scripted(add_script() + [None] + [None, activation_row(), None])
+            m1, m2 = patched()
+            m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value=slug_segment)))
+            with m1, m2, m3:
+                res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
+            self.assertEqual(res.status_code, 303)
+            self.assertEqual(res.headers["location"], expected)
 
     async def test_add_with_cookie_updates_existing_cart(self):
         db = db_scripted(add_script(cart_row([{"p": PRODUCT, "q": 2}])) + [None])  # +UPDATE

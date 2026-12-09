@@ -19,13 +19,20 @@ BOUND_KEYS = ("bindings", "card", "repeat")
 # Blocks that read the Help Desk catalogue without a binding payload.
 SERVICE_BLOCKS = {"services_catalog": "helpdesk.services", "service_request": "helpdesk.services"}
 
+# Blocks that read the shop's consented catalogue without a binding payload: the
+# cart and the checkout re-price every line through the same consent-checked
+# reader the product page uses, so a page carrying only these reads business
+# data. Without this the page could never be granted connected-data access and
+# the cart block rendered its empty state for every visitor, forever.
+COMMERCE_BLOCKS = {"cart": "inventory.products", "checkout": "inventory.products"}
+
 
 def has_data_reads(node) -> bool:
     """True when the tree reads business data at all."""
     if isinstance(node, dict):
         if any(key in node for key in BOUND_KEYS):
             return True
-        if node.get("type") in SERVICE_BLOCKS:
+        if node.get("type") in SERVICE_BLOCKS or node.get("type") in COMMERCE_BLOCKS:
             return True
         return any(has_data_reads(value) for value in node.values())
     if isinstance(node, list):
@@ -49,7 +56,7 @@ def data_read_sources(tree) -> list[str]:
 
     def visit(node) -> None:
         if isinstance(node, dict):
-            source = SERVICE_BLOCKS.get(node.get("type")) if isinstance(node.get("type"), str) else None
+            source = (SERVICE_BLOCKS.get(node.get("type")) or COMMERCE_BLOCKS.get(node.get("type"))) if isinstance(node.get("type"), str) else None
             if source:
                 found.add(source)
             bindings = node.get("bindings")

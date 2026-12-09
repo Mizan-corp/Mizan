@@ -20,6 +20,13 @@ export const itemBindingTargets:Record<string,Record<string,ReadonlyArray<Native
 export const itemRouteBindingTargets:Record<string,Record<string,ReadonlyArray<NativeRouteItemField>>>={heading:{text:['name']},text:{html:['name','price','description','availability']},image:{src:['image']},add_to_cart:{product:['id']}};
 // v2 route mode ("current item"): the visitor URL's item segment selects the
 // record, so the declaration carries no pinned item_key. Mirrors the manifest.
+// Node types the inspector offers an element binding for, and the ones that can
+// only be filled from the page's own record. The target table above and the
+// inspector condition drifted apart once: add_to_cart was bindable in the table
+// and never offered in the UI, so a product template could only hardcode a
+// single product id typed by hand.
+export const itemBindingNodeTypes:ReadonlyArray<string>=['heading','text','image','add_to_cart'];
+export const itemRouteOnlyNodeTypes:ReadonlyArray<string>=['add_to_cart'];
 export const itemRouteBindingSchema='mizan.page-bindings.experimental.v2';
 export type NativeRouteItemBinding={mode:'route';module:string;source:string;field:NativeRouteItemField;on_missing:'hide'|'empty'};
 export type NativeRouteItemBindings={schema:typeof itemRouteBindingSchema;content:Partial<Record<'en'|'ar',Record<string,NativeRouteItemBinding>>>};

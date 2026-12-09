@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {bindingProblem,itemBindingProblem,changeBinding,changeItemBinding,hasBindings,validResolvedTree,bindingSchema,itemBindingSchema,cardSlotProblem,type NativeBinding,type NativeItemBinding} from './nativeBindings';
+import {bindingProblem,itemBindingProblem,changeBinding,changeItemBinding,hasBindings,validResolvedTree,bindingSchema,itemBindingSchema,cardSlotProblem,itemBindingNodeTypes,itemRouteBindingTargets,itemRouteOnlyNodeTypes,type NativeBinding,type NativeItemBinding} from './nativeBindings';
 import {assertNativeTree,nativeChange,nativeUndo,type NativeHistory} from './nativeTree';
 import {newPagePayload} from './newPage';
 const binding:NativeBinding={mode:'dynamic',module:'site',source:'appearance',field:'brand',on_missing:'hide'};
@@ -52,5 +52,17 @@ describe('card repeat multi-text slots',()=>{
   expect(cardSlotProblem(kids(['heading','text','text']),{heading:'name',text:'description'})).toBe(true);
   expect(cardSlotProblem(kids(['heading','text']),{heading:'name',text:'a',text2:'b'})).toBe(true);
   expect(cardSlotProblem(kids(['heading','text','image']),{heading:'name',text:'a'})).toBe(true);
+ });
+});
+
+describe('element binding targets the inspector offers',()=>{
+ it('offers a binding for every node type that declares a target',()=>{
+  // The two lists drifted once: add_to_cart declared a route target in the
+  // table while the inspector never offered it, so a product template could
+  // only hardcode one product id typed by hand.
+  for(const type of Object.keys(itemRouteBindingTargets))expect(itemBindingNodeTypes).toContain(type);
+  expect(itemBindingNodeTypes).toContain('add_to_cart');
+  expect(itemRouteBindingTargets.add_to_cart).toEqual({product:['id']});
+  expect(itemRouteOnlyNodeTypes).toContain('add_to_cart');
  });
 });
