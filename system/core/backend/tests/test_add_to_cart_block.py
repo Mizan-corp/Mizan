@@ -55,6 +55,15 @@ class AddToCartBlockTests(unittest.TestCase):
         self.assertIn("disabled", html)
         self.assertIn("Add to cart", html)
 
+    def test_product_survives_a_translated_label(self):
+        tree = add_tree()
+        tree["children"][0]["children"][0]["children"][0]["content"]["ar"] = {"label": "أضف للسلة"}
+        html = render_page(tree, lang="ar", cart_add_base=ADD_BASE)
+        self.assertIn(f'<input type="hidden" name="product" value="{PRODUCT}">', html)
+        self.assertIn(f'action="{ADD_BASE}?lang=ar"', html)
+        self.assertIn('type="submit">أضف للسلة</button>', html)
+        self.assertNotIn("disabled", html)
+
     def test_inert_without_product_even_with_base(self):
         tree = add_tree(content={"label": "Add to cart"})
         html = render_page(tree, lang="en", cart_add_base=ADD_BASE)
