@@ -275,8 +275,6 @@ async def choose(db: AsyncSession, tenant, theme_id: str, fonts: dict | None = N
     own palette (each independent: a theme, then recolor/refont it without another theme).
     An actual edit also syncs the workspace's automatic branding profile (the owner's rule:
     modifying the pack keeps a private profile of the modifications; the pack is untouched)."""
-    from app.catalog.sectors import PALETTE_HUES
-
     if not any(t["id"] == theme_id for t in await available(db, tenant)):
         raise HTTPException(404, "المظهر غير متاح لهذه المنشأة")
     if palette_id is not None and palette_id != "" and check_palette_choice(palette_id) is None:
