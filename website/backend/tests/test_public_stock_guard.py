@@ -264,7 +264,7 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
         db = db_scripted(checkout_script(cart_row([{"p": PRODUCT, "q": 2}])))
         p1, p2, p3, p4, p5 = self.patches(available=1)
         with p1, p2, p3, p4, p5:
-            res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM), db)
+            res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM, cookie=TOKEN), db)
         self.assertEqual(res.status_code, 303)
         self.assertEqual(res.headers["location"], "/site/site/home?cart_error=stock")
         # The claim is rolled back, so the cart stays open and nothing is created.
@@ -276,7 +276,7 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
         db = db_scripted(checkout_script(cart_row([{"p": PRODUCT, "q": 2}])) + [("rc", 1)])
         p1, p2, p3, p4, p5 = self.patches(available=2)
         with p1, p2, p3, p4, p5:
-            res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM), db)
+            res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM, cookie=TOKEN), db)
         self.assertEqual(res.status_code, 303)
         self.assertIn("ordered=ORD-", res.headers["location"])
         db.commit.assert_awaited()
@@ -286,7 +286,7 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
         db = db_scripted(checkout_script(cart_row([{"p": PRODUCT, "q": 5}])) + [("rc", 1)])
         p1, p2, p3, p4, p5 = self.patches(available=0, extra={"allow_backorder": True})
         with p1, p2, p3, p4, p5:
-            res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM), db)
+            res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM, cookie=TOKEN), db)
         self.assertIn("ordered=ORD-", res.headers["location"])
         db.commit.assert_awaited()
 

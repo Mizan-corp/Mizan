@@ -94,7 +94,7 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         async def render(db_, page, theme, tid, canonical, link_base=None, query=None,
                          lang_override=None, route_item=None, route_kind=None,
                          form_action_base=None, form_sent=None, cart_cookie=None, cart_set_base=None,
-                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None):
+                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None, **kwargs):
             seen.update(canonical=canonical, route_item=route_item, tid=tid,
                         form_action_base=form_action_base, form_sent=form_sent)
             return "<html>ok</html>"
@@ -116,7 +116,7 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         async def render(db_, page, theme, tid, canonical, link_base=None, query=None,
                          lang_override=None, route_item=None, route_kind=None,
                          form_action_base=None, form_sent=None, cart_cookie=None, cart_set_base=None,
-                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None):
+                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None, **kwargs):
             seen["canonical"] = canonical
             seen["route_kind"] = route_kind
             return "<html>ok</html>"
@@ -199,7 +199,7 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         async def render(db_, page, theme, tid, canonical, link_base=None, query=None,
                          lang_override=None, route_item=None, route_kind=None,
                          form_action_base=None, form_sent=None, cart_cookie=None, cart_set_base=None,
-                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None):
+                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None, **kwargs):
             raise pp.RouteRecordUnavailable()
 
         with patch.object(pp, "_public_slug_for_item", new=no_public_slug), \
@@ -232,7 +232,7 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         async def render(db_, page, theme, tid, canonical, link_base=None, query=None,
                          lang_override=None, route_item=None, route_kind=None,
                          form_action_base=None, form_sent=None, cart_cookie=None, cart_set_base=None,
-                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None):
+                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None, **kwargs):
             raise pp.RouteRecordUnavailable()
 
         with patch.object(pp, "_public_slug_for_item", new=no_public_slug), \
@@ -249,7 +249,7 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         async def render(db_, page, theme, tid, canonical, link_base=None, query=None,
                          lang_override=None, route_item=None, route_kind=None,
                          form_action_base=None, form_sent=None, cart_cookie=None, cart_set_base=None,
-                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None):
+                         cart_allow_data=False, cart_add_base=None, checkout=None, track=None, account=None, services=None, site_root=None, **kwargs):
             raise pp.SourceUnavailable('Exact website card policy required.')
 
         with patch.object(pp, "_public_slug_for_item", new=no_public_slug), \
