@@ -886,7 +886,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # visitor route); otherwise an inert disabled button that can never post.
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
         align_cls = " mz-align-center" if s.get("align") == "center" else (" mz-align-end" if s.get("align") == "end" else "")
-        label = _esc(c.get("label") or "Add to cart")
+        label = _esc(c.get("label") or ("أضف للسلة" if lang == "ar" else "Add to cart"))
         product = c.get("product")
         if cart_add_base and isinstance(product, str) and 1 <= len(product) <= 80:
             # lang rides the action URL so the post-add redirect returns the

@@ -242,9 +242,32 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
         await db.commit()
 
         if set_cookie:
+            # Path "/" on purpose: the visitor's cart is mutated under
+            # /cart/{slug}/... and rendered under /site/{slug}/..., so a cookie
+            # scoped to either prefix is never sent to the other one. Scoped to
+            # /site/{slug} it was invisible to add/set/checkout: every add made a
+            # fresh one-item cart and every checkout bounced back with the cart
+            # intact, so no visitor could ever complete an order. "/" is safe
+            # here because this cookie name is only ever set by this router and
+            # every workspace is served from its own subdomain, so the reach is
+            # the same workspace and nothing else.
             back.set_cookie(_CART_COOKIE, token, max_age=_CART_COOKIE_MAX_AGE,
-                            path=f"/site/{slug}", httponly=True, secure=True,
+                            path="/", httponly=True, secure=True,
                             samesite="lax")
+        # Land the visitor back on the record they added instead of on the page
+        # shape they posted from: an add from a /p/<id> page or from a product
+        # card both belong to a record whose canonical address is
+        # /product/<slug>. Falls back to the page they came from whenever the
+        # record has no public address or the product template is not published.
+        if mode == "add":
+            try:
+                from app.platform.site.storefront.registry import public_slug_for_item
+                record_slug = await public_slug_for_item(db)(ctx, product_id)
+            except (SourceUnavailable, ValueError):
+                record_slug = None
+            if isinstance(record_slug, str) and record_slug:
+                if await _activation(db, host, slug, "product") is not None:
+                    back.headers["location"] = f"/site/{slug}/product/{record_slug}{lang_suffix}"
         return back
     finally:
         current_tenant_id.set(None)

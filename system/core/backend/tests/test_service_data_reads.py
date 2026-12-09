@@ -44,6 +44,24 @@ class DataReadsTest(unittest.TestCase):
         self.assertTrue(has_data_reads(tree))
         self.assertEqual(data_read_sources(tree), ["helpdesk.services"])
 
+    def test_the_cart_block_reads_the_shop_catalogue(self):
+        # The cart re-prices every line through the consent-checked product
+        # reader, so a page carrying only a cart block is not static: without
+        # this the page could never be granted connected-data access and the
+        # block rendered its empty state for every visitor.
+        tree = page(column(block("n_cart001", "cart")))
+        self.assertTrue(has_data_reads(tree))
+        self.assertEqual(data_read_sources(tree), ["inventory.products"])
+
+    def test_the_checkout_block_reads_the_shop_catalogue(self):
+        tree = page(column(block("n_chk001", "checkout")))
+        self.assertTrue(has_data_reads(tree))
+        self.assertEqual(data_read_sources(tree), ["inventory.products"])
+
+    def test_a_cart_and_checkout_page_names_the_source_once(self):
+        tree = page(column(block("n_cart001", "cart"), block("n_chk001", "checkout")))
+        self.assertEqual(data_read_sources(tree), ["inventory.products"])
+
     def test_both_blocks_on_one_page_name_the_source_once(self):
         tree = page(column(block("n_svc001", "services_catalog")),
                     column(block("n_req001", "service_request")))

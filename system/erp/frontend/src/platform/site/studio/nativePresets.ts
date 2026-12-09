@@ -25,7 +25,12 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  const row=(children:PageNode[])=>node('columns',{}, {desktop:{columns:children.length,gap:'m'},mobile:{stack:true}},children);
  const art=(alt:string,alternate=false)=>node('image',{alt},{desktop:{art:alternate?'sculpture_alt':'sculpture',rounded:true}});
  const link=(label:string)=>node('button',{label,href:'/contact'},{desktop:{style:'secondary'}});
- if(kind==='add_to_cart')return row([col([node('add_to_cart',{label:'Add to cart'},{desktop:{style:'primary',align:'start'}})])]);
+ if(kind==='add_to_cart'){
+  // Both languages: the button is the one piece of copy a visitor reads on a
+  // product page, and an English label on an Arabic page reads as unfinished.
+  const button:PageNode={id:id(),type:'add_to_cart',content:{en:{label:'Add to cart'},ar:{label:'أضف للسلة'}},settings:{desktop:{style:'primary',align:'start'}}};
+  return row([col([button])]);
+ }
  if(kind==='product_card')return row([col([h('Product card template'),t('Display price placeholder, hidden unless explicitly connected'),node('image',{alt:'Product image placeholder'},{desktop:{art:'none',rounded:true}})])]);
  if(kind==='page_hero')return node('columns',{}, {desktop:{columns:1,gap:'m',bleed:true,background:'dark'},mobile:{stack:true}},[node('column',{}, {desktop:{padding:'l',align:'start'}},[node('text',{html:'<p>— Your town</p>'},{desktop:{variant:'eyebrow',tone:'on_dark'}}),node('heading',{text:'Page title'},{desktop:{level:1,size:'l',tone:'on_dark'}}),node('text',{html:'<p>One line that says what this page answers, in your own words.</p>'},{desktop:{tone:'on_dark'}}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);
  if(kind==='content_card')return node('columns',{}, {desktop:{columns:1,gap:'m'},mobile:{stack:true}},[node('column',{}, {desktop:{padding:'s',background:'card',rounded:true,shadow:'m',align:'start'}},[h('Section title',2),t('Your content sits inside this white card, on the page background. Replace this line with your own words.'),node('text',{html:'<ul><li>First point. Replace it with your own.</li><li>Second point. Keep each one short.</li></ul>'},{desktop:{variant:'check_list'}})])]);
