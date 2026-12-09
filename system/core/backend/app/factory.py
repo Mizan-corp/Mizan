@@ -173,6 +173,16 @@ def create_app(
     async def root():
         return {"name": title, "docs": "/docs", "health": "/health"}
 
+    @app.get("/version")
+    async def version():
+        """The release this process is running, for verifying a deploy from outside.
+
+        The deployment passes the image tag (the commit SHA) as MIZAN_COMMIT; a local
+        run has none, so the field is null rather than a made-up value. Public on
+        purpose: it says which commit is live and nothing about the workspace."""
+        commit = (os.environ.get("MIZAN_COMMIT") or "").strip()
+        return {"commit": commit or None, "commit_short": commit[:8] or None}
+
     @app.get("/health")
     async def health():
         from app.db.base import AsyncSessionLocal

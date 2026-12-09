@@ -38,6 +38,8 @@ services:
     env_file: mizan.env
     environment:
       APP_ENV: production
+      # The image tag is the commit SHA, so /api/version can report the live release.
+      MIZAN_COMMIT: ${MIZAN_TAG:?set MIZAN_TAG in .env}
       MIZAN_BEHIND_CLOUDFLARE: "1"
       UPLOAD_DIR: /data/uploads
       PRIVATE_UPLOAD_DIR: /data/private_uploads

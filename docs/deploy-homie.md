@@ -18,6 +18,18 @@ Actions > **Deploy (homie)** > Run workflow (`.github/workflows/deploy-server.ym
 
 Run CI on the commit first; the workflow does not wait for it.
 
+## Verifying what is live
+
+`GET /api/version` answers with the release the running process is on:
+
+```json
+{"commit": "f881ae7b06f47c14cf58fa291fdccac6b1be3b89", "commit_short": "f881ae7b"}
+```
+
+The compose file passes the image tag (the commit SHA) to the api container as
+`MIZAN_COMMIT`, so the answer comes from the same value that chose the image. A
+local run has no such value and answers `null` rather than a guess.
+
 ## The deploy identity (on homie)
 
 | Thing | Value |
