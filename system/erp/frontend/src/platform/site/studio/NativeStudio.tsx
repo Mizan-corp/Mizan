@@ -8,7 +8,7 @@ import WebsiteModuleSettings from './WebsiteModuleSettings';
 import NativeRepeatControls from './NativeRepeatControls';
 import NativeDataControls from './NativeDataControls';
 import NativeItemControls from './NativeItemControls';
-import {hasBindings,hasDataReads,serviceSources,changeBinding,changeItemBinding,changeRepeat,changeCardRepeat,validResolvedTree,itemBindingSchema,itemRouteBindingSchema,itemBindingNodeTypes,type NativeBinding,type NativeItemBinding,type NativeRouteItemBinding,type NativeRepeatPlan,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
+import {hasBindings,hasDataReads,blockSources,changeBinding,changeItemBinding,changeRepeat,changeCardRepeat,validResolvedTree,itemBindingSchema,itemRouteBindingSchema,itemBindingNodeTypes,type NativeBinding,type NativeItemBinding,type NativeRouteItemBinding,type NativeRepeatPlan,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
 import {needsWiderApproval} from './connectedApproval';
 import {updatedPageTitles,pageTitlesKey} from './pageTitles';
 import {readDraft,writeDraft,clearDraft} from './nativeDraftCache';
@@ -264,7 +264,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
     finally{setPubBusy(false)}
   };
   const publishedBound=!!page?.published&&!!page.published_tree&&hasDataReads(page.published_tree);
-  const publishedSources=publishedBound?[...new Set([...collectBoundSources(page.published_tree as PageNode),...serviceSources(page.published_tree as PageNode)])].sort():[];
+  const publishedSources=publishedBound?[...new Set([...collectBoundSources(page.published_tree as PageNode),...blockSources(page.published_tree as PageNode)])].sort():[];
   const toggleConnected=async(enable:boolean)=>{
     if(!page||pubBusy)return;
     setPubBusy(true);setPubError('');
