@@ -11,17 +11,26 @@ token as the option text, so a user working in Arabic read "shadow" next to a dr
 - `SETTING_LABELS` — one entry per setting key in the schema, with an Arabic and an English
   label. The Arabic is the source wording of the panel; the English is there because the panel
   has an English mode and printing the raw key in it is no better.
-- `TOKEN_LABELS` — the tokens that read better as words: the size scale `s` / `m` / `l`
-  (خفيف / متوسط / قوي) and the on/off tokens `true` / `false` (نعم / لا).
+- `TOKEN_LABELS` — every token a choice list can carry: the size scale `s` / `m` / `l`
+  (خفيف / متوسط / قوي), the on/off tokens `true` / `false`, the spacing scale, alignment,
+  width, the surface names, borders, background fit, hover, text variants, motion, and the
+  bounded icon set. No token reaches an Arabic panel in English.
+- `FIELD_TOKEN_LABELS` — the few tokens that mean something different in one setting than
+  they do everywhere else. A border's `strong` is a thick line (عريض) while the size scale's
+  `l` is قوي; a border's `hairline` is a thin line (رفيع); `content_width` `full` is كامل
+  where `max_width` `full` is كامل العرض.
 
-`settingLabel(field, lang)` and `tokenLabel(token, lang)` are the only readers. A key or token
-that is not in a map comes back unchanged, so a new setting shows its raw name instead of an
-empty label, and the panel never breaks on a value the map has not learned yet.
+`settingLabel(field, lang)` and `tokenLabel(token, lang, field?)` are the only readers. A key
+or token that is not in a map comes back unchanged, so a new setting shows its raw name
+instead of an empty label, and the panel never breaks on a value the map has not learned yet.
 
-Adding a setting to the schema therefore needs one entry here. `settingLabels.test.ts` walks
-every block type and every setting the schema offers and fails while any of them still prints
-its raw key, so the entry cannot be forgotten. The same test pins the token words and the
-fallback behaviour.
+Adding a setting, a token or an icon therefore needs one entry here. `settingLabels.test.ts`
+walks every block type and fails while any setting still prints its raw key, and again while
+any token a dropdown can show has no Arabic label, so neither can be forgotten. It also pins
+the per-setting wording, the token words and the fallback behaviour.
+
+Numbers are the one value left alone: a columns count or a heading level reads the same in
+both languages.
 
 ## Where it applies
 
@@ -35,11 +44,6 @@ Arabic.
 
 ## What it does not do
 
-- It does not translate the other choice tokens (`hairline`, `strong`, `brand`, `narrow`,
-  `wide`, `soft`, `cover`, the surface names, and the motion panel's `quick` / `normal` /
-  `slow` / `short` / `long`). They are still English words in an Arabic panel. The size scale
-  and the on/off tokens were the ones that carried no meaning at all; `strong` and `soft` also
-  read badly next to the size words, since `l` is already قوي. Extending `TOKEN_LABELS` is a
-  one-line change per token if that wording is wanted.
 - It does not relabel the content fields, the block names or the library, which already have
-  their own Arabic wording.
+  their own Arabic wording. The icon picker inside the icon-list content editor still shows
+  the icon names in English; the icon setting dropdown in the inspector reads them in Arabic.

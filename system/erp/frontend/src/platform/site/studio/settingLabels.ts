@@ -1,15 +1,19 @@
 // Inspector labels for the page-block settings.
 //
-// The inspector used to print the raw setting key ("shadow") and the raw token ("m"), which
-// says nothing to a user working in Arabic. One map holds the label for every key, in both
-// panel languages, and one holds the tokens that read better as words. A key or token that is
-// not in a map falls back to itself, so a new setting is never blank and never breaks the panel:
-// adding a setting means adding one entry here, and the label test fails until you do.
+// The inspector used to print the raw setting key ("shadow") and the raw token ("m", "hairline",
+// "cover"), which says nothing to a user working in Arabic. One map holds the label for every
+// key, in both panel languages, and one holds every token a dropdown can show. A key or token
+// that is not in a map falls back to itself, so a new setting is never blank and never breaks
+// the panel: adding a setting or a token means adding one entry here, and the label test fails
+// until you do.
 //
-// Mirrors the settings schema in nativeTree.ts (the keys are the schema's field names).
+// Mirrors the settings schema in nativeTree.ts (the keys are the schema's field names, the
+// tokens are the values its choice lists carry).
 export type LabelLang = 'ar' | 'en';
 
-const SETTING_LABELS: Record<string, { ar: string; en: string }> = {
+type Labels = { ar: string; en: string };
+
+const SETTING_LABELS: Record<string, Labels> = {
   visible: { ar: 'ظاهر', en: 'Visible' },
   padding: { ar: 'الحشو الداخلي', en: 'Padding' },
   gap: { ar: 'المسافة بين العناصر', en: 'Gap' },
@@ -19,24 +23,24 @@ const SETTING_LABELS: Record<string, { ar: string; en: string }> = {
   background_image: { ar: 'صورة الخلفية', en: 'Background image' },
   max_width: { ar: 'أقصى عرض', en: 'Max width' },
   border: { ar: 'الحد', en: 'Border' },
-  rounded: { ar: 'حواف مستديرة', en: 'Rounded corners' },
+  rounded: { ar: 'الأركان الدائرية', en: 'Rounded corners' },
   shadow: { ar: 'الظل', en: 'Shadow' },
-  gradient: { ar: 'التدرج اللوني', en: 'Gradient' },
-  hover: { ar: 'الحركة عند المرور', en: 'Hover effect' },
+  gradient: { ar: 'التدرّج اللوني', en: 'Gradient' },
+  hover: { ar: 'حركة الماوس', en: 'Hover' },
   columns: { ar: 'عدد الأعمدة', en: 'Columns' },
-  stack: { ar: 'تحت بعض على الموبايل', en: 'Stack on mobile' },
-  reverse: { ar: 'عكس الترتيب', en: 'Reverse order' },
-  bleed: { ar: 'يمتد لعرض الشاشة', en: 'Full-bleed' },
+  stack: { ar: 'فوق بعض على الموبايل', en: 'Stack on mobile' },
+  reverse: { ar: 'ترتيب معكوس', en: 'Reverse order' },
+  bleed: { ar: 'خارج حدود الصفحة', en: 'Bleed' },
   width: { ar: 'العرض', en: 'Width' },
   min_height: { ar: 'أقل ارتفاع', en: 'Min height' },
   content_width: { ar: 'عرض المحتوى', en: 'Content width' },
   align: { ar: 'المحاذاة', en: 'Alignment' },
   level: { ar: 'مستوى العنوان', en: 'Heading level' },
   size: { ar: 'الحجم', en: 'Size' },
-  wrap: { ar: 'التفاف النص', en: 'Text wrap' },
-  tone: { ar: 'اللون', en: 'Colour tone' },
+  wrap: { ar: 'طريقة كسر السطر', en: 'Line wrapping' },
+  tone: { ar: 'اللون', en: 'Tone' },
   icon: { ar: 'الأيقونة', en: 'Icon' },
-  variant: { ar: 'شكل النص', en: 'Text variant' },
+  variant: { ar: 'شكل النص', en: 'Text style' },
   style: { ar: 'الستايل', en: 'Style' },
   art: { ar: 'الرسمة', en: 'Artwork' },
   field_name: { ar: 'حقل الاسم', en: 'Name field' },
@@ -48,23 +52,132 @@ const SETTING_LABELS: Record<string, { ar: string; en: string }> = {
   animation_delay: { ar: 'تأخير الحركة', en: 'Animation delay' },
 };
 
-// The size scale and the on/off tokens: "s", "m", "l", "true" and "false" are the values the
-// dropdowns carry, and these are the words a person reads in their place.
-const TOKEN_LABELS: Record<string, { ar: string; en: string }> = {
+// Every token a choice list can carry. "s", "m", "l" and true / false are the values the
+// dropdowns store; these are the words a person reads in their place. One token can mean
+// something different in one setting (a border's "strong" is a thick line, not the size
+// scale's قوي), which FIELD_TOKEN_LABELS handles.
+const TOKEN_LABELS: Record<string, Labels> = {
+  // The size scale, everywhere a size is chosen.
   s: { ar: 'خفيف', en: 'Light' },
   m: { ar: 'متوسط', en: 'Medium' },
   l: { ar: 'قوي', en: 'Strong' },
   true: { ar: 'نعم', en: 'Yes' },
   false: { ar: 'لا', en: 'No' },
+  // Spacing: none, extra small, small, medium, large, extra large.
+  none: { ar: 'بدون', en: 'None' },
+  xs: { ar: 'أصغر', en: 'Smallest' },
+  xl: { ar: 'أكبر', en: 'Largest' },
+  // Alignment and layout.
+  start: { ar: 'البداية', en: 'Start' },
+  center: { ar: 'النص', en: 'Center' },
+  end: { ar: 'النهاية', en: 'End' },
+  stack: { ar: 'فوق بعض', en: 'Stacked' },
+  inline: { ar: 'في سطر واحد', en: 'In one line' },
+  // Width.
+  auto: { ar: 'تلقائي', en: 'Auto' },
+  full: { ar: 'كامل العرض', en: 'Full width' },
+  half: { ar: 'نص', en: 'Half' },
+  third: { ar: 'تلث', en: 'A third' },
+  two_thirds: { ar: 'تلثين', en: 'Two thirds' },
+  three_fifths: { ar: 'تلات أخماس', en: 'Three fifths' },
+  fit: { ar: 'على قد المحتوى', en: 'Fit the content' },
+  narrow: { ar: 'ضيق', en: 'Narrow' },
+  normal: { ar: 'عادي', en: 'Normal' },
+  wide: { ar: 'واسع', en: 'Wide' },
+  // Surfaces and colour.
+  background: { ar: 'خلفية الصفحة', en: 'Page background' },
+  card: { ar: 'لون الكارت', en: 'Card' },
+  primary: { ar: 'الأساسي', en: 'Primary' },
+  secondary: { ar: 'ثانوي', en: 'Secondary' },
+  dark: { ar: 'غامق', en: 'Dark' },
+  dark_raised: { ar: 'غامق مرتفع', en: 'Dark raised' },
+  muted: { ar: 'هادي', en: 'Muted' },
+  on_dark: { ar: 'على الغامق', en: 'On dark' },
+  brand: { ar: 'بلون الماركة', en: 'Brand colour' },
+  soft: { ar: 'ناعم', en: 'Soft' },
+  ghost: { ar: 'شفاف', en: 'Ghost' },
+  // Borders, corners, backgrounds.
+  hairline: { ar: 'رفيع', en: 'Hairline' },
+  strong: { ar: 'قوي', en: 'Strong' },
+  cover: { ar: 'تغطية', en: 'Cover' },
+  end_band: { ar: 'شريط جانبي', en: 'Side band' },
+  // Hover.
+  lift: { ar: 'يرتفع', en: 'Lift' },
+  glow: { ar: 'لمعة', en: 'Glow' },
+  // Text.
+  body: { ar: 'نص عادي', en: 'Body text' },
+  eyebrow: { ar: 'عنوان صغير', en: 'Eyebrow' },
+  note: { ar: 'ملاحظة', en: 'Note' },
+  check_list: { ar: 'قائمة بعلامات صح', en: 'Check list' },
+  bullet_list: { ar: 'قائمة نقط', en: 'Bullet list' },
+  number_list: { ar: 'قائمة أرقام', en: 'Numbered list' },
+  balance: { ar: 'متوازن', en: 'Balanced' },
+  // Artwork.
+  sculpture: { ar: 'تمثال', en: 'Sculpture' },
+  sculpture_alt: { ar: 'تمثال بديل', en: 'Alternate sculpture' },
+  // Motion.
+  fade: { ar: 'ظهور تدريجي', en: 'Fade in' },
+  rise: { ar: 'صعود هادي', en: 'Rise' },
+  slide: { ar: 'انزلاق', en: 'Slide' },
+  zoom: { ar: 'تقريب ناعم', en: 'Zoom' },
+  quick: { ar: 'سريع', en: 'Quick' },
+  slow: { ar: 'بطيء', en: 'Slow' },
+  short: { ar: 'قصير', en: 'Short' },
+  long: { ar: 'طويل', en: 'Long' },
+  // The bounded icon set (nativeIcons.tsx): the same names, said in words.
+  Wrench: { ar: 'مفتاح ربط', en: 'Wrench' },
+  Laptop: { ar: 'لابتوب', en: 'Laptop' },
+  Smartphone: { ar: 'موبايل', en: 'Smartphone' },
+  ShieldCheck: { ar: 'درع وتأكيد', en: 'Shield check' },
+  Truck: { ar: 'شاحنة', en: 'Truck' },
+  Check: { ar: 'علامة صح', en: 'Check' },
+  Star: { ar: 'نجمة', en: 'Star' },
+  Headphones: { ar: 'هيدفون', en: 'Headphones' },
+  Cpu: { ar: 'معالج', en: 'Processor' },
+  BatteryCharging: { ar: 'بطارية بتتشحن', en: 'Battery charging' },
+  Camera: { ar: 'كاميرا', en: 'Camera' },
+  Home: { ar: 'بيت', en: 'Home' },
+  Mail: { ar: 'إيميل', en: 'Mail' },
+  MapPin: { ar: 'دبوس مكان', en: 'Map pin' },
+  ArrowRight: { ar: 'سهم لليمين', en: 'Arrow right' },
+  Sparkles: { ar: 'لمعة', en: 'Sparkles' },
+  Clock: { ar: 'ساعة', en: 'Clock' },
+  CreditCard: { ar: 'كارت دفع', en: 'Credit card' },
+  Package: { ar: 'طرد', en: 'Package' },
+  Heart: { ar: 'قلب', en: 'Heart' },
+  ShoppingBag: { ar: 'شنطة شرا', en: 'Shopping bag' },
+  BookOpen: { ar: 'كتاب مفتوح', en: 'Book open' },
+  Stethoscope: { ar: 'سماعة طبيب', en: 'Stethoscope' },
+  HardDriveDownload: { ar: 'تحميل للقرص', en: 'Hard drive download' },
+  MemoryStick: { ar: 'ذاكرة', en: 'Memory stick' },
+  MonitorCog: { ar: 'شاشة بإعدادات', en: 'Monitor cog' },
+  Network: { ar: 'شبكة', en: 'Network' },
+  Globe: { ar: 'عالم', en: 'Globe' },
+  Building2: { ar: 'مبنى', en: 'Building' },
+  MessageCircle: { ar: 'رسالة', en: 'Message circle' },
+  Banknote: { ar: 'فلوس', en: 'Banknote' },
+};
+
+// A token that means something else in one setting than it does everywhere else.
+const FIELD_TOKEN_LABELS: Record<string, Record<string, Labels>> = {
+  border: {
+    strong: { ar: 'عريض', en: 'Thick' },
+    hairline: { ar: 'رفيع', en: 'Thin' },
+  },
+  content_width: {
+    full: { ar: 'كامل', en: 'Full' },
+  },
 };
 
 export function settingLabel(field: string, lang: LabelLang): string {
   return SETTING_LABELS[field]?.[lang] ?? field;
 }
 
-export function tokenLabel(token: string, lang: LabelLang): string {
-  return TOKEN_LABELS[token]?.[lang] ?? token;
+export function tokenLabel(token: string, lang: LabelLang, field?: string): string {
+  const entry = (field ? FIELD_TOKEN_LABELS[field]?.[token] : undefined) ?? TOKEN_LABELS[token];
+  return entry?.[lang] ?? token;
 }
 
 export const settingLabelKeys = (): string[] => Object.keys(SETTING_LABELS);
 export const tokenLabelKeys = (): string[] => Object.keys(TOKEN_LABELS);
+export const fieldTokenLabelKeys = (): string[] => Object.keys(FIELD_TOKEN_LABELS);
