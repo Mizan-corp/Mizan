@@ -13,6 +13,7 @@ import { ErrorBox, Spinner } from "@/components/ui";
 import { useAuth, type User, type TenantInfo } from "@/stores/auth";
 import { sound } from "@/lib/sound";
 import { MizanLogo } from "@/components/MizanLogo";
+import { WorkspaceMark } from "@/components/WorkspaceMark";
 import { useTranslation } from "@/i18n";
 import { appUrl } from "@/lib/urls";
 import { IS_ON_PREMISE } from "@app/lib/deployment";
@@ -124,14 +125,9 @@ export default function LoginPage(props: LoginPageProps = {}) {
         {/* Top Header */}
         <div className="flex items-center justify-between z-10">
           <a href={appUrl("website", "/")} aria-label={customCompany || "Mizan ERP"} className="flex items-center gap-3">
-            {customLogo ? (
+            {isCustomPortal ? (
               <div className="flex items-center gap-2.5">
-                <img
-                  src={customLogo}
-                  alt={customCompany || "Logo"}
-                  className="h-9 w-auto max-w-[130px] rounded-lg object-contain bg-white/10 p-1 backdrop-blur-xs border border-white/15"
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
-                />
+                <WorkspaceMark name={customCompany} logoUrl={customLogo} size="md" tone="dark" />
                 {customCompany && (
                   <span className="font-semibold text-sm tracking-tight text-brand-deep-foreground">
                     {customCompany}
@@ -155,13 +151,8 @@ export default function LoginPage(props: LoginPageProps = {}) {
         <div className="my-auto py-12 space-y-4 text-center z-10 max-w-sm mx-auto">
           <div className="flex justify-center mb-6">
             <div className="p-4 rounded-3xl bg-white/5 border border-white/10 shadow-2xl backdrop-blur-md">
-              {customLogo ? (
-                <img
-                  src={customLogo}
-                  alt={customCompany || "Logo"}
-                  className="h-16 w-16 rounded-2xl object-contain"
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
-                />
+              {isCustomPortal ? (
+                <WorkspaceMark name={customCompany} logoUrl={customLogo} size="xl" tone="dark" />
               ) : (
                 <MizanLogo size="xl" variant="icon" theme="dark" />
               )}
@@ -337,7 +328,6 @@ export default function LoginPage(props: LoginPageProps = {}) {
           {isCustomPortal ? (
             showPoweredBy && (
               <div className="pt-4 border-t border-border flex items-center justify-center gap-2 text-xs text-muted-foreground/70 font-mono">
-                <MizanLogo size="sm" variant="icon" theme="light" />
                 <span>{isAr ? "مشغّل بواسطة منصة ميزان ERP" : "Powered by Mizan ERP Engine"}</span>
               </div>
             )

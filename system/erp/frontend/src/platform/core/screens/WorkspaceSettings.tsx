@@ -65,6 +65,7 @@ const COLOR_PRESETS = [
 export default function WorkspaceSettings() {
   const qc = useQueryClient();
   const tenant = useAuth((s) => s.tenant);
+  const setTenant = useAuth((s) => s.setTenant);
   const hasStorefront = useModulesStore((s) => s.hasModule("storefront"));
   const q = useQuery({ queryKey: ["settings"], queryFn: () => api.get<Settings>("/settings") });
   const uq = useQuery({ queryKey: ["user-settings"], queryFn: () => api.get<{ settings: UserSettings }>("/users/me/settings") });
@@ -141,6 +142,10 @@ export default function WorkspaceSettings() {
       const res = await api.postForm<{ logo_url: string }>("/settings/upload-logo", data);
       setForm((prev) => ({ ...prev, logo_url: res.logo_url }));
       setDirty(true);
+      // The shell and the sign-in page draw the tenant payload's logo, so refresh it here: the
+      // owner sees the new logo in the header without signing out and back in.
+      const me = await api.get<{ tenant?: Parameters<typeof setTenant>[0] }>("/auth/me");
+      if (me.tenant) setTenant(me.tenant);
     } catch (err: any) {
       setUploadError(err?.message || "تعذر رفع الشعار، يرجى المحاولة بصورة أخرى");
     } finally {
