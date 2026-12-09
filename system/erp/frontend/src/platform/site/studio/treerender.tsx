@@ -238,6 +238,20 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       const style = ['primary', 'secondary', 'ghost', 'soft'].includes(String(s.style)) ? String(s.style) : 'primary';
       inner = <a className={`mz-button mz-button-${style}`} href={href} onClick={e => e.preventDefault()}>{String(c.label ?? '')}</a>; break;
     }
+    case 'consent': {
+      // Preview only: the published page posts this form to /site/consent. Here the buttons are
+      // inert, so the Studio can never record a visitor choice, and the block shows the
+      // not-yet-chosen copy the visitor would see on a first visit.
+      inner = <div className="mz-consent mz-consent-unset">
+        {c.title ? <p className="mz-consent-title">{String(c.title)}</p> : null}
+        {c.body ? <p className="mz-consent-body">{String(c.body)}</p> : null}
+        {c.unset_text ? <p className="mz-consent-state" role="status">{String(c.unset_text)}</p> : null}
+        {(c.allow_label || c.deny_label) ? <div className="mz-consent-form">
+          {c.allow_label ? <button type="button" disabled className="mz-button">{String(c.allow_label)}</button> : null}
+          {c.deny_label ? <button type="button" disabled className="mz-button mz-button-secondary">{String(c.deny_label)}</button> : null}
+        </div> : null}
+      </div>; break;
+    }
     case 'icon_list': {
       const items = (Array.isArray(c.items) ? c.items : [])
         .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && typeof e.icon === 'string')

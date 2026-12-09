@@ -1,18 +1,18 @@
 import {pageRecipes} from './library/pages/recipes';
 import type { PageNode } from './pagetree';
 import { nativeNodes } from './nativeTree';
-export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog'|'service_request'|'page_hero'|'content_card'|'card_row'|'add_to_cart';
+export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog'|'service_request'|'page_hero'|'content_card'|'card_row'|'add_to_cart'|'consent';
 export type TemplateKind='studio'|'service'|'editorial';
 export {blockCatalog} from './library/blocks/catalog';
 export const templateCatalog:{id:TemplateKind;name:string;description:string}[]=[
 {id:'studio',name:'Independent studio',description:'An intro, studio story, three values and contact section.'},
 {id:'service',name:'Creative services',description:'A service introduction, benefits, client quote and enquiry invitation.'},
 {id:'editorial',name:'Journal & ideas',description:'A publication introduction, feature story, quote and reading invitation.'}];
-export function readableType(type:string){return ({section:'Page',columns:'Section',column:'Column',card:'Card',heading:'Heading',text:'Text',image:'Image',button:'Button',icon_list:'Icon list',icon:'Icon',form:'Form',add_to_cart:'Add to cart'} as Record<string,string>)[type]??type;}
-export function readableTypeAr(type:string){return ({section:'صفحة',columns:'قسم',column:'عمود',card:'كارت',heading:'عنوان',text:'نص',image:'صورة',button:'زر',icon_list:'قائمة أيقونات',icon:'أيقونة',form:'نموذج تواصل',add_to_cart:'زر الإضافة للسلة'} as Record<string,string>)[type]??type;}
+export function readableType(type:string){return ({section:'Page',columns:'Section',column:'Column',card:'Card',heading:'Heading',text:'Text',image:'Image',button:'Button',icon_list:'Icon list',icon:'Icon',form:'Form',add_to_cart:'Add to cart',consent:'Consent notice'} as Record<string,string>)[type]??type;}
+export function readableTypeAr(type:string){return ({section:'صفحة',columns:'قسم',column:'عمود',card:'كارت',heading:'عنوان',text:'نص',image:'صورة',button:'زر',icon_list:'قائمة أيقونات',icon:'أيقونة',form:'نموذج تواصل',add_to_cart:'زر الإضافة للسلة',consent:'إشعار موافقة'} as Record<string,string>)[type]??type;}
 export function readableName(node:PageNode,lang='en'):string {
  const c=node.content[lang]??node.content.en??{};
- const raw=node.type==='heading'?c.text:node.type==='text'?c.html:node.type==='button'?c.label:node.type==='image'?c.alt:node.type==='form'?c.title:null;
+ const raw=node.type==='heading'?c.text:node.type==='text'?c.html:node.type==='button'?c.label:node.type==='image'?c.alt:(node.type==='form'||node.type==='consent')?c.title:null;
  return typeof raw==='string'&&raw.trim()?raw.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').slice(0,42):readableType(node.type);
 }
 export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
@@ -57,6 +57,10 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  if(kind==='contact')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{padding:'s'}},[node('heading',{text:'Let’s make something meaningful.'},{desktop:{level:2}}),node('text',{html:'<p>Tell visitors how to reach you. Edit the button destination before using it on your website.</p>'}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);
  const heading=node('heading',{text:kind==='callout'?'Make your next move':kind==='story'?'A story worth sharing':'Make room for something better'},{desktop:{level:2}});
  const text=node('text',{html:'<p>Your own words go here. Select any element to make this section yours.</p>'});
+ if(kind==='consent')return row([col([{id:id(),type:'consent',settings:{desktop:{}},content:{
+   en:{title:'Cookies and analytics',body:'This site can count visits so we know which pages help. Nothing is measured until you choose.',allow_label:'Allow analytics',deny_label:'No analytics',change_label:'You can change this at any time.',allowed_text:'Analytics is on.',denied_text:'Analytics stays off.',unset_text:'No choice recorded yet.'},
+   ar:{title:'ملفات تعريف الارتباط والتحليلات',body:'الموقع ده يقدر يعد الزيارات عشان نعرف أنهي صفحات بتنفع. مفيش أي قياس بيحصل قبل ما تختار.',allow_label:'أوافق على التحليلات',deny_label:'من غير تحليلات',change_label:'تقدر تغيّر اختيارك في أي وقت.',allowed_text:'التحليلات شغالة.',denied_text:'التحليلات مقفولة.',unset_text:'لسه مفيش اختيار متسجل.'},
+ }}])]);
  const button=node('button',{label:'Explore more',href:'#'},{desktop:{style:'primary'}});
  const copy=node('column',{}, {},[heading,text,button]);
  const media=node('column',{}, {},[node('image',{alt:'Editable decorative form'},{desktop:{art:kind==='story'?'sculpture_alt':'sculpture',rounded:true}})]);
