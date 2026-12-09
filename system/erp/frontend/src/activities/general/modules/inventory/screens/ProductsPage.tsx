@@ -24,6 +24,7 @@ import { useVat, type TaxCode } from "@app/lib/vat";
 import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
+import { BACKORDER_KEY, BackorderSwitch } from "@activities/general/modules/inventory/components/BackorderSwitch";
 import { groupSubcategories } from "@activities/general/modules/inventory/lib";
 
 interface Product extends ProductRow {
@@ -203,6 +204,12 @@ export default function ProductsPage() {
                   {(vat.data?.codes ?? [{ code: "standard", label: "خاضع للضريبة (14%)" }, { code: "zero", label: "خاضع بنسبة صفر" },
                     { code: "exempt", label: "معفى من الضريبة" }]).map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
                 </Select>
+              ),
+              // A per-product setting, not a column: it rides in `extra`, the same
+              // key the storefront's stock guard reads before it refuses a sale.
+              [BACKORDER_KEY]: (
+                <BackorderSwitch id={`f-product-${BACKORDER_KEY}`} value={extra[BACKORDER_KEY]}
+                                 onChange={(v) => setExtra({ ...extra, [BACKORDER_KEY]: v })} />
               ),
               subcategory_id: (
                 <Select id="f-product-subcategory_id" value={form.subcategory_id} onChange={(e) => setForm({ ...form, subcategory_id: e.target.value })}>

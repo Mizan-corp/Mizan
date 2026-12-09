@@ -47,8 +47,11 @@ even when there is no cart to draw.
 The code is one the router chose; the visitor's request can never put text on the
 page through it, and any other value renders nothing.
 
-## What a merchant still cannot do
+## Setting the flag
 
-Set the flag from the ERP product form: it is readable and writable through the
-products API (`extra.allow_backorder`) but the form has no switch yet. See
-`docs/studio-gap-register.md`, 2026-12-10.
+The product form carries a switch, «السماح بالبيع عند نفاد المخزون», declared by
+the inventory module's manifest (`forms.product.fields`) and rendered by the ERP's
+product screen as a control bound to `extra.allow_backorder`
+(`components/BackorderSwitch.tsx`). It reads the stored value when the form opens
+and sends a real boolean either way, so turning it back off reaches the server.
+The products API accepts the same key directly.

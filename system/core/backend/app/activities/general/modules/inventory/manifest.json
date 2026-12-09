@@ -141,6 +141,10 @@
         {
           "key": "description",
           "label": "الوصف"
+        },
+        {
+          "key": "allow_backorder",
+          "label": "السماح بالبيع عند نفاد المخزون"
         }
       ]
     }
