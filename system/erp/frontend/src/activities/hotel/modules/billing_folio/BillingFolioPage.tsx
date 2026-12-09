@@ -78,31 +78,31 @@ export default function BillingFolioView() {
   const totalUnsettled = folios.filter((f) => !f.is_settled).reduce((acc, f) => acc + (f.total_amount || 0), 0);
 
   return (
-    <div className="space-y-6 text-[#262321]" dir="rtl">
+    <div className="space-y-6 text-foreground" dir="rtl">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-l from-[#651E2C]/5 via-[#FAF6F0] to-[#FAF6F0] border border-[#651E2C]/15 shadow-sm">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-l from-primary/5 via-background to-background border border-primary/15 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-[#651E2C] text-[#FAF6F0] flex items-center justify-center shadow-md">
+          <div className="w-12 h-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-md">
             <DollarSign className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold font-serif text-[#262321]">فواتير النزلاء والمصاريف (Guest Folio)</h2>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-[#651E2C]/10 text-[#651E2C] font-mono font-bold">HOT-FOLIO</span>
+              <h2 className="text-xl font-bold font-serif text-foreground">فواتير النزلاء والمصاريف (Guest Folio)</h2>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-bold">HOT-FOLIO</span>
             </div>
-            <p className="text-xs text-[#262321]/70 mt-0.5">ترحيل بنود الصرف للغرف، خدمات الغرف، الميني بار، والمغسلة، وتسوية الفواتير</p>
+            <p className="text-xs text-foreground/70 mt-0.5">ترحيل بنود الصرف للغرف، خدمات الغرف، الميني بار، والمغسلة، وتسوية الفواتير</p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="text-left bg-white px-3.5 py-1.5 rounded-xl border border-[#651E2C]/15 shadow-xs">
-            <span className="text-[10px] text-[#262321]/60 block font-medium">غير مسدد حالياً</span>
-            <span className="num font-bold text-sm text-[#651E2C]">{totalUnsettled.toLocaleString()} ج.م</span>
+          <div className="text-left bg-white px-3.5 py-1.5 rounded-xl border border-primary/15 shadow-xs">
+            <span className="text-[10px] text-foreground/60 block font-medium">غير مسدد حالياً</span>
+            <span className="num font-bold text-sm text-primary">{totalUnsettled.toLocaleString()} ج.م</span>
           </div>
 
           <Button
             onClick={() => setShowNewChargeModal(true)}
-            className="bg-[#651E2C] hover:bg-[#521824] text-[#FAF6F0] text-xs font-semibold px-4 py-2 rounded-xl shadow transition"
+            className="bg-primary hover:bg-primary text-primary-foreground text-xs font-semibold px-4 py-2 rounded-xl shadow transition"
           >
             <Plus className="w-4 h-4 ml-1.5" />
             ترحيل مصروف جديد
@@ -111,9 +111,9 @@ export default function BillingFolioView() {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center justify-between gap-3 p-3 bg-[#FAF6F0] rounded-xl border border-[#651E2C]/10 text-xs">
+      <div className="flex items-center justify-between gap-3 p-3 bg-background rounded-xl border border-primary/10 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-[#262321]/70">تصفية السداد:</span>
+          <span className="font-semibold text-foreground/70">تصفية السداد:</span>
           {[
             { id: "all", label: "كافة البنود" },
             { id: "unsettled", label: "مستحق (غير مسدد)" },
@@ -124,25 +124,25 @@ export default function BillingFolioView() {
               onClick={() => setFilterSettled(tab.id)}
               className={`px-3 py-1 rounded-lg transition font-medium ${
                 filterSettled === tab.id
-                  ? "bg-[#651E2C] text-[#FAF6F0] shadow-xs"
-                  : "bg-white text-[#262321]/80 hover:bg-[#651E2C]/5 border border-[#651E2C]/10"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "bg-white text-foreground/80 hover:bg-primary/5 border border-primary/10"
               }`}
             >
               {tab.label}
             </button>
           ))}
         </div>
-        <div className="text-xs text-[#262321]/60 font-medium">
-          إجمالي البنود: <span className="num font-bold text-[#651E2C]">{filteredFolios.length}</span>
+        <div className="text-xs text-foreground/60 font-medium">
+          إجمالي البنود: <span className="num font-bold text-primary">{filteredFolios.length}</span>
         </div>
       </div>
 
       {/* Table Card */}
-      <Card className="p-5 border-[#651E2C]/15 bg-white shadow-sm rounded-2xl">
+      <Card className="p-5 border-primary/15 bg-white shadow-sm rounded-2xl">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b border-[#651E2C]/10 bg-[#FAF6F0] text-[#262321]/80">
+              <tr className="border-b border-primary/10 bg-background text-foreground/80">
                 <th className="py-2.5 px-3 font-semibold">الغرفة</th>
                 <th className="py-2.5 px-3 font-semibold">النزيل</th>
                 <th className="py-2.5 px-3 font-semibold">نوع المصروف</th>
@@ -154,16 +154,16 @@ export default function BillingFolioView() {
                 <th className="py-2.5 px-3 font-semibold text-center">الإجراء</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#651E2C]/5">
+            <tbody className="divide-y divide-primary/5">
               {filteredFolios.map((f) => (
-                <tr key={f.id} className="hover:bg-[#FAF6F0]/50 transition">
-                  <td className="py-2.5 px-3 num font-bold text-[#651E2C]">{f.room_number}</td>
-                  <td className="py-2.5 px-3 font-semibold text-[#262321]">{f.guest_name}</td>
-                  <td className="py-2.5 px-3 font-medium text-[#262321]/80">{f.charge_type}</td>
-                  <td className="py-2.5 px-3 text-[#262321]/70">{f.description}</td>
-                  <td className="py-2.5 px-3 num text-[#262321]/60">{f.charge_date}</td>
+                <tr key={f.id} className="hover:bg-background/50 transition">
+                  <td className="py-2.5 px-3 num font-bold text-primary">{f.room_number}</td>
+                  <td className="py-2.5 px-3 font-semibold text-foreground">{f.guest_name}</td>
+                  <td className="py-2.5 px-3 font-medium text-foreground/80">{f.charge_type}</td>
+                  <td className="py-2.5 px-3 text-foreground/70">{f.description}</td>
+                  <td className="py-2.5 px-3 num text-foreground/60">{f.charge_date}</td>
                   <td className="py-2.5 px-3 num">{f.net_amount?.toLocaleString()} ج.م</td>
-                  <td className="py-2.5 px-3 num font-bold text-[#651E2C]">{f.total_amount?.toLocaleString()} ج.م</td>
+                  <td className="py-2.5 px-3 num font-bold text-primary">{f.total_amount?.toLocaleString()} ج.م</td>
                   <td className="py-2.5 px-3">
                     <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
@@ -197,9 +197,9 @@ export default function BillingFolioView() {
       {/* Modal: Add Folio Charge */}
       {showNewChargeModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl border border-[#651E2C]/20 shadow-2xl max-w-md w-full p-6 text-right space-y-4">
-            <div className="flex items-center justify-between border-b border-[#651E2C]/10 pb-3">
-              <h3 className="font-bold font-serif text-lg text-[#262321]">ترحيل بند مصروف جديد (Room Charge)</h3>
+          <div className="bg-white rounded-2xl border border-primary/20 shadow-2xl max-w-md w-full p-6 text-right space-y-4">
+            <div className="flex items-center justify-between border-b border-primary/10 pb-3">
+              <h3 className="font-bold font-serif text-lg text-foreground">ترحيل بند مصروف جديد (Room Charge)</h3>
               <button onClick={() => setShowNewChargeModal(false)} className="text-gray-400 hover:text-gray-600">
                 <X className="w-5 h-5" />
               </button>
@@ -208,7 +208,7 @@ export default function BillingFolioView() {
             <form onSubmit={handleCreateCharge} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">رقم الغرفة:</label>
+                  <label className="block font-medium mb-1 text-foreground">رقم الغرفة:</label>
                   <Input
                     required
                     value={chargeForm.room_number}
@@ -218,7 +218,7 @@ export default function BillingFolioView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">اسم النزيل:</label>
+                  <label className="block font-medium mb-1 text-foreground">اسم النزيل:</label>
                   <Input
                     required
                     value={chargeForm.guest_name}
@@ -230,11 +230,11 @@ export default function BillingFolioView() {
               </div>
 
               <div>
-                <label className="block font-medium mb-1 text-[#262321]">نوع المصروف:</label>
+                <label className="block font-medium mb-1 text-foreground">نوع المصروف:</label>
                 <select
                   value={chargeForm.charge_type}
                   onChange={(e) => setChargeForm({ ...chargeForm, charge_type: e.target.value })}
-                  className="w-full text-xs p-2 rounded-lg border border-[#651E2C]/20 bg-white"
+                  className="w-full text-xs p-2 rounded-lg border border-primary/20 bg-white"
                 >
                   <option value="إقامة ليلية (Nightly Room Charge)">إقامة ليلية (Nightly Room Charge)</option>
                   <option value="مطعم وكافيه (F&B Room Service)">مطعم وكافيه وخدمة غرف (F&B Room Service)</option>
@@ -245,7 +245,7 @@ export default function BillingFolioView() {
               </div>
 
               <div>
-                <label className="block font-medium mb-1 text-[#262321]">البيان والتفاصيل:</label>
+                <label className="block font-medium mb-1 text-foreground">البيان والتفاصيل:</label>
                 <Input
                   required
                   value={chargeForm.description}
@@ -257,7 +257,7 @@ export default function BillingFolioView() {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">الصافي:</label>
+                  <label className="block font-medium mb-1 text-foreground">الصافي:</label>
                   <Input
                     type="number"
                     step="0.01"
@@ -272,7 +272,7 @@ export default function BillingFolioView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">الضريبة 14%:</label>
+                  <label className="block font-medium mb-1 text-foreground">الضريبة 14%:</label>
                   <Input
                     type="number"
                     readOnly
@@ -281,21 +281,21 @@ export default function BillingFolioView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">الإجمالي:</label>
+                  <label className="block font-medium mb-1 text-foreground">الإجمالي:</label>
                   <Input
                     type="number"
                     readOnly
                     value={chargeForm.total_amount}
-                    className="text-xs num bg-gray-50 font-bold text-[#651E2C]"
+                    className="text-xs num bg-gray-50 font-bold text-primary"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 flex justify-end gap-2 border-t border-[#651E2C]/10">
+              <div className="pt-3 flex justify-end gap-2 border-t border-primary/10">
                 <Button type="button" variant="outline" onClick={() => setShowNewChargeModal(false)} className="text-xs">
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-[#651E2C] hover:bg-[#521824] text-white text-xs font-semibold px-4">
+                <Button type="submit" className="bg-primary hover:bg-primary text-white text-xs font-semibold px-4">
                   ترحيل للغرفة
                 </Button>
               </div>
