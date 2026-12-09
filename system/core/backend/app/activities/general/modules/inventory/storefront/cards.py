@@ -76,6 +76,14 @@ def card_policy(raw, *, schema=SCHEMA):
     return {'products': parsed, 'show_price': value['show_price'], 'show_image': value['show_image'], 'show_description': show_description, 'show_availability': show_availability, 'currency': currency}
 
 
+def stale_selections(chosen, available):
+    """Stored selections the writer would refuse because the catalogue no longer offers them.
+
+    The owner still has to see them: the panel can only clear a selection it can show.
+    """
+    return [str(x) for x in chosen if str(x) not in available]
+
+
 def stored_policy(raw):
     """Read path for the settings UI: accept either consent version.
 

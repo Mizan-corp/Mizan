@@ -54,7 +54,7 @@ async def put_publication(data:PublicationIn,db=Depends(get_db),_=Depends(requir
 
 @router.get('/choices')
 async def choices(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('inventory'))):
-    await read(db)
+    row,raw=await read(db)
     tid=current_tenant_id.get();out={}
     for kind,model in [('products',Product),('categories',Category)]:
         if kind=='products':
@@ -75,6 +75,27 @@ async def choices(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=D
         else:
             items=[{'id':str(r[0]),'name':r[1]} for r in rows[:200]]
         out[kind]={'items':items,'truncated':len(rows)>200}
+    # A stored selection the catalogue no longer offers is still part of the policy, and
+    # the writer refuses it. The panel can only clear what it can show, so the stored but
+    # unavailable selections come back with the choices, named, instead of silently
+    # riding along in every save and failing it.
+    out['products']['unavailable']=await unavailable_products(db,tid,raw,out['products']['items'])
+    return out
+
+async def unavailable_products(db,tid,raw,items):
+    from .cards import stale_selections,stored_policy
+    try:chosen=stored_policy(raw)['products']
+    except SourceUnavailable:return []
+    stale=stale_selections(chosen,{x['id'] for x in items})
+    if not stale:return []
+    rows=(await db.execute(select(Product.id,Product.name,Product.is_active).where(
+        Product.tenant_id==tid,Product.id.in_([UUID(x) for x in stale])))).all()
+    known={str(r[0]):r for r in rows}
+    out=[]
+    for sid in stale:
+        r=known.get(sid)
+        reason='inactive' if r is not None and not r[2] else ('unlisted' if r is not None else 'missing')
+        out.append({'id':sid,'name':r[1] if r is not None else None,'reason':reason})
     return out
 
 class CardPublicationIn(BaseModel):
