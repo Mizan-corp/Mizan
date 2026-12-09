@@ -60,6 +60,7 @@ The canon. Code, reviews and designs are measured against these.
 ## Help Desk
 
 - [helpdesk-current-status.md](helpdesk-current-status.md) — implementation status, start here
+- [helpdesk-navigation.md](helpdesk-navigation.md) — how the Help Desk is reached from the ERP, and where the left navigation still leaves it out
 - [helpdesk-srs-gap-assessment.md](helpdesk-srs-gap-assessment.md) — SRS gap assessment
 - [helpdesk-unification-impact-map.md](helpdesk-unification-impact-map.md) — unification impact map
 - [helpdesk-service-catalog-proposal.md](helpdesk-service-catalog-proposal.md) — service catalog contract proposal
