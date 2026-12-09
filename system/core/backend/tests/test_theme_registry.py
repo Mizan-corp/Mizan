@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from app.framework.manifest import theme_problems
+from app.framework.manifest import THEME_TOKENS, theme_problems
 from app.platform.themes import service
 from app.platform.themes.service import APP_DIR
 
@@ -78,17 +78,37 @@ class PaletteRegistryTests(unittest.TestCase):
             self.assertEqual(set(t["colors"]), {"light", "dark"}, tid)
 
     LEGACY_ORIGINALS = {"amber", "cobalt", "emerald", "mizan", "monokai", "slate"}
+    # Mizan's own identities (not Open Color derivations): the storefront palette the admin
+    # shell shares with allwirya.live, and the warm editorial one it replaced.
+    ORIGINAL_COMPOSITIONS = LEGACY_ORIGINALS | {"wirya"}
 
     def test_palettes_carry_source_and_license(self):
         for pid, pal in service.palette_registry().items():
             self.assertTrue(pal.get("source"), pid)
             self.assertTrue(pal.get("license"), pid)
-            if pid in self.LEGACY_ORIGINALS:
-                # The six legacy palettes predate the Open Color registry: original Mizan
-                # compositions, honestly labelled, not implied Open Color derivations.
+            if pid in self.ORIGINAL_COMPOSITIONS:
+                # Original Mizan compositions, honestly labelled, not implied Open Color
+                # derivations.
                 self.assertIn("Original", pal["license"], pid)
             else:
                 self.assertIn("MIT", pal["license"], pid)
+
+    def test_every_palette_validates_as_a_theme(self):
+        """A registry palette dropped into a theme pack must pass the same shape and
+        contrast rules a theme package does (this is what catches a dark token that
+        leaves text unreadable)."""
+        for pid, pal in service.palette_registry().items():
+            theme = {"id": "probe", "name": "probe", "name_en": "probe", "version": "1.0.0",
+                     "kind": "theme", "colors": pal["colors"]}
+            self.assertEqual(theme_problems(theme), [], pid)
+
+    def test_primary_hover_is_a_registry_token(self):
+        """The shell's button hover is a real token, not an opacity trick: the storefront
+        palette carries its own hover colour and the API accepts the name."""
+        self.assertIn("primary-hover", THEME_TOKENS)
+        for mode in ("light", "dark"):
+            self.assertIn("primary-hover", service.palette_registry()["wirya"]["colors"][mode])
+        self.assertEqual(service.file_themes()["mizan"]["colors"]["light"]["primary-hover"], "#33BDF0")
 
     def test_palette_override_choice(self):
         self.assertEqual(service.check_palette_choice("grape"), "grape")

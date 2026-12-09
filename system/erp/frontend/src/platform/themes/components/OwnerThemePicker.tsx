@@ -40,7 +40,7 @@ const DISPLAY = "Almarai, Tajawal, sans-serif";
 
 /** Template thumbnail: a small screen in the theme's colours (menu on the right, RTL). */
 function Thumb({ swatches }: { swatches: string[] }) {
-  const [primary = "#651E2C", background = "#FAF6F0", sidebar = "#35151D", , card = "#FFFFFF"] = swatches;
+  const [primary = "#00A8E8", background = "#F1F5F8", sidebar = "#FFFFFF", , card = "#FFFFFF"] = swatches;
   return (
     <div aria-hidden className="flex h-[74px] overflow-hidden rounded-[11px]" style={{ background }}>
       <div className="flex-1 p-2">
@@ -54,7 +54,7 @@ function Thumb({ swatches }: { swatches: string[] }) {
 
 /** The live preview: the home screen (menu, greeting, stat cards with deltas, chart) in the chosen colours, menu shape and font. */
 export function HomePreview({ swatches, radius = "0.875rem", shell = "sidebar", fontFamily }: { swatches: string[]; radius?: string; shell?: string; fontFamily?: string }) {
-  const [primary = "#651E2C", background = "#FAF6F0", sidebar = "#35151D", accent = "#E7D6C1", card = "#FFFFFF"] = swatches;
+  const [primary = "#00A8E8", background = "#F1F5F8", sidebar = "#FFFFFF", accent = "#E0F3FB", card = "#FFFFFF"] = swatches;
   const r = `calc(${radius} * 1.15)`;
   const top = shell === "topnav";
   const rail = shell === "rail";
@@ -84,7 +84,7 @@ export function HomePreview({ swatches, radius = "0.875rem", shell = "sidebar", 
             <div key={l} className="p-4 shadow-[0_2px_10px_rgba(53,21,29,0.05)]" style={{ background: card, borderRadius: r }}>
               <small className="text-xs opacity-60" style={{ color: sidebar }}>{l}</small>
               <b className="mt-1.5 block text-[26px] leading-tight" style={{ color: sidebar, fontFamily: DISPLAY }}>{v}</b>
-              <span className="text-xs text-[#27835C]">▲ {d}</span>
+              <span className="text-xs text-success-ink">▲ {d}</span>
             </div>
           ))}
         </div>
@@ -97,7 +97,7 @@ export function HomePreview({ swatches, radius = "0.875rem", shell = "sidebar", 
 }
 
 function Label({ children }: { children: React.ReactNode }) {
-  return <p className="mb-2.5 text-xs font-bold tracking-[0.2px] text-[#9A8C86]">{children}</p>;
+  return <p className="mb-2.5 text-xs font-bold tracking-[0.2px] text-muted-foreground">{children}</p>;
 }
 
 export function OwnerThemePicker() {
@@ -156,15 +156,15 @@ export function OwnerThemePicker() {
   const section = (id: Tab) => ({ ref: (el: HTMLElement | null) => { refs.current[id] = el; }, className: "mb-6 scroll-mt-1" });
 
   return (
-    <div className="grid h-[calc(100vh-7rem)] min-h-[700px] overflow-hidden rounded-[22px] border border-[#E7DCCF] bg-[#EFE8DE] lg:grid-cols-[420px_1fr]" data-testid="owner-theme-picker">
-      <div className="flex min-h-0 flex-col bg-white shadow-[-1px_0_0_#E7DCCF]">
+    <div className="grid h-[calc(100vh-7rem)] min-h-[700px] overflow-hidden rounded-[22px] border border-border bg-muted lg:grid-cols-[420px_1fr]" data-testid="owner-theme-picker">
+      <div className="flex min-h-0 flex-col bg-card shadow-[-1px_0_0_var(--border)]">
         <div className="min-h-0 flex-1 overflow-y-auto px-7 pt-7">
-          <p className="mb-1.5 text-xs text-[#9A8C86]">الإعدادات ‹ المظهر</p>
-          <h1 className="mb-[22px] text-[26px] font-bold text-[#35151D]" style={{ fontFamily: DISPLAY }}>مظهر المتجر</h1>
-          <div role="tablist" className="sticky top-0 z-10 mb-[22px] flex rounded-[14px] bg-[#F3ECE3] p-1">
+          <p className="mb-1.5 text-xs text-muted-foreground">الإعدادات ‹ المظهر</p>
+          <h1 className="mb-[22px] text-[26px] font-bold text-foreground" style={{ fontFamily: DISPLAY }}>مظهر المتجر</h1>
+          <div role="tablist" className="sticky top-0 z-10 mb-[22px] flex rounded-[14px] bg-muted p-1">
             {TABS.map((t) => (
               <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => go(t.id)}
-                      className={`flex-1 rounded-[11px] py-2.5 text-[13px] font-bold transition ${tab === t.id ? "bg-white text-[#651E2C] shadow-[0_2px_8px_rgba(53,21,29,0.08)]" : "text-[#8A7A74]"}`}>
+                      className={`flex-1 rounded-[11px] py-2.5 text-[13px] font-bold transition ${tab === t.id ? "bg-white text-primary shadow-sm" : "text-muted-foreground"}`}>
                 {t.label}
               </button>
             ))}
@@ -178,11 +178,11 @@ export function OwnerThemePicker() {
                 return (
                   <li key={t.id}>
                     <button type="button" aria-pressed={on} onClick={() => set({ theme: t.id })}
-                            className={`w-full rounded-2xl border-2 p-1.5 text-start transition ${on ? "border-[#651E2C] bg-white shadow-[0_8px_22px_rgba(101,30,44,0.13)]" : "border-transparent bg-[#FAF6F0] hover:border-[#651E2C]/30"}`}>
+                            className={`w-full rounded-2xl border-2 p-1.5 text-start transition ${on ? "border-primary bg-white shadow-md" : "border-transparent bg-background hover:border-primary/30"}`}>
                       <Thumb swatches={t.swatches} />
-                      <span className="flex items-center justify-between px-1.5 pb-1 pt-2 text-[13px] font-bold text-[#35151D]">
+                      <span className="flex items-center justify-between px-1.5 pb-1 pt-2 text-[13px] font-bold text-foreground">
                         {t.name}
-                        {t.id === CLASSIC_THEME_ID && <em className="rounded-full bg-[#651E2C] px-2 py-0.5 text-[10px] font-bold not-italic text-white">الكلاسيكي</em>}
+                        {t.id === CLASSIC_THEME_ID && <em className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold not-italic text-primary-foreground">الكلاسيكي</em>}
                       </span>
                     </button>
                   </li>
@@ -195,10 +195,10 @@ export function OwnerThemePicker() {
             <Label>الألوان</Label>
             <div className="flex flex-wrap gap-2.5">
               <button type="button" aria-pressed={draft.palette === ""} onClick={() => set({ palette: "" })}
-                      className={`rounded-full px-4 text-xs font-bold ${draft.palette === "" ? "bg-[#651E2C] text-white" : "bg-[#F3ECE3] text-[#651E2C]"}`}>ألوان القالب</button>
+                      className={`rounded-full px-4 text-xs font-bold ${draft.palette === "" ? "bg-primary text-primary-foreground" : "bg-muted text-primary"}`}>ألوان القالب</button>
               {palettes.data.items.map((p) => (
                 <button key={p.id} type="button" title={p.id} aria-label={`لوحة ${p.id}`} aria-pressed={draft.palette === p.id} onClick={() => set({ palette: p.id })}
-                        className={`size-[38px] rounded-full shadow-[inset_0_0_0_3px_#fff,0_0_0_1px_#E1D6C9] ${draft.palette === p.id ? "!shadow-[inset_0_0_0_3px_#fff,0_0_0_3px_#651E2C]" : ""}`}
+                        className={`size-[38px] rounded-full shadow-[inset_0_0_0_3px_#fff,0_0_0_1px_#E1D6C9] ${draft.palette === p.id ? "!shadow-[inset_0_0_0_3px_var(--card),0_0_0_3px_var(--primary)]" : ""}`}
                         style={{ background: p.swatches[0] }} />
               ))}
             </div>
@@ -211,9 +211,9 @@ export function OwnerThemePicker() {
                 <div className="grid grid-cols-2 gap-2.5">
                   {[{ id: "", label: "خط القالب" }, ...palettes.data.families.map((f) => ({ id: f, label: f }))].map((f) => (
                     <button key={f.id} type="button" aria-pressed={draft[which] === f.id} onClick={() => set({ [which]: f.id } as Partial<Draft>)}
-                            className={`rounded-[14px] border-[1.5px] p-3 text-center transition ${draft[which] === f.id ? "border-[#651E2C] bg-[#FBF3F4]" : "border-[#EADFD2]"}`}>
+                            className={`rounded-[14px] border-[1.5px] p-3 text-center transition ${draft[which] === f.id ? "border-primary bg-accent" : "border-border"}`}>
                       <b className="mb-0.5 block text-[22px]" style={fam(f.id)}>أبجد</b>
-                      <small className="text-[11px] text-[#9A8C86]">{f.label}</small>
+                      <small className="text-[11px] text-muted-foreground">{f.label}</small>
                     </button>
                   ))}
                 </div>
@@ -226,21 +226,21 @@ export function OwnerThemePicker() {
             <div className="grid grid-cols-3 gap-2.5">
               {LAYOUT_MODES.map((l) => (
                 <button key={l.id} type="button" aria-pressed={layoutMode === l.id} onClick={() => setLayoutMode(l.id)}
-                        className={`rounded-[14px] border-[1.5px] p-3 text-center text-xs font-bold transition ${layoutMode === l.id ? "border-[#651E2C] bg-[#FBF3F4] text-[#651E2C]" : "border-[#EADFD2] text-[#35151D]"}`}>
+                        className={`rounded-[14px] border-[1.5px] p-3 text-center text-xs font-bold transition ${layoutMode === l.id ? "border-primary bg-accent text-primary" : "border-border text-foreground"}`}>
                   {SHELL_NAMES[l.id] ?? l.name.replace(/\s*\(.*\)$/, "")}
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-[#9A8C86]">يُحفظ على هذا الجهاز فقط ولا يغيّر ما يراه الآخرون.</p>
+            <p className="mt-2 text-[11px] text-muted-foreground">يُحفظ على هذا الجهاز فقط ولا يغيّر ما يراه الآخرون.</p>
           </section>
           <div className="h-4" />
         </div>
-        <div className="flex gap-2.5 border-t border-[#EADFD2] bg-white px-7 py-4">
-          <Button variant="outline" className="h-auto flex-[0.8] rounded-[13px] bg-[#F3ECE3] py-[13px] text-sm font-bold text-[#651E2C]" disabled={save.isPending || (isClassic && !dirty)}
+        <div className="flex gap-2.5 border-t border-border bg-white px-7 py-4">
+          <Button variant="outline" className="h-auto flex-[0.8] rounded-[13px] bg-muted py-[13px] text-sm font-bold text-primary" disabled={save.isPending || (isClassic && !dirty)}
                   onClick={() => { setDraft(CLASSIC_DRAFT); save.mutate(CLASSIC_DRAFT); }}>
             <RotateCcw /> رجوع إلى الكلاسيكي
           </Button>
-          <Button className="h-auto flex-1 rounded-[13px] bg-[#651E2C] py-[13px] text-sm font-bold text-white shadow-[0_6px_16px_rgba(101,30,44,0.27)] hover:bg-[#521723]" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
+          <Button className="h-auto flex-1 rounded-[13px] bg-primary py-[13px] text-sm font-bold text-primary-foreground shadow-md hover:bg-primary-hover" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
             {save.isPending ? <Spinner /> : dirty ? "حفظ المظهر" : "تم الحفظ"}
           </Button>
         </div>
@@ -248,15 +248,15 @@ export function OwnerThemePicker() {
 
       <div className="flex min-h-0 flex-col px-11 py-[34px]">
         <div className="mb-[18px] flex items-center justify-between">
-          <span className="text-[13px] text-[#8A7A74]">معاينة مباشرة بصفحة «الرئيسية»</span>
+          <span className="text-[13px] text-muted-foreground">معاينة مباشرة بصفحة «الرئيسية»</span>
           <button type="button" onClick={() => window.open(STUDIO_URL, "_blank", "noopener,noreferrer")}
-                  className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#651E2C] shadow-[0_2px_8px_rgba(53,21,29,0.06)]">
+                  className="rounded-full bg-white px-4 py-2 text-xs font-bold text-primary shadow-sm">
             تعديل أكثر في الاستوديو ↗
           </button>
         </div>
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-[26px] border border-[#EADFD2] bg-white shadow-[0_30px_70px_rgba(53,21,29,0.15)]">
+        <div className="relative min-h-0 flex-1 overflow-hidden rounded-[26px] border border-border bg-white shadow-[0_30px_70px_rgba(53,21,29,0.15)]">
           <HomePreview swatches={view.swatches} radius={view.radius} shell={layoutMode} fontFamily={draft.body ? `"${draft.body}", sans-serif` : undefined} />
-          <span className="absolute bottom-[22px] end-[22px] rounded-full bg-[#35151D]/90 px-4 py-[9px] text-xs text-white">
+          <span className="absolute bottom-[22px] end-[22px] rounded-full bg-brand-deep/90 px-4 py-[9px] text-xs text-brand-deep-foreground">
             {view.name}{draft.palette ? ` · ${draft.palette}` : ""}{draft.body ? ` · ${draft.body}` : ""}
           </span>
         </div>

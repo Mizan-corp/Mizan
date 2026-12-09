@@ -27,7 +27,7 @@ export default function RxLabsTab() {
               openDialog({ kind: "prescription" });
             }}
             size="sm"
-            className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-7 px-2.5 gap-1 font-semibold shadow-xs"
+            className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs h-7 px-2.5 gap-1 font-semibold shadow-xs"
           >
             <Plus className="size-3.5" />
             روشتة جديدة
@@ -79,7 +79,7 @@ export default function RxLabsTab() {
                   <Button
                     size="sm"
                     onClick={() => actions.dispensePrescription(rx.id)}
-                    className="text-xs h-7 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+                    className="text-xs h-7 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold"
                   >
                     صرف الدواء الآن
                   </Button>
@@ -110,7 +110,7 @@ export default function RxLabsTab() {
               openDialog({ kind: "lab" });
             }}
             size="sm"
-            className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-7 px-2.5 gap-1 font-semibold shadow-xs"
+            className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs h-7 px-2.5 gap-1 font-semibold shadow-xs"
           >
             <Plus className="size-3.5" />
             طلب فحص جديد
@@ -163,7 +163,7 @@ export default function RxLabsTab() {
                     onClick={() => {
                       openDialog({ kind: "labResult", order: lab });
                     }}
-                    className="text-xs h-7 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+                    className="text-xs h-7 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold"
                   >
                     تسجيل النتيجة
                   </Button>

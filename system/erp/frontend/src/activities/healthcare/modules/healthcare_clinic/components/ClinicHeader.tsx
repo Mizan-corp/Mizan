@@ -46,7 +46,7 @@ export default function ClinicHeader() {
               sound.click();
               openDialog({ kind: "booking" });
             }}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 h-9 text-xs font-semibold shadow-xs"
+            className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 h-9 text-xs font-semibold shadow-xs"
           >
             <Calendar className="size-4" />
             حجز موعد كشف فوري
