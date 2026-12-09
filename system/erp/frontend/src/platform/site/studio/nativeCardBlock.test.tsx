@@ -2,6 +2,8 @@
 // The card block in the studio: the tree rules, the structure rules, the inspector's setting
 // surface and the preview renderer. Mirrors system/core/backend/tests/test_card_block.py.
 import {describe,expect,it} from 'vitest';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createElement} from 'react';
 import TreePreview from './treerender';
@@ -50,6 +52,21 @@ describe('the card block in the studio tree',()=>{
    expect(()=>assertNativeTree(page(card({children:[child]})))).toThrow(/one link/);
    expect(()=>assertNativeTree(page(card({content:{en:{}},children:[child]})))).not.toThrow();
   }
+ });
+
+ it('takes a resting shadow from the same tokens as a column',()=>{
+  expect(nativeSettingChoices('card').shadow).toEqual(['s','m','l']);
+  const shadowed=page(card({settings:{desktop:{border:'hairline',background:'card',rounded:true,padding:'m',hover:'lift',shadow:'m'}}}));
+  expect(()=>assertNativeTree(shadowed)).not.toThrow();
+  expect(render(shadowed)).toContain('mz-shadow-m');
+  expect(()=>editNativeTree(page(),{kind:'setting',id:'n_crd1',device:'desktop',field:'shadow',value:'0 2px 4px red'})).toThrow();
+ });
+
+ it('stretches the column through its padded wrapper in the preview stylesheet',()=>{
+  const css=readFileSync(join(__dirname,'studio.css'),'utf8');
+  expect(css).toContain('.preview-frame .mz-node:has(>.mz-column > .mz-node > .mz-card){display:flex;flex-direction:column}');
+  expect(css).toContain('.preview-frame .mz-node:has(>.mz-column > .mz-node > .mz-card)>.mz-column{flex:1 0 auto;min-height:0}');
+  expect(css).toContain('.preview-frame .mz-node.mz-shadow-m>:first-child{box-shadow:0 6px 16px rgb(0 0 0/.12),0 2px 6px rgb(0 0 0/.08)}');
  });
 
  it('keeps the border to its tokens and the href to a safe link',()=>{

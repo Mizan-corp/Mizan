@@ -1233,8 +1233,13 @@ a.mz-card:focus-visible{outline:2px solid var(--primary,#651E2C);outline-offset:
 .mz-border-hairline{border:1px solid color-mix(in srgb,currentColor 16%,transparent)}
 .mz-border-strong{border:1px solid color-mix(in srgb,currentColor 45%,transparent)}
 .mz-border-brand{border:1px solid var(--primary,#651E2C)}
-/* Equal height across a row: the grid already stretches the cell, so the column hands its
-   height to the card and the card fills it. Only columns that actually hold a card change. */
+/* Equal height across a row: the grid stretches the cell, the cell hands its height to the
+   column inside it, and the column hands it on to the card. The grid item is the column's own
+   wrapper (the .mz-node that carries the column's padding), not the .mz-column element, so the
+   wrapper has to stretch too: flex rather than height:100%, which would not resolve inside the
+   wrapper's padding. Only columns that actually hold a card change. */
+.mz-node:has(>.mz-column > .mz-node > .mz-card){display:flex;flex-direction:column}
+.mz-node:has(>.mz-column > .mz-node > .mz-card)>.mz-column{flex:1 0 auto;min-height:0}
 .mz-column:has(>.mz-node>.mz-card){display:flex;flex-direction:column}
 .mz-column>.mz-node:has(>.mz-card){display:flex;flex-direction:column;flex:1 0 auto;min-height:0}
 .mz-column>.mz-node:has(>.mz-card)>.mz-card{flex:1 0 auto}

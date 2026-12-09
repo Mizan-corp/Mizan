@@ -125,9 +125,41 @@ def test_the_document_carries_the_border_rules_and_the_row_height():
                  ".mz-border-hairline{border:1px solid color-mix(in srgb,currentColor 16%,transparent)}",
                  ".mz-border-strong{border:1px solid color-mix(in srgb,currentColor 45%,transparent)}",
                  ".mz-border-brand{border:1px solid var(--primary,#651E2C)}",
+                 ".mz-node:has(>.mz-column > .mz-node > .mz-card){display:flex;flex-direction:column}",
+                 ".mz-node:has(>.mz-column > .mz-node > .mz-card)>.mz-column{flex:1 0 auto;min-height:0}",
                  ".mz-column:has(>.mz-node>.mz-card){display:flex;flex-direction:column}",
                  ".mz-column>.mz-node:has(>.mz-card)>.mz-card{flex:1 0 auto}"):
         assert rule in document, rule
+
+
+def test_the_card_fills_the_column_through_its_padded_wrapper():
+    """The grid stretches the column's wrapper (the .mz-node carrying the column's padding), not
+    the .mz-column inside it. Two cards in one row measured 341px and 389px until the wrapper
+    joined the chain: the rule that stretches it must stay scoped to columns holding a card, so a
+    column of ordinary blocks keeps its own height."""
+    document = render_document(page(), {"titles": {"en": "Hi"}, "languages": ["en"]}, lang="en")
+    assert ".mz-node:has(>.mz-column > .mz-node > .mz-card){display:flex;flex-direction:column}" in document
+    # Nothing global: the only display rule for a column's wrapper is the :has() one.
+    assert ".mz-column{display:flex" not in document
+    assert ".mz-node{display:flex" not in document
+
+
+def test_a_card_can_carry_a_shadow_at_rest():
+    """Shadow is the column's and the section's setting, now on the card: the token lands on the
+    block wrapper and the shared .mz-shadow-* rule draws it on the card surface, so the shadow
+    follows the card's corner radius and sits under its border."""
+    assert PAGE_BLOCKS["card"]["settings"]["shadow"] == ("choice", ("s", "m", "l"))
+    tree = page()
+    tree["children"][0]["children"][0]["children"][0]["settings"]["desktop"]["shadow"] = "m"
+    assert page_problems(tree, languages=("en",)) == []
+    html = render_page(tree, lang="en")
+    wrapper = html.split('<div id="n_crd1"')[1].split(">")[0]
+    assert "mz-shadow-m" in wrapper
+    # The token stays on the wrapper: the surface element only ever carries surface tokens.
+    assert "mz-shadow" not in html.split('<a class="mz-card')[1].split(">")[0]
+    bad = page()
+    bad["children"][0]["children"][0]["children"][0]["settings"]["desktop"]["shadow"] = "0 2px 4px red"
+    assert any("shadow must be one of: s, m, l" in p for p in page_problems(bad, languages=("en",)))
 
 
 def test_a_column_takes_the_same_border_tokens_as_a_card():
