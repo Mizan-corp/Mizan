@@ -47,20 +47,20 @@ export function MizanLogo({
       <defs>
         {/* Subtle linear gradients for rich origami faceting */}
         <linearGradient id="mizan-left-outer" x1="4" y1="4" x2="16" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#8A293B" />
-          <stop offset="100%" stopColor="#5E1B28" />
+          <stop offset="0%" stopColor="var(--mizan-mark-1)" />
+          <stop offset="100%" stopColor="var(--mizan-mark-2)" />
         </linearGradient>
         <linearGradient id="mizan-left-inner" x1="12" y1="4" x2="24" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#48151F" />
-          <stop offset="100%" stopColor="#2E0D14" />
+          <stop offset="0%" stopColor="var(--mizan-mark-3)" />
+          <stop offset="100%" stopColor="var(--mizan-mark-4)" />
         </linearGradient>
         <linearGradient id="mizan-right-inner" x1="36" y1="4" x2="24" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#48151F" />
-          <stop offset="100%" stopColor="#2E0D14" />
+          <stop offset="0%" stopColor="var(--mizan-mark-3)" />
+          <stop offset="100%" stopColor="var(--mizan-mark-4)" />
         </linearGradient>
         <linearGradient id="mizan-right-outer" x1="44" y1="4" x2="32" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#8A293B" />
-          <stop offset="100%" stopColor="#5E1B28" />
+          <stop offset="0%" stopColor="var(--mizan-mark-1)" />
+          <stop offset="100%" stopColor="var(--mizan-mark-2)" />
         </linearGradient>
       </defs>
 
@@ -87,12 +87,12 @@ export function MizanLogo({
       {/* Subtle top highlights for metallic/origami architectural edge */}
       <polygon
         points="9,6 12,10 18,17"
-        fill="#A63A4E"
+        fill="var(--mizan-mark-2)"
         opacity="0.35"
       />
       <polygon
         points="39,6 36,10 30,17"
-        fill="#A63A4E"
+        fill="var(--mizan-mark-2)"
         opacity="0.35"
       />
     </svg>
@@ -105,9 +105,9 @@ export function MizanLogo({
   // Text color based on theme
   const textColorClass =
     theme === "dark"
-      ? "text-[#FAF6F0]"
+      ? "text-brand-deep-foreground"
       : theme === "light"
-      ? "text-[#262321]"
+      ? "text-foreground"
       : "text-foreground";
 
   return (
