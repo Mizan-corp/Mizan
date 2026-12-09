@@ -19,9 +19,11 @@ Actions > **Deploy (homie)** > Run workflow (`.github/workflows/deploy-server.ym
 4. On homie the forced command logs in to GHCR with that token, then runs `/srv/mizan/deploy.sh <sha>`:
    back up, migrate, switch, health check. A failed migration leaves the running version untouched.
 
-CI must be green on the commit before you dispatch: the `verify` job refuses a release whose
-required checks are not successful on that commit, and refuses a commit that is not the current
-master head.
+Master's own CI must be green on the commit before you dispatch: the `verify` job refuses a
+release whose checks are not successful on that commit, and refuses a commit that is not the
+current master head. That means a release does not follow a merge immediately - the merge
+commit's CI is still running at that moment, including the full lane. Wait for it, then release.
+The check is the sequencing rule, not an obstacle to route around.
 
 ## Verifying what is live
 
@@ -45,6 +47,14 @@ non-zero, refusing the release, when:
 - a required check on the commit is missing, still running, or not successful;
 - any other check-run on the commit failed (this workflow's own in-flight jobs are ignored,
   and skipped or neutral checks do not refuse the release).
+
+Required check names are matched as they arrive, which is two shapes: a pull request run gives
+the bare name (`Unit tests (backends · installer · sdk)`), a master run wraps it in the reusable
+workflow that produced it (`Fast tiers (frontend · backend · unit · manage) / Unit tests (backends
+· installer · sdk)`). A required name matches a check-run whose name equals it or ends with ` / `
+plus it, so renaming the reusable workflow does not need a guard change. A refusal prints the
+required name it could not satisfy and then every check the commit actually carries, so the truth
+is in one place.
 
 It is additive to the reviewer, not a replacement: the guard decides *which* commit may be
 released, the reviewer decides *when*. Its tests are `system/core/backend/tests/test_deploy_release_guard.py`,

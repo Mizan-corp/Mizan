@@ -87,6 +87,32 @@ class ReleaseGuardTest(unittest.TestCase):
         self.assertEqual(out.returncode, 1)
         self.assertIn("required check 'Backend CI' is completed/failure", out.stderr)
 
+    def test_accepts_the_names_a_master_run_gives_them(self):
+        # On master the checks are wrapped in the reusable workflow that produced them:
+        # "Fast tiers (frontend · backend · unit · manage) / Unit tests (backends · installer · sdk)".
+        # The guard must not be bound to today's prefix, so it matches the suffix.
+        checks = [
+            f"Fast tiers (frontend · backend · unit · manage) / {n}" + "\tcompleted\tsuccess"
+            for n in REQUIRED
+        ]
+        out = run_guard(checks)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
+    def test_refuses_a_prefixed_required_check_that_failed(self):
+        checks = [green(n) for n in REQUIRED if n != "Backend CI"]
+        checks.append("Fast tiers (frontend · backend · unit · manage) / Backend CI\tcompleted\tfailure")
+        out = run_guard(checks)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("Backend CI", out.stderr)
+
+    def test_the_refusal_lists_the_checks_the_commit_actually_has(self):
+        # A name that changed shape is visible in the refusal itself, not one API call later.
+        checks = ["Fast tiers (x) / Something else\tcompleted\tsuccess"]
+        out = run_guard(checks)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("checks on " + SHA + ":", out.stderr)
+        self.assertIn("Fast tiers (x) / Something else = completed = success", out.stderr)
+
     def test_refuses_a_required_check_that_has_not_run(self):
         out = run_guard([green(n) for n in REQUIRED if n != "Unit tests (backends · installer · sdk)"])
         self.assertEqual(out.returncode, 1)
