@@ -55,6 +55,7 @@ The canon. Code, reviews and designs are measured against these.
 - [builder/](builder/) — the S2 page engine and page storage
 - [builder/card-block.md](builder/card-block.md) — the card block: border tokens, one-link cards, equal height across a row
 - [builder/service-request-validate-only.md](builder/service-request-validate-only.md) — validate a services form submit without creating an enquiry (test hook)
+- [builder/studio-inspector-labels.md](builder/studio-inspector-labels.md) — the inspector's setting labels and token words, one map with a raw-key fallback
 - [branding-onboarding-design.md](branding-onboarding-design.md) — workspace branding and onboarding redesign
 - [core-site-reflection-scope.md](core-site-reflection-scope.md) — shared core website reflection scope
 

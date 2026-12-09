@@ -74,6 +74,7 @@ export function safeNativeUrl(value: string, image = false): boolean {
   try { const u=new URL(value); return ['http:','https:'].includes(u.protocol) && !u.username && !u.password && (!u.port || ['80','443'].includes(u.port)); } catch { return false; }
 }
 export function nativeSettingChoices(type: string) { return settings[type] ?? {}; }
+export function nativeSettingTypes(): string[] { return Object.keys(settings); }
 export function nativeSettingUrls(type: string) { return urlSettings[type] ?? []; }
 export function nativeContentFields(type: string) { return fields[type] ?? {}; }
 export function nativeNodes(tree: PageNode): PageNode[] { return [tree,...(tree.children ?? []).flatMap(nativeNodes)]; }
