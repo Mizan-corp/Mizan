@@ -27,6 +27,16 @@ describe('studio inspector layout', () => {
   it('does not reserve it when the panel is hidden or nothing is selected', () => {
     expect(studioLayoutClass('add', 'n_hd01', 'n_page')).toBe('tools-open');
     expect(studioLayoutClass(null, undefined, undefined)).toBe('');
+    // Closing the panel clears the selection, so the rail track goes away with it.
+    expect(studioLayoutClass(null, '', 'n_page')).toBe('');
+  });
+
+  it('closes the panel when its close button is used', () => {
+    // The button is labelled "Close element settings" but only re-selected the page root,
+    // so the panel could not be dismissed at any width: the user had no way past it.
+    const source = readFileSync(join(process.cwd(), 'src/platform/site/studio/NativeStudio.tsx'), 'utf8');
+    expect(source).toContain("onClick={()=>setSelected('')}>×</button>");
+    expect(source).not.toContain('onClick={()=>history&&setSelected(history.tree.id)}>×</button>');
   });
 
   it('keeps the inspector to a rail width, never the canvas width', () => {
