@@ -79,25 +79,25 @@ export default function BanquetEventsView() {
   });
 
   return (
-    <div className="space-y-6 text-[#262321]" dir="rtl">
+    <div className="space-y-6 text-foreground" dir="rtl">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-l from-[#651E2C]/5 via-[#FAF6F0] to-[#FAF6F0] border border-[#651E2C]/15 shadow-sm">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-l from-primary/5 via-background to-background border border-primary/15 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-[#651E2C] text-[#FAF6F0] flex items-center justify-center shadow-md">
+          <div className="w-12 h-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-md">
             <Users className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold font-serif text-[#262321]">الحفلات والمؤتمرات والقاعات (Banquets)</h2>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-[#651E2C]/10 text-[#651E2C] font-mono font-bold">HOT-BNQ</span>
+              <h2 className="text-xl font-bold font-serif text-foreground">الحفلات والمؤتمرات والقاعات (Banquets)</h2>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-bold">HOT-BNQ</span>
             </div>
-            <p className="text-xs text-[#262321]/70 mt-0.5">حجوزات القاعات الكبرى والاجتماعات، تنسيق برامج البوفيه والضيافة، وتتبع الحضور</p>
+            <p className="text-xs text-foreground/70 mt-0.5">حجوزات القاعات الكبرى والاجتماعات، تنسيق برامج البوفيه والضيافة، وتتبع الحضور</p>
           </div>
         </div>
 
         <Button
           onClick={() => setShowNewModal(true)}
-          className="bg-[#651E2C] hover:bg-[#521824] text-[#FAF6F0] text-xs font-semibold px-4 py-2 rounded-xl shadow transition"
+          className="bg-primary hover:bg-primary text-primary-foreground text-xs font-semibold px-4 py-2 rounded-xl shadow transition"
         >
           <Plus className="w-4 h-4 ml-1.5" />
           حجز قاعة وفعالية جديدة
@@ -105,25 +105,25 @@ export default function BanquetEventsView() {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center justify-between gap-3 p-3 bg-[#FAF6F0] rounded-xl border border-[#651E2C]/10 text-xs">
+      <div className="flex items-center justify-between gap-3 p-3 bg-background rounded-xl border border-primary/10 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-[#262321]/70">تصفية الحالة:</span>
+          <span className="font-semibold text-foreground/70">تصفية الحالة:</span>
           {["all", "confirmed", "in_progress", "completed", "cancelled"].map((st) => (
             <button
               key={st}
               onClick={() => setFilterStatus(st)}
               className={`px-3 py-1 rounded-lg transition font-medium ${
                 filterStatus === st
-                  ? "bg-[#651E2C] text-[#FAF6F0] shadow-xs"
-                  : "bg-white text-[#262321]/80 hover:bg-[#651E2C]/5 border border-[#651E2C]/10"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "bg-white text-foreground/80 hover:bg-primary/5 border border-primary/10"
               }`}
             >
               {st === "all" ? "كافة الفعاليات" : st === "confirmed" ? "مؤكدة" : st === "in_progress" ? "جارية حالياً" : st === "completed" ? "منتهية" : "ملغاة"}
             </button>
           ))}
         </div>
-        <div className="text-xs text-[#262321]/60 font-medium">
-          إجمالي الفعاليات: <span className="num font-bold text-[#651E2C]">{filteredEvents.length}</span>
+        <div className="text-xs text-foreground/60 font-medium">
+          إجمالي الفعاليات: <span className="num font-bold text-primary">{filteredEvents.length}</span>
         </div>
       </div>
 
@@ -132,14 +132,14 @@ export default function BanquetEventsView() {
         {filteredEvents.map((ev) => (
           <div
             key={ev.id}
-            className="p-5 rounded-2xl border border-[#651E2C]/15 bg-white shadow-xs hover:shadow-md transition space-y-3"
+            className="p-5 rounded-2xl border border-primary/15 bg-white shadow-xs hover:shadow-md transition space-y-3"
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-[11px] font-mono font-bold text-[#651E2C] px-2 py-0.5 rounded-md bg-[#651E2C]/10">
+                <span className="text-[11px] font-mono font-bold text-primary px-2 py-0.5 rounded-md bg-primary/10">
                   {ev.booking_ref}
                 </span>
-                <h4 className="text-sm font-bold text-[#262321] mt-1.5">{ev.hall_name}</h4>
+                <h4 className="text-sm font-bold text-foreground mt-1.5">{ev.hall_name}</h4>
               </div>
               <span
                 className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${
@@ -154,41 +154,41 @@ export default function BanquetEventsView() {
               </span>
             </div>
 
-            <div className="space-y-1.5 text-xs text-[#262321]/70 border-y border-[#651E2C]/10 py-2.5">
+            <div className="space-y-1.5 text-xs text-foreground/70 border-y border-primary/10 py-2.5">
               <div className="flex justify-between">
                 <span>العميل:</span>
-                <span className="font-semibold text-[#262321]">{ev.client_name} ({ev.client_phone})</span>
+                <span className="font-semibold text-foreground">{ev.client_name} ({ev.client_phone})</span>
               </div>
               <div className="flex justify-between">
                 <span>المناسبة:</span>
-                <span className="font-medium text-[#262321]">{ev.event_type}</span>
+                <span className="font-medium text-foreground">{ev.event_type}</span>
               </div>
               <div className="flex justify-between">
                 <span>التاريخ والوقت:</span>
-                <span className="num font-medium text-[#262321]">{ev.event_date} ({ev.start_time} - {ev.end_time})</span>
+                <span className="num font-medium text-foreground">{ev.event_date} ({ev.start_time} - {ev.end_time})</span>
               </div>
               <div className="flex justify-between">
                 <span>عدد الحضور:</span>
-                <span className="num font-bold text-[#651E2C]">{ev.guest_count} فرد</span>
+                <span className="num font-bold text-primary">{ev.guest_count} فرد</span>
               </div>
               <div className="flex justify-between">
                 <span>باقة الضيافة:</span>
-                <span className="text-[11px] text-[#262321]/80">{ev.catering_package}</span>
+                <span className="text-[11px] text-foreground/80">{ev.catering_package}</span>
               </div>
             </div>
 
             <div className="flex items-center justify-between text-xs pt-1">
               <div>
-                <span className="text-[10px] text-[#262321]/60 block">المبلغ الإجمالي</span>
-                <span className="num font-bold text-sm text-[#651E2C]">{ev.total_amount?.toLocaleString()} ج.م</span>
+                <span className="text-[10px] text-foreground/60 block">المبلغ الإجمالي</span>
+                <span className="num font-bold text-sm text-primary">{ev.total_amount?.toLocaleString()} ج.م</span>
               </div>
               <div className="text-left">
-                <span className="text-[10px] text-[#262321]/60 block">العربون المسدد</span>
+                <span className="text-[10px] text-foreground/60 block">العربون المسدد</span>
                 <span className="num font-bold text-xs text-emerald-700">{ev.deposit_amount?.toLocaleString()} ج.م</span>
               </div>
             </div>
 
-            <div className="pt-2 flex items-center justify-end gap-1.5 border-t border-[#651E2C]/5">
+            <div className="pt-2 flex items-center justify-end gap-1.5 border-t border-primary/5">
               {ev.status === "confirmed" && (
                 <Button
                   size="sm"
@@ -202,7 +202,7 @@ export default function BanquetEventsView() {
                 <Button
                   size="sm"
                   onClick={() => handleStatusChange(ev.id, "completed")}
-                  className="bg-[#651E2C] hover:bg-[#521824] text-white text-[11px] py-1 px-2.5 h-auto rounded-lg"
+                  className="bg-primary hover:bg-primary text-white text-[11px] py-1 px-2.5 h-auto rounded-lg"
                 >
                   إغلاق الفعالية
                 </Button>
@@ -215,9 +215,9 @@ export default function BanquetEventsView() {
       {/* Modal: New Banquet Booking */}
       {showNewModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl border border-[#651E2C]/20 shadow-2xl max-w-lg w-full p-6 text-right space-y-4">
-            <div className="flex items-center justify-between border-b border-[#651E2C]/10 pb-3">
-              <h3 className="font-bold font-serif text-lg text-[#262321]">حجز قاعة وتنظيم فعالية</h3>
+          <div className="bg-white rounded-2xl border border-primary/20 shadow-2xl max-w-lg w-full p-6 text-right space-y-4">
+            <div className="flex items-center justify-between border-b border-primary/10 pb-3">
+              <h3 className="font-bold font-serif text-lg text-foreground">حجز قاعة وتنظيم فعالية</h3>
               <button onClick={() => setShowNewModal(false)} className="text-gray-400 hover:text-gray-600">
                 <X className="w-5 h-5" />
               </button>
@@ -225,11 +225,11 @@ export default function BanquetEventsView() {
 
             <form onSubmit={handleCreate} className="space-y-3 text-xs">
               <div>
-                <label className="block font-medium mb-1 text-[#262321]">القاعة المختارة:</label>
+                <label className="block font-medium mb-1 text-foreground">القاعة المختارة:</label>
                 <select
                   value={form.hall_name}
                   onChange={(e) => setForm({ ...form, hall_name: e.target.value })}
-                  className="w-full text-xs p-2 rounded-lg border border-[#651E2C]/20 bg-white"
+                  className="w-full text-xs p-2 rounded-lg border border-primary/20 bg-white"
                 >
                   <option value="قاعة اللؤلؤة الكبرى (Grand Pearl Ballroom)">قاعة اللؤلؤة الكبرى (Grand Pearl Ballroom - سعة 500)</option>
                   <option value="قاعة النيل للمؤتمرات (Nile Conference Hall)">قاعة النيل للمؤتمرات (Nile Conference Hall - سعة 200)</option>
@@ -239,7 +239,7 @@ export default function BanquetEventsView() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">اسم العميل / الجهة:</label>
+                  <label className="block font-medium mb-1 text-foreground">اسم العميل / الجهة:</label>
                   <Input
                     required
                     value={form.client_name}
@@ -249,7 +249,7 @@ export default function BanquetEventsView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">رقم الهاتف للتواصل:</label>
+                  <label className="block font-medium mb-1 text-foreground">رقم الهاتف للتواصل:</label>
                   <Input
                     required
                     value={form.client_phone}
@@ -262,7 +262,7 @@ export default function BanquetEventsView() {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">تاريخ الفعالية:</label>
+                  <label className="block font-medium mb-1 text-foreground">تاريخ الفعالية:</label>
                   <Input
                     type="date"
                     required
@@ -272,7 +272,7 @@ export default function BanquetEventsView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">من:</label>
+                  <label className="block font-medium mb-1 text-foreground">من:</label>
                   <Input
                     type="time"
                     required
@@ -282,7 +282,7 @@ export default function BanquetEventsView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">إلى:</label>
+                  <label className="block font-medium mb-1 text-foreground">إلى:</label>
                   <Input
                     type="time"
                     required
@@ -295,7 +295,7 @@ export default function BanquetEventsView() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">نوع المناسبة:</label>
+                  <label className="block font-medium mb-1 text-foreground">نوع المناسبة:</label>
                   <Input
                     required
                     value={form.event_type}
@@ -305,7 +305,7 @@ export default function BanquetEventsView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">عدد الحضور المتوقع:</label>
+                  <label className="block font-medium mb-1 text-foreground">عدد الحضور المتوقع:</label>
                   <Input
                     type="number"
                     min="10"
@@ -318,7 +318,7 @@ export default function BanquetEventsView() {
               </div>
 
               <div>
-                <label className="block font-medium mb-1 text-[#262321]">باقة الضيافة والطعام:</label>
+                <label className="block font-medium mb-1 text-foreground">باقة الضيافة والطعام:</label>
                 <Input
                   required
                   value={form.catering_package}
@@ -330,17 +330,17 @@ export default function BanquetEventsView() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">إجمالي تكلفة العقد:</label>
+                  <label className="block font-medium mb-1 text-foreground">إجمالي تكلفة العقد:</label>
                   <Input
                     type="number"
                     required
                     value={form.total_amount}
                     onChange={(e) => setForm({ ...form, total_amount: parseFloat(e.target.value) || 0 })}
-                    className="text-xs num font-bold text-[#651E2C]"
+                    className="text-xs num font-bold text-primary"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">العربون المدفوع مقدماً:</label>
+                  <label className="block font-medium mb-1 text-foreground">العربون المدفوع مقدماً:</label>
                   <Input
                     type="number"
                     required
@@ -351,11 +351,11 @@ export default function BanquetEventsView() {
                 </div>
               </div>
 
-              <div className="pt-3 flex justify-end gap-2 border-t border-[#651E2C]/10">
+              <div className="pt-3 flex justify-end gap-2 border-t border-primary/10">
                 <Button type="button" variant="outline" onClick={() => setShowNewModal(false)} className="text-xs">
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-[#651E2C] hover:bg-[#521824] text-white text-xs font-semibold px-4">
+                <Button type="submit" className="bg-primary hover:bg-primary text-white text-xs font-semibold px-4">
                   تثبيت الحجز والعقد
                 </Button>
               </div>
