@@ -134,11 +134,11 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           <div className="flex items-center gap-1.5">
             <span className="font-bold truncate max-w-[125px]">{tenant?.name ?? "ميزان"}</span>
             {sectorBadge ? (
-              <span className="rounded bg-chip px-1.5 py-0.5 text-[10px] font-bold text-chip-foreground shrink-0 border border-chip-foreground/20">
+              <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {sectorBadge.split(" ")[0]}
               </span>
             ) : currentPreset ? (
-              <span className="rounded bg-chip px-1.5 py-0.5 text-[10px] font-bold text-chip-foreground shrink-0 border border-chip-foreground/20">
+              <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {currentPreset.name.split(" ")[0]}
               </span>
             ) : null}
@@ -160,7 +160,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                 <span className="text-[10px] font-bold text-primary flex items-center gap-1">
                   <span>منظومة النشاط التخصصية</span>
                 </span>
-                <span className="rounded-full bg-chip px-1.5 py-0.2 text-[10px] font-bold text-chip-foreground border border-chip-foreground/20">
+                <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground">
                   {sectorBadge ? sectorBadge.split(" ")[0] : "مخصصة"} ✓
                 </span>
               </div>
@@ -469,10 +469,10 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
         {/* Active Shift Indicator */}
         <Link to={tenantTo("/shifts")} className="hidden sm:block">
           {shift.data ? (
-            <Badge variant="success" className="h-7 gap-1.5 px-2.5 text-[11px] font-semibold">
-              <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground">
+              <span className="size-1.5 animate-pulse rounded-full bg-chip-foreground/70" aria-hidden />
               وردية نشطة · <span className="num">{dateTime(shift.data.started_at)}</span>
-            </Badge>
+            </span>
           ) : (
             <Badge variant="secondary" className="h-7 gap-1.5 px-2.5 text-[11px] text-muted-foreground hover:text-foreground">
               <Clock className="size-3" aria-hidden />

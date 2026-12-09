@@ -137,6 +137,11 @@
   /* Small chips: a pale brand pill with a deep brand label, both derived from the palette
      primary so every palette gets a pair that clears 4.5:1 at chip size (contrast test:
      system/core/backend/tests/test_shell_chip_contrast.py). */
+  /* Small chips: the approved mockup's pale brand pill with a deep brand label. Both are derived
+     from the palette primary so every palette gets a pair that clears 4.5:1 at chip size (contrast
+     test: system/core/backend/tests/test_shell_chip_contrast.py). On the default palette this is
+     #E0F5FC behind #005C80, 6.52:1; the mockup's own label (#007EA7 on #E0F3FB) measures 4.05:1,
+     so the label sits one step deeper than the image to keep the text readable. */
   --chip: color-mix(in srgb, var(--primary) 12%, var(--card));
   --chip-foreground: color-mix(in srgb, var(--primary) 55%, #000);
   --secondary: #F4F8FA;
