@@ -14,13 +14,25 @@ vi.mock("@app/platform/site/studio/WebsiteModuleSettings", () => ({ default: () 
 // Orders and published-products panels have their own suites.
 vi.mock("./WebsiteOrders", () => ({ default: () => <div data-testid="orders-panel" /> }));
 vi.mock("./WebsiteMaintenance", () => ({ default: () => <div data-testid="maintenance-panel" /> }));
+// The pages list reads /site/pages through the studio's own client; the stub returns
+// whatever the case needs, so no request leaves the test.
+const site = vi.hoisted(() => ({ listPages: vi.fn() }));
+vi.mock("@app/platform/site/studio/sitePages", () => ({
+  createSitePagesClient: () => ({ listPages: site.listPages }),
+}));
 vi.mock("./WebsitePublishedProducts", () => ({ default: () => <div data-testid="products-panel" /> }));
 
 import WebsitePage, { studioLaunchUrl } from "./WebsitePage";
 import { getUILang, setUILang } from "@app/platform/site/studio/uiStrings";
 import { useI18nStore } from "@/i18n";
 
+const pageRow = (id: string, title: string, slug: string, status = "published") => ({
+  id, slug, titles: { ar: title, en: title }, status, has_draft: false, published: status === "published",
+  is_home: false, created_at: null, updated_at: null,
+});
+
 afterEach(() => {
+  site.listPages.mockReset();
   cleanup();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -39,6 +51,7 @@ describe("studioLaunchUrl", () => {
 
 describe("WebsitePage", () => {
   it("launches the standalone Studio in a new tab from the header action", () => {
+    site.listPages.mockResolvedValue({ items: [] });
     vi.stubGlobal("open", state.open);
     render(<WebsitePage />);
     fireEvent.click(screen.getByRole("button", { name: /فتح Studio/ }));
@@ -46,19 +59,49 @@ describe("WebsitePage", () => {
   });
 
   it("mounts the orders, maintenance and published-products surfaces", () => {
+    site.listPages.mockResolvedValue({ items: [] });
     render(<WebsitePage />);
     expect(screen.getByTestId("orders-panel")).toBeTruthy();
     expect(screen.getByTestId("maintenance-panel")).toBeTruthy();
     expect(screen.getByTestId("products-panel")).toBeTruthy();
   });
 
-  it("has no pages management list (page lifecycle lives in Studio)", () => {
+  // 2026-12-09: the page rows are navigation, not management. Each row opens the Studio
+  // on that page so the owner reaches any page in two clicks; creating, designing,
+  // publishing, renaming and archiving stay in Studio (the 2026-11-25 split).
+  it("opens the Studio on a page when its row is clicked", async () => {
+    site.listPages.mockResolvedValue({ items: [pageRow("p1", "الرئيسية", "home"), pageRow("p2", "من نحن", "about", "draft")] });
+    vi.stubGlobal("open", state.open);
     render(<WebsitePage />);
-    expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.queryByText("الصفحات")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /من نحن/ }));
+    expect(state.open).toHaveBeenCalledWith("/studio-preview.html?page=p2", "_blank", "noopener,noreferrer");
+  });
+
+  it("keeps page lifecycle in Studio: the list has no create, publish, rename or archive action", async () => {
+    site.listPages.mockResolvedValue({ items: [pageRow("p1", "الرئيسية", "home")] });
+    render(<WebsitePage />);
+    await screen.findByRole("button", { name: /الرئيسية/ });
+    expect(screen.queryByRole("button", { name: /صفحة جديدة/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /نشر|أرشفة|إعادة تسمية/ })).toBeNull();
+  });
+
+  it("says there are no pages yet instead of showing an empty list", async () => {
+    site.listPages.mockResolvedValue({ items: [] });
+    render(<WebsitePage />);
+    expect(await screen.findByText(/لسه مفيش صفحات/)).toBeTruthy();
+  });
+
+  it("offers a retry when the pages do not load", async () => {
+    site.listPages.mockRejectedValueOnce(new Error("offline"));
+    render(<WebsitePage />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    site.listPages.mockResolvedValue({ items: [pageRow("p1", "الرئيسية", "home")] });
+    fireEvent.click(screen.getByRole("button", { name: "حاول تاني" }));
+    expect(await screen.findByRole("button", { name: /الرئيسية/ })).toBeTruthy();
   });
 
   it("syncs embedded Studio components to the ERP locale without persisting over the Studio choice", async () => {
+    site.listPages.mockResolvedValue({ items: [] });
     useI18nStore.getState().setLocale("ar");
     render(<WebsitePage />);
     await waitFor(() => expect(getUILang()).toBe("ar"));
