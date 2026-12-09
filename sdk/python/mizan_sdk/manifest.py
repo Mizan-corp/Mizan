@@ -672,6 +672,10 @@ PAGE_BLOCKS = {
              "settings": {"visible": "bool", "border": ("border", PAGE_BORDER),
                           "padding": _choices(*PAGE_SPACING),
                           "background": _choices("background", "card", "primary", "dark", "dark_raised"),
+                          # Same shadow tokens as the column and the section: the token lands on
+                          # the wrapper and the shared .mz-shadow-* rule draws it on the card
+                          # surface, so a card can sit on the page with a shadow before hover.
+                          "shadow": _choices("s", "m", "l"),
                           "rounded": "bool", "hover": _choices("lift", "glow")},
              "content": {"href": "href"}},
     "canvas": {"version": 1, "category": "layout", "children": "blocks", "per_page": 1,

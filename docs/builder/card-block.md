@@ -4,7 +4,7 @@ Status: added 2026-12-08, additive to the page engine. No existing page tree cha
 and nothing here deploys on its own.
 
 A card is a container a normal user can put inside a column: a surface that holds basic blocks
-and carries a border, a background, a corner radius and padding. It is what the service cards
+and carries a border, a background, a corner radius, padding and a resting shadow. It is what the service cards
 on allwirya.live are built from, and the reason the page-block catalog grew a `border` setting.
 
 ## Declaration
@@ -16,7 +16,7 @@ into `sdk/python/mizan_sdk/manifest.py`:
 | --- | --- |
 | category | `layout` (it holds children) |
 | children | `blocks` (the basic blocks: heading, text, image, button, icon, icon_list, form, and the storefront blocks) |
-| settings | `visible`, `border`, `padding`, `background`, `rounded`, `hover`, plus the shared motion settings |
+| settings | `visible`, `border`, `padding`, `background`, `shadow`, `rounded`, `hover`, plus the shared motion settings |
 | content | `href` |
 
 A card is the only `layout` block allowed among the basic blocks, so it sits inside a column
@@ -55,17 +55,38 @@ them like any other container.
 
 ## Equal height across a row
 
-The grid already stretches each cell to the tallest one. Inside a column, a card used to stop at
-its own content height, so a row of cards came out ragged and a user had to reason about the
-column's own content height. Two rules fix it, scoped to columns that actually hold a card:
+The grid stretches each cell to the tallest one, but a cell is the column's own wrapper — the
+`.mz-node` that carries the column's padding — not the `.mz-column` element inside it. A card
+stops at its content height unless every element in that chain passes the height down, so the
+first version of this block still came out ragged: two cards in one row measured 341px and
+389px, and forcing the column to `height:100%` by hand made both 389px. The chain is now four
+rules, all scoped to columns that actually hold a card:
 
 ```
+.mz-node:has(>.mz-column > .mz-node > .mz-card){display:flex;flex-direction:column}
+.mz-node:has(>.mz-column > .mz-node > .mz-card)>.mz-column{flex:1 0 auto;min-height:0}
 .mz-column:has(>.mz-node>.mz-card){display:flex;flex-direction:column}
 .mz-column>.mz-node:has(>.mz-card){display:flex;flex-direction:column;flex:1 0 auto;min-height:0}
 .mz-column>.mz-node:has(>.mz-card)>.mz-card{flex:1 0 auto}
 ```
 
-A column with no card in it is untouched.
+Flex rather than a percentage height, because a percentage inside the wrapper's padding does
+not resolve: the wrapper is the stretched grid item, so it hands its height to the column, the
+column hands it to the card's wrapper, and the card fills that. The wrapper rule is one `:has()`
+with descendant combinators, never a `:has()` inside a `:has()`: a nested one is an invalid
+selector and the browser drops the whole rule, which is exactly how the first fix silently did
+nothing. A column with no card in it is
+untouched, and so is every other block inside a column that holds a card.
+
+## Shadow at rest
+
+`shadow` is the setting the column and the section already carry, with the same tokens (`s`,
+`m`, `l`) and the same rule: the token lands on the block wrapper and the shared
+`.mz-node.mz-shadow-*>:first-child` rule draws it on the card's surface, so the shadow follows
+the card's corner radius and sits under the border. It is the one thing the allwirya.live
+service cards have that the block was missing: a white card on the page background reads as a
+surface because of the shadow, not the hairline. A new card still starts with no shadow, so
+nothing that exists today changes shape.
 
 ## Hover
 
@@ -83,8 +104,8 @@ shadow) or `glow` (a brand-coloured ring). It applies to the card surface, honou
   arrives inside a new column.
 - Add panel: `library/blocks/catalog.ts` (`card_row`, three finished cards in one row) and the
   studio palette, which now inserts a real card node instead of a column styled to look like one.
-- Inspector: the border, background, padding, rounded and hover controls are generated from the
-  schema; the link field comes from the content fields.
+- Inspector: the border, background, padding, shadow, rounded and hover controls are generated
+  from the schema; the link field comes from the content fields.
 - Preview: `treerender.tsx` and the `.preview-frame` rules in `studio.css` mirror the document
   block for block.
 

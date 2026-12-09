@@ -42,6 +42,7 @@ def test_card_block_sits_in_a_column_with_a_border_token():
     from mizan_sdk.manifest import PAGE_BLOCKS, PAGE_BORDER
 
     assert PAGE_BLOCKS["card"]["settings"]["border"] == ("border", PAGE_BORDER)
+    assert PAGE_BLOCKS["card"]["settings"]["shadow"] == ("choice", ("s", "m", "l"))
     card = {"id": "n_crd1", "type": "card",
             "settings": {"desktop": {"border": "brand", "padding": "m", "rounded": True}},
             "content": {"en": {"href": "/services"}},
