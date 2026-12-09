@@ -667,10 +667,13 @@ ERP wrote a sale movement that took the balance to -1. Nothing in the flow said 
   mistake cannot silently unlock overselling. No schema change: `extra` is already read and written
   by the products API. A product that is not stock-counted (`stock_status` other than `tracked`) is
   always sellable and never refused, and `qty` 0 (removing a line) is never a sale.
-- GAP CLOSED (same PR): the ERP's product form carries the switch now - «السماح بالبيع عند نفاد
-  المخزون», declared by the inventory manifest's product form and bound to `extra.allow_backorder`,
-  reading the stored value on open and sending a real boolean either way. Before this the flag was
-  only reachable through the products API, which is not a setting a merchant can use.
+- GAP CLOSED (same PR): the ERP's product form carries the switches now - «يتتبع المخزون»
+  (`stock_status`, the column the guard counts on) and «السماح بالبيع عند نفاد المخزون»
+  (`extra.allow_backorder`), both declared by the inventory manifest's product form, reading the
+  stored value on open and sending a real boolean either way. Before this neither was reachable
+  from the ERP at all: the flag only through the products API, and tracking not even there in the
+  UI. On the test tenant every one of the 95 products was `untracked`, so the guard could not have
+  fired for any of them until a merchant could mark one tracked.
 - Still open: the refusal names no number. Telling the visitor what is actually available ("المتاح:
   2") needs the balance at render time, which the page does not read today; the copy is generic
   until then.

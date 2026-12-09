@@ -1,4 +1,4 @@
-"""The product form carries the backorder toggle.
+"""The product form carries the two switches the stock guard depends on.
 
 A per-product backorder setting nobody can reach is not a setting: the flag lives
 in the product's `extra` JSON (`allow_backorder`), and the product form is where a
@@ -33,6 +33,13 @@ class ProductBackorderFieldTests(unittest.TestCase):
         self.assertTrue(field.get("label"))
         self.assertFalse(field.get("hidden"))
         self.assertFalse(field.get("locked"))
+
+    def test_the_product_form_declares_the_tracking_switch(self):
+        # The guard only applies to a product that is stock-counted, and nothing in
+        # the ERP could mark one: without this field the guard could never fire.
+        self.assertIn("stock_status", self.fields)
+        self.assertTrue(self.fields["stock_status"].get("label"))
+        self.assertFalse(self.fields["stock_status"].get("hidden"))
 
     def test_the_form_key_is_the_one_the_stock_guard_reads(self):
         # One key, two sides: the form writes extra.allow_backorder, the guard reads it.
