@@ -53,14 +53,20 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  if(kind==='contact_form')return row([col([h('We would love to hear from you.',2),t('Visitors send a message through this form; you read every message in the Website tab.'),node('form',{title:'Contact us',name_label:'Name',email_label:'Email',phone_label:'Phone',message_label:'Message',submit_label:'Send',success_message:'Thank you! We will get back to you soon.'},{desktop:{field_name:true,field_phone:false}})])]);
  if(kind==='category_cards')return row([1,2,3].map(i=>col([art('Category artwork '+i,i%2===0),h('Category name '+i),t('One short line about this category. Replace it with your own.'),node('button',{label:'Browse category',href:'#'},{desktop:{style:'ghost'}})])));
  if(kind==='features')return node('columns',{}, {desktop:{columns:3,gap:'m'},mobile:{stack:true}},['Thoughtful by design','Made for real life','Room for your ideas'].map((title,i)=>node('column',{}, {desktop:{padding:'s'}},[node('heading',{text:title},{desktop:{level:3}}),node('text',{html:`<p>Benefit ${i+1}: explain what makes your work different, in your own words.</p>`})])));
- if(kind==='quote')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{align:'center',padding:'s'}},[node('heading',{text:'Good work starts with a different question.'},{desktop:{level:2,align:'center'}}),node('text',{html:'<p>A thought worth sharing. Add your own attribution here.</p>'},{desktop:{align:'center'}})])]);
- if(kind==='contact')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{padding:'s'}},[node('heading',{text:'Let’s make something meaningful.'},{desktop:{level:2}}),node('text',{html:'<p>Tell visitors how to reach you. Edit the button destination before using it on your website.</p>'}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);
- const heading=node('heading',{text:kind==='callout'?'Make your next move':kind==='story'?'A story worth sharing':'Make room for something better'},{desktop:{level:2}});
- const text=node('text',{html:'<p>Your own words go here. Select any element to make this section yours.</p>'});
- const button=node('button',{label:'Explore more',href:'#'},{desktop:{style:'primary'}});
- const copy=node('column',{}, {},[heading,text,button]);
+ if(kind==='quote')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{align:'center',padding:'m'}},[node('heading',{text:'Good work starts with a different question.'},{desktop:{level:2,align:'center'}}),node('text',{html:'<p>A thought worth sharing. Add your own attribution here.</p>'},{desktop:{align:'center'}})])]);
+ if(kind==='contact')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{padding:'m'}},[node('heading',{text:'Let’s make something meaningful.'},{desktop:{level:2}}),node('text',{html:'<p>Tell visitors how to reach you. Edit the button destination before using it on your website.</p>'}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);
+ // Rule zero: the default has to make the block look finished and do its job.
+ // A callout that reads like body text is not a callout, so it takes the site's
+ // own dark surface; the hero stays light on purpose (a light opening is a real
+ // design, not a defect) and gets real spacing and a headline-sized title
+ // instead; the story stays neutral between the two.
+ const onDark=kind==='callout';
+ const heading=node('heading',{text:kind==='callout'?'Make your next move':kind==='story'?'A story worth sharing':'Make room for something better'},{desktop:{level:kind==='hero'?1:2,...(kind==='hero'?{size:'l' as const}:{}),...(onDark?{tone:'on_dark' as const}:{})}});
+ const text=node('text',{html:'<p>Your own words go here. Select any element to make this section yours.</p>'},{desktop:onDark?{tone:'on_dark' as const}:{}});
+ const button=node('button',{label:'Explore more',href:'#'},{desktop:{style:onDark?'soft' as const:'primary' as const}});
+ const copy=node('column',{}, {desktop:{padding:'l' as const,align:'start' as const}},[heading,text,button]);
  const media=node('column',{}, {},[node('image',{alt:'Editable decorative form'},{desktop:{art:kind==='story'?'sculpture_alt':'sculpture',rounded:true}})]);
- return node('columns',{}, {desktop:{columns:kind==='callout'?1:2,gap:'l'},mobile:{stack:true}},kind==='callout'?[copy]:kind==='story'?[media,copy]:[copy,media]);
+ return node('columns',{}, {desktop:{columns:kind==='callout'?1:2,gap:'l' as const,...(onDark?{bleed:true,background:'dark' as const}:{})},mobile:{stack:true}},kind==='callout'?[copy]:kind==='story'?[media,copy]:[copy,media]);
 }
 
 /** Templates replace page-body composition only. The page/root identity and shared site theme remain owned by the existing page. */
