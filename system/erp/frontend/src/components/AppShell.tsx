@@ -134,11 +134,11 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           <div className="flex items-center gap-1.5">
             <span className="font-bold truncate max-w-[125px]">{tenant?.name ?? "ميزان"}</span>
             {sectorBadge ? (
-              <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[9px] font-bold text-primary shrink-0 border border-primary/30">
+              <span className="rounded bg-card px-1.5 py-0.5 text-[9px] font-bold text-foreground shrink-0 border border-primary/40">
                 {sectorBadge.split(" ")[0]}
               </span>
             ) : currentPreset ? (
-              <span className="rounded bg-sidebar-primary/20 px-1.5 py-0.5 text-[9px] font-bold text-sidebar-primary shrink-0">
+              <span className="rounded bg-card px-1.5 py-0.5 text-[9px] font-bold text-foreground shrink-0 border border-sidebar-primary/40">
                 {currentPreset.name.split(" ")[0]}
               </span>
             ) : null}
@@ -160,7 +160,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                 <span className="text-[10px] font-bold text-primary flex items-center gap-1">
                   <span>منظومة النشاط التخصصية</span>
                 </span>
-                <span className="rounded-full bg-primary/20 px-1.5 py-0.2 text-[9px] font-bold text-primary">
+                <span className="rounded-full bg-card px-1.5 py-0.2 text-[9px] font-bold text-foreground border border-primary/40">
                   {sectorBadge ? sectorBadge.split(" ")[0] : "مخصصة"} ✓
                 </span>
               </div>
