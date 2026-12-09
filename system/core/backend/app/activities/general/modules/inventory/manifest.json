@@ -141,6 +141,14 @@
         {
           "key": "description",
           "label": "الوصف"
+        },
+        {
+          "key": "stock_status",
+          "label": "يتتبع المخزون"
+        },
+        {
+          "key": "allow_backorder",
+          "label": "السماح بالبيع عند نفاد المخزون"
         }
       ]
     }

@@ -24,6 +24,7 @@ import { useVat, type TaxCode } from "@app/lib/vat";
 import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
+import { BACKORDER_KEY, BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inventory/components/ProductSwitches";
 import { groupSubcategories } from "@activities/general/modules/inventory/lib";
 
 interface Product extends ProductRow {
@@ -31,7 +32,7 @@ interface Product extends ProductRow {
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", retail_price: "", wholesale_price: "", cost_price: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "" };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", retail_price: "", wholesale_price: "", cost_price: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -67,7 +68,7 @@ export default function ProductsPage() {
   function openEdit(p: Product) {
     setForm({
       name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit, description: p.description ?? "",
-      retail_price: p.retail_price, wholesale_price: p.wholesale_price,
+      retail_price: p.retail_price, wholesale_price: p.wholesale_price, stock_status: p.stock_status ?? "untracked",
       cost_price: p.cost_price ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
     });
     setExtra(p.extra ?? {});
@@ -79,7 +80,7 @@ export default function ProductsPage() {
       const body: Record<string, unknown> = {
         name: form.name, name_en: form.name_en.trim() || null, slug: form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
         description: form.description.trim() || null,
-        retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0",
+        retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0", stock_status: form.stock_status,
         subcategory_id: form.subcategory_id || null, tax_code: form.tax_code,
         extra: cleanExtra(extra),
       };
@@ -203,6 +204,17 @@ export default function ProductsPage() {
                   {(vat.data?.codes ?? [{ code: "standard", label: "خاضع للضريبة (14%)" }, { code: "zero", label: "خاضع بنسبة صفر" },
                     { code: "exempt", label: "معفى من الضريبة" }]).map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
                 </Select>
+              ),
+              // The stock rules the storefront applies are per product, so both live
+              // here: whether stock is counted at all, and whether this product may
+              // be sold past zero on purpose.
+              stock_status: (
+                <TrackingSwitch id="f-product-stock_status" tracked={form.stock_status}
+                                onChange={(v) => setForm({ ...form, stock_status: v ? "tracked" : "untracked" })} />
+              ),
+              [BACKORDER_KEY]: (
+                <BackorderSwitch id={`f-product-${BACKORDER_KEY}`} value={extra[BACKORDER_KEY]}
+                                 onChange={(v) => setExtra({ ...extra, [BACKORDER_KEY]: v })} />
               ),
               subcategory_id: (
                 <Select id="f-product-subcategory_id" value={form.subcategory_id} onChange={(e) => setForm({ ...form, subcategory_id: e.target.value })}>

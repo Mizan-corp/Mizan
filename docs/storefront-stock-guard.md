@@ -47,8 +47,20 @@ even when there is no cart to draw.
 The code is one the router chose; the visitor's request can never put text on the
 page through it, and any other value renders nothing.
 
-## What a merchant still cannot do
+## Setting it per product
 
-Set the flag from the ERP product form: it is readable and writable through the
-products API (`extra.allow_backorder`) but the form has no switch yet. See
-`docs/studio-gap-register.md`, 2026-12-10.
+Two switches on the ERP's product form, both declared by the inventory module's
+manifest (`forms.product.fields`) and rendered by the product screen
+(`components/ProductSwitches.tsx`):
+
+- «يتتبع المخزون» - `stock_status`. Only a tracked product is counted, and only a
+  tracked product can be refused. An untracked product is always sellable.
+- «السماح بالبيع عند نفاد المخزون» - `extra.allow_backorder`. A tracked product
+  that may be sold past zero on purpose.
+
+Each reads the stored value when the form opens and sends a real value either way,
+so turning one back off reaches the server. The products API accepts both directly.
+
+A shop that never marks anything tracked gets no refusals and no change in
+behaviour: the guard is inert until the merchant turns tracking on, product by
+product.
