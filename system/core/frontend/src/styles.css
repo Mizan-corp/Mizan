@@ -124,6 +124,14 @@
   --primary-hover: #33BDF0;
   --brand-deep: #00171F;
   --brand-deep-foreground: #FFFFFF;
+
+  /* The Mizan mark. It follows the palette primary by default; give these four a
+     literal colour to keep the mark Mizan-owned while the platform wears another
+     palette. One place, so the decision is one edit. */
+  --mizan-mark-1: color-mix(in srgb, var(--primary) 78%, #000);
+  --mizan-mark-2: color-mix(in srgb, var(--primary) 58%, #000);
+  --mizan-mark-3: color-mix(in srgb, var(--primary) 40%, #000);
+  --mizan-mark-4: color-mix(in srgb, var(--primary) 24%, #000);
   --secondary: #F4F8FA;
   --secondary-foreground: #0D2430;
   --muted: #F4F8FA;

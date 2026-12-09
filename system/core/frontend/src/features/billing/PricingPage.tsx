@@ -130,11 +130,11 @@ export default function PricingPage({
 
   return (
     <Layout>
-      <div className="py-16 sm:py-24 space-y-20 bg-[#FAF6F0] text-[#262321] transition-colors">
+      <div className="py-16 sm:py-24 space-y-20 bg-background text-foreground transition-colors">
         {/* 1. Hero Section */}
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#E7D6C1] bg-white/80 px-4 py-1.5 text-xs font-semibold text-[#651E2C] shadow-xs">
-            <Sparkles className="size-3.5 text-[#B86B76]" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-4 py-1.5 text-xs font-semibold text-primary shadow-xs">
+            <Sparkles className="size-3.5 text-primary" />
             <span>
               {isAr
                 ? "باقات اشتراك مرنة بالجنيه المصري — تفعيل فوري وبوابات سداد متعددة"
@@ -142,21 +142,21 @@ export default function PricingPage({
             </span>
           </div>
 
-          <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-[#262321] leading-[1.15]">
+          <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-foreground leading-[1.15]">
             {isAr ? (
               <>
                 استثمار مدروس وشفاف <br />
-                <span className="italic text-[#B86B76]">لتحقيق التوازن التشغيلي</span>
+                <span className="italic text-primary">لتحقيق التوازن التشغيلي</span>
               </>
             ) : (
               <>
                 Predictable, transparent investment <br />
-                <span className="italic text-[#B86B76]">in your operational balance</span>
+                <span className="italic text-primary">in your operational balance</span>
               </>
             )}
           </h1>
 
-          <p className="mx-auto max-w-2xl text-base sm:text-lg text-[#77716E] font-body leading-relaxed">
+          <p className="mx-auto max-w-2xl text-base sm:text-lg text-muted-foreground font-body leading-relaxed">
             {isAr
               ? "اختر الباقة المناسبة لحجم منشأتك. بدون رسوم خفية، مع إمكانية الترقية أو الإلغاء في أي وقت."
               : "Choose the package tailored to your business scale. No hidden fees, upgrade or adjust branches anytime."}
@@ -165,21 +165,21 @@ export default function PricingPage({
           {/* Billing cycle toggle */}
           <div className="pt-4 flex flex-wrap items-center justify-center gap-4">
             {/* Monthly / Annual Toggle with sliding layoutId indicator */}
-            <div className="relative inline-flex items-center rounded-full border border-[#E7D6C1] bg-white p-1 shadow-xs">
+            <div className="relative inline-flex items-center rounded-full border border-border bg-card p-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => { setBillingCycle("monthly"); setPriceChanged(true); }}
                 className={`relative z-10 rounded-full px-5 py-2 text-xs font-semibold transition-colors ${
                   billingCycle === "monthly"
-                    ? "text-white"
-                    : "text-[#77716E] hover:text-[#262321]"
+                    ? "text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {billingCycle === "monthly" && (
                   <motion.div
                     layoutId="billingToggleActive"
                     transition={{ type: "spring", stiffness: 450, damping: 30 }}
-                    className="absolute inset-0 rounded-full bg-[#651E2C] shadow-xs z-[-1]"
+                    className="absolute inset-0 rounded-full bg-primary shadow-xs z-[-1]"
                   />
                 )}
                 <span>{isAr ? "الدفع الشهري" : "Monthly Billing"}</span>
@@ -189,23 +189,23 @@ export default function PricingPage({
                 onClick={() => { setBillingCycle("annual"); setPriceChanged(true); }}
                 className={`relative z-10 rounded-full px-5 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
                   billingCycle === "annual"
-                    ? "text-white"
-                    : "text-[#77716E] hover:text-[#262321]"
+                    ? "text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {billingCycle === "annual" && (
                   <motion.div
                     layoutId="billingToggleActive"
                     transition={{ type: "spring", stiffness: 450, damping: 30 }}
-                    className="absolute inset-0 rounded-full bg-[#651E2C] shadow-xs z-[-1]"
+                    className="absolute inset-0 rounded-full bg-primary shadow-xs z-[-1]"
                   />
                 )}
                 <span>{isAr ? "الدفع السنوي" : "Annual Billing"}</span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                     billingCycle === "annual"
-                      ? "bg-white/20 text-white"
-                      : "bg-[#B86B76]/20 text-[#651E2C]"
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-primary/20 text-primary"
                   }`}
                 >
                   {isAr ? "شهران مجانًا" : "2 months free"}
@@ -218,15 +218,15 @@ export default function PricingPage({
 
           {/* Active Tenant Workspace Quota Status */}
           {tenant && subInfo && (
-            <div className="mx-auto mt-6 max-w-2xl rounded-2xl border border-[#B86B76]/30 bg-white p-4 text-start shadow-xs">
-              <div className="flex items-center justify-between border-b border-[#E7D6C1] pb-3">
+            <div className="mx-auto mt-6 max-w-2xl rounded-2xl border border-primary/30 bg-card p-4 text-start shadow-xs">
+              <div className="flex items-center justify-between border-b border-border pb-3">
                 <div className="flex items-center gap-2">
                   <span className="size-2 rounded-full bg-emerald-600 animate-pulse" />
-                  <span className="text-xs font-semibold text-[#262321]">
+                  <span className="text-xs font-semibold text-foreground">
                     {isAr ? "المساحة النشطة:" : "Active Workspace:"}{" "}
-                    <span className="font-bold text-[#651E2C]">{tenant.name}</span>
+                    <span className="font-bold text-primary">{tenant.name}</span>
                   </span>
-                  <Badge variant="outline" className="text-[10px] text-[#651E2C] border-[#B86B76]/40">
+                  <Badge variant="outline" className="text-[10px] text-primary border-primary/40">
                     {tenant.plan.toUpperCase()}
                   </Badge>
                 </div>
@@ -237,21 +237,21 @@ export default function PricingPage({
                 )}
               </div>
               <div className="mt-3 grid grid-cols-3 gap-3 text-xs">
-                <div className="rounded-xl border border-[#E7D6C1] bg-[#FAF6F0] p-2.5">
-                  <span className="text-[11px] text-[#77716E] block">{isAr ? "المستخدمون:" : "Users:"}</span>
-                  <span className="font-bold font-mono text-[#262321]">
+                <div className="rounded-xl border border-border bg-background p-2.5">
+                  <span className="text-[11px] text-muted-foreground block">{isAr ? "المستخدمون:" : "Users:"}</span>
+                  <span className="font-bold font-mono text-foreground">
                     {subInfo.usage.current_users} / {subInfo.limits.max_users >= 999 ? "∞" : subInfo.limits.max_users}
                   </span>
                 </div>
-                <div className="rounded-xl border border-[#E7D6C1] bg-[#FAF6F0] p-2.5">
-                  <span className="text-[11px] text-[#77716E] block">{isAr ? "الفروع:" : "Branches:"}</span>
-                  <span className="font-bold font-mono text-[#262321]">
+                <div className="rounded-xl border border-border bg-background p-2.5">
+                  <span className="text-[11px] text-muted-foreground block">{isAr ? "الفروع:" : "Branches:"}</span>
+                  <span className="font-bold font-mono text-foreground">
                     {subInfo.usage.current_branches} / {subInfo.limits.max_branches >= 999 ? "∞" : subInfo.limits.max_branches}
                   </span>
                 </div>
-                <div className="rounded-xl border border-[#E7D6C1] bg-[#FAF6F0] p-2.5">
-                  <span className="text-[11px] text-[#77716E] block">{isAr ? "مبيعات الشهر:" : "Monthly Sales:"}</span>
-                  <span className="font-bold font-mono text-[#262321]">
+                <div className="rounded-xl border border-border bg-background p-2.5">
+                  <span className="text-[11px] text-muted-foreground block">{isAr ? "مبيعات الشهر:" : "Monthly Sales:"}</span>
+                  <span className="font-bold font-mono text-foreground">
                     {subInfo.usage.current_monthly_sales}
                   </span>
                 </div>
@@ -276,29 +276,29 @@ export default function PricingPage({
                   key={plan.id}
                   className={`relative flex flex-col justify-between rounded-3xl transition-all duration-300 p-8 sm:p-10 ${
                     isPopular
-                      ? "border-2 border-[#651E2C] bg-gradient-to-b from-[#F7E7E9] via-white to-white shadow-xl shadow-[#651E2C]/10 ring-1 ring-[#651E2C]"
-                      : "border border-[#E7D6C1] bg-white/90 hover:bg-white shadow-xs"
+                      ? "border-2 border-primary bg-gradient-to-b from-primary/10 via-card to-card shadow-xl shadow-primary/10 ring-1 ring-primary"
+                      : "border border-border bg-card/90 hover:bg-card shadow-xs"
                   }`}
                 >
                   {isPopular && (
-                    <div className="absolute -top-3.5 start-1/2 -translate-x-1/2 rounded-full bg-[#651E2C] px-4 py-1 text-[11px] font-bold text-white shadow-xs">
+                    <div className="absolute -top-3.5 start-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-[11px] font-bold text-primary-foreground shadow-xs">
                       {isAr ? "الباقة الأكثر اختياراً" : "Most Popular Choice"}
                     </div>
                   )}
 
                   <div className="space-y-6">
                     <div>
-                      <h2 className="font-display text-2xl font-bold text-[#262321]">
+                      <h2 className="font-display text-2xl font-bold text-foreground">
                         {isAr ? plan.name.split("(")[0].trim() : plan.en.name}
                       </h2>
-                      <p className="mt-2 text-xs text-[#77716E] leading-relaxed">
+                      <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
                         {isAr ? plan.tagline : plan.en.tagline}
                       </p>
                     </div>
 
-                    <div className="border-y border-[#E7D6C1] py-5">
+                    <div className="border-y border-border py-5">
                       <div className="flex items-baseline gap-1.5 overflow-hidden">
-                        <span className="font-display text-4xl sm:text-5xl font-normal text-[#262321] font-mono">
+                        <span className="font-display text-4xl sm:text-5xl font-normal text-foreground font-mono">
                           {symbol}
                           <motion.span
                             key={price}
@@ -310,11 +310,11 @@ export default function PricingPage({
                             {price.toLocaleString("en-US")}
                           </motion.span>
                         </span>
-                        <span className="text-xs font-semibold text-[#77716E]">
+                        <span className="text-xs font-semibold text-muted-foreground">
                           {period}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#B86B76] font-medium font-mono">
+                      <p className="mt-1 text-[11px] text-primary font-medium font-mono">
                         {billingCycle === "annual"
                           ? (isAr ? "(تُدفع سنويًا: شهران مجانًا)" : "(Billed yearly: 2 months free)")
                           : (isAr ? "(فاتورة شهرية مرنة)" : "(Flexible monthly billing)")}
@@ -322,13 +322,13 @@ export default function PricingPage({
                     </div>
 
                     <div className="space-y-3">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#77716E]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                         {isAr ? "المزايا المتضمنة:" : "Included Capabilities:"}
                       </p>
-                      <ul className="space-y-2.5 text-xs text-[#262321]">
+                      <ul className="space-y-2.5 text-xs text-foreground">
                         {(isAr ? plan.features : plan.en.features).map((feat, idx) => (
                           <li key={idx} className="flex items-start gap-2.5 leading-relaxed">
-                            <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-[#FAF6F0] text-[#651E2C] border border-[#E7D6C1]">
+                            <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-background text-primary border border-border">
                               <Check className="size-2.5 stroke-[3]" />
                             </span>
                             <span>{feat}</span>
@@ -338,15 +338,15 @@ export default function PricingPage({
                     </div>
                   </div>
 
-                  <div className="mt-8 pt-6 border-t border-[#E7D6C1]">
+                  <div className="mt-8 pt-6 border-t border-border">
                     <MizanMagnetic className="w-full">
                       <Button
                         onClick={() => handlePlanClick(plan)}
                         size="lg"
                         className={`w-full rounded-xl py-3 text-xs font-bold transition-all ${
                           isPopular
-                            ? "bg-[#651E2C] text-white hover:bg-[#521723] shadow-md"
-                            : "border border-[#E7D6C1] bg-[#FAF6F0] text-[#262321] hover:bg-[#E7D6C1]"
+                            ? "bg-primary text-primary-foreground hover:bg-primary-hover shadow-md"
+                            : "border border-border bg-background text-foreground hover:bg-muted"
                         }`}
                       >
                         {isCurrent
@@ -376,64 +376,64 @@ export default function PricingPage({
         {/* 3. Detailed Feature Comparison Matrix */}
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="text-center space-y-2 mb-8">
-            <h2 className="font-display text-2xl sm:text-3xl font-normal text-[#262321]">
+            <h2 className="font-display text-2xl sm:text-3xl font-normal text-foreground">
               {isAr ? "جدول المقارنة التفصيلي للميزات" : "Comprehensive Feature Comparison"}
             </h2>
-            <p className="text-xs text-[#77716E]">
+            <p className="text-xs text-muted-foreground">
               {isAr
                 ? "مقارنة دقيقة لجميع الصلاحيات والحصص والخيارات المعمارية"
                 : "Exact comparison of quotas, operational permissions, and infrastructure"}
             </p>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-[#E7D6C1] bg-white shadow-xs">
-            <table className="w-full text-start text-xs text-[#262321]">
+          <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
+            <table className="w-full text-start text-xs text-foreground">
               <thead>
-                <tr className="border-b border-[#E7D6C1] bg-[#FAF6F0] text-[#77716E]">
+                <tr className="border-b border-border bg-background text-muted-foreground">
                   <th className="py-4 px-6 text-start font-bold uppercase tracking-wider">
                     {isAr ? "الميزة / القدرة" : "Feature / Capability"}
                   </th>
                   <th className="py-4 px-4 text-center font-bold">{isAr ? "البداية (Starter)" : "Starter"}</th>
-                  <th className="py-4 px-4 text-center font-bold text-[#651E2C] bg-[#651E2C]/5">
+                  <th className="py-4 px-4 text-center font-bold text-primary bg-primary/5">
                     {isAr ? "المحترفين (Pro)" : "Pro"}
                   </th>
                   <th className="py-4 px-4 text-center font-bold">{isAr ? "المؤسسات (Enterprise)" : "Enterprise"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E7D6C1]">
+              <tbody className="divide-y divide-border">
                 {comparisonFeatures.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-[#FAF6F0]/50 transition-colors">
-                    <td className="py-3.5 px-6 font-medium text-[#262321]">
+                  <tr key={idx} className="hover:bg-background/50 transition-colors">
+                    <td className="py-3.5 px-6 font-medium text-foreground">
                       {isAr ? row.nameAr : row.nameEn}
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       {typeof row.starter === "boolean" ? (
                         row.starter ? (
-                          <Check className="mx-auto size-4 text-[#27835C] stroke-[2.5]" />
+                          <Check className="mx-auto size-4 text-success stroke-[2.5]" />
                         ) : (
-                          <span className="text-[#77716E]">—</span>
+                          <span className="text-muted-foreground">—</span>
                         )
                       ) : (
                         <span className="font-mono">{row.starter}</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-center bg-[#651E2C]/5">
+                    <td className="py-3.5 px-4 text-center bg-primary/5">
                       {typeof row.pro === "boolean" ? (
                         row.pro ? (
-                          <Check className="mx-auto size-4 text-[#651E2C] stroke-[2.5]" />
+                          <Check className="mx-auto size-4 text-primary stroke-[2.5]" />
                         ) : (
-                          <span className="text-[#77716E]">—</span>
+                          <span className="text-muted-foreground">—</span>
                         )
                       ) : (
-                        <span className="font-mono font-bold text-[#651E2C]">{row.pro}</span>
+                        <span className="font-mono font-bold text-primary">{row.pro}</span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       {typeof row.enterprise === "boolean" ? (
                         row.enterprise ? (
-                          <Check className="mx-auto size-4 text-[#27835C] stroke-[2.5]" />
+                          <Check className="mx-auto size-4 text-success stroke-[2.5]" />
                         ) : (
-                          <span className="text-[#77716E]">—</span>
+                          <span className="text-muted-foreground">—</span>
                         )
                       ) : (
                         <span className="font-mono font-semibold">{row.enterprise}</span>
@@ -449,10 +449,10 @@ export default function PricingPage({
         {/* 4. Frequently Asked Questions (FAQ Accordions) */}
         <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="text-center space-y-2 mb-8">
-            <h2 className="font-display text-2xl sm:text-3xl font-normal text-[#262321]">
+            <h2 className="font-display text-2xl sm:text-3xl font-normal text-foreground">
               {isAr ? "الأسئلة الشائعة حول الباقات والسداد" : "Frequently Asked Questions"}
             </h2>
-            <p className="text-xs text-[#77716E]">
+            <p className="text-xs text-muted-foreground">
               {isAr ? "إجابات شفافة عن الفوترة والتجديد وإلغاء الاشتراك" : "Transparent answers about billing, upgrades, and cancellations"}
             </p>
           </div>
@@ -463,19 +463,19 @@ export default function PricingPage({
               return (
                 <div
                   key={idx}
-                  className="rounded-xl border border-[#E7D6C1] bg-white overflow-hidden transition-all shadow-xs"
+                  className="rounded-xl border border-border bg-card overflow-hidden transition-all shadow-xs"
                 >
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     aria-controls={`pricing-faq-${idx}`}
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full flex items-center justify-between p-5 text-start font-semibold text-xs sm:text-sm text-[#262321] hover:text-[#651E2C] transition-colors"
+                    className="w-full flex items-center justify-between p-5 text-start font-semibold text-xs sm:text-sm text-foreground hover:text-primary transition-colors"
                   >
                     <span>{isAr ? faq.qAr : faq.qEn}</span>
                     <ChevronDown
-                      className={`size-4 text-[#77716E] transition-transform duration-200 shrink-0 ms-2 ${
-                        isOpen ? "rotate-180 text-[#651E2C]" : ""
+                      className={`size-4 text-muted-foreground transition-transform duration-200 shrink-0 ms-2 ${
+                        isOpen ? "rotate-180 text-primary" : ""
                       }`}
                     />
                   </button>
@@ -483,7 +483,7 @@ export default function PricingPage({
                   <div
                     id={`pricing-faq-${idx}`}
                     hidden={!isOpen}
-                    className="px-5 pb-5 text-xs text-[#77716E] leading-relaxed border-t border-[#E7D6C1]/50 pt-3"
+                    className="px-5 pb-5 text-xs text-muted-foreground leading-relaxed border-t border-border/50 pt-3"
                   >
                     {isAr ? faq.aAr : faq.aEn}
                   </div>
@@ -495,12 +495,12 @@ export default function PricingPage({
 
         {/* 5. Final CTA Banner */}
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl bg-[#35151D] p-8 sm:p-12 text-center text-[#F5EBDD] space-y-6 shadow-xl relative overflow-hidden">
+          <div className="rounded-3xl bg-brand-deep p-8 sm:p-12 text-center text-brand-deep-foreground space-y-6 shadow-xl relative overflow-hidden">
             <div className="relative z-10 space-y-3">
-              <h2 className="font-display text-2xl sm:text-4xl font-normal tracking-tight text-white">
+              <h2 className="font-display text-2xl sm:text-4xl font-normal tracking-tight text-brand-deep-foreground">
                 {isAr ? "هل تحتاج إلى استشارة متخصصة لمؤسستك؟" : "Need custom enterprise requirements?"}
               </h2>
-              <p className="mx-auto max-w-xl text-xs sm:text-sm text-[#E7D6C1] font-body leading-relaxed">
+              <p className="mx-auto max-w-xl text-xs sm:text-sm text-brand-deep-foreground font-body leading-relaxed">
                 {isAr
                   ? "تواصل معنا لنخطط معك الاستضافة المخصصة أو التشغيل داخل منشأتك ونقل بياناتك الحالية."
                   : "Talk to us about a dedicated server, running Mizan on your own premises, and bringing your existing data over."}
@@ -510,7 +510,7 @@ export default function PricingPage({
                   render={<SiteLink to={sitePath("/contact")} />}
                   nativeButton={false}
                   size="lg"
-                  className="bg-[#651E2C] text-white hover:bg-[#8A293B] rounded-full px-6 py-2.5 text-xs font-bold"
+                  className="bg-primary text-primary-foreground hover:bg-primary-hover rounded-full px-6 py-2.5 text-xs font-bold"
                 >
                   {isAr ? "تواصل معنا" : "Contact us"}
                 </Button>
@@ -519,7 +519,7 @@ export default function PricingPage({
                     onClick={() => ownerPanel("/")}
                     size="lg"
                     variant="outline"
-                    className="border-[#E7D6C1]/30 bg-transparent text-[#F5EBDD] hover:bg-white/10 rounded-full px-6 py-2.5 text-xs font-bold"
+                    className="border-border/30 bg-transparent text-brand-deep-foreground hover:bg-brand-deep-foreground/10 rounded-full px-6 py-2.5 text-xs font-bold"
                   >
                     {isAr ? "العودة إلى لوحتك" : "Back to your panel"}
                   </Button>
@@ -529,7 +529,7 @@ export default function PricingPage({
                     nativeButton={false}
                     size="lg"
                     variant="outline"
-                    className="border-[#E7D6C1]/30 bg-transparent text-[#F5EBDD] hover:bg-white/10 rounded-full px-6 py-2.5 text-xs font-bold"
+                    className="border-border/30 bg-transparent text-brand-deep-foreground hover:bg-brand-deep-foreground/10 rounded-full px-6 py-2.5 text-xs font-bold"
                   >
                     {isAr ? "تجربة مجانية فورية" : "Start 14-Day Free Trial"}
                   </Button>
