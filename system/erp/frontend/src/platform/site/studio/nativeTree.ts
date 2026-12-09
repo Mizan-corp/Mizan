@@ -51,7 +51,7 @@ const settings: Record<string, Record<string, readonly (string|number|boolean)[]
   account_wishlist:{visible:[true,false]},
   services_catalog:{visible:[true,false]},service_request:{visible:[true,false]},
 };
-const fields: Record<string, Record<string, number>> = {section:{},columns:{},column:{},card:{href:2000},heading:{text:200},text:{html:20000},image:{src:2000,alt:300},button:{label:80,href:2000},icon_list:{},icon:{},form:{title:120,name_label:40,email_label:40,phone_label:40,message_label:40,submit_label:40,success_message:200},cart:{title:120,empty_message:200,qty_label:40,update_label:40,remove_label:40,total_label:40},checkout:{title:120,name_label:40,phone_label:40,address_label:40,notes_label:40,submit_label:40,success_message:200,order_label:40},maintenance_track:{title:120,code_label:40,phone_label:40,submit_label:40,not_found_text:200},account:{title:120,phone_label:40,send_label:40,code_label:40,verify_label:40,signed_in_message:200,signout_label:40,error_text:200},account_addresses:{title:120,empty_text:200,label_label:40,name_label:40,phone_label:40,address_label:40,save_label:40,delete_label:40,default_label:40,default_badge:40,saved_text:200,error_text:200,full_text:200,signin_text:200},account_orders:{title:120,empty_text:200,signin_text:200,status_pending:40,status_confirmed:40,status_preparing:40,status_out_for_delivery:40,status_completed:40,status_cancelled:40},account_wishlist:{title:120,empty_text:200,signin_text:200,remove_label:40},add_to_cart:{label:80,product:80},services_catalog:{title:120,empty_message:200,starting_price_label:40},service_request:{title:120,intro:300,name_label:40,phone_label:40,service_label:40,note_label:40,submit_label:40,success_message:200,empty_message:200}};
+const fields: Record<string, Record<string, number>> = {section:{},columns:{},column:{},card:{href:2000},heading:{text:600},text:{html:40000},image:{src:2000,alt:500},button:{label:120,href:2000},icon_list:{},icon:{},form:{title:120,name_label:40,email_label:40,phone_label:40,message_label:40,submit_label:40,success_message:200},cart:{title:120,empty_message:200,qty_label:40,update_label:40,remove_label:40,total_label:40},checkout:{title:120,name_label:40,phone_label:40,address_label:40,notes_label:40,submit_label:40,success_message:200,order_label:40},maintenance_track:{title:120,code_label:40,phone_label:40,submit_label:40,not_found_text:200},account:{title:120,phone_label:40,send_label:40,code_label:40,verify_label:40,signed_in_message:200,signout_label:40,error_text:200},account_addresses:{title:120,empty_text:200,label_label:40,name_label:40,phone_label:40,address_label:40,save_label:40,delete_label:40,default_label:40,default_badge:40,saved_text:200,error_text:200,full_text:200,signin_text:200},account_orders:{title:120,empty_text:200,signin_text:200,status_pending:40,status_confirmed:40,status_preparing:40,status_out_for_delivery:40,status_completed:40,status_cancelled:40},account_wishlist:{title:120,empty_text:200,signin_text:200,remove_label:40},add_to_cart:{label:80,product:80},services_catalog:{title:120,empty_message:200,starting_price_label:40},service_request:{title:120,intro:300,name_label:40,phone_label:40,service_label:40,note_label:40,submit_label:40,success_message:200,empty_message:200}};
 // Free-text URL settings (validated with safeNativeUrl, image rules), rendered as text
 // inputs in the inspector instead of choice selects. Mirrored from the manifest's "url" kind.
 const urlSettings: Record<string, readonly string[]> = {section:['background_image'],column:['background_image']};
@@ -75,6 +75,18 @@ export function safeNativeUrl(value: string, image = false): boolean {
 }
 export function nativeSettingChoices(type: string) { return settings[type] ?? {}; }
 export function nativeSettingTypes(): string[] { return Object.keys(settings); }
+// A field that refuses text must say so. The inspector shows this the moment a value reaches
+// its limit, so a rejected fill is visible instead of silently dropped.
+export function fieldLimitNotice(length: number, max: number, ar: boolean): string | null {
+  if (!Number.isFinite(max) || max <= 0) return null;
+  if (length >= max) {
+    return ar
+      ? `الحد الأقصى ${max} حرف. النص الطويل مكانه بلوك نص.`
+      : `Limit reached: ${max} characters. Long copy belongs in a text block.`;
+  }
+  if (length > max * 0.8) return `${length}/${max}`;
+  return null;
+}
 export function nativeSettingUrls(type: string) { return urlSettings[type] ?? []; }
 export function nativeContentFields(type: string) { return fields[type] ?? {}; }
 export function nativeNodes(tree: PageNode): PageNode[] { return [tree,...(tree.children ?? []).flatMap(nativeNodes)]; }
