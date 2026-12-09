@@ -259,15 +259,19 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
         # card both belong to a record whose canonical address is
         # /product/<slug>. Falls back to the page they came from whenever the
         # record has no public address or the product template is not published.
+        # This is a nicety, never a precondition: the cart line is already
+        # written and committed, so nothing here may turn a successful add into
+        # an error. Any failure keeps the plain redirect to the page they came
+        # from, which is what shipped before the record address existed.
         if mode == "add":
             try:
                 from app.platform.site.storefront.registry import public_slug_for_item
                 record_slug = await public_slug_for_item(db)(ctx, product_id)
-            except (SourceUnavailable, ValueError):
-                record_slug = None
-            if isinstance(record_slug, str) and record_slug:
-                if await _activation(db, host, slug, "product") is not None:
+                if (isinstance(record_slug, str) and record_slug
+                        and await _activation(db, host, slug, "product") is not None):
                     back.headers["location"] = f"/site/{slug}/product/{record_slug}{lang_suffix}"
+            except Exception:
+                pass
         return back
     finally:
         current_tenant_id.set(None)
