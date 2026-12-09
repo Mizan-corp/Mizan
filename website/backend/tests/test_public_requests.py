@@ -9,6 +9,7 @@ becomes an enquiry and answers with a 303; the same phone asking again is the sa
 enquiry; and the rate limits close the route. DB, provider and enquiry service are
 mocked like test_public_forms.py.
 """
+import json
 import os
 import sys
 import types
@@ -236,6 +237,40 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
                      {"note": "n" * 2001}):
             pr._hits.clear()
             await self.assert_form_error(good_form(**over))
+
+    async def test_validate_only_answers_valid_and_stores_nothing(self):
+        create = AsyncMock()
+        res, db, _ = await post(good_form(validate_only="1"), create=create)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(json.loads(res.body),
+                         {"valid": True, "errors": [], "service": "Bathroom repair"})
+        create.assert_not_awaited()
+        db.commit.assert_not_awaited()
+
+    async def test_validate_only_lists_the_errors_a_real_submit_would_refuse(self):
+        cases = (({"name": "  "}, {"field": "name", "error": "required"}),
+                 ({"phone": ""}, {"field": "phone", "error": "required"}),
+                 ({"note": "n" * 2001}, {"field": "note", "error": "too_long"}),
+                 ({"service": "1; drop table"}, {"field": "service", "error": "invalid"}),
+                 ({"service": str(OTHER)}, {"field": "service", "error": "unknown"}),
+                 ({"phone": "12"}, {"field": "phone", "error": "too_short"}))
+        for over, expected in cases:
+            pr._hits.clear()
+            create = AsyncMock()
+            res, db, _ = await post(good_form(validate_only="true", **over), create=create)
+            self.assertEqual(res.status_code, 200, over)
+            body = json.loads(res.body)
+            self.assertFalse(body["valid"], over)
+            self.assertIn(expected, body["errors"], over)
+            create.assert_not_awaited()
+            db.commit.assert_not_awaited()
+
+    async def test_validate_only_has_to_be_asked_for_with_a_value_it_knows(self):
+        for value in ("0", "false", "yes", ""):
+            pr._hits.clear()
+            create = AsyncMock()
+            await self.assert_status(400, good_form(validate_only=value), create=create)
+            create.assert_not_awaited()
 
     async def test_a_phone_too_short_to_match_is_rejected_by_the_enquiry_rules(self):
         create = AsyncMock(side_effect=ValueError("phone too short"))

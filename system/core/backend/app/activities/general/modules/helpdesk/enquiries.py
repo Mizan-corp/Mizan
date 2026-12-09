@@ -59,17 +59,15 @@ def reference_for(enquiry_id: uuid.UUID) -> str:
     return "ENQ-" + enquiry_id.hex[:10].upper()
 
 
-async def create_enquiry(db, *, tenant_id, name, phone, note="", offering_id=None,
-                         service_name="", page_id=None, block_id=None,
-                         source="website", now=None):
-    """Store one enquiry, or replay the identical one already open.
+def validate_enquiry(*, name, phone, note="", service_name=""):
+    """The input rules for one enquiry, with no database access and no write.
 
-    Returns (row, replayed). Raises ValueError on input the caller should have
-    validated: a blank name, a phone too short to match on, an over-long field.
-    The caller owns authorization; this only writes.
+    create_enquiry calls this before it touches the database, so the rules cannot drift
+    from what a stored enquiry actually accepted. The public request route's validate-only
+    path calls the same function to answer "would this be accepted?" without storing
+    anything. Returns the cleaned values; raises ValueError on anything it refuses, and the
+    message names the field it is about ("phone too short").
     """
-    if tenant_id is None:
-        raise ValueError("tenant required")
     name = (name or "").strip()
     if not name:
         raise ValueError("name required")
@@ -87,8 +85,24 @@ async def create_enquiry(db, *, tenant_id, name, phone, note="", offering_id=Non
     service_name = (service_name or "").strip()
     if len(service_name) > SERVICE_NAME_MAX:
         raise ValueError("service name too long")
-    if not tail or len(tail) != PHONE_TAIL_DIGITS:  # defensive: phone_digits contract
+    if len(tail) != PHONE_TAIL_DIGITS:  # defensive: phone_digits contract
         raise ValueError("phone too short")
+    return name, phone, tail, note, service_name
+
+
+async def create_enquiry(db, *, tenant_id, name, phone, note="", offering_id=None,
+                         service_name="", page_id=None, block_id=None,
+                         source="website", now=None):
+    """Store one enquiry, or replay the identical one already open.
+
+    Returns (row, replayed). Raises ValueError on input the caller should have
+    validated: a blank name, a phone too short to match on, an over-long field.
+    The caller owns authorization; this only writes.
+    """
+    if tenant_id is None:
+        raise ValueError("tenant required")
+    name, phone, tail, note, service_name = validate_enquiry(
+        name=name, phone=phone, note=note, service_name=service_name)
 
     moment = now or datetime.now(timezone.utc)
     window_start = moment - timedelta(minutes=DEDUPE_WINDOW_MINUTES)
