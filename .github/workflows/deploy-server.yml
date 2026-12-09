@@ -41,9 +41,30 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
+  verify:
+    name: Refuse anything but green master
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Guard the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REQUIRED_CHECKS: |
+            Backend CI
+            Frontend CI (system · website · owner · admin)
+            Manage script check
+            Unit tests (backends · installer · sdk)
+        run: sh deploy/server/verify-release.sh
+
   deploy:
     name: Release on homie
-    needs: build
+    needs: [build, verify]
     runs-on: ubuntu-latest
     environment: production   # required reviewer approves before this job (and its secret) starts
     concurrency:

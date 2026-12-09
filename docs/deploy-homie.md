@@ -10,13 +10,18 @@ or schedule trigger. Vercel hosts only the isolated test site (`deploy/studio-te
 Actions > **Deploy (homie)** > Run workflow (`.github/workflows/deploy-server.yml`, `workflow_dispatch` only).
 
 1. `build` (hosted runner): builds `mizan-api` and `mizan-web`, pushes them to GHCR tagged with the commit.
-2. `deploy` (hosted runner): waits until a **required reviewer** approves the `production` Environment,
+2. `verify` (hosted runner): the release guard, `deploy/server/verify-release.sh`. It refuses the
+   release unless the commit is the current master head and every required check on it is green.
+   It runs before the `deploy` job, so a refused commit never reaches the environment or the key.
+3. `deploy` (hosted runner): waits until a **required reviewer** approves the `production` Environment,
    then runs `ssh mizan-deploy@<homie> "deploy <commit sha>"`, sending the job's short-lived
    `GITHUB_TOKEN` on stdin.
-3. On homie the forced command logs in to GHCR with that token, then runs `/srv/mizan/deploy.sh <sha>`:
+4. On homie the forced command logs in to GHCR with that token, then runs `/srv/mizan/deploy.sh <sha>`:
    back up, migrate, switch, health check. A failed migration leaves the running version untouched.
 
-Run CI on the commit first; the workflow does not wait for it.
+CI must be green on the commit before you dispatch: the `verify` job refuses a release whose
+required checks are not successful on that commit, and refuses a commit that is not the current
+master head.
 
 ## Verifying what is live
 
@@ -29,6 +34,21 @@ Run CI on the commit first; the workflow does not wait for it.
 The compose file passes the image tag (the commit SHA) to the api container as
 `MIZAN_COMMIT`, so the answer comes from the same value that chose the image. A
 local run has no such value and answers `null` rather than a guess.
+
+## The release guard
+
+`deploy/server/verify-release.sh` runs as its own job between `build` and `deploy` and exits
+non-zero, refusing the release, when:
+
+- the commit is not the current `master` head (an older SHA is still deployable, because its
+  images stay in GHCR, and `deploy.sh` migrates the database, which is not rolled back);
+- a required check on the commit is missing, still running, or not successful;
+- any other check-run on the commit failed (this workflow's own in-flight jobs are ignored,
+  and skipped or neutral checks do not refuse the release).
+
+It is additive to the reviewer, not a replacement: the guard decides *which* commit may be
+released, the reviewer decides *when*. Its tests are `system/core/backend/tests/test_deploy_release_guard.py`,
+which drive the script with a stub `gh`.
 
 ## The deploy identity (on homie)
 
