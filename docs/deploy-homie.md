@@ -56,6 +56,20 @@ Copies of the two scripts are in `deploy/server/mizan-deploy-entry` and `mizan-d
 - Rotate: `ssh-keygen -t ed25519 -N '' -f key`, put `restrict,command="/usr/local/sbin/mizan-deploy-entry" <key.pub>` in
   `/home/mizan-deploy/.ssh/authorized_keys`, and replace the `DEPLOY_SSH_KEY` environment secret.
 
+## `compose.yaml` is the record of production
+
+The release does not copy `compose.yaml` to homie; the copy in `/srv/mizan` is what actually
+runs. When the two differ, homie is the reference and the repo file is reconciled to it, unless
+a documented reason says the live copy is the one that should change. Reconciled 2026-12-09:
+the tunnel pinned to `cloudflare/cloudflared:2026.9.3`, `--protocol http2` on the tunnel command,
+and container limits postgres 384m / api 512m / web 128m, all of which production already ran
+while the repo still said `:latest` and carried the older limits.
+
+Before copying this file to homie, diff it against the live copy: a copy overwrites what
+production runs, and the tunnel settings in it are the difference between a working public site
+and one that is down with no release behind it. `system/core/backend/tests/test_deploy_compose_parity.py`
+pins the three values and refuses a floating image tag.
+
 ## Updating the scripts on homie
 
 The release does not copy `compose.yaml` or `deploy.sh` to homie. When they change, copy by hand

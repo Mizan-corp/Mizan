@@ -1,5 +1,8 @@
 # Mizan production on the self-hosted server (deploy/server/README.md).
 # Lives in /srv/mizan with mizan.env (secrets) and .env (MIZAN_TAG, the running commit).
+# This file is the record of what homie runs, not a suggestion: when it and the live copy
+# differ, homie is the reference and this file is reconciled to it (2026-12-09), unless a
+# documented reason says the live copy is the one that should change.
 # Nothing is published to the internet: Cloudflare's tunnel is the only way in.
 name: mizan
 
@@ -29,7 +32,7 @@ services:
     ports:
       - "127.0.0.1:15432:5432"   # loopback only: the k3s cluster's pg-bridge (deploy/k3s) reaches it from homie
     stop_grace_period: 1m
-    mem_limit: 300m
+    mem_limit: 384m
     logging: *logging
 
   api:
@@ -58,7 +61,7 @@ services:
       interval: 30s
       timeout: 5s
       start_period: 120s
-    mem_limit: 700m
+    mem_limit: 512m
     logging: *logging
 
   web:
@@ -66,18 +69,22 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:18080:8080"
-    mem_limit: 64m
+    mem_limit: 128m
     logging: *logging
     volumes:
       - /srv/data/mizan/uploads:/data/uploads:ro
 
 
   tunnel:
-    image: cloudflare/cloudflared:latest
+    # Pinned, never :latest: the tunnel is how every public host reaches homie, and an
+    # unrequested upgrade of it takes the whole site down without a release behind it.
+    image: cloudflare/cloudflared:2026.9.3
     # Not restarted by Docker: mizan-guard (deploy/failover) starts it only when homie is certainly the
     # primary database, and stops it when latitude may have taken over.
     restart: "no"
-    command: tunnel --no-autoupdate run
+    # --protocol http2: QUIC to the edge is what dropped the tunnel in practice; the live
+    # host has run http2 since, so the explicit protocol is part of what production is.
+    command: tunnel --no-autoupdate --protocol http2 run
     env_file: mizan.env   # TUNNEL_TOKEN
     depends_on: [api, web]
     mem_limit: 96m
