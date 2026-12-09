@@ -127,3 +127,29 @@ class LiveRender(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_a_refused_quantity_is_explained_in_arabic(self):
+        # The visitor route hands the reason code over as cart["error"]; the
+        # block turns it into fixed copy, in the page's language.
+        html = render_page(cart_tree(cart_content={"ar": {"title": "السلة"}}), lang="ar",
+                           cart={"lines": [], "error": "stock"}, cart_set_base=SET_BASE)
+        self.assertIn('role="alert"', html)
+        self.assertIn("الكمية المطلوبة أكتر من المتاح في المخزن.", html)
+
+    def test_a_refused_quantity_is_explained_in_english(self):
+        html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
+                           cart={"lines": [], "error": "stock"}, cart_set_base=SET_BASE)
+        self.assertIn("The requested quantity is more than we have in stock.", html)
+
+    def test_no_notice_without_a_refusal(self):
+        html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
+                           cart={"lines": [], "error": None}, cart_set_base=SET_BASE)
+        self.assertNotIn('role="alert"', html)
+
+    def test_an_unknown_reason_code_shows_nothing(self):
+        # Only codes this backend set can render; a stray value must not reach
+        # the page as text.
+        html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
+                           cart={"lines": [], "error": "<b>hi</b>"}, cart_set_base=SET_BASE)
+        self.assertNotIn("<b>hi</b>", html)
+        self.assertNotIn('role="alert"', html)

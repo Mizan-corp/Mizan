@@ -351,7 +351,7 @@ def _find_cart(node):
     return None
 
 
-async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data):
+async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None):
     """The visitor route's live cart: lines re-validated and re-priced through
     the inventory storefront's consent-checked route reader, under the public
     audience. A product that stops being exposable (or loses its public price)
@@ -401,7 +401,7 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data):
             lines.append({"id": i["p"], "name": item.get("name") or "", "qty": qty,
                           "unit": f"{unit} {cur}", "total": f"{line_total} {cur}"})
     return {"lines": lines, "total": f"{total} {currency}" if currency else "",
-            "set_base": set_base}
+            "set_base": set_base, "error": error}
 
 
 def _has_bound_node(node) -> bool:
@@ -486,6 +486,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          form_sent: str | None = None, cart_cookie: str | None = None,
                          cart_set_base: str | None = None, cart_allow_data: bool = False,
                          cart_add_base: str | None = None, checkout: dict | None = None,
+                         cart_error: str | None = None,
                          services: dict | None = None,
                          track: dict | None = None, account: dict | None = None,
                          site_root: str | None = None) -> str:
@@ -509,7 +510,13 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                         route_item=route_item)
     cart_data = None
     if cart_set_base and _find_cart(tree) is not None:
-        cart_data = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data)
+        cart_data = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data,
+                                        error=cart_error)
+    elif cart_error:
+        # A page without a cart block (a product page) still has to explain a
+        # refused add: the add/checkout blocks render the same notice, so the
+        # reason travels even when there is no cart to draw.
+        cart_data = {"error": cart_error}
     if route_item is not None and route_kind in ("p", "c"):
         # Visitor-facing missing-record notice: only a page that actually reads
         # this route segment can have a missing record. The availability gate
@@ -816,6 +823,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 cart_cookie=(getattr(request, "cookies", None) or {}).get("mizan_cart"),
                 cart_set_base=f"/cart/{slug}/{page_path}/set",
                 cart_allow_data=bool(row.allow_data),
+                cart_error=request.query_params.get("cart_error"),
                 cart_add_base=f"/cart/{slug}/{page_path}/add",
                 checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
                           "ordered": request.query_params.get("ordered"),
