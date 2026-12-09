@@ -9,6 +9,7 @@ import {
   Globe,
 } from "lucide-react";
 import { ApiError, api } from "@/lib/api";
+import { businessName } from "@/lib/businessName";
 import { ErrorBox, Spinner } from "@/components/ui";
 import { useAuth, type User, type TenantInfo } from "@/stores/auth";
 import { sound } from "@/lib/sound";
@@ -54,7 +55,9 @@ export default function LoginPage(props: LoginPageProps = {}) {
   const targetSlug = rawSlug && rawSlug !== "undefined" && rawSlug !== "null" ? rawSlug : undefined;
 
   const loginCfg = currentTenant?.login_config;
-  const customCompany = loginCfg?.company_name || currentTenant?.name;
+  // The business name in this page's language, then the other language, then the
+  // single stored name, then the tenant record.
+  const customCompany = businessName(loginCfg, currentTenant?.name, isAr);
   const customLogo = loginCfg?.logo_url || currentTenant?.logo_url;
   const customTitle = loginCfg?.login_title;
   const customSubtitle = loginCfg?.login_subtitle;
