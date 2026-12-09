@@ -177,7 +177,7 @@ export function OwnerThemePicker() {
                 const on = draft.theme === t.id;
                 return (
                   <li key={t.id}>
-                    <button type="button" aria-pressed={on} onClick={() => set({ theme: t.id })}
+                    <button type="button" aria-pressed={on} onClick={() => set({ theme: t.id, palette: "" })}
                             className={`w-full rounded-2xl border-2 p-1.5 text-start transition ${on ? "border-primary bg-white shadow-md" : "border-transparent bg-background hover:border-primary/30"}`}>
                       <Thumb swatches={t.swatches} />
                       <span className="flex items-center justify-between px-1.5 pb-1 pt-2 text-[13px] font-bold text-foreground">
