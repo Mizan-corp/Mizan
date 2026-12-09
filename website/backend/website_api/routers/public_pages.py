@@ -488,7 +488,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          cart_add_base: str | None = None, checkout: dict | None = None,
                          services: dict | None = None,
                          track: dict | None = None, account: dict | None = None,
-                         site_root: str | None = None) -> str:
+                         site_root: str | None = None,
                          consent_choice: str = "") -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
