@@ -122,11 +122,27 @@ markup gains the rule, and assert the desktop body is byte-identical to the same
 without it. A setting that cannot change the served markup is not per-device yet, whatever the
 inspector shows.
 
+## The header collapses at mobile width
+
+The storefront header keeps the same markup at every width and changes shape with one media
+query. At 768px and below the inline nav and the header actions are hidden and the hamburger
+(`details.mz-header-menu`) becomes the only navigation, carrying every header link: the main
+links, the actions, the bar links and the call to action. The search box moves to its own row
+and the language switch stays in the top row, in both RTL and LTR.
+
+This is fixed chrome, not a per-device setting: the collapse cannot be switched off, because a
+header that does not collapse at phone width wraps the desktop nav over several rows and pushes
+links past the edge. A theme with no search, icons or bar still gets the hamburger, so hiding
+the inline nav never leaves a visitor without navigation.
+
 ## Tests
 
 - `system/core/backend/tests/test_page_device_publish.py`: a mobile-only setting changes the
   served markup while the desktop body stays byte-identical; padding, columns, gap, tablet
   breakpoint, junk tokens produce no rule, section padding lands once.
+- `system/core/backend/tests/test_header_mobile_collapse.py`: the mobile rules hide the inline
+  nav and actions inside the max-width block, the hamburger carries every header link, the
+  search box and language switch stay, and a plain header still gets the menu.
 - `system/core/backend/tests/test_block_spacing.py`: the seam rule and the document shape it
   matches, and a card keeping its padding on the surface.
 - `system/core/backend/tests/test_card_block.py`: a column border token renders, an invalid one
