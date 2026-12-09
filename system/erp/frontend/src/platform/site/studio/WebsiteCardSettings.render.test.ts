@@ -71,3 +71,27 @@ it('currency select offers real EGP with an empty fallback and saves the consent
  expect(puts[0].body).toEqual({expected_token:'tok1',consent_version:'mizan.inventory-website-cards.experimental.v4',products:['p1'],show_price:true,show_image:false,show_description:false,show_availability:false,currency:'EGP'});
  expect(container.textContent).toContain('الدفع يفضل غير متاح');
 });
+
+// The product route reads a page whose path is `product`; a site without one
+// answers every /product/<name> link with a bare 404. The author is told here,
+// where they turn product display on, and told nothing once the page exists.
+it('names the missing product template page, and stays quiet once it exists',async()=>{
+ const pagesFor=(items:Array<{slug:string;status:string}>)=>Promise.resolve(new Response(JSON.stringify({items}),{status:200}));
+ const stub=(items:Array<{slug:string;status:string}>)=>vi.stubGlobal('fetch',(input:RequestInfo|URL)=>{
+  const path=String(input).replace(/^https?:\/\/[^/]+/,'');
+  if(path.endsWith('/site/pages'))return pagesFor(items);
+  if(path.endsWith('/cards'))return Promise.resolve(new Response(JSON.stringify({value:policy,edit_token:'tok1'}),{status:200}));
+  if(path.endsWith('/choices'))return Promise.resolve(new Response(JSON.stringify(choices),{status:200}));
+  return Promise.resolve(new Response('{}',{status:404}));
+ });
+
+ stub([{slug:'home',status:'published'},{slug:'contact',status:'draft'}]);
+ const missing=render(h(WebsiteCardSettings,{apiBase:'https://api.test',onDirty:()=>{},onSaved:()=>{}}));
+ await waitFor(()=>expect(missing.getByRole('note').textContent).toContain('/product/'));
+ cleanup();
+
+ stub([{slug:'product',status:'published'}]);
+ const present=render(h(WebsiteCardSettings,{apiBase:'https://api.test',onDirty:()=>{},onSaved:()=>{}}));
+ await waitFor(()=>expect(present.getByLabelText('Card product Widget')).toBeTruthy());
+ expect(present.queryByRole('note')).toBeNull();
+});
