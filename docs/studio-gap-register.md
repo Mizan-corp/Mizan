@@ -596,3 +596,23 @@ unchanged.
 - Capability added: `column.settings.border` with the card's token list (none/hairline/strong/brand); the API no longer answers 422 "'border' isn't a column setting".
 - Capability added: a raw apostrophe is accepted in `href` (it is a legal sub-delimiter; `%27` still works). Angle brackets and double quotes stay refused, and `url`/`embed` stay stricter because those values can land in a style.
 - Proof: 21 python renderer/manifest tests + 34 SDK tests green; 48 vitest files / 307 tests green over `src/platform/site`. Details and per-item old-page behaviour: docs/builder/responsive-publish.md.
+
+## 2026-12-09 - A TRANSLATED LABEL HID A BLOCK'S LANGUAGE-NEUTRAL FIELDS
+
+- What happens: give an `add_to_cart` block an Arabic label in the Studio and the button
+  turns inert on the Arabic page. The block's product id lives in `content.en` (the Studio
+  inspector offers only the label fields, so the id is set once, by hand). A node's content
+  is resolved per language as a whole object: the moment `content.ar` exists, the renderer
+  reads it alone, `product` is missing, and the block falls back to the disabled "no cart
+  here" button. Nothing says why; the page simply stops selling.
+- Cost: found on the live Wirya rebuild tenant after the Arabic labels went in, and it
+  blocked the whole visitor flow until the product id was written into `content.ar` as well.
+- Fixed here: the product id is read through the same per-field fallback the renderer already
+  applies to an image source and a link (`_content_ref`), so a node translated field by field
+  keeps its neutral references.
+- Still open (ideal behaviour): the same whole-object rule applies to every block, so any
+  future neutral field (a variant id, a category id, a form target) repeats this bug. Either
+  every neutral field is declared and read through the fallback, or the inspector should
+  never create a language object that drops the keys it does not translate. And the block
+  should say on the canvas that it is inert and why, instead of quietly rendering a dead
+  button.
