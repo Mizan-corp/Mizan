@@ -178,8 +178,9 @@ def test_the_sdk_starts_themes_from_mizans_own_and_checks_them_the_same_way(tmp_
     assert MIZAN == platform, "sdk/python/mizan_sdk/themes.py is out of date with app/themes/mizan/theme.json"
     from mizan_sdk.themes import MIZAN_COLORS
 
-    palette = json.loads((repo / "system/core/backend/app/themes/_palettes/mizan.json").read_text(encoding="utf-8"))
-    assert MIZAN_COLORS == palette["colors"], "MIZAN_COLORS is out of date with _palettes/mizan.json"
+    palette_id = platform["palette"]  # the registry palette this theme composes
+    palette = json.loads((repo / f"system/core/backend/app/themes/_palettes/{palette_id}.json").read_text(encoding="utf-8"))
+    assert MIZAN_COLORS == palette["colors"], f"MIZAN_COLORS is out of date with _palettes/{palette_id}.json"
     key, cert = developer()
     pkg = mzm.verify(sdk_build({"manifest.json": json.dumps(theme_starter("acme.dawn")).encode()}, key, cert))
     assert pkg.kind == "theme" and pkg.manifest["id"] == "acme.dawn"
