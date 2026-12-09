@@ -314,7 +314,7 @@
 .mz-editor .studio-rail button.active{background:var(--teal-tint);color:var(--teal-dark)}
 .mz-editor .studio-rail button.active span{font-weight:700}
 .mz-editor .journey-rail-divider{width:34px;height:1px;background:var(--hairline);margin:6px 0}
-.mz-editor .studio-layers,.mz-editor .studio-inspector{grid-column:2;grid-row:1;background:var(--surface);border-inline-end:1px solid var(--hairline);overflow-y:auto;padding:18px 20px;z-index:2}
+.mz-editor .studio-layers,.mz-editor .studio-inspector{grid-column:2;grid-row:1;background:var(--surface);border-inline-end:1px solid var(--hairline);overflow-y:auto;padding:18px 20px;z-index:2;width:100%;max-width:348px;min-width:0;justify-self:start}
 .mz-editor .studio-canvas{grid-column:2;grid-row:1;background:var(--canvas);position:relative;overflow-y:auto;padding:20px 44px 90px;min-width:0}
 .mz-editor.tools-open .studio-canvas,.mz-editor.selection-open .studio-canvas{grid-column:3}
 .mz-editor .simple-panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--hairline)}
