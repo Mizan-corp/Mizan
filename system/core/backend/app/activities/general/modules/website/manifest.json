@@ -12,7 +12,19 @@
     "core"
   ],
   "permissions": [],
-  "screens": [],
+  "screens": [
+    {
+      "id": "website.pages",
+      "path": "/website",
+      "label": "الموقع الإلكتروني",
+      "icon": "Blocks",
+      "permission": "site.manage",
+      "group": {
+        "id": "website",
+        "label": "الموقع الإلكتروني"
+      }
+    }
+  ],
   "widgets": [],
   "variants": [
     "standard"
