@@ -111,7 +111,7 @@ it('callout carries its own contrast, the hero stays light and finished, the sto
  const callout=createPreset(tree,'callout');
  expect(desk(callout)).toMatchObject({background:'dark',bleed:true});
  const copy=callout.children![0];
- expect(desk(copy)).toMatchObject({padding:'l'});
+ expect(desk(copy)).toMatchObject({padding:'s'});
  const tones=nativeNodes(copy).filter(n=>n.type==='heading'||n.type==='text').map(n=>desk(n).tone);
  expect(tones.length).toBeGreaterThan(0);
  expect(tones.every(t=>t==='on_dark')).toBe(true);
@@ -125,4 +125,20 @@ it('callout carries its own contrast, the hero stays light and finished, the sto
 
  const story=createPreset(tree,'story');
  expect(desk(story).background).toBeUndefined();
+});
+
+it('inserts every preset at 16 padding, except the hero which stays spacious',()=>{
+ // Five short blocks on a rebuilt page came to 640px of mostly nothing because the presets
+ // inserted at 64 (or 32): a reader scrolling a page of headings saw gaps, not content. Every
+ // preset now inserts at 16 ("s"); the hero is the one band that is meant to be spacious.
+ const kinds=['story','callout','features','quote','contact','content_card','card_row','contact_form','services_catalog'] as const;
+ const tree=toPageTree(initialProject);
+ for(const kind of kinds){
+  const made=createPreset(tree,kind);
+  const paddings=nativeNodes(made).flatMap(n=>[n.settings?.desktop?.padding,n.settings?.mobile?.padding]).filter(Boolean) as string[];
+  const large=paddings.filter(p=>p==='m'||p==='l'||p==='xl');
+  expect({kind,large}).toEqual({kind,large:[]});
+ }
+ const heroPaddings=nativeNodes(createPreset(tree,'hero')).map(n=>n.settings?.desktop?.padding).filter(Boolean);
+ expect(heroPaddings).toContain('l');
 });
