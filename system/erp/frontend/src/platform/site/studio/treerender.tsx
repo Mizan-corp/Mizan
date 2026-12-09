@@ -521,7 +521,7 @@ export interface ThemeChrome {
   tablet?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean };
   mobile?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean };
   element_order?: ('brand'|'search'|'icons')[];
-  icons?: { icon: HeaderIconName; label: string; href: string }[];
+  icons?: { icon: HeaderIconName; label: string; labels?: { ar?: string; en?: string }; badge?: boolean; href: string }[];
   bar_links?: { label: string; href: string; labels?: ChromeLabels }[];
   bar_cta_label?: string;
   bar_cta_labels?: ChromeLabels;
@@ -670,8 +670,8 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   const searchTarget = !devOver?.hide_search && header.search_enabled && header.search_target ? safeUrl(header.search_target, 'href') : null;
   const searchPlaceholder = chromeLabel(header.search_placeholder_labels, lang, 80, String(header.search_placeholder ?? ''));
   const icons = (header.icons ?? []).slice(0, 6)
-    .map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
-    .filter((e): e is { icon: string; href: string; label: string } => !!e.href && !!e.label && e.icon in HEADER_ICON_PATHS);
+    .map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: chromeLabel(e?.labels, lang, 40, String(e?.label ?? '')), badge: e?.badge === true }))
+    .filter((e): e is { icon: string; href: string; label: string; badge: boolean } => !!e.href && !!e.label && e.icon in HEADER_ICON_PATHS);
   const barLinks = devOver?.hide_bar ? [] : cleanLinks(header.bar_links, 12, lang);
   const ctaLabel = chromeLabel(header.bar_cta_labels, lang, 40, String(header.bar_cta_label ?? ''));
   const ctaHref = header.bar_cta_href ? safeUrl(header.bar_cta_href, 'href') : null;
@@ -720,7 +720,7 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
         </form>}
         {!!links.length && !bandLayout && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
         {!!actions.length && !bandLayout && <div className="mz-site-actions">{actions.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</div>}
-        {!!icons.length && <div className="mz-header-icons" style={iconsStyle}>{icons.map((ic, i) => <a key={i} className="mz-header-icon" href={ic.href} aria-label={ic.label} title={ic.label} onClick={e => e.preventDefault()}><HeaderIcon name={ic.icon} /></a>)}</div>}
+        {!!icons.length && <div className="mz-header-icons" style={iconsStyle}>{icons.map((ic, i) => <a key={i} className="mz-header-icon" href={ic.href} aria-label={ic.label} title={ic.label} onClick={e => e.preventDefault()}><HeaderIcon name={ic.icon} />{ic.badge && <span className="mz-header-icon-count">2</span>}</a>)}</div>}
         {(!!links.length || !!actions.length || !!barLinks.length || (ctaLabel && ctaHref)) && <details className="mz-header-menu">
           <summary aria-label="Menu">
             <svg className="mz-menu-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>

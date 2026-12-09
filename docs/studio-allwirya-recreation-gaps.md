@@ -278,3 +278,26 @@ footer socials).
   markup and CSS, and the Studio panel's per-language field is covered by the
   shared-chrome tests. The test host was flipped to the band shape through the
   panel and re-shot in both languages.
+
+## Header icons: per-language labels and a badge the block can draw (2026-12-09)
+
+- An icon label is per language now: `icons[].labels.ar` / `.en` win on the page's
+  language and the plain `label` stays the fallback, the same order the nav links and
+  the search placeholder use. The Studio's header panel writes the selected label
+  language into `labels` and shows the plain label as the placeholder hint, so an icon
+  that already exists keeps working without a second edit.
+- An icon can carry a badge: `icons[].badge: true` makes the block draw
+  `<span class="mz-header-icon-count">` inside the icon link, but only when the code
+  that renders the page supplies a count for that icon name
+  (`_theme_chrome(..., icon_counts={"cart": 3})`). Nothing supplies a count yet: the
+  storefront passes the live cart count when the cart exists. A zero count draws
+  nothing, a count over 99 draws `99+`, and the badge takes its background and ink
+  from the palette's primary pair rather than one token for both.
+- The editor preview draws a sample count of 2 for a flagged icon, so the owner sees
+  the shape before any count is real.
+- Evidence: `system/core/backend/tests/test_header_icon_labels.py` and
+  `system/erp/frontend/src/platform/site/studio/headerIcons.test.ts`.
+- Still open, and storefront rather than header: on the allwirya test tenant
+  `/allwirya-cart`, `/allwirya-wishlist` and `/allwirya-account` are static copy with no
+  cart, wishlist or sign-in block, and no product page carries an add-to-cart form, so
+  there is no state for a badge to count yet.
