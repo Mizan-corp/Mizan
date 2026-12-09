@@ -95,3 +95,31 @@ it('names the missing product template page, and stays quiet once it exists',asy
  await waitFor(()=>expect(present.getByLabelText('Card product Widget')).toBeTruthy());
  expect(present.queryByRole('note')).toBeNull();
 });
+
+// Regression: a refused save used to clear the edit token, which disabled the whole
+// fieldset. The owner could not retry without closing the Data tab, and the ticks
+// they had made stayed on screen as if the save were still pending. A refused save
+// writes nothing, so the panel now re-reads the stored policy: the ticks go back to
+// what the server holds, the token comes back, and a retry needs no reload.
+it('a refused save restores the stored policy and leaves the panel usable',async()=>{
+ vi.stubGlobal('fetch',(input:RequestInfo|URL,init?:RequestInit)=>{
+  const path=String(input).replace(/^https?:\/\/[^/]+/,'');
+  if(init?.method==='PUT')return Promise.resolve(new Response(JSON.stringify({detail:[{type:'extra_forbidden',loc:['body','show_availability']}]}),{status:422}));
+  if(path.endsWith('/cards'))return Promise.resolve(new Response(JSON.stringify({value:policy,edit_token:'tok1'}),{status:200}));
+  if(path.endsWith('/choices'))return Promise.resolve(new Response(JSON.stringify(choices),{status:200}));
+  return Promise.resolve(new Response('{}',{status:404}));
+ });
+ const {getByLabelText,getByRole}=render(h(WebsiteCardSettings,{apiBase:'https://api.test',onDirty:()=>{},onSaved:()=>{}}));
+ await waitFor(()=>expect(getByLabelText('Card product Widget')).toBeTruthy());
+ const box=()=>getByLabelText('Card product Widget') as HTMLInputElement;
+ expect(box().checked).toBe(true);
+ fireEvent.click(box());
+ expect(box().checked).toBe(false);
+ fireEvent.click(getByRole('button',{name:'احفظ سياسة عرض منتجات الموقع'}));
+ await waitFor(()=>getByRole('dialog'));
+ fireEvent.click(getByRole('button',{name:'تأكيد'}));
+ await waitFor(()=>expect(getByRole('alert').textContent).toContain('422'));
+ expect(box().checked).toBe(true);
+ expect(box().matches(':disabled')).toBe(false);
+ expect(getByRole('button',{name:'احفظ سياسة عرض منتجات الموقع'}).matches(':disabled')).toBe(false);
+});

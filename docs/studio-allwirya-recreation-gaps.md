@@ -301,3 +301,31 @@ footer socials).
   `/allwirya-cart`, `/allwirya-wishlist` and `/allwirya-account` are static copy with no
   cart, wishlist or sign-in block, and no product page carries an add-to-cart form, so
   there is no state for a badge to count yet.
+
+## Product-card consent could not be saved from the panel at all (fixed)
+
+A normal owner could not consent a single product, so the whole storefront was
+unreachable from the UI. The panel's save body carried the availability display field
+it shows as an owner checkbox, and `CardPublicationIn` refused unknown keys
+(`extra='forbid'`) without listing it, so FastAPI answered 422 with a validation error
+before `put_cards` ran. Nothing about the owner's selection was wrong, and the reader
+had always accepted the field: `cards.card_policy` treats `show_availability` as an
+optional v4 key.
+
+- `CardPublicationIn` now accepts `show_availability` (default off, so a client that
+  never sends it saves as before), and `publication_value()` writes it into the
+  recorded policy. Before this, even a save that got past the model would have dropped
+  the owner's availability choice while reporting success.
+- The panel no longer locks itself after a refused save. It used to clear the edit
+  token, which disables the whole fieldset, so an owner who hit one failure could not
+  retry without closing the Data tab, and their ticks stayed on screen as if a save
+  were pending. A refused save writes nothing, so the panel now re-reads the stored
+  policy: the ticks go back to what the server holds, the token comes back, and the
+  error stays visible.
+- Evidence: `system/core/backend/tests/test_website_card_publication_save.py` and the
+  "refused save restores the stored policy" case in
+  `system/erp/frontend/src/platform/site/studio/WebsiteCardSettings.render.test.ts`.
+- Not a defect, checked and left alone: the Data tab shows one card-policy panel. The
+  outer and inner `section.website-module-settings` elements in the DOM are the
+  `WebsiteModuleSettings` wrapper and its card and helpdesk children, which share that
+  class name.
