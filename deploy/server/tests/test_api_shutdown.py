@@ -1,11 +1,13 @@
 """The API container exits on its own when docker stops it.
 
 Docker sends SIGTERM and then SIGKILL ten seconds later. uvicorn waits for open
-connections to close before it exits, with no limit unless one is set, and the
-Cloudflare tunnel keeps a long-lived connection to the process - so the old
-container ignored SIGTERM for the whole grace period and was killed every
-release. On the 2026-12-10 release the kill-to-die gap was eleven seconds, which
-is eleven seconds of outage per deploy that no design change would explain.
+connections to close before it exits, with no limit unless one is set. The
+Cloudflare tunnel holds idle keep-alive connections to the process, and uvicorn
+only closes those after its own keep-alive timeout (30 s here) - longer than the
+grace - so the old container ignored SIGTERM for the whole grace period and was
+killed on every release. On the 2026-12-10 release the kill-to-die gap was
+eleven seconds, which is eleven seconds of outage per deploy that no design
+change would explain.
 
 The image now bounds that wait, so the process exits by itself and docker never
 has to kill it.
