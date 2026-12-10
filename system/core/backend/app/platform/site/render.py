@@ -1914,24 +1914,75 @@ def _drop_seeded_page_title(tree: dict, titles: dict, lang: str) -> dict:
     return pruned
 
 
+_PAGER_CSS = ("<style>.mz-pager{display:flex;gap:1rem;align-items:center;justify-content:center;"
+             "padding:1.5rem 1rem;flex-wrap:wrap}.mz-pager a,.mz-pager span{padding:.5rem .9rem;"
+             "border-radius:.5rem;text-decoration:none}.mz-pager a{border:1px solid currentColor}"
+             ".mz-pager a:focus-visible{outline:3px solid currentColor;outline-offset:2px}"
+             ".mz-pager-disabled{opacity:.45}</style>")
+
+
+def pager_html(pagination, lang: str) -> str:
+    """The visitor's pager for a paged listing: real links, the position, both languages.
+
+    One page means no pager at all: a catalogue that fits on one page has nothing to page.
+    The links are ordinary anchors so a visitor can open page 4 in a new tab, a crawler can
+    follow them, and the keyboard reaches them without any script.
+    """
+    if not isinstance(pagination, dict):
+        return ""
+    number, pages = pagination.get("page"), pagination.get("pages")
+    if type(number) is not int or type(pages) is not int or pages <= 1 or not 1 <= number <= pages:
+        return ""
+    ar = lang.split("-")[0] == "ar"
+    previous = "السابق" if ar else "Previous"
+    following = "التالي" if ar else "Next"
+    position = (f"صفحة {number} من {pages}" if ar else f"Page {number} of {pages}")
+    label = "صفحات القائمة" if ar else "Listing pages"
+    parts = [f'<nav class="mz-pager" aria-label="{_esc(label)}">']
+    prev_url, next_url = pagination.get("prev"), pagination.get("next")
+    if isinstance(prev_url, str) and prev_url:
+        parts.append(f'<a class="mz-pager-prev" rel="prev" href="{_esc(prev_url)}">{_esc(previous)}</a>')
+    else:
+        parts.append(f'<span class="mz-pager-prev mz-pager-disabled">{_esc(previous)}</span>')
+    parts.append(f'<span class="mz-pager-position" aria-current="page">{_esc(position)}</span>')
+    if isinstance(next_url, str) and next_url:
+        parts.append(f'<a class="mz-pager-next" rel="next" href="{_esc(next_url)}">{_esc(following)}</a>')
+    else:
+        parts.append(f'<span class="mz-pager-next mz-pager-disabled">{_esc(following)}</span>')
+    parts.append("</nav>")
+    return "".join(parts)
+
+
 def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str = "ar",
                     device: str = "desktop", link_base: str | None = None,
                     form_action_base: str | None = None, form_sent: str | None = None,
                     cart: dict | None = None, cart_add_base: str | None = None,
                     checkout: dict | None = None, track: dict | None = None,
                     account: dict | None = None, services: dict | None = None,
-                    brand_href: str | None = None) -> str:
+                    brand_href: str | None = None,
+                    pagination: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
     under a mounted site path (e.g. \"/site/studio\"), root-relative theme links are prefixed
-    with it so site navigation resolves for visitors."""
+    with it so site navigation resolves for visitors. `pagination`: {"page": n, "pages": m,
+    "prev": url, "next": url} for a paged listing; it adds rel=prev/next and marks the page
+    in the document title, never in the canonical."""
     titles = meta.get("titles") or {}
     descriptions = meta.get("descriptions") or {}
     title = titles.get(lang) or next(iter(titles.values()), "")
     description = descriptions.get(lang) or next(iter(descriptions.values()), "")
     canonical = meta.get("canonical") if page_url(meta.get("canonical"), "url") else ""
     direction = "rtl" if lang.split("-")[0] in RTL else "ltr"
+    # A paged listing renders one page of the same document per request. Page one is
+    # the canonical address, and the later pages say which page they are in their own
+    # title, so a crawler reads them as a series rather than as duplicates of page one.
+    pagination = pagination if isinstance(pagination, dict) else None
+    if pagination:
+        number = pagination.get("page")
+        pages = pagination.get("pages")
+        if isinstance(number, int) and isinstance(pages, int) and number > 1 and pages >= number:
+            title = f"{title} · {'صفحة' if lang.split('-')[0] == 'ar' else 'Page'} {number}"
 
     head = [f'<meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -1941,6 +1992,15 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     if canonical:
         head.append(f'<link rel="canonical" href="{_esc(canonical)}">')
         head.append(f'<meta property="og:url" content="{_esc(canonical)}">')
+    if pagination:
+        # rel=prev/next describes the series; the canonical above stays page one, so
+        # pages 2..N never compete with it for the same query.
+        prev_url = pagination.get("prev")
+        next_url = pagination.get("next")
+        if isinstance(prev_url, str) and prev_url:
+            head.append(f'<link rel="prev" href="{_esc(prev_url)}">')
+        if isinstance(next_url, str) and next_url:
+            head.append(f'<link rel="next" href="{_esc(next_url)}">')
     alternates = meta.get("alternates")
     if isinstance(alternates, dict):
         for code, url in alternates.items():
@@ -1978,10 +2038,11 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,
                                      checkout=checkout, track=track, account=account,
-                                     services=services) + footer_html
+                                     services=services) + pager_html(pagination, lang) + footer_html
     # The tree's own per-device rules go last so a declared tablet/mobile value wins over the
     # base stylesheet and the theme, and over the desktop token the body carries as a class.
     device_css = _device_override_css(tree)
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme)
+                                 + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{device_css}</style>" if device_css else ""), body=body)

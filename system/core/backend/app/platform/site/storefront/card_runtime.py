@@ -3,10 +3,10 @@ from copy import deepcopy
 import json
 from app.framework.manifest import page_problems, page_card_problems
 from app.framework.storefront_runtime import SourceUnavailable
-from .card_projection import checked_card_template, project_cards
+from .card_projection import checked_card_template, project_cards, empty_listing, is_list_plan, plan_bound
 from .bindings import validate_tree_bindings, resolve_tree
 from .registry import scalar_registry, item_resolver
-from app.activities.general.modules.inventory.storefront.cards import read_cards
+from app.activities.general.modules.inventory.storefront.cards import read_cards, read_catalogue_page
 
 
 def len_nodes(tree):
@@ -50,8 +50,11 @@ def card_plan(tree, registry, context, items=None):
     for node_id,content in declarations:
         for language,plan in content.items():
             _,_,template=checked_card_template(static, {'template_id':node_id,**plan})
-            totals[language]+=(plan['limit']-1)*len_nodes(template)
-            counts[language]+=plan['limit']
+            totals[language]+=(plan_bound(plan)-1)*len_nodes(template)
+            # A listing renders one page at a time, so its page size is what the
+            # per-render card bound has to hold; the 12-card section total is about
+            # fixed sections, which the author can see all at once.
+            counts[language]+=0 if is_list_plan(plan) else plan_bound(plan)
     if max(totals.values())>500 or max(counts.values())>12:
         raise SourceUnavailable('Aggregate card section expansion exceeds page bound.')
     scalar_tree = deepcopy(static)
@@ -67,13 +70,28 @@ def card_plan(tree, registry, context, items=None):
     return static, declarations, scalars
 
 
-async def resolve_cards(db, tree, context):
+async def resolve_cards(db, tree, context, page=None):
+    """Resolve every card section, and the listing page it asked for.
+
+    Returns (tree, listing). `listing` is None unless the page carries a listing-mode
+    column, and otherwise is the page that was rendered and how many there are, which
+    is what the canvas states and what the public document's paging links follow.
+    """
     registry = scalar_registry(db)
     static, declarations, scalars = card_plan(tree, registry, context, item_resolver(db))
     plans=[(node_id,content.get(context.language)) for node_id,content in declarations]
     if any(plan is None for _,plan in plans):
         raise SourceUnavailable('Every card section language must be explicitly configured.')
+    listing=None
     for node_id,plan in plans:
+        if is_list_plan(plan):
+            rows, number, pages = await read_catalogue_page(db, context, plan['per_page'], page)
+            listing={'page':number,'pages':pages}
+            if not rows:
+                static = empty_listing(static, {'template_id':node_id,**plan}, context)
+            else:
+                static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
+            continue
         rows = await read_cards(db, context, plan['limit'], **({'products':plan['products']} if 'products' in plan else {}))
         static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
 
@@ -84,4 +102,4 @@ async def resolve_cards(db, tree, context):
             restore(child)
 
     restore(static)
-    return await resolve_tree(static, registry, context, lambda value: page_problems(value, ('en', 'ar')), item_resolver(db))
+    return await resolve_tree(static, registry, context, lambda value: page_problems(value, ('en', 'ar')), item_resolver(db)), listing

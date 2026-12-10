@@ -29,7 +29,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
  async def test_resolve_native_and_no_optional_static_fallback(self):
     t=tree();before=copy.deepcopy(t);read=AsyncMock(return_value=[{'item_key':'one','name':'Selected','price':money_value('4.25','EGP'),'image':None}])
     with patch.object(c,'scalar_registry',return_value=ProviderRegistry(())),patch.object(c,'read_cards',read):
-        out=await c.resolve_cards(None,t,SourceContext(A,'en',frozenset({'inventory'})))
+        out,_=await c.resolve_cards(None,t,SourceContext(A,'en',frozenset({'inventory'})))
     self.assertEqual(t,before);self.assertEqual(page_problems(out),[]);self.assertEqual(len(out['children'][0]['children'][0]['children']),2)
     html=render_document(out,{},lang='en');self.assertIn('4.25 EGP',html)
     for value in ['NEVER','never-image','"card"']:self.assertNotIn(value,html)
@@ -53,7 +53,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         read.assert_not_awaited()
  async def test_empty_cards_remove_native_row(self):
     with patch.object(c,'scalar_registry',return_value=ProviderRegistry(())),patch.object(c,'read_cards',AsyncMock(return_value=[])):
-        out=await c.resolve_cards(None,tree(),SourceContext(A,'en',frozenset({'inventory'})))
+        out,_=await c.resolve_cards(None,tree(),SourceContext(A,'en',frozenset({'inventory'})))
     self.assertEqual(out['children'],[])
  async def test_source_failure_no_partial_result(self):
     with patch.object(c,'scalar_registry',return_value=ProviderRegistry(())),patch.object(c,'read_cards',AsyncMock(side_effect=SourceUnavailable('unavailable'))):

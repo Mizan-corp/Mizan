@@ -68,7 +68,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         rows = [{'item_key': 'k', 'name': 'Card', 'price': None, 'image': None}]
         with patch.object(card_runtime, 'read_cards', new=AsyncMock(return_value=rows)), \
              patch.object(card_runtime, 'item_resolver', return_value=FakeItems()):
-            out = await card_runtime.resolve_cards(AsyncMock(), tree(), CTX)
+            out, _ = await card_runtime.resolve_cards(AsyncMock(), tree(), CTX)
 
         def find(node, nid):
             if node['id'] == nid:

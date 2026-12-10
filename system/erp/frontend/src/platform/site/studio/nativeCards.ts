@@ -1,12 +1,44 @@
 import type {PageNode} from './pagetree';
 export const cardSchema='mizan.page-card.experimental.v0';
 export type CardPlan={module:'inventory';source:'website_cards';limit:number;products?:string[];targets:{name:string;price:string;image:string}};
-export type NativeCard={schema:typeof cardSchema;content:Partial<Record<'en'|'ar',CardPlan>>};
+/** Listing mode: the same card connection, paging the whole consented catalogue. The page
+    size is an allowlist the platform enforces too (manifest.PAGE_CARD_LIST_PER_PAGE), and
+    `empty` is the author's own sentence for a catalogue with nothing to show. */
+export type CardListPlan={module:'inventory';source:'website_cards';mode:'list';per_page:number;empty?:string;targets:{name:string;price:string;image:string}};
+export type CardConnection=CardPlan|CardListPlan;
+export type NativeCard={schema:typeof cardSchema;content:Partial<Record<'en'|'ar',CardConnection>>};
+export const listPerPage=(v:unknown):v is number=>v===6||v===12||v===24;
+export const isListPlan=(p:unknown):p is CardListPlan=>!!p&&typeof p==='object'&&(p as {mode?:unknown}).mode==='list';
+/** How many cards one render of this connection may lay out. */
+export const planBound=(p:CardConnection):number=>isListPlan(p)?p.per_page:p.limit;
+/** The sentence a listing shows when the catalogue has nothing to offer. Mirrors
+    card_projection.empty_listing, so the studio and the storefront agree on the copy. */
+export function emptyListingText(plan:CardListPlan,lang:'en'|'ar'):string{
+ return typeof plan.empty==='string'&&plan.empty.trim()?plan.empty:(lang==='ar'?'مفيش منتجات معروضة دلوقتي.':'No products are listed right now.');
+}
+/** Whether any card column on the page lists the catalogue rather than a fixed selection.
+    The publish approval names the catalogue when this is true. */
+export function hasListing(tree:PageNode):boolean{
+ const visit=(n:PageNode):boolean=>(!!n.card&&Object.values(n.card.content).some(p=>isListPlan(p)))||(n.children??[]).some(visit);
+ return visit(tree);
+}
 const id=(v:unknown)=>typeof v==='string'&&/^n_[a-z0-9]{4,16}$/.test(v);
+/** Exactly the two card connections the platform accepts: a fixed section, or a listing
+    of the catalogue. Anything else, in either mode, is refused here before it is saved. */
+function cardTargets(t:unknown):boolean{
+ return !!t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t as object).sort().join()==='image,name,price'&&Object.values(t as Record<string,unknown>).every(id)&&new Set(Object.values(t as Record<string,unknown>)).size===3;
+}
+function planProblem(p:unknown):boolean{
+ if(!p||typeof p!=='object'||Array.isArray(p))return true;
+ const plan=p as Record<string,unknown>;
+ if(isListPlan(p))return !['mode,module,per_page,source,targets','empty,mode,module,per_page,source,targets'].includes(Object.keys(plan).sort().join())||plan.module!=='inventory'||plan.source!=='website_cards'||!listPerPage(plan.per_page)||('empty' in plan&&(typeof plan.empty!=='string'||!plan.empty.trim()||plan.empty.length>200))||!cardTargets(plan.targets);
+ const q=p as CardPlan;
+ return !['limit,module,source,targets','limit,module,products,source,targets'].includes(Object.keys(plan).sort().join())||q.module!=='inventory'||q.source!=='website_cards'||!Number.isInteger(q.limit)||q.limit<1||q.limit>6||('products' in q&&(!Array.isArray(q.products)||q.products.length>6||q.products.some(x=>typeof x!=='string'||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x))||new Set(q.products).size!==q.products.length))||!cardTargets(plan.targets);
+}
 export function cardProblem(value:unknown,type:string):boolean{
  if(!value||typeof value!=='object'||Array.isArray(value))return true;const v=value as NativeCard;
  if(type!=='column'||Object.keys(v).sort().join()!=='content,schema'||v.schema!==cardSchema||!v.content||Array.isArray(v.content)||!Object.keys(v.content).length||Object.keys(v.content).length>2)return true;
- return Object.entries(v.content).some(([lang,p])=>!['en','ar'].includes(lang)||!p||!['limit,module,source,targets','limit,module,products,source,targets'].includes(Object.keys(p).sort().join())||p.module!=='inventory'||p.source!=='website_cards'||!Number.isInteger(p.limit)||p.limit<1||p.limit>6||('products' in p&&(!Array.isArray(p.products)||p.products.length>6||p.products.some(x=>typeof x!=='string'||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x))||new Set(p.products).size!==p.products.length))||!p.targets||Object.keys(p.targets).sort().join()!=='image,name,price'||!Object.values(p.targets).every(id)||new Set(Object.values(p.targets)).size!==3);
+ return Object.entries(v.content).some(([lang,p])=>!['en','ar'].includes(lang)||planProblem(p));
 }
 /** The grid a row of product cards resolves to. Mirrors manifest.page_card_grid_columns: a
     template row's one-column shape is not a layout choice, so anything other than
@@ -46,7 +78,7 @@ export function assertCardScope(tree:PageNode){
   for(const [language,plan] of Object.entries(t.card!.content)){
    if(!plan||cardProblem(t.card,t.type))throw Error('Invalid card plan.');
    for(const [field,type] of [['name','heading'],['price','text'],['image','image']] as const)if(!t.children?.some(n=>n.id===plan.targets[field]&&n.type===type))throw Error('Map direct heading, text and image children.');
-   const lang=language as 'en'|'ar';totals[lang]+=(plan.limit-1)*nodes(t).length;counts[lang]+=plan.limit;
+   const lang=language as 'en'|'ar';totals[lang]+=(planBound(plan)-1)*nodes(t).length;counts[lang]+=isListPlan(plan)?0:planBound(plan);
   }
  }
  if(Math.max(...Object.values(totals))>500||Math.max(...Object.values(counts))>12)throw Error('Expanded sections exceed 12 cards or page node limit.');
@@ -59,7 +91,7 @@ export function cardRowIsSolo(tree:PageNode,columnId:string):boolean{
  const row=nodes(tree).find(n=>n.children?.some(c=>c.id===columnId));
  return row?.type==='columns'&&row.children?.length===1;
 }
-export function changeCard(tree:PageNode,nodeId:string,language:'en'|'ar',plan:CardPlan|null):PageNode{
+export function changeCard(tree:PageNode,nodeId:string,language:'en'|'ar',plan:CardConnection|null):PageNode{
  const next=structuredClone(tree),n=nodes(next).find(n=>n.id===nodeId);if(!n||n.type!=='column')throw Error('Select a native product column.');
  const content={...n.card?.content};if(plan)content[language]=structuredClone(plan);else delete content[language];if(Object.keys(content).length)n.card={schema:cardSchema,content};else delete n.card;assertCardScope(next);return next;
 }
@@ -81,8 +113,21 @@ export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'
   const plan=t.card!.content[lang];if(!plan)return false;
   const parent=all.find(n=>n.children?.some(c=>c.id===t.id))!,out=nodes(resolved).find(n=>n.id===parent.id);
   if(!out){const root=all.find(n=>n.children?.some(c=>c.id===parent.id));if(!root)return false;root.children=root.children!.filter(n=>n.id!==parent.id);continue}
-  const cards=out.children??[];if(cards.length<1||cards.length>plan.limit)return false;
+  const cards=out.children??[];
   const authoredCards:PageNode[]=[];
+  // A listing whose catalogue is empty keeps the row and puts the author's sentence where
+  // the cards would be (card_projection.empty_listing). Accept exactly that shape: one
+  // column, one heading, the expected copy, nothing appended.
+  const emptyState=isListPlan(plan)&&cards.length===1&&(()=>{
+   const only=cards[0],kids=only.children??[];
+   return only.id===t.id&&kids.length===1&&kids[0].type==='heading'&&kids[0].content[lang]?.text===emptyListingText(plan,lang);
+  })();
+  if(emptyState){
+   // The rendered column is the template without its plan, exactly as a rendered card is;
+   // the layout step below then agrees with the server, which also settles the row on one track.
+   authoredCards.push(structuredClone(cards[0]));
+  }else{
+  if(cards.length<1||cards.length>planBound(plan))return false
   for(const generated of cards){
    const clone=structuredClone(t);delete clone.card;
    const templateNodes=nodes(clone),generatedNodes=nodes(generated);let index=0;
@@ -105,6 +150,7 @@ export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'
    const kids=generated.children??[],authored=kids.slice(0,kids.length-appended.length);
    if(!same(clone,{...generated,children:authored})){console.error('DBG same',JSON.stringify(clone).slice(0,300),'||',JSON.stringify({...generated,children:authored}).slice(0,300));return false}
    authoredCards.push({...generated,children:authored});
+  }
   }
   const projected=nodes(authoredResolved).find(n=>n.id===out.id);if(!projected)return false;projected.children=structuredClone(authoredCards);
   parent.children=structuredClone(authoredCards);const designed=parent.settings?.desktop?.columns;const explicit=typeof designed==='number'&&Number.isInteger(designed)&&designed>=2&&designed<=6;const count=explicit?Math.min(cards.length,designed):cardGridColumns(designed,cards.length);parent.settings={...parent.settings,desktop:{...parent.settings.desktop,columns:count}};

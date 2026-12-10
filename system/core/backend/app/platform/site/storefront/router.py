@@ -55,6 +55,9 @@ class PreviewIn(BaseModel):
     tree: dict
     language: str = 'en'
     device: str = 'desktop'
+    # A listing-mode card column renders one page of the catalogue at a time. The
+    # canvas asks for page one; on the public site the visitor's request decides.
+    page: int = 1
 
 
 @router.post('/preview')
@@ -65,19 +68,22 @@ async def preview(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends
     from .bindings import resolve_tree
     if data.device not in ('desktop','tablet','mobile'):
         raise HTTPException(422,'Unsupported preview device.')
+    if type(data.page) is not int or not 1 <= data.page <= 10000:
+        raise HTTPException(422,'Unsupported listing page.')
     await service.check_bound_tree(db,data.tree)
     ctx=await context(db,data.language)
     try:
         from .repeats import has_repeat
         from .card_runtime import has_card, resolve_cards
+        listing=None
         if has_card(data.tree):
-            tree=await resolve_cards(db,data.tree,ctx)
+            tree, listing = await resolve_cards(db,data.tree,ctx,page=data.page)
         elif has_repeat(data.tree):
             from .composition import resolve_composition
             tree=await resolve_composition(data.tree,scalar_registry(db),collection_registry(db),ctx,item_resolver(db))
         else:
             tree=await resolve_tree(data.tree,scalar_registry(db),ctx,lambda t:page_problems(t,('en','ar')),item_resolver(db))
-        return {'html':render_page(tree,lang=data.language,device=data.device),'tree':tree}
+        return {'html':render_page(tree,lang=data.language,device=data.device),'tree':tree,'listing':listing}
     except SourceUnavailable:
         raise HTTPException(422,'Page data source unavailable.') from None
     except ProjectionInvalid:
