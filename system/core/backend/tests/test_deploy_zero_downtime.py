@@ -1,7 +1,7 @@
 """A release must never leave the site with nothing answering (deploy/server/deploy.sh).
 
 Production answered 502 for 40-60 s about twice a day: `docker compose up -d` stopped the old
-API before the new one was listening, and the tunnel points straight at that port. The fix is
+API before the new one was listening, and the public path points straight at that port. The fix is
 two slots and an edge (deploy/server/compose.yaml), and this file drives deploy.sh and the
 failover guard against stub docker/curl binaries to prove the order it runs in:
 
@@ -249,10 +249,10 @@ class SlotsAndEdge(unittest.TestCase):
             self.assertRegex(script, rf"API_PORT_{slot.upper()}={api}")
             self.assertRegex(script, rf"WEB_PORT_{slot.upper()}={web}")
 
-    def test_only_the_edge_answers_on_the_names_and_ports_the_tunnel_uses(self):
-        # The tunnel's ingress names api:8000 and web:8080 (deploy/k3s/README.md). After the
+    def test_only_the_edge_answers_on_the_names_and_ports_the_public_path_uses(self):
+        # Traefik's services name http://api:8000 and http://web:8080 (routes.yaml, file provider). After the
         # cutover the edge has to answer there, or the site is dark the moment the legacy
-        # containers stop, with a tunnel config nobody can edit from the host.
+        # containers stop, with routes in a file outside this repo.
         text = COMPOSE.read_text()
         edge = re.search(r"^  edge:\n(.*?)^  tunnel:", text, re.MULTILINE | re.DOTALL).group(1)
         self.assertIn("aliases: [api, web]", edge)
@@ -312,7 +312,7 @@ class CutoverOrder(unittest.TestCase):
         self.assertIn("homie:/srv/mizan/deploy.slots.sh", self.docs)
         self.assertNotIn("homie:/srv/mizan/deploy.sh\n", self.docs)
 
-    def test_the_edge_is_on_the_network_the_tunnel_is_on(self):
+    def test_the_edge_is_on_the_network_the_public_path_uses(self):
         # The aliases only resolve if the tunnel container is on the same network as the edge.
         # compose.yaml declares no top-level networks, so every service - the tunnel included -
         # joins the project default; the edge is the only one that names a network, to alias it.
