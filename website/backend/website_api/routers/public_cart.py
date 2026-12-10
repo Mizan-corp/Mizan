@@ -98,6 +98,34 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
+async def _record_target(db: AsyncSession, slug: str, page_path: str, tenant_id,
+                        product_id: str | None) -> str:
+    """Where a cart action on a product page should land: the record's own address.
+
+    The bare product template has no record behind it, so a visitor sent there
+    sees an empty product card - after a refused add that reads as a broken shop,
+    and after an accepted one it hides the product they just added. The canonical
+    /product/<slug> address is used because the page-scoped /product/p/<id> form
+    answers with a redirect of its own, and a redirect target cannot carry a
+    reason code. Anything that stops the slug resolving keeps the plain page: a
+    nicety here must never turn a cart action into an error.
+    """
+    plain = f"/site/{slug}/{page_path}"
+    if not product_id:
+        return plain
+    try:
+        from app.platform.site.storefront.registry import public_slug_for_item
+
+        ctx = SourceContext(tenant_id, "en", frozenset(await get_active_modules(db)),
+                            audience="public")
+        canonical = await public_slug_for_item(db)(ctx, product_id)
+        if isinstance(canonical, str) and canonical:
+            return f"/site/{slug}/product/{canonical}"
+    except Exception:  # pragma: no cover - the plain page is always a safe answer
+        return plain
+    return plain
+
+
 async def _refused(slug: str, page_path: str, lang_suffix: str, *, db: AsyncSession,
                     tenant_id, product_id: str | None = None) -> RedirectResponse:
     """Send the visitor back to the page with the reason code the render reads.
@@ -114,18 +142,10 @@ async def _refused(slug: str, page_path: str, lang_suffix: str, *, db: AsyncSess
     code. Anything that stops the slug resolving falls back to the plain page:
     a nicety here must never turn a refusal into an error.
     """
-    target = f"/site/{slug}/{page_path}"
-    if product_id and page_path == "product":
-        try:
-            from app.platform.site.storefront.registry import public_slug_for_item
-
-            ctx = SourceContext(tenant_id, "en", frozenset(await get_active_modules(db)),
-                                audience="public")
-            canonical = await public_slug_for_item(db)(ctx, product_id)
-            if isinstance(canonical, str) and canonical:
-                target = f"/site/{slug}/product/{canonical}"
-        except Exception:  # pragma: no cover - the plain page is always a safe answer
-            target = f"/site/{slug}/{page_path}"
+    # Only a product page has a record to land on: a refusal on a listing page
+    # stays on the listing, where the button the visitor pressed lives.
+    target = await _record_target(db, slug, page_path, tenant_id,
+                                  product_id if page_path == "product" else None)
     query = "cart_error=stock"
     if lang_suffix:
         query += "&" + lang_suffix.lstrip("?")
@@ -311,11 +331,10 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
         # from, which is what shipped before the record address existed.
         if mode == "add":
             try:
-                from app.platform.site.storefront.registry import public_slug_for_item
-                record_slug = await public_slug_for_item(db)(ctx, product_id)
-                if (isinstance(record_slug, str) and record_slug
-                        and await _activation(db, host, slug, "product") is not None):
-                    back.headers["location"] = f"/site/{slug}/product/{record_slug}{lang_suffix}"
+                target = await _record_target(db, slug, page_path, row.tid, product_id)
+                if target != f"/site/{slug}/{page_path}" and await _activation(
+                        db, host, slug, "product") is not None:
+                    back.headers["location"] = f"{target}{lang_suffix}"
             except Exception:
                 pass
         return back
@@ -473,14 +492,19 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
 
         from decimal import Decimal, InvalidOperation
         from app.activities.general.modules.inventory.storefront import cards as inventory_cards
-        ctx = SourceContext(row.tid, "en", frozenset(await get_active_modules(db)),
+        # The order record keeps the product name in the language the shopper
+        # bought in: an Arabic shop's order line used to carry the English name
+        # because this reader was pinned to "en", and the merchant reads that
+        # line back in the ERP.
+        order_lang = lang if isinstance(lang, str) and _SLUG_RE.fullmatch(lang) else "en"
+        ctx = SourceContext(row.tid, order_lang, frozenset(await get_active_modules(db)),
                             audience="public")
         lines = []
         currency = None
         for i in items[:_MAX_ITEMS]:
             try:
                 item = await inventory_cards.read_route_item(
-                    db, SourceContext(row.tid, "en", ctx.active_modules,
+                    db, SourceContext(row.tid, order_lang, ctx.active_modules,
                                       audience="public", route_item=i["p"]),
                     i["p"], ("name", "price"))
             except (SourceUnavailable, ValueError):

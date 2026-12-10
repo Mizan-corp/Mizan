@@ -357,6 +357,30 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
         db.commit.assert_awaited()
         db.rollback.assert_not_awaited()
 
+    async def test_the_order_line_keeps_the_shopper_language(self):
+        # An Arabic shop used to record the product's English name on the order
+        # line, because the checkout read the record with "en" pinned. The line is
+        # what the merchant reads back in the ERP, so it has to be the name the
+        # shopper bought from.
+        db = db_scripted(checkout_script(cart_row([{"p": PRODUCT, "q": 1}])) + [("rc", 1)])
+        seen = []
+
+        async def reader(_db, ctx, item_key, fields):
+            seen.append(ctx.language)
+            return {"name": "بروسيسور", "price": price("12.50")}
+
+        p1 = patch(_MODULES, new=AsyncMock(return_value=[]))
+        p2 = patch(_CARDS, new=reader)
+        p3 = patch(f"{_MODELS}.StorefrontOrder", FakeOrder)
+        p4 = patch(f"{_MODELS}.StorefrontOrderItem", FakeItem)
+        p5 = stock(1)
+        with p1, p2, p3, p4, p5:
+            res = await pc.cart_checkout("site", "home",
+                                         make_request(form=GOOD_FORM, cookie=TOKEN,
+                                                      query={"lang": "ar"}), db)
+        self.assertEqual(seen, ["ar"])
+        self.assertIn("ordered=ORD-", res.headers["location"])
+
     async def test_a_backorder_product_does_not_block_the_checkout(self):
         db = db_scripted(checkout_script(cart_row([{"p": PRODUCT, "q": 5}])) + [("rc", 1)])
         p1, p2, p3, p4, p5 = self.patches(available=0, backorder=True)
