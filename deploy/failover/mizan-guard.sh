@@ -7,6 +7,8 @@
 #     tunnel. latitude may be about to promote; homie must not be serving when it does.
 #   - The KV flag says primary=latitude: homie is fenced for good. Tunnel and API stay stopped, deploys
 #     refuse to run (deploy.sh checks $FENCED), until someone follows the runbook and removes it.
+#   - A release (deploy/server/deploy.sh) holds $ROOT/deploy.lock while it moves traffic between
+#     the two API slots; the guard starts nothing while that lock is held.
 #   - After a stop, a reboot or a restart of this guard, the tunnel only comes back once it's certain
 #     latitude didn't promote: latitude's standby is streaming from homie again, or the flag is still
 #     absent CONFIRM_AFTER seconds after Cloudflare answered again (KV reads can lag ~60 s).
@@ -20,7 +22,11 @@ ENV_FILE=${ENV_FILE:-/etc/mizan-failover.env}
 [ -f "$ENV_FILE" ] && . "$ENV_FILE"
 : "${CF_TOKEN:?}" "${CF_ACCOUNT:?}" "${CF_TUNNEL:?}" "${CF_KV_NAMESPACE:?}"
 TUNNEL=${TUNNEL:-mizan-tunnel-1}
-APP=${APP:-mizan-api-1}
+ROOT=${ROOT:-/srv/mizan}
+# Which API container serves: the slot the last release left in place (deploy/server/compose.yaml).
+# A host that has not been cut over to slots yet has no active-slot file and keeps the old name.
+SLOT_FILE=${SLOT_FILE:-$ROOT/active-slot}
+DEPLOY_LOCK=${DEPLOY_LOCK:-$ROOT/deploy.lock}
 PRIMARY=${PRIMARY:-mizan-postgres-1}
 INTERVAL=${INTERVAL:-15}
 SELF_FENCE_AFTER=${SELF_FENCE_AFTER:-90}
@@ -31,6 +37,18 @@ API=https://api.cloudflare.com/client/v4
 
 log() { echo "$(date -Is) $*" >&2; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+
+app_container() {
+  local slot
+  slot=$(cat "$SLOT_FILE" 2>/dev/null || true)
+  case "$slot" in a|b) echo "mizan-api-$slot-1" ;; *) echo "${APP:-mizan-api-1}" ;; esac
+}
+
+# A release starts the idle slot and moves traffic between them, so the guard must not start
+# anything of its own while one is running: that race is what logged "marked for removal" and
+# tried to start a container compose was in the middle of replacing. deploy.sh holds this lock
+# for the whole release; flock -n fails while it does.
+release_running() { [ -f "$DEPLOY_LOCK" ] && ! flock -n "$DEPLOY_LOCK" true 2>/dev/null; }
 
 # "latitude" / "none" / "unknown"
 flag() {
@@ -51,13 +69,14 @@ latitude_streaming() {
 }
 
 fence_for_good() {
+  local app; app=$(app_container)
   [ -f "$FENCED" ] || { mkdir -p "$STATE_DIR"; echo "$(date -Is) $1" > "$FENCED"; log "FENCED: $1"; }
   running "$TUNNEL" && docker stop "$TUNNEL" >/dev/null && log "tunnel stopped"
-  running "$APP" && docker stop "$APP" >/dev/null && log "API stopped"
+  running "$app" && docker stop "$app" >/dev/null && log "API stopped"
 }
 
 if [ "${1:-}" = --status ]; then
-  echo "flag: $(flag); latitude streaming: $(latitude_streaming && echo yes || echo no); tunnel running: $(running "$TUNNEL" && echo yes || echo no); fenced: $([ -f "$FENCED" ] && cat "$FENCED" || echo no)"
+  echo "flag: $(flag); latitude streaming: $(latitude_streaming && echo yes || echo no); tunnel running: $(running "$TUNNEL" && echo yes || echo no); api $(app_container) running: $(running "$(app_container)" && echo yes || echo no); release running: $(release_running && echo yes || echo no); fenced: $([ -f "$FENCED" ] && cat "$FENCED" || echo no)"
   exit 0
 fi
 
@@ -91,9 +110,14 @@ while true; do
     fi
     if [ "$NEED_CONFIRM" = 0 ]; then
       CONFIRM_SINCE=
-      running "$APP" || { docker start "$APP" >/dev/null && log "API started"; }
+      if release_running; then
+        log "a release is moving the slots: leaving the API alone"
+      else
+        app=$(app_container)
+        running "$app" || { docker start "$app" >/dev/null && log "API started"; }
+      fi
       running "$TUNNEL" || { { docker start "$TUNNEL" >/dev/null 2>&1 ||
-        (cd /srv/mizan && docker compose --profile tunnel up -d tunnel >/dev/null 2>&1); } && log "tunnel started"; }
+        (cd "$ROOT" && docker compose --profile tunnel up -d tunnel >/dev/null 2>&1); } && log "tunnel started"; }
     fi
   fi
   sleep "$INTERVAL"

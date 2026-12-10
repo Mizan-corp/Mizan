@@ -1,46 +1,151 @@
 #!/bin/sh
-# Release a commit on the self-hosted server: back up, migrate, then switch the API and the apps.
+# Release a commit on the self-hosted server without taking the site down.
 #   deploy.sh <tag>   (images ghcr.io/mizan-corp/mizan-{api,web}:<tag>; pulled if not here,
 #                      which needs `docker login ghcr.io`; or load them first with docker load)
 # Run via the forced command mizan-deploy-run (deploy-server.yml, manual + approval); also by hand. See docs/deploy-homie.md.
-# A failed migration stops here: the running code keeps the old schema it works with.
+#
+# The site answers all the way through a release (deploy/server/compose.yaml):
+#   1. the new API is migrated first; a failed migration stops here, the running code keeps
+#      the schema it works with and the old slot keeps serving;
+#   2. the idle slot comes up on the new tag on its own loopback port and has to answer
+#      /api/health before any traffic moves;
+#   3. the edge (the only thing the tunnel reaches) is pointed at the new slot with a
+#      graceful nginx reload, and /api/version through the edge has to report the new commit;
+#   4. only then is the old slot stopped.
+# Anything that fails leaves the slot that was serving in place and exits non-zero: a failed
+# release that keeps the shop up beats a successful one that took it down.
+#
+# MIZAN_HOME exists for the tests in system/core/backend/tests/test_deploy_zero_downtime.py,
+# which run this script against stub docker/curl binaries in a temp directory.
 set -eu
 TAG="$1"
-cd /srv/mizan
-if [ -f /var/lib/mizan/fenced ]; then
+ROOT=${MIZAN_HOME:-/srv/mizan}
+FENCED=${MIZAN_FENCED:-/var/lib/mizan/fenced}
+API_PORT_A=18010 API_PORT_B=18011
+WEB_PORT_A=18081 WEB_PORT_B=18082
+EDGE_API=18000
+cd "$ROOT"
+if [ -f "$FENCED" ]; then
   # latitude took over the database (deploy/failover): this copy is stale; never migrate or serve it.
-  echo "homie is fenced ($(cat /var/lib/mizan/fenced)): not releasing. See deploy/failover/README.md." >&2
+  echo "homie is fenced ($(cat "$FENCED")): not releasing. See deploy/failover/README.md." >&2
   exit 1
 fi
+if ! docker inspect mizan-edge-1 >/dev/null 2>&1; then
+  echo "the edge container is missing: this host is still on the single-slot layout." >&2
+  echo "Run /srv/mizan/cutover-to-slots.sh once (docs/deploy-homie.md), then release again." >&2
+  exit 1
+fi
+
+# The guard starts the API when it is down (deploy/failover/mizan-guard.sh). While this
+# release moves traffic between slots that would race compose - it is what produced the
+# "marked for removal" errors. The lock is held for the whole run; the guard skips while it
+# cannot take it.
+exec 9>"$ROOT/deploy.lock"
+if ! flock -n 9; then
+  echo "another release holds $ROOT/deploy.lock" >&2
+  exit 1
+fi
+
 for repo in mizan-api mizan-web; do
   docker image inspect "ghcr.io/mizan-corp/$repo:$TAG" >/dev/null 2>&1 || docker pull -q "ghcr.io/mizan-corp/$repo:$TAG"
 done
 
 echo "== backup"
-/srv/mizan/backup.sh
+"$ROOT/backup.sh"
+
+ACTIVE=$(cat "$ROOT/active-slot" 2>/dev/null || echo a)
+case "$ACTIVE" in
+  a) NEXT=b; API_PORT=$API_PORT_B; WEB_PORT=$WEB_PORT_B ;;
+  b) NEXT=a; API_PORT=$API_PORT_A; WEB_PORT=$WEB_PORT_A ;;
+  *) echo "bad $ROOT/active-slot: $ACTIVE" >&2; exit 1 ;;
+esac
+PREV=$(sed -n 's/^MIZAN_TAG=//p' .env 2>/dev/null || true)
+
+# The candidate's tag travels in its own env file: compose interpolates MIZAN_TAG from the
+# file it is given, so the idle slot comes up on the new commit while the active one keeps
+# the old one running untouched.
+if grep -q '^MIZAN_TAG=' .env 2>/dev/null; then
+  sed "s/^MIZAN_TAG=.*/MIZAN_TAG=$TAG/" .env > .env.next
+else
+  { cat .env 2>/dev/null || true; echo "MIZAN_TAG=$TAG"; } > .env.next
+fi
 
 echo "== migrate $TAG"
-MIZAN_TAG="$TAG" docker compose run --rm --no-deps -T \
+docker compose --env-file .env.next run --rm --no-deps -T \
   -e MIZAN_PROD_DATABASE_URL="postgresql://mizan:$(sed -n 's/^POSTGRES_PASSWORD=//p' mizan.env)@postgres:5432/mizan" \
-  api python manage.py db migrate --production --yes --no-backup
+  "api-$NEXT" python manage.py db migrate --production --yes --no-backup
 
-echo "== deploy $TAG"
-PREV=$(sed -n 's/^MIZAN_TAG=//p' .env 2>/dev/null || true)
-echo "MIZAN_TAG=$TAG" > .env
-docker compose up -d --remove-orphans
-for i in $(seq 1 60); do
-  if curl -fsS -H "Host: api.allmizan.live" http://127.0.0.1:18000/api/health >/dev/null 2>&1; then
-    echo "Deployed $TAG (rollback: deploy.sh ${PREV:-none})"
-    # Keep this release and the previous one; the API image is ~1 GB.
-    for repo in mizan-api mizan-web; do
-      docker images "ghcr.io/mizan-corp/$repo" --format '{{.Tag}}' | grep -vxF -e "$TAG" -e "${PREV:-$TAG}" |
-        while read -r old; do docker rmi "ghcr.io/mizan-corp/$repo:$old" >/dev/null || true; done
-    done
-    docker image prune -f >/dev/null
-    exit 0
-  fi
+echo "== start the idle slot ($NEXT) on $TAG"
+docker compose --env-file .env.next up -d --no-deps "api-$NEXT" "web-$NEXT"
+
+abandon() {   # the slot that was serving stays; the new one goes away
+  echo "$1" >&2
+  docker compose --env-file .env.next logs --tail=40 "api-$NEXT" >&2 2>/dev/null || true
+  docker compose --env-file .env.next stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
+  echo "Nothing moved: $ACTIVE is still serving ${PREV:-the previous release}." >&2
+  exit 1
+}
+
+# 2. The new API has to answer on its own port before any traffic moves. 60 x 5 s.
+tries=0
+while :; do
+  if curl -fsS -m 5 -H "Host: api.allmizan.live" "http://127.0.0.1:$API_PORT/api/health" >/dev/null 2>&1; then break; fi
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || abandon "The new API ($NEXT, $TAG) never answered /api/health on $API_PORT in 300 s."
   sleep 5
 done
-echo "The API isn't healthy after the deploy; logs:" >&2
-docker compose logs --tail=40 api >&2
-exit 1
+tries=0
+while :; do
+  if curl -fsS -m 5 -H "Host: allmizan.live" "http://127.0.0.1:$WEB_PORT/" >/dev/null 2>&1; then break; fi
+  tries=$((tries + 1))
+  [ "$tries" -lt 30 ] || abandon "The new web slot ($NEXT, $TAG) never answered on $WEB_PORT in 150 s."
+  sleep 5
+done
+
+# 3. Move the edge. The file is rewritten in place: it is a single-file bind mount, so a new
+# file would leave the container reading the old one and this would report a switch that
+# never happened.
+echo "== move the edge to $NEXT"
+cp edge/active.conf edge/active.conf.before
+{
+  echo "# Written by deploy.sh on $(date -Is). Which slot serves; do not edit by hand."
+  echo "upstream mizan_api { server mizan-api-$NEXT:8000; }"
+  echo "upstream mizan_web { server mizan-web-$NEXT:8080; }"
+} > edge/active.conf
+if ! docker compose exec -T edge nginx -t >/dev/null 2>&1; then
+  cat edge/active.conf.before > edge/active.conf
+  abandon "The edge refused the new upstreams (nginx -t)."
+fi
+docker compose exec -T edge nginx -s reload
+
+# 4. Prove it through the edge before the old slot is stopped. The version endpoint reads
+# MIZAN_COMMIT, which is the image tag, so it cannot answer this by accident.
+if ! curl -fsS -m 10 -H "Host: api.allmizan.live" "http://127.0.0.1:$EDGE_API/api/version" | grep -q "$TAG"; then
+  cat edge/active.conf.before > edge/active.conf
+  docker compose exec -T edge nginx -s reload >/dev/null 2>&1 || true
+  abandon "The edge did not answer $TAG on /api/version; it is back on $ACTIVE."
+fi
+if ! curl -fsS -m 10 -H "Host: allmizan.live" "http://127.0.0.1:18080/" >/dev/null 2>&1; then
+  cat edge/active.conf.before > edge/active.conf
+  docker compose exec -T edge nginx -s reload >/dev/null 2>&1 || true
+  abandon "The edge did not answer the website through $NEXT; it is back on $ACTIVE."
+fi
+
+echo "== stop the previous slot ($ACTIVE)"
+docker compose stop "api-$ACTIVE" "web-$ACTIVE" >/dev/null 2>&1 || true
+echo "$NEXT" > active-slot
+if grep -q '^MIZAN_TAG=' .env 2>/dev/null; then
+  sed "s/^MIZAN_TAG=.*/MIZAN_TAG=$TAG/" .env > .env.tmp && mv .env.tmp .env
+else
+  echo "MIZAN_TAG=$TAG" >> .env
+fi
+if [ -n "$PREV" ]; then echo "$PREV" > prev-tag; fi
+
+# Keep this release and the previous one; the API image is ~1 GB.
+for repo in mizan-api mizan-web; do
+  docker images "ghcr.io/mizan-corp/$repo" --format '{{.Tag}}' | grep -vxF -e "$TAG" -e "${PREV:-$TAG}" |
+    while read -r old; do docker rmi "ghcr.io/mizan-corp/$repo:$old" >/dev/null || true; done
+done
+docker image prune -f >/dev/null
+
+echo "Deployed $TAG (rollback: deploy.sh ${PREV:-none})"

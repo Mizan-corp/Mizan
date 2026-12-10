@@ -17,13 +17,95 @@ Actions > **Deploy (homie)** > Run workflow (`.github/workflows/deploy-server.ym
    then runs `ssh mizan-deploy@<homie> "deploy <commit sha>"`, sending the job's short-lived
    `GITHUB_TOKEN` on stdin.
 4. On homie the forced command logs in to GHCR with that token, then runs `/srv/mizan/deploy.sh <sha>`:
-   back up, migrate, switch, health check. A failed migration leaves the running version untouched.
+   back up, migrate, bring up the idle slot, wait for it, move the edge, prove it, stop the old slot
+   (see *Two slots and an edge*). A failed migration leaves the running version untouched.
 
 Master's own CI must be green on the commit before you dispatch: the `verify` job refuses a
 release whose checks are not successful on that commit, and refuses a commit that is not the
 current master head. That means a release does not follow a merge immediately - the merge
 commit's CI is still running at that moment, including the full lane. Wait for it, then release.
 The check is the sequencing rule, not an obstacle to route around.
+
+## Two slots and an edge
+
+Until 2026-12-10 a release ran `docker compose up -d --remove-orphans`, which stops the old api
+container before starting the new one. The new API takes 40-60 s to boot, so `127.0.0.1:18000`
+had nothing listening for that window and the tunnel answered 502 - 12 times in 7 days, about
+twice a day, which is what the owner's uptime worker logged.
+
+Now `deploy/server/compose.yaml` runs two slots and an edge:
+
+| Service | Port (loopback) | What |
+|---|---|---|
+| `api-a`, `api-b` | 18010, 18011 | The same API, one tag each. One serves, the other waits. |
+| `web-a`, `web-b` | 18081, 18082 | The four apps behind nginx, stateless. |
+| `edge` | **18000**, **18080** | nginx. The only thing the tunnel reaches. Proxies to the slot `edge/active.conf` names. |
+
+The tunnel config does not change: it still targets 18000 (the API host) and 18080 (every other
+host), which are now the edge's ports. The web image's storefront block proxies a tenant host on
+to `edge:8080`, not to a slot, for the same reason.
+
+A release (`deploy.sh <sha>`):
+
+1. backs up and migrates the new tag (a failed migration stops here, the old slot keeps serving);
+2. starts the idle slot on the new tag, from `.env.next`, on its own port;
+3. waits up to 300 s for `/api/health` on that slot, and 150 s for the web slot;
+4. rewrites `edge/active.conf` in place and reloads the edge (`nginx -t` first; a graceful
+   reload, so connections in flight finish on the slot that answered them);
+5. proves it through the edge - `/api/version` must report the new commit and the website host
+   must answer - and switches back if either does not;
+6. only then stops the previous slot, and writes `active-slot` and `.env`.
+
+Anything that fails at 3-5 stops the new slot, leaves the serving one alone and exits non-zero.
+The edge answers 502 in about a second if the slot behind it is down (`proxy_connect_timeout 2s`,
+`proxy_next_upstream off`) rather than holding the request.
+
+`edge/active.conf` is a single-file bind mount into the container: rewrite it **in place**
+(`> file`), never with `mv`. A replaced file leaves the container reading the old one, and a
+release would report a switch that never happened.
+
+### The release lock and the guard
+
+`deploy.sh` holds `/srv/mizan/deploy.lock` with `flock` for the whole release. `mizan-guard.sh`
+(`deploy/failover`) starts the API when it is down; while a release holds the lock the guard
+starts nothing, which ends the race that logged "marked for removal" and tried to start a
+container compose was in the middle of replacing. The guard resolves the container it watches
+from `/srv/mizan/active-slot` (`mizan-api-a-1` or `mizan-api-b-1`), falling back to
+`mizan-api-1` on a host that has not been cut over.
+
+## The one-time cutover to slots
+
+The host that ran the single-slot layout has to be moved once. The script is safe to run again:
+it reads what is actually running, so a run that died halfway is finished by the next one.
+
+```sh
+# 1. copy the release's files next to the ones already there, without touching compose.yaml
+scp deploy/server/compose.yaml        homie:/srv/mizan/compose.slots.yaml
+scp deploy/server/deploy.sh           homie:/srv/mizan/deploy.sh
+scp deploy/server/cutover-to-slots.sh homie:/srv/mizan/
+scp -r deploy/server/edge             homie:/srv/mizan/
+scp deploy/failover/mizan-guard.sh    homie:/srv/mizan/mizan-guard.sh
+
+# 2. on homie, as the owner
+cd /srv/mizan && ./cutover-to-slots.sh
+
+# 3. install the guard that knows about the lock and the slots
+sudo install -m 755 /srv/mizan/mizan-guard.sh /usr/local/sbin/ && sudo systemctl restart mizan-guard
+```
+
+The cutover keeps the running `compose.yaml` as `compose.legacy.yaml` before anything else, and
+prints the command that puts the box back exactly as it is today:
+
+```sh
+docker rm -f mizan-edge-1 mizan-api-a-1 mizan-api-b-1 mizan-web-a-1 mizan-web-b-1 \
+  && cd /srv/mizan && docker compose -f compose.legacy.yaml up -d --remove-orphans
+```
+
+It then checks the edge config in a throwaway container, starts both slots on the release that is
+already running, waits until all four answer on their own ports, stops and removes the legacy
+`mizan-api-1`/`mizan-web-1`, starts the edge, and proves a real request through it before
+`compose.slots.yaml` becomes `compose.yaml`. The only gap is the second or two the edge takes to
+start; every release after it has none.
 
 ## Verifying what is live
 
@@ -109,13 +191,21 @@ pins the three values and refuses a floating image tag.
 ## Updating the scripts on homie
 
 The release does not copy `compose.yaml` or `deploy.sh` to homie. When they change, copy by hand
-as the owner: `scp deploy/server/{compose.yaml,deploy.sh,backup.sh,backup-offsite.sh,mizan-cron.sh} homie:/srv/mizan/`.
-The two `mizan-deploy-*` scripts are installed once into `/usr/local/sbin` (root-owned, mode 755).
+as the owner: `scp deploy/server/{compose.yaml,deploy.sh,backup.sh,backup-offsite.sh,mizan-cron.sh} homie:/srv/mizan/`,
+plus `deploy/server/edge/` (a directory, `scp -r`) once the host has been cut over to slots.
+The two `mizan-deploy-*` scripts are installed once into `/usr/local/sbin` (root-owned, mode 755),
+and so is `deploy/failover/mizan-guard.sh`.
 
 ## Roll back
 
 Manual run on homie as the owner: `/srv/mizan/deploy.sh <previous commit sha>` (the previous release's
-images are kept; the script prints the tag). The database is not rolled back.
+images are kept; the script prints the tag, and also writes it to `/srv/mizan/prev-tag`). It goes
+through the same start, wait, switch, stop path, so a rollback does not take the site down either.
+The database is not rolled back.
+
+Before the cutover to slots the rollback was the same command on the single-slot layout. After it,
+`compose.legacy.yaml` still holds that layout, and the command the cutover script prints restores it
+(it removes the slots and the edge first, because they hold 18000 and 18080).
 
 ## Known limits
 

@@ -1,0 +1,308 @@
+"""A release must never leave the site with nothing answering (deploy/server/deploy.sh).
+
+Production answered 502 for 40-60 s about twice a day: `docker compose up -d` stopped the old
+API before the new one was listening, and the tunnel points straight at that port. The fix is
+two slots and an edge (deploy/server/compose.yaml), and this file drives deploy.sh and the
+failover guard against stub docker/curl binaries to prove the order it runs in:
+
+    start the idle slot -> wait for it -> move the edge -> verify through the edge -> stop the old slot
+
+and that every failure path leaves the slot that was serving in place. The stubs are the only
+way to prove this without homie; the real host step is documented in docs/deploy-homie.md.
+"""
+import fcntl
+import re
+import stat
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[4]
+DEPLOY = REPO / "deploy" / "server" / "deploy.sh"
+GUARD = REPO / "deploy" / "failover" / "mizan-guard.sh"
+COMPOSE = REPO / "deploy" / "server" / "compose.yaml"
+OLD = "0" * 39 + "1"
+NEW = "0" * 39 + "2"
+
+DOCKER_STUB = """#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+with open(os.environ.get("STUB_LOG", "/dev/null"), "a") as fh:
+    fh.write("docker " + " ".join(args) + "\\n")
+missing = [x for x in os.environ.get("STUB_MISSING", "").split(",") if x]
+stopped = [x for x in os.environ.get("STUB_STOPPED", "").split(",") if x]
+if args[:1] == ["inspect"]:
+    name = args[-1]
+    if name in missing:
+        sys.exit(1)
+    if "-f" in args:
+        print("false" if name in stopped else "true")
+    sys.exit(0)
+if args[:1] == ["exec"] and "psql" in " ".join(args):
+    print("1")
+    sys.exit(0)
+sys.exit(0)
+"""
+
+CURL_STUB = """#!/usr/bin/env python3
+import os, re, sys
+url = sys.argv[-1]
+mode = os.environ.get("STUB_CURL", "ok")
+with open(os.environ.get("STUB_LOG", "/dev/null"), "a") as fh:
+    fh.write("curl " + url + chr(10))
+if "storage/kv" in url:
+    print('{"primary":"none"}')
+    print("200")
+    sys.exit(0)
+port = re.search(r":(\\d+)", url).group(1)
+if "/api/version" in url:
+    print('{"commit": "%s"}' % (os.environ.get("STUB_VERSION") or os.environ["STUB_TAG"]))
+    sys.exit(0)
+if "/api/health" in url:
+    if mode == "health-fail" and port != "18000":
+        sys.exit(22)
+    sys.exit(0)
+if mode == "web-fail":
+    sys.exit(22)
+sys.exit(0)
+"""
+
+SLEEP_STUB = "#!/bin/sh\nexit 0\n"
+
+
+def write(path: Path, body: str) -> None:
+    path.write_text(body)
+    path.chmod(path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+
+
+class Release(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "edge").mkdir()
+        (self.root / "edge" / "active.conf").write_text(
+            "upstream mizan_api { server mizan-api-a:8000; }\n"
+            "upstream mizan_web { server mizan-web-a:8080; }\n"
+        )
+        (self.root / "edge" / "nginx.conf").write_text("# stub\n")
+        write(self.root / "backup.sh", "#!/bin/sh\necho backed up\n")
+        (self.root / ".env").write_text(f"MIZAN_TAG={OLD}\n")
+        (self.root / "mizan.env").write_text("POSTGRES_PASSWORD=secret\n")
+        (self.root / "active-slot").write_text("a\n")
+        self.log = self.root / "calls.log"
+        self.log.write_text("")
+        self.stubs = self.root / "bin"
+        self.stubs.mkdir()
+        write(self.stubs / "docker", DOCKER_STUB)
+        write(self.stubs / "curl", CURL_STUB)
+        write(self.stubs / "sleep", SLEEP_STUB)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_deploy(self, tag=NEW, **env):
+        base = {
+            "PATH": f"{self.stubs}:/usr/bin:/bin",
+            "MIZAN_HOME": str(self.root),
+            "MIZAN_FENCED": str(self.root / "fenced"),
+            "STUB_LOG": str(self.log),
+            "STUB_TAG": tag,
+        }
+        base.update(env)
+        return subprocess.run(
+            ["sh", str(DEPLOY), tag], capture_output=True, text=True, env=base, timeout=120
+        )
+
+    def calls(self):
+        return [line for line in self.log.read_text().splitlines() if line]
+
+    def index(self, needle):
+        for i, line in enumerate(self.calls()):
+            if needle in line:
+                return i
+        self.fail(f"no call containing {needle!r} in:\n" + "\n".join(self.calls()))
+
+    def active(self):
+        return (self.root / "edge" / "active.conf").read_text()
+
+    # ---- the release itself -------------------------------------------------------------
+
+    def test_a_release_never_stops_the_serving_slot_before_the_new_one_answers(self):
+        result = self.run_deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        started = self.index(f"up -d --no-deps api-b web-b")
+        reloaded = self.index("exec -T edge nginx -s reload")
+        verified = self.index("/api/version")
+        stopped = self.index("stop api-a web-a")
+        self.assertLess(started, reloaded)
+        self.assertLess(reloaded, verified)
+        self.assertLess(verified, stopped)
+        self.assertEqual((self.root / "active-slot").read_text().strip(), "b")
+        self.assertIn(f"MIZAN_TAG={NEW}", (self.root / ".env").read_text())
+        self.assertIn("mizan-api-b:8000", self.active())
+        self.assertIn("mizan-web-b:8080", self.active())
+        self.assertEqual((self.root / "prev-tag").read_text().strip(), OLD)
+
+    def test_the_slot_comes_up_on_the_new_tag_and_the_serving_one_is_left_alone(self):
+        self.run_deploy()
+        slot_up = [line for line in self.calls() if f"up -d --no-deps api-b web-b" in line][0]
+        self.assertIn("--env-file .env.next", slot_up)
+        self.assertNotIn("api-a", slot_up)
+        self.assertEqual((self.root / ".env.next").read_text().strip(), f"MIZAN_TAG={NEW}")
+
+    def test_the_other_slot_serves_the_next_release(self):
+        (self.root / "active-slot").write_text("b\n")
+        result = self.run_deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.index("up -d --no-deps api-a web-a")
+        self.index("stop api-b web-b")
+        self.assertIn("mizan-api-a:8000", self.active())
+        self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
+
+    def test_an_api_that_never_gets_healthy_leaves_the_serving_slot_up(self):
+        result = self.run_deploy(STUB_CURL="health-fail")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("never answered", result.stderr)
+        self.assertIn("Nothing moved: a is still serving", result.stderr)
+        self.assertIn("mizan-api-a:8000", self.active())
+        self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
+        self.assertIn(f"MIZAN_TAG={OLD}", (self.root / ".env").read_text())
+        calls = self.calls()
+        self.assertFalse([c for c in calls if "stop api-a" in c], calls)
+        self.assertTrue([c for c in calls if "stop api-b web-b" in c], calls)
+        self.assertFalse([c for c in calls if "nginx -s reload" in c], calls)
+
+    def test_a_version_that_does_not_match_puts_the_edge_back(self):
+        result = self.run_deploy(STUB_VERSION=OLD)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not answer", result.stderr)
+        self.assertIn("mizan-api-a:8000", self.active())
+        self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
+        calls = self.calls()
+        self.assertFalse([c for c in calls if "stop api-a" in c], calls)
+        self.assertEqual(len([c for c in calls if "nginx -s reload" in c]), 2, "switched and switched back")
+
+    def test_the_old_slot_is_never_removed_as_an_orphan(self):
+        # --remove-orphans would delete the slot that is still serving.
+        self.assertNotIn("--remove-orphans", DEPLOY.read_text())
+
+    def test_a_second_release_is_refused_while_one_holds_the_lock(self):
+        lock = open(self.root / "deploy.lock", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.run_deploy()
+        finally:
+            lock.close()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("another release holds", result.stderr)
+        self.assertFalse([c for c in self.calls() if "up -d" in c])
+
+    def test_a_host_without_the_edge_is_told_to_run_the_cutover(self):
+        result = self.run_deploy(STUB_MISSING="mizan-edge-1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cutover-to-slots.sh", result.stderr)
+        self.assertFalse([c for c in self.calls() if "up -d" in c])
+
+    def test_a_fenced_host_does_not_release(self):
+        (self.root / "fenced").write_text("2026-12-10 latitude is the primary\n")
+        result = self.run_deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("fenced", result.stderr)
+        self.assertFalse([c for c in self.calls() if "up -d" in c])
+
+
+class SlotsAndEdge(unittest.TestCase):
+    """The compose file and the script must agree about the ports, or a release waits on the
+    wrong one and calls a healthy slot dead."""
+
+    def test_the_script_waits_on_the_ports_the_compose_file_publishes(self):
+        compose = COMPOSE.read_text()
+        script = DEPLOY.read_text()
+        for slot, api, web in (("a", "18010", "18081"), ("b", "18011", "18082")):
+            self.assertIn(f'127.0.0.1:{api}:8000', compose, f"api-{slot} port")
+            self.assertIn(f'127.0.0.1:{web}:8080', compose, f"web-{slot} port")
+            self.assertRegex(script, rf"API_PORT_{slot.upper()}={api}")
+            self.assertRegex(script, rf"WEB_PORT_{slot.upper()}={web}")
+
+    def test_only_the_edge_publishes_the_ports_the_tunnel_targets(self):
+        text = COMPOSE.read_text()
+        edge = re.search(r"^  edge:\n(.*?)^  tunnel:", text, re.MULTILINE | re.DOTALL).group(1)
+        self.assertIn('127.0.0.1:18000:8080', edge)
+        self.assertIn('127.0.0.1:18080:8081', edge)
+        for block in re.findall(r"^  (api-[ab]|web-[ab]):\n(.*?)(?=^  \w|^  #|^volumes:|^$)", text, re.MULTILINE | re.DOTALL):
+            self.assertNotIn(":18000:", block[1])
+            self.assertNotIn(":18080:", block[1])
+
+    def test_the_edge_fails_fast_instead_of_hanging(self):
+        conf = (REPO / "deploy" / "server" / "edge" / "nginx.conf").read_text()
+        self.assertIn("proxy_connect_timeout 2s", conf)
+        self.assertIn("proxy_next_upstream off", conf)
+
+    def test_the_storefront_hosts_reach_the_edge_not_a_slot(self):
+        # The web container renders storefront hosts by proxying them to the API; naming a slot
+        # there would send them to a container a release has just stopped.
+        hosts = (REPO / "deploy" / "server" / "storefront-hosts.sh").read_text()
+        self.assertIn("edge:8080", hosts)
+        self.assertNotRegex(hosts, r"api-[ab]:8000")
+
+
+class Guard(unittest.TestCase):
+    """The guard starts the API when it is down. While a release is moving the slots that race
+    is what logged "marked for removal" and tried to start a container compose was replacing."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.log = self.root / "calls.log"
+        self.log.write_text("")
+        self.stubs = self.root / "bin"
+        self.stubs.mkdir()
+        write(self.stubs / "docker", DOCKER_STUB)
+        write(self.stubs / "curl", CURL_STUB)
+        self.env = self.root / "guard.env"
+        self.env.write_text(
+            "CF_TOKEN=t\nCF_ACCOUNT=a\nCF_TUNNEL=t\nCF_KV_NAMESPACE=k\n"
+            f"STATE_DIR={self.root}\nINTERVAL=1\n"
+            f"ROOT={self.root}\nSLOT_FILE={self.root / 'active-slot'}\n"
+            f"DEPLOY_LOCK={self.root / 'deploy.lock'}\n"
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_guard(self, stopped):
+        env = {
+            "PATH": f"{self.stubs}:/usr/bin:/bin",
+            "ENV_FILE": str(self.env),
+            "STUB_LOG": str(self.log),
+            "STUB_STOPPED": stopped,
+        }
+        try:
+            subprocess.run(["bash", str(GUARD)], capture_output=True, text=True, env=env, timeout=4)
+        except subprocess.TimeoutExpired:
+            pass  # the guard is a loop; the log is the evidence
+        return [line for line in self.log.read_text().splitlines() if line]
+
+    def test_it_starts_the_slot_that_serves(self):
+        (self.root / "active-slot").write_text("b\n")
+        calls = self.run_guard("mizan-api-b-1")
+        self.assertIn("docker start mizan-api-b-1", calls)
+
+    def test_it_starts_nothing_while_a_release_holds_the_lock(self):
+        (self.root / "active-slot").write_text("b\n")
+        lock = open(self.root / "deploy.lock", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            calls = self.run_guard("mizan-api-b-1")
+        finally:
+            lock.close()
+        self.assertFalse([c for c in calls if c.startswith("docker start")], calls)
+
+    def test_a_host_still_on_one_slot_keeps_its_container_name(self):
+        calls = self.run_guard("mizan-api-1")
+        self.assertIn("docker start mizan-api-1", calls)
+
+
+if __name__ == "__main__":
+    unittest.main()

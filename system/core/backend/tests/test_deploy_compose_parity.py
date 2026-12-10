@@ -53,14 +53,26 @@ class ComposeParityTest(unittest.TestCase):
         self.assertIn("--protocol http2", command)
 
     def test_container_limits_are_the_ones_production_runs(self):
-        expected = {"postgres": "384m", "api": "512m", "web": "128m", "tunnel": "96m"}
+        # The API and web slots share an anchor (x-api, x-web), so their limits are pinned on
+        # the anchor; postgres, the tunnel and the edge carry their own.
+        expected = {"postgres": "384m", "tunnel": "96m", "edge": "64m"}
         for name, limit in expected.items():
             found = re.search(r"mem_limit:\s*(\S+)", self.services[name]).group(1)
             self.assertEqual(found, limit, f"{name} mem_limit is {found}, production runs {limit}")
+        text = COMPOSE.read_text()
+        for anchor, limit in {"x-api": "512m", "x-web": "128m"}.items():
+            block = re.search(rf"^{anchor}: &\w+\n(.*?)(?=^x-web:|^services:)", text, re.MULTILINE | re.DOTALL)
+            self.assertIsNotNone(block, f"{anchor} anchor is gone")
+            found = re.search(r"mem_limit:\s*(\S+)", block.group(1)).group(1)
+            self.assertEqual(found, limit, f"{anchor} mem_limit is {found}, production runs {limit}")
 
     def test_the_api_is_told_which_commit_it_is(self):
         # /api/version reads this; without it the endpoint answers null on a real release.
-        self.assertIn("MIZAN_COMMIT:", self.services["api"])
+        # It lives on the slot anchor, so each slot reports the tag it was started with.
+        text = COMPOSE.read_text()
+        api_anchor = re.search(r"^x-api: &\w+\n(.*?)(?=^x-web:)", text, re.MULTILINE | re.DOTALL)
+        self.assertIsNotNone(api_anchor)
+        self.assertIn("MIZAN_COMMIT:", api_anchor.group(1))
 
 
 if __name__ == "__main__":

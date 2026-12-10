@@ -12,14 +12,34 @@ internet ─ Cloudflare (DNS, TLS, *.allmizan.live) ─ tunnel ─┬─ api   (
 
 | File | What |
 |---|---|
-| `compose.yaml` | The services. On the server in `/srv/mizan`, next to `mizan.env` (secrets) and `.env` (`MIZAN_TAG`, the running commit). Only `127.0.0.1` ports; the tunnel is the way in. |
+| `compose.yaml` | The services. On the server in `/srv/mizan`, next to `mizan.env` (secrets) and `.env` (`MIZAN_TAG`, the running commit). Only `127.0.0.1` ports; the tunnel is the way in. Two slots per app (`api-a`/`api-b`, `web-a`/`web-b`) and an `edge` nginx that holds 18000 and 18080, so a release moves traffic instead of restarting the site (below). |
 | `asgi.py` | The four APIs in one process: picks the app by host (`api.`, `owner-api.`, `web-api.`, `admin-api.`) and drops the `/api` prefix, as Vercel's rewrites did. Every answer carries `X-Robots-Tag: noindex`, and `/robots.txt` disallows everything. |
 | `Dockerfile.api`, `Dockerfile.web` | The images. Dependencies sit in layers that change only with `pyproject.toml`/`package-lock.json`, so a release moves a few MB. |
 | `nginx.conf`, `mizan-*.conf` | The apps by host: `allmizan.live` the website's pre-rendered pages (real 404s, 301s for trailing slashes and moved addresses, robots.txt and sitemaps, application pages `noindex`; ADR-016), `dev.` the developer platform, `/owner/` and `/admin/` the panels (`mizan-panels.conf`), any other host the ERP (`noindex`, robots `Disallow: /`). Text files are served from the `.gz` copies the image makes (`gzip_static`); Cloudflare adds brotli for browsers. |
-| `deploy.sh` | A release: pull, back up, migrate (`manage.py db migrate --production`), switch; keeps the previous release for rollback (`deploy.sh <previous tag>`). |
+| `deploy.sh` | A release: pull, back up, migrate (`manage.py db migrate --production`), start the idle slot, wait for it, move the edge, prove it, stop the old slot; keeps the previous release for rollback (`deploy.sh <previous tag>`). |
+| `edge/` | The edge's nginx config and `active.conf`, the one file a release rewrites to say which slot serves. |
+| `cutover-to-slots.sh` | The one-time move from the single-slot layout to slots + edge. Safe to run again. |
 | `backup.sh`, `mizan-backup.{service,timer}` | Nightly `pg_dump` to `/mnt/media/backups/mizan` (another partition), 14 kept. |
 | `backup-offsite.sh` | Run by `mizan-backup.service` after the nightly `backup.sh` (not on releases): encrypts the newest dump (gpg, AES-256, passphrase in `/srv/mizan/backup.passphrase`) and uploads it to the R2 bucket `mizan-backups` (credentials in `/srv/mizan/r2.env`, scoped to that bucket). Each object is locked for 30 days and deleted after 35. See *Restoring from the off-site copy* below. |
 | `mizan-cron.sh`, `mizan-cron@.service`, `mizan-cron-{hourly,six-hourly,nightly,weekly,daily}.timer` | The scheduled platform jobs (Paymob reconcile hourly, subscription expiry every 6 h, nightly clean-up, storage and the ledger reconciliation, weekly stale data, daily owner emails). Each is a POST to the API on loopback with `CRON_SECRET`; results in `journalctl -t mizan-cron`; a failure emails the owner (once per 6 h per group). Replaces GitHub's scheduler, which fired only 4 to 10 times a day. The release copies `mizan-cron.sh`; the units are installed once: `sudo cp mizan-cron@.service mizan-cron-*.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now mizan-cron-{hourly,six-hourly,nightly,weekly,daily}.timer`. Run a group by hand: `sudo systemctl start mizan-cron@nightly`, or one job: `/srv/mizan/mizan-cron.sh measure_storage`. |
+
+## Zero-downtime releases
+
+A release used to stop the old api container before the new one was listening, so the tunnel
+answered 502 for the 40-60 s the new API took to boot (about twice a day). Now:
+
+- two slots per app, one serving and one idle (`api-a` 18010, `api-b` 18011, `web-a` 18081,
+  `web-b` 18082), and an `edge` nginx on **18000** and **18080** - the ports the tunnel already
+  targets, so nothing in Cloudflare changed;
+- `deploy.sh` starts the idle slot on the new tag, waits for `/api/health` on it, rewrites
+  `edge/active.conf` and reloads the edge (graceful), proves `/api/version` through the edge,
+  and only then stops the old slot;
+- a new slot that never gets healthy is removed and the release fails, with the old slot still
+  serving; a switch that does not verify is switched back;
+- the guard (`deploy/failover`) starts nothing while `deploy.sh` holds `/srv/mizan/deploy.lock`.
+
+The one-time move from the single-slot layout is `cutover-to-slots.sh`; the commands and the
+rollback are in [`docs/deploy-homie.md`](../../docs/deploy-homie.md).
 
 ## Releasing
 

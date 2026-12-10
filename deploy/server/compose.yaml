@@ -4,11 +4,56 @@
 # differ, homie is the reference and this file is reconciled to it (2026-12-09), unless a
 # documented reason says the live copy is the one that should change.
 # Nothing is published to the internet: Cloudflare's tunnel is the only way in.
+#
+# Two slots and an edge (2026-12-10). A release used to stop the old api before the new one
+# was ready, so the shop answered 502 for the 40-60 s the new API took to boot, about twice a
+# day (deploy.sh). Now two slots run - api-a/api-b and web-a/web-b - and a small nginx edge
+# holds the two ports the tunnel targets. A release starts the idle slot on the new tag,
+# waits until it answers, moves the edge to it and only then stops the old slot. The edge is
+# the only thing on 18000 and 18080, so no request ever lands on a port with nothing behind
+# it. Which slot serves is /srv/mizan/active-slot, written by deploy.sh.
 name: mizan
 
 x-logging: &logging
   driver: json-file
   options: {max-size: 10m, max-file: "3"}
+
+# One API slot. Both slots are the same service; only the loopback port differs, and the
+# tag comes from MIZAN_TAG in the env file compose is given (deploy.sh gives the idle slot
+# .env.next, so it comes up on the new commit while the active slot keeps the old one).
+x-api: &api
+  restart: unless-stopped
+  env_file: mizan.env
+  environment:
+    APP_ENV: production
+    # The image tag is the commit SHA, so /api/version can report the live release.
+    MIZAN_COMMIT: ${MIZAN_TAG:?set MIZAN_TAG in .env}
+    MIZAN_BEHIND_CLOUDFLARE: "1"
+    UPLOAD_DIR: /data/uploads
+    PRIVATE_UPLOAD_DIR: /data/private_uploads
+    OWNER_API_URL: https://owner-api.allmizan.live/api
+    OWNER_APP_URL: https://allmizan.live/owner
+    CORS_ORIGINS: '["https://allmizan.live", "https://dev.allmizan.live"]'
+  volumes:
+    - /srv/data/mizan/uploads:/data/uploads
+    - /srv/data/mizan/private_uploads:/data/private_uploads
+  depends_on:
+    postgres: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+    interval: 30s
+    timeout: 5s
+    start_period: 120s
+  mem_limit: 512m
+  logging: *logging
+
+# One web slot: the four apps behind nginx (deploy/server/nginx.conf), stateless.
+x-web: &web
+  restart: unless-stopped
+  mem_limit: 128m
+  logging: *logging
+  volumes:
+    - /srv/data/mizan/uploads:/data/uploads:ro
 
 services:
   postgres:
@@ -35,45 +80,45 @@ services:
     mem_limit: 384m
     logging: *logging
 
-  api:
+  api-a:
+    <<: *api
     image: ghcr.io/mizan-corp/mizan-api:${MIZAN_TAG:?set MIZAN_TAG in .env}
-    restart: unless-stopped
-    env_file: mizan.env
-    environment:
-      APP_ENV: production
-      # The image tag is the commit SHA, so /api/version can report the live release.
-      MIZAN_COMMIT: ${MIZAN_TAG:?set MIZAN_TAG in .env}
-      MIZAN_BEHIND_CLOUDFLARE: "1"
-      UPLOAD_DIR: /data/uploads
-      PRIVATE_UPLOAD_DIR: /data/private_uploads
-      OWNER_API_URL: https://owner-api.allmizan.live/api
-      OWNER_APP_URL: https://allmizan.live/owner
-      CORS_ORIGINS: '["https://allmizan.live", "https://dev.allmizan.live"]'
-    volumes:
-      - /srv/data/mizan/uploads:/data/uploads
-      - /srv/data/mizan/private_uploads:/data/private_uploads
     ports:
-      - "127.0.0.1:18000:8000"   # checks from the host only
-    depends_on:
-      postgres: {condition: service_healthy}
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
-      interval: 30s
-      timeout: 5s
-      start_period: 120s
-    mem_limit: 512m
-    logging: *logging
-
-  web:
-    image: ghcr.io/mizan-corp/mizan-web:${MIZAN_TAG}
-    restart: unless-stopped
+      - "127.0.0.1:18010:8000"   # the slot's own address: the release's health check and the edge's upstream
+  api-b:
+    <<: *api
+    image: ghcr.io/mizan-corp/mizan-api:${MIZAN_TAG:?set MIZAN_TAG in .env}
     ports:
-      - "127.0.0.1:18080:8080"
-    mem_limit: 128m
-    logging: *logging
-    volumes:
-      - /srv/data/mizan/uploads:/data/uploads:ro
+      - "127.0.0.1:18011:8000"
 
+  web-a:
+    <<: *web
+    image: ghcr.io/mizan-corp/mizan-web:${MIZAN_TAG:?set MIZAN_TAG in .env}
+    ports:
+      - "127.0.0.1:18081:8080"
+  web-b:
+    <<: *web
+    image: ghcr.io/mizan-corp/mizan-web:${MIZAN_TAG:?set MIZAN_TAG in .env}
+    ports:
+      - "127.0.0.1:18082:8080"
+
+  # The edge: the only thing the tunnel reaches (18000 for the API host, 18080 for every
+  # other host). It reads /srv/mizan/edge/active.conf for which slot to proxy to; a release
+  # rewrites that file in place and reloads nginx, which is graceful - connections in flight
+  # finish on the slot that answered them. If the slot behind it is down, nginx answers 502
+  # in about a second rather than holding the request.
+  edge:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./edge/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./edge/active.conf:/etc/nginx/active.conf:ro
+    ports:
+      - "127.0.0.1:18000:8080"
+      - "127.0.0.1:18080:8081"
+    depends_on: [api-a, web-a]
+    mem_limit: 64m
+    logging: *logging
 
   tunnel:
     # Pinned, never :latest: the tunnel is how every public host reaches homie, and an
@@ -86,7 +131,7 @@ services:
     # host has run http2 since, so the explicit protocol is part of what production is.
     command: tunnel --no-autoupdate --protocol http2 run
     env_file: mizan.env   # TUNNEL_TOKEN
-    depends_on: [api, web]
+    depends_on: [edge]
     mem_limit: 96m
     logging: *logging
     profiles: [tunnel]    # started once the tunnel exists: docker compose --profile tunnel up -d

@@ -1,0 +1,120 @@
+#!/bin/sh
+# One-time move from the single api/web containers to the two-slot layout with an edge
+# (deploy/server/compose.yaml, docs/deploy-homie.md). Run by hand on homie as the owner:
+#
+#   cd /srv/mizan && ./cutover-to-slots.sh
+#
+# Safe to run again: it reads what is actually running, so a run that died halfway is
+# finished by the next one instead of leaving two slots fighting over a port.
+#
+# It changes nothing that already works until the very end, and it prints the one command
+# that puts the box back exactly as it is today before it touches anything. The only gap is
+# the second or two the edge takes to start: both slots are up and answering first, then the
+# legacy containers release 18000 and 18080 and the edge takes them.
+set -eu
+ROOT=${MIZAN_HOME:-/srv/mizan}
+cd "$ROOT"
+LEGACY=compose.legacy.yaml
+SLOTS=compose.slots.yaml
+API_A=18010 WEB_A=18081 API_B=18011 WEB_B=18082
+
+has_edge() { grep -q '^  edge:' "$1" 2>/dev/null; }
+running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+wait_for() {   # wait_for <port> <host> <path> <tries>
+  i=0
+  while :; do
+    if curl -fsS -m 5 -H "Host: $2" "http://127.0.0.1:$1$3" >/dev/null 2>&1; then return 0; fi
+    i=$((i + 1))
+    [ "$i" -lt "$4" ] || return 1
+    sleep 5
+  done
+}
+
+if has_edge compose.yaml && [ -f "$LEGACY" ]; then
+  echo "Already cut over: compose.yaml has the edge, $LEGACY holds the single-slot file."
+  echo "Serving slot: $(cat active-slot 2>/dev/null || echo '?')"
+  exit 0
+fi
+if [ ! -f "$SLOTS" ]; then
+  if has_edge compose.yaml; then SLOTS=compose.yaml; else
+    echo "Copy the release's deploy/server/compose.yaml here as $SLOTS first, then run this again." >&2
+    echo "Keep this host's current compose.yaml untouched until this script has moved the traffic." >&2
+    exit 1
+  fi
+fi
+if ! has_edge "$SLOTS"; then
+  echo "$SLOTS has no edge service: that is not the two-slot file." >&2
+  exit 1
+fi
+if [ ! -f "$LEGACY" ]; then
+  if has_edge compose.yaml; then
+    echo "compose.yaml already has the edge and there is no $LEGACY: this host is half cut over." >&2
+    echo "Restore the single-slot compose.yaml from the release tag that is running, save it as" >&2
+    echo "$LEGACY, and run this again." >&2
+    exit 1
+  fi
+  cp compose.yaml "$LEGACY"
+  echo "Kept the single-slot file as $LEGACY."
+fi
+TAG=$(sed -n 's/^MIZAN_TAG=//p' .env)
+[ -n "$TAG" ] || { echo "no MIZAN_TAG in $ROOT/.env" >&2; exit 1; }
+
+echo
+echo "Putting the box back exactly as it is today, if this needs undoing:"
+echo "  docker rm -f mizan-edge-1 mizan-api-a-1 mizan-api-b-1 mizan-web-a-1 mizan-web-b-1 \\"
+echo "    && cd $ROOT && docker compose -f $LEGACY up -d --remove-orphans"
+echo
+
+# The edge config is checked before anything is started, in a throwaway container: a config
+# error here would otherwise be discovered by the edge failing to start on the public ports.
+echo "== checking the edge config"
+docker run --rm -v "$ROOT/edge/nginx.conf:/etc/nginx/nginx.conf:ro" \
+  -v "$ROOT/edge/active.conf:/etc/nginx/active.conf:ro" nginx:1.27-alpine nginx -t
+
+# Both slots, on the release that is already running, on their own loopback ports. `up -d` is
+# idempotent, so a second run leaves running containers alone.
+echo "== starting both slots on $TAG"
+docker compose -f "$SLOTS" up -d --no-deps api-a api-b web-a web-b
+
+echo "== waiting for the slots on their own ports"
+wait_for "$API_A" api.allmizan.live /api/health 60 || { echo "api-a never answered on $API_A: nothing changed, the legacy containers still serve." >&2; exit 1; }
+wait_for "$API_B" api.allmizan.live /api/health 60 || { echo "api-b never answered on $API_B: nothing changed, the legacy containers still serve." >&2; exit 1; }
+wait_for "$WEB_A" allmizan.live / 30 || { echo "web-a never answered on $WEB_A: nothing changed, the legacy containers still serve." >&2; exit 1; }
+wait_for "$WEB_B" allmizan.live / 30 || { echo "web-b never answered on $WEB_B: nothing changed, the legacy containers still serve." >&2; exit 1; }
+# api-b was only started to prove the second slot works; a stays the serving one.
+docker compose -f "$SLOTS" stop api-b web-b >/dev/null
+
+# The legacy pair holds 18000 and 18080, which the edge needs. They come off last.
+echo "== releasing 18000 and 18080 from the legacy containers"
+for c in mizan-api-1 mizan-web-1; do
+  if docker inspect "$c" >/dev/null 2>&1; then docker stop "$c" >/dev/null; docker rm "$c" >/dev/null; echo "removed $c"; fi
+done
+
+echo "== starting the edge"
+docker compose -f "$SLOTS" up -d --no-deps edge
+sleep 2
+
+# A real request through the edge, on the release that was already running, before the new
+# compose.yaml becomes the one this host uses.
+echo "== proving the edge serves $TAG"
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  if curl -fsS -m 10 -H "Host: api.allmizan.live" "http://127.0.0.1:18000/api/version" | grep -q "$TAG"; then break; fi
+  [ "$i" -lt 10 ] || {
+    echo "The edge did not answer $TAG on 18000. The legacy containers are gone; the slots are up on $API_A/$WEB_A." >&2
+    echo "Either point the edge at them by hand, or put the box back with the command above." >&2
+    exit 1
+  }
+  sleep 3
+done
+curl -fsS -m 10 -H "Host: allmizan.live" "http://127.0.0.1:18080/" >/dev/null || {
+  echo "The edge does not answer the website on 18080. Put the box back with the command above." >&2
+  exit 1
+}
+
+[ -f active-slot ] || echo a > active-slot
+if [ "$SLOTS" != compose.yaml ]; then
+  cp "$SLOTS" compose.yaml
+fi
+echo
+echo "Cut over. The edge holds 18000 and 18080, api-a and web-a serve $TAG, api-b and web-b are stopped."
+echo "Releases from here on move between the slots (deploy.sh). The single-slot file stays as $LEGACY."
