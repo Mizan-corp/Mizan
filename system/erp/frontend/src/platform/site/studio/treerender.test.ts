@@ -428,3 +428,36 @@ describe('a column edge and a link that carries an apostrophe', () => {
     expect(html()).toContain("href=\"https://wa.me/201558695202?text=I&#x27;d%20like\"");
   });
 });
+
+describe('the projection controls the storefront appends to a card', () => {
+  const card = (childType: string, content: Record<string, unknown>) => ({
+    id: 'n_pcroot00', type: 'section', settings: {}, content: {}, children: [
+      { id: 'n_pcrow000', type: 'columns', settings: { desktop: { columns: 1 } }, content: {}, children: [
+        { id: 'n_pccol000', type: 'column', settings: {}, content: {}, children: [
+          { id: 'n_pccard00', type: 'column', settings: {}, content: {}, children: [
+            { id: 'n_pcname00', type: 'heading', settings: {}, content: { en: { text: 'Chosen product' }, ar: { text: 'منتج' } } },
+            { id: 'n_pcctrl00', type: childType, settings: {}, content },
+          ] },
+        ] },
+      ] },
+    ],
+  }) as never;
+  const render2 = (tree: unknown, lang: 'en'|'ar') => renderToStaticMarkup(
+    createElement(TreePreview, { tree: tree as never, lang, device: 'desktop', theme: previewPayload(project, 'page-1').theme as never }),
+  );
+  it('draws the add-to-cart entry as an inert button, as render.py does', () => {
+    const html = render2(card('add_to_cart', { en: { label: 'Add to cart', product: 'one' }, ar: { label: 'أضف إلى السلة', product: 'one' } }), 'ar');
+    expect(html).toContain('mz-addcart mz-addcart-inert');
+    expect(html).toContain('mz-button mz-button-primary mz-addcart-submit');
+    expect(html).toContain('disabled');
+    expect(html).toContain('أضف إلى السلة');
+    expect(html).not.toContain('<form');
+  });
+  it('draws the save-for-later entry the same way, ghost by default', () => {
+    const html = render2(card('wishlist_toggle', { en: { label: 'Save for later', product: 'one' }, ar: { label: 'احفظ للاحقاً', product: 'one' } }), 'ar');
+    expect(html).toContain('mz-wish mz-wish-inert');
+    expect(html).toContain('mz-button mz-button-ghost mz-wish-submit');
+    expect(html).toContain('احفظ للاحقاً');
+    expect(html).not.toContain('<form');
+  });
+});
