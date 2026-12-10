@@ -67,18 +67,24 @@ address to emit for the page's language.
 
 ## The three steps, smallest first
 
-1. **Make the item segment per language.** A slug per language on the product, its uniqueness
+Order changed 2026-12-10 (the owner): the card binding comes first, on the single slug that
+exists. Per-language slugs are their own item, after the storefront can open a product at all.
+
+1. **Let a card carry its product's route.** A card inside a product collection gets a route
+   link the same way `add_to_cart` gets one: the collection's module/source, resolved per item,
+   rendered as `href` on the card's anchor. The card then links without anyone typing a URL,
+   and the link cannot go stale. See "Step 2, answered from the code" below for why this is
+   three small pieces and not a rewrite.
+2. **Make the product page authorable.** The owner creates a page in the Studio, binds the
+   product fields into it (already possible), and marks it as the product template for the
+   collection; publishing it is what gives it an address. The card in step 1 needs that mark to
+   know which path to link to.
+3. **Make the item segment per language.** A slug per language on the product, its uniqueness
    rule (per language, per workspace), and the migration; the resolver matches the slug of the
    language the page is being served in, and the card emits the address for the page's language.
-   Everything else about the route already works and is tested by use.
-2. **Let a card carry its product's route.** A card inside a product collection gets a route
-   link the same way `add_to_cart` gets one: a binding on the card (`mode: "route"`, the
-   collection's module/source), resolved per item, and rendered as `href` on the card's anchor.
-   The card then links without anyone typing a URL, and the link cannot go stale.
-3. **Make the product page authorable.** The owner creates a page in the Studio, binds the
-   product fields into it (already possible), and marks it as the product template for the
-   collection; publishing it is what gives it an address. The card in step 2 needs that mark to
-   know which path to link to.
+   Deferred: `Product.slug` is one column, so there is no per-language address to link to yet,
+   and a product that opens in one language is worth more than two addresses for one that
+   cannot be reached at all.
 
 ## The constraint that decides whether this ships
 
@@ -87,6 +93,42 @@ hand-edit a tree, that is the point to stop and say so rather than ship a page n
 author. My reading of the code says it does not: the binding UI, the route mode and the publish
 path all exist. The honest risk is step 2, where the card's link has to be authored in the
 Studio's card controls, and those controls are the most constrained surface in the editor.
+
+## Step 2, answered from the code (2026-12-10)
+
+The card controls cannot carry a route binding today. The reason is three facts in the code,
+each checked rather than assumed:
+
+- **A card's only link is author-typed copy.** `content[lang].href`, entered in
+  `NativeContentControls` as "Link destination" (`/page or https://...`). One value, so one
+  address for every card a row projects.
+- **Catalogue cards are not authored per product.** `card_projection.project_cards` clones the
+  card template once per consented product and fills exactly three targets - name, price, image.
+  It never writes `href`, so a typed address would be stamped onto every product's card and land
+  on the wrong product.
+- **No binding can target a link.** `itemRouteBindingTargets` and `itemBindingTargets` list
+  heading/text/image/add_to_cart and no `href`; `itemBindingNodeTypes` has no `card`; and
+  `changeItemBinding` refuses a node that carries `repeat` or `card` at all.
+
+So the operator's only way from the card controls to a card that opens a product is typing a URL
+per card, which is the thing that was ruled out. That is a stop, reported before building.
+
+### The smallest change that stays inside the UI
+
+1. **The projection writes the link.** For each clone, `project_cards` fills
+   `content[lang].href` from the row it already has: the product's public slug
+   (`public_slug_for_item`, cards.py:530) and the product path `/product/<slug>`, which
+   `public_pages.public_product` already serves at `/site/<slug>/product/<item_slug>`.
+2. **One control on the card plan.** The product-card control already writes a `CardPlan`
+   (`{module, source, limit, targets}`). A boolean `link_to_product` on that plan is the whole
+   authoring surface: one checkbox, saved with the draft, no URL field.
+3. **The card must apply the site prefix.** Measured, not assumed: a card whose `href` is
+   `/about` renders `href="/about"`, while a button with the same `href` renders
+   `/site/allwirya/about` - the card branch calls `_safe_href()` where the button branch calls
+   `_site_link()`. Without this the link from piece 1 lands outside the site prefix.
+
+Piece 3 is a defect on its own and is worth fixing whatever happens to step 2: an owner who
+types a site-relative address into a card today gets a link that leaves the site.
 
 ## Not in scope
 
