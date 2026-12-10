@@ -1,5 +1,5 @@
 import {nativeProjectionMap} from './nativeProjectionMap';
-import {missingCopyCounts,pickContentLanguage} from './contentLang';
+import {missingCopyCounts,missingCopyElements,pickContentLanguage} from './contentLang';
 import {deadLinkCount} from './deadLinks';
 import NativeCardControls from './NativeCardControls';
 import NativeCardRepeatControls from './NativeCardRepeatControls';
@@ -414,13 +414,17 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       <li className="info">{page.published?t('الصفحة منشورة قبل كده. النشر بيحدّث النسخة العامة وبيحفظ نسخة جديدة.'):t('أول نشرة للصفحة دي. كل نشر بيتحفظ كنسخة تقدر ترجع لها.')}</li>
       </ul>
       {(() => {
-        const missing = missingCopyCounts(history?.tree ?? page.draft_tree);
-        const parts = [
-          missing.ar ? `${missing.ar} عنصر ناقصه النسخة العربية` : '',
-          missing.en ? `${missing.en} عنصر ناقصه النسخة الإنجليزية` : '',
-        ].filter(Boolean);
-        if (!parts.length) return null;
-        return <p className="mz-publish-missing">{`قبل النشر: ${parts.join('، و')}. الصفحة بتنشر عادي، والناقص بيظهر باللغة التانية.`}</p>;
+        const tree = history?.tree ?? page.draft_tree;
+        const rows = (['ar', 'en'] as const).map(lang => ({
+          lang,
+          count: missingCopyCounts(tree)[lang] ?? 0,
+          items: missingCopyElements(tree, lang, lang === 'ar' ? 'en' : 'ar'),
+        })).filter(row => row.count > 0);
+        if (!rows.length) return null;
+        return <div className="mz-publish-missing">
+          {rows.map(row => <p key={row.lang}>{`قبل النشر: ${row.count} عنصر ناقصه النسخة ${row.lang === 'ar' ? 'العربية' : 'الإنجليزية'}. مش هيظهر في النسخة دي: ${row.items.map(item => item.label).join('، ')}.`}</p>)}
+          <p>{t('الصفحة بتنشر عادي، وكل عنصر ناقص بيختفي من النسخة اللي مفيهاش لغته.')}</p>
+        </div>;
       })()}
       {(() => {
         const dead = deadLinkCount(history?.tree ?? page.draft_tree, theme, pubPages);

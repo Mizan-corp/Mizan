@@ -37,6 +37,10 @@ A = uuid.UUID('a1b975ac-32ac-4813-9b35-e43069616c5f')
 P1 = uuid.UUID('b2c075bd-43bd-5924-a645-d53079717d60')
 NAME_AR = 'شاشة'
 NAME_EN = 'Screen'
+# The catalogue selection is the site's one product gate, so every product read
+# takes this second settings row after the card policy.
+from app.activities.general.modules.inventory.storefront import provider as inventory_provider
+CATALOGUE = json.dumps({'schema': inventory_provider.SCHEMA, 'products': [str(P1)], 'categories': []})
 
 # Every wording the card writer could have stamped before products.name_en
 # existed. v4 is the newest of them, so a row saved under any of these predates
@@ -100,7 +104,7 @@ class InventoryOldApprovalTests(unittest.IsolatedAsyncioTestCase):
         for schema in INVENTORY_SCHEMAS:
             recorded = inventory_approval_before_name_en(schema)
             db = AsyncMock()
-            db.scalar = AsyncMock(side_effect=[recorded, recorded])
+            db.scalar = AsyncMock(side_effect=[recorded, CATALOGUE, recorded, CATALOGUE])
             db.execute = AsyncMock(side_effect=[
                 all_rows((P1, NAME_AR, NAME_EN)), all_rows((P1, NAME_AR, NAME_EN))])
             en = await c.read_cards(db, self.en, 6)
@@ -115,7 +119,7 @@ class InventoryOldApprovalTests(unittest.IsolatedAsyncioTestCase):
         en = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(P1))
         ar = SourceContext(A, 'ar', frozenset({'inventory'}), route_item=str(P1))
         db = AsyncMock()
-        db.scalar = AsyncMock(side_effect=[recorded, recorded])
+        db.scalar = AsyncMock(side_effect=[recorded, CATALOGUE, recorded, CATALOGUE])
         db.execute = AsyncMock(side_effect=[
             first_row(P1, NAME_AR, NAME_EN), first_row(P1, NAME_AR, NAME_EN)])
         item_en = await c.read_route_item(db, en, str(P1), ('name',))
@@ -129,7 +133,7 @@ class InventoryOldApprovalTests(unittest.IsolatedAsyncioTestCase):
         # before the localized name: the name resolves, every optional field
         # stays refused, and none of their columns is even selected.
         db = AsyncMock()
-        db.scalar = AsyncMock(side_effect=[inventory_approval_before_name_en(c.SCHEMA_V4)])
+        db.scalar = AsyncMock(side_effect=[inventory_approval_before_name_en(c.SCHEMA_V4), CATALOGUE])
         db.execute = AsyncMock(return_value=first_row(P1, NAME_AR, NAME_EN))
         item = await c.read_scoped_item(
             db, self.en, str(P1), ('name', 'price', 'image', 'description'))

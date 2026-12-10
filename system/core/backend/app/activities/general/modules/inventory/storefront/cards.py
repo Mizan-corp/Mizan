@@ -123,6 +123,19 @@ async def display_consent(db, context):
     return card_policy(raw, schema=value['schema'])
 
 
+async def _catalogue_products(db, context):
+    """The catalogue selection is the one product gate for the whole site.
+
+    A product the owner put in the site catalogue selection may appear; the card
+    policy decides presentation only (price, image, description, currency), never
+    a second allowlist that silently drops a product the owner already selected.
+    """
+    from app.activities.general.modules.inventory.storefront import provider as _provider
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == _provider.SETTING_KEY))
+    return _provider.publication_ids(raw)['products']
+
+
 async def element_consent(db, context):
     """Field-level consent for INDIVIDUALLY BOUND elements: requires the v2 policy.
 
@@ -170,7 +183,8 @@ async def read_cards(db, context, limit, products=None):
     # same multi-version read the settings UI uses. Parsing with the v0 default
     # here refused every row saved by the current (v2-stamping) writer.
     policy = stored_policy(raw)
-    selected=policy['products']
+    catalogue=await _catalogue_products(db, context)
+    selected=catalogue
     if products is not None:
         try:
             if not isinstance(products,list) or len(products)>6 or any(not isinstance(x,str) or str(UUID(x))!=x for x in products) or len(set(products))!=len(products):
@@ -181,7 +195,7 @@ async def read_cards(db, context, limit, products=None):
         # Revoked products drop out of the rendered rows; still-consented
         # selections and the rest of the page keep rendering. An empty
         # remainder hides the card row downstream (project_cards zero rows).
-        selected=tuple(x for x in selected if x in policy['products'])
+        selected=tuple(x for x in selected if x in catalogue)
     if not selected:
         return []
     # Do not even select optional fields before explicit field-level opt-in.
@@ -248,9 +262,14 @@ async def read_category_products(db, context, category_id, limit):
     publication_raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id,
         StoreSetting.key == _provider.SETTING_KEY))
-    if category_uuid not in _provider.publication_ids(publication_raw)['categories']:
+    publication = _provider.publication_ids(publication_raw)
+    if category_uuid not in publication['categories']:
         return []
-    if not policy['products']:
+    # One gate: the catalogue selection decides which products may appear on the
+    # site. The card policy keeps deciding presentation (price, image), not a
+    # second allowlist that silently drops products the owner already selected.
+    consented = publication['products']
+    if not consented:
         return []
     from app.activities.general.modules.inventory.models.product import Subcategory
     columns = [Product.id, Product.name, Product.name_en]
@@ -262,7 +281,7 @@ async def read_category_products(db, context, category_id, limit):
         select(*columns)
         .join(Subcategory, Product.subcategory_id == Subcategory.id)
         .where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
-               Product.id.in_(policy['products']), Subcategory.category_id == category_uuid)
+               Product.id.in_(consented), Subcategory.category_id == category_uuid)
         .order_by(Product.id).limit(limit))).all()
     out = []
     for row in rows:
@@ -311,7 +330,9 @@ async def read_scoped_item(db, context, item_key, fields):
     if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 4 or set(fields) - {'name', 'price', 'image', 'description'}:
         raise SourceUnavailable('Invalid bound field selection.')
     consent = await element_consent(db, context)
-    if consent is None or product_id not in consent['products']:
+    if consent is None:
+        return None
+    if product_id not in await _catalogue_products(db, context):
         return None
     return await _read_item_row(db, context, product_id, fields, consent)
 
@@ -385,7 +406,7 @@ async def read_route_item(db, context, item_key, fields):
     if recorded != SCHEMA_V4:
         return None
     consent = card_policy(raw, schema=SCHEMA_V4)
-    if product_id not in consent['products']:
+    if product_id not in await _catalogue_products(db, context):
         return None
     return await _read_item_row(db, context, product_id, fields, consent)
 

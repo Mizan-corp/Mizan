@@ -28,6 +28,12 @@ def policy(schema, products, show_price=False, show_image=False, currency=None):
                        'show_price': show_price, 'show_image': show_image, 'currency': currency})
 
 
+def publication(categories, products=()):
+    from app.activities.general.modules.inventory.storefront import provider as prov
+    return json.dumps({'schema': prov.SCHEMA, 'products': [str(x) for x in products],
+                       'categories': [str(x) for x in categories]})
+
+
 def rows(*values):
     r = MagicMock()
     r.first.return_value = values
@@ -42,6 +48,11 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self):
         current_tenant_id.reset(self.t)
+
+    def scoped(self, card_policy_raw, catalogue=(P1,)):
+        # Card policy first (presentation), then the catalogue selection, which is
+        # the site's one product gate.
+        self.db.scalar.side_effect = [card_policy_raw, publication([], catalogue)]
 
     async def test_public_audience_requires_v3_for_bound_elements(self):
         # v2 was recorded under previews-only wording: bound elements keep
@@ -64,7 +75,7 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(await c.display_consent(self.db, public_ctx))
 
     async def test_v2_happy_path_name_only_selects_no_optional_columns(self):
-        self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1])
+        self.scoped(policy(c.SCHEMA_V2, [P1]))
         self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name',))
         self.assertEqual(item, {'name': 'Fixture Card Widget', 'price': None, 'image': None, 'description': None})
@@ -76,19 +87,19 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v1_policy_never_unlocks_scalar_reads(self):
         # A v1 (cards+lists-worded) policy must not be read as element consent.
-        self.db.scalar.return_value = policy(c.SCHEMA_V1, [P1])
+        self.scoped(policy(c.SCHEMA_V1, [P1]))
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name',))
         self.assertIsNone(item)
         self.db.execute.assert_not_called()
 
     async def test_v0_policy_never_unlocks_scalar_reads(self):
-        self.db.scalar.return_value = policy(c.SCHEMA, [P1])
+        self.scoped(policy(c.SCHEMA, [P1]))
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name',))
         self.assertIsNone(item)
         self.db.execute.assert_not_called()
 
     async def test_revoked_product_drops_out_without_a_product_query(self):
-        self.db.scalar.return_value = policy(c.SCHEMA_V2, [P2])
+        self.scoped(policy(c.SCHEMA_V2, [P2]), catalogue=(P2,))
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name',))
         self.assertIsNone(item)
         self.db.execute.assert_not_called()
@@ -102,7 +113,7 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
             db.execute.assert_not_called()
 
     async def test_inactive_or_missing_product_resolves_to_none(self):
-        self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1])
+        self.scoped(policy(c.SCHEMA_V2, [P1]))
         empty = MagicMock()
         empty.first.return_value = None
         self.db.execute.return_value = empty
@@ -110,7 +121,7 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(item)
 
     async def test_price_column_selected_only_after_price_opt_in(self):
-        self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1], show_price=True, currency='EGP')
+        self.scoped(policy(c.SCHEMA_V2, [P1], show_price=True, currency='EGP'))
         self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None, Decimal('42.50'))
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'price'))
         self.assertEqual(item['price'], {'schema': 'mizan.money.experimental.v0', 'amount': '42.50', 'currency': 'EGP'})
@@ -118,7 +129,7 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(columns, {'id', 'name', 'name_en', 'retail_price'})
 
     async def test_requested_price_without_opt_in_stays_hidden(self):
-        self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1])
+        self.scoped(policy(c.SCHEMA_V2, [P1]))
         self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'price'))
         self.assertIsNone(item['price'])
@@ -127,14 +138,14 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_image_requires_workspace_file_provenance(self):
         url = '/uploads/t/%s/product_image/img.png' % A
-        self.db.scalar.side_effect = [policy(c.SCHEMA_V2, [P1], show_image=True), uuid.uuid4()]
+        self.db.scalar.side_effect = [policy(c.SCHEMA_V2, [P1], show_image=True), publication([], [P1]), uuid.uuid4()]
         self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None, url)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'image'))
         self.assertEqual(item['image']['src'], url)
         self.assertEqual(item['image']['alt'], 'Fixture Card Widget')
 
     async def test_image_without_provenance_fails_closed(self):
-        self.db.scalar.side_effect = [policy(c.SCHEMA_V2, [P1], show_image=True), None]
+        self.db.scalar.side_effect = [policy(c.SCHEMA_V2, [P1], show_image=True), publication([], [P1]), None]
         self.db.execute.return_value = rows(P1, 'Fixture Card Widget', None, '/uploads/t/%s/product_image/img.png' % A)
         with self.assertRaises(SourceUnavailable):
             await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'image'))
@@ -145,7 +156,7 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
                 await c.read_scoped_item(self.db, self.ctx, str(P1), fields)
 
     async def test_invalid_record_name_fails_closed(self):
-        self.db.scalar.return_value = policy(c.SCHEMA_V2, [P1])
+        self.scoped(policy(c.SCHEMA_V2, [P1]))
         self.db.execute.return_value = rows(P1, '   ', None)
         with self.assertRaises(SourceUnavailable):
             await c.read_scoped_item(self.db, self.ctx, str(P1), ('name',))
