@@ -40,3 +40,17 @@ catalogue page onto a listing:
 The studio names the two limits separately because they lead to different actions: the page
 budget says something has to come off the page, while the 12-card section limit says the section
 itself is too big. Both messages are translated.
+
+## Why a refusal has to be marked visible
+
+The studio's notice bar hides routine lines in the app chrome
+(`.mz-editor .studio-notice.routine-notice{display:none}`). The bar used to decide routine versus
+important by testing the message for English words, so a refusal written in Arabic — the whole
+point of the translated sentences above — was classified routine and never appeared. The owner's
+switch to a catalogue list then failed silently: the radios stayed where they were and nothing
+said why.
+
+Refusals now carry an explicit level (`studioNotice.ts`: `refusalNotice` returns the message and
+`important`), and the bar renders that level. The English keyword test stays only as a fallback
+for older messages, never as the way a refusal is recognised. The rule for new work: a message the
+owner has to act on is marked important at the call site, in whatever language it is written.
