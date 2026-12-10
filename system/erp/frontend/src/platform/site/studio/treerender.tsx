@@ -472,6 +472,23 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    // The card projection appends these two controls to every rendered product card, so the
+    // canvas has to draw them or the owner judges a card that is not the card he will get.
+    // Markup mirrors render.py exactly, and both are inert here: the canvas is an editor,
+    // never a shop, so neither can post.
+    case 'add_to_cart': {
+      const style = typeof s.style === 'string' && ['primary','secondary','ghost','soft'].includes(s.style) ? s.style : 'primary';
+      const align = s.align === 'center' ? ' mz-align-center' : s.align === 'end' ? ' mz-align-end' : '';
+      const label = typeof c.label === 'string' && c.label.trim() ? c.label : (lang === 'ar' ? 'أضف للسلة' : 'Add to cart');
+      inner = <div className={`mz-addcart mz-addcart-inert${align}`}><button className={`mz-button mz-button-${style} mz-addcart-submit`} type="button" disabled>{label}</button></div>;
+      break;
+    }
+    case 'wishlist_toggle': {
+      const style = typeof s.style === 'string' && ['primary','secondary','ghost','soft'].includes(s.style) ? s.style : 'ghost';
+      const label = typeof c.label === 'string' && c.label.trim() ? c.label : (lang === 'ar' ? 'احفظ للاحقاً' : 'Save for later');
+      inner = <div className="mz-wish mz-wish-inert"><button className={`mz-button mz-button-${style} mz-wish-submit`} type="button" disabled>{label}</button></div>;
+      break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;
