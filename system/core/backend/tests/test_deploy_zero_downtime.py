@@ -16,6 +16,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -106,8 +107,8 @@ class Release(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "edge").mkdir()
         (self.root / "edge" / "active.conf").write_text(
-            "upstream mizan_api { server mizan-api-a:8000; }\n"
-            "upstream mizan_web { server mizan-web-a:8080; }\n"
+            "upstream mizan_api { server api-a:8000; }\n"
+            "upstream mizan_web { server web-a:8080; }\n"
         )
         (self.root / "edge" / "nginx.conf").write_text("# stub\n")
         write(self.root / "backup.sh", "#!/bin/sh\necho backed up\n")
@@ -164,8 +165,8 @@ class Release(unittest.TestCase):
         self.assertLess(verified, stopped)
         self.assertEqual((self.root / "active-slot").read_text().strip(), "b")
         self.assertIn(f"MIZAN_TAG={NEW}", (self.root / ".env").read_text())
-        self.assertIn("mizan-api-b:8000", self.active())
-        self.assertIn("mizan-web-b:8080", self.active())
+        self.assertIn("api-b:8000", self.active())
+        self.assertIn("web-b:8080", self.active())
         self.assertEqual((self.root / "prev-tag").read_text().strip(), OLD)
 
     def test_the_slot_comes_up_on_the_new_tag_and_the_serving_one_is_left_alone(self):
@@ -181,7 +182,7 @@ class Release(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.index("up -d --no-deps api-a web-a")
         self.index("stop api-b web-b")
-        self.assertIn("mizan-api-a:8000", self.active())
+        self.assertIn("api-a:8000", self.active())
         self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
 
     def test_an_api_that_never_gets_healthy_leaves_the_serving_slot_up(self):
@@ -189,7 +190,7 @@ class Release(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("never answered", result.stderr)
         self.assertIn("Nothing moved: a is still serving", result.stderr)
-        self.assertIn("mizan-api-a:8000", self.active())
+        self.assertIn("api-a:8000", self.active())
         self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
         self.assertIn(f"MIZAN_TAG={OLD}", (self.root / ".env").read_text())
         calls = self.calls()
@@ -201,7 +202,7 @@ class Release(unittest.TestCase):
         result = self.run_deploy(STUB_VERSION=OLD)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("did not answer", result.stderr)
-        self.assertIn("mizan-api-a:8000", self.active())
+        self.assertIn("api-a:8000", self.active())
         self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
         calls = self.calls()
         self.assertFalse([c for c in calls if "stop api-a" in c], calls)
@@ -351,8 +352,8 @@ class Cutover(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "edge").mkdir()
         (self.root / "edge" / "active.conf").write_text(
-            "upstream mizan_api { server mizan-api-a:8000; }\n"
-            "upstream mizan_web { server mizan-web-a:8080; }\n"
+            "upstream mizan_api { server api-a:8000; }\n"
+            "upstream mizan_web { server web-a:8080; }\n"
         )
         (self.root / "edge" / "nginx.conf").write_text("# stub\n")
         (self.root / "compose.yaml").write_text("name: mizan\nservices:\n  api:\n    image: x:1\n")
@@ -384,7 +385,7 @@ class Cutover(unittest.TestCase):
             f"SwapFree: {(swap_total_mb - swap_used_mb) * 1024} kB\n"
         )
 
-    def run_cutover(self, *args, swapout=None):
+    def run_cutover(self, *args, swapout=None, foreground=True):
         env = {
             "PATH": f"{self.stubs}:" + os.environ.get("PATH", "/usr/bin:/bin"),
             "MIZAN_HOME": str(self.root),
@@ -396,10 +397,12 @@ class Cutover(unittest.TestCase):
             "STUB_LOG": str(self.log),
             "STUB_TAG": NEW,
         }
-        return subprocess.run(
-            ["sh", str(REPO / "deploy" / "server" / "cutover-to-slots.sh"), *args],
-            capture_output=True, text=True, env=env, timeout=120,
-        )
+        argv = ["sh", str(REPO / "deploy" / "server" / "cutover-to-slots.sh"), *args]
+        # The script detaches by default so a 30 s SSH session cannot kill it halfway. These tests
+        # drive what the script does, so they ask for the run inline and read its own output.
+        if foreground:
+            argv.append("--foreground")
+        return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=120)
 
     def calls(self):
         return [line for line in self.log.read_text().splitlines() if line]
@@ -462,6 +465,21 @@ class Cutover(unittest.TestCase):
         measured = next(i for i, c in enumerate(calls) if "mizan-edge-preflight" in c and c.startswith("docker run"))
         started = next(i for i, c in enumerate(calls) if "up -d" in c)
         self.assertLess(measured, started)
+
+    def test_the_default_run_detaches_and_says_where_to_follow_it(self):
+        # The way onto the host is an SSH command with a 30 s wall clock; the cutover has to
+        # outlive the session that starts it, and the caller has to be told where the run speaks.
+        self.meminfo_with(available_mb=2000)
+        result = self.run_cutover(foreground=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("started the cutover in the background: pid", result.stdout)
+        log = self.root / "cutover.log"
+        self.assertIn(str(log), result.stdout)
+        for _ in range(150):
+            if log.exists() and log.read_text().strip():
+                break
+            time.sleep(0.1)
+        self.assertTrue(log.exists() and log.read_text().strip(), "the detached run writes cutover.log")
 
 
 class Guard(unittest.TestCase):
