@@ -72,4 +72,4 @@ Evidence: contact message "Instinct test / instinct-test@example.com / Rebuild b
 
 ## Not covered in this increment
 
-A single product page in both languages. The storefront returned a Cloudflare 522 while I was reading the product links, so no product page was authored or verified. The catalogue listing was verified in both languages.
+A single product page in both languages. The storefront returned a Cloudflare 522 mid-run, and on the reads that did load the catalogue listed products with prices but exposed no link to a product page in the accessibility tree. That is unconfirmed as a defect: the site was unstable at the time. No product page was authored or verified; the catalogue listing was.
