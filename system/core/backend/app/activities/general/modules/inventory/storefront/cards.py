@@ -248,9 +248,14 @@ async def read_category_products(db, context, category_id, limit):
     publication_raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id,
         StoreSetting.key == _provider.SETTING_KEY))
-    if category_uuid not in _provider.publication_ids(publication_raw)['categories']:
+    publication = _provider.publication_ids(publication_raw)
+    if category_uuid not in publication['categories']:
         return []
-    if not policy['products']:
+    # One gate: the catalogue selection decides which products may appear on the
+    # site. The card policy keeps deciding presentation (price, image), not a
+    # second allowlist that silently drops products the owner already selected.
+    consented = publication['products']
+    if not consented:
         return []
     from app.activities.general.modules.inventory.models.product import Subcategory
     columns = [Product.id, Product.name, Product.name_en]
@@ -262,7 +267,7 @@ async def read_category_products(db, context, category_id, limit):
         select(*columns)
         .join(Subcategory, Product.subcategory_id == Subcategory.id)
         .where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
-               Product.id.in_(policy['products']), Subcategory.category_id == category_uuid)
+               Product.id.in_(consented), Subcategory.category_id == category_uuid)
         .order_by(Product.id).limit(limit))).all()
     out = []
     for row in rows:

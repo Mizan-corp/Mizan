@@ -45,8 +45,8 @@ def policy(schema, products, **kw):
     return json.dumps(value)
 
 
-def publication(categories):
-    return json.dumps({'schema': p.SCHEMA, 'products': [],
+def publication(categories, products=()):
+    return json.dumps({'schema': p.SCHEMA, 'products': [str(x) for x in products],
                        'categories': [str(x) for x in categories]})
 
 
@@ -191,7 +191,7 @@ class CategoryProductsProviderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_route_category_delegates_to_the_v4_gate(self):
         db = AsyncMock()
-        db.scalar = AsyncMock(side_effect=[policy(c.SCHEMA_V4, [P1]), publication([CAT])])
+        db.scalar = AsyncMock(side_effect=[policy(c.SCHEMA_V4, [P1]), publication([CAT], [P1])])
         db.execute = AsyncMock(return_value=all_rows((P1, 'Screen', None)))
         provider = p.category_products_provider(db)
         ctx = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(CAT))

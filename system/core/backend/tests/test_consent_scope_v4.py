@@ -41,8 +41,8 @@ def policy(schema, products, show_description=None, **kw):
     return json.dumps(value)
 
 
-def publication(categories):
-    return json.dumps({'schema': p.SCHEMA, 'products': [],
+def publication(categories, products=()):
+    return json.dumps({'schema': p.SCHEMA, 'products': [str(x) for x in products],
                        'categories': [str(x) for x in categories]})
 
 
@@ -146,7 +146,7 @@ class CategoryLinkageTests(unittest.IsolatedAsyncioTestCase):
     async def test_published_category_returns_consented_members_only(self):
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
-            publication([CAT]),
+            publication([CAT], [P1]),
         ])
         self.db.execute.return_value = all_rows((P1, 'In category', None, None))
         rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
@@ -203,10 +203,29 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.db.scalar.assert_not_called()
         self.db.execute.assert_not_called()
 
+    async def test_category_membership_follows_the_catalogue_selection_only(self):
+        # One gate: a product the owner put in the site catalogue selection appears
+        # even when the older card policy allowlist never listed it.
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [], show_description=False),
+            publication([CAT], [P1]),
+        ])
+        self.db.execute.return_value = all_rows((P1, 'Selected in catalogue', None, None))
+        rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
+        self.assertEqual([r['item_key'] for r in rows], [str(P1)])
+
+    async def test_category_membership_still_needs_a_catalogue_selection(self):
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [P1], show_description=False),
+            publication([CAT], []),
+        ])
+        self.db.execute.return_value = all_rows((P1, 'In category', None, None))
+        self.assertEqual(await c.read_category_products(self.db, self.ctx, str(CAT), 24), [])
+
     async def test_category_read_queries_are_tenant_scoped(self):
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
-            publication([CAT]),
+            publication([CAT], [P1]),
         ])
         self.db.execute.return_value = all_rows((P1, 'In category', None, None))
         rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
@@ -227,7 +246,7 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
         # own-tenant records), so the visitor read returns empty.
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
-            publication([CAT]),  # own allowlist; FOREIGN_CAT is not in it
+            publication([CAT], [P1]),  # own allowlist; FOREIGN_CAT is not in it
         ])
         self.assertEqual(await c.read_category_products(self.db, self.ctx, str(FOREIGN_CAT), 24), [])
         self.db.execute.assert_not_called()
@@ -266,7 +285,7 @@ class RouteCategoryAvailabilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_allowlisted_category_is_available(self):
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
-            publication([CAT]),
+            publication([CAT], [P1]),
         ])
         self.assertTrue(await c.route_category_available(self.db, self.ctx, str(CAT)))
 
