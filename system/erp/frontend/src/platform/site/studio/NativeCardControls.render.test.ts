@@ -47,3 +47,23 @@ it('keeps the picked targets when the column moves into its own row',()=>{
  fireEvent.click(ready);
  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({module:'inventory',source:'website_cards',targets:{name:'h2',price:'t2',image:'i1'}}));
 });
+
+// One move, not three: an author who placed a card should not have to know that the
+// binding lives on the column, pick three targets by hand, and only then find the
+// product picker. The first button does all of it.
+it('connects the card and opens the product picker in one click',async()=>{
+ const fetchMock=vi.fn(async(path:string)=>path.endsWith('/choices')
+  ? {ok:true,json:async()=>({products:{items:[{id:'p1',name:'Kettle',price:'120'}]}})}
+  : {ok:true,json:async()=>({value:{products:['p1']}})});
+ vi.stubGlobal('fetch',fetchMock);
+ const onChange=vi.fn();
+ render(h(NativeCardControls,{language:'en' as const,apiBase:'',node:column(),soloRow:true,onSoloRow:vi.fn(),onChange}));
+ // The panel is Arabic-first by design, so the label is the Arabic one.
+ const connect=screen.getByText('كرّر من الكتالوج').closest('button') as HTMLButtonElement;
+ expect(connect.disabled).toBe(false);
+ fireEvent.click(connect);
+ expect(onChange).toHaveBeenCalledWith({module:'inventory',source:'website_cards',limit:3,targets:{name:'h1',price:'t1',image:'i1'}});
+ await vi.waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(2));
+ expect(fetchMock.mock.calls.map(c=>c[0])).toEqual(['/site/module-settings/inventory/cards','/site/module-settings/inventory/choices']);
+ vi.unstubAllGlobals();
+});
