@@ -74,12 +74,12 @@ class ContentRefFallbackTests(unittest.TestCase):
   btn=self._node('button',{'en':{'href':'/x','label':'Go'},'ar':{'label':'روح'}})
   out=_render_node(btn,'ar','desktop')
   self.assertIn('href="/x"',out);self.assertIn('روح',out)
- def test_button_without_active_label_prints_the_other_language(self):
-  # A button with copy in one language only used to vanish from the other
-  # language's view. An untranslated page should read, not disappear.
+ def test_button_without_active_label_hides(self):
+  # A served page never prints the other language: a button with copy in one
+  # language only drops out of the other language's view.
   from app.platform.site.render import _render_node
   btn=self._node('button',{'en':{'href':'/x','label':'Go'}})
-  self.assertIn('Go',_render_node(btn,'ar','desktop'))
+  self.assertEqual(_render_node(btn,'ar','desktop'),'')
  def test_button_explicit_blank_href_stays_hidden(self):
   from app.platform.site.render import _render_node
   btn=self._node('button',{'en':{'href':'/x','label':'Go'},'ar':{'label':'روح','href':''}})
