@@ -119,6 +119,19 @@ describe('native card repeats (v1)',()=>{
   over.children!.push(rowOf('n_aaaaaaaaaaaaaaa2',[clone(column,'n_555555555555555a','P5','5.00 EGP',IMG),clone(column,'n_666666666666666b','P6','6.00 EGP',IMG),clone(column,'n_777777777777777c','P7','7.00 EGP',IMG)]));
   expect(validResolvedTree(source,over,'en')).toBe(false); // total still bounded by the plan limit
  });
+ it('accepts the product grid count the server writes onto split rows',()=>{
+  const {tree,row,column}=fixture();
+  row.settings={desktop:{columns:1}};
+  const source=changeCardRepeat(tree,column.id,'en',slots,{...plan,limit:6});
+  const gridRow=(id:string,kids:PageNode[]):PageNode=>({...structuredClone(row),id,settings:{desktop:{columns:3}},children:kids});
+  const resolved=structuredClone(tree);
+  const cards=['1','2','3','4'].map(n=>clone(column,`n_${n.repeat(15)}${n}`,'P'+n,n+'.00 EGP',IMG));
+  resolved.children=[gridRow('n_aaaaaaaaaaaaaaa0',cards.slice(0,3)),gridRow('n_aaaaaaaaaaaaaaa1',cards.slice(3))];
+  expect(validResolvedTree(source,resolved,'en')).toBe(true);
+  // The count may differ from the source row, nothing else in its settings may.
+  const other=structuredClone(resolved);other.children![1].settings={desktop:{columns:3,align:'end'}};
+  expect(validResolvedTree(source,other,'en')).toBe(false);
+ });
  it('handles dropped slots, empty price and the all-hidden pruned row',()=>{
   const {tree,column}=fixture();
   const source=changeCardRepeat(tree,column.id,'en',slots,plan);

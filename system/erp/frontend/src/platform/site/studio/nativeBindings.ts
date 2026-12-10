@@ -114,6 +114,13 @@ function validCardClone(template:PageNode,clone:PageNode,language:'en'|'ar'):boo
  }
  return true;
 }
+/** A row of cards the server split carries the grid count it wrote onto every
+    sibling row (manifest.page_card_grid_columns). Everything else in the row's settings still
+    has to match the source row exactly. */
+function sameSplitRow(source:PageNode,row:PageNode):boolean{
+ const strip=(settings:PageNode['settings'])=>{const copy=structuredClone(settings??{});if(copy.desktop)delete copy.desktop.columns;return copy;};
+ return sameJson(strip(source.settings),strip(row.settings));
+}
 /** Trust only an exact structural projection, never a replacement page from preview. */
 function validResolvedScalars(source:PageNode,resolved:PageNode,language:'en'|'ar'):boolean{
  const same=sameJson;
@@ -140,8 +147,8 @@ function validResolvedScalars(source:PageNode,resolved:PageNode,language:'en'|'a
    if(kids[index]?.id===child.id){if(!visit(child,kids[index++]))return false;}else if(Object.values(((child.bindings?.content as Record<string,Record<string,{on_missing:string}>>|undefined)?.[language])??{}).some(b=>b.on_missing==='hide')){continue;}else if(containsCardRepeat(child,language)){
     // A repeat that overflows its row is split by the server into sibling rows cloned from this row (derived ids, same type and settings). Rejoin them so the row validates as one.
     const stop=original[originalIndex+1]?.id,group:PageNode[]=[];
-    while(index<kids.length&&kids[index].id!==stop&&/^n_[a-f0-9]{16}$/.test(kids[index].id)&&kids[index].type===child.type&&same(kids[index].settings,child.settings))group.push(kids[index++]);
-    if(group.length){const merged:PageNode={...group[0],id:child.id,children:group.flatMap(g=>g.children??[])};if(!visit(child,merged))return false;}
+    while(index<kids.length&&kids[index].id!==stop&&/^n_[a-f0-9]{16}$/.test(kids[index].id)&&kids[index].type===child.type&&sameSplitRow(child,kids[index]))group.push(kids[index++]);
+    if(group.length){const merged:PageNode={...group[0],id:child.id,settings:child.settings,children:group.flatMap(g=>g.children??[])};if(!visit(child,merged))return false;}
    }else return false;
   }
   return index===kids.length;

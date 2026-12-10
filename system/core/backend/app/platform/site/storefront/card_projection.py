@@ -7,7 +7,7 @@ from copy import deepcopy
 import hashlib
 import html
 import json
-from app.framework.manifest import page_problems, PAGE_MAX_NODES, PAGE_NODE_ID
+from app.framework.manifest import page_problems, page_card_grid_columns, PAGE_MAX_NODES, PAGE_NODE_ID
 from app.framework.storefront_runtime import SourceUnavailable, ProjectionInvalid
 from app.framework.storefront_values import check_money, money_text, check_media
 
@@ -145,9 +145,11 @@ def project_cards(tree, plan, rows, context):
         # The row keeps the author's designed column count as a cap: more cards wrap to
         # further rows instead of squeezing onto one, fewer cards take only their own tracks.
         designed = (parent.get('settings') or {}).get('desktop', {}).get('columns')
-        count = len(result)
-        if isinstance(designed, int) and not isinstance(designed, bool) and 1 <= designed <= 6:
-            count = min(count, designed)
+        # A count of 2..6 is the author's own choice and stays a cap on the row.
+        # Anything else is the card template's one-column shape, so the row is
+        # the product grid (manifest.page_card_grid_columns) rather than one card per row.
+        explicit = isinstance(designed, int) and not isinstance(designed, bool) and 2 <= designed <= 6
+        count = min(len(result), designed) if explicit else page_card_grid_columns(designed, len(result))
         parent.setdefault('settings', {}).setdefault('desktop', {})['columns'] = count
     if page_problems(static, ('en', 'ar')) or len(json.dumps(static, allow_nan=False).encode()) > 200000:
         raise ProjectionInvalid('Projected cards violate bounded native page contract.')

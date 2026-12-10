@@ -171,8 +171,9 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c['id'] for c in again], [c['id'] for c in cards])  # stable across renders
 
     async def test_more_than_six_cards_split_into_valid_rows(self):
-        """A columns row holds 1..6 columns; 8 items must render as two valid
-        sibling rows (6+2), never one over-full invalid row (live Phase 3 503)."""
+        """A columns row holds 1..6 columns; 8 items must render as valid sibling
+        rows on the product grid (3+3+2), never one over-full invalid row (live
+        Phase 3 503) and never one card per row (the template row's own shape)."""
         runtime = rows(*[item('p%d' % i, 'Item %d' % i) for i in range(8)])
         ctx = r.SourceContext(A, 'en', frozenset({'inventory'}))
         tree = card_tree()
@@ -180,7 +181,8 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         out = await p.resolve_repeat(tree, runtime, ctx)
         self.assertEqual(manifest.page_problems(out), [])
         rows_out = out['children']
-        self.assertEqual([len(row['children']) for row in rows_out], [6, 2])
+        self.assertEqual([len(row['children']) for row in rows_out], [3, 3, 2])
+        self.assertEqual([row['settings']['desktop']['columns'] for row in rows_out], [3, 3, 3])
         names = [c['children'][0]['content']['en']['text'] for row in rows_out for c in row['children']]
         self.assertEqual(names, ['Item %d' % i for i in range(8)])
         ids = [row['id'] for row in rows_out] + [n['id'] for row in rows_out for c in row['children'] for n in [c, *c['children']]]

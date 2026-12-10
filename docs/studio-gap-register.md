@@ -265,6 +265,25 @@ per-language copy is not yet authorable (see above).
     the services-hd-e2e draft: removing the en plan raised the hint,
     rebinding cleared it; published tree untouched (no republish).
 
+21. **A card repeat rendered one card per row** — RESOLVED 2026-12-10. The
+    product-card template is a row holding a single column, so the row declared
+    `columns: 1`. Expansion replaced that one template column with every item
+    and the declaration was read literally: seven products published as seven
+    full-width rows, each with a page-wide image, instead of a shop grid (live
+    finding on the Arabic parts page of the allwirya test tenant). A row of
+    product cards is now a grid: `manifest.page_card_grid_columns` (mirrored in
+    `nativeCards.ts` `cardGridColumns`) returns the author's own 2..6 when one
+    is declared, and otherwise three tracks - collapsing through the
+    stylesheet's existing breakpoints - never the template's one-column shape.
+    Both projections use it (`collection_projection.expand_card_collection`,
+    `card_projection.project_cards`), split rows carry the grid count they were
+    laid out on, and the client copy verification accepts exactly that one
+    derived key and nothing else in the row's settings. A single item keeps its
+    full-width row, and an author who wants one stacked column sets `stack`.
+    Regression: test_collection_projection.py::CardGridLayoutTests (4),
+    test_collection_card_repeats.py::test_more_than_six_cards_split_into_valid_rows,
+    nativeCardRepeats.test.ts (split-row grid count).
+
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
 in source 2026-11-25: "كل الصفحات ←" is a search-reset button rendered only

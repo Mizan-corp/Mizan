@@ -8,6 +8,13 @@ export function cardProblem(value:unknown,type:string):boolean{
  if(type!=='column'||Object.keys(v).sort().join()!=='content,schema'||v.schema!==cardSchema||!v.content||Array.isArray(v.content)||!Object.keys(v.content).length||Object.keys(v.content).length>2)return true;
  return Object.entries(v.content).some(([lang,p])=>!['en','ar'].includes(lang)||!p||!['limit,module,source,targets','limit,module,products,source,targets'].includes(Object.keys(p).sort().join())||p.module!=='inventory'||p.source!=='website_cards'||!Number.isInteger(p.limit)||p.limit<1||p.limit>6||('products' in p&&(!Array.isArray(p.products)||p.products.length>6||p.products.some(x=>typeof x!=='string'||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x))||new Set(p.products).size!==p.products.length))||!p.targets||Object.keys(p.targets).sort().join()!=='image,name,price'||!Object.values(p.targets).every(id)||new Set(Object.values(p.targets)).size!==3);
 }
+/** The grid a row of product cards resolves to. Mirrors manifest.page_card_grid_columns: a
+    template row's one-column shape is not a layout choice, so anything other than
+    an explicit 2..6 is the three-across product grid, never one card per row. */
+export function cardGridColumns(designed:unknown,itemCount:number):number{
+ if(typeof designed==='number'&&Number.isInteger(designed)&&designed>=2&&designed<=6)return designed;
+ return itemCount>1?Math.min(3,itemCount):1;
+}
 const nodes=(n:PageNode):PageNode[]=>[n,...(n.children??[]).flatMap(nodes)];
 export function assertCardScope(tree:PageNode){
  const all=nodes(tree),cards=all.filter(n=>n.card);if(!cards.length)return;
@@ -66,7 +73,7 @@ export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'
    };
    if(!templateNodes.length||!visit(clone)||index!==generatedNodes.length||!same(clone,generated))return false;
   }
-  parent.children=structuredClone(cards);const designed=parent.settings?.desktop?.columns;const count=typeof designed==='number'&&Number.isInteger(designed)&&designed>=1&&designed<=6?Math.min(cards.length,designed):cards.length;parent.settings={...parent.settings,desktop:{...parent.settings.desktop,columns:count}};
+  parent.children=structuredClone(cards);const designed=parent.settings?.desktop?.columns;const explicit=typeof designed==='number'&&Number.isInteger(designed)&&designed>=2&&designed<=6;const count=explicit?Math.min(cards.length,designed):cardGridColumns(designed,cards.length);parent.settings={...parent.settings,desktop:{...parent.settings.desktop,columns:count}};
   }
   return scalars(next,resolved,lang);
  }catch{return false}
