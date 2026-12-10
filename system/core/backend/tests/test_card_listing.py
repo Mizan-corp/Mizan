@@ -132,6 +132,21 @@ class PagingHeadTests(unittest.TestCase):
         last = render_document(source(), meta, lang='ar',
                                pagination={'page': 8, 'pages': 8, 'prev': '/site/s/p?p=7', 'next': None})
         self.assertNotIn('rel="next"', last)
+        # The visitor's pager: real links, the position, and nothing at all on a single page.
+        self.assertIn('class="mz-pager"', page_three)
+        self.assertIn('rel="prev" href="/site/s/p?p=2"', page_three)
+        self.assertIn('rel="next" href="/site/s/p?p=4"', page_three)
+        self.assertIn('صفحة 3 من 8', page_three)
+        self.assertIn('السابق', page_three)
+        self.assertIn('التالي', page_three)
+        english = render_document(source(), meta, lang='en',
+                                  pagination={'page': 2, 'pages': 2, 'prev': '/site/s/p?p=1', 'next': None})
+        self.assertIn('Page 2 of 2', english)
+        self.assertIn('Previous', english)
+        self.assertNotIn('rel="next"', english)
+        single = render_document(source(), meta, lang='ar',
+                                 pagination={'page': 1, 'pages': 1, 'prev': None, 'next': None})
+        self.assertNotIn('class="mz-pager"', single)
         # An unpaged page keeps exactly the head it had.
         plain = render_document(source(), meta, lang='ar')
         self.assertNotIn('rel="prev"', plain)
