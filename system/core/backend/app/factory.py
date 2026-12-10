@@ -85,12 +85,18 @@ async def missing_tables(conn, names) -> int | None:
 def create_app(
     *,
     title: str,
-    routers: Iterable[APIRouter],
+    routers: Iterable[APIRouter | tuple[APIRouter, Iterable]],
     create_tables: bool = False,
     serve_files: bool = False,
 ) -> FastAPI:
     """Create a service app.
 
+    routers: the routers to mount, in order. An entry is either an APIRouter, or a
+        (router, dependencies) pair for a router that is mounted with dependencies of its own
+        (the system API's activity modules, which carry require_activity). FastAPI copies every
+        route into the app it is included into, so passing the routers straight in means each
+        one is assembled once; gathering them into a single APIRouter first assembles all of
+        them twice, which is what a boot used to do.
     create_tables: run Base.metadata.create_all at startup (outside Vercel).
         Only the system service owns schema bootstrap.
     serve_files: mount /uploads and /updates static directories.
@@ -219,8 +225,12 @@ def create_app(
         updates_dir = _resolve_writable_dir(os.environ.get("UPDATES_DIR", "./updates"))
         app.mount("/updates", StaticFiles(directory=updates_dir), name="updates")
 
-    for router in routers:
-        app.include_router(router)
+    for entry in routers:
+        if isinstance(entry, tuple):
+            router, dependencies = entry
+            app.include_router(router, dependencies=list(dependencies))
+        else:
+            app.include_router(entry)
 
     @app.get("/")
     async def root():

@@ -76,6 +76,24 @@ missing, instead of a round trip per table. The line then reads `create_all skip
 missing all of them and runs the walk as before, and so does any answer short of a clean "none
 missing" - including a query that fails.
 
+Most of `imports` is route assembly rather than business code, and three pieces of it were done
+twice on every boot:
+
+- the System API's routes were gathered into one aggregate `APIRouter` in
+  `system_api/router.py` and then copied again into the app. FastAPI copies every route into the
+  router it is included into, so `api_routers()` now hands `create_app` the list itself (each module
+  router with the `require_activity` dependency it is mounted with), and the routes are assembled
+  once. Same paths, same order, same dependencies;
+- `manifest_index()` (the catalogue) and `discover_modules()` (the registry) each read and parsed
+  all 166 `manifest.json` files. One read (`read_manifests`) now answers both, with the same skips
+  and the same `registry.errors` entries;
+- the activity gate walked every module route's dependency tree twice, once to find the signed-in
+  routes and once to see whether each already checks its module. It walks each route once and stops
+  at the first unguarded one.
+
+What is left is importing 154 module routers at startup, which is a routing design question rather
+than a mechanical cut: see the two-slot release above, which takes the boot out of the user's path.
+
 ## Releasing
 
 Manual: Actions > Deploy (homie) > Run workflow. A hosted runner builds the images; after the owner approves the

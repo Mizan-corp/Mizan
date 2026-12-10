@@ -6,11 +6,11 @@ in with Mizan Cloud: see app.onprem.server.
 """
 from app.core.config import settings
 from app.factory import create_app
-from system_api.router import router
+from system_api.router import api_routers
 
 app = create_app(
     title="Mizan System API",
-    routers=[router],
+    routers=api_routers(),
     create_tables=settings.MIZAN_MODE == "cloud",
     serve_files=True,
 )
