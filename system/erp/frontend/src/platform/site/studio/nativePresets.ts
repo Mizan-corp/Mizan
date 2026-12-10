@@ -33,7 +33,9 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  }
  // The picture is what sells a part, so a product card leads with it: image, then
  // name, then price. The text-first order stays available as its own preset.
- const cardImage=()=>node('image',{alt:'Product image placeholder'},{desktop:{art:'none',rounded:true}});
+ // The picture sits in a square box so a row of cards shares one baseline whatever shape
+ // each product photo is; the frame is part of the preset, not a per-page tweak.
+ const cardImage=()=>node('image',{alt:'Product image placeholder'},{desktop:{art:'none',rounded:true,frame:'square'}});
  if(kind==='product_card')return row([col([cardImage(),h('Product card template'),t('Display price placeholder, hidden unless explicitly connected')])]);
  if(kind==='product_card_text')return row([col([h('Product card template'),t('Display price placeholder, hidden unless explicitly connected'),cardImage()])]);
  if(kind==='page_hero')return node('columns',{}, {desktop:{columns:1,gap:'m',bleed:true,background:'dark'},mobile:{stack:true}},[node('column',{}, {desktop:{padding:'l',align:'start'}},[node('text',{html:'<p>— Your town</p>'},{desktop:{variant:'eyebrow',tone:'on_dark'}}),node('heading',{text:'Page title'},{desktop:{level:1,size:'l',tone:'on_dark'}}),node('text',{html:'<p>One line that says what this page answers, in your own words.</p>'},{desktop:{tone:'on_dark'}}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);

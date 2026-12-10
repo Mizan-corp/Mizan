@@ -217,7 +217,10 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         if (!art) return null;
         inner = <div className={`mz-art mz-art-${art}`} role="img" aria-label={String(c.alt ?? '')}><div className="mz-art-orb" /><div className="mz-art-plinth" /></div>; break;
       }
-      inner = <img className="mz-image" src={src} alt={String(c.alt ?? '')} loading="lazy" />; break;
+      const picture = <img className="mz-image" src={src} alt={String(c.alt ?? '')} loading="lazy" />;
+      // Same box as render.py: a square tile the picture is contained inside, so a row of
+      // cards lines up whatever shape each product photo is.
+      inner = s.frame === 'square' ? <div className="mz-frame mz-frame-square">{picture}</div> : picture; break;
     }
     case 'gallery': {
       const mode = s.mode === 'slider' ? 'slider' : 'grid';

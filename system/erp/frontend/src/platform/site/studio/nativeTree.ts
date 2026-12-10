@@ -36,7 +36,7 @@ const settings: Record<string, Record<string, readonly (string|number|boolean)[]
   card:{visible:[true,false],border:['none','hairline','strong','brand'],padding:spacing,background:['background','card','primary','dark','dark_raised'],shadow,rounded:[true,false],hover},
   heading:{visible:[true,false],level:[1,2,3,4,5,6],align,width:widthFull,size:['auto','s','m','l'],wrap:['normal','balance'],tone:['primary','muted','on_dark'],icon:iconNames()},
   text:{visible:[true,false],align,width:widthFull,variant:['body','eyebrow','note','check_list','bullet_list','number_list'],tone:['primary','muted','on_dark']},
-  image:{visible:[true,false],width:widthBasic,shadow,hover,rounded:[true,false],art:['none','sculpture','sculpture_alt']},
+  image:{visible:[true,false],width:widthBasic,shadow,hover,rounded:[true,false],frame:['none','square'],art:['none','sculpture','sculpture_alt']},
   button:{visible:[true,false],style:['primary','secondary','ghost','soft'],align,hover},
   icon_list:{visible:[true,false],gap:spacing},
   icon:{visible:[true,false],icon:iconNames(),size:['s','m','l'],tone:['none','primary','dark','card'],align},

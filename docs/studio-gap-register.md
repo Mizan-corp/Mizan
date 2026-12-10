@@ -294,6 +294,14 @@ per-language copy is not yet authorable (see above).
     name/price/media slots; that is now pinned by
     test_collection_card_repeats.py::test_an_image_first_template_fills_each_slot_by_kind
     and nativePresets.test.ts. A page authored before this keeps its own order.
+    Same closeout: the picture now sits in a square frame. A row of cards whose
+    photos have different shapes read ragged - the name and price of each card
+    started at a different height - so the image block gained one bounded setting,
+    `frame` (`none` | `square`), which draws a square tile and contains the picture
+    inside it (`object-fit:contain`). It is a preset default, not a per-page tweak:
+    both product-card presets set it, so a new card arrives aligned, and any image
+    on any page can use the same box. Pinned by test_site_image_frame.py and the
+    frame cases in treerender.test.ts / nativePresets.test.ts.
 
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified

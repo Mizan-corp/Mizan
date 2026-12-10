@@ -43,6 +43,7 @@ const SETTING_LABELS: Record<string, Labels> = {
   variant: { ar: 'شكل النص', en: 'Text style' },
   style: { ar: 'الستايل', en: 'Style' },
   art: { ar: 'الرسمة', en: 'Artwork' },
+  frame: { ar: 'إطار الصورة', en: 'Image frame' },
   field_name: { ar: 'حقل الاسم', en: 'Name field' },
   field_phone: { ar: 'حقل الموبايل', en: 'Phone field' },
   field_email: { ar: 'حقل الإيميل', en: 'Email field' },
@@ -100,6 +101,7 @@ const TOKEN_LABELS: Record<string, Labels> = {
   hairline: { ar: 'رفيع', en: 'Hairline' },
   strong: { ar: 'قوي', en: 'Strong' },
   cover: { ar: 'تغطية', en: 'Cover' },
+  square: { ar: 'مربع', en: 'Square' },
   end_band: { ar: 'شريط جانبي', en: 'Side band' },
   // Hover.
   lift: { ar: 'يرتفع', en: 'Lift' },

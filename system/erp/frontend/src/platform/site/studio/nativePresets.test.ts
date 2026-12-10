@@ -23,6 +23,15 @@ it('leads the product card with its image and keeps the text-first order as a pr
  expect(kinds('product_card_text')).toEqual(['heading','text','image']);
  expect(blockCatalog.some(b=>b.id==='product_card_text')).toBe(true);
 });
+it('puts the card picture in a square frame so a row of cards shares one baseline',()=>{
+ const tree=toPageTree(initialProject);
+ const state=changeStructure({tree,past:[] as typeof tree[],future:[] as typeof tree[]},{kind:'preset',preset:'product_card'});
+ assertNativeTree(state.tree);
+ const row=state.tree.children![state.tree.children!.length-1];
+ const picture=(row.children![0].children??[]).find(n=>n.type==='image')!;
+ expect(picture.settings.desktop?.frame).toBe('square');
+ expect(picture.settings.desktop?.rounded).toBe(true);
+});
 it('uses readable content names without exposing markup',()=>{
  expect(readableName({id:'n_test',type:'text',settings:{},content:{en:{html:'<p>Hello <b>world</b></p>'}}})).toBe('Hello world');
 });
