@@ -1,4 +1,9 @@
-"""System (ERP) API routes: every endpoint the tenant-facing app uses."""
+"""System (ERP) API routes: every endpoint the tenant-facing app uses.
+
+`api_routers()` is the whole list, in mount order, and `main.py` hands it straight to
+`create_app`. It used to build one aggregate APIRouter and hand that over instead, which meant
+FastAPI assembled the same ~900 routes twice - once into the aggregate, once into the app.
+"""
 from fastapi import APIRouter, Depends
 from fastapi.routing import APIRoute
 
@@ -16,37 +21,61 @@ from app.platform.updates.router import router as updates_router
 from system_api.routers import platform as platform_router
 from system_api.routers import tenants as tenants_router
 
-router = APIRouter()
+# The platform's engines (always on, not modules): app/platform/<engine>/ (ADR-006). These mount
+# first, before any module's routes, and the order is the same order the aggregate kept.
+PLATFORM_ROUTERS = (
+    auth_router,
+    archive_router,
+    settings_router,
+    printing_router,
+    platform_router.router,
+    tenants_router.router,
+    notifications_router,
+    updates_router,
+    billing_router,
+    permissions_router,
+)
 
-# The platform's engines (always on, not modules): app/platform/<engine>/ (ADR-006).
-router.include_router(auth_router)
-router.include_router(archive_router)
-router.include_router(settings_router)
-router.include_router(printing_router)
-router.include_router(platform_router.router)
-router.include_router(tenants_router.router)
-router.include_router(notifications_router)
-router.include_router(updates_router)
-router.include_router(billing_router)
-router.include_router(permissions_router)
 
 def _calls(dependant) -> list:
-    return [c for d in dependant.dependencies for c in (d.call, *_calls(d))]
+    """Every callable in a route's dependency tree, walked once, depth first."""
+    calls = []
+    pending = [dependant]
+    while pending:
+        for dependency in pending.pop().dependencies:
+            calls.append(dependency.call)
+            pending.append(dependency)
+    return calls
 
 
 def _activity_gate(module_id: str, module_router: APIRouter) -> list:
     """An activity's module answers only workspaces that use the activity (see require_activity),
     unless every one of its signed-in routes already checks its module (the clinic: its signed media
-    links stay public)."""
+    links stay public).
+
+    One walk of each route's dependency tree, not two: the calls found once answer both questions
+    (is this a signed-in route, and does it already check its module), and the first unguarded
+    signed-in route settles the module."""
     if manifest_index().get(module_id, {}).get("activity", "general") == "general":
         return []
-    signed_in = [r for r in module_router.routes if isinstance(r, APIRoute) and get_current_user in _calls(r.dependant)]
-    gated = all(any(getattr(c, "__qualname__", "").startswith("require_module.") for c in _calls(r.dependant))
-                for r in signed_in)
-    return [] if gated else [Depends(require_activity(module_id))]
+    for route in module_router.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        calls = _calls(route.dependant)
+        if get_current_user not in calls:
+            continue
+        if not any(getattr(c, "__qualname__", "").startswith("require_module.") for c in calls):
+            return [Depends(require_activity(module_id))]
+    return []
 
 
-# Every module's routes come from the one loader: the general modules (the core ERP), the module
-# centre (platform/marketplace) and every activity's modules. No module is imported by hand.
-for _module_id, _module_router in registry.get_routers().items():
-    router.include_router(_module_router, dependencies=_activity_gate(_module_id, _module_router))
+def api_routers() -> list:
+    """Every router the System API mounts, in order: the platform's, then each module's with the
+    dependencies it is mounted with (a (router, dependencies) pair, which create_app understands).
+
+    Every module's routes come from the one loader: the general modules (the core ERP), the module
+    centre (platform/marketplace) and every activity's modules. No module is imported by hand."""
+    routers: list = list(PLATFORM_ROUTERS)
+    for module_id, module_router in registry.get_routers().items():
+        routers.append((module_router, _activity_gate(module_id, module_router)))
+    return routers

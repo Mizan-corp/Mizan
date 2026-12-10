@@ -158,20 +158,35 @@ def module_dirs() -> dict[str, Path]:
 
 
 @lru_cache(maxsize=1)
+def read_manifests() -> tuple[tuple[Path, dict[str, Any] | None, Exception | None], ...]:
+    """Every module manifest read and parsed once, in mount order: (folder, data, error).
+
+    Both the catalogue (`manifest_index`) and the registry (`discover_modules`) need all of
+    them, and a boot used to read and parse the same 166 files twice, once for each. This is
+    the one read. A manifest that will not parse comes back with `data` None and its error,
+    so the registry can still report it (registry.errors) and the catalogue can still skip it.
+    """
+    read: list[tuple[Path, dict[str, Any] | None, Exception | None]] = []
+    for f in manifest_files():
+        try:
+            read.append((f.parent, json.loads(f.read_text(encoding="utf-8")), None))
+        except Exception as err:  # noqa: BLE001 - one broken manifest must not stop the boot
+            read.append((f.parent, None, err))
+    return tuple(read)
+
+
+@lru_cache(maxsize=1)
 def manifest_index() -> dict[str, dict[str, Any]]:
     """Module id → raw manifest, read from the files only (no module code is imported).
     For callers that need the catalogue without loading every module (admin API, dependency
-    resolution); the registry reads the same files."""
+    resolution); the registry reads the same files (read_manifests), so neither parses twice."""
     index: dict[str, dict[str, Any]] = {}
-    for f in manifest_files():
-        try:
-            data = json.loads(f.read_text(encoding="utf-8"))
-        except ValueError:
+    for folder, data, _error in read_manifests():
+        if data is None:
             continue  # reported by the registry (registry.errors)
         if data.get("status") == "planned":
             continue  # laid out, not built: not part of the catalogue
-        data["_dir"] = str(f.parent)
-        index.setdefault(data.get("id", f.parent.name), data)
+        index.setdefault(data.get("id", folder.name), {**data, "_dir": str(folder)})
     return index
 
 
@@ -185,14 +200,31 @@ class ModuleRegistry:
         # module, but tests/CI fail on any entry (see tests/test_module_registry.py).
         self.errors: list[str] = []
 
-    def _load_module_from_dir(self, entry: Path) -> None:
-        """Parse manifest.json and mount router for a module directory."""
+    def _load_module_from_dir(
+        self,
+        entry: Path,
+        data: dict[str, Any] | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        """Mount one module directory: check its manifest, then import its router.
+
+        `data` and `error` are the parsed manifest and its parse error, from the one shared read
+        of every manifest (`read_manifests`); called without them (by hand, in a test) the file
+        is read here instead."""
         manifest_file = entry / "manifest.json"
-        if not manifest_file.exists():
+        if data is None and error is None:
+            if not manifest_file.exists():
+                return
+            try:
+                data = json.loads(manifest_file.read_text(encoding="utf-8"))
+            except Exception as err:  # noqa: BLE001 - reported below, as before
+                error = err
+        if error is not None:
+            logger.error("Failed to parse module manifest at %s: %s", manifest_file, error)
+            self.errors.append(f"{manifest_file}: invalid manifest: {error!r}")
             return
 
         try:
-            data = json.loads(manifest_file.read_text(encoding="utf-8"))
             problems = manifest_problems(data)
             if problems:
                 self.errors.append(f"{manifest_file}: " + "; ".join(problems))
@@ -253,12 +285,15 @@ class ModuleRegistry:
             self.errors.append(f"{manifest_file}: invalid manifest: {err!r}")
 
     def discover_modules(self) -> dict[str, ModuleManifest]:
-        """Load every module that has a manifest.json (top-level or in an activity folder)."""
+        """Load every module that has a manifest.json (top-level or in an activity folder).
+
+        The manifests come from `read_manifests`, the same one read the catalogue uses: this
+        used to parse all 166 files a second time, on every boot."""
         if self._discovered:
             return self._manifests
 
-        for manifest_file in manifest_files():
-            self._load_module_from_dir(manifest_file.parent)
+        for folder, data, error in read_manifests():
+            self._load_module_from_dir(folder, data, error)
 
         for manifest in self._manifests.values():
             for dep in manifest.dependencies:
