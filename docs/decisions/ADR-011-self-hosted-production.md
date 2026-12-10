@@ -12,6 +12,17 @@ fallback; how to use it is in the operations notes. A UPS and off-site backups a
 safeguards. Replaces the hosting parts of ADR-003 and ADR-008 (the domains
 and the four products stay as they were).
 
+Amended 2026-12-10: visitors no longer arrive through the Cloudflare Tunnel. `allmizan.live` and
+`*.allmizan.live` are proxied A records in Cloudflare pointing at the box's public address, not
+CNAMEs to `cfargotunnel.com`, and Traefik on the box holds 80/443 and routes by hostname from
+`/srv/stack/traefik/routes.yaml` (`mizan-api` -> `http://api:8000`, `mizan-web` ->
+`http://web:8080`). The tunnel is still connected (`mizan-tunnel-1`, four live connections) and
+its public hostnames still list api and web, so it stays documented as the fallback. It carries no
+traffic, but it is not free: its idle keep-alive connections into the API were what kept uvicorn
+from exiting on SIGTERM, costing eleven seconds of outage on every release until
+`deploy/server/Dockerfile.api` bounded the graceful shutdown. The 2026-11-14 line in Decision
+below that says the tunnel "stays the way in" is the record of that date, not of production.
+
 ## Context
 Production ran on Vercel (8 projects: 4 apps, 4 serverless APIs) with Neon for the database.
 The free plan is for non-commercial use, allows 100 deployments a day (8 per release), runs

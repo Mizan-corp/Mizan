@@ -46,8 +46,10 @@ WORKDIR /srv/mizan
 EXPOSE 8000
 # One worker: the box has 2 GB. --proxy-headers: the client's address comes from the edge.
 # --timeout-graceful-shutdown bounds how long uvicorn waits for open connections to close on
-# SIGTERM. Unset, that wait has no limit. The proxy in front of this process keeps idle keep-alive
-# connections open, and uvicorn only closes those after --timeout-keep-alive (30 s), which is
+# SIGTERM. Unset, that wait has no limit. The Cloudflare tunnel keeps idle keep-alive connections
+# open into this process (it carries no public traffic any more - visitors arrive on proxied A
+# records through Traefik, see compose.yaml - but the tunnel is still connected, and unused does
+# not mean harmless), and uvicorn only closes those after --timeout-keep-alive (30 s), which is
 # longer than docker's ten-second stop grace for this service (compose.yaml sets no
 # stop_grace_period on api; the 1m belongs to postgres). The old container therefore sat out the
 # whole grace and was SIGKILLed on every release - kill 11:56:22, die 11:56:33 on 2026-12-10 -

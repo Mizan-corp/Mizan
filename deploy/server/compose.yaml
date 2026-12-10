@@ -3,7 +3,13 @@
 # This file is the record of what homie runs, not a suggestion: when it and the live copy
 # differ, homie is the reference and this file is reconciled to it (2026-12-09), unless a
 # documented reason says the live copy is the one that should change.
-# Nothing is published to the internet: Cloudflare's tunnel is the only way in.
+# Visitors arrive on the box's public IP: allmizan.live and *.allmizan.live are proxied A
+# records in Cloudflare (not CNAMEs to cfargotunnel.com), and Traefik on the box holds 80/443 and
+# routes by hostname (/srv/stack/traefik/routes.yaml: mizan-api -> http://api:8000, mizan-web ->
+# http://web:8080). The tunnel below is still connected and still lists api and web, but it
+# carries no public traffic: it is the fallback, kept documented rather than removed. It is not
+# free even unused - it holds idle keep-alive connections into the API, which is why Dockerfile.api
+# bounds uvicorn's graceful shutdown (2026-12-10).
 name: mizan
 
 x-logging: &logging
