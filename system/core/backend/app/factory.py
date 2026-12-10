@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import tempfile
+import time
 import traceback
 from collections.abc import Iterable
 from contextlib import asynccontextmanager
@@ -73,10 +74,21 @@ def create_app(
     async def lifespan(app: FastAPI):
         if create_tables and not os.environ.get("VERCEL"):
             try:
+                started = time.monotonic()
                 async with engine.begin() as conn:
                     await conn.run_sync(Base.metadata.create_all)
+                    # Printed because this is the expensive part of a boot (deploy/server/asgi.py
+                    # prints the import cost and the total): a number here ends the guessing about
+                    # what a start spends its time on.
+                    print(
+                        f"startup: create_all {time.monotonic() - started:.1f} s "
+                        f"({len(Base.metadata.tables)} tables checked)",
+                        flush=True,
+                    )
+                    started = time.monotonic()
                     # Ensure safe_deposit exists in the doc_type_enum (added after initial creation)
                     await conn.execute(text("ALTER TYPE doc_type_enum ADD VALUE IF NOT EXISTS 'safe_deposit'"))
+                    print(f"startup: doc_type_enum alter {time.monotonic() - started:.2f} s", flush=True)
             except Exception as e:
                 logging.getLogger("startup").warning("Lifespan DB initialization notice: %s", e)
         from app.framework import package_activities

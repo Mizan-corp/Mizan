@@ -16,24 +16,38 @@ import json
 import os
 import re
 import sys
+import time
 from contextlib import AsyncExitStack
 from pathlib import Path
+
+from startup_clock import Clock
 
 ROOT = Path(os.environ.get("MIZAN_BACKENDS", "/srv/mizan"))
 PRODUCTS = {"api": "system", "owner-api": "owner", "web-api": "website", "admin-api": "admin"}
 
 
+CLOCK = Clock()
+IMPORT_SECONDS: dict[str, float] = {}
+
+
 def _load(product: str):
+    started = time.monotonic()
     folder = ROOT / ("system/erp" if product == "system" else product) / "backend"
     sys.path.insert(0, str(folder))
     spec = importlib.util.spec_from_file_location(f"mizan_{product}_main", folder / "main.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    IMPORT_SECONDS[product] = round(time.monotonic() - started, 1)
     return module.app
 
 
 APPS = {product: _load(product) for product in dict.fromkeys(PRODUCTS.values())}
 BY_LABEL = {label: APPS[product] for label, product in PRODUCTS.items()}
+print(
+    "startup: imports " + ", ".join(f"{product} {seconds} s" for product, seconds in IMPORT_SECONDS.items())
+    + f" (total {sum(IMPORT_SECONDS.values()):.1f} s) at {CLOCK.seconds():.1f} s",
+    flush=True,
+)
 
 
 async def _respond(send, status: int, body: dict) -> None:
@@ -106,12 +120,15 @@ async def _lifespan(receive, send) -> None:
     async with AsyncExitStack() as stack:
         await receive()  # lifespan.startup
         try:
-            for app in APPS.values():
+            for product, app in APPS.items():
+                started = time.monotonic()
                 await stack.enter_async_context(app.router.lifespan_context(app))
+                print(f"startup: {product} lifespan {time.monotonic() - started:.1f} s", flush=True)
         except Exception as exc:  # noqa: BLE001 - reported to the server, which exits
             await send({"type": "lifespan.startup.failed", "message": str(exc)})
             return
         await send({"type": "lifespan.startup.complete"})
+        print(f"startup: ready to serve at {CLOCK.seconds():.1f} s", flush=True)
         await receive()  # lifespan.shutdown
     await send({"type": "lifespan.shutdown.complete"})
 
