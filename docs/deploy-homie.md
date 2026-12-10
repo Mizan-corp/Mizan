@@ -124,12 +124,23 @@ scp deploy/server/cutover-to-slots.sh homie:/srv/mizan/
 scp -r deploy/server/edge             homie:/srv/mizan/
 scp deploy/failover/mizan-guard.sh    homie:/srv/mizan/mizan-guard.sh
 
-# 2. on homie, as the owner
+# 2. on homie, as the owner. It detaches itself and returns at once: the session that starts it
+#    can be cut at 30 s, and the cutover runs longer than that.
 cd /srv/mizan && ./cutover-to-slots.sh
 
-# 3. only after the cutover has finished, install the guard that knows about the lock and the slots
+# 3. poll the log from anywhere. It ends with "Cut over." or with the reason it stopped.
+tail -f /srv/mizan/cutover.log
+grep -q '^Cut over\.' /srv/mizan/cutover.log && echo done
+
+# 4. only after the cutover has finished, install the guard that knows about the lock and the slots
 sudo install -m 755 /srv/mizan/mizan-guard.sh /usr/local/sbin/ && sudo systemctl restart mizan-guard
 ```
+
+**Why it runs detached.** The way in is an SSH command with a 30 s wall clock, and a cutover that
+is killed halfway is the one state this script exists to avoid. So the script re-execs itself under
+`setsid nohup` with its output in `cutover.log` and the caller gets a pid and the log path back
+immediately. `--foreground` runs it inline, for a console on the host itself. The log is the record
+of the run either way, and the last line is `Cut over.` or the reason it stopped.
 
 **Why `deploy.slots.sh` and not `deploy.sh`.** The release script that is live has to match the
 layout that is live. Copying the slots script over `deploy.sh` before the cutover opens a window
@@ -189,11 +200,24 @@ docker rm -f mizan-edge-1 mizan-api-a-1 mizan-api-b-1 mizan-web-a-1 mizan-web-b-
 The `cp` is part of it: the single-slot layout needs the single-slot release script, and that is
 what `deploy.legacy.sh` is.
 
-It then checks the edge config in a throwaway container, starts both slots on the release that is
-already running, waits until all four answer on their own ports, stops and removes the legacy
-`mizan-api-1`/`mizan-web-1`, starts the edge, proves that `api` and `web` resolve to the edge from a
-container on `mizan_default`, proves a real request through the edge and one through the public host,
-and only then lets `compose.slots.yaml` become `compose.yaml`. Between removing the legacy pair and the edge coming
+It then checks the edge config twice, because the two checks prove different things. First with the
+upstreams stubbed: nginx resolves an upstream name when it loads the config, so the real
+`active.conf` cannot be checked before the slot containers exist, and a syntax error still shows up
+here. Then, once both slots are up and answering on their own ports, the real `active.conf` is
+checked in a throwaway container on `mizan_default`, which is the check that proves its upstream
+names resolve. If that one fails the slots are stopped again, nothing else has changed and the
+legacy containers still serve.
+
+The upstreams in `active.conf` are the compose **service** names (`api-a`, `web-a`), not the
+container names (`mizan-api-a-1`). Compose gives every container an alias for its service name, so
+those resolve whatever docker calls the container; a name built from the container naming would
+stop resolving the day that naming changed, and the edge would then fail to start on the public
+ports.
+
+It then stops and removes the legacy `mizan-api-1`/`mizan-web-1`, starts the edge, proves that
+`api` and `web` resolve to the edge from a container on `mizan_default`, proves a real request
+through the edge and one through the public host, and only then lets `compose.slots.yaml` become
+`compose.yaml`. Between removing the legacy pair and the edge coming
 up, `api` and `web` resolve to nothing, which is why that window is kept to the edge's own start -
 a second or two - and why nothing else happens in it. Every release after the cutover has none.
 

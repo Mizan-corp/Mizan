@@ -109,8 +109,8 @@ echo "== move the edge to $NEXT"
 cp edge/active.conf edge/active.conf.before
 {
   echo "# Written by deploy.sh on $(date -Is). Which slot serves; do not edit by hand."
-  echo "upstream mizan_api { server mizan-api-$NEXT:8000; }"
-  echo "upstream mizan_web { server mizan-web-$NEXT:8080; }"
+  echo "upstream mizan_api { server api-$NEXT:8000; }"
+  echo "upstream mizan_web { server web-$NEXT:8080; }"
 } > edge/active.conf
 if ! docker compose exec -T edge nginx -t >/dev/null 2>&1; then
   cat edge/active.conf.before > edge/active.conf
