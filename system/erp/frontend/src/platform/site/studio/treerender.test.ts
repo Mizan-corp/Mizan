@@ -180,8 +180,9 @@ describe('content fallback for language-neutral refs', () => {
   // absent; explicit '' stays blank; labels never fall back, so an untranslated
   // button stays hidden.
   const theme = previewPayload(project, 'page-1').theme as never;
-  function node(id: string, type: string, content: Record<string, Record<string, unknown>>) {
-    return { id, type, content, settings: {}, children: [] } as never;
+  function node(id: string, type: string, content: Record<string, Record<string, unknown>>,
+                settings: Record<string, unknown> = {}) {
+    return { id, type, content, settings, children: [] } as never;
   }
   function renderNodes(nodes: unknown[], lang: string) {
     const tree = {
@@ -195,6 +196,12 @@ describe('content fallback for language-neutral refs', () => {
     const html = renderNodes([node('i1', 'image', { en: { src: '/studio-assets/tech-laptop.svg', alt: 'Laptop' }, ar: { alt: 'لابتوب' } })], 'ar');
     expect(html).toContain('tech-laptop.svg');
     expect(html).toContain('لابتوب');
+  });
+  it('puts a framed picture in a square tile, mirroring render.py', () => {
+    const framed = renderNodes([node('i3', 'image', { en: { src: '/studio-assets/tech-laptop.svg', alt: 'Laptop' } }, { desktop: { frame: 'square' } })], 'en');
+    expect(framed).toContain('mz-frame mz-frame-square');
+    const bare = renderNodes([node('i4', 'image', { en: { src: '/studio-assets/tech-laptop.svg', alt: 'Laptop' } })], 'en');
+    expect(bare).not.toContain('mz-frame');
   });
   it('keeps an explicitly blank Arabic src blank', () => {
     const html = renderNodes([node('i2', 'image', { en: { src: '/studio-assets/tech-laptop.svg' }, ar: { src: '' } })], 'ar');

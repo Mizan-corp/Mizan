@@ -1,7 +1,7 @@
 import {pageRecipes} from './library/pages/recipes';
 import type { PageNode } from './pagetree';
 import { nativeNodes } from './nativeTree';
-export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog'|'service_request'|'page_hero'|'content_card'|'card_row'|'add_to_cart';
+export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'product_card_text'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog'|'service_request'|'page_hero'|'content_card'|'card_row'|'add_to_cart';
 export type TemplateKind='studio'|'service'|'editorial';
 export {blockCatalog} from './library/blocks/catalog';
 export const templateCatalog:{id:TemplateKind;name:string;description:string}[]=[
@@ -31,7 +31,13 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
   const button:PageNode={id:id(),type:'add_to_cart',content:{en:{label:'Add to cart'},ar:{label:'أضف للسلة'}},settings:{desktop:{style:'primary',align:'start'}}};
   return row([col([button])]);
  }
- if(kind==='product_card')return row([col([h('Product card template'),t('Display price placeholder, hidden unless explicitly connected'),node('image',{alt:'Product image placeholder'},{desktop:{art:'none',rounded:true}})])]);
+ // The picture is what sells a part, so a product card leads with it: image, then
+ // name, then price. The text-first order stays available as its own preset.
+ // The picture sits in a square box so a row of cards shares one baseline whatever shape
+ // each product photo is; the frame is part of the preset, not a per-page tweak.
+ const cardImage=()=>node('image',{alt:'Product image placeholder'},{desktop:{art:'none',rounded:true,frame:'square'}});
+ if(kind==='product_card')return row([col([cardImage(),h('Product card template'),t('Display price placeholder, hidden unless explicitly connected')])]);
+ if(kind==='product_card_text')return row([col([h('Product card template'),t('Display price placeholder, hidden unless explicitly connected'),cardImage()])]);
  if(kind==='page_hero')return node('columns',{}, {desktop:{columns:1,gap:'m',bleed:true,background:'dark'},mobile:{stack:true}},[node('column',{}, {desktop:{padding:'l',align:'start'}},[node('text',{html:'<p>— Your town</p>'},{desktop:{variant:'eyebrow',tone:'on_dark'}}),node('heading',{text:'Page title'},{desktop:{level:1,size:'l',tone:'on_dark'}}),node('text',{html:'<p>One line that says what this page answers, in your own words.</p>'},{desktop:{tone:'on_dark'}}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);
  if(kind==='content_card')return node('columns',{}, {desktop:{columns:1,gap:'m'},mobile:{stack:true}},[node('column',{}, {desktop:{padding:'s',background:'card',rounded:true,shadow:'m',align:'start'}},[h('Section title',2),t('Your content sits inside this white card, on the page background. Replace this line with your own words.'),node('text',{html:'<ul><li>First point. Replace it with your own.</li><li>Second point. Keep each one short.</li></ul>'},{desktop:{variant:'check_list'}})])]);
  if(kind==='card_row')return row([1,2,3].map(i=>node('column',{},{},[node('card',{},{desktop:{border:'hairline',background:'card',rounded:true,padding:'s',hover:'lift'}},[h('Card title '+i),t('One short line about this card. Replace it with your own words.')])])));

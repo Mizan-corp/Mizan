@@ -712,9 +712,13 @@ PAGE_BLOCKS = {
                           "tone": _choices("primary", "muted", "on_dark"),
                           "width": _choices("auto", "full", "half", "third", "two_thirds", "three_fifths", "fit"), "width_pct": _count(10, 100)},
              "content": {"html": ("text", 20000)}},
+    # "frame" is the picture's box, not its decoration: a row of product cards only reads
+    # as a row when every picture sits in the same square and is contained inside it, so a
+    # boxed processor and a bare RAM stick share one baseline. The card preset sets it.
     "image": {"version": 1, "category": "basic",
               "settings": {"visible": "bool", "width": _choices("auto", "full", "half", "third", "two_thirds", "fit"), "width_pct": _count(10, 100), "rounded": "bool",
                        "shadow": _choices("s", "m", "l"), "hover": _choices("lift", "glow"),
+                       "frame": _choices("none", "square"),
                        "art": _choices("none", "sculpture", "sculpture_alt")},
               "content": {"src": "url", "alt": ("text", 300)}},
     "gallery": {"version": 1, "category": "basic",
