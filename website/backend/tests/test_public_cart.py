@@ -15,6 +15,8 @@ import unittest
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from .blind_at_commit import BlindAtCommit
+
 import os, sys
 from pathlib import Path
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
@@ -259,34 +261,25 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         # An add from a record page returns the visitor to that record's public
         # address, not to the bare page shape, so the page they land on still
         # shows the product they just added.
+        #
+        # The session goes blind at the commit (BlindAtCommit), so a resolver
+        # that runs after it - the mistake #359 shipped - finds nothing and the
+        # visitor lands on the bare page, which fails the assertion below.
         for slug_segment, expected in (("ryzen-3-4300g", "/site/site/product/ryzen-3-4300g?lang=en"),
                                        (None, "/site/site/shop?lang=en")):
             pc._cart_hits.clear()
-            # The address is resolved BEFORE the cart write commits: the tenant
-            # binding is transaction-local, so a read after the commit sees no
-            # rows and the visitor lands on the bare page shape. The stub below
-            # goes blind the moment the commit happens, exactly like the real
-            # reader under RLS, so resolving it late fails this test.
-            state = {"committed": False}
-
-            async def _slug(_ctx, _item, state=state):
-                return None if state["committed"] else slug_segment
-
             # add_script: bypass on, activation, bypass off, bind; then the
             # address resolution (its own activation is three statements), then
             # the write.
             db = db_scripted(add_script() + [None, activation_row(), None] + [None])
-
-            async def _commit(state=state):
-                state["committed"] = True
-
-            db.commit.side_effect = _commit
+            blind = BlindAtCommit(db)
             m1, m2 = patched()
-            m3 = patch(_SLUG, new=MagicMock(return_value=_slug))
+            m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value=slug_segment)))
             with m1, m2, m3:
                 res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
             self.assertEqual(res.status_code, 303)
             self.assertEqual(res.headers["location"], expected)
+            self.assertEqual(blind.violations, [])
             db.commit.assert_awaited()
 
     async def test_add_with_a_closed_cart_mints_a_fresh_token(self):
