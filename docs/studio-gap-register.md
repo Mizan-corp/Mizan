@@ -284,6 +284,17 @@ per-language copy is not yet authorable (see above).
     test_collection_card_repeats.py::test_more_than_six_cards_split_into_valid_rows,
     nativeCardRepeats.test.ts (split-row grid count).
 
+22. **A product card read title, price, image** — RESOLVED 2026-12-10. The card
+    template led with the heading and its price text and put the picture last, so
+    a parts page sold with words first and a photograph underneath. The picture is
+    what sells a part: the `product_card` preset now lays out image, then name,
+    then price, and the previous order stays available as its own preset
+    (`product_card_text`, "Product-card template (text first)"). Fills follow a
+    child's kind, never its position, so an image-first template binds the same
+    name/price/media slots; that is now pinned by
+    test_collection_card_repeats.py::test_an_image_first_template_fills_each_slot_by_kind
+    and nativePresets.test.ts. A page authored before this keeps its own order.
+
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
 in source 2026-11-25: "كل الصفحات ←" is a search-reset button rendered only

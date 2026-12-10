@@ -11,6 +11,18 @@ it('adds editable presets with unique IDs while leaving prior content untouched'
  expect(state.tree.children!.slice(0,tree.children!.length)).toEqual(tree.children);
  const ids=nativeNodes(state.tree).map(n=>n.id);expect(new Set(ids).size).toBe(ids.length);expect(tree).toEqual(original);
 });
+it('leads the product card with its image and keeps the text-first order as a preset',()=>{
+ const tree=toPageTree(initialProject);
+ const kinds=(preset:'product_card'|'product_card_text')=>{
+  const state=changeStructure({tree,past:[] as typeof tree[],future:[] as typeof tree[]},{kind:'preset',preset});
+  assertNativeTree(state.tree);
+  const row=state.tree.children![state.tree.children!.length-1];
+  return (row.children![0].children??[]).map(n=>n.type);
+ };
+ expect(kinds('product_card')).toEqual(['image','heading','text']);
+ expect(kinds('product_card_text')).toEqual(['heading','text','image']);
+ expect(blockCatalog.some(b=>b.id==='product_card_text')).toBe(true);
+});
 it('uses readable content names without exposing markup',()=>{
  expect(readableName({id:'n_test',type:'text',settings:{},content:{en:{html:'<p>Hello <b>world</b></p>'}}})).toBe('Hello world');
 });
