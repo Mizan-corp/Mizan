@@ -84,7 +84,15 @@ if mode == "web-fail":
 sys.exit(0)
 """
 
-SLEEP_STUB = "#!/bin/sh\nexit 0\n"
+SLEEP_STUB = """#!/bin/sh
+# The preflight samples /proc/vmstat around a sleep. A stubbed sleep that bumps pswpout is how a
+# swap storm is simulated without one.
+if [ -n "${STUB_SWAPOUT:-}" ] && [ -n "${STUB_VMSTAT:-}" ]; then
+  awk -v add="$STUB_SWAPOUT" '{ if ($1=="pswpout") $2=$2+add; print }' "$STUB_VMSTAT" > "$STUB_VMSTAT.tmp" \
+    && mv "$STUB_VMSTAT.tmp" "$STUB_VMSTAT"
+fi
+exit 0
+"""
 
 
 def write(path: Path, body: str) -> None:
@@ -353,6 +361,8 @@ class Cutover(unittest.TestCase):
         (self.root / "deploy.slots.sh").write_text("#!/bin/sh\necho slots\n")
         (self.root / ".env").write_text(f"MIZAN_TAG={NEW}\n")
         self.meminfo = self.root / "meminfo"
+        self.vmstat = self.root / "vmstat"
+        self.vmstat.write_text("pswpin 0\npswpout 0\n")
         self.log = self.root / "calls.log"
         self.log.write_text("")
         self.stubs = self.root / "bin"
@@ -374,11 +384,15 @@ class Cutover(unittest.TestCase):
             f"SwapFree: {(swap_total_mb - swap_used_mb) * 1024} kB\n"
         )
 
-    def run_cutover(self, *args):
+    def run_cutover(self, *args, swapout=None):
         env = {
             "PATH": f"{self.stubs}:" + os.environ.get("PATH", "/usr/bin:/bin"),
             "MIZAN_HOME": str(self.root),
             "MEMINFO": str(self.meminfo),
+            "VMSTAT": str(self.vmstat),
+            "STUB_VMSTAT": str(self.vmstat),
+            "SWAP_SAMPLE_SECONDS": "10",
+            **({"STUB_SWAPOUT": str(swapout)} if swapout is not None else {}),
             "STUB_LOG": str(self.log),
             "STUB_TAG": NEW,
         }
@@ -421,7 +435,7 @@ class Cutover(unittest.TestCase):
         self.meminfo_with(available_mb=648, swap_used_mb=2000)
         result = self.run_cutover()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("The box is swapping", result.stderr)
+        self.assertIn("over the 1536 MB this script accepts", result.stderr)
         self.assertIn("--allow-swap-pressure", result.stderr)
         self.assertFalse([c for c in self.calls() if "up -d" in c], "it started containers anyway")
         self.assertEqual((self.root / "deploy.sh").read_text(), "#!/bin/sh\necho legacy\n")
@@ -429,6 +443,17 @@ class Cutover(unittest.TestCase):
         again = self.run_cutover("--allow-swap-pressure")
         self.assertEqual(again.returncode, 0, again.stderr + again.stdout)
         self.assertIn("--allow-swap-pressure was given", again.stdout)
+
+    def test_pages_going_out_are_pressure_even_when_the_level_is_fine(self):
+        # 772 MB of swap is old and quiet, but 8607 pages going out during the sample is the storm.
+        self.meminfo_with(available_mb=648)
+        result = self.run_cutover(swapout=8607)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("The box is swapping right now: 8607 pages out", result.stderr)
+        self.assertNotIn("over the 1536 MB this script accepts", result.stderr)
+        self.assertFalse([c for c in self.calls() if "up -d" in c], "it started containers anyway")
+        again = self.run_cutover("--allow-swap-pressure", swapout=8607)
+        self.assertEqual(again.returncode, 0, again.stderr + again.stdout)
 
     def test_the_memory_check_runs_before_anything_is_started(self):
         self.meminfo_with(available_mb=2000)

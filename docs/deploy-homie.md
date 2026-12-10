@@ -144,16 +144,25 @@ distinction is the whole point on this box: `free` leaves out the page cache, so
 where `MemAvailable` reads 648 MB, and a reader who takes the small number would think the cutover
 refused for the wrong reason. The line that prints the requirement says which number it used.
 
-Swap in use is a second gate with its own line. Above a quarter of swap (512 MB minimum, so 1.5 GB
-on this host) the cutover stops and asks for `--allow-swap-pressure`:
+Swap is a second gate, and the level alone is not the signal. A box can sit on old swap for hours and
+be fine, which is why 772 MB of swap at 09:49 was not the warning sign; the storm was a rate, pages
+going out at 8,600 a second with 78% iowait and nothing building. So the preflight also samples
+`/proc/vmstat` for ten seconds and prints `pswpin` and `pswpout` alongside the level:
+
+```
+swap activity over the 10 s sample: <n> pages in, <n> pages out
+```
+
+Either one is pressure: the level above a quarter of swap (512 MB minimum, so 1.5 GB on this host),
+or any page going out during the sample. On pressure the cutover stops and asks for the flag:
 
 ```sh
 cd /srv/mizan && ./cutover-to-slots.sh --allow-swap-pressure
 ```
 
-That one is not a refusal, it is a decision left to whoever is on the box: the memory is there, but
-a box already pushing pages out reclaims cache slowly, and a slow reclaim inside the dark window is
-the failure the window cannot afford. Look at what is swapping before passing the flag.
+That is not a refusal, it is a decision left to whoever is on the box: the memory is there, but a box
+already pushing pages out reclaims cache slowly, and a slow reclaim inside the dark window is the
+failure the window cannot afford. Look at what is swapping before passing the flag.
 
 The cutover keeps the running `compose.yaml` as `compose.legacy.yaml` and the running `deploy.sh`
 as `deploy.legacy.sh` before anything else, and prints the command that puts the box back exactly
