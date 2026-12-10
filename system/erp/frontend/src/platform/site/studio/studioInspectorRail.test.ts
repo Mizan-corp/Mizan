@@ -53,3 +53,38 @@ describe('studio inspector layout', () => {
     expect(rule('.mz-editor.tools-open .studio-canvas,.mz-editor.selection-open .studio-canvas{')).toContain('grid-column:3');
   });
 });
+
+describe('the inspector folds away in a half-width window', () => {
+  it('folds only while something is open', () => {
+    expect(studioLayoutClass(null, 'n_hd01', 'n_page', true)).toBe('selection-open panel-collapsed');
+    expect(studioLayoutClass('add', 'n_hd01', 'n_page', true)).toBe('tools-open panel-collapsed');
+    // Nothing to fold when neither a rail panel nor a selected node is open.
+    expect(studioLayoutClass(null, undefined, undefined, true)).toBe('');
+    expect(studioLayoutClass(null, 'n_hd01', 'n_page', false)).toBe('selection-open');
+  });
+
+  it('keeps the panel a column between the phone layout and the wide grid', () => {
+    const band = css.slice(css.indexOf('@media (min-width:561px) and (max-width:900px){'));
+    const rule = band.slice(0, 900);
+    // A narrower column than the 348px rail, and the canvas keeps its own track.
+    expect(rule).toContain('78px 300px minmax(0,1fr)');
+    // Folded: the panel leaves the grid, the canvas takes the track it frees.
+    expect(rule).toContain('.mz-editor.panel-collapsed .studio-workspace');
+    expect(rule).toContain('78px minmax(0,1fr)');
+    expect(rule).toContain('.mz-editor.panel-collapsed .studio-inspector,.mz-editor.panel-collapsed .studio-layers{display:none}');
+    expect(rule).toContain('.mz-editor.panel-collapsed .studio-canvas{grid-column:2}');
+  });
+
+  it('drops the bottom sheet down to a phone width', () => {
+    // The sheet used to start at 700px, so a split window lost the canvas entirely.
+    expect(css).not.toContain('@media (max-width:700px){\n .mz-editor .studio-top');
+    const phone = css.slice(css.indexOf('@media (max-width:560px){'));
+    expect(phone).toContain('.mz-editor .studio-inspector');
+    expect(phone).toContain('position:fixed!important');
+  });
+
+  it('hides the fold button until it can do something', () => {
+    expect(css).toContain('.mz-editor .mz-inspector-toggle{display:none');
+    expect(css).toContain('.mz-editor.panel-collapsed .mz-inspector-toggle{display:inline-flex}');
+  });
+});
