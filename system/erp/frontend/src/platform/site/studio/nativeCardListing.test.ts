@@ -66,3 +66,20 @@ describe('listing mode is a mode of the card connection',()=>{
   expect(validResolvedTree(section,emptyResolved('No products are listed right now.'),'en')).toBe(false);
  });
 });
+
+describe('the two card limits name themselves',()=>{
+ it('a full page says the page is full, not that a section is too big',()=>{
+  // The owner's real page is 95 hand-built cards beside the card column. What runs out there
+  // is the page budget, and the fix is to take something off the page, not to shrink a section.
+  const tree=listingSource();
+  // 300 plain nodes stand in for the hand-built content: what matters is the page budget,
+  // not what fills it.
+  const filler:PageNode[]=[];
+  for(let i=0;i<500;i++)filler.push({id:`n_fill${i}`,type:'text',content:{en:{html:'<p>x</p>'}},settings:{},children:[]});
+  (tree.children as PageNode[]).push(...filler);
+  let message='';
+  try{assertCardScope(tree)}catch(e){message=e instanceof Error?e.message:''}
+  expect(message).toMatch(/500/);
+  expect(message).not.toMatch(/12 product cards/);
+ });
+});

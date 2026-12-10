@@ -1,4 +1,5 @@
 import type {PageNode} from './pagetree';
+import {t} from './uiStrings';
 export const cardSchema='mizan.page-card.experimental.v0';
 export type CardPlan={module:'inventory';source:'website_cards';limit:number;products?:string[];targets:{name:string;price:string;image:string}};
 /** Listing mode: the same card connection, paging the whole consented catalogue. The page
@@ -81,7 +82,11 @@ export function assertCardScope(tree:PageNode){
    const lang=language as 'en'|'ar';totals[lang]+=(planBound(plan)-1)*nodes(t).length;counts[lang]+=isListPlan(plan)?0:planBound(plan);
   }
  }
- if(Math.max(...Object.values(totals))>500||Math.max(...Object.values(counts))>12)throw Error('Expanded sections exceed 12 cards or page node limit.');
+ // Two different limits with two different fixes. One says this page is full and something
+ // has to come off it; the other says this section alone is too big. Naming the wrong one
+ // sends the owner to a control that cannot help, so each gets its own sentence.
+ if(Math.max(...Object.values(totals))>500)throw Error(t('الصفحة وصلت حد ٥٠٠ عنصر. القائمة بتتوسّع ١٢ كارت في الصفحة، فشيل كروت أو أقسام قبل ما تحوّل الكارت لقائمة.'));
+ if(Math.max(...Object.values(counts))>12)throw Error(t('القسم ده هياخد أكتر من ١٢ كارت منتج. قلّل العدد أو قسّمه قبل الحفظ.'));
 }
 /** A product-card column has to be the only child of its row: the card expands into
     repeated columns there, so a row shared with other columns can never host it. The
