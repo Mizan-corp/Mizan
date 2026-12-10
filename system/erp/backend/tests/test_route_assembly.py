@@ -54,7 +54,11 @@ class RouterListTest(unittest.TestCase):
         module_routers = registry.get_routers()
         self.assertEqual([router for router, _ in entries], list(module_routers.values()))
         for (router, dependencies), module_id in zip(entries, module_routers, strict=True):
-            self.assertEqual(dependencies, _activity_gate(module_id, router), module_id)
+            # Depends objects compare by identity and each require_activity() call is a new
+            # closure, so compare what the dependency is, not the wrapper around it.
+            self.assertEqual([d.dependency.__qualname__ for d in dependencies],
+                             [d.dependency.__qualname__ for d in _activity_gate(module_id, router)],
+                             module_id)
 
     def test_the_list_mounts_the_routes_an_aggregate_did(self):
         """Mechanical means same paths, same methods, same order."""
