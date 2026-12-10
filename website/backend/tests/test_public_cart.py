@@ -262,15 +262,49 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         for slug_segment, expected in (("ryzen-3-4300g", "/site/site/product/ryzen-3-4300g?lang=en"),
                                        (None, "/site/site/shop?lang=en")):
             pc._cart_hits.clear()
-            # add_script: bypass on, activation, bypass off, bind; then the write,
-            # then the second activation (_activation is three statements).
-            db = db_scripted(add_script() + [None] + [None, activation_row(), None])
+            # The address is resolved BEFORE the cart write commits: the tenant
+            # binding is transaction-local, so a read after the commit sees no
+            # rows and the visitor lands on the bare page shape. The stub below
+            # goes blind the moment the commit happens, exactly like the real
+            # reader under RLS, so resolving it late fails this test.
+            state = {"committed": False}
+
+            async def _slug(_ctx, _item, state=state):
+                return None if state["committed"] else slug_segment
+
+            # add_script: bypass on, activation, bypass off, bind; then the
+            # address resolution (its own activation is three statements), then
+            # the write.
+            db = db_scripted(add_script() + [None, activation_row(), None] + [None])
+
+            async def _commit(state=state):
+                state["committed"] = True
+
+            db.commit.side_effect = _commit
             m1, m2 = patched()
-            m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value=slug_segment)))
+            m3 = patch(_SLUG, new=MagicMock(return_value=_slug))
             with m1, m2, m3:
                 res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
             self.assertEqual(res.status_code, 303)
             self.assertEqual(res.headers["location"], expected)
+            db.commit.assert_awaited()
+
+    async def test_add_with_a_closed_cart_mints_a_fresh_token(self):
+        # A shopper whose cart became an order (or expired) still holds the old
+        # cookie. Reusing that token collides with ux_site_carts_tenant_token and
+        # answered 409, which locked them out of adding anything ever again.
+        db = db_scripted(add_script(cart=None) + [None])  # +INSERT
+        m1, m2 = patched()
+        with m1, m2:
+            res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, cookie=TOKEN), db)
+        self.assertEqual(res.status_code, 303)
+        cookie = res.headers["set-cookie"]
+        self.assertIn(f"{pc._CART_COOKIE}=", cookie)
+        self.assertNotIn(f"{pc._CART_COOKIE}={TOKEN}", cookie)
+        insert_call = db.execute.await_args_list[-1]
+        self.assertIn("INSERT INTO site_carts", str(insert_call.args[0]))
+        self.assertNotEqual(insert_call.args[1]["h"], pc._token_hash(TOKEN))
+        self.assertEqual(len(insert_call.args[1]["h"]), 64)
 
     async def test_add_with_cookie_updates_existing_cart(self):
         db = db_scripted(add_script(cart_row([{"p": PRODUCT, "q": 2}])) + [None])  # +UPDATE

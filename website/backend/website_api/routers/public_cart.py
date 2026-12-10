@@ -252,6 +252,16 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                 "SELECT id, items FROM site_carts"
                 " WHERE token_hash = :h AND status = 'open'"
             ), {"h": _token_hash(token)})).first()
+            if cart is None:
+                # The cookie's cart is not open any more: it became an order, or
+                # it is past its life. Reusing that token would collide with
+                # ux_site_carts_tenant_token (one row per token, whatever its
+                # status) and answer the visitor a bare 409, which locked a
+                # returning shopper out of ever adding to a cart again. A fresh
+                # token gives them a working cart and leaves the converted row
+                # with the order it belongs to.
+                token = secrets.token_urlsafe(32)
+                set_cookie = True
 
         items: list[dict] = []
         cart_id = None
@@ -293,6 +303,29 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             elif qty > 0:
                 return back
 
+        # Land the visitor back on the record they added instead of on the page
+        # shape they posted from: an add from a /p/<id> page or from a product
+        # card both belong to a record whose canonical address is
+        # /product/<slug>. Falls back to the page they came from whenever the
+        # record has no public address or the product template is not published.
+        # This is a nicety, never a precondition: nothing here may turn a
+        # successful add into an error.
+        #
+        # It is resolved BEFORE the commit on purpose. The tenant binding is a
+        # transaction-local setting (bind_tenant), so every read after a commit
+        # runs outside RLS and finds nothing: resolved after the commit, the
+        # product's public address always came back empty and the visitor landed
+        # on the bare page shape with an empty product card.
+        landing = None
+        if mode == "add":
+            try:
+                target = await _record_target(db, slug, page_path, row.tid, product_id)
+                if target != f"/site/{slug}/{page_path}" and await _activation(
+                        db, host, slug, "product") is not None:
+                    landing = f"{target}{lang_suffix}"
+            except Exception:
+                landing = None
+
         if cart_id is None:
             if not items:
                 return back
@@ -320,23 +353,8 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             back.set_cookie(_CART_COOKIE, token, max_age=_CART_COOKIE_MAX_AGE,
                             path="/", httponly=True, secure=True,
                             samesite="lax")
-        # Land the visitor back on the record they added instead of on the page
-        # shape they posted from: an add from a /p/<id> page or from a product
-        # card both belong to a record whose canonical address is
-        # /product/<slug>. Falls back to the page they came from whenever the
-        # record has no public address or the product template is not published.
-        # This is a nicety, never a precondition: the cart line is already
-        # written and committed, so nothing here may turn a successful add into
-        # an error. Any failure keeps the plain redirect to the page they came
-        # from, which is what shipped before the record address existed.
-        if mode == "add":
-            try:
-                target = await _record_target(db, slug, page_path, row.tid, product_id)
-                if target != f"/site/{slug}/{page_path}" and await _activation(
-                        db, host, slug, "product") is not None:
-                    back.headers["location"] = f"{target}{lang_suffix}"
-            except Exception:
-                pass
+        if landing is not None:
+            back.headers["location"] = landing
         return back
     finally:
         current_tenant_id.set(None)
