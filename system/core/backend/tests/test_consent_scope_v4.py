@@ -58,11 +58,26 @@ def all_rows(*rows_):
     return r
 
 
+def settings_rows(db):
+    """Every product read takes two settings rows: the card policy (presentation)
+    then the catalogue selection, which is the site's one product gate."""
+    state = {'n': 0}
+
+    async def read(*_):
+        state['n'] += 1
+        if state['n'] % 2 == 1:
+            return db.scalar.return_value
+        return publication([], [P1])
+
+    db.scalar = AsyncMock(side_effect=read)
+
+
 class DescriptionScopeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.t = current_tenant_id.set(A)
         self.ctx = SourceContext(A, 'en', frozenset({'inventory'}))
         self.db = AsyncMock()
+        settings_rows(self.db)
 
     async def asyncTearDown(self):
         current_tenant_id.reset(self.t)
@@ -189,6 +204,7 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.t = current_tenant_id.set(A)
         self.ctx = SourceContext(A, 'en', frozenset({'inventory'}), audience='public')
         self.db = AsyncMock()
+        settings_rows(self.db)
 
     async def asyncTearDown(self):
         current_tenant_id.reset(self.t)
@@ -253,13 +269,15 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_foreign_tenant_product_returns_none(self):
         # URL-selected detail read with another tenant's product id: never in
-        # this tenant's consent list, so no record row is even queried.
-        self.db.scalar = AsyncMock(return_value=policy(c.SCHEMA_V4, [P1], show_description=False))
+        # this tenant's catalogue selection, so no record row is even queried.
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [P1], show_description=False), publication([], [P1])])
         self.assertIsNone(await c.read_route_item(self.db, self.ctx, str(FOREIGN_PROD), ('name',)))
         self.db.execute.assert_not_called()
 
     async def test_item_row_query_is_tenant_scoped(self):
-        self.db.scalar = AsyncMock(return_value=policy(c.SCHEMA_V4, [P1], show_description=False))
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [P1], show_description=False), publication([], [P1])])
         self.db.execute.return_value = first_row(P1, 'Widget', None)
         item = await c.read_route_item(self.db, self.ctx, str(P1), ('name',))
         self.assertEqual(item['name'], 'Widget')

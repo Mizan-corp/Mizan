@@ -75,9 +75,14 @@ class RouteItemReadTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         current_tenant_id.reset(self.t)
 
-    def db(self, scalars=(), result=None):
+    def db(self, scalars=(), result=None, catalogue=None):
         db = AsyncMock()
-        db.scalar = AsyncMock(side_effect=list(scalars))
+        rows = list(scalars)
+        # The catalogue selection is the site's one product gate, so every read
+        # takes a second settings row unless the test supplied one itself.
+        if not any('"categories"' in str(x) for x in rows):
+            rows.append(publication([], catalogue if catalogue is not None else (P1,)))
+        db.scalar = AsyncMock(side_effect=rows)
         db.execute = AsyncMock(return_value=result if result is not None else first_row())
         return db
 
@@ -118,8 +123,10 @@ class RouteItemReadTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(await c.read_route_item(db2, ctx, str(P1), ('name',)))
 
     async def test_unconsented_inactive_and_missing_records_hide(self):
-        db = self.db(scalars=[policy(c.SCHEMA_V4, [P2])])
+        db = self.db(scalars=[policy(c.SCHEMA_V4, [P2])], catalogue=[])
         self.assertIsNone(await c.read_route_item(db, self.ctx, str(P1), ('name',)))
+        db_out = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], catalogue=[P2])
+        self.assertIsNone(await c.read_route_item(db_out, self.ctx, str(P1), ('name',)))
         no_row = MagicMock()
         no_row.first.return_value = None
         db2 = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], result=no_row)
@@ -157,7 +164,7 @@ class RouteBindingResolveTests(unittest.IsolatedAsyncioTestCase):
         items = ScopedItems(AsyncMock())
         items.validate(ctx, route_binding('name'), 'text')
         db = AsyncMock()
-        db.scalar = AsyncMock(return_value=policy(c.SCHEMA_V4, [P1]))
+        db.scalar = AsyncMock(side_effect=[policy(c.SCHEMA_V4, [P1]), publication([], [P1])])
         db.execute = AsyncMock(return_value=first_row(P1, 'Screen', None))
         value = await ScopedItems(db).resolve(ctx, route_binding('name'), 'text')
         self.assertEqual(value, 'Screen')
