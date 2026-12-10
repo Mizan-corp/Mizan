@@ -17,6 +17,13 @@
 # the second or two the edge takes to start: both slots are up and answering first, then the
 # legacy containers release 18000 and 18080 and the edge takes them.
 set -eu
+ALLOW_SWAP_PRESSURE=${ALLOW_SWAP_PRESSURE:-0}
+for arg in "$@"; do
+  case "$arg" in
+    --allow-swap-pressure) ALLOW_SWAP_PRESSURE=1 ;;
+    *) echo "Unknown argument: $arg" >&2; echo "Usage: $0 [--allow-swap-pressure]" >&2; exit 2 ;;
+  esac
+done
 ROOT=${MIZAN_HOME:-/srv/mizan}
 cd "$ROOT"
 LEGACY=compose.legacy.yaml
@@ -81,6 +88,92 @@ echo "Putting the box back exactly as it is today, if this needs undoing:"
 echo "  docker rm -f mizan-edge-1 mizan-api-a-1 mizan-api-b-1 mizan-web-a-1 mizan-web-b-1 \\"
 echo "    && cd $ROOT && cp deploy.legacy.sh deploy.sh && docker compose -f $LEGACY up -d --remove-orphans"
 echo
+
+# Memory first. homie has 2 GB and runs close to it: the cutover briefly holds the legacy
+# containers, both slots and the edge at the same time. The threshold is not a guess - the edge
+# is started once here (no network, nothing published) and measured, and one slot is measured
+# from the API container that is running now.
+#
+# The decision is made on MemAvailable, never on `free`. `free` leaves out the page cache, and on
+# this box the cache is most of the memory (107 MB free against 648 MB available), so `free` says
+# "out of memory" while the kernel has plenty it can hand over. All three numbers are printed
+# together and the deciding one is named, so nobody reads `free` and thinks the cutover refused
+# for the wrong reason.
+#
+# Swap is a second, separate gate, and the level alone is not the signal: a box can sit on old swap
+# for hours and be fine, while a storm is a rate - pages going out right now. So the preflight also
+# samples /proc/vmstat for ten seconds and reads pswpin/pswpout. Either one - level over the line,
+# or any page going out during the sample - is pressure. That one is not refused outright: it needs
+# --allow-swap-pressure, so the person running the cutover makes that call knowing the box is
+# swapping.
+MEMINFO=${MEMINFO:-/proc/meminfo}
+VMSTAT=${VMSTAT:-/proc/vmstat}
+SWAP_SAMPLE_SECONDS=${SWAP_SAMPLE_SECONDS:-10}
+mem_mb() { sed -n 's/^\([0-9.]*\)\(MiB\|GiB\|KiB\).*/\1 \2/p' | awk '{u=$2; v=$1; if (u=="GiB") v*=1024; else if (u=="KiB") v/=1024; printf "%d\n", v}'; }
+meminfo_mb() { awk -v key="$1" '$1==key":" {printf "%d\n", $2/1024}' "$MEMINFO"; }
+echo "== checking memory"
+avail_mb=$(meminfo_mb MemAvailable)
+free_mb=$(meminfo_mb MemFree)
+swap_total_mb=$(meminfo_mb SwapTotal)
+swap_free_mb=$(meminfo_mb SwapFree)
+swap_mb=$((swap_total_mb - swap_free_mb))
+vmstat_pages() { awk -v k="$1" '$1==k {print $2}' "$VMSTAT" 2>/dev/null || true; }
+swapin_before=$(vmstat_pages pswpin)
+swapout_before=$(vmstat_pages pswpout)
+sleep "$SWAP_SAMPLE_SECONDS"
+swapin_pages=$(( $(vmstat_pages pswpin) - ${swapin_before:-0} ))
+swapout_pages=$(( $(vmstat_pages pswpout) - ${swapout_before:-0} ))
+printf 'upstream mizan_api { server 127.0.0.1:9; }\nupstream mizan_web { server 127.0.0.1:9; }\n' > edge/active.conf.preflight
+docker rm -f mizan-edge-preflight >/dev/null 2>&1 || true
+docker run -d --rm --name mizan-edge-preflight --network none \
+  -v "$ROOT/edge/nginx.conf:/etc/nginx/nginx.conf:ro" \
+  -v "$ROOT/edge/active.conf.preflight:/etc/nginx/active.conf:ro" \
+  nginx:1.27-alpine >/dev/null
+sleep 3
+edge_mb=$(docker stats --no-stream --format '{{.MemUsage}}' mizan-edge-preflight 2>/dev/null | mem_mb)
+if [ -z "${edge_mb:-}" ] || [ "$edge_mb" -lt 1 ]; then
+  echo "could not measure the edge: it did not stay up. Its log:" >&2
+  docker logs mizan-edge-preflight >&2 2>&1 || true
+  docker rm -f mizan-edge-preflight >/dev/null 2>&1 || true
+  exit 1
+fi
+docker stop mizan-edge-preflight >/dev/null 2>&1 || true
+rm -f edge/active.conf.preflight
+api_mb=$(docker stats --no-stream --format '{{.MemUsage}}' mizan-api-1 2>/dev/null | mem_mb)
+[ -n "${api_mb:-}" ] && [ "$api_mb" -ge 1 ] || api_mb=256   # no legacy container to measure
+required_mb=$((api_mb + edge_mb + 64))
+swap_limit_mb=${SWAP_LIMIT_MB:-$((swap_total_mb / 4))}
+[ "$swap_limit_mb" -ge 512 ] || swap_limit_mb=512
+echo "   free ${free_mb} MB, available ${avail_mb} MB, swap in use ${swap_mb} MB of ${swap_total_mb} MB"
+echo "   swap activity over the ${SWAP_SAMPLE_SECONDS} s sample: ${swapin_pages} pages in, ${swapout_pages} pages out"
+echo "   one API slot ${api_mb} MB (measured on the running container), the edge ${edge_mb} MB (measured just now), 64 MB margin"
+echo "   the cutover needs ${required_mb} MB available at its peak, and decides on available, not on free"
+if [ "$avail_mb" -lt "$required_mb" ]; then
+  echo >&2
+  echo "Not enough memory to cut over safely: ${avail_mb} MB available, ${required_mb} MB needed." >&2
+  echo "Nothing has been changed. Free memory on homie first (check what is holding it: docker stats)," >&2
+  echo "or run this again when the box is quieter." >&2
+  exit 1
+fi
+swap_pressure=0
+[ "$swap_mb" -gt "$swap_limit_mb" ] && swap_pressure=1
+[ "$swapout_pages" -gt 0 ] && swap_pressure=1
+if [ "$swap_pressure" = 1 ]; then
+  if [ "$ALLOW_SWAP_PRESSURE" != 1 ]; then
+    echo >&2
+    if [ "$swap_mb" -gt "$swap_limit_mb" ]; then
+      echo "The box is sitting on ${swap_mb} MB of swap of ${swap_total_mb} MB, over the ${swap_limit_mb} MB this script accepts." >&2
+    fi
+    if [ "$swapout_pages" -gt 0 ]; then
+      echo "The box is swapping right now: ${swapout_pages} pages out and ${swapin_pages} pages in over ${SWAP_SAMPLE_SECONDS} s." >&2
+    fi
+    echo "There is enough available memory, but reclaim under swap pressure is slow and the cutover has a dark window." >&2
+    echo "Nothing has been changed. Either wait for the box to settle, or run it again with --allow-swap-pressure" >&2
+    echo "once you have looked at what is swapping and decided the box can take it." >&2
+    exit 1
+  fi
+  echo "   swap pressure seen; --allow-swap-pressure was given, continuing."
+fi
 
 # The edge config is checked before anything is started, in a throwaway container: a config
 # error here would otherwise be discovered by the edge failing to start on the public ports.

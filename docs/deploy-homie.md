@@ -131,6 +131,39 @@ on a host without one it still watches `mizan-api-1`).
 The cutover also holds `/srv/mizan/deploy.lock` while it runs and refuses to start if a release is
 already running, so the two cannot interleave.
 
+Before it starts anything, the cutover checks memory. At its peak it holds the legacy containers,
+both slots and the edge at the same time, and homie is a 2 GB box that runs close to its limit. The
+threshold is measured, not guessed: the script starts the edge once in a throwaway container on no
+network with a stub config, reads its footprint from `docker stats`, reads one API slot the same way
+from the container that is running now, and requires `MemAvailable` to cover one slot plus the edge
+plus 64 MB. If the box cannot take the peak it stops there: nothing is started, nothing is renamed,
+`deploy.sh` is untouched, and running the cutover again when the box is quieter is the whole fix.
+
+It prints `free`, `MemAvailable` and swap in use side by side, and it decides on `MemAvailable`. That
+distinction is the whole point on this box: `free` leaves out the page cache, so it reads 107 MB
+where `MemAvailable` reads 648 MB, and a reader who takes the small number would think the cutover
+refused for the wrong reason. The line that prints the requirement says which number it used.
+
+Swap is a second gate, and the level alone is not the signal. A box can sit on old swap for hours and
+be fine, which is why 772 MB of swap at 09:49 was not the warning sign; the storm was a rate, pages
+going out at 8,600 a second with 78% iowait and nothing building. So the preflight also samples
+`/proc/vmstat` for ten seconds and prints `pswpin` and `pswpout` alongside the level:
+
+```
+swap activity over the 10 s sample: <n> pages in, <n> pages out
+```
+
+Either one is pressure: the level above a quarter of swap (512 MB minimum, so 1.5 GB on this host),
+or any page going out during the sample. On pressure the cutover stops and asks for the flag:
+
+```sh
+cd /srv/mizan && ./cutover-to-slots.sh --allow-swap-pressure
+```
+
+That is not a refusal, it is a decision left to whoever is on the box: the memory is there, but a box
+already pushing pages out reclaims cache slowly, and a slow reclaim inside the dark window is the
+failure the window cannot afford. Look at what is swapping before passing the flag.
+
 The cutover keeps the running `compose.yaml` as `compose.legacy.yaml` and the running `deploy.sh`
 as `deploy.legacy.sh` before anything else, and prints the command that puts the box back exactly
 as it is today:
