@@ -636,6 +636,24 @@ def _count(lo: int, hi: int):
 # ("choice", …), ("count", lo, hi), ("tracks",), ("border", …). Content kinds: ("text", limit),
 # "url", "href", "embed", "images", "icons". A "border" setting carries its own bounded token
 # list (PAGE_BORDER) so an edge is drawn from the theme, never from a raw CSS value.
+# How many cards a row of product cards shows at once. A card repeat expands one
+# template column into many, so the row that holds the template declares a single
+# column - the template's own shape - and reading that count literally stacks every
+# product as its own full-width row. A row of product cards is a grid instead: three
+# across at a desktop width, with the stylesheet's breakpoints collapsing it on
+# narrower screens. A count of 2..6 is an author's own choice and stays exactly as
+# authored, and an author who wants one stacked column sets the row's `stack` flag.
+# nativeCards.ts (cardGridColumns) mirrors this rule for the client-side copy
+# verification, so both sides agree on the row a page resolves to.
+PAGE_CARD_GRID_COLUMNS = 3
+
+
+def page_card_grid_columns(designed, item_count: int) -> int:
+    if isinstance(designed, int) and not isinstance(designed, bool) and 2 <= designed <= 6:
+        return designed
+    return min(PAGE_CARD_GRID_COLUMNS, item_count) if item_count > 1 else 1
+
+
 PAGE_BLOCKS = {
     "section": {"version": 1, "category": "layout", "children": ("columns", "canvas"),
                 "settings": {"visible": "bool", "padding": _choices(*PAGE_SPACING), "gap": _choices(*PAGE_SPACING),
