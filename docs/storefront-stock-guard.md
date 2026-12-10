@@ -35,7 +35,10 @@ there for every workspace whatever activity variant it runs.
 - `_mutate` (the add and the set routes): the guard measures the **resulting line
   quantity**, not the increment, so two in the cart plus one more is judged as
   three. `set` to 0 is a removal and is never a sale.
-- `cart_checkout`: re-checked per line while the order is being built, because the
+- `cart_checkout`: the order line records the product name in the language the
+  shopper bought in (`?lang=`, the same value the page rendered in), because the
+  merchant reads that line back in the ERP: an Arabic shop used to record the
+  English name. Re-checked per line while the order is being built, because the
   cart is only a wish list - stock moves between the add and the checkout (a
   merchant confirm, a sale at the counter) and the order is the moment the shop
   promises the goods. The claim on the cart is not yet committed at that point, so
@@ -64,6 +67,11 @@ The canonical `/product/<slug>` shape is used because the page-scoped
 `/product/p/<id>` form answers with a redirect of its own, and a redirect target
 cannot carry the reason code; a slug that will not resolve falls back to the plain
 page so the nicety can never turn a refusal into an error.
+
+The accepted add lands on the same record address, through the same helper
+(`_record_target`), so the shopper sees the product they just added next to the
+cart line instead of an empty product card. One helper, two outcomes: a refusal
+and an acceptance can never drift apart on where they send the visitor.
 
 The code is one the router chose; the visitor's request can never put text on the
 page through it, and any other value renders nothing.
