@@ -181,6 +181,90 @@ def _container_emptied(ntype: str, node: dict, kids: str) -> bool:
     return ntype in _CONTAINER_BLOCKS and bool(node.get("children")) and not kids
 
 
+# Chrome copy for the interactive blocks: labels a visitor reads that are not the
+# author's copy in the tree (a form's field labels, a cart's Total, an address book's
+# Save). Each one carries its own default per language instead of printing English on
+# an Arabic page. The Arabic here is the Arabic the product already ships elsewhere -
+# the source is named beside each entry - and a key whose Arabic is "" has no source
+# yet: it stays English and is listed in docs/studio-gap-register.md (entry 26) rather
+# than invented here.
+_DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
+    "form": {
+        "success_message": ("شكرًا لك.", "Thank you."),  # service_request success_message below: «شكرًا لك. سنتواصل معك قريبًا.»
+        "name_label": ("الاسم", "Name"),  # service_request name_label
+        "email_label": ("البريد الإلكتروني", "Email"),  # PublicStorefrontPage.tsx: البريد الإلكتروني
+        "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
+        "message_label": ("الرسالة", "Message"),  # notifications/emails.py: «هذه الرسالة»
+        "submit_label": ("إرسال", "Send"),  # PublicStorefrontPage.tsx: «إرسال نسخة من الطلب»
+    },
+    "account": {
+        "phone_label": ("رقم الهاتف", "Phone number"),  # maintenance_track phone_label
+        "signed_in_message": ("", "You are signed in."),  # gap: no Arabic source yet
+        "signout_label": ("تسجيل الخروج", "Sign out"),  # AppShell.tsx: تسجيل الخروج
+        "error_text": ("", "That code is not right. Try again."),  # gap: no Arabic source yet
+        "code_label": ("الكود", "The code"),  # maintenance_track: «بهذا الكود»
+        "verify_label": ("تأكيد", "Verify"),  # translations.ts common.confirm: تأكيد
+        "send_label": ("", "Send me a code"),  # gap: no Arabic source yet
+    },
+    "account_addresses": {
+        "label_label": ("", "Label"),  # gap: no Arabic source yet
+        "name_label": ("اسم المستلم", "Recipient name"),  # الاسم + المستلم (printing/dispatch.py)
+        "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
+        "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
+        "default_badge": ("افتراضي", "Default"),  # core manifest: «العملة الافتراضية»
+        "save_label": ("حفظ العنوان", "Save address"),  # حفظ (translations.ts) + العنوان (contacts manifest)
+        "signin_text": ("", "Sign in to see your addresses."),  # gap: no Arabic source yet
+        "saved_text": ("تم الحفظ", "Saved."),  # EntityPage.tsx: «تم الحفظ»
+        "full_text": ("", "You can save up to ten addresses."),  # gap: no Arabic source yet
+        "error_text": ("", "Check the name, phone and address."),  # gap: no Arabic source yet
+        "default_label": ("", "Make default"),  # gap: no Arabic source yet
+        "delete_label": ("حذف", "Delete"),  # translations.ts common.delete: حذف
+        "empty_text": ("", "You have not saved an address yet."),  # gap: no Arabic source yet
+    },
+    "account_orders": {
+        "signin_text": ("", "Sign in to see your orders."),  # gap: no Arabic source yet
+        "empty_text": ("", "You have not placed an order yet."),  # gap: no Arabic source yet
+    },
+    "wishlist_toggle": {
+        "label": ("", "Save for later"),  # gap: no Arabic source yet
+    },
+    "account_wishlist": {
+        "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
+        "signin_text": ("", "Sign in to see your saved items."),  # gap: no Arabic source yet
+        "empty_text": ("", "You have not saved anything yet."),  # gap: no Arabic source yet
+    },
+    "services_catalog": {
+        "starting_price_label": ("", "Starting from"),  # gap: no Arabic source yet
+        "empty_message": ("", "No services are listed yet."),  # gap: no Arabic source yet
+    },
+    "cart": {
+        "total_label": ("الإجمالي", "Total"),  # printing/routes/sale.py: الإجمالي
+        "empty_message": ("السلة فارغة", "Your cart is empty."),  # translations.ts pos.empty_cart: «السلة فارغة — ...»
+        "qty_label": ("الكمية", "Quantity"),  # printing/routes/sale.py: الكمية
+        "update_label": ("تحديث", "Update"),  # ErrorBoundary.tsx: «تحديث الصفحة»
+        "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
+    },
+    "checkout": {
+        "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),  # PublicStorefrontPage.tsx: «تم استلام طلبك بنجاح!»
+        "order_label": ("رقم الطلب", "Order number"),  # PublicStorefrontPage.tsx: «رقم الطلب المرجعي»
+        "name_label": ("الاسم", "Name"),  # service_request name_label
+        "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
+        "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
+        "notes_label": ("ملاحظات", "Notes"),  # printing/routes/sale.py: ملاحظات
+        "submit_label": ("تأكيد الطلب", "Place order"),  # PublicStorefrontPage.tsx: «تأكيد الطلب الآن»
+    },
+}
+
+
+def _label(lang: str, value, block: str, key: str) -> str:
+    """The author's own copy when they wrote it, else the block's default in the page's
+    language. A key with no Arabic source yet falls back to its English default."""
+    if isinstance(value, str) and value:
+        return value
+    ar, en = _DEFAULT_LABELS.get(block, {}).get(key, ("", ""))
+    return ar if lang == "ar" and ar else en
+
+
 # Language-neutral references that may fall back across languages: an image's
 # src and a button's href. Fallback applies only when the active language never
 # set the key; an explicit empty value is respected, so a deliberately blank
@@ -449,15 +533,15 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if c.get("title"):
             parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
         if form_sent and form_sent == node_id:
-            parts.append(f'<p class="mz-form-success" role="status">{_esc(c.get("success_message") or "Thank you.")}</p>')
+            parts.append(f'<p class="mz-form-success" role="status">{_esc(_label(lang, c.get("success_message"), "form", "success_message"))}</p>')
         controls = []
         if s.get("field_name"):
-            controls.append(("name", c.get("name_label") or "Name", "text", 120, False))
+            controls.append(("name", _label(lang, c.get("name_label"), "form", "name_label"), "text", 120, False))
         if s.get("field_email") is not False:
-            controls.append(("email", c.get("email_label") or "Email", "email", 254, True))
+            controls.append(("email", _label(lang, c.get("email_label"), "form", "email_label"), "email", 254, True))
         if s.get("field_phone"):
-            controls.append(("phone", c.get("phone_label") or "Phone", "text", 40, False))
-        controls.append(("message", c.get("message_label") or "Message", "text" if inline else "textarea", 2000, True))
+            controls.append(("phone", _label(lang, c.get("phone_label"), "form", "phone_label"), "text", 40, False))
+        controls.append(("message", _label(lang, c.get("message_label"), "form", "message_label"), "text" if inline else "textarea", 2000, True))
         for fname, flabel, fkind, fmax, frequired in controls:
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
@@ -469,7 +553,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
                            f'type="{fkind}" maxlength="{fmax}"{req}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
-        submit = _esc(c.get("submit_label") or "Send")
+        submit = _esc(_label(lang, c.get("submit_label"), "form", "submit_label"))
         if form_action_base and PAGE_NODE_ID.fullmatch(node_id):
             # lang rides the action URL so the post-submit redirect can return
             # the visitor to the same language.
@@ -497,7 +581,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         info = account if isinstance(account, dict) else None
         state = info.get("state") if info else None
         base = str((info or {}).get("post_base") or "").rstrip("/")
-        phone_label = c.get("phone_label") or "Phone number"
+        phone_label = _label(lang, c.get("phone_label"), "account", "phone_label")
         phone_field = (
             f'<div class="mz-form-field"><label class="mz-form-label" for="mz-acct-{_esc(node_id)}-phone">'
             f'{_esc(phone_label)}</label>'
@@ -505,40 +589,40 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             f' autocomplete="tel" maxlength="32" required></div>')
         if state == "signed_in":
             who = info.get("name") or info.get("phone") or ""
-            greeting = c.get("signed_in_message") or "You are signed in."
+            greeting = _label(lang, c.get("signed_in_message"), "account", "signed_in_message")
             action = f"{base}/signout?lang={lang}"
             return ('<div class="mz-form mz-account mz-account-in">' + "".join(parts)
                     + f'<p class="mz-form-success" role="status">{_esc(greeting)}</p>'
                     + (f'<p class="mz-account-who">{_esc(who)}</p>' if who else "")
                     + f'<form method="post" action="{_esc(action)}">' + honeypot
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
-                    + f'{_esc(c.get("signout_label") or "Sign out")}</button></form></div>')
+                    + f'{_esc(_label(lang, c.get("signout_label"), "account", "signout_label"))}</button></form></div>')
         if state == "code_entry":
             action = f"{base}/verify?lang={lang}"
             error = ""
             if info.get("error") is True:
                 error = ('<p class="mz-form-error" role="alert">'
-                         + _esc(c.get("error_text") or "That code is not right. Try again.") + '</p>')
+                         + _esc(_label(lang, c.get("error_text"), "account", "error_text")) + '</p>')
             code_field = (
                 f'<div class="mz-form-field"><label class="mz-form-label" for="mz-acct-{_esc(node_id)}-code">'
-                + _esc(c.get("code_label") or "The code") + '</label>'
+                + _esc(_label(lang, c.get("code_label"), "account", "code_label")) + '</label>'
                 f'<input class="mz-form-input" id="mz-acct-{_esc(node_id)}-code" name="code" type="text"'
                 ' inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>')
             return ('<div class="mz-form mz-account mz-account-code">' + "".join(parts) + error
                     + f'<form method="post" action="{_esc(action)}">' + phone_field + code_field + honeypot
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
-                    + f'{_esc(c.get("verify_label") or "Verify")}</button></form></div>')
+                    + f'{_esc(_label(lang, c.get("verify_label"), "account", "verify_label"))}</button></form></div>')
         if info is None:
             return ('<div class="mz-form mz-form-inert mz-account">' + "".join(parts)
                     + f'<div class="mz-form-field"><label class="mz-form-label">{_esc(phone_label)}</label>'
                       '<input class="mz-form-input" type="tel" disabled></div>'
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>'
-                    + f'{_esc(c.get("send_label") or "Send me a code")}</button></div>')
+                    + f'{_esc(_label(lang, c.get("send_label"), "account", "send_label"))}</button></div>')
         action = f"{base}/code?lang={lang}"
         return ('<div class="mz-form mz-account mz-account-out">' + "".join(parts)
                 + f'<form method="post" action="{_esc(action)}">' + phone_field + honeypot
                 + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
-                + f'{_esc(c.get("send_label") or "Send me a code")}</button></form></div>')
+                + f'{_esc(_label(lang, c.get("send_label"), "account", "send_label"))}</button></form></div>')
     if ntype == "account_addresses":
         # D8: the visitor's address book. Each address is editable in place and
         # every write is its own native form posting to the account address
@@ -565,79 +649,79 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         def address_fields(a: dict | None) -> str:
             a = a or {}
             return "".join([
-                labelled("label", c.get("label_label") or "Label",
+                labelled("label", _label(lang, c.get("label_label"), "account_addresses", "label_label"),
                          str(a.get("label") or ""), "text", 40),
-                labelled("recipient", c.get("name_label") or "Recipient name",
+                labelled("recipient", _label(lang, c.get("name_label"), "account_addresses", "name_label"),
                          str(a.get("recipient_name") or ""), "text", 120),
-                labelled("phone", c.get("phone_label") or "Phone",
+                labelled("phone", _label(lang, c.get("phone_label"), "account_addresses", "phone_label"),
                          str(a.get("phone_e164") or ""), "tel", 32),
-                labelled("address", c.get("address_label") or "Address",
+                labelled("address", _label(lang, c.get("address_label"), "account_addresses", "address_label"),
                          str(a.get("address_text") or ""), "textarea", 500),
             ])
 
         if info is None:
             return ('<div class="mz-form mz-form-inert mz-addresses">' + title_html
                     + '<div class="mz-address-row"><span class="mz-address-badge">'
-                    + _esc(c.get("default_badge") or "Default") + '</span>'
+                    + _esc(_label(lang, c.get("default_badge"), "account_addresses", "default_badge")) + '</span>'
                     + '<p class="mz-address-line">Sample recipient &middot; Sample address</p></div>'
                     + '<div class="mz-address-row">'
                     + '<div class="mz-form-field"><label class="mz-form-label">'
-                    + _esc(c.get("name_label") or "Recipient name") + '</label>'
+                    + _esc(_label(lang, c.get("name_label"), "account_addresses", "name_label")) + '</label>'
                     + '<input class="mz-form-input" type="text" disabled></div>'
                     + '<div class="mz-form-field"><label class="mz-form-label">'
-                    + _esc(c.get("address_label") or "Address") + '</label>'
+                    + _esc(_label(lang, c.get("address_label"), "account_addresses", "address_label")) + '</label>'
                     + '<textarea class="mz-form-input" rows="3" disabled></textarea></div>'
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>'
-                    + _esc(c.get("save_label") or "Save address") + '</button></div></div>')
+                    + _esc(_label(lang, c.get("save_label"), "account_addresses", "save_label")) + '</button></div></div>')
 
         if info.get("state") != "signed_in":
             return ('<div class="mz-form mz-addresses">' + title_html
                     + '<p class="mz-form-note">'
-                    + _esc(c.get("signin_text") or "Sign in to see your addresses.") + '</p></div>')
+                    + _esc(_label(lang, c.get("signin_text"), "account_addresses", "signin_text")) + '</p></div>')
 
         marker = info.get("marker")
         message = ""
         if marker == "addr_ok":
             message = ('<p class="mz-form-success" role="status">'
-                       + _esc(c.get("saved_text") or "Saved.") + '</p>')
+                       + _esc(_label(lang, c.get("saved_text"), "account_addresses", "saved_text")) + '</p>')
         elif marker == "addr_full":
             message = ('<p class="mz-form-error" role="alert">'
-                       + _esc(c.get("full_text") or "You can save up to ten addresses.") + '</p>')
+                       + _esc(_label(lang, c.get("full_text"), "account_addresses", "full_text")) + '</p>')
         elif marker in ("addr_bad", "addr_out"):
             message = ('<p class="mz-form-error" role="alert">'
-                       + _esc(c.get("error_text") or "Check the name, phone and address.") + '</p>')
+                       + _esc(_label(lang, c.get("error_text"), "account_addresses", "error_text")) + '</p>')
 
         rows = []
         for a in info.get("addresses") or []:
             aid = _esc(str(a.get("id") or ""))
             badge = ('<span class="mz-address-badge">'
-                     + _esc(c.get("default_badge") or "Default") + '</span>'
+                     + _esc(_label(lang, c.get("default_badge"), "account_addresses", "default_badge")) + '</span>'
                      if a.get("is_default") else "")
             actions = ('' if a.get("is_default") else
                        f'<form method="post" action="{_esc(base)}/address/default?lang={lang}">'
                        + f'<input type="hidden" name="id" value="{aid}">' + honeypot
                        + '<button class="mz-button mz-button-ghost" type="submit">'
-                       + _esc(c.get("default_label") or "Make default") + '</button></form>')
+                       + _esc(_label(lang, c.get("default_label"), "account_addresses", "default_label")) + '</button></form>')
             actions += (f'<form method="post" action="{_esc(base)}/address/delete?lang={lang}">'
                         + f'<input type="hidden" name="id" value="{aid}">' + honeypot
                         + '<button class="mz-button mz-button-ghost" type="submit">'
-                        + _esc(c.get("delete_label") or "Delete") + '</button></form>')
+                        + _esc(_label(lang, c.get("delete_label"), "account_addresses", "delete_label")) + '</button></form>')
             rows.append('<div class="mz-address-row">' + badge
                         + f'<form method="post" action="{_esc(base)}/address/save?lang={lang}">'
                         + f'<input type="hidden" name="id" value="{aid}">' + honeypot
                         + address_fields(a)
                         + '<button class="mz-button mz-button-secondary mz-form-submit" type="submit">'
-                        + _esc(c.get("save_label") or "Save address") + '</button></form>'
+                        + _esc(_label(lang, c.get("save_label"), "account_addresses", "save_label")) + '</button></form>'
                         + '<div class="mz-address-actions">' + actions + '</div></div>')
 
         empty = ("" if rows else
                  '<p class="mz-form-note">'
-                 + _esc(c.get("empty_text") or "You have not saved an address yet.") + '</p>')
+                 + _esc(_label(lang, c.get("empty_text"), "account_addresses", "empty_text")) + '</p>')
         add = ('<div class="mz-address-row mz-address-new">'
                + f'<form method="post" action="{_esc(base)}/address/save?lang={lang}">' + honeypot
                + address_fields(None)
                + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
-               + _esc(c.get("save_label") or "Save address") + '</button></form></div>')
+               + _esc(_label(lang, c.get("save_label"), "account_addresses", "save_label")) + '</button></form></div>')
         return ('<div class="mz-form mz-addresses">' + title_html + message
                 + "".join(rows) + empty + add + '</div>')
     if ntype == "account_orders":
@@ -672,13 +756,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if info.get("state") != "signed_in":
             return ('<div class="mz-form mz-orders">' + title_html
                     + '<p class="mz-form-note">'
-                    + _esc(c.get("signin_text") or "Sign in to see your orders.") + '</p></div>')
+                    + _esc(_label(lang, c.get("signin_text"), "account_orders", "signin_text")) + '</p></div>')
 
         orders = info.get("orders") or []
         if not orders:
             return ('<div class="mz-form mz-orders">' + title_html
                     + '<p class="mz-form-note">'
-                    + _esc(c.get("empty_text") or "You have not placed an order yet.") + '</p></div>')
+                    + _esc(_label(lang, c.get("empty_text"), "account_orders", "empty_text")) + '</p></div>')
         rows = []
         for order in orders:
             total = order.get("total_amount")
@@ -694,7 +778,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "ghost"
         info = account if isinstance(account, dict) else None
         product = c.get("product")
-        label = _esc(c.get("label") or "Save for later")
+        label = _esc(_label(lang, c.get("label"), "wishlist_toggle", "label"))
         if (info and info.get("state") == "signed_in" and isinstance(product, str)
                 and 1 <= len(product) <= 80):
             base = str(info.get("post_base") or "").rstrip("/")
@@ -720,16 +804,16 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ('<div class="mz-form mz-form-inert mz-wishlist">' + title_html
                     + '<div class="mz-wish-row"><span class="mz-wish-name">Sample product</span>'
                     + '<button class="mz-button mz-button-ghost" type="button" disabled>'
-                    + _esc(c.get("remove_label") or "Remove") + '</button></div></div>')
+                    + _esc(_label(lang, c.get("remove_label"), "account_wishlist", "remove_label")) + '</button></div></div>')
         if info.get("state") != "signed_in":
             return ('<div class="mz-form mz-wishlist">' + title_html
                     + '<p class="mz-form-note">'
-                    + _esc(c.get("signin_text") or "Sign in to see your saved items.") + '</p></div>')
+                    + _esc(_label(lang, c.get("signin_text"), "account_wishlist", "signin_text")) + '</p></div>')
         items = info.get("wishlist") or []
         if not items:
             return ('<div class="mz-form mz-wishlist">' + title_html
                     + '<p class="mz-form-note">'
-                    + _esc(c.get("empty_text") or "You have not saved anything yet.") + '</p></div>')
+                    + _esc(_label(lang, c.get("empty_text"), "account_wishlist", "empty_text")) + '</p></div>')
         rows = []
         for item in items:
             product = _esc(str(item.get("product_id") or ""))
@@ -738,7 +822,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                         + f'<form method="post" action="{_esc(base)}/wishlist/remove?lang={lang}">'
                         + f'<input type="hidden" name="product" value="{product}">' + honeypot
                         + '<button class="mz-button mz-button-ghost" type="submit">'
-                        + _esc(c.get("remove_label") or "Remove") + '</button></form></div>')
+                        + _esc(_label(lang, c.get("remove_label"), "account_wishlist", "remove_label")) + '</button></form></div>')
         return '<div class="mz-form mz-wishlist">' + title_html + "".join(rows) + '</div>'
 
     if ntype == "services_catalog":
@@ -748,7 +832,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # payable total. Previews and exports get a static sample of two rows.
         title_html = (f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>'
                       if c.get("title") else "")
-        price_label = c.get("starting_price_label") or "Starting from"
+        price_label = _label(lang, c.get("starting_price_label"), "services_catalog", "starting_price_label")
         info = services if isinstance(services, dict) else None
         if info is None:
             sample = [("Sample service", "One line about this service.", "100 EGP"),
@@ -766,7 +850,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if not items:
             return ('<div class="mz-services">' + title_html
                     + '<p class="mz-services-empty">'
-                    + _esc(c.get("empty_message") or "No services are listed yet.") + '</p></div>')
+                    + _esc(_label(lang, c.get("empty_message"), "services_catalog", "empty_message")) + '</p></div>')
         rows = []
         for item in items:
             name = str(item.get("name") or "") if isinstance(item, dict) else ""
@@ -783,7 +867,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if not rows:
             return ('<div class="mz-services">' + title_html
                     + '<p class="mz-services-empty">'
-                    + _esc(c.get("empty_message") or "No services are listed yet.") + '</p></div>')
+                    + _esc(_label(lang, c.get("empty_message"), "services_catalog", "empty_message")) + '</p></div>')
         return '<div class="mz-services">' + title_html + "".join(rows) + '</div>'
 
     if ntype == "service_request":
@@ -900,7 +984,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 f'<span class="mz-cart-total">{total}</span></div>'
                 for name, unit, qty, total in (
                     ("Sample product", "0.00", 1, "0.00"), ("Another sample", "0.00", 2, "0.00")))
-            grand = (f'<div class="mz-cart-totalrow"><span>{_esc(c.get("total_label") or "Total")}</span>'
+            grand = (f'<div class="mz-cart-totalrow"><span>{_esc(_label(lang, c.get("total_label"), "cart", "total_label"))}</span>'
                      '<span class="mz-cart-grand">0.00</span></div>')
             return '<div class="mz-cart mz-cart-inert">' + "".join(parts) + rows + grand + '</div>'
         lines = cart.get("lines") if isinstance(cart.get("lines"), list) else []
@@ -909,7 +993,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # nothing. The router sets cart["error"]; nothing else can.
         if not lines:
             return ('<div class="mz-cart">' + "".join(parts)
-                    + f'<p class="mz-cart-empty">{_esc(c.get("empty_message") or "Your cart is empty.")}</p></div>')
+                    + f'<p class="mz-cart-empty">{_esc(_label(lang, c.get("empty_message"), "cart", "empty_message"))}</p></div>')
         # line ids are canonical uuid strings and unit/total are server-priced
         # display text, all built by the visitor route; everything is still
         # escaped as plain text here.
@@ -920,22 +1004,22 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 f'<form class="mz-cart-qtyform" method="post" action="{_esc(set_action)}">'
                 f'<input type="hidden" name="product" value="{_esc(line["id"])}">'
                 + honeypot
-                + f'<label class="mz-cart-qtylabel">{_esc(c.get("qty_label") or "Quantity")}'
+                + f'<label class="mz-cart-qtylabel">{_esc(_label(lang, c.get("qty_label"), "cart", "qty_label"))}'
                   f'<input class="mz-cart-qty" type="number" name="qty" min="0" max="999" value="{line["qty"]}"></label>'
-                  f'<button class="mz-button mz-cart-update" type="submit">{_esc(c.get("update_label") or "Update")}</button></form>')
+                  f'<button class="mz-button mz-cart-update" type="submit">{_esc(_label(lang, c.get("update_label"), "cart", "update_label"))}</button></form>')
             remove_form = (
                 f'<form class="mz-cart-rmform" method="post" action="{_esc(set_action)}">'
                 f'<input type="hidden" name="product" value="{_esc(line["id"])}">'
                 f'<input type="hidden" name="qty" value="0">'
                 + honeypot
-                + f'<button class="mz-button mz-cart-removebtn" type="submit">{_esc(c.get("remove_label") or "Remove")}</button></form>')
+                + f'<button class="mz-button mz-cart-removebtn" type="submit">{_esc(_label(lang, c.get("remove_label"), "cart", "remove_label"))}</button></form>')
             rows.append(
                 f'<div class="mz-cart-line"><span class="mz-cart-name">{_esc(line["name"])}</span>'
                 f'<span class="mz-cart-unit">{_esc(line["unit"])}</span>'
                 + qty_form
                 + f'<span class="mz-cart-total">{_esc(line["total"])}</span>'
                 + remove_form + '</div>')
-        grand = (f'<div class="mz-cart-totalrow"><span>{_esc(c.get("total_label") or "Total")}</span>'
+        grand = (f'<div class="mz-cart-totalrow"><span>{_esc(_label(lang, c.get("total_label"), "cart", "total_label"))}</span>'
                  f'<span class="mz-cart-grand">{_esc(str(cart.get("total") or ""))}</span></div>')
         return '<div class="mz-cart">' + "".join(parts) + "".join(rows) + grand + '</div>'
     if ntype == "add_to_cart":
@@ -975,16 +1059,16 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
         ordered = checkout.get("ordered") if isinstance(checkout, dict) else None
         if isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered):
-            success = c.get("success_message") or "Thank you! We will call you to confirm your order."
-            order_label = c.get("order_label") or "Order number"
+            success = _label(lang, c.get("success_message"), "checkout", "success_message")
+            order_label = _label(lang, c.get("order_label"), "checkout", "order_label")
             return ('<div class="mz-form mz-checkout mz-checkout-done">' + "".join(parts)
                     + f'<p class="mz-form-success" role="status">{_esc(success)}</p>'
                     + f'<p class="mz-checkout-orderno">{_esc(order_label)}: {_esc(ordered)}</p></div>')
         parts.append(_cart_notice(cart, lang, "checkout_stock"))
-        fields = [("name", c.get("name_label") or "Name", "text", 128, True),
-                  ("phone", c.get("phone_label") or "Phone", "tel", 32, True),
-                  ("address", c.get("address_label") or "Address", "textarea", 1000, False),
-                  ("notes", c.get("notes_label") or "Notes", "textarea", 1000, False)]
+        fields = [("name", _label(lang, c.get("name_label"), "checkout", "name_label"), "text", 128, True),
+                  ("phone", _label(lang, c.get("phone_label"), "checkout", "phone_label"), "tel", 32, True),
+                  ("address", _label(lang, c.get("address_label"), "checkout", "address_label"), "textarea", 1000, False),
+                  ("notes", _label(lang, c.get("notes_label"), "checkout", "notes_label"), "textarea", 1000, False)]
         # A signed-in visitor's default address arrives as prefill (design D8). It
         # only fills the fields: the posted values are still what becomes the order.
         prefill = checkout.get("prefill") if isinstance(checkout, dict) else None
@@ -1006,7 +1090,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
                            f'type="{fkind}" maxlength="{fmax}"{req}{filled}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
-        submit = _esc(c.get("submit_label") or "Place order")
+        submit = _esc(_label(lang, c.get("submit_label"), "checkout", "submit_label"))
         post_base = checkout.get("post_base") if isinstance(checkout, dict) else None
         if post_base:
             # lang rides the action URL so the post-checkout redirect returns the

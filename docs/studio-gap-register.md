@@ -346,6 +346,37 @@ per-language copy is not yet authorable (see above).
     stays visible in the Studio. Pinned by tests/test_site_empty_block_hides.py (22 tests,
     both languages, containers, and the page-level render).
 
+26. **The blocks' own labels printed English on an Arabic page** — PARTLY RESOLVED 2026-12-10.
+    A form's field labels, a cart's Total and Quantity, an address book's Save and Default,
+    the checkout's Place order and its confirmation are the site's furniture: they have no
+    content variant in the tree, so the renderer printed its English default whatever the
+    page language. On a bilingual storefront that is a customer reading "Save address" and
+    "Remove" in English in the middle of an Arabic page. Each of the 46 labels now carries a
+    default per language (`_DEFAULT_LABELS` in `render.py`), and the Arabic is the Arabic the
+    product already ships elsewhere, named beside each entry: `service_request`'s copy,
+    `maintenance_track`'s labels, `translations.ts`, the printing routes, and the older
+    storefront page (`PublicStorefrontPage.tsx`). The author's own copy still wins in both
+    languages, and the English render is byte-for-byte what it was.
+    - Still open, 16 labels with no Arabic source in the product. They stay English on
+      purpose rather than being invented, and need copy from the owner: account
+      `signed_in_message`, `error_text`, `send_label`; address book `label_label`,
+      `signin_text`, `full_text`, `error_text`, `default_label`, `empty_text`; orders
+      `signin_text`, `empty_text`; wishlist toggle `label`; wishlist `signin_text`,
+      `empty_text`; services catalogue `starting_price_label`, `empty_message`. These are
+      mostly the empty states and the sign-in prompts, so an Arabic visitor still meets
+      English there. `tests/test_site_block_labels.py` pins the list so it cannot drift
+      silently.
+
+27. **A category card's price is typed, not read** — OPEN, deferred 2026-12-10. The Arabic
+    home page's category cards carry "From EGP 37,495" as a text node and "Browse category"
+    as a button label, both authored per language. That is the authoring model working as
+    designed - the renderer has no "From" or "Browse category" string at all - but it means
+    the price on the card is a copy of a catalogue number, and it goes stale the moment the
+    product's price changes. There is no block that binds a category card to catalogue data
+    the way a product card binds to a product, so the fix is a new block (a category card
+    that reads the category's own cheapest price and link label), not a string. Deferred by
+    the coordinator; nothing started.
+
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
 in source 2026-11-25: "كل الصفحات ←" is a search-reset button rendered only
