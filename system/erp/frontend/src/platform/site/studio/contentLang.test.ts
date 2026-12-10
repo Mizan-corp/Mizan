@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { missingCopyCounts, pickContentLanguage } from './contentLang';
+import { missingCopyCounts, missingCopyElements, pickContentLanguage } from './contentLang';
 
 describe('pickContentLanguage', () => {
   it('defaults to English on first load of a bilingual page', () => {
@@ -39,5 +39,30 @@ describe('missingCopyCounts', () => {
 
   it('returns zeros for a missing tree', () => {
     expect(missingCopyCounts(null)).toEqual({ ar: 0, en: 0 });
+  });
+});
+
+describe('missingCopyElements names what a language is missing', () => {
+  const tree = {
+    id: 'n_root', type: 'section',
+    content: { ar: { text: 'قسم' }, en: { text: 'Section' } },
+    children: [
+      { id: 'n_a', type: 'heading', content: { en: { text: 'Parts & components' } } },
+      { id: 'n_b', type: 'text', content: { ar: { text: 'نص' } } },
+      { id: 'n_c', type: 'text', content: {} },
+    ],
+  };
+
+  it('labels each element missing the language with the copy it does have', () => {
+    expect(missingCopyElements(tree, 'ar', 'en')).toEqual([
+      { id: 'n_a', type: 'heading', label: 'heading «Parts & components»' },
+    ]);
+    expect(missingCopyElements(tree, 'en', 'ar')).toEqual([
+      { id: 'n_b', type: 'text', label: 'text «نص»' },
+    ]);
+  });
+
+  it('names nothing when every element has the language', () => {
+    expect(missingCopyElements({ content: { ar: { text: 'س' }, en: { text: 'E' } } }, 'ar', 'en')).toEqual([]);
   });
 });

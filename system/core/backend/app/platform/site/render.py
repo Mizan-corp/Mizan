@@ -13,6 +13,7 @@ a tree reaches this renderer.
 """
 from __future__ import annotations
 
+import copy
 import html as _html
 import re
 
@@ -1817,6 +1818,55 @@ _DOCUMENT = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined).fro
     '<head>{{ head | safe }}</head>\n<body>{{ body | safe }}</body>\n</html>\n')
 
 
+def _headings(tree: dict) -> list[dict]:
+    found: list[dict] = []
+    def walk(node):
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "heading":
+            found.append(node)
+        for child in node.get("children") or []:
+            walk(child)
+    walk(tree)
+    return found
+
+
+def _drop_seeded_page_title(tree: dict, titles: dict, lang: str) -> dict:
+    """Drop the page-title heading a new page is seeded with, when the page has its own.
+
+    A new page starts as a card holding a level-1 heading with the page title
+    (studio/newPage.ts, "rule zero"). A template or the author then adds a hero
+    with its own heading, and the served page showed the title twice. The rule is
+    deliberately narrow so it never eats authored copy: only the FIRST heading in
+    document order is dropped, only when its text equals the page's title in this
+    language exactly (after trimming), and only when the page carries another
+    heading after it. A page whose title heading is its only heading keeps it.
+    """
+    title = titles.get(lang)
+    if not isinstance(title, str) or not title.strip():
+        return tree
+    headings = _headings(tree)
+    if len(headings) < 2:
+        return tree
+    first = headings[0]
+    text = (_content(first, lang) or {}).get("text")
+    if not isinstance(text, str) or text.strip() != title.strip():
+        return tree
+    pruned = copy.deepcopy(tree)
+    target = _headings(pruned)[0]
+
+    def drop(node) -> bool:
+        children = node.get("children") or []
+        kept = [c for c in children if c is not target]
+        if len(kept) != len(children):
+            node["children"] = kept
+            return True
+        return any(drop(c) for c in children)
+
+    drop(pruned)
+    return pruned
+
+
 def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str = "ar",
                     device: str = "desktop", link_base: str | None = None,
                     form_action_base: str | None = None, form_sent: str | None = None,
@@ -1876,6 +1926,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
 
     header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang,
                                             brand_href=brand_href)
+    tree = _drop_seeded_page_title(tree, titles, lang)
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,

@@ -40,3 +40,47 @@ export function missingCopyCounts(tree: ContentNode | null | undefined, language
   walk(tree);
   return counts;
 }
+
+// The elements behind a missing-copy count, named so the owner can go fix each
+// one. A label is the element's type plus the copy it does have in the other
+// language: that is what the owner recognises on the page. Never the count alone.
+export type MissingCopyElement = { id: string; type: string; label: string };
+
+type NamedNode = ContentNode & { id?: string; type?: string };
+
+function firstCopyText(node: NamedNode, lang: string): string {
+  const fields = node.content?.[lang];
+  if (!fields || typeof fields !== 'object') return '';
+  for (const value of Object.values(fields)) {
+    if (typeof value === 'string' && value.trim() !== '') return value.trim();
+  }
+  return '';
+}
+
+export function missingCopyElements(
+  tree: ContentNode | null | undefined,
+  lang: ContentLang,
+  other: ContentLang,
+  limit = 8,
+): MissingCopyElement[] {
+  const found: MissingCopyElement[] = [];
+  const walk = (node: NamedNode | null | undefined) => {
+    if (!node || typeof node !== 'object') return;
+    const has = (l: ContentLang) => {
+      const fields = node.content?.[l];
+      return !!fields && typeof fields === 'object' && Object.values(fields).some(v => typeof v === 'string' && v.trim() !== '');
+    };
+    if (has(other) && !has(lang)) {
+      const text = firstCopyText(node, other);
+      const type = node.type ?? '';
+      found.push({
+        id: node.id ?? '',
+        type,
+        label: text ? `${type} «${text.length > 40 ? text.slice(0, 40) + '…' : text}»` : type,
+      });
+    }
+    for (const child of node.children ?? []) walk(child as NamedNode);
+  };
+  walk(tree as NamedNode);
+  return found.slice(0, limit);
+}
