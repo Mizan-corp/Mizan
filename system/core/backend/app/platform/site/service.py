@@ -176,7 +176,8 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
         ), {"h": _host, "s": _slug, "p": page.slug})).first()
         if row is not None and not row.allow_connected_data:
             raise HTTPException(409, "This page is public in synthetic scope, which cannot serve connected data. "
-                                "Disable public access first, then publish again; the previously published page is unchanged.")
+                                "Approve connected data for this page - that replaces the synthetic activation - "
+                                "then publish again; the previously published page is unchanged.")
         if row is not None and row.allow_connected_data:
             # Managed connected activation: republishing is fine while the new
             # tree stays inside the owner-approved source set. Widening what
@@ -931,67 +932,84 @@ async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, ena
     slug = await _site_slug(db)
     host = _require_public_host(slug)
     if enabled:
-        if not _has_bound_node(page.published_tree):
+        # What the owner can see when they click: the published tree and the draft they are
+        # editing. The draft is in the set because the refusal that sends them here happens
+        # when the DRAFT reads a source the published tree does not; without it the approval
+        # could never cover the thing they are trying to publish, and the only way out would be
+        # the disable-publish-re-enable workaround.
+        # This is not a widening of what "approve" means. The recorded set is exactly the
+        # sources of those two trees at this moment, and publish() re-checks that the tree it is
+        # about to publish reads a subset of it - so a draft that grows a new source afterwards
+        # fails that check and asks again, with the same wording.
+        trees = [t for t in (page.published_tree, page.draft_tree) if isinstance(t, dict)]
+        if not any(_has_bound_node(t) for t in trees):
             raise HTTPException(409, "This page reads no business data; use ordinary public access")
-        sources = bound_sources(page.published_tree)
-        problems = synthetic_scope_violations(page.published_tree, host, include_bound=False)
-        if problems:
-            raise HTTPException(422, "This page cannot be made public: it references " + ", ".join(problems))
+        sources = sorted({source for tree in trees for source in bound_sources(tree)})
         from app.framework.activation import get_active_modules
         from app.framework.storefront_runtime import SourceContext, SourceUnavailable
         from .storefront.registry import scalar_registry, collection_registry, item_resolver
         from .storefront.bindings import resolve_tree
         from .storefront.repeats import has_repeat
         from .storefront.card_runtime import has_card, resolve_cards
-        await check_bound_tree(db, page.published_tree)
         ctx = SourceContext(current_tenant_id.get(), "en", frozenset(await get_active_modules(db)), audience="public")
-        try:
-            if has_card(page.published_tree):
-                await resolve_cards(db, page.published_tree, ctx)
-            elif has_repeat(page.published_tree):
-                from .storefront.composition import resolve_composition
-                await resolve_composition(page.published_tree, scalar_registry(db), collection_registry(db), ctx,
-                                          item_resolver(db))
-            else:
-                await resolve_tree(page.published_tree, scalar_registry(db), ctx,
-                                   lambda t: page_problems(t, LANGUAGES), item_resolver(db))
-        except SourceUnavailable as exc:
-            raise HTTPException(422, "A data source on this page is not currently exposable to the public: "
-                                f"{exc}. Fix the module's website consent and selection, then approve again.") from None
+        for tree in trees:
+            if not _has_bound_node(tree):
+                continue
+            problems = synthetic_scope_violations(tree, host, include_bound=False)
+            if problems:
+                raise HTTPException(422, "This page cannot be made public: it references " + ", ".join(problems))
+            await check_bound_tree(db, tree)
+            try:
+                if has_card(tree):
+                    await resolve_cards(db, tree, ctx)
+                elif has_repeat(tree):
+                    from .storefront.composition import resolve_composition
+                    await resolve_composition(tree, scalar_registry(db), collection_registry(db), ctx,
+                                              item_resolver(db))
+                else:
+                    await resolve_tree(tree, scalar_registry(db), ctx,
+                                       lambda t: page_problems(t, LANGUAGES), item_resolver(db))
+            except SourceUnavailable as exc:
+                raise HTTPException(422, "A data source on this page is not currently exposable to the public: "
+                                    f"{exc}. Fix the module's website consent and selection, then approve again.") from None
         # Route-parameterized probe (gap register item 16): v2 route reads
         # resolve empty without a route item, so the dry-run above never
         # exercises them and their first real read used to happen at visitor
         # request time (this is how the over-full-row expansion failure
-        # reached the visitor). Re-resolve the published tree once per real
+        # reached the visitor). Re-resolve each tree once per real
         # currently-exposable record the route segment could name, so
         # record-driven failures refuse the approval here. A source with
         # nothing exposable is skipped: the visitor render is empty/hidden
         # by design then and there is nothing to probe.
-        refs = _route_references(page.published_tree)
-        if refs["p"] or refs["c"]:
-            from .storefront.registry import route_probe
-            sample = route_probe(db)
-        for kind in ("p", "c"):
-            keys: list[str] = []
-            for module, source in sorted(refs[kind]):
-                keys.extend(await sample(ctx, kind, module, source))
-            for key in sorted(set(keys)):
-                probe_ctx = SourceContext(current_tenant_id.get(), "en", ctx.active_modules,
-                                          audience="public", route_item=key)
-                try:
-                    if has_card(page.published_tree):
-                        await resolve_cards(db, page.published_tree, probe_ctx)
-                    elif has_repeat(page.published_tree):
-                        from .storefront.composition import resolve_composition
-                        await resolve_composition(page.published_tree, scalar_registry(db), collection_registry(db),
-                                                  probe_ctx, item_resolver(db))
-                    else:
-                        await resolve_tree(page.published_tree, scalar_registry(db), probe_ctx,
-                                           lambda t: page_problems(t, LANGUAGES), item_resolver(db))
-                except SourceUnavailable as exc:
-                    raise HTTPException(422, "This page's dynamic template fails when a real published record "
-                                        f"loads through its URL: {exc}. Fix the template or the module's website "
-                                        "consent and selection, then approve again.") from None
+        from .storefront.registry import route_probe
+        sample = route_probe(db)
+        for tree in trees:
+            if not _has_bound_node(tree):
+                continue
+            refs = _route_references(tree)
+            if not (refs["p"] or refs["c"]):
+                continue
+            for kind in ("p", "c"):
+                keys: list[str] = []
+                for module, source in sorted(refs[kind]):
+                    keys.extend(await sample(ctx, kind, module, source))
+                for key in sorted(set(keys)):
+                    probe_ctx = SourceContext(current_tenant_id.get(), "en", ctx.active_modules,
+                                              audience="public", route_item=key)
+                    try:
+                        if has_card(tree):
+                            await resolve_cards(db, tree, probe_ctx)
+                        elif has_repeat(tree):
+                            from .storefront.composition import resolve_composition
+                            await resolve_composition(tree, scalar_registry(db), collection_registry(db),
+                                                      probe_ctx, item_resolver(db))
+                        else:
+                            await resolve_tree(tree, scalar_registry(db), probe_ctx,
+                                               lambda t: page_problems(t, LANGUAGES), item_resolver(db))
+                    except SourceUnavailable as exc:
+                        raise HTTPException(422, "This page's dynamic template fails when a real published record "
+                                            f"loads through its URL: {exc}. Fix the template or the module's website "
+                                            "consent and selection, then approve again.") from None
         theme = await resolved_settings(db)
         await db.execute(text("""
             INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled,

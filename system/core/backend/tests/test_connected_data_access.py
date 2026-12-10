@@ -135,6 +135,55 @@ class ConnectedDataAccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(params["apv"], service.AUDIENCE_POLICY_CONNECTED)
         self.assertEqual(params["uid"], UID)
 
+    async def test_draft_only_binding_is_approvable_and_pins_draft_sources(self):
+        """The refusal that sends an owner here happens when the DRAFT reads a source the
+        published tree does not, so the approval must resolve its set from the draft too.
+        Otherwise the only way out is disabling and re-enabling public access."""
+        db = db_scripted()
+        pg = page(tree={"type": "section", "children": []})
+        pg.draft_tree = BOUND_TREE
+        for p in enable_patches(pg):
+            p.start()
+        token = service.current_tenant_id.set(TID)
+        try:
+            out = await service.set_connected_data_access(db, PAGE_ID, enabled=True, user_id=UID,
+                                                          audience_version=service.AUDIENCE_POLICY_CONNECTED)
+        finally:
+            service.current_tenant_id.reset(token)
+            patch.stopall()
+        self.assertTrue(out["enabled"])
+        inserts = [c for c in db._calls if "INSERT INTO site_activation" in c[0]]
+        self.assertEqual(json.loads(inserts[0][1]["src"]), ["inventory.products"])
+
+    async def test_approval_pins_both_trees_so_publish_subset_check_is_honest(self):
+        """The invariant: the pinned set is exactly the sources of the published tree and the
+        draft at approval time. publish() then refuses anything outside it, so a draft that
+        grows a new source afterwards is asked again rather than slipping through."""
+        db = db_scripted()
+        draft = {
+            "type": "section",
+            "children": [BOUND_TREE["children"][0], {
+                "type": "heading",
+                "bindings": {"schema": "mizan.page-bindings.v1",
+                             "content": {"en": {"text": {"mode": "dynamic", "module": "inventory",
+                                                         "source": "categories", "field": "name",
+                                                         "on_missing": "hide"}}}},
+            }],
+        }
+        pg = page()
+        pg.draft_tree = draft
+        for p in enable_patches(pg):
+            p.start()
+        token = service.current_tenant_id.set(TID)
+        try:
+            await service.set_connected_data_access(db, PAGE_ID, enabled=True, user_id=UID,
+                                                    audience_version=service.AUDIENCE_POLICY_CONNECTED)
+        finally:
+            service.current_tenant_id.reset(token)
+            patch.stopall()
+        inserts = [c for c in db._calls if "INSERT INTO site_activation" in c[0]]
+        self.assertEqual(json.loads(inserts[0][1]["src"]), ["inventory.categories", "inventory.products"])
+
     async def test_enable_dry_run_passes_item_resolver(self):
         """Regression: a page with element item bindings must dry-run with the
         item resolver, or approval always fails 'Element binding source is
@@ -289,6 +338,9 @@ class PublishGuardTests(unittest.IsolatedAsyncioTestCase):
             patch.stopall()
         self.assertEqual(ctx.exception.status_code, 409)
         self.assertIn("synthetic scope", ctx.exception.detail)
+        # The way out is the in-place approval, not disabling public access first.
+        self.assertIn("Approve connected data", ctx.exception.detail)
+        self.assertNotIn("Disable public access", ctx.exception.detail)
         db.commit.assert_not_called()
 
 

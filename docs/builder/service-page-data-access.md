@@ -46,17 +46,34 @@ every gate that asks the question gets the same answer.
 
 ## How a merchant makes the offerings live
 
-1. Publish the page.
-2. If it was already public with the ordinary toggle, turn that off first; the synthetic
-   scope cannot serve connected data.
-3. Turn on connected-data access and confirm the audience wording. The approval pins
-   `helpdesk.services`.
+1. Publish the page. If the page reads connected data and the address is not approved for
+   it yet, the publish is refused and the dialog offers the approval in place (see below).
+2. Confirm the audience wording. The approval pins the sources the page reads.
 4. The visitor page then renders the published offerings, and the request form's dropdown
    lists exactly those, each with the opaque key the form posts. Each offering prints its name
    in the page's language: `helpdesk_offerings.name_en` (migration v143) is served on an
    English page, and an offering with no English name keeps its own. The consent is unchanged,
    since the name in a second language is the same consented field
    (docs/helpdesk-consent-scope-v1.md).
+
+## Approving connected data from the publish refusal
+
+A publish is refused in two cases: the address has no connected-data approval yet, and the
+draft reads a source the approval does not cover. Both refusals carry the same fix, so the
+publish dialog shows the same wording the home page's connected-data section uses, and the
+button records the approval without leaving the dialog.
+
+The recorded set is the sources of the published tree **and** the draft, resolved at the
+moment the owner clicks. The draft is included because the refusal that sends an owner here
+happens when the draft reads something the published tree does not; without it the approval
+could never cover the page the owner is trying to publish. It is not a widening: `publish()`
+re-checks that the tree it is about to publish reads a subset of the approved set, so a draft
+that grows another source afterwards is refused again and asks again. The consent record is
+the versioned one (`AUDIENCE_POLICY_CONNECTED`), so an approval given under older wording
+never covers a capability that wording did not describe.
+
+A page that is public in synthetic scope is refused the same way, and the approval replaces
+the synthetic activation instead of asking the owner to turn public access off first.
 
 ## What is still missing
 

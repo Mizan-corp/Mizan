@@ -613,7 +613,9 @@ class PublishBoundTreePolicyTests(unittest.IsolatedAsyncioTestCase):
         finally:
             service.current_tenant_id.reset(token)
         self.assertEqual(ctx.exception.status_code, 409)
-        self.assertIn("Disable public access first", str(ctx.exception.detail))
+        # The refusal names the approval, not the disable-public-access workaround.
+        self.assertIn("Approve connected data for this page", str(ctx.exception.detail))
+        self.assertNotIn("Disable public access", str(ctx.exception.detail))
         self.assertIn("previously published page is unchanged", str(ctx.exception.detail))
         db.add.assert_not_called()
         db.commit.assert_not_called()
