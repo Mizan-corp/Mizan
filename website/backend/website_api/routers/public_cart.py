@@ -303,39 +303,6 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             elif qty > 0:
                 return back
 
-        # Land the visitor back on the record they added instead of on the page
-        # shape they posted from: an add from a /p/<id> page or from a product
-        # card both belong to a record whose canonical address is
-        # /product/<slug>. Falls back to the page they came from whenever the
-        # record has no public address or the product template is not published.
-        # This is a nicety, never a precondition: nothing here may turn a
-        # successful add into an error.
-        #
-        # It is resolved BEFORE the commit on purpose. The tenant binding is a
-        # transaction-local setting (bind_tenant), so every read after a commit
-        # runs outside RLS and finds nothing: resolved after the commit, the
-        # product's public address always came back empty and the visitor landed
-        # on the bare page shape with an empty product card.
-        landing = None
-        if mode == "add":
-            try:
-                # Inside a savepoint: a nicety must never turn a successful add
-                # into an error. A statement that fails here (a lookup the bound
-                # role may not run, say) would otherwise abort the transaction
-                # this request still needs for the cart write below.
-                async with db.begin_nested():
-                    target = await _record_target(db, slug, page_path, row.tid, product_id)
-                    # The product template's own activation is the row this
-                    # request already resolved when the visitor posted from it,
-                    # so it is only looked up again for an add that came from
-                    # another page.
-                    if target != f"/site/{slug}/{page_path}" and (
-                            page_path == "product"
-                            or await _activation(db, host, slug, "product") is not None):
-                        landing = f"{target}{lang_suffix}"
-            except Exception:
-                landing = None
-
         if cart_id is None:
             if not items:
                 return back
@@ -350,6 +317,27 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             ), {"id": cart_id, "items": json.dumps(items)})
         await db.commit()
 
+        # Land the visitor back on the record they added instead of on the page
+        # shape they posted from: an add from a product page belongs to a record
+        # whose canonical address is /product/<slug>.
+        #
+        # Two things here are load-bearing. The address is resolved AFTER the
+        # commit and after the tenant is bound again, because the commit clears
+        # the transaction-local binding (the same pattern public_pages uses) -
+        # resolved inside the write, a lookup that raises would take the cart
+        # write down with it, which is how #359 answered every add a 500. And the
+        # redirect is built as a RedirectResponse, which percent-encodes the URL:
+        # assigning a header by hand raised UnicodeEncodeError on an Arabic
+        # product slug, because an HTTP header value is latin-1.
+        if mode == "add" and page_path == "product":
+            try:
+                await bind_tenant(db, row.tid)
+                target = await _record_target(db, slug, page_path, row.tid, product_id)
+                if target != f"/site/{slug}/{page_path}":
+                    back = RedirectResponse(f"{target}{lang_suffix}", status_code=303)
+            except Exception:
+                pass
+
         if set_cookie:
             # Path "/" on purpose: the visitor's cart is mutated under
             # /cart/{slug}/... and rendered under /site/{slug}/..., so a cookie
@@ -363,8 +351,6 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             back.set_cookie(_CART_COOKIE, token, max_age=_CART_COOKIE_MAX_AGE,
                             path="/", httponly=True, secure=True,
                             samesite="lax")
-        if landing is not None:
-            back.headers["location"] = landing
         return back
     finally:
         current_tenant_id.set(None)
