@@ -90,7 +90,11 @@ A release (`deploy.sh <sha>`):
 4. rewrites `edge/active.conf` in place and reloads the edge (`nginx -t` first; a graceful
    reload, so connections in flight finish on the slot that answered them);
 5. proves it through the edge - `/api/version` must report the new commit and the website host
-   must answer - and switches back if either does not;
+   must answer - and switches back if either does not. Both are retried for 30 s
+   (`EDGE_VERIFY_TRIES` x `EDGE_VERIFY_SLEEP`, 15 x 2 s by default): a graceful reload lets the
+   old workers finish their connections, so a single request can land on the previous upstream,
+   and one attempt cannot tell that race from a routing fault. When it does give up, the job log
+   carries the edge's own `docker logs`, its nginx error log and the `active.conf` it loaded;
 6. only then stops the previous slot, and writes `active-slot` and `.env`.
 
 Anything that fails at 3-5 stops the new slot, leaves the serving one alone and exits non-zero.

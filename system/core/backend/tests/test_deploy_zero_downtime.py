@@ -72,6 +72,17 @@ if "storage/kv" in url:
     print("200")
     sys.exit(0)
 if "/api/version" in url:
+    # STUB_VERSION_FAILS makes the first N answers fail, which is how the reload race is
+    # simulated: the edge is up, the new slot is healthy, and the first request still lands on
+    # the worker that holds the previous upstream.
+    fails = int(os.environ.get("STUB_VERSION_FAILS") or 0)
+    if fails:
+        counter = os.environ.get("STUB_VERSION_COUNTER")
+        seen = int(open(counter).read()) if os.path.exists(counter) else 0
+        with open(counter, "w") as fh:
+            fh.write(str(seen + 1))
+        if seen < fails:
+            sys.exit(22)
     print('{"commit": "%s"}' % (os.environ.get("STUB_VERSION") or os.environ["STUB_TAG"]))
     sys.exit(0)
 _m = re.search(r":(\\d+)", url)
@@ -207,6 +218,34 @@ class Release(unittest.TestCase):
         calls = self.calls()
         self.assertFalse([c for c in calls if "stop api-a" in c], calls)
         self.assertEqual(len([c for c in calls if "nginx -s reload" in c]), 2, "switched and switched back")
+
+    def test_the_edge_check_is_retried_before_it_is_called_a_fault(self):
+        # One attempt cannot tell the reload race from a routing fault. The release retries for
+        # 30 s; five failures in a row then the right tag has to be a successful release, not a
+        # rollback. (The sleep binary is stubbed, so the 15 attempts cost nothing here.)
+        counter = self.root / "version-calls"
+        result = self.run_deploy(STUB_VERSION_FAILS="5", STUB_VERSION_COUNTER=str(counter))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(counter.read_text().strip(), "6", "five failures then the answer that counts")
+        self.assertEqual((self.root / "active-slot").read_text().strip(), "b")
+        self.assertIn("api-b:8000", self.active())
+        self.assertTrue([c for c in self.calls() if "stop api-a web-a" in c], self.calls())
+
+    def test_a_failed_edge_check_dumps_what_the_edge_knew(self):
+        # The edge is the one part whose failure is invisible from outside. When the check gives
+        # up, the job log has to carry the edge's own log, its nginx error log and the config it
+        # loaded, or the next failure is guesswork.
+        result = self.run_deploy(STUB_VERSION=OLD)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("== edge diagnostics", result.stderr)
+        self.assertIn("docker logs", result.stderr)
+        self.assertIn("-- /var/log/nginx/error.log inside the container", result.stderr)
+        self.assertIn("-- edge/active.conf as the edge last loaded it", result.stderr)
+        self.assertIn("api-a:8000", result.stderr)
+        self.assertTrue([c for c in self.calls() if "logs --tail 120 mizan-edge-1" in c], self.calls())
+        self.assertTrue([c for c in self.calls() if "tail -n 120 /var/log/nginx/error.log" in c], self.calls())
+        self.assertIn("api-a:8000", self.active())
+        self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
 
     def test_the_old_slot_is_never_removed_as_an_orphan(self):
         # --remove-orphans would delete the slot that is still serving.

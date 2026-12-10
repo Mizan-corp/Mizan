@@ -24,6 +24,11 @@ FENCED=${MIZAN_FENCED:-/var/lib/mizan/fenced}
 API_PORT_A=18010 API_PORT_B=18011
 WEB_PORT_A=18081 WEB_PORT_B=18082
 EDGE_API=18000
+# How long the edge gets to answer with the new tag before the release calls it a fault. A reload
+# is graceful and the old workers keep serving until their connections drain, so one attempt
+# cannot tell a race from a routing fault. The tests set the sleep to 0.
+EDGE_VERIFY_TRIES=${EDGE_VERIFY_TRIES:-15}
+EDGE_VERIFY_SLEEP=${EDGE_VERIFY_SLEEP:-2}
 cd "$ROOT"
 if [ -f "$FENCED" ]; then
   # latitude took over the database (deploy/failover): this copy is stale; never migrate or serve it.
@@ -86,6 +91,21 @@ abandon() {   # the slot that was serving stays; the new one goes away
   exit 1
 }
 
+# The edge is the one part whose failure is invisible from outside: the job log shows the version
+# check failing and nothing about why. Dump what it knows before abandoning, so the next failure
+# is read from the job log instead of guessed at afterwards.
+dump_edge() {   # dump_edge "<why>": print the edge's state, then abandon with the same message
+  echo "== edge diagnostics" >&2
+  docker compose --env-file .env.next ps edge >&2 2>&1 || true
+  echo "-- docker logs mizan-edge-1 (nginx logs its errors to stderr, so they are here)" >&2
+  docker logs --tail 120 mizan-edge-1 >&2 2>&1 || true
+  echo "-- /var/log/nginx/error.log inside the container, if the config writes one" >&2
+  docker compose --env-file .env.next exec -T edge tail -n 120 /var/log/nginx/error.log >&2 2>&1 || true
+  echo "-- edge/active.conf as the edge last loaded it" >&2
+  cat edge/active.conf >&2 2>&1 || true
+  abandon "$1"
+}
+
 # 2. The new API has to answer on its own port before any traffic moves. 60 x 5 s.
 tries=0
 while :; do
@@ -112,7 +132,7 @@ cp edge/active.conf edge/active.conf.before
   echo "upstream mizan_api { server api-$NEXT:8000; }"
   echo "upstream mizan_web { server web-$NEXT:8080; }"
 } > edge/active.conf
-if ! docker compose exec -T edge nginx -t >/dev/null 2>&1; then
+if ! docker compose exec -T edge nginx -t; then   # let nginx say why, in the job log
   cat edge/active.conf.before > edge/active.conf
   abandon "The edge refused the new upstreams (nginx -t)."
 fi
@@ -120,16 +140,34 @@ docker compose exec -T edge nginx -s reload
 
 # 4. Prove it through the edge before the old slot is stopped. The version endpoint reads
 # MIZAN_COMMIT, which is the image tag, so it cannot answer this by accident.
-if ! curl -fsS -m 10 -H "Host: api.allmizan.live" "http://127.0.0.1:$EDGE_API/api/version" | grep -q "$TAG"; then
-  cat edge/active.conf.before > edge/active.conf
-  docker compose exec -T edge nginx -s reload >/dev/null 2>&1 || true
-  abandon "The edge did not answer $TAG on /api/version; it is back on $ACTIVE."
-fi
-if ! curl -fsS -m 10 -H "Host: allmizan.live" "http://127.0.0.1:18080/" >/dev/null 2>&1; then
-  cat edge/active.conf.before > edge/active.conf
-  docker compose exec -T edge nginx -s reload >/dev/null 2>&1 || true
-  abandon "The edge did not answer the website through $NEXT; it is back on $ACTIVE."
-fi
+#
+# Retried, because one attempt cannot tell a race from a fault: the reload is graceful, the old
+# workers keep serving until their connections drain, and a single request can land on the worker
+# that still holds the previous upstream. On 2026-12-10 that race failed a release at this step
+# with the new slot already healthy. A real routing fault still fails, 30 s later.
+echo "== proving $TAG through the edge"
+tries=0
+while :; do
+  if curl -fsS -m 10 -H "Host: api.allmizan.live" "http://127.0.0.1:$EDGE_API/api/version" | grep -q "$TAG"; then break; fi
+  tries=$((tries + 1))
+  if [ "$tries" -ge "$EDGE_VERIFY_TRIES" ]; then
+    cat edge/active.conf.before > edge/active.conf
+    docker compose exec -T edge nginx -s reload >/dev/null 2>&1 || true
+    dump_edge "The edge did not answer $TAG on /api/version in $((EDGE_VERIFY_TRIES * EDGE_VERIFY_SLEEP)) s; it is back on $ACTIVE."
+  fi
+  sleep "$EDGE_VERIFY_SLEEP"
+done
+tries=0
+while :; do
+  if curl -fsS -m 10 -H "Host: allmizan.live" "http://127.0.0.1:18080/" >/dev/null 2>&1; then break; fi
+  tries=$((tries + 1))
+  if [ "$tries" -ge "$EDGE_VERIFY_TRIES" ]; then
+    cat edge/active.conf.before > edge/active.conf
+    docker compose exec -T edge nginx -s reload >/dev/null 2>&1 || true
+    dump_edge "The edge did not answer the website through $NEXT in $((EDGE_VERIFY_TRIES * EDGE_VERIFY_SLEEP)) s; it is back on $ACTIVE."
+  fi
+  sleep "$EDGE_VERIFY_SLEEP"
+done
 
 echo "== stop the previous slot ($ACTIVE)"
 docker compose stop "api-$ACTIVE" "web-$ACTIVE" >/dev/null 2>&1 || true
