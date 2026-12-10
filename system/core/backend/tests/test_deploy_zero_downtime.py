@@ -291,6 +291,25 @@ class CutoverOrder(unittest.TestCase):
         self.assertIn("homie:/srv/mizan/deploy.slots.sh", self.docs)
         self.assertNotIn("homie:/srv/mizan/deploy.sh\n", self.docs)
 
+    def test_the_edge_is_on_the_network_the_tunnel_is_on(self):
+        # The aliases only resolve if the tunnel container is on the same network as the edge.
+        # compose.yaml declares no top-level networks, so every service - the tunnel included -
+        # joins the project default; the edge is the only one that names a network, to alias it.
+        text = COMPOSE.read_text()
+        self.assertNotRegex(text, r"(?m)^networks:")
+        self.assertIn("aliases: [api, web]", text)
+        tunnel = re.search(r"^  tunnel:\n(.*)", text, re.MULTILINE | re.DOTALL).group(1)
+        self.assertNotIn("networks:", tunnel, "the tunnel must stay on the default network")
+
+    def test_the_cutover_proves_the_names_before_it_installs_the_script(self):
+        resolved = self.script.index("getent hosts")
+        installed = self.script.index("cp deploy.slots.sh deploy.sh")
+        legacy_removed = self.script.index("mizan-api-1 mizan-web-1")
+        self.assertLess(legacy_removed, resolved)
+        self.assertLess(resolved, installed)
+        self.assertIn("mizan_default", self.script)
+        self.assertIn("https://api.allmizan.live/api/version", self.script)
+
     def test_the_cutover_holds_the_release_lock(self):
         self.assertIn('exec 8>"$ROOT/deploy.lock"', self.script)
         self.assertIn("flock -n 8", self.script)

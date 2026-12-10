@@ -22,6 +22,7 @@ cd "$ROOT"
 LEGACY=compose.legacy.yaml
 SLOTS=compose.slots.yaml
 API_A=18010 WEB_A=18081 API_B=18011 WEB_B=18082
+NET=${NET:-mizan_default}   # the project's default network: every service in compose.yaml joins it
 
 has_edge() { grep -q '^  edge:' "$1" 2>/dev/null; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
@@ -124,6 +125,39 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 curl -fsS -m 10 -H "Host: allmizan.live" "http://127.0.0.1:18080/" >/dev/null || {
   echo "The edge does not answer the website on 18080. Put the box back with the command above." >&2
+  exit 1
+}
+
+# The tunnel's ingress names api:8000 and web:8080, so on this network those names have to be
+# the edge. Checked from a container on the same network, against the edge's own address: this
+# is the one thing that, if wrong, leaves the site dark with a config nobody here can edit.
+echo "== proving api and web resolve to the edge on $NET"
+edge_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' mizan-edge-1 | awk '{print $1}')
+for name in api web; do
+  resolved=$(docker run --rm --network "$NET" nginx:1.27-alpine getent hosts "$name" 2>/dev/null | awk '{print $1}' | head -1)
+  if [ -z "$resolved" ]; then
+    echo "$name does not resolve on $NET: the tunnel would reach nothing." >&2
+    echo "Put the box back with the command above, then check the edge's network aliases." >&2
+    exit 1
+  fi
+  if [ "$resolved" != "$edge_ip" ]; then
+    echo "$name resolves to $resolved, not to the edge ($edge_ip): the tunnel would reach the wrong container." >&2
+    echo "Put the box back with the command above, then check the edge's network aliases." >&2
+    exit 1
+  fi
+  echo "$name -> $resolved (the edge)"
+done
+
+# And once through the tunnel itself, from here, which is what a visitor's request does.
+echo "== proving the tunnel reaches the edge"
+ok=0
+for i in 1 2 3 4 5 6; do
+  if curl -fsS -m 15 "https://api.allmizan.live/api/version" | grep -q "$TAG"; then ok=1; break; fi
+  sleep 5
+done
+[ "$ok" = 1 ] || {
+  echo "https://api.allmizan.live/api/version does not answer $TAG through the tunnel." >&2
+  echo "The edge is up locally; check the tunnel connector before calling this done." >&2
   exit 1
 }
 

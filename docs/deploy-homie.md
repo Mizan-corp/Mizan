@@ -54,6 +54,21 @@ host itself - `deploy.sh` and `mizan-cron.sh` - and were never the tunnel's addr
 image's storefront block proxies a tenant host on to `api:8000`, which is the edge, for the same
 reason: it names no slot.
 
+**The network.** `compose.yaml` declares no top-level `networks:`, so every service joins the
+project's default network, `mizan_default` (the project is `mizan`). The edge is the only service
+that names a network, and it names `default`, to add the aliases; the tunnel service declares
+nothing, so it is on `mizan_default` as well. The cutover proves this instead of assuming it: once
+the edge is up it resolves `api` and `web` from a throwaway container on `mizan_default` and
+requires both to be the edge's own address, then fetches `https://api.allmizan.live/api/version`
+through the tunnel and requires the release tag.
+
+**No tunnel restart.** cloudflared is built without cgo and resolves the origin when it dials, so
+it holds no resolved address to go stale; the keepalive connections it had to the legacy containers
+break when those containers are removed, and the next dial resolves `api` to the edge. The same
+thing happens on every ordinary release, which gives the api container a new address each time and
+has never needed a restart. The cutover checks the real path through the tunnel anyway, so this
+does not rest on the argument.
+
 A release (`deploy.sh <sha>`):
 
 1. backs up and migrates the new tag (a failed migration stops here, the old slot keeps serving);
@@ -130,8 +145,9 @@ what `deploy.legacy.sh` is.
 
 It then checks the edge config in a throwaway container, starts both slots on the release that is
 already running, waits until all four answer on their own ports, stops and removes the legacy
-`mizan-api-1`/`mizan-web-1`, starts the edge, and proves a real request through it before
-`compose.slots.yaml` becomes `compose.yaml`. Between removing the legacy pair and the edge coming
+`mizan-api-1`/`mizan-web-1`, starts the edge, proves that `api` and `web` resolve to the edge from a
+container on `mizan_default`, proves a real request through the edge and one through the tunnel,
+and only then lets `compose.slots.yaml` become `compose.yaml`. Between removing the legacy pair and the edge coming
 up, `api` and `web` resolve to nothing, which is why that window is kept to the edge's own start -
 a second or two - and why nothing else happens in it. Every release after the cutover has none.
 
