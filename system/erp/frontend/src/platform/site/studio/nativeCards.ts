@@ -16,6 +16,26 @@ export function cardGridColumns(designed:unknown,itemCount:number):number{
  return itemCount>1?Math.min(3,itemCount):1;
 }
 const nodes=(n:PageNode):PageNode[]=>[n,...(n.children??[]).flatMap(nodes)];
+/** The types the storefront's card projection appends after an author's own children on
+    every rendered product card: an add-to-cart entry and a save-for-later entry, in this
+    order (card_projection.py). The studio never authors them, so the resolved-tree check
+    below accepts exactly the ones the template does not already carry, and only when each
+    one is the shape the storefront writes. Keep this list in step with
+    system/core/backend/app/platform/site/storefront/card_projection.py; the platform test
+    test_projection_types_are_known_to_the_studio fails when the projection grows a type
+    the studio's node map does not know. */
+export const projectionNodeTypes = ['add_to_cart','wishlist_toggle'] as const;
+/** A projection-appended per-card control: a generated id, no authoring settings, no
+    children, and exactly the one label/product pair the storefront renders. */
+function projectionEntry(n:PageNode,type:string,lang:'en'|'ar'):boolean{
+ if(!n||n.type!==type||!/^n_[a-f0-9]{16}$/.test(n.id))return false;
+ if(n.children)return false;
+ if(!n.settings||typeof n.settings!=='object'||Array.isArray(n.settings)||Object.keys(n.settings).length)return false;
+ const c=n.content?.[lang];if(!c||typeof c!=='object'||Array.isArray(c))return false;
+ if(Object.keys(c).sort().join()!=='label,product')return false;
+ const label=(c as Record<string,unknown>).label,product=(c as Record<string,unknown>).product;
+ return typeof label==='string'&&label.length>=1&&label.length<=80&&typeof product==='string'&&product.length>=1&&product.length<=80;
+}
 export function assertCardScope(tree:PageNode){
  const all=nodes(tree),cards=all.filter(n=>n.card);if(!cards.length)return;
  if(cards.length>4||all.some(n=>n.repeat))throw Error('Use up to four product-card sections, without heading repeats.');
@@ -54,11 +74,15 @@ export function validCardMedia(src:unknown):src is string{
 export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'ar',scalars:(a:PageNode,b:PageNode,l:'en'|'ar')=>boolean):boolean{
  try{
   assertCardScope(source);const next=structuredClone(source),all=nodes(next),templates=all.filter(n=>n.card);if(!templates.length)return scalars(source,resolved,lang);
+  // The scalar pass compares the author's tree against the resolved one node for node, so
+  // the projection's own per-card controls are checked here and then left out of it.
+  const authoredResolved=structuredClone(resolved);
   for(const t of templates){
   const plan=t.card!.content[lang];if(!plan)return false;
   const parent=all.find(n=>n.children?.some(c=>c.id===t.id))!,out=nodes(resolved).find(n=>n.id===parent.id);
   if(!out){const root=all.find(n=>n.children?.some(c=>c.id===parent.id));if(!root)return false;root.children=root.children!.filter(n=>n.id!==parent.id);continue}
   const cards=out.children??[];if(cards.length<1||cards.length>plan.limit)return false;
+  const authoredCards:PageNode[]=[];
   for(const generated of cards){
    const clone=structuredClone(t);delete clone.card;
    const templateNodes=nodes(clone),generatedNodes=nodes(generated);let index=0;
@@ -71,10 +95,20 @@ export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'
     if(n.children){const kept:PageNode[]=[];for(const child of n.children){const optional=child.id===plan.targets.price||child.id===plan.targets.image;if(optional&&generatedNodes[index]?.type!==child.type)continue;if(!visit(child))return false;kept.push(child)}n.children=kept;}
     return true;
    };
-   if(!templateNodes.length||!visit(clone)||index!==generatedNodes.length||!same(clone,generated))return false;
+   if(!templateNodes.length||!visit(clone))return false
+   // The storefront appends its own controls after the authored children, so the exact
+   // match is made against the card without them, and each appended entry is checked
+   // against the shape the projection writes rather than accepted as arbitrary extras.
+   const appended=generatedNodes.slice(index);
+   const expected=projectionNodeTypes.filter(kind=>!templateNodes.some(n=>n.type===kind));
+   if(appended.length!==expected.length||!appended.every((n,i)=>projectionEntry(n,expected[i],lang)))return false
+   const kids=generated.children??[],authored=kids.slice(0,kids.length-appended.length);
+   if(!same(clone,{...generated,children:authored})){console.error('DBG same',JSON.stringify(clone).slice(0,300),'||',JSON.stringify({...generated,children:authored}).slice(0,300));return false}
+   authoredCards.push({...generated,children:authored});
   }
-  parent.children=structuredClone(cards);const designed=parent.settings?.desktop?.columns;const explicit=typeof designed==='number'&&Number.isInteger(designed)&&designed>=2&&designed<=6;const count=explicit?Math.min(cards.length,designed):cardGridColumns(designed,cards.length);parent.settings={...parent.settings,desktop:{...parent.settings.desktop,columns:count}};
+  const projected=nodes(authoredResolved).find(n=>n.id===out.id);if(!projected)return false;projected.children=structuredClone(authoredCards);
+  parent.children=structuredClone(authoredCards);const designed=parent.settings?.desktop?.columns;const explicit=typeof designed==='number'&&Number.isInteger(designed)&&designed>=2&&designed<=6;const count=explicit?Math.min(cards.length,designed):cardGridColumns(designed,cards.length);parent.settings={...parent.settings,desktop:{...parent.settings.desktop,columns:count}};
   }
-  return scalars(next,resolved,lang);
+  return scalars(next,authoredResolved,lang);
  }catch{return false}
 }

@@ -146,7 +146,13 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
     if(!history||!dynamic){setResolved(null);setDataError('');return;}
     let cancelled=false;setDataError('');
     const timer=setTimeout(()=>{api.previewData(history.tree,lang,device).then(result=>{
-      if(cancelled)return;assertNativeTree(result.tree);if(hasBindings(result.tree)||!validResolvedTree(history.tree,result.tree,lang))throw Error('Unverified preview projection.');setResolved({key:resolutionKey,tree:result.tree});
+      if(cancelled)return;
+      // The editor's own projection check. Its message is internal vocabulary, so it never
+      // reaches the screen: the owner gets one sentence naming the operator, and the detail
+      // goes to the console for whoever runs the tenant.
+      try{assertNativeTree(result.tree);if(hasBindings(result.tree)||!validResolvedTree(history.tree,result.tree,lang))throw Error('Unverified preview projection.');}
+      catch(e){const detail=e instanceof Error&&e.message?e.message:'Unverified preview projection.';console.error('[studio preview] the editor rejected its own projected tree:',detail);setResolved(null);setDataError(previewFailure(detail,getUILang()==='ar',true));return}
+      setResolved({key:resolutionKey,tree:result.tree});
     }).catch((e:{detail?:string;message?:string})=>{if(!cancelled){setResolved(null);
       // The reason used to be thrown away here, which left an owner with a blank canvas and
       // no idea what to fix. Show what the server said, and when the draft holds a product
