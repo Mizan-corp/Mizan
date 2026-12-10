@@ -1176,6 +1176,11 @@ def _page_repeat_category_problems(value, node_type, languages=None) -> list[str
 
 
 PAGE_CARD_SCHEMA = "mizan.page-card.experimental.v0"
+# Listing mode: one card column that pages the whole catalogue instead of a fixed
+# selection. The page size is an allowlist, checked here (the server) and not only in
+# the studio, so no stored plan can ask for a page the renderer cannot lay out.
+PAGE_CARD_LIST_PER_PAGE = (6, 12, 24)
+PAGE_CARD_LIST_EMPTY_MAX = 200
 
 def page_card_problems(value, node_type, languages=None):
     if not isinstance(value, dict) or set(value) != {"schema", "content"} or value.get("schema") != PAGE_CARD_SCHEMA or node_type != "column":
@@ -1186,9 +1191,19 @@ def page_card_problems(value, node_type, languages=None):
     errors=[]
     for language, plan in content.items():
         if language not in ("en","ar") or (languages is not None and language not in languages):errors.append("card: unsupported language")
-        if not isinstance(plan, dict) or set(plan) not in ({"module","source","limit","targets"},{"module","source","limit","targets","products"}):
+        listing = isinstance(plan, dict) and plan.get('mode') == 'list'
+        if listing:
+            accepted = ({"module","source","mode","per_page","targets"},{"module","source","mode","per_page","targets","empty"})
+        else:
+            accepted = ({"module","source","limit","targets"},{"module","source","limit","targets","products"})
+        if not isinstance(plan, dict) or set(plan) not in accepted:
             errors.append("card: exact source and targets required");continue
-        if plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['limit']) is not int or not 1 <= plan['limit'] <= 6:errors.append("card: unsupported source or bound")
+        if listing:
+            if plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['per_page']) is not int or plan['per_page'] not in PAGE_CARD_LIST_PER_PAGE:errors.append("card: unsupported listing source or page size")
+            if 'empty' in plan:
+                empty=plan['empty']
+                if not isinstance(empty,str) or not empty.strip() or len(empty) > PAGE_CARD_LIST_EMPTY_MAX:errors.append("card: bounded listing empty text required")
+        elif plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['limit']) is not int or not 1 <= plan['limit'] <= 6:errors.append("card: unsupported source or bound")
         if 'products' in plan:
             from uuid import UUID
             ids=plan['products']

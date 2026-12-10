@@ -4,7 +4,6 @@ A listing is a mode of the card connection, not a second block. The author's car
 column is the template, the catalogue selection is the source, and the page number is
 a request parameter, so 95 products render without ever touching the node bound.
 """
-import copy
 import unittest
 from unittest.mock import AsyncMock
 
