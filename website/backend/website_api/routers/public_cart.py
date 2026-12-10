@@ -319,10 +319,20 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
         landing = None
         if mode == "add":
             try:
-                target = await _record_target(db, slug, page_path, row.tid, product_id)
-                if target != f"/site/{slug}/{page_path}" and await _activation(
-                        db, host, slug, "product") is not None:
-                    landing = f"{target}{lang_suffix}"
+                # Inside a savepoint: a nicety must never turn a successful add
+                # into an error. A statement that fails here (a lookup the bound
+                # role may not run, say) would otherwise abort the transaction
+                # this request still needs for the cart write below.
+                async with db.begin_nested():
+                    target = await _record_target(db, slug, page_path, row.tid, product_id)
+                    # The product template's own activation is the row this
+                    # request already resolved when the visitor posted from it,
+                    # so it is only looked up again for an add that came from
+                    # another page.
+                    if target != f"/site/{slug}/{page_path}" and (
+                            page_path == "product"
+                            or await _activation(db, host, slug, "product") is not None):
+                        landing = f"{target}{lang_suffix}"
             except Exception:
                 landing = None
 

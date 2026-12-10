@@ -84,6 +84,9 @@ def db_scripted(results):
 
     db.execute.side_effect = _exec
     db.connection.return_value = AsyncMock()
+    # The address resolution runs inside a savepoint (db.begin_nested()); a mock
+    # session has to answer that as an async context manager.
+    db.begin_nested = MagicMock(return_value=AsyncMock())
     return db
 
 
@@ -281,6 +284,36 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res.headers["location"], expected)
             self.assertEqual(blind.violations, [])
             db.commit.assert_awaited()
+
+    async def test_add_from_the_product_page_needs_no_second_activation(self):
+        # Posting from the product page already resolved that page's activation
+        # for this request, so the address is used without looking it up again
+        # under the bound role.
+        pc._cart_hits.clear()
+        db = db_scripted(add_script() + [None])  # +INSERT, no second activation
+        blind = BlindAtCommit(db)
+        m1, m2 = patched()
+        m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value="ryzen-3-4300g")))
+        with m1, m2, m3:
+            res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/product/ryzen-3-4300g?lang=en")
+        self.assertEqual(blind.violations, [])
+
+    async def test_a_broken_address_lookup_never_breaks_the_add(self):
+        # The redirect is a nicety: a lookup that blows up keeps the plain page
+        # and leaves the cart write intact. Shipped without the savepoint, this
+        # exact failure answered the shopper a 500 and lost the add (#360).
+        pc._cart_hits.clear()
+        db = db_scripted(add_script() + [None])
+        m1, m2 = patched()
+        m3 = patch(_SLUG, new=MagicMock(side_effect=RuntimeError("boom")))
+        with m1, m2, m3:
+            res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/product?lang=en")
+        self.assertIn("INSERT INTO site_carts", str(db.execute.await_args_list[-1].args[0]))
+        db.commit.assert_awaited()
 
     async def test_add_with_a_closed_cart_mints_a_fresh_token(self):
         # A shopper whose cart became an order (or expired) still holds the old
