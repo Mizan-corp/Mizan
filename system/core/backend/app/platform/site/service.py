@@ -187,8 +187,8 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
             widened = sorted(set(bound_sources(page.draft_tree)) - approved)
             if widened:
                 raise HTTPException(409, "The edited page reads data sources beyond the approved public set ("
-                                + ", ".join(widened) + "). Re-approve connected-data access to widen it; "
-                                "the previously published page is unchanged.")
+                                + ", ".join(widened) + "). Approve connected data for this page to widen it, "
+                                "then publish again; the previously published page is unchanged.")
     # Synthetic-scope preflight: what publish would make publicly servable must pass
     # the visitor contract on this deployment's host. Refuses with a readable error
     # BEFORE any mutation, so a failed publish keeps the previous published snapshot.

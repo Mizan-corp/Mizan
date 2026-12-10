@@ -628,3 +628,9 @@
 .preview-frame .mz-section>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]),
 .preview-frame .mz-canvas>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]){padding-top:0}
 .preview-frame .mz-header-icon{position:relative}.preview-frame .mz-header-icon-count{position:absolute;top:1px;inset-inline-end:1px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;display:grid;place-items:center;font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;background:var(--primary,#00A8E8);color:var(--primary-foreground,#F1F5F8)}
+.canvas-card-empty{margin:0 0 10px;padding:12px 14px;background:#fff4d9;border:1px solid #d4ae5f;border-radius:8px;color:#493a20;font-size:12px;line-height:1.6}
+.canvas-card-empty strong{display:block;font-size:12px;margin-bottom:4px}
+.canvas-card-empty p{margin:0;font-size:11px}
+.native-card-connect{margin:10px 0;padding:10px;border:1px dashed #b5a1ca;border-radius:7px;background:#faf7fd}
+.native-card-connect button{width:100%}
+.native-card-connect p{margin:6px 0 0;font-size:11px}

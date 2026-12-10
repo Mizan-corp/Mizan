@@ -34,3 +34,22 @@ export function nativeProjectionMap(source:PageNode,resolved:PageNode,lang:'en'|
  };
  visit(source,resolved);return result;
 }
+
+/** Card columns that carry a plan for this language but produced no rendered copy.
+ *
+ * A connected card with nothing to show renders as its sample content, which reads as a
+ * broken block next to real cards. The canvas names those columns and what they wait for,
+ * instead of leaving the author to guess. Selection-only; nothing here changes the tree. */
+export function emptyCardColumns(source:PageNode,resolved:PageNode,lang:'en'|'ar'):string[]{
+ const map=nativeProjectionMap(source,resolved,lang);
+ const rendered=new Set(Object.values(map));
+ const out:string[]=[];
+ const walk=(n:PageNode)=>{
+  for(const child of n.children??[]){
+   if(child.card?.content[lang]&&!rendered.has(child.id))out.push(child.id);
+   walk(child);
+  }
+ };
+ walk(source);
+ return out;
+}

@@ -121,3 +121,22 @@ shadow) or `glow` (a brand-coloured ring). It applies to the card surface, honou
   external URL, not a fragment-plus-offset.
 - Make one card taller than its row on purpose: the row sets the height, and a card's own
   `min_height` is not part of this block.
+
+## Connecting a placed card (one move)
+
+A card's binding lives on its column, not on the heading, text or image the author picks,
+so an element inside a card column now says so and puts the column one click away.
+
+The column's own panel leads with **Repeat from catalogue** (كرّر من الكتالوج). It derives
+the three targets from the column's own children (heading for the name, text for the price,
+image for the picture), connects the column to `inventory.website_cards`, and opens the
+product picker in the same click. Picking the three targets by hand is still possible, for a
+column whose children are not the template's.
+
+A connected card that renders nothing says what it is waiting for: the canvas shows a note
+naming the card and the two things it waits on (products approved in the module's data, then
+a publish). It no longer sits there as a blank sample that reads as a broken block.
+
+The insert library's catalogue tiles carry the same sentence the panel does: the block
+repeats real products, the cards follow the catalogue, and typing a card by hand is the
+static option that goes stale.
