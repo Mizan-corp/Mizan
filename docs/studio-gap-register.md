@@ -331,6 +331,21 @@ per-language copy is not yet authorable (see above).
     appears and maps each of them back to the authored row. Pinned by
     nativeCardRepeats.test.ts::maps a category repeat the server split into sibling rows.
 
+25. **An untranslated block printed an empty element, not nothing** — RESOLVED 2026-12-10.
+    The Arabic home of the allwirya-rebuild-test tenant rendered 9 of its 15 rows as blank
+    bands: the copy was written in English only, `_content` correctly dropped the other
+    language (8595bf1f), and the element still rendered with its padding, gap and
+    background. Only `button` and `image`/`video_embed` returned nothing of their own
+    accord; `heading`, `text` and `icon_list` printed empty markup, and every container
+    (section, columns, card, the `.mz-node` wrapper) always rendered. Now a block whose
+    author copy is not written in the page's language hides, and a container whose
+    children all hid hides with them, so a partly translated page reads as a shorter page.
+    Kinds that carry no author copy keep rendering: an icon, a spacer, a divider, an image
+    with a `src` or a registered art token, and a card holding only children. A container
+    with no children at all still renders, so an empty block the author just dropped in
+    stays visible in the Studio. Pinned by tests/test_site_empty_block_hides.py (22 tests,
+    both languages, containers, and the page-level render).
+
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
 in source 2026-11-25: "كل الصفحات ←" is a search-reset button rendered only

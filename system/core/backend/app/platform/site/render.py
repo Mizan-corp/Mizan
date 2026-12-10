@@ -144,11 +144,48 @@ def _content(node: dict, lang: str) -> dict:
     return (node.get("content") or {}).get(lang) or {}
 
 
+# Blocks whose visible output is the author's copy in the served language, and the
+# content key that copy lives under. A block with no copy in this language hides: its
+# element used to render empty and still carry its padding and gap, which on a partly
+# translated page is a band of blank space (nine of them on the Arabic home of
+# allwirya-rebuild-test). Everything else carries no author copy and must keep
+# rendering: an icon, a spacer, a divider, an image with a src or a registered art
+# token, and a card holding only children.
+_COPY_BLOCKS = {"heading": "text", "text": "html", "html": "html", "icon_list": "items",
+                "gallery": "images", "button": "label"}
+
+# Containers lay out their children and hold no copy of their own.
+_CONTAINER_BLOCKS = ("section", "columns", "column", "card", "canvas")
+
+
+def _copy_renders(ntype: str, value) -> bool:
+    """Whether a copy-carrying block has anything to show in the active language."""
+    if ntype in ("heading", "text", "html", "button"):
+        return isinstance(value, str) and bool(value.strip())
+    if ntype == "icon_list":
+        # The branch draws one row per entry that names an icon; a list of rows with
+        # no icon renders nothing at all.
+        return any(isinstance(e, dict) and isinstance(e.get("icon"), str) and e.get("icon")
+                   for e in value or [])
+    if ntype == "gallery":
+        return any(isinstance(e, dict) and isinstance(e.get("src"), str) and e.get("src")
+                   for e in value or [])
+    return True
+
+
+def _container_emptied(ntype: str, node: dict, kids: str) -> bool:
+    """A container whose every child hid goes too, with its padding, gap and
+    background, instead of leaving a blank band. A container with no children at all
+    still renders, so an empty block the author just dropped in stays visible in the
+    Studio."""
+    return ntype in _CONTAINER_BLOCKS and bool(node.get("children")) and not kids
+
+
 # Language-neutral references that may fall back across languages: an image's
 # src and a button's href. Fallback applies only when the active language never
 # set the key; an explicit empty value is respected, so a deliberately blank
-# link or image stays blank. Body copy falls back the same way at node level in
-# _content: an untranslated node shows the other language instead of a hole.
+# link or image stays blank. Body copy does not fall back: _content returns only the
+# active language, and a copy-carrying block that has none hides (_COPY_BLOCKS).
 def _content_ref(node: dict, lang: str, key: str):
     langs = node.get("content") or {}
     active = langs.get(lang) or {}
@@ -241,8 +278,15 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     # become CSS classes on the single-render visitor route); inner renders content.
     s = _settings(node, device)
     c = _content(node, lang)
+    # An element whose copy is not written in the served language hides, so a partly
+    # translated page reads as a shorter page instead of bands of empty elements.
+    copy_key = _COPY_BLOCKS.get(ntype)
+    if copy_key is not None and not _copy_renders(ntype, c.get(copy_key)):
+        return ""
     kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track, account, services)
                    for k in node.get("children") or [] if isinstance(k, dict))
+    if _container_emptied(ntype, node, kids):
+        return ""
 
     if ntype == "section":
         # The wrapper div also carries the padding class, but the inner section's
@@ -371,10 +415,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 f'<iframe src="{_esc(url)}" loading="lazy" allowfullscreen '
                 f'referrerpolicy="strict-origin-when-cross-origin"></iframe></div>')
     if ntype == "button":
-        if not c.get("label"):
-            # A link with no visible label in the active language is unusable;
-            # labels never fall back, so an untranslated button stays hidden.
-            return ""
+        # A link with no visible label in the active language is unusable; labels never
+        # fall back, so the copy guard above already hid an untranslated button.
         href = _safe_href(_content_ref(node, lang, "href"))
         if href is None:
             return ""
