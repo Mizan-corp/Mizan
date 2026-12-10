@@ -43,7 +43,10 @@ tree, so a card can never carry raw CSS.
 `content.href` turns the whole card into a single link. The card's surface (border, background,
 radius, padding) is drawn on the element inside the block wrapper, so the anchor covers the
 padding too: clicking anywhere on the card follows the link, and the focus ring sits on the
-surface. Like a button's link, `href` falls back across languages.
+surface. Like a button's link, `href` falls back across languages and is resolved the same way:
+a site-relative address (`/services`) is prefixed with the page's base (`/site/<slug>/services`),
+while an absolute or protocol-relative one is left alone. The two blocks shared a link field but
+not its resolution until 2026-12-10, so a site-relative card link pointed outside the site.
 
 A linked card may not hold a control the anchor would swallow: a button, a form, or the
 add-to-cart block, which renders a form of its own. A link inside a link is not valid HTML, and

@@ -108,6 +108,20 @@ def test_the_card_surface_and_its_link_are_rendered():
         assert token not in wrapper, token
 
 
+def test_a_card_link_keeps_the_site_prefix_like_a_button():
+    """A card and a button with the same authored "/services" must land in the same place.
+
+    The published page lives under /site/<slug>, so a site-relative address has to be prefixed
+    or the card's link leaves the site. The button branch always did this; the card branch did
+    not, which made every site-relative card link an address outside the site.
+    """
+    html = render_page(page(), lang="en", link_base="/site/allwirya")
+    assert '<a class="mz-card' in html and 'href="/site/allwirya/services"' in html
+    # An absolute address is never prefixed, and neither is a protocol-relative one.
+    absolute = page(card(content={"en": {"href": "https://example.com/x"}}))
+    assert 'href="https://example.com/x"' in render_page(absolute, lang="en", link_base="/site/allwirya")
+
+
 def test_an_unlinked_card_renders_a_plain_surface():
     html = render_page(page(card(content={})), lang="en")
     assert '<div class="mz-card mz-background-card mz-rounded mz-padding-m mz-border-hairline">' in html
