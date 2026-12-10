@@ -5,14 +5,21 @@ Mizan production runs on Mizan's own server with Docker Compose, replacing Verce
 of a k3s cluster when a stronger server joins as the control plane.
 
 ```
-internet ─ Cloudflare (DNS, TLS, *.allmizan.live) ─ tunnel ─┬─ api   (the four APIs, one process)
-                                                           ├─ web   (nginx: the four apps)
-                                                           └─ postgres (on /srv)
+internet ─ Cloudflare (DNS, TLS, *.allmizan.live) ─ Traefik (80/443, file provider)
+                                                     ├─ api   (the four APIs, one process)
+                                                     ├─ web   (nginx: the four apps)
+                                                     └─ postgres (on /srv)
 ```
+
+`allmizan.live` and `*.allmizan.live` are proxied A records to the box's public IP, so the request
+lands on Traefik (`stack-traefik-1`, project `stack`), whose routes live in
+`/srv/stack/traefik/routes.yaml` and whose services are `http://api:8000` and `http://web:8080` on
+`mizan_default`. The `mizan-homie` Cloudflare tunnel exists, is healthy, and is an unused fallback;
+its ingress names the same two, so if it is ever used it lands in the same place.
 
 | File | What |
 |---|---|
-| `compose.yaml` | The services. On the server in `/srv/mizan`, next to `mizan.env` (secrets) and `.env` (`MIZAN_TAG`, the running commit). Only `127.0.0.1` ports; the tunnel is the way in. Two slots per app (`api-a`/`api-b`, `web-a`/`web-b`) and an `edge` nginx that holds 18000 and 18080, so a release moves traffic instead of restarting the site (below). |
+| `compose.yaml` | The services. On the server in `/srv/mizan`, next to `mizan.env` (secrets) and `.env` (`MIZAN_TAG`, the running commit). Only `127.0.0.1` ports; Traefik is the way in. Two slots per app (`api-a`/`api-b`, `web-a`/`web-b`) and an `edge` nginx that holds 18000 and 18080, so a release moves traffic instead of restarting the site (below). |
 | `asgi.py` | The four APIs in one process: picks the app by host (`api.`, `owner-api.`, `web-api.`, `admin-api.`) and drops the `/api` prefix, as Vercel's rewrites did. Every answer carries `X-Robots-Tag: noindex`, and `/robots.txt` disallows everything. |
 | `Dockerfile.api`, `Dockerfile.web` | The images. Dependencies sit in layers that change only with `pyproject.toml`/`package-lock.json`, so a release moves a few MB. |
 | `nginx.conf`, `mizan-*.conf` | The apps by host: `allmizan.live` the website's pre-rendered pages (real 404s, 301s for trailing slashes and moved addresses, robots.txt and sitemaps, application pages `noindex`; ADR-016), `dev.` the developer platform, `/owner/` and `/admin/` the panels (`mizan-panels.conf`), any other host the ERP (`noindex`, robots `Disallow: /`). Text files are served from the `.gz` copies the image makes (`gzip_static`); Cloudflare adds brotli for browsers. |
@@ -25,12 +32,13 @@ internet ─ Cloudflare (DNS, TLS, *.allmizan.live) ─ tunnel ─┬─ api   (
 
 ## Zero-downtime releases
 
-A release used to stop the old api container before the new one was listening, so the tunnel
+A release used to stop the old api container before the new one was listening, so the site
 answered 502 for the 40-60 s the new API took to boot (about twice a day). Now:
 
 - two slots per app, one serving and one idle (`api-a` 18010, `api-b` 18011, `web-a` 18081,
-  `web-b` 18082), and an `edge` nginx on **18000** and **18080** - the ports the tunnel already
-  targets, so nothing in Cloudflare changed;
+  `web-b` 18082), and an `edge` nginx on **18000** and **18080** - the ports Traefik's
+  `http://api:8000` and `http://web:8080` already reach, so nothing in Traefik or Cloudflare
+  changed;
 - `deploy.sh` starts the idle slot on the new tag, waits for `/api/health` on it, rewrites
   `edge/active.conf` and reloads the edge (graceful), proves `/api/version` through the edge,
   and only then stops the old slot;

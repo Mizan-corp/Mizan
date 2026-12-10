@@ -30,7 +30,7 @@ The check is the sequencing rule, not an obstacle to route around.
 
 Until 2026-12-10 a release ran `docker compose up -d --remove-orphans`, which stops the old api
 container before starting the new one. The new API takes 40-60 s to boot, so `127.0.0.1:18000`
-had nothing listening for that window and the tunnel answered 502 - 12 times in 7 days, about
+had nothing listening for that window and the site answered 502 - 12 times in 7 days, about
 twice a day, which is what the owner's uptime worker logged.
 
 Now `deploy/server/compose.yaml` runs two slots and an edge:
@@ -39,20 +39,27 @@ Now `deploy/server/compose.yaml` runs two slots and an edge:
 |---|---|---|
 | `api-a`, `api-b` | 18010, 18011 | The same API, one tag each. One serves, the other waits. |
 | `web-a`, `web-b` | 18081, 18082 | The four apps behind nginx, stateless. |
-| `edge` | **`api:8000`**, **`web:8080`** | nginx. The only thing the tunnel reaches. Proxies to the slot `edge/active.conf` names. |
+| `edge` | **`api:8000`**, **`web:8080`** | nginx. What Traefik's `api` and `web` names resolve to. Proxies to the slot `edge/active.conf` names. |
 
-**The tunnel config does not change, and this is the part that has to be right.** The tunnel's
-ingress is remote (Cloudflare, from `TUNNEL_TOKEN`; nobody on homie can see or edit it) and it
-names the compose services, `api:8000` and `web:8080` - the same names the k3s copy creates as
-Services so one tunnel can reach either machine (`deploy/k3s/README.md`). So the edge takes both
-names as network aliases and listens on both ports: when the legacy `api` and `web` containers
-stop, `api` and `web` resolve to the edge, and the ingress never has to be touched. Nothing in
-this change depends on editing cloudflared.
+**The public path is Traefik, and this is the part that has to be right.** `allmizan.live` and
+`*.allmizan.live` are proxied A records pointing at the box's public IP, not CNAMEs to
+`cfargotunnel.com`. Requests arrive at `stack-traefik-1` (Traefik v3.5.6, project `stack`), which
+holds 80 and 443 on that address and reads its routes from a file, `/srv/stack/traefik/routes.yaml`.
+Its services are `mizan-web -> http://web:8080` and `mizan-api -> http://api:8000`, and Traefik is
+attached to `mizan_default`, so it resolves `api` and `web` as Docker names on that network. Neither
+mizan container carries a single Traefik label: routing is entirely in that file.
+
+So the edge takes both names as network aliases and listens on both ports. When the legacy `api`
+and `web` containers stop, Traefik's next dial to `api` finds the edge. Nothing here edits
+`routes.yaml`, and nothing here depends on the tunnel: the `mizan-homie` tunnel is healthy, has one
+connector, and is an unused fallback today. It is left exactly as it is - the ingress still names
+`api:8000` and `web:8080`, which now means the edge, so if it is ever used again it lands on the
+same place.
 
 The published loopback ports (`127.0.0.1:18000`, `127.0.0.1:18080`) are only for checks run on the
-host itself - `deploy.sh` and `mizan-cron.sh` - and were never the tunnel's address. The web
-image's storefront block proxies a tenant host on to `api:8000`, which is the edge, for the same
-reason: it names no slot.
+host itself - `deploy.sh` and `mizan-cron.sh` - and are not the public address. The web image's
+storefront block proxies a tenant host on to `api:8000`, which is the edge, for the same reason: it
+names no slot.
 
 **The network.** `compose.yaml` declares no top-level `networks:`, so every service joins the
 project's default network, `mizan_default` (the project is `mizan`). The edge is the only service
@@ -60,14 +67,20 @@ that names a network, and it names `default`, to add the aliases; the tunnel ser
 nothing, so it is on `mizan_default` as well. The cutover proves this instead of assuming it: once
 the edge is up it resolves `api` and `web` from a throwaway container on `mizan_default` and
 requires both to be the edge's own address, then fetches `https://api.allmizan.live/api/version`
-through the tunnel and requires the release tag.
+and requires the release tag. That last fetch is the gate, not a smoke test: it goes Cloudflare ->
+Traefik -> the edge -> the API, which is the whole public path in one request.
 
-**No tunnel restart.** cloudflared is built without cgo and resolves the origin when it dials, so
-it holds no resolved address to go stale; the keepalive connections it had to the legacy containers
-break when those containers are removed, and the next dial resolves `api` to the edge. The same
-thing happens on every ordinary release, which gives the api container a new address each time and
-has never needed a restart. The cutover checks the real path through the tunnel anyway, so this
-does not rest on the argument.
+**No Traefik restart, and why keep-alive is not a trap here.** Traefik's file provider holds the
+services as URLs with hostnames in them (`http://api:8000`), so the name is resolved when it dials,
+not when the file is read; it holds no resolved address of its own. The pooled connections it had to
+the legacy containers break when those containers are removed - the peer goes away - and the next
+dial re-resolves `api` through Docker's DNS on `mizan_default` to the edge. On the one request that
+races a dead pooled connection, Go's transport (which is what Traefik uses) retries an idempotent
+request - a GET or HEAD - on a fresh connection before the client sees anything, so a page load in
+that instant is served by the edge. A POST that lands in exactly that window can still see one 502,
+which is why the edge is fully up and answering before the legacy containers are removed, and why
+the public URL check is the gate. Restarting `stack-traefik-1` would drop every host on the box, not
+just this one, and is not needed; there is no `serversTransport` change either.
 
 A release (`deploy.sh <sha>`):
 
@@ -179,7 +192,7 @@ what `deploy.legacy.sh` is.
 It then checks the edge config in a throwaway container, starts both slots on the release that is
 already running, waits until all four answer on their own ports, stops and removes the legacy
 `mizan-api-1`/`mizan-web-1`, starts the edge, proves that `api` and `web` resolve to the edge from a
-container on `mizan_default`, proves a real request through the edge and one through the tunnel,
+container on `mizan_default`, proves a real request through the edge and one through the public host,
 and only then lets `compose.slots.yaml` become `compose.yaml`. Between removing the legacy pair and the edge coming
 up, `api` and `web` resolve to nothing, which is why that window is kept to the edge's own start -
 a second or two - and why nothing else happens in it. Every release after the cutover has none.
@@ -261,7 +274,8 @@ and container limits postgres 384m / api 512m / web 128m, all of which productio
 while the repo still said `:latest` and carried the older limits.
 
 Before copying this file to homie, diff it against the live copy: a copy overwrites what
-production runs, and the tunnel settings in it are the difference between a working public site
+production runs, and the tunnel settings in it are the fallback path for a public site whose real
+path is Traefik
 and one that is down with no release behind it. `system/core/backend/tests/test_deploy_compose_parity.py`
 pins the three values and refuses a floating image tag.
 

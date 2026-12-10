@@ -9,7 +9,7 @@
 #      the schema it works with and the old slot keeps serving;
 #   2. the idle slot comes up on the new tag on its own loopback port and has to answer
 #      /api/health before any traffic moves;
-#   3. the edge (the only thing the tunnel reaches) is pointed at the new slot with a
+#   3. the edge (what the public hosts resolve to) is pointed at the new slot with a
 #      graceful nginx reload, and /api/version through the edge has to report the new commit;
 #   4. only then is the old slot stopped.
 # Anything that fails leaves the slot that was serving in place and exits non-zero: a failed

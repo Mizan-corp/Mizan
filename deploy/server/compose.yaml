@@ -3,12 +3,13 @@
 # This file is the record of what homie runs, not a suggestion: when it and the live copy
 # differ, homie is the reference and this file is reconciled to it (2026-12-09), unless a
 # documented reason says the live copy is the one that should change.
-# Nothing is published to the internet: Cloudflare's tunnel is the only way in.
+# Nothing is published to the internet: Traefik (stack-traefik-1, routes in
+# /srv/stack/traefik/routes.yaml) is the way in, and Cloudflare's tunnel is the fallback.
 #
 # Two slots and an edge (2026-12-10). A release used to stop the old api before the new one
 # was ready, so the shop answered 502 for the 40-60 s the new API took to boot, about twice a
 # day (deploy.sh). Now two slots run - api-a/api-b and web-a/web-b - and a small nginx edge
-# holds the two ports the tunnel targets. A release starts the idle slot on the new tag,
+# holds the two names the public path resolves. A release starts the idle slot on the new tag,
 # waits until it answers, moves the edge to it and only then stops the old slot. The edge is
 # the only thing on 18000 and 18080, so no request ever lands on a port with nothing behind
 # it. Which slot serves is /srv/mizan/active-slot, written by deploy.sh.
@@ -102,17 +103,17 @@ services:
     ports:
       - "127.0.0.1:18082:8080"
 
-  # The edge: the only thing the tunnel reaches. The tunnel's ingress (Cloudflare, remote config)
-  # names `api:8000` and `web:8080` - compose service names, which is why the k3s copy names its
-  # Services the same way (deploy/k3s/README.md) - so the edge carries those two names as network
-  # aliases and listens on those two ports. The tunnel config does not change: it resolves to this
-  # container exactly as it resolved to the old api and web containers.
+  # The edge: what the public path resolves. Traefik (stack-traefik-1, file provider
+  # /srv/stack/traefik/routes.yaml) serves allmizan.live and its services are `http://api:8000` and
+  # `http://web:8080` on mizan_default, so the edge carries those two names as network aliases and
+  # listens on those two ports. When the legacy api and web containers stop, Traefik's next dial to
+  # `api` finds this container. The tunnel ingress names the same two, so it lands here too.
   #
   # It reads /srv/mizan/edge/active.conf for which slot to proxy to; a release rewrites that file
   # in place and reloads nginx, which is graceful - connections in flight finish on the slot that
   # answered them. If the slot behind it is down, nginx answers 502 in about a second rather than
   # holding the request. The published loopback ports are for checks run on the host itself
-  # (deploy.sh, mizan-cron.sh); the tunnel does not use them.
+  # (deploy.sh, mizan-cron.sh); the public path does not use them.
   edge:
     image: nginx:1.27-alpine
     restart: unless-stopped
