@@ -39,18 +39,26 @@ async def put_publication(data:PublicationIn,db=Depends(get_db),_=Depends(requir
     value={'schema':SCHEMA,'products':[str(x) for x in data.products],'categories':[str(x) for x in data.categories]}
     try:ids=publication_ids(json.dumps(value))
     except SourceUnavailable:raise HTTPException(422,'Invalid bounded website selection.') from None
+    # A record the catalogue no longer offers (deactivated or deleted) must not
+    # block the whole save: the owner cannot even see it in the panel to uncheck
+    # it. Drop those ids, keep the rest, and say what was dropped so the client
+    # can show it. Same shape the card policy uses for its stale selections.
+    dropped={}
     for kind,model in [('products',Product),('categories',Category)]:
         selected=ids[kind]
         if not selected:continue
         query=select(model.id).where(model.tenant_id==tid,model.id.in_(selected))
         if kind=='products':query=query.where(Product.is_active.is_(True))
         found=set((await db.execute(query)).scalars())
-        if found!=set(selected):raise HTTPException(422,'Selected catalog records unavailable in this workspace.')
+        keep=[str(x) for x in selected if x in found]
+        gone=[str(x) for x in selected if x not in found]
+        value[kind]=keep
+        if gone:dropped[kind]=gone
     encoded=json.dumps(value,sort_keys=True)
     if row is None:db.add(StoreSetting(tenant_id=tid,key=SETTING_KEY,value=encoded))
     else:row.value=encoded
     await db.commit()
-    return {'value':{k:v for k,v in value.items() if k!='schema'},'edit_token':token(encoded)}
+    return {'value':{k:v for k,v in value.items() if k!='schema'},'edit_token':token(encoded),'dropped':dropped}
 
 @router.get('/choices')
 async def choices(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('inventory'))):
