@@ -140,3 +140,17 @@ a publish). It no longer sits there as a blank sample that reads as a broken blo
 The insert library's catalogue tiles carry the same sentence the panel does: the block
 repeats real products, the cards follow the catalogue, and typing a card by hand is the
 static option that goes stale.
+
+## When the live preview cannot resolve
+
+A card whose products cannot be read used to leave the canvas blank under one generic line,
+because the server's reason was dropped on the floor. The canvas now says the reason and the
+one action that fixes it: a consent or source-set refusal names the same approval the publish
+dialog names ("open Data and approve product cards"), a product-selection refusal names the
+picker, and anything else is named as something the owner cannot fix from here. The published
+page is untouched by this: it is a studio-preview state only.
+
+The card hint inside an element, the panel, and this message all follow the interface
+language, not the language the author is writing content in. The Arabic strings for the
+catalogue tiles live in `library/ar.ts`, separately from the English catalogue, so a change to
+a tile's English description needs its Arabic entry changed with it.
