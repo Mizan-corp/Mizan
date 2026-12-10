@@ -44,14 +44,23 @@ COPY deploy/server/asgi.py /srv/mizan/asgi.py
 USER mizan
 WORKDIR /srv/mizan
 EXPOSE 8000
-# One worker: the box has 2 GB. --proxy-headers: the client's address comes from Cloudflare.
+# One worker: the box has 2 GB. --proxy-headers: the client's address comes from the edge.
 # --timeout-graceful-shutdown bounds how long uvicorn waits for open connections to close on
-# SIGTERM. Unset, that wait has no limit. The Cloudflare tunnel holds idle keep-alive connections
-# to this process and uvicorn only closes those after --timeout-keep-alive (30 s here), which is
-# longer than docker's ten-second stop grace: the old container sat out the whole grace and was
-# SIGKILLed on every release (kill 11:56:22, die 11:56:33 on 2026-12-10), adding eleven seconds of
-# outage to every deploy. Three seconds is inside the grace, so docker never has to kill it; an
-# in-flight request gets three seconds to finish instead of the rest of the grace.
+# SIGTERM. Unset, that wait has no limit. The proxy in front of this process keeps idle keep-alive
+# connections open, and uvicorn only closes those after --timeout-keep-alive (30 s), which is
+# longer than docker's ten-second stop grace for this service (compose.yaml sets no
+# stop_grace_period on api; the 1m belongs to postgres). The old container therefore sat out the
+# whole grace and was SIGKILLed on every release - kill 11:56:22, die 11:56:33 on 2026-12-10 -
+# adding eleven seconds of outage to every deploy. Three seconds is inside the grace, so the
+# process exits by itself and docker never has to kill it; an in-flight request gets three seconds
+# to finish instead of the rest of the grace.
+#
+# The two numbers belong together. --timeout-keep-alive is how long an idle connection may live,
+# the shutdown bound is how long a stop waits for connections to close. An idle connection carries
+# no request, so dropping it at three seconds costs nothing; what the bound must not do is exceed
+# the grace, or the wait is decided by keep-alive instead of by the stop. If keep-alive is ever
+# raised, this bound stays where it is: the point is to be shorter than the grace, not to be
+# proportional to keep-alive.
 CMD ["uvicorn", "asgi:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", \
      "--proxy-headers", "--forwarded-allow-ips", "*", "--timeout-keep-alive", "30", \
      "--timeout-graceful-shutdown", "3"]
