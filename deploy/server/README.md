@@ -41,6 +41,26 @@ answered 502 for the 40-60 s the new API took to boot (about twice a day). Now:
 The one-time move from the single-slot layout is `cutover-to-slots.sh`; the commands and the
 rollback are in [`docs/deploy-homie.md`](../../docs/deploy-homie.md).
 
+## What a start costs
+
+Every boot prints where its time went, so the next question about a slow release is answered by
+`docker logs` instead of a guess:
+
+```
+startup: imports system 12.3 s, website 3.1 s, owner 1.4 s, admin 1.6 s (total 18.4 s) at 18.4 s
+startup: create_all 19.8 s (327 tables checked)
+startup: doc_type_enum alter 0.05 s
+startup: system lifespan 19.9 s
+startup: website lifespan 0.0 s
+startup: ready to serve at 38.5 s
+```
+
+`imports` is the four backends `asgi.py` loads into one interpreter, `create_all` is the
+metadata-wide table check the system app runs at startup, and `ready to serve` is the moment
+uvicorn can answer - the number the release waits on. The clock behind those numbers is
+`startup_clock.py`, which reads the process's own age from `/proc`, so they line up with
+`docker logs --timestamps`.
+
 ## Releasing
 
 Manual: Actions > Deploy (homie) > Run workflow. A hosted runner builds the images; after the owner approves the

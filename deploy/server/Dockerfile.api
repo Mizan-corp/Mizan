@@ -41,6 +41,7 @@ COPY website/backend /srv/mizan/website/backend
 COPY owner/backend /srv/mizan/owner/backend
 COPY admin/backend /srv/mizan/admin/backend
 COPY deploy/server/asgi.py /srv/mizan/asgi.py
+COPY deploy/server/startup_clock.py /srv/mizan/startup_clock.py
 USER mizan
 WORKDIR /srv/mizan
 EXPOSE 8000
