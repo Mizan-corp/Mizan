@@ -79,9 +79,10 @@ The host that ran the single-slot layout has to be moved once. The script is saf
 it reads what is actually running, so a run that died halfway is finished by the next one.
 
 ```sh
-# 1. copy the release's files next to the ones already there, without touching compose.yaml
+# 1. copy the release's files next to the ones already there. Nothing that is live is replaced:
+#    the new compose goes in as compose.slots.yaml and the new release script as deploy.slots.sh.
 scp deploy/server/compose.yaml        homie:/srv/mizan/compose.slots.yaml
-scp deploy/server/deploy.sh           homie:/srv/mizan/deploy.sh
+scp deploy/server/deploy.sh           homie:/srv/mizan/deploy.slots.sh
 scp deploy/server/cutover-to-slots.sh homie:/srv/mizan/
 scp -r deploy/server/edge             homie:/srv/mizan/
 scp deploy/failover/mizan-guard.sh    homie:/srv/mizan/mizan-guard.sh
@@ -89,17 +90,34 @@ scp deploy/failover/mizan-guard.sh    homie:/srv/mizan/mizan-guard.sh
 # 2. on homie, as the owner
 cd /srv/mizan && ./cutover-to-slots.sh
 
-# 3. install the guard that knows about the lock and the slots
+# 3. only after the cutover has finished, install the guard that knows about the lock and the slots
 sudo install -m 755 /srv/mizan/mizan-guard.sh /usr/local/sbin/ && sudo systemctl restart mizan-guard
 ```
 
-The cutover keeps the running `compose.yaml` as `compose.legacy.yaml` before anything else, and
-prints the command that puts the box back exactly as it is today:
+**Why `deploy.slots.sh` and not `deploy.sh`.** The release script that is live has to match the
+layout that is live. Copying the slots script over `deploy.sh` before the cutover opens a window
+where a release that lands in the middle runs the slots script against a box that still has one
+api and one web container - and that release is the one that takes the site down. So the copy
+never touches the live script: `cutover-to-slots.sh` keeps the live one as `deploy.legacy.sh` and
+installs `deploy.slots.sh` as `deploy.sh` as its very last step, after the edge has served a real
+request. The same rule orders the guard: it is restarted after the cutover, and the cutover writes
+`active-slot` before it finishes, so the guard never reads a slot file that is not there yet (and
+on a host without one it still watches `mizan-api-1`).
+
+The cutover also holds `/srv/mizan/deploy.lock` while it runs and refuses to start if a release is
+already running, so the two cannot interleave.
+
+The cutover keeps the running `compose.yaml` as `compose.legacy.yaml` and the running `deploy.sh`
+as `deploy.legacy.sh` before anything else, and prints the command that puts the box back exactly
+as it is today:
 
 ```sh
 docker rm -f mizan-edge-1 mizan-api-a-1 mizan-api-b-1 mizan-web-a-1 mizan-web-b-1 \
-  && cd /srv/mizan && docker compose -f compose.legacy.yaml up -d --remove-orphans
+  && cd /srv/mizan && cp deploy.legacy.sh deploy.sh && docker compose -f compose.legacy.yaml up -d --remove-orphans
 ```
+
+The `cp` is part of it: the single-slot layout needs the single-slot release script, and that is
+what `deploy.legacy.sh` is.
 
 It then checks the edge config in a throwaway container, starts both slots on the release that is
 already running, waits until all four answer on their own ports, stops and removes the legacy
@@ -192,7 +210,9 @@ pins the three values and refuses a floating image tag.
 
 The release does not copy `compose.yaml` or `deploy.sh` to homie. When they change, copy by hand
 as the owner: `scp deploy/server/{compose.yaml,deploy.sh,backup.sh,backup-offsite.sh,mizan-cron.sh} homie:/srv/mizan/`,
-plus `deploy/server/edge/` (a directory, `scp -r`) once the host has been cut over to slots.
+plus `deploy/server/edge/` (a directory, `scp -r`) once the host has been cut over to slots. That
+direct `deploy.sh` copy is for later changes: the cutover itself uses `deploy.slots.sh`, because
+the live script must match the live layout (above).
 The two `mizan-deploy-*` scripts are installed once into `/usr/local/sbin` (root-owned, mode 755),
 and so is `deploy/failover/mizan-guard.sh`.
 

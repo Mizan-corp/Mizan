@@ -7,6 +7,11 @@
 # Safe to run again: it reads what is actually running, so a run that died halfway is
 # finished by the next one instead of leaving two slots fighting over a port.
 #
+# The release script is installed at the very end, from deploy.slots.sh, and the one that is
+# live is kept as deploy.legacy.sh. The live script and the live layout therefore never
+# disagree: a release that lands in the middle of this run still uses the single-slot script,
+# which is what the box still is.
+#
 # It changes nothing that already works until the very end, and it prints the one command
 # that puts the box back exactly as it is today before it touches anything. The only gap is
 # the second or two the edge takes to start: both slots are up and answering first, then the
@@ -59,10 +64,21 @@ fi
 TAG=$(sed -n 's/^MIZAN_TAG=//p' .env)
 [ -n "$TAG" ] || { echo "no MIZAN_TAG in $ROOT/.env" >&2; exit 1; }
 
+# A release landing in the middle of this run would fight it for the ports. A release holds
+# this lock (deploy.sh), so take it for the whole cutover.
+exec 8>"$ROOT/deploy.lock"
+if ! flock -n 8; then
+  echo "a release is running right now: wait for it to finish and run this again." >&2
+  exit 1
+fi
+
+# The script that is live goes with the layout that is live.
+if [ ! -f deploy.legacy.sh ]; then cp deploy.sh deploy.legacy.sh; echo "Kept the single-slot release script as deploy.legacy.sh."; fi
+
 echo
 echo "Putting the box back exactly as it is today, if this needs undoing:"
 echo "  docker rm -f mizan-edge-1 mizan-api-a-1 mizan-api-b-1 mizan-web-a-1 mizan-web-b-1 \\"
-echo "    && cd $ROOT && docker compose -f $LEGACY up -d --remove-orphans"
+echo "    && cd $ROOT && cp deploy.legacy.sh deploy.sh && docker compose -f $LEGACY up -d --remove-orphans"
 echo
 
 # The edge config is checked before anything is started, in a throwaway container: a config
@@ -111,10 +127,21 @@ curl -fsS -m 10 -H "Host: allmizan.live" "http://127.0.0.1:18080/" >/dev/null ||
   exit 1
 }
 
-[ -f active-slot ] || echo a > active-slot
+[ -f active-slot ] || if [ ! -f active-slot ]; then echo a > active-slot; fi
 if [ "$SLOTS" != compose.yaml ]; then
   cp "$SLOTS" compose.yaml
 fi
+# Last: the release script that matches the layout that is now live.
+if [ -f deploy.slots.sh ]; then
+  cp deploy.slots.sh deploy.sh && chmod 755 deploy.sh
+  echo "Installed deploy.slots.sh as deploy.sh."
+else
+  echo "deploy.slots.sh is not here: copy it and run this again, or the next release will still" >&2
+  echo "use the single-slot script against the slots layout." >&2
+  exit 1
+fi
 echo
 echo "Cut over. The edge holds 18000 and 18080, api-a and web-a serve $TAG, api-b and web-b are stopped."
-echo "Releases from here on move between the slots (deploy.sh). The single-slot file stays as $LEGACY."
+echo "Releases from here on move between the slots (deploy.sh). The single-slot file stays as $LEGACY,"
+echo "and its release script as deploy.legacy.sh. Restart the guard only now:"
+echo "  sudo install -m 755 mizan-guard.sh /usr/local/sbin/ && sudo systemctl restart mizan-guard" 

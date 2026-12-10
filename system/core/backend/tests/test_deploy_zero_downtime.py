@@ -11,6 +11,7 @@ and that every failure path leaves the slot that was serving in place. The stubs
 way to prove this without homie; the real host step is documented in docs/deploy-homie.md.
 """
 import fcntl
+import os
 import re
 import stat
 import subprocess
@@ -103,7 +104,7 @@ class Release(unittest.TestCase):
 
     def run_deploy(self, tag=NEW, **env):
         base = {
-            "PATH": f"{self.stubs}:/usr/bin:/bin",
+            "PATH": f"{self.stubs}:" + os.environ.get("PATH", "/usr/bin:/bin"),
             "MIZAN_HOME": str(self.root),
             "MIZAN_FENCED": str(self.root / "fenced"),
             "STUB_LOG": str(self.log),
@@ -247,6 +248,52 @@ class SlotsAndEdge(unittest.TestCase):
         self.assertNotRegex(hosts, r"api-[ab]:8000")
 
 
+class CutoverOrder(unittest.TestCase):
+    """The live release script must always match the live layout.
+
+    Copying the slots script over /srv/mizan/deploy.sh before the cutover opens a window where a
+    release runs the slots script against a box that still has one api and one web container.
+    So the copy lands as deploy.slots.sh, and the cutover installs it as deploy.sh only after the
+    edge has served a real request.
+    """
+
+    def setUp(self):
+        self.script = (REPO / "deploy" / "server" / "cutover-to-slots.sh").read_text()
+        self.docs = (REPO / "docs" / "deploy-homie.md").read_text()
+
+    def test_the_release_script_is_installed_last(self):
+        installed = self.script.index("cp deploy.slots.sh deploy.sh")
+        verified = self.script.index("/api/version")
+        self.assertLess(verified, installed, "deploy.sh is installed before the edge is proven")
+        self.assertLess(self.script.index('cp "$SLOTS" compose.yaml'), installed)
+
+    def test_the_live_script_is_kept_before_anything_changes(self):
+        kept = self.script.index("cp deploy.sh deploy.legacy.sh")
+        restore = self.script.index("Putting the box back")
+        legacy_compose = self.script.index("cp compose.yaml \"$LEGACY\"") if "cp compose.yaml \"$LEGACY\"" in self.script else self.script.index("cp compose.yaml")
+        self.assertLess(kept, restore, "the restore command is printed before the script is kept")
+        self.assertLess(legacy_compose, restore)
+
+    def test_the_restore_command_puts_the_single_slot_script_back(self):
+        self.assertIn("cp deploy.legacy.sh deploy.sh", self.script)
+        self.assertIn("cp deploy.legacy.sh deploy.sh", self.docs)
+
+    def test_the_host_steps_never_copy_the_slots_script_over_the_live_one(self):
+        self.assertIn("homie:/srv/mizan/deploy.slots.sh", self.docs)
+        self.assertNotIn("homie:/srv/mizan/deploy.sh\n", self.docs)
+
+    def test_the_cutover_holds_the_release_lock(self):
+        self.assertIn('exec 8>"$ROOT/deploy.lock"', self.script)
+        self.assertIn("flock -n 8", self.script)
+
+    def test_the_guard_is_restarted_after_the_cutover(self):
+        # The docs hand these steps to someone else; the guard must not read active-slot before
+        # the cutover has written it.
+        cutover = self.docs.index("./cutover-to-slots.sh")
+        guard = self.docs.index("systemctl restart mizan-guard")
+        self.assertLess(cutover, guard)
+
+
 class Guard(unittest.TestCase):
     """The guard starts the API when it is down. While a release is moving the slots that race
     is what logged "marked for removal" and tried to start a container compose was replacing."""
@@ -273,7 +320,7 @@ class Guard(unittest.TestCase):
 
     def run_guard(self, stopped):
         env = {
-            "PATH": f"{self.stubs}:/usr/bin:/bin",
+            "PATH": f"{self.stubs}:" + os.environ.get("PATH", "/usr/bin:/bin"),
             "ENV_FILE": str(self.env),
             "STUB_LOG": str(self.log),
             "STUB_STOPPED": stopped,
