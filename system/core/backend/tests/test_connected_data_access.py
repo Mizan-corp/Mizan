@@ -305,6 +305,10 @@ class PublishGuardTests(unittest.IsolatedAsyncioTestCase):
             patch.stopall()
         self.assertEqual(ctx.exception.status_code, 409)
         self.assertIn("beyond the approved public set", ctx.exception.detail)
+        # The way out is the approval the publish dialog now offers in place, not a
+        # connected-data section that dialog does not render.
+        self.assertIn("Approve connected data for this page to widen it", ctx.exception.detail)
+        self.assertNotIn("connected-data section", ctx.exception.detail)
         self.assertIn("inventory.products", ctx.exception.detail)
         db.add.assert_not_called()
         db.commit.assert_not_called()
