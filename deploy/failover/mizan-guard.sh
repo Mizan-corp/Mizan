@@ -69,10 +69,14 @@ latitude_streaming() {
 }
 
 fence_for_good() {
-  local app; app=$(app_container)
+  local c
   [ -f "$FENCED" ] || { mkdir -p "$STATE_DIR"; echo "$(date -Is) $1" > "$FENCED"; log "FENCED: $1"; }
   running "$TUNNEL" && docker stop "$TUNNEL" >/dev/null && log "tunnel stopped"
-  running "$app" && docker stop "$app" >/dev/null && log "API stopped"
+  # Whichever API container is up: the live slot, the idle one (a release may have left it
+  # running), and the single-slot name on a host that has not been cut over.
+  for c in "$(app_container)" mizan-api-a-1 mizan-api-b-1 mizan-api-1; do
+    running "$c" && docker stop "$c" >/dev/null && log "API stopped ($c)"
+  done
 }
 
 if [ "${1:-}" = --status ]; then
@@ -81,6 +85,7 @@ if [ "${1:-}" = --status ]; then
 fi
 
 LOST_SINCE=; CONFIRM_SINCE=; NEED_CONFIRM=1   # a fresh start (boot) proves nothing yet
+START_FAILED=   # the slot we could not start, so the log says it once and not every 15 s
 log "guard started"
 while true; do
   f=$(flag)
@@ -114,7 +119,18 @@ while true; do
         log "a release is moving the slots: leaving the API alone"
       else
         app=$(app_container)
-        running "$app" || { docker start "$app" >/dev/null && log "API started"; }
+        if running "$app"; then
+          START_FAILED=
+        elif docker start "$app" >/dev/null 2>&1; then
+          START_FAILED=
+          log "API started ($app)"
+        elif [ "$START_FAILED" != "$app" ]; then
+          # With slots this means the container the slot file names is gone. Never fall back to
+          # starting a legacy container: the guard says so once and leaves the decision to a
+          # release, which is the thing that knows which slot exists.
+          START_FAILED=$app
+          log "cannot start $app: it does not exist. Check $SLOT_FILE; a release moves the slot."
+        fi
       fi
       running "$TUNNEL" || { { docker start "$TUNNEL" >/dev/null 2>&1 ||
         (cd "$ROOT" && docker compose --profile tunnel up -d tunnel >/dev/null 2>&1); } && log "tunnel started"; }

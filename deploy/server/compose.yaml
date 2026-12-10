@@ -102,11 +102,17 @@ services:
     ports:
       - "127.0.0.1:18082:8080"
 
-  # The edge: the only thing the tunnel reaches (18000 for the API host, 18080 for every
-  # other host). It reads /srv/mizan/edge/active.conf for which slot to proxy to; a release
-  # rewrites that file in place and reloads nginx, which is graceful - connections in flight
-  # finish on the slot that answered them. If the slot behind it is down, nginx answers 502
-  # in about a second rather than holding the request.
+  # The edge: the only thing the tunnel reaches. The tunnel's ingress (Cloudflare, remote config)
+  # names `api:8000` and `web:8080` - compose service names, which is why the k3s copy names its
+  # Services the same way (deploy/k3s/README.md) - so the edge carries those two names as network
+  # aliases and listens on those two ports. The tunnel config does not change: it resolves to this
+  # container exactly as it resolved to the old api and web containers.
+  #
+  # It reads /srv/mizan/edge/active.conf for which slot to proxy to; a release rewrites that file
+  # in place and reloads nginx, which is graceful - connections in flight finish on the slot that
+  # answered them. If the slot behind it is down, nginx answers 502 in about a second rather than
+  # holding the request. The published loopback ports are for checks run on the host itself
+  # (deploy.sh, mizan-cron.sh); the tunnel does not use them.
   edge:
     image: nginx:1.27-alpine
     restart: unless-stopped
@@ -114,8 +120,11 @@ services:
       - ./edge/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./edge/active.conf:/etc/nginx/active.conf:ro
     ports:
-      - "127.0.0.1:18000:8080"
-      - "127.0.0.1:18080:8081"
+      - "127.0.0.1:18000:8000"
+      - "127.0.0.1:18080:8080"
+    networks:
+      default:
+        aliases: [api, web]
     depends_on: [api-a, web-a]
     mem_limit: 64m
     logging: *logging

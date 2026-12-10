@@ -39,11 +39,20 @@ Now `deploy/server/compose.yaml` runs two slots and an edge:
 |---|---|---|
 | `api-a`, `api-b` | 18010, 18011 | The same API, one tag each. One serves, the other waits. |
 | `web-a`, `web-b` | 18081, 18082 | The four apps behind nginx, stateless. |
-| `edge` | **18000**, **18080** | nginx. The only thing the tunnel reaches. Proxies to the slot `edge/active.conf` names. |
+| `edge` | **`api:8000`**, **`web:8080`** | nginx. The only thing the tunnel reaches. Proxies to the slot `edge/active.conf` names. |
 
-The tunnel config does not change: it still targets 18000 (the API host) and 18080 (every other
-host), which are now the edge's ports. The web image's storefront block proxies a tenant host on
-to `edge:8080`, not to a slot, for the same reason.
+**The tunnel config does not change, and this is the part that has to be right.** The tunnel's
+ingress is remote (Cloudflare, from `TUNNEL_TOKEN`; nobody on homie can see or edit it) and it
+names the compose services, `api:8000` and `web:8080` - the same names the k3s copy creates as
+Services so one tunnel can reach either machine (`deploy/k3s/README.md`). So the edge takes both
+names as network aliases and listens on both ports: when the legacy `api` and `web` containers
+stop, `api` and `web` resolve to the edge, and the ingress never has to be touched. Nothing in
+this change depends on editing cloudflared.
+
+The published loopback ports (`127.0.0.1:18000`, `127.0.0.1:18080`) are only for checks run on the
+host itself - `deploy.sh` and `mizan-cron.sh` - and were never the tunnel's address. The web
+image's storefront block proxies a tenant host on to `api:8000`, which is the edge, for the same
+reason: it names no slot.
 
 A release (`deploy.sh <sha>`):
 
@@ -122,8 +131,9 @@ what `deploy.legacy.sh` is.
 It then checks the edge config in a throwaway container, starts both slots on the release that is
 already running, waits until all four answer on their own ports, stops and removes the legacy
 `mizan-api-1`/`mizan-web-1`, starts the edge, and proves a real request through it before
-`compose.slots.yaml` becomes `compose.yaml`. The only gap is the second or two the edge takes to
-start; every release after it has none.
+`compose.slots.yaml` becomes `compose.yaml`. Between removing the legacy pair and the edge coming
+up, `api` and `web` resolve to nothing, which is why that window is kept to the edge's own start -
+a second or two - and why nothing else happens in it. Every release after the cutover has none.
 
 ## Verifying what is live
 

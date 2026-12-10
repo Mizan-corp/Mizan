@@ -40,6 +40,8 @@ if args[:1] == ["inspect"]:
     if "-f" in args:
         print("false" if name in stopped else "true")
     sys.exit(0)
+if args[:1] == ["start"] and args[-1] in missing:
+    sys.exit(1)
 if args[:1] == ["exec"] and "psql" in " ".join(args):
     print("1")
     sys.exit(0)
@@ -226,11 +228,18 @@ class SlotsAndEdge(unittest.TestCase):
             self.assertRegex(script, rf"API_PORT_{slot.upper()}={api}")
             self.assertRegex(script, rf"WEB_PORT_{slot.upper()}={web}")
 
-    def test_only_the_edge_publishes_the_ports_the_tunnel_targets(self):
+    def test_only_the_edge_answers_on_the_names_and_ports_the_tunnel_uses(self):
+        # The tunnel's ingress names api:8000 and web:8080 (deploy/k3s/README.md). After the
+        # cutover the edge has to answer there, or the site is dark the moment the legacy
+        # containers stop, with a tunnel config nobody can edit from the host.
         text = COMPOSE.read_text()
         edge = re.search(r"^  edge:\n(.*?)^  tunnel:", text, re.MULTILINE | re.DOTALL).group(1)
-        self.assertIn('127.0.0.1:18000:8080', edge)
-        self.assertIn('127.0.0.1:18080:8081', edge)
+        self.assertIn("aliases: [api, web]", edge)
+        self.assertIn('127.0.0.1:18000:8000', edge)
+        self.assertIn('127.0.0.1:18080:8080', edge)
+        conf = (REPO / "deploy" / "server" / "edge" / "nginx.conf").read_text()
+        self.assertIn("listen 8000;", conf)
+        self.assertIn("listen 8080;", conf)
         for block in re.findall(r"^  (api-[ab]|web-[ab]):\n(.*?)(?=^  \w|^  #|^volumes:|^$)", text, re.MULTILINE | re.DOTALL):
             self.assertNotIn(":18000:", block[1])
             self.assertNotIn(":18080:", block[1])
@@ -240,11 +249,11 @@ class SlotsAndEdge(unittest.TestCase):
         self.assertIn("proxy_connect_timeout 2s", conf)
         self.assertIn("proxy_next_upstream off", conf)
 
-    def test_the_storefront_hosts_reach_the_edge_not_a_slot(self):
-        # The web container renders storefront hosts by proxying them to the API; naming a slot
-        # there would send them to a container a release has just stopped.
+    def test_the_storefront_hosts_name_no_slot(self):
+        # The web container renders storefront hosts by proxying them to `api:8000`, which the
+        # edge answers to. Naming a slot there would send them to a container a release stops.
         hosts = (REPO / "deploy" / "server" / "storefront-hosts.sh").read_text()
-        self.assertIn("edge:8080", hosts)
+        self.assertIn("api:8000", hosts)
         self.assertNotRegex(hosts, r"api-[ab]:8000")
 
 
@@ -318,17 +327,20 @@ class Guard(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_guard(self, stopped):
+    def run_guard(self, stopped, missing=""):
         env = {
             "PATH": f"{self.stubs}:" + os.environ.get("PATH", "/usr/bin:/bin"),
             "ENV_FILE": str(self.env),
             "STUB_LOG": str(self.log),
             "STUB_STOPPED": stopped,
+            "STUB_MISSING": missing,
         }
+        self.err = ""
         try:
-            subprocess.run(["bash", str(GUARD)], capture_output=True, text=True, env=env, timeout=4)
-        except subprocess.TimeoutExpired:
-            pass  # the guard is a loop; the log is the evidence
+            done = subprocess.run(["bash", str(GUARD)], capture_output=True, text=True, env=env, timeout=4)
+            self.err = done.stderr
+        except subprocess.TimeoutExpired as expired:
+            self.err = (expired.stderr or b"").decode() if isinstance(expired.stderr, bytes) else (expired.stderr or "")
         return [line for line in self.log.read_text().splitlines() if line]
 
     def test_it_starts_the_slot_that_serves(self):
@@ -345,6 +357,21 @@ class Guard(unittest.TestCase):
         finally:
             lock.close()
         self.assertFalse([c for c in calls if c.startswith("docker start")], calls)
+
+    def test_it_never_starts_a_legacy_container_when_a_slot_is_named(self):
+        (self.root / "active-slot").write_text("b\n")
+        calls = self.run_guard("mizan-api-b-1")
+        self.assertIn("docker start mizan-api-b-1", calls)
+        self.assertFalse([c for c in calls if c.strip() == "docker start mizan-api-1"], calls)
+
+    def test_a_missing_slot_container_is_reported_once_and_not_papered_over(self):
+        # With slots the container named by active-slot can be gone (a release moved the slot).
+        # The guard must not fall back to the legacy name: it says so and leaves it to a release.
+        (self.root / "active-slot").write_text("b\n")
+        calls = self.run_guard("mizan-api-b-1", missing="mizan-api-b-1")
+        self.assertFalse([c for c in calls if c.strip() == "docker start mizan-api-1"], calls)
+        self.assertIn("cannot start mizan-api-b-1", self.err)
+        self.assertEqual(self.err.count("cannot start mizan-api-b-1"), 1, self.err)
 
     def test_a_host_still_on_one_slot_keeps_its_container_name(self):
         calls = self.run_guard("mizan-api-1")

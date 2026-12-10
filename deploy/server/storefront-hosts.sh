@@ -7,9 +7,9 @@
 # the image can append it to the nginx config; build notes go to stderr. A
 # pattern with no {slug} emits nothing, so per-workspace hosts keep the ERP shell.
 #
-# The storefront host is rendered by the API, so this proxies to the edge's API port rather
-# than to a slot: the edge holds the slot that is serving, and a release moves it without this
-# block ever naming a container (deploy/server/compose.yaml).
+# The storefront host is rendered by the API, so this proxies to `api:8000` - the name the edge
+# carries (deploy/server/compose.yaml). It names no slot on purpose: the edge holds whichever
+# slot is serving, so a release moves traffic without this block changing.
 set -eu
 pattern="${1:-}"
 if ! printf '%s' "$pattern" | grep -q '{slug}'; then
@@ -24,7 +24,7 @@ server {
     listen 8080;
     server_name ~^${before}[a-z0-9][a-z0-9-]*${after}\$;
     resolver 127.0.0.11 valid=10s ipv6=off;
-    set \$mizan_api edge:8080;
+    set \$mizan_api api:8000;
 
     # The Studio illustrations a storefront page points at by a root-relative
     # path (/studio-assets/<name>.svg) live in the ERP static root, which this

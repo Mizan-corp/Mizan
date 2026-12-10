@@ -26,7 +26,7 @@ class StorefrontHostsTest(unittest.TestCase):
     def test_pattern_block_proxies_the_host_to_the_api(self):
         out = generate("{slug}-c.allmizan.live").stdout
         self.assertIn("server_name ~^[a-z0-9][a-z0-9-]*-c\\.allmizan\\.live$;", out)
-        self.assertIn("set $mizan_api edge:8080;", out)
+        self.assertIn("set $mizan_api api:8000;", out)
         self.assertIn("proxy_pass http://$mizan_api;", out)
 
     def test_studio_assets_are_static_and_win_over_the_proxy(self):
