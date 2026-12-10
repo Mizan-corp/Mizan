@@ -818,6 +818,8 @@ const en:Record<string,string>={
   "صفحات مساحة العمل دي. فتح صفحة مش بينشرها أبدًا.":"This workspace's pages. Opening a page never publishes it.",
   "مفيش صفحة متعينة تكون الصفحة الرئيسية، فعنوان الموقع نفسه مش هيفتح صفحة لحد ما تحدد واحدة من أزرار «اجعلها الصفحة الرئيسية».":"No page is set as the home page, so the site address itself opens nothing until you set one with the «Make it the home page» buttons.",
   "البيانات بتفضل خاصة إلا لو اتختارت هنا. الأدوات دي بتأثر على بيانات الموقع عبر الصفحات، مش على سجلات الـ ERP. المدعوم حاليًا: نصوص وكروت منتجات وأسماء خدمات صريحة. الصفحات المربوطة بالبيانات ممكن تتاح للعامة بموافقة صريحة لكل صفحة من حوار النشر. مفيش دفع عام.":"Data stays private unless it is chosen here. These tools affect website data across pages, not ERP records. Currently supported: text, product cards and explicit service names. Pages bound to data can go public with explicit approval for each page in the publish dialog. There is no public checkout.",
+  "الصفحة وصلت حد ٥٠٠ عنصر. القائمة بتتوسّع ١٢ كارت في الصفحة، فشيل كروت أو أقسام قبل ما تحوّل الكارت لقائمة.":"This page has reached its 500-element limit. A catalogue list expands to 12 cards per page, so take cards or sections off this page before switching the card to a list.",
+  "القسم ده هياخد أكتر من ١٢ كارت منتج. قلّل العدد أو قسّمه قبل الحفظ.":"This section would hold more than 12 product cards. Lower the number or split the section before saving.",
   "التوفر":"Availability",
 };
 export function t(ar:string):string{if(current==='ar')return ar;const v=en[ar];return v&&v.length>0?v:ar;}
