@@ -97,6 +97,16 @@ A release (`deploy.sh <sha>`):
    carries the edge's own `docker logs`, its nginx error log and the `active.conf` it loaded;
 6. only then stops the previous slot, and writes `active-slot` and `.env`.
 
+The edge logs what the http context does to `/var/log/nginx/edge-error.log` inside the container,
+at `notice`, and the release dump reads it with `docker compose exec -T edge tail`. That file exists
+because `docker logs mizan-edge-1` is not enough to diagnose a failed release: nginx logs a reload
+and a refused upstream below `warn`, so a `warn` stderr log shows nothing but the entrypoint's own
+startup lines, and a recreated container takes its logs with it. The file is inside the container,
+so it resets when the edge is recreated and needs no rotation.
+
+`edge/nginx.conf` is a bind mount, so a change to it goes live with `nginx -t` and
+`nginx -s reload` - no container recreate, no dark window.
+
 Anything that fails at 3-5 stops the new slot, leaves the serving one alone and exits non-zero.
 The edge answers 502 in about a second if the slot behind it is down (`proxy_connect_timeout 2s`,
 `proxy_next_upstream off`) rather than holding the request.

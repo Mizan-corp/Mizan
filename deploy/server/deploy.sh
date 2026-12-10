@@ -97,10 +97,11 @@ abandon() {   # the slot that was serving stays; the new one goes away
 dump_edge() {   # dump_edge "<why>": print the edge's state, then abandon with the same message
   echo "== edge diagnostics" >&2
   docker compose --env-file .env.next ps edge >&2 2>&1 || true
-  echo "-- docker logs mizan-edge-1 (nginx logs its errors to stderr, so they are here)" >&2
+  echo "-- docker logs mizan-edge-1 (the entrypoint's own lines; nginx logs its http errors to a file)" >&2
   docker logs --tail 120 mizan-edge-1 >&2 2>&1 || true
-  echo "-- /var/log/nginx/error.log inside the container, if the config writes one" >&2
-  docker compose --env-file .env.next exec -T edge tail -n 120 /var/log/nginx/error.log >&2 2>&1 || true
+  echo "-- /var/log/nginx/edge-error.log inside the edge, notice level, which is where a reload and a" >&2
+  echo "   refused upstream are written" >&2
+  docker compose --env-file .env.next exec -T edge tail -n 200 /var/log/nginx/edge-error.log >&2 2>&1 || true
   echo "-- edge/active.conf as the edge last loaded it" >&2
   cat edge/active.conf >&2 2>&1 || true
   abandon "$1"

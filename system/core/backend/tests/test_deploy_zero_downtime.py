@@ -239,13 +239,23 @@ class Release(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("== edge diagnostics", result.stderr)
         self.assertIn("docker logs", result.stderr)
-        self.assertIn("-- /var/log/nginx/error.log inside the container", result.stderr)
+        self.assertIn("/var/log/nginx/edge-error.log", result.stderr)
         self.assertIn("-- edge/active.conf as the edge last loaded it", result.stderr)
         self.assertIn("api-a:8000", result.stderr)
         self.assertTrue([c for c in self.calls() if "logs --tail 120 mizan-edge-1" in c], self.calls())
-        self.assertTrue([c for c in self.calls() if "tail -n 120 /var/log/nginx/error.log" in c], self.calls())
+        self.assertTrue([c for c in self.calls() if "tail -n 200 /var/log/nginx/edge-error.log" in c], self.calls())
         self.assertIn("api-a:8000", self.active())
         self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
+
+    def test_the_edge_writes_its_runtime_errors_where_a_dump_can_read_them(self):
+        # docker logs on this host shows the entrypoint's startup lines and nothing else: nginx's
+        # own notices are below warn, so a `warn` stderr log filters out even a reload. The http
+        # context therefore logs to a file at notice, and that file is what the dump reads.
+        conf = (REPO / "deploy" / "server" / "edge" / "nginx.conf").read_text()
+        self.assertIn("error_log /var/log/nginx/edge-error.log notice;", conf)
+        http = conf.split("http {", 1)[1]
+        self.assertIn("edge-error.log notice;", http)
+        self.assertIn("tail -n 200 /var/log/nginx/edge-error.log", DEPLOY.read_text())
 
     def test_the_old_slot_is_never_removed_as_an_orphan(self):
         # --remove-orphans would delete the slot that is still serving.
