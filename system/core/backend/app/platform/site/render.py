@@ -310,7 +310,10 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             card_classes.append(f"mz-border-{border}")
         card_class = _esc(" ".join(card_classes))
         href = _content_ref(node, lang, "href")
-        link = _safe_href(href) if isinstance(href, str) else None
+        # _site_link, like the button: a card whose author typed "/services" is a page of this
+        # site, and the published page lives under /site/<slug>. Without it the card's link
+        # dropped the site prefix and left the site (the button branch already did this).
+        link = _site_link(_safe_href(href), link_base) if isinstance(href, str) and _safe_href(href) else None
         if link:
             return f'<a class="{card_class}" href="{_esc(link)}">{kids}</a>'
         return f'<div class="{card_class}">{kids}</div>'
