@@ -1,8 +1,17 @@
 #!/bin/sh
 # One-time move from the single api/web containers to the two-slot layout with an edge
-# (deploy/server/compose.yaml, docs/deploy-homie.md). Run by hand on homie as the owner:
+# (deploy/server/compose.yaml, docs/deploy-homie.md). Run by hand on homie as the owner.
+#
+# It starts itself in the background and logs to cutover.log. The session that starts it can be
+# cut at 30 s - an SSH command, a tunnel - and the cutover takes longer than that, so the run must
+# not depend on the caller staying connected:
 #
 #   cd /srv/mizan && ./cutover-to-slots.sh
+#   tail -f /srv/mizan/cutover.log
+#
+# It prints the pid and the log path and returns at once. The last line of the log is either
+# "Cut over." or the reason it stopped. --foreground runs it inline instead, for a console on the
+# host itself.
 #
 # Safe to run again: it reads what is actually running, so a run that died halfway is
 # finished by the next one instead of leaving two slots fighting over a port.
@@ -18,14 +27,42 @@
 # legacy containers release 18000 and 18080 and the edge takes them.
 set -eu
 ALLOW_SWAP_PRESSURE=${ALLOW_SWAP_PRESSURE:-0}
+FOREGROUND=0
 for arg in "$@"; do
   case "$arg" in
     --allow-swap-pressure) ALLOW_SWAP_PRESSURE=1 ;;
-    *) echo "Unknown argument: $arg" >&2; echo "Usage: $0 [--allow-swap-pressure]" >&2; exit 2 ;;
+    --foreground) FOREGROUND=1 ;;
+    --detach) FOREGROUND=0 ;;
+    *) echo "Unknown argument: $arg" >&2; echo "Usage: $0 [--allow-swap-pressure] [--foreground]" >&2; exit 2 ;;
   esac
 done
+# Absolute path to this script, resolved before the cd below: the detached child is re-executed
+# from a different working directory, and a relative $0 would not survive it.
+case "$0" in
+  /*) SELF=$0 ;;
+  *) SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0") ;;
+esac
 ROOT=${MIZAN_HOME:-/srv/mizan}
 cd "$ROOT"
+
+# Detached by default: re-exec in the background with a log, so a caller that is cut at 30 s leaves
+# the cutover running instead of killing it halfway through. MIZAN_CUTOVER_DETACHED stops the child
+# from detaching again.
+if [ "$FOREGROUND" != 1 ] && [ "${MIZAN_CUTOVER_DETACHED:-0}" != 1 ]; then
+  LOG=${CUTOVER_LOG:-$ROOT/cutover.log}
+  : > "$LOG"
+  if command -v setsid >/dev/null 2>&1; then
+    MIZAN_CUTOVER_DETACHED=1 setsid nohup "$SELF" "$@" --foreground >"$LOG" 2>&1 </dev/null &
+  else
+    MIZAN_CUTOVER_DETACHED=1 nohup "$SELF" "$@" --foreground >"$LOG" 2>&1 </dev/null &
+  fi
+  pid=$!
+  echo "started the cutover in the background: pid $pid, log $LOG"
+  echo "poll it with:"
+  echo "  tail -f $LOG"
+  echo "  grep -q '^Cut over\\.' $LOG && echo done"
+  exit 0
+fi
 LEGACY=compose.legacy.yaml
 SLOTS=compose.slots.yaml
 API_A=18010 WEB_A=18081 API_B=18011 WEB_B=18082
@@ -175,11 +212,17 @@ if [ "$swap_pressure" = 1 ]; then
   echo "   swap pressure seen; --allow-swap-pressure was given, continuing."
 fi
 
-# The edge config is checked before anything is started, in a throwaway container: a config
-# error here would otherwise be discovered by the edge failing to start on the public ports.
-echo "== checking the edge config"
-docker run --rm -v "$ROOT/edge/nginx.conf:/etc/nginx/nginx.conf:ro" \
-  -v "$ROOT/edge/active.conf:/etc/nginx/active.conf:ro" nginx:1.27-alpine nginx -t
+# The edge config is checked in two places, because the two checks prove different things.
+#
+# First, that the file parses, with the upstreams stubbed. nginx resolves an upstream name when it
+# loads the config, so checking the real active.conf here would fail on a slot container that does
+# not exist yet - which is exactly the state this script runs in. A syntax error still shows up.
+echo "== checking the edge config (upstreams stubbed)"
+printf 'upstream mizan_api { server 127.0.0.1:9; }\nupstream mizan_web { server 127.0.0.1:9; }\n' > edge/active.conf.syntax
+docker run --rm --network none \
+  -v "$ROOT/edge/nginx.conf:/etc/nginx/nginx.conf:ro" \
+  -v "$ROOT/edge/active.conf.syntax:/etc/nginx/active.conf:ro" nginx:1.27-alpine nginx -t
+rm -f edge/active.conf.syntax
 
 # Both slots, on the release that is already running, on their own loopback ports. `up -d` is
 # idempotent, so a second run leaves running containers alone.
@@ -191,6 +234,22 @@ wait_for "$API_A" api.allmizan.live /api/health 60 || { echo "api-a never answer
 wait_for "$API_B" api.allmizan.live /api/health 60 || { echo "api-b never answered on $API_B: nothing changed, the legacy containers still serve." >&2; exit 1; }
 wait_for "$WEB_A" allmizan.live / 30 || { echo "web-a never answered on $WEB_A: nothing changed, the legacy containers still serve." >&2; exit 1; }
 wait_for "$WEB_B" allmizan.live / 30 || { echo "web-b never answered on $WEB_B: nothing changed, the legacy containers still serve." >&2; exit 1; }
+# Second, the real file against the slot containers that are running now: this is the check that
+# proves the names in active.conf resolve, and it can only run once they exist. Same network as the
+# edge, so a name that resolves here is the name the edge itself will use.
+echo "== checking the edge config against the running slots"
+if ! docker run --rm --network "$NET" \
+  -v "$ROOT/edge/nginx.conf:/etc/nginx/nginx.conf:ro" \
+  -v "$ROOT/edge/active.conf:/etc/nginx/active.conf:ro" nginx:1.27-alpine nginx -t; then
+  docker compose -f "$SLOTS" stop api-a api-b web-a web-b >/dev/null 2>&1 || true
+  echo >&2
+  echo "The edge config does not resolve against the slots, so the edge would not start on the" >&2
+  echo "public ports. The slots are stopped again and the legacy containers still serve: nothing" >&2
+  echo "else has been changed. The upstreams in edge/active.conf must be the compose service" >&2
+  echo "names (api-a, web-a), which every slot container answers to on $NET." >&2
+  exit 1
+fi
+
 # api-b was only started to prove the second slot works; a stays the serving one.
 docker compose -f "$SLOTS" stop api-b web-b >/dev/null
 
