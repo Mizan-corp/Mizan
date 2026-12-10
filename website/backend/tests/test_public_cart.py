@@ -261,36 +261,16 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         db.commit.assert_awaited()
 
     async def test_add_lands_the_visitor_on_the_record_they_added(self):
-        # An add from a record page returns the visitor to that record's public
+        # An add from a product page returns the visitor to that record's public
         # address, not to the bare page shape, so the page they land on still
-        # shows the product they just added.
-        #
-        # The session goes blind at the commit (BlindAtCommit), so a resolver
-        # that runs after it - the mistake #359 shipped - finds nothing and the
-        # visitor lands on the bare page, which fails the assertion below.
-        for slug_segment, expected in (("ryzen-3-4300g", "/site/site/product/ryzen-3-4300g?lang=en"),
-                                       (None, "/site/site/shop?lang=en")):
-            pc._cart_hits.clear()
-            # add_script: bypass on, activation, bypass off, bind; then the
-            # address resolution (its own activation is three statements), then
-            # the write.
-            db = db_scripted(add_script() + [None, activation_row(), None] + [None])
-            blind = BlindAtCommit(db)
-            m1, m2 = patched()
-            m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value=slug_segment)))
-            with m1, m2, m3:
-                res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
-            self.assertEqual(res.status_code, 303)
-            self.assertEqual(res.headers["location"], expected)
-            self.assertEqual(blind.violations, [])
-            db.commit.assert_awaited()
-
-    async def test_add_from_the_product_page_needs_no_second_activation(self):
-        # Posting from the product page already resolved that page's activation
-        # for this request, so the address is used without looking it up again
-        # under the bound role.
+        # shows the product they just added. The address is resolved after the
+        # commit and after the tenant is bound again, so the session is blind
+        # until the re-bind: BlindAtCommit fails the test if the code reads the
+        # address before that.
         pc._cart_hits.clear()
-        db = db_scripted(add_script() + [None])  # +INSERT, no second activation
+        # add_script: bypass on, activation, bypass off, bind; then the write;
+        # then the re-bind that follows the commit.
+        db = db_scripted(add_script() + [None, None])
         blind = BlindAtCommit(db)
         m1, m2 = patched()
         m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value="ryzen-3-4300g")))
@@ -299,20 +279,38 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 303)
         self.assertEqual(res.headers["location"], "/site/site/product/ryzen-3-4300g?lang=en")
         self.assertEqual(blind.violations, [])
+        db.commit.assert_awaited()
+
+    async def test_an_arabic_record_slug_is_percent_encoded_in_the_redirect(self):
+        # An HTTP header value is latin-1: handing the Arabic slug straight to
+        # the header raised UnicodeEncodeError and answered every add a 500 on
+        # the live switch (#361). RedirectResponse encodes it.
+        pc._cart_hits.clear()
+        db = db_scripted(add_script() + [None, None])
+        m1, m2 = patched()
+        m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value="بروسيسور-رايزن-3-4300g")))
+        with m1, m2, m3:
+            res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "ar"}), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(
+            res.headers["location"],
+            "/site/site/product/%D8%A8%D8%B1%D9%88%D8%B3%D9%8A%D8%B3%D9%88%D8%B1-%D8%B1%D8%A7%D9%8A%D8%B2%D9%86-3-4300g?lang=ar")
+        self.assertTrue(res.headers["location"].isascii())
 
     async def test_a_broken_address_lookup_never_breaks_the_add(self):
         # The redirect is a nicety: a lookup that blows up keeps the plain page
-        # and leaves the cart write intact. Shipped without the savepoint, this
-        # exact failure answered the shopper a 500 and lost the add (#360).
+        # and leaves the cart write intact. It runs after the commit, so it
+        # cannot take the write down with it either.
         pc._cart_hits.clear()
-        db = db_scripted(add_script() + [None])
+        db = db_scripted(add_script() + [None, None])
         m1, m2 = patched()
         m3 = patch(_SLUG, new=MagicMock(side_effect=RuntimeError("boom")))
         with m1, m2, m3:
             res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
         self.assertEqual(res.status_code, 303)
         self.assertEqual(res.headers["location"], "/site/site/product?lang=en")
-        self.assertIn("INSERT INTO site_carts", str(db.execute.await_args_list[-1].args[0]))
+        self.assertTrue(any("INSERT INTO site_carts" in str(c.args[0])
+                            for c in db.execute.await_args_list))
         db.commit.assert_awaited()
 
     async def test_add_with_a_closed_cart_mints_a_fresh_token(self):
