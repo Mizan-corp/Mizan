@@ -4,6 +4,36 @@ Design for the gap found on 2026-12-10: the catalogue page shows products with p
 pictures, and nothing on a card opens the product. Not a rendering accident - the card emits
 a plain `<div class="mz-card">` (95 of them on the live Arabic catalogue, zero anchors).
 
+## The route, as it already is (settled by reading the code, 2026-12-10)
+
+The product route is built and it is already slug-addressed, not id-addressed:
+
+- `public_pages.py` serves `/site/{slug}/product/{item_slug}` (`public_product`). The segment is
+  resolved by `inventory_cards.resolve_route_item_slug` into a consented product id, and the page
+  rendered is the published page whose path is `product`.
+- The canonical address is `/product/<slug>`. The older page-scoped `/product/p/<id>` shape stays
+  reachable and permanently redirects to the canonical one, and it is what keeps an old link
+  working after a slug change.
+- **Renames.** A changed slug retires the old slug address (it 404s) and the id address still
+  resolves and redirects to the new canonical. That is the answer the contract needed: the rename
+  is deliberate, not an accident, and nothing silently keeps serving the old address.
+- **Collisions.** The resolver refuses an ambiguous key - two products on one slug resolve to
+  nothing rather than picking one, so a collision is a dead address, never the wrong product. A
+  product with no slug falls back to its normalized name.
+- Resolution is consent-scoped: the segment only matches inside the recorded v4 policy's product
+  list, so an unconsented product answers exactly like a missing one.
+- The read is built: `SourceContext.route_item` carries the item key, item bindings read it, and
+  the publish dry-run resolves the tree once per real exposable record.
+
+## The one thing the route does not do yet
+
+`Product.slug` is a single column. There is no Arabic slug and no English slug, so "the Arabic
+page links to the Arabic slug and the English page to the English one" is not true today: one
+product has one address in both languages. Making the item segment per language is therefore an
+inventory-side change (a slug per language, its uniqueness rule, and the migration), not a
+routing change - and it is the first build step, because the card's link has to know which
+address to emit for the page's language.
+
 ## What already exists (checked in the code, not assumed)
 
 - **Route-parameterized pages.** A published page whose tree carries a v2 *route* binding
@@ -37,11 +67,10 @@ a plain `<div class="mz-card">` (95 of them on the live Arabic catalogue, zero a
 
 ## The three steps, smallest first
 
-1. **Write the route contract down and make it real.** One documented shape
-   (`/site/<slug>/<product-page-path>/<product-slug>`), the visitor route resolving the last
-   segment into `route_item`, and a test that a request for a real product renders the template
-   with that product's bound fields. If a route of this shape already works, this step is the
-   test and the doc, nothing more.
+1. **Make the item segment per language.** A slug per language on the product, its uniqueness
+   rule (per language, per workspace), and the migration; the resolver matches the slug of the
+   language the page is being served in, and the card emits the address for the page's language.
+   Everything else about the route already works and is tested by use.
 2. **Let a card carry its product's route.** A card inside a product collection gets a route
    link the same way `add_to_cart` gets one: a binding on the card (`mode: "route"`, the
    collection's module/source), resolved per item, and rendered as `href` on the card's anchor.
