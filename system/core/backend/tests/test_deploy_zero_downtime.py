@@ -33,6 +33,9 @@ with open(os.environ.get("STUB_LOG", "/dev/null"), "a") as fh:
     fh.write("docker " + " ".join(args) + "\\n")
 missing = [x for x in os.environ.get("STUB_MISSING", "").split(",") if x]
 stopped = [x for x in os.environ.get("STUB_STOPPED", "").split(",") if x]
+if args[:1] == ["inspect"] and "-f" in args and "IPAddress" in " ".join(args):
+    print(os.environ.get("STUB_EDGE_IP", "172.18.0.5"))
+    sys.exit(0)
 if args[:1] == ["inspect"]:
     name = args[-1]
     if name in missing:
@@ -42,6 +45,15 @@ if args[:1] == ["inspect"]:
     sys.exit(0)
 if args[:1] == ["start"] and args[-1] in missing:
     sys.exit(1)
+if args[:1] == ["stats"]:
+    print("5.5MiB / 64MiB" if "preflight" in args[-1] else "190.0MiB / 512MiB")
+    sys.exit(0)
+if args[:1] == ["run"] and "getent" in args:
+    print(os.environ.get("STUB_EDGE_IP", "172.18.0.5") + "  " + args[-1])
+    sys.exit(0)
+if args[:1] == ["run"]:
+    print("container-id")
+    sys.exit(0)
 if args[:1] == ["exec"] and "psql" in " ".join(args):
     print("1")
     sys.exit(0)
@@ -58,10 +70,11 @@ if "storage/kv" in url:
     print('{"primary":"none"}')
     print("200")
     sys.exit(0)
-port = re.search(r":(\\d+)", url).group(1)
 if "/api/version" in url:
     print('{"commit": "%s"}' % (os.environ.get("STUB_VERSION") or os.environ["STUB_TAG"]))
     sys.exit(0)
+_m = re.search(r":(\\d+)", url)
+port = _m.group(1) if _m else "443"
 if "/api/health" in url:
     if mode == "health-fail" and port != "18000":
         sys.exit(22)
@@ -320,6 +333,85 @@ class CutoverOrder(unittest.TestCase):
         cutover = self.docs.index("./cutover-to-slots.sh")
         guard = self.docs.index("systemctl restart mizan-guard")
         self.assertLess(cutover, guard)
+
+
+class Cutover(unittest.TestCase):
+    """The cutover on a host that is short of memory must stop before it changes anything."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "edge").mkdir()
+        (self.root / "edge" / "active.conf").write_text(
+            "upstream mizan_api { server mizan-api-a:8000; }\n"
+            "upstream mizan_web { server mizan-web-a:8080; }\n"
+        )
+        (self.root / "edge" / "nginx.conf").write_text("# stub\n")
+        (self.root / "compose.yaml").write_text("name: mizan\nservices:\n  api:\n    image: x:1\n")
+        (self.root / "compose.slots.yaml").write_text("name: mizan\nservices:\n  edge:\n    image: nginx:1.27-alpine\n")
+        (self.root / "deploy.sh").write_text("#!/bin/sh\necho legacy\n")
+        (self.root / "deploy.slots.sh").write_text("#!/bin/sh\necho slots\n")
+        (self.root / ".env").write_text(f"MIZAN_TAG={NEW}\n")
+        self.meminfo = self.root / "meminfo"
+        self.log = self.root / "calls.log"
+        self.log.write_text("")
+        self.stubs = self.root / "bin"
+        self.stubs.mkdir()
+        write(self.stubs / "docker", DOCKER_STUB)
+        write(self.stubs / "curl", CURL_STUB)
+        write(self.stubs / "sleep", SLEEP_STUB)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def meminfo_with(self, available_mb, swap_used_mb=772):
+        self.meminfo.write_text(
+            f"MemTotal: 2000000 kB\nMemAvailable: {available_mb * 1024} kB\n"
+            f"SwapTotal: 1000000 kB\nSwapFree: {(1000 - swap_used_mb) * 1024} kB\n"
+        )
+
+    def run_cutover(self):
+        env = {
+            "PATH": f"{self.stubs}:" + os.environ.get("PATH", "/usr/bin:/bin"),
+            "MIZAN_HOME": str(self.root),
+            "MEMINFO": str(self.meminfo),
+            "STUB_LOG": str(self.log),
+            "STUB_TAG": NEW,
+        }
+        return subprocess.run(
+            ["sh", str(REPO / "deploy" / "server" / "cutover-to-slots.sh")],
+            capture_output=True, text=True, env=env, timeout=120,
+        )
+
+    def calls(self):
+        return [line for line in self.log.read_text().splitlines() if line]
+
+    def test_it_refuses_to_start_on_a_box_that_cannot_take_the_peak(self):
+        self.meminfo_with(available_mb=100)
+        result = self.run_cutover()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Not enough memory", result.stderr)
+        self.assertIn("available 100 MB", result.stdout)
+        self.assertIn("needs", result.stdout)
+        self.assertFalse([c for c in self.calls() if "up -d" in c], "it started containers anyway")
+        self.assertEqual((self.root / "deploy.sh").read_text(), "#!/bin/sh\necho legacy\n")
+
+    def test_the_threshold_is_measured_not_guessed(self):
+        self.meminfo_with(available_mb=2000)
+        result = self.run_cutover()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        # one slot (190) + the edge (5) + 64 margin
+        self.assertIn("one API slot 190 MB", result.stdout)
+        self.assertIn("the edge 5 MB", result.stdout)
+        self.assertIn("needs 259 MB", result.stdout)
+
+    def test_the_memory_check_runs_before_anything_is_started(self):
+        self.meminfo_with(available_mb=2000)
+        self.run_cutover()
+        calls = self.calls()
+        measured = next(i for i, c in enumerate(calls) if "mizan-edge-preflight" in c and c.startswith("docker run"))
+        started = next(i for i, c in enumerate(calls) if "up -d" in c)
+        self.assertLess(measured, started)
 
 
 class Guard(unittest.TestCase):

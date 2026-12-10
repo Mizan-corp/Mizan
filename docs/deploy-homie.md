@@ -131,6 +131,15 @@ on a host without one it still watches `mizan-api-1`).
 The cutover also holds `/srv/mizan/deploy.lock` while it runs and refuses to start if a release is
 already running, so the two cannot interleave.
 
+Before it starts anything, the cutover checks memory. At its peak it holds the legacy containers,
+both slots and the edge at the same time, and homie is a 2 GB box that runs close to its limit. The
+threshold is measured, not guessed: the script starts the edge once in a throwaway container on no
+network with a stub config, reads its footprint from `docker stats`, reads one API slot the same way
+from the container that is running now, and requires `MemAvailable` to cover one slot plus the edge
+plus 64 MB. It prints all three numbers first. If the box cannot take the peak it stops there:
+nothing is started, nothing is renamed, `deploy.sh` is untouched, and running the cutover again when
+the box is quieter is the whole fix.
+
 The cutover keeps the running `compose.yaml` as `compose.legacy.yaml` and the running `deploy.sh`
 as `deploy.legacy.sh` before anything else, and prints the command that puts the box back exactly
 as it is today:

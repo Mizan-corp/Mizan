@@ -82,6 +82,45 @@ echo "  docker rm -f mizan-edge-1 mizan-api-a-1 mizan-api-b-1 mizan-web-a-1 miza
 echo "    && cd $ROOT && cp deploy.legacy.sh deploy.sh && docker compose -f $LEGACY up -d --remove-orphans"
 echo
 
+# Memory first. homie has 2 GB and runs close to it: the cutover briefly holds the legacy
+# containers, both slots and the edge at the same time. The threshold is not a guess - the edge
+# is started once here (no network, nothing published) and measured, and one slot is measured
+# from the API container that is running now.
+MEMINFO=${MEMINFO:-/proc/meminfo}
+mem_mb() { sed -n 's/^\([0-9.]*\)\(MiB\|GiB\|KiB\).*/\1 \2/p' | awk '{u=$2; v=$1; if (u=="GiB") v*=1024; else if (u=="KiB") v/=1024; printf "%d\n", v}'; }
+echo "== checking memory"
+avail_mb=$(awk '/^MemAvailable:/{printf "%d\n", $2/1024}' "$MEMINFO")
+swap_mb=$(awk '/^SwapTotal:/{t=$2} /^SwapFree:/{f=$2} END{printf "%d\n", (t-f)/1024}' "$MEMINFO")
+printf 'upstream mizan_api { server 127.0.0.1:9; }\nupstream mizan_web { server 127.0.0.1:9; }\n' > edge/active.conf.preflight
+docker rm -f mizan-edge-preflight >/dev/null 2>&1 || true
+docker run -d --rm --name mizan-edge-preflight --network none \
+  -v "$ROOT/edge/nginx.conf:/etc/nginx/nginx.conf:ro" \
+  -v "$ROOT/edge/active.conf.preflight:/etc/nginx/active.conf:ro" \
+  nginx:1.27-alpine >/dev/null
+sleep 3
+edge_mb=$(docker stats --no-stream --format '{{.MemUsage}}' mizan-edge-preflight 2>/dev/null | mem_mb)
+if [ -z "${edge_mb:-}" ] || [ "$edge_mb" -lt 1 ]; then
+  echo "could not measure the edge: it did not stay up. Its log:" >&2
+  docker logs mizan-edge-preflight >&2 2>&1 || true
+  docker rm -f mizan-edge-preflight >/dev/null 2>&1 || true
+  exit 1
+fi
+docker stop mizan-edge-preflight >/dev/null 2>&1 || true
+rm -f edge/active.conf.preflight
+api_mb=$(docker stats --no-stream --format '{{.MemUsage}}' mizan-api-1 2>/dev/null | mem_mb)
+[ -n "${api_mb:-}" ] && [ "$api_mb" -ge 1 ] || api_mb=256   # no legacy container to measure
+required_mb=$((api_mb + edge_mb + 64))
+echo "   available ${avail_mb} MB, swap in use ${swap_mb} MB"
+echo "   one API slot ${api_mb} MB (measured on the running container), the edge ${edge_mb} MB (measured just now), 64 MB margin"
+echo "   the cutover needs ${required_mb} MB free at its peak"
+if [ "$avail_mb" -lt "$required_mb" ]; then
+  echo >&2
+  echo "Not enough memory to cut over safely: ${avail_mb} MB available, ${required_mb} MB needed." >&2
+  echo "Nothing has been changed. Free memory on homie first (check what is holding it: docker stats)," >&2
+  echo "or run this again when the box is quieter." >&2
+  exit 1
+fi
+
 # The edge config is checked before anything is started, in a throwaway container: a config
 # error here would otherwise be discovered by the edge failing to start on the public ports.
 echo "== checking the edge config"
