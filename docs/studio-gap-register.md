@@ -303,6 +303,20 @@ per-language copy is not yet authorable (see above).
     on any page can use the same box. Pinned by test_site_image_frame.py and the
     frame cases in treerender.test.ts / nativePresets.test.ts.
 
+23. **A click inside an expanded card selected nothing** — RESOLVED 2026-12-10. In the
+    canvas, clicking a product's name, price or picture inside a repeated card did
+    nothing: the breadcrumb stayed on «Page» and no item panel opened, while the same
+    click on any node outside the repeat selected normally. The canvas resolves a
+    click by mapping the rendered element's id back to an authored node
+    (`nativeProjectionMap`), and that map covered the card repeat (schema v1) but not
+    the category repeat (schema v2) the parts page uses: the copies themselves were
+    mapped and their children were not, so the click landed on an id the tree never
+    had and the handler returned before selecting anything. Both card schemas now map
+    through the same branch, matching each copy child to the template child by kind,
+    so a record without a price still maps its name and picture. Selecting the same
+    node from the layers panel always worked; this was the canvas path only. Pinned
+    by nativeCardRepeats.test.ts::maps a category repeat the same way.
+
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
 in source 2026-11-25: "كل الصفحات ←" is a search-reset button rendered only
