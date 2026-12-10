@@ -3,10 +3,12 @@ import type {PageNode} from './pagetree';
 import type {CardPlan} from './nativeCards';
 import {getUILang,t} from './uiStrings';
 import {siteRequestHeaders} from './sitePages';
-export function NativeCardHint({language,onSelectParent}:{language:'en'|'ar';onSelectParent:()=>void}){
+export function NativeCardHint({onSelectParent}:{onSelectParent:()=>void}){
  // The binding lives on the column, so the element an author picks inside a card never
- // mentions it. Say so here and put the column one click away.
- return <section className="native-data-controls"><p>{language==='en'?'This element is part of a product card. The card repeats from the catalogue, and that connection lives on the card column itself.':'العنصر ده جزء من كارت منتج. الكارت بيكرّر من الكتالوج، والربط ده على عمود الكارت نفسه.'}</p><button type="button" onClick={onSelectParent}>{language==='en'?'Open the card column':'افتح عمود الكارت'}</button></section>;
+ // mentions it. Say so here and put the column one click away. The sentence is UI chrome,
+ // so it follows the interface language, not the language the author is writing content in.
+ const ar=getUILang()==='ar';
+ return <section className="native-data-controls"><p>{ar?'العنصر ده جزء من كارت منتج. الكارت بيكرّر من الكتالوج، والربط ده على عمود الكارت نفسه.':'This element is part of a product card. The card repeats from the catalogue, and that connection lives on the card column itself.'}</p><button type="button" onClick={onSelectParent}>{ar?'افتح عمود الكارت':'Open the card column'}</button></section>;
 }
 export default function NativeCardControls({node,language,onChange,apiBase,soloRow,onSoloRow}:{node:PageNode;language:'en'|'ar';apiBase:string;soloRow:boolean;onSoloRow:()=>void;onChange:(plan:CardPlan|null)=>void}){
  const ar=true; // Arabic-first UI chrome, content lang suffix kept
