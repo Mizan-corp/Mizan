@@ -364,13 +364,17 @@ class Cutover(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def meminfo_with(self, available_mb, swap_used_mb=772):
+    def meminfo_with(self, available_mb, swap_used_mb=772, free_mb=107, swap_total_mb=6144):
+        # homie as measured: 1967 MB of RAM, 107 MB free against 648 MB available, 6 GB of swap
+        # with 772 MB in use. `free` is the small number; the cutover has to decide on available.
         self.meminfo.write_text(
-            f"MemTotal: 2000000 kB\nMemAvailable: {available_mb * 1024} kB\n"
-            f"SwapTotal: 1000000 kB\nSwapFree: {(1000 - swap_used_mb) * 1024} kB\n"
+            f"MemTotal: {1967 * 1024} kB\nMemFree: {free_mb * 1024} kB\n"
+            f"MemAvailable: {available_mb * 1024} kB\n"
+            f"SwapTotal: {swap_total_mb * 1024} kB\n"
+            f"SwapFree: {(swap_total_mb - swap_used_mb) * 1024} kB\n"
         )
 
-    def run_cutover(self):
+    def run_cutover(self, *args):
         env = {
             "PATH": f"{self.stubs}:" + os.environ.get("PATH", "/usr/bin:/bin"),
             "MIZAN_HOME": str(self.root),
@@ -379,7 +383,7 @@ class Cutover(unittest.TestCase):
             "STUB_TAG": NEW,
         }
         return subprocess.run(
-            ["sh", str(REPO / "deploy" / "server" / "cutover-to-slots.sh")],
+            ["sh", str(REPO / "deploy" / "server" / "cutover-to-slots.sh"), *args],
             capture_output=True, text=True, env=env, timeout=120,
         )
 
@@ -404,6 +408,27 @@ class Cutover(unittest.TestCase):
         self.assertIn("one API slot 190 MB", result.stdout)
         self.assertIn("the edge 5 MB", result.stdout)
         self.assertIn("needs 259 MB", result.stdout)
+
+    def test_it_decides_on_available_and_says_so(self):
+        # The box as it is: 107 MB free, 648 MB available. `free` would look like a refusal.
+        self.meminfo_with(available_mb=648, free_mb=107)
+        result = self.run_cutover()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("free 107 MB, available 648 MB, swap in use 772 MB of 6144 MB", result.stdout)
+        self.assertIn("decides on available, not on free", result.stdout)
+
+    def test_a_swapping_box_needs_the_flag(self):
+        self.meminfo_with(available_mb=648, swap_used_mb=2000)
+        result = self.run_cutover()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("The box is swapping", result.stderr)
+        self.assertIn("--allow-swap-pressure", result.stderr)
+        self.assertFalse([c for c in self.calls() if "up -d" in c], "it started containers anyway")
+        self.assertEqual((self.root / "deploy.sh").read_text(), "#!/bin/sh\necho legacy\n")
+        # The same box goes through once whoever is on it says so.
+        again = self.run_cutover("--allow-swap-pressure")
+        self.assertEqual(again.returncode, 0, again.stderr + again.stdout)
+        self.assertIn("--allow-swap-pressure was given", again.stdout)
 
     def test_the_memory_check_runs_before_anything_is_started(self):
         self.meminfo_with(available_mb=2000)

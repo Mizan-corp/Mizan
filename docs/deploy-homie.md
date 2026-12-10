@@ -136,9 +136,24 @@ both slots and the edge at the same time, and homie is a 2 GB box that runs clos
 threshold is measured, not guessed: the script starts the edge once in a throwaway container on no
 network with a stub config, reads its footprint from `docker stats`, reads one API slot the same way
 from the container that is running now, and requires `MemAvailable` to cover one slot plus the edge
-plus 64 MB. It prints all three numbers first. If the box cannot take the peak it stops there:
-nothing is started, nothing is renamed, `deploy.sh` is untouched, and running the cutover again when
-the box is quieter is the whole fix.
+plus 64 MB. If the box cannot take the peak it stops there: nothing is started, nothing is renamed,
+`deploy.sh` is untouched, and running the cutover again when the box is quieter is the whole fix.
+
+It prints `free`, `MemAvailable` and swap in use side by side, and it decides on `MemAvailable`. That
+distinction is the whole point on this box: `free` leaves out the page cache, so it reads 107 MB
+where `MemAvailable` reads 648 MB, and a reader who takes the small number would think the cutover
+refused for the wrong reason. The line that prints the requirement says which number it used.
+
+Swap in use is a second gate with its own line. Above a quarter of swap (512 MB minimum, so 1.5 GB
+on this host) the cutover stops and asks for `--allow-swap-pressure`:
+
+```sh
+cd /srv/mizan && ./cutover-to-slots.sh --allow-swap-pressure
+```
+
+That one is not a refusal, it is a decision left to whoever is on the box: the memory is there, but
+a box already pushing pages out reclaims cache slowly, and a slow reclaim inside the dark window is
+the failure the window cannot afford. Look at what is swapping before passing the flag.
 
 The cutover keeps the running `compose.yaml` as `compose.legacy.yaml` and the running `deploy.sh`
 as `deploy.legacy.sh` before anything else, and prints the command that puts the box back exactly

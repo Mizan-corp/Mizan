@@ -17,6 +17,13 @@
 # the second or two the edge takes to start: both slots are up and answering first, then the
 # legacy containers release 18000 and 18080 and the edge takes them.
 set -eu
+ALLOW_SWAP_PRESSURE=${ALLOW_SWAP_PRESSURE:-0}
+for arg in "$@"; do
+  case "$arg" in
+    --allow-swap-pressure) ALLOW_SWAP_PRESSURE=1 ;;
+    *) echo "Unknown argument: $arg" >&2; echo "Usage: $0 [--allow-swap-pressure]" >&2; exit 2 ;;
+  esac
+done
 ROOT=${MIZAN_HOME:-/srv/mizan}
 cd "$ROOT"
 LEGACY=compose.legacy.yaml
@@ -86,11 +93,26 @@ echo
 # containers, both slots and the edge at the same time. The threshold is not a guess - the edge
 # is started once here (no network, nothing published) and measured, and one slot is measured
 # from the API container that is running now.
+#
+# The decision is made on MemAvailable, never on `free`. `free` leaves out the page cache, and on
+# this box the cache is most of the memory (107 MB free against 648 MB available), so `free` says
+# "out of memory" while the kernel has plenty it can hand over. All three numbers are printed
+# together and the deciding one is named, so nobody reads `free` and thinks the cutover refused
+# for the wrong reason.
+#
+# Swap in use is a second, separate gate. A box already pushing pages out reclaims cache slowly,
+# and a slow reclaim inside the dark window is the failure the window cannot afford. That one is
+# not refused outright: it needs --allow-swap-pressure, so the person running the cutover makes
+# that call knowing the box is swapping.
 MEMINFO=${MEMINFO:-/proc/meminfo}
 mem_mb() { sed -n 's/^\([0-9.]*\)\(MiB\|GiB\|KiB\).*/\1 \2/p' | awk '{u=$2; v=$1; if (u=="GiB") v*=1024; else if (u=="KiB") v/=1024; printf "%d\n", v}'; }
+meminfo_mb() { awk -v key="$1" '$1==key":" {printf "%d\n", $2/1024}' "$MEMINFO"; }
 echo "== checking memory"
-avail_mb=$(awk '/^MemAvailable:/{printf "%d\n", $2/1024}' "$MEMINFO")
-swap_mb=$(awk '/^SwapTotal:/{t=$2} /^SwapFree:/{f=$2} END{printf "%d\n", (t-f)/1024}' "$MEMINFO")
+avail_mb=$(meminfo_mb MemAvailable)
+free_mb=$(meminfo_mb MemFree)
+swap_total_mb=$(meminfo_mb SwapTotal)
+swap_free_mb=$(meminfo_mb SwapFree)
+swap_mb=$((swap_total_mb - swap_free_mb))
 printf 'upstream mizan_api { server 127.0.0.1:9; }\nupstream mizan_web { server 127.0.0.1:9; }\n' > edge/active.conf.preflight
 docker rm -f mizan-edge-preflight >/dev/null 2>&1 || true
 docker run -d --rm --name mizan-edge-preflight --network none \
@@ -110,15 +132,28 @@ rm -f edge/active.conf.preflight
 api_mb=$(docker stats --no-stream --format '{{.MemUsage}}' mizan-api-1 2>/dev/null | mem_mb)
 [ -n "${api_mb:-}" ] && [ "$api_mb" -ge 1 ] || api_mb=256   # no legacy container to measure
 required_mb=$((api_mb + edge_mb + 64))
-echo "   available ${avail_mb} MB, swap in use ${swap_mb} MB"
+swap_limit_mb=${SWAP_LIMIT_MB:-$((swap_total_mb / 4))}
+[ "$swap_limit_mb" -ge 512 ] || swap_limit_mb=512
+echo "   free ${free_mb} MB, available ${avail_mb} MB, swap in use ${swap_mb} MB of ${swap_total_mb} MB"
 echo "   one API slot ${api_mb} MB (measured on the running container), the edge ${edge_mb} MB (measured just now), 64 MB margin"
-echo "   the cutover needs ${required_mb} MB free at its peak"
+echo "   the cutover needs ${required_mb} MB available at its peak, and decides on available, not on free"
 if [ "$avail_mb" -lt "$required_mb" ]; then
   echo >&2
   echo "Not enough memory to cut over safely: ${avail_mb} MB available, ${required_mb} MB needed." >&2
   echo "Nothing has been changed. Free memory on homie first (check what is holding it: docker stats)," >&2
   echo "or run this again when the box is quieter." >&2
   exit 1
+fi
+if [ "$swap_mb" -gt "$swap_limit_mb" ]; then
+  if [ "$ALLOW_SWAP_PRESSURE" != 1 ]; then
+    echo >&2
+    echo "The box is swapping: ${swap_mb} MB in use of ${swap_total_mb} MB, over the ${swap_limit_mb} MB this script accepts." >&2
+    echo "There is enough available memory, but reclaim under swap pressure is slow and the cutover has a dark window." >&2
+    echo "Nothing has been changed. Either wait for the box to settle, or run it again with --allow-swap-pressure" >&2
+    echo "once you have looked at what is swapping and decided the box can take it." >&2
+    exit 1
+  fi
+  echo "   swap is over the ${swap_limit_mb} MB line; --allow-swap-pressure was given, continuing."
 fi
 
 # The edge config is checked before anything is started, in a throwaway container: a config
