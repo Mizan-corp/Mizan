@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {changeCardRepeat,cardRepeatProblem,cardSlotProblem,repeatCardSchema,repeatSchema,validResolvedTree,hasBindings,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
+import {changeCardRepeat,cardRepeatProblem,cardSlotProblem,repeatCardSchema,repeatCategorySchema,repeatSchema,validResolvedTree,hasBindings,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
 import {assertNativeTree,nativeUndo} from './nativeTree';
 import {nativeProjectionMap} from './nativeProjectionMap';
 import {newPagePayload} from './newPage';
@@ -169,6 +169,23 @@ describe('native card repeats (v1)',()=>{
   expect(nativeProjectionMap(source,bad,'en')).toEqual({}); // unverified copies are never mapped
  });
 
+ it('maps a category repeat the same way, so a click inside an expanded card lands on the template',()=>{
+  const {tree,column}=fixture();
+  const category={module:'inventory',source:'category_products',category:'route',limit:3,on_missing:'hide' as const};
+  const source=changeCardRepeat(tree,column.id,'en',slots,category);
+  expect(source.children![0].children![0].repeat?.schema).toBe(repeatCategorySchema);
+  const resolved=structuredClone(tree);
+  const c1=clone(column,'n_aaaaaaaaaaaaaaa1','Widget','10.00 EGP',IMG),c2=clone(column,'n_bbbbbbbbbbbbbbb2','Gadget',null,null);
+  resolved.children![0].children=[c1,c2];
+  const map=nativeProjectionMap(source,resolved,'en');
+  expect(map[c1.id]).toBe(column.id);
+  expect(map[c1.children![0].id]).toBe(column.children![0].id);
+  expect(map[c1.children![1].id]).toBe(column.children![1].id);
+  expect(map[c1.children![2].id]).toBe(column.children![2].id);
+  // A record without a price keeps the name and picture selectable.
+  expect(map[c2.children![0].id]).toBe(column.children![0].id);
+  expect(Object.values(map)).not.toContain('n_bbbbbbbbbbbbbbb2');
+ });
  it('expands and validates Arabic content-language projections independently',()=>{
   const {tree,column}=fixture();
   const source=changeCardRepeat(tree,column.id,'ar',slots,plan);

@@ -1,5 +1,5 @@
 import type {PageNode} from './pagetree';
-import {validResolvedTree} from './nativeBindings';
+import {validResolvedTree,repeatCardSchema,repeatCategorySchema} from './nativeBindings';
 /** Selection-only map built after exact render-copy validation. Never changes stored IDs. */
 export function nativeProjectionMap(source:PageNode,resolved:PageNode,lang:'en'|'ar'):Record<string,string>{
  if(!validResolvedTree(source,resolved,lang))return {};
@@ -10,7 +10,11 @@ export function nativeProjectionMap(source:PageNode,resolved:PageNode,lang:'en'|
   for(const child of ac){
    const plan=child.card?.content[lang];
    if(plan){for(const copy of bc){result[copy.id]=child.id;let cursor=0;for(const target of child.children??[]){const actual=copy.children?.[cursor];if(!actual)continue;if((target.id===plan.targets.price||target.id===plan.targets.image)&&actual.type!==target.type)continue;visit(target,actual);cursor++}}return;}
-   if(child.repeat?.schema==='mizan.page-repeat.experimental.v1'&&child.repeat.content[lang]){
+   // A card repeat and a category repeat expand the same way: the row holds one column per
+   // record, and each copy's children are the template's children in kind. Both schemas map
+   // through here, so a click inside any expanded card resolves to the template node instead
+   // of dying on an id the tree never had.
+   if((child.repeat?.schema===repeatCardSchema||child.repeat?.schema===repeatCategorySchema)&&child.repeat.content[lang]){
     while(index<bc.length&&bc[index].id!==ac[ac.indexOf(child)+1]?.id){
      const copy=bc[index++];result[copy.id]=child.id;
      for(const target of child.children??[]){const actual=(copy.children??[]).find(n=>n.type===target.type);if(actual)visit(target,actual);}
