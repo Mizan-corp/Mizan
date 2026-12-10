@@ -18,7 +18,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import String, bindparam, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import DBAPIError
 
 from app.core.config import settings
@@ -54,6 +55,33 @@ def _resolve_writable_dir(path: str) -> str:
         return alt
 
 
+def create_all_needed(missing: int | None) -> bool:
+    """Whether the metadata walk has anything to do.
+
+    None means the question could not be answered, and being wrong in that direction only costs a
+    slow boot; being wrong the other way leaves a database without tables it needs. So anything
+    but a clean "nothing is missing" keeps the old behaviour.
+    """
+    return missing is None or missing > 0
+
+
+async def missing_tables(conn, names) -> int | None:
+    """How many of the tables the models declare are absent, or None when it cannot be answered.
+
+    `create_all` walks the metadata and round-trips to the database once per table. This asks the
+    same question in one query, with the names passed as an array: exact, so a database that holds
+    other tables cannot fool it into skipping one of ours, and cheap enough to run on every boot.
+    """
+    try:
+        stmt = text(
+            "SELECT count(*) FROM unnest(:names) AS t(name) "
+            "WHERE to_regclass(format('%I', t.name)) IS NULL"
+        ).bindparams(bindparam("names", type_=ARRAY(String)))
+        return int((await conn.execute(stmt, {"names": list(names)})).scalar_one())
+    except Exception:  # noqa: BLE001 - no answer means create_all runs as before
+        return None
+
+
 def create_app(
     *,
     title: str,
@@ -74,17 +102,30 @@ def create_app(
     async def lifespan(app: FastAPI):
         if create_tables and not os.environ.get("VERCEL"):
             try:
+                declared = sorted(Base.metadata.tables)
                 started = time.monotonic()
                 async with engine.begin() as conn:
-                    await conn.run_sync(Base.metadata.create_all)
-                    # Printed because this is the expensive part of a boot (deploy/server/asgi.py
-                    # prints the import cost and the total): a number here ends the guessing about
-                    # what a start spends its time on.
-                    print(
-                        f"startup: create_all {time.monotonic() - started:.1f} s "
-                        f"({len(Base.metadata.tables)} tables checked)",
-                        flush=True,
-                    )
+                    # One query answers what the walk would: which of the tables the models declare
+                    # are not there. A database with no schema at all is missing all of them, so a
+                    # first boot still builds everything; anything short of a clean "none missing"
+                    # (including a query that fails) runs create_all exactly as before.
+                    missing = await missing_tables(conn, declared)
+                    if create_all_needed(missing):
+                        await conn.run_sync(Base.metadata.create_all)
+                        # Printed because this is the expensive part of a boot (deploy/server/asgi.py
+                        # prints the import cost and the total): a number here ends the guessing
+                        # about what a start spends its time on.
+                        print(
+                            f"startup: create_all {time.monotonic() - started:.1f} s "
+                            f"({len(declared)} tables checked, {missing if missing is not None else '?'} were missing)",
+                            flush=True,
+                        )
+                    else:
+                        print(
+                            f"startup: create_all skipped in {time.monotonic() - started:.2f} s: "
+                            f"all {len(declared)} tables the models declare are in the database",
+                            flush=True,
+                        )
                     started = time.monotonic()
                     # Ensure safe_deposit exists in the doc_type_enum (added after initial creation)
                     await conn.execute(text("ALTER TYPE doc_type_enum ADD VALUE IF NOT EXISTS 'safe_deposit'"))

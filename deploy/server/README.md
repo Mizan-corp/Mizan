@@ -69,6 +69,13 @@ uvicorn can answer - the number the release waits on. The clock behind those num
 `startup_clock.py`, which reads the process's own age from `/proc`, so they line up with
 `docker logs --timestamps`.
 
+`create_all` is skipped when every table the models declare is already in the database, which is the
+normal case on this host: one query with the declared names as an array, asking which of them are
+missing, instead of a round trip per table. The line then reads `create_all skipped in 0.03 s: all
+327 tables the models declare are in the database`. A first boot on a machine with no schema is
+missing all of them and runs the walk as before, and so does any answer short of a clean "none
+missing" - including a query that fails.
+
 ## Releasing
 
 Manual: Actions > Deploy (homie) > Run workflow. A hosted runner builds the images; after the owner approves the
