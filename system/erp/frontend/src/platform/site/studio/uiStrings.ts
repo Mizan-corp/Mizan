@@ -16,6 +16,15 @@ export function useUILang():UILang{return useSyncExternalStore(f=>{listeners.add
 export function uiDir(l:UILang):'rtl'|'ltr'{return l==='ar'?'rtl':'ltr';}
 
 const en:Record<string,string>={
+  "طريقة عرض المنتجات":"How this card lists products",
+  "قسم منتجات مختارة":"A section of chosen products",
+  "قائمة كل المنتجات من الكتالوج":"List the whole catalogue",
+  "بيسرد كل منتجات الكتالوج اللي وافقت عليها للعرض العام، صفحة ورا صفحة. أي منتج تضيفه بعد كده هيظهر لوحده، من غير موافقة جديدة.":"It lists every product in the catalogue you approved for the public site, page by page. Anything you add later appears on its own, without a new approval.",
+  "بس المنتجات اللي تختارها هنا. القسم ده بيقف عند العدد اللي تحددّه.":"Only the products you pick here. This section stops at the count you set.",
+  "عدد الكروت في الصفحة":"Cards per page",
+  "نص بديل لو الكتالوج فاضي":"Text when the catalogue is empty",
+  "الصفحات بتتظبط من الرابط: الصفحة الأولى هي العنوان الأساسي، والباقي صفحات ورا بعضها. الكانفس بيعرض الصفحة الأولى وعدد الصفحات.":"Paging follows the address: page one is the canonical address and the rest are a series. The canvas shows page one and how many pages there are.",
+  "الموافقة دي بتشمل كتالوج المنتجات كله للعرض العام، بما في ذلك المنتجات اللي هتضيفها بعد كده.":"This approval covers the whole product catalogue for the public site, including the products you add later.",
   "من غير اللوجو الاسم بيظهر لوحده دايمًا، واللوجو بياخد الاسم كنص بديل لو محدش كتب واحد.":"With no logo the name always shows on its own, and the logo takes the site name as its alt text when none is set.",
   "متاحة للناس":"Public",
   "خاصة":"Private",

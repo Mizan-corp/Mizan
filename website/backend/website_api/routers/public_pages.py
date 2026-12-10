@@ -479,6 +479,19 @@ def _page_language(titles, lang_override: str | None) -> str:
     return default_lang
 
 
+def _listing_page(request: Request) -> int | None:
+    """The listing page a visitor asked for, or None for page one.
+
+    Anything unparseable reads as page one, and the catalogue reader clamps a number
+    past the end to the last page, so a visitor URL can never fail on its own shape.
+    """
+    raw = request.query_params.get("p")
+    if not isinstance(raw, str) or not raw.isdigit():
+        return None
+    number = int(raw)
+    return number if 1 <= number <= 10000 else None
+
+
 async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id: uuid.UUID, canonical: str,
                          link_base: str | None = None, query: str | None = None,
                          lang_override: str | None = None, route_item: str | None = None,
@@ -489,7 +502,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          cart_error: str | None = None,
                          services: dict | None = None,
                          track: dict | None = None, account: dict | None = None,
-                         site_root: str | None = None) -> str:
+                         site_root: str | None = None, listing_page: int | None = None,
+                         pagination_base: str | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -526,8 +540,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         if service.route_references(tree).get(route_kind) and not await route_availability(db)(
                 ctx, route_kind, route_item):
             raise RouteRecordUnavailable()
+    listing = None
     if has_card(tree):
-        resolved = await resolve_cards(db, tree, ctx)
+        resolved, listing = await resolve_cards(db, tree, ctx, page=listing_page)
     elif has_repeat(tree):
         from app.platform.site.storefront.composition import resolve_composition
         resolved = await resolve_composition(tree, scalar_registry(db), collection_registry(db), ctx,
@@ -537,11 +552,24 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                       item_resolver(db))
     meta = {"canonical": canonical, "titles": titles, "descriptions": {}, "languages": languages,
             "default_language": default_lang}
+    # A paged listing: page one is the canonical address and the series is described by
+    # rel=prev/next, so the later pages never read as duplicates of it.
+    pagination = None
+    if listing and pagination_base:
+        number, pages = listing["page"], listing["pages"]
+
+        def _paged(n: int) -> str:
+            url = f"{pagination_base}?p={n}"
+            return url + (f"&lang={lang_override}" if isinstance(lang_override, str) else "")
+
+        pagination = {"page": number, "pages": pages,
+                      "prev": _paged(number - 1) if number > 1 else None,
+                      "next": _paged(number + 1) if number < pages else None}
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
                            checkout=checkout, track=track, account=account, services=services,
-                           brand_href=site_root)
+                           brand_href=site_root, pagination=pagination)
 
 
 async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:
@@ -832,6 +860,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 account=account,
                 services=services_data,
                 site_root=site_root,
+                listing_page=_listing_page(request),
+                pagination_base=f"/site/{slug}/{page_path}",
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),

@@ -205,6 +205,15 @@ async def read_cards(db, context, limit, products=None):
     if policy['show_image']:
         columns.append(Product.image_url)
     rows = (await db.execute(select(*columns).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(selected)).order_by(Product.id).limit(limit))).all()
+    return await _row_cards(db, context, rows, policy)
+
+
+async def _row_cards(db, context, rows, policy):
+    """Provider rows -> the bounded card fields the projection renders.
+
+    Optional columns are read only after their field-level opt-in, which is why the
+    selection order in every reader above has to match the pop order here.
+    """
     out = []
     for row in rows:
         product_id, name, name_en, *optional = row
@@ -222,6 +231,72 @@ async def read_cards(db, context, limit, products=None):
                 image = media_value(url, name, context.tenant_id)
         out.append({'item_key': str(product_id), 'name': name, 'price': price, 'image': image})
     return out
+
+
+# Listing mode page sizes. The allowlist is the server's, not the studio's: a stored
+# plan asking for anything else is refused here rather than laid out.
+LIST_PER_PAGE = (6, 12, 24)
+
+
+def _public_consent_recorded(raw, context):
+    """Public reads need the wording that named public pages (v3), or v4 after it."""
+    if context.audience != 'public':
+        return
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded not in (SCHEMA_V3, SCHEMA_V4):
+        raise SourceUnavailable('Public product display requires the current website display consent.')
+
+
+def listing_page_bounds(total: int, per_page: int, page) -> tuple[int, int]:
+    """The page a request gets, and how many pages there are.
+
+    One page is the floor: a catalogue with nothing in it is page 1 of 1, not zero
+    pages of zero. A number past the end answers the last page, and anything that is
+    not a positive integer answers page one, so a visitor URL can never fail here.
+    """
+    pages = max(1, -(-max(0, total) // per_page))
+    number = page if type(page) is int and page > 0 else 1
+    return min(number, pages), pages
+
+
+async def read_catalogue_page(db, context, per_page, page=None):
+    """One page of the whole consented catalogue, for a listing-mode card column.
+
+    A listing is not a pinned selection: the catalogue selection stays the single
+    product gate, so a product the owner adds to it later appears without a new page
+    approval. Returns (rows, page_number, page_count). A page number past the end
+    answers the last page, and a catalogue with nothing in it answers page 1 of 1 with
+    no rows, so a visitor URL can never fail on its own shape or on an empty shop.
+    """
+    if (current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules
+            or type(per_page) is not int or per_page not in LIST_PER_PAGE):
+        raise SourceUnavailable('Website catalogue listing source unavailable.')
+    raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    _public_consent_recorded(raw, context)
+    policy = stored_policy(raw)
+    catalogue = await _catalogue_products(db, context)
+    if not catalogue:
+        return [], 1, 1
+    # Do not even select optional fields before explicit field-level opt-in.
+    columns = [Product.id, Product.name, Product.name_en]
+    if policy['show_price']:
+        columns.append(Product.retail_price)
+    if policy['show_image']:
+        columns.append(Product.image_url)
+    from sqlalchemy import func
+    total = await db.scalar(select(func.count()).select_from(Product).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)))
+    total = int(total or 0)
+    number, pages = listing_page_bounds(total, per_page, page)
+    if total == 0:
+        return [], number, pages
+    rows = (await db.execute(select(*columns).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)
+    ).order_by(Product.id).limit(per_page).offset((number - 1) * per_page))).all()
+    return await _row_cards(db, context, rows, policy), number, pages
 
 
 async def read_category_products(db, context, category_id, limit):

@@ -220,7 +220,10 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
   return {
     baseUrl,
     discoverData: () => call<{modules:unknown[];collections?:unknown[]}>('GET','/site/data'),
-    previewData: (tree:PageNode,language:string,device:string) => call<{tree:PageNode;html:string}>('POST','/site/data/preview',{tree,language,device}),
+    // A listing-mode card column renders one page of the catalogue. The canvas asks for
+    // page one and the answer says how many pages there are, so the author sees the grid
+    // they are shipping instead of an empty section.
+    previewData: (tree:PageNode,language:string,device:string,page=1) => call<{tree:PageNode;html:string;listing?:{page:number;pages:number}|null}>('POST','/site/data/preview',{tree,language,device,page}),
     listPages: () => call<ListResponse<PageSummary>>('GET', '/site/pages'),
     createPage: (project: Project, slug?: string) => call<PageDetail>('POST', '/site/pages', createPayload(project, slug)),
     createNativePage: (payload: {slug:string;titles:Record<string,string>;tree:PageNode}) => call<PageDetail>('POST', '/site/pages', payload),
