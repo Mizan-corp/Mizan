@@ -186,6 +186,28 @@ describe('native card repeats (v1)',()=>{
   expect(map[c2.children![0].id]).toBe(column.children![0].id);
   expect(Object.values(map)).not.toContain('n_bbbbbbbbbbbbbbb2');
  });
+ it('maps a category repeat the server split into sibling rows',()=>{
+  const {tree,row,column}=fixture();
+  row.settings={desktop:{columns:1}};
+  const category={module:'inventory',source:'category_products',category:'route',limit:8,on_missing:'hide' as const};
+  const source=changeCardRepeat(tree,column.id,'en',slots,category);
+  const rowOf=(id:string,kids:PageNode[]):PageNode=>({...structuredClone(row),id,settings:{desktop:{columns:3}},children:kids});
+  const resolved=structuredClone(tree);
+  // Card ids end in a character the derived child ids never take, so a copy and its first
+  // child cannot share an id and hide an overwritten entry.
+  const cards=['1f','2f','3f','4f'].map(n=>clone(column,`n_${'a'.repeat(14)}${n}`,'P'+n,n+'.00 EGP',IMG));
+  resolved.children=[rowOf('n_aaaaaaaaaaaaaaa0',cards.slice(0,3)),rowOf('n_aaaaaaaaaaaaaaa1',cards.slice(3))];
+  expect(validResolvedTree(source,resolved,'en')).toBe(true);
+  const map=nativeProjectionMap(source,resolved,'en');
+  expect(map['n_aaaaaaaaaaaaaaa0']).toBe(row.id);
+  expect(map['n_aaaaaaaaaaaaaaa1']).toBe(row.id);
+  for(const card of cards){
+   expect(map[card.id]).toBe(column.id);
+   expect(map[card.children![0].id]).toBe(column.children![0].id);
+   expect(map[card.children![1].id]).toBe(column.children![1].id);
+   expect(map[card.children![2].id]).toBe(column.children![2].id);
+  }
+ });
  it('expands and validates Arabic content-language projections independently',()=>{
   const {tree,column}=fixture();
   const source=changeCardRepeat(tree,column.id,'ar',slots,plan);
