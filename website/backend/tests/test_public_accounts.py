@@ -20,6 +20,8 @@ import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from .blind_at_commit import BlindAtCommit
+
 from fastapi import HTTPException
 
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
@@ -233,10 +235,15 @@ class CodeDeliveryTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         pp.settings.PUBLIC_SITE_HOST = self._saved_host
 
-    async def _post(self, db):
+    async def _post(self, db, blind=None):
         req = make_request(form=make_form([("phone", "01012345678")]))
+
+        async def _bind(_db, _tid, blind=blind):
+            if blind is not None:
+                blind.unblind()
+
         with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
-                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock()):
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock(side_effect=_bind)):
             return await pa.account_code("site", "account", req, db)
 
     async def test_a_carrying_sender_clears_the_plaintext_copy(self):
@@ -250,10 +257,15 @@ class CodeDeliveryTests(unittest.IsolatedAsyncioTestCase):
                 sent.update(phone=phone_e164, code=code, site=site_name)
                 return types.SimpleNamespace(channel="whatsapp", delivered=True, reason="")
 
+        # The session goes blind at the commit (BlindAtCommit): the update that
+        # takes the plaintext away runs after it, so the code has to bind the
+        # tenant again first or the copy stays.
+        blind = BlindAtCommit(db)
         with patch.object(pa, "build_code_sender", return_value=StubSender()):
-            res = await self._post(db)
+            res = await self._post(db, blind=blind)
         self.assertEqual(res.status_code, 303)
         self.assertIn("account=sent", res.headers["location"])
+        self.assertEqual(blind.violations, [])
         self.assertEqual(sent["phone"], "+201012345678")
         self.assertEqual(sent["site"], HOST)
         update = db.execute.await_args_list[-1].args

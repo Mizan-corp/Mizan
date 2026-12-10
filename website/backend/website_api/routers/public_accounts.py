@@ -293,6 +293,10 @@ async def account_code(slug: str, page_path: str, request: Request,
             "plain": code,
             "exp": datetime.now(timezone.utc) + timedelta(seconds=_CODE_TTL_SECONDS)})
         await db.commit()
+        # The commit clears the transaction-local tenant binding, and the update
+        # below is a tenant-scoped row: bound again first, or it silently matches
+        # nothing and the plaintext copy stays after a sender carried it.
+        await bind_tenant(db, row.tid)
 
         # D5: the row is written as the merchant-visible fallback first, so the code
         # is readable in the panel whatever happens next. A sender that carries it

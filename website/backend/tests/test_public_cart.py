@@ -15,6 +15,8 @@ import unittest
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from .blind_at_commit import BlindAtCommit
+
 import os, sys
 from pathlib import Path
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
@@ -259,18 +261,43 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         # An add from a record page returns the visitor to that record's public
         # address, not to the bare page shape, so the page they land on still
         # shows the product they just added.
+        #
+        # The session goes blind at the commit (BlindAtCommit), so a resolver
+        # that runs after it - the mistake #359 shipped - finds nothing and the
+        # visitor lands on the bare page, which fails the assertion below.
         for slug_segment, expected in (("ryzen-3-4300g", "/site/site/product/ryzen-3-4300g?lang=en"),
                                        (None, "/site/site/shop?lang=en")):
             pc._cart_hits.clear()
-            # add_script: bypass on, activation, bypass off, bind; then the write,
-            # then the second activation (_activation is three statements).
-            db = db_scripted(add_script() + [None] + [None, activation_row(), None])
+            # add_script: bypass on, activation, bypass off, bind; then the
+            # address resolution (its own activation is three statements), then
+            # the write.
+            db = db_scripted(add_script() + [None, activation_row(), None] + [None])
+            blind = BlindAtCommit(db)
             m1, m2 = patched()
             m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value=slug_segment)))
             with m1, m2, m3:
                 res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
             self.assertEqual(res.status_code, 303)
             self.assertEqual(res.headers["location"], expected)
+            self.assertEqual(blind.violations, [])
+            db.commit.assert_awaited()
+
+    async def test_add_with_a_closed_cart_mints_a_fresh_token(self):
+        # A shopper whose cart became an order (or expired) still holds the old
+        # cookie. Reusing that token collides with ux_site_carts_tenant_token and
+        # answered 409, which locked them out of adding anything ever again.
+        db = db_scripted(add_script(cart=None) + [None])  # +INSERT
+        m1, m2 = patched()
+        with m1, m2:
+            res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, cookie=TOKEN), db)
+        self.assertEqual(res.status_code, 303)
+        cookie = res.headers["set-cookie"]
+        self.assertIn(f"{pc._CART_COOKIE}=", cookie)
+        self.assertNotIn(f"{pc._CART_COOKIE}={TOKEN}", cookie)
+        insert_call = db.execute.await_args_list[-1]
+        self.assertIn("INSERT INTO site_carts", str(insert_call.args[0]))
+        self.assertNotEqual(insert_call.args[1]["h"], pc._token_hash(TOKEN))
+        self.assertEqual(len(insert_call.args[1]["h"]), 64)
 
     async def test_add_with_cookie_updates_existing_cart(self):
         db = db_scripted(add_script(cart_row([{"p": PRODUCT, "q": 2}])) + [None])  # +UPDATE
