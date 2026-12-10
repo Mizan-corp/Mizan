@@ -317,6 +317,20 @@ per-language copy is not yet authorable (see above).
     node from the layers panel always worked; this was the canvas path only. Pinned
     by nativeCardRepeats.test.ts::maps a category repeat the same way.
 
+24. **A click inside an expanded card still selected nothing when the row was split** —
+    RESOLVED 2026-12-10. #23 shipped and the test tenant ran it; clicking a product name
+    in the live canvas still left the breadcrumb on «Page» and opened no item panel. The
+    map covered the category repeat by then, so the miss was elsewhere: the parts page's
+    row holds more cards than fit on one line, and the server splits that row into
+    sibling rows with ids of their own, one row per line, each holding copies of the same
+    template column. `nativeProjectionMap` advanced the resolved cursor by one row per
+    authored child, so the second and later split rows were never visited and
+    `map[card.id]` came back undefined for every card after the first line - which is
+    exactly the shape a click inside those cards lands on. A row whose child carries a
+    card or category repeat now consumes resolved rows until the next authored sibling
+    appears and maps each of them back to the authored row. Pinned by
+    nativeCardRepeats.test.ts::maps a category repeat the server split into sibling rows.
+
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
 in source 2026-11-25: "كل الصفحات ←" is a search-reset button rendered only

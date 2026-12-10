@@ -22,6 +22,13 @@ export function nativeProjectionMap(source:PageNode,resolved:PageNode,lang:'en'|
     continue;
    }
    if(child.repeat?.content[lang]){while(index<bc.length&&bc[index].id!==ac[ac.indexOf(child)+1]?.id){visit(child,bc[index++]);}continue;}
+   // A row that holds a repeated card is split by the server into sibling rows with ids of
+   // their own, one row per line of cards. Each of those rows still holds copies of the
+   // authored row's template column, so map every one of them back to the authored row.
+   if(child.type==='columns'&&(child.children??[]).some(c=>c.repeat&&(c.repeat.schema===repeatCardSchema||c.repeat.schema===repeatCategorySchema)&&!!c.repeat.content[lang])){
+    while(index<bc.length&&bc[index].id!==ac[ac.indexOf(child)+1]?.id)visit(child,bc[index++]);
+    continue;
+   }
    if(bc[index]?.id===child.id)visit(child,bc[index++]);
   }
  };
