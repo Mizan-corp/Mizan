@@ -379,6 +379,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         cls = f"mz-text mz-text-{variant}" if variant else "mz-text"
         tag = _TEXT_LIST_TAGS.get(variant or "")
         body = _text_list_html(c.get("html", ""), tag) if tag else sanitize_html(c.get("html", ""))
+        # Cloudflare's email obfuscation rewrites every address it finds into
+        # /cdn-cgi/l/email-protection with a "[email protected]" placeholder, and the page then
+        # shows that placeholder to anyone the script does not reach. The published address is
+        # the merchant's own, so it is wrapped in Cloudflare's opt-out markers and left alone.
+        if "mailto:" in body:
+            body = "<!--email_off-->" + body + "<!--/email_off-->"
         return f'<div class="{cls}">{body}</div>'
     if ntype == "image":
         src = _safe_src(_content_ref(node, lang, "src"))
@@ -450,14 +456,21 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
         if form_sent and form_sent == node_id:
             parts.append(f'<p class="mz-form-success" role="status">{_esc(c.get("success_message") or "Thank you.")}</p>')
+        # The block's own labels win; when a page has not been written in Arabic yet, the
+        # fallback follows the page's language instead of falling back to English on an Arabic
+        # page - a form that says "Name" under "أرسل رسالة" is the same block half-translated.
+        form_ar = lang.split("-")[0] == "ar"
+        default_label = {"name": "الاسم", "email": "البريد الإلكتروني", "phone": "رقم الموبايل",
+                         "message": "الرسالة"} if form_ar else {
+                         "name": "Name", "email": "Email", "phone": "Phone", "message": "Message"}
         controls = []
         if s.get("field_name"):
-            controls.append(("name", c.get("name_label") or "Name", "text", 120, False))
+            controls.append(("name", c.get("name_label") or default_label["name"], "text", 120, False))
         if s.get("field_email") is not False:
-            controls.append(("email", c.get("email_label") or "Email", "email", 254, True))
+            controls.append(("email", c.get("email_label") or default_label["email"], "email", 254, True))
         if s.get("field_phone"):
-            controls.append(("phone", c.get("phone_label") or "Phone", "text", 40, False))
-        controls.append(("message", c.get("message_label") or "Message", "text" if inline else "textarea", 2000, True))
+            controls.append(("phone", c.get("phone_label") or default_label["phone"], "text", 40, False))
+        controls.append(("message", c.get("message_label") or default_label["message"], "text" if inline else "textarea", 2000, True))
         for fname, flabel, fkind, fmax, frequired in controls:
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
@@ -469,7 +482,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
                            f'type="{fkind}" maxlength="{fmax}"{req}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
-        submit = _esc(c.get("submit_label") or "Send")
+        submit = _esc(c.get("submit_label") or ("إرسال" if form_ar else "Send"))
         if form_action_base and PAGE_NODE_ID.fullmatch(node_id):
             # lang rides the action URL so the post-submit redirect can return
             # the visitor to the same language.
@@ -908,8 +921,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # never as a silent no-op: the visitor has to know why the button did
         # nothing. The router sets cart["error"]; nothing else can.
         if not lines:
+            # The empty state is the block's, not the page's: a hand-written "your cart is empty"
+            # paragraph beside a live cart block keeps saying it after something is in the cart.
+            # Its wording follows the page's language rather than falling back to English.
+            empty = _esc(c.get("empty_message") or ("السلة فارغة." if lang.split("-")[0] == "ar"
+                                                    else "Your cart is empty."))
             return ('<div class="mz-cart">' + "".join(parts)
-                    + f'<p class="mz-cart-empty">{_esc(c.get("empty_message") or "Your cart is empty.")}</p></div>')
+                    + f'<p class="mz-cart-empty">{empty}</p></div>')
         # line ids are canonical uuid strings and unit/total are server-priced
         # display text, all built by the visitor route; everything is still
         # escaped as plain text here.
@@ -1267,7 +1285,7 @@ _BASE_CSS = """
 .mz-node.mz-hover-glow:hover>:first-child{box-shadow:0 0 0 2px color-mix(in srgb,var(--primary,#007DA6) 55%,transparent),0 8px 28px color-mix(in srgb,var(--primary,#007DA6) 35%,transparent)}
 @media(prefers-reduced-motion:reduce){.mz-node.mz-hover-lift:hover>:first-child{transform:none}}.mz-canvas{position:relative;display:flex;flex-wrap:wrap;gap:16px}.mz-bg-image{background-size:cover;background-position:center}.mz-bg-band{position:relative}.mz-bg-band::before{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:40%;background-image:var(--mz-bg);background-size:cover;background-position:center;border-start-end-radius:inherit;border-end-end-radius:inherit}.mz-bg-band>*{position:relative}@media(max-width:768px){.mz-bg-band::before{display:none}}.mz-content-width-three_fifths>.mz-column{width:60%}@media(max-width:768px){.mz-content-width-three_fifths>.mz-column{width:100%}}html{overflow-x:clip}.mz-site{overflow-x:clip}.mz-node.mz-bleed{margin-inline:calc(50% - 50vw);padding-inline:max(calc(50vw - 50%),16px)}.mz-show-mobile{display:none}@media(max-width:768px){.mz-show-mobile{display:block}.mz-hide-mobile{display:none}}.mz-site-header-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4);border-bottom-color:color-mix(in srgb,var(--dark-foreground,#F3EEE4) 8%,transparent)}
 .mz-art{min-height:320px;height:100%;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;background:radial-gradient(ellipse at 45% 25%,#f2f4e8,transparent 65%),#d9e3d5}.mz-art-orb{width:150px;height:195px;border-radius:48% 48% 38% 38%;background:linear-gradient(115deg,#c0caac,#718463 75%,#516a50);box-shadow:inset -18px -10px 30px #344a3229,20px 25px 30px #40543f30;position:relative;z-index:2;transform:rotate(-12deg) translateY(-20px)}.mz-art-orb:before{content:'';display:block;width:60px;height:14px;background:#536b49;border-radius:50%;margin:15px auto;box-shadow:inset 0 5px 8px #182d1b66}.mz-art-plinth{position:absolute;width:220px;height:120px;background:linear-gradient(90deg,#ececdb,#b9c4ae);bottom:35px;border-radius:50% 50% 8% 8%;box-shadow:0 20px 30px #6879602a}.mz-art-sculpture-alt{background:radial-gradient(ellipse at 45% 25%,#f2f4e8,transparent 65%),#d8d4c7}.mz-art-sculpture-alt .mz-art-orb{border-radius:50%;width:185px;height:185px;background:linear-gradient(115deg,#e5d1a8,#ad8f60);transform:rotate(15deg) translateY(-20px)}
-.mz-text ul{list-style:disc;padding-inline-start:1.4em;margin:0 0 24px}.mz-text ol{list-style:decimal;padding-inline-start:1.4em;margin:0 0 24px}.mz-text li{margin:0 0 10px}.mz-text li>p{margin:0}
+.mz-text ul{list-style:disc;padding-inline-start:1.4em;margin:0 0 24px}.mz-text ol{list-style:decimal;padding-inline-start:1.4em;margin:0 0 24px}.mz-text li{margin:0 0 10px}.mz-text li>p{margin:0}.mz-text,.mz-text p,.mz-text li{unicode-bidi:plaintext}
 .mz-text-eyebrow p{text-transform:uppercase;letter-spacing:.14em;font-size:13px;opacity:.75}.mz-text-check_list ul{list-style:none;padding-inline-start:0}.mz-text-check_list li{position:relative;padding-inline-start:30px;margin-bottom:10px}.mz-text-check_list li::before{content:"";position:absolute;inset-inline-start:2px;top:4px;width:17px;height:17px;background:var(--primary,#651E2C);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 15.6 4.8 10.8l1.4-1.4 3.4 3.4 8.2-8.2 1.4 1.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 15.6 4.8 10.8l1.4-1.4 3.4 3.4 8.2-8.2 1.4 1.4z'/%3E%3C/svg%3E") center/contain no-repeat}.mz-text-bullet_list ul{list-style:disc;padding-inline-start:1.35em}.mz-text-number_list ol{list-style:decimal;padding-inline-start:1.35em}.mz-text-bullet_list li,.mz-text-number_list li{margin-bottom:8px}.mz-text-note p{text-transform:uppercase;letter-spacing:.1em;font-size:12px;opacity:.55}
 .mz-site-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 32px;border-bottom:1px solid color-mix(in srgb,currentColor 8%,transparent)}.mz-site-header nav{display:flex;gap:20px}.mz-site-header a{color:inherit;text-decoration:none}.mz-site-brand{font-weight:750;font-size:20px}.mz-site-header .mz-site-actions{display:flex;gap:16px;font-size:15px}
 .mz-site-header.mz-sticky{position:sticky;top:0;z-index:30;background:var(--background,#FAF6F0)}.mz-site-header.mz-sticky.mz-site-header-dark{background:var(--dark,#20303C)}

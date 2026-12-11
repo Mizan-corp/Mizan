@@ -351,6 +351,14 @@ def _find_cart(node):
     return None
 
 
+def _money(amount, currency, lang):
+    """A cart amount written the way the page writes money (grouped, currency in the page's
+    language). Same amount the line was priced at - this is display text only."""
+    from app.framework.storefront_values import money_display
+    return money_display({"schema": "mizan.money.experimental.v0", "amount": f"{amount:.2f}",
+                          "currency": currency}, lang)
+
+
 async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None):
     """The visitor route's live cart: lines re-validated and re-priced through
     the inventory storefront's consent-checked route reader, under the public
@@ -399,8 +407,9 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
             line_total = unit * qty
             total += line_total
             lines.append({"id": i["p"], "name": item.get("name") or "", "qty": qty,
-                          "unit": f"{unit} {cur}", "total": f"{line_total} {cur}"})
-    return {"lines": lines, "total": f"{total} {currency}" if currency else "",
+                          "unit": _money(unit, cur, ctx.language),
+                          "total": _money(line_total, cur, ctx.language)})
+    return {"lines": lines, "total": _money(total, currency, ctx.language) if currency else "",
             "set_base": set_base, "error": error}
 
 

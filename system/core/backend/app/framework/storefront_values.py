@@ -37,6 +37,33 @@ def money_text(value):
     return value['amount'] + ' ' + value['currency']
 
 
+# How an amount reads on a page in each language. Arabic pages name the pound the way the
+# merchant's own copy does (ج.م); English pages keep the ISO code.
+_ARABIC_CURRENCY = {'EGP': 'ج.م', 'SAR': 'ر.س', 'AED': 'د.إ', 'KWD': 'د.ك', 'QAR': 'ر.ق',
+                    'BHD': 'د.ب', 'OMR': 'ر.ع', 'JOD': 'د.أ', 'USD': 'دولار', 'EUR': 'يورو',
+                    'GBP': 'جنيه إسترليني'}
+
+
+def money_display(value, lang='en'):
+    """The same amount, written the way the page writes money.
+
+    An Arabic page groups thousands and names the pound the way the merchant's own copy does
+    ("37,495 ج.م"), and a whole pound drops its ".00". A listing that printed "37495.00 EGP"
+    beside the home page's "تبدأ من 37,495 ج.م" read as a different amount, in a different
+    currency, on the same shop. English pages keep the amount exactly as money_text writes it.
+    Nothing here converts or rounds a price: it is the same amount, spelled the page's way.
+    """
+    value = check_money(value)
+    if str(lang or '').split('-')[0] != 'ar':
+        return money_text(value)
+    amount = Decimal(value['amount'])
+    text = f'{amount:,.2f}'
+    if text.endswith('.00'):
+        text = text[:-3]
+    currency = value['currency']
+    return text + ' ' + _ARABIC_CURRENCY.get(currency, currency)
+
+
 def checked_media_url(url, tenant_id):
     if not isinstance(url, str) or len(url) > 1024 or any(ord(c) < 33 or ord(c) == 127 for c in url) or '\\' in url:
         raise ProjectionInvalid('Invalid product media address.')

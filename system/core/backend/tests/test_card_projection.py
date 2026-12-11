@@ -11,6 +11,8 @@ def row(key='one',price=True,image=True):return {'item_key':key,'name':'Chosen <
 class CardProjectionTests(unittest.TestCase):
  def test_ordinary_native_projection_preserves_source_static_languages_and_settings(self):
   t=source();before=copy.deepcopy(t);out=m.project_cards(t,PLAN,[row(),row('two')],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(t,before);self.assertEqual(manifest.page_problems(out),[]);cards=out['children'][0]['children'];self.assertEqual(len(cards),2);self.assertEqual(cards[0]['children'][0]['content']['en']['text'],'Chosen <product>');self.assertEqual(cards[0]['children'][0]['content']['ar']['text'],'ثابت');self.assertEqual(cards[0]['children'][1]['content']['en']['html'],'<p>12.50 EGP</p>');self.assertEqual(cards[0]['children'][0]['settings'],t['children'][0]['children'][0]['children'][0]['settings']);self.assertNotEqual(cards[0]['id'],cards[1]['id'])
+ def test_an_arabic_card_prices_in_the_page_language(self):
+  out=m.project_cards(source(),PLAN,[row()],r.SourceContext(A,'ar',frozenset({'inventory'})));self.assertEqual(out['children'][0]['children'][0]['children'][1]['content']['ar']['html'],'<p>12.50 ج.م</p>')
  def test_missing_optional_fields_hidden_not_static_fallback(self):
   out=m.project_cards(source(),PLAN,[row(price=False,image=False)],r.SourceContext(A,'en',frozenset({'inventory'})))
   # name + add to cart + save for later: the two generated entries always ride along.

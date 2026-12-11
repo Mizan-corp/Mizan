@@ -10,7 +10,7 @@ import json
 from app.framework.manifest import (page_problems, page_card_grid_columns, PAGE_MAX_NODES, PAGE_NODE_ID,
                                     PAGE_CARD_LIST_PER_PAGE, PAGE_CARD_LIST_EMPTY_MAX)
 from app.framework.storefront_runtime import SourceUnavailable, ProjectionInvalid
-from app.framework.storefront_values import check_money, money_text, check_media
+from app.framework.storefront_values import check_money, money_display, check_media
 
 # Listing mode is a mode of the same card connection, not a second block: the author's
 # card column becomes the template for one page of the whole catalogue. `per_page` is
@@ -155,7 +155,7 @@ def project_cards(tree, plan, rows, context):
                 if row['price'] is None:
                     hidden.add(node['id'])
                 else:
-                    content['html'] = '<p>' + html.escape(money_text(row['price'])) + '</p>'
+                    content['html'] = '<p>' + html.escape(money_display(row['price'], context.language)) + '</p>'
             elif original_id == target_ids['image']:
                 if row['image'] is None:
                     hidden.add(node['id'])

@@ -85,6 +85,26 @@ class EmptyRender(unittest.TestCase):
         self.assertNotIn("Sample product", html)
 
 
+class EmptyStateBelongsToTheBlock(unittest.TestCase):
+    """The empty state is the cart block's, not a paragraph on the page: a hand-written "your cart
+    is empty" text beside a live cart block keeps saying it after something is in the cart. The
+    block shows its own message only while the cart is empty, in the page's language."""
+
+    def test_an_arabic_page_gets_the_arabic_empty_message(self):
+        html = render_page(cart_tree({}, {"title": "سلة التسوق"}), lang="ar",
+                           cart={"lines": [], "total": "", "set_base": SET_BASE})
+        self.assertIn("السلة فارغة.", html)
+
+    def test_a_page_can_word_its_own_empty_state(self):
+        html = render_page(cart_tree({}, {**FULL_CONTENT, "empty_message": "Nothing here yet."}),
+                           lang="en", cart={"lines": [], "total": "", "set_base": SET_BASE})
+        self.assertIn("Nothing here yet.", html)
+
+    def test_the_empty_message_is_gone_once_the_cart_has_a_line(self):
+        html = render_page(cart_tree({}, FULL_CONTENT), lang="en", cart=dict(LIVE_CART))
+        self.assertNotIn("mz-cart-empty", html)
+
+
 class LiveRender(unittest.TestCase):
     def test_f_lines_render_with_update_and_remove_forms(self):
         html = render_page(cart_tree({}, FULL_CONTENT), lang="en", cart=dict(LIVE_CART))
