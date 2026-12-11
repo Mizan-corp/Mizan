@@ -61,19 +61,30 @@ def test_storefront_generator_stays_valid_shell():
     assert "try_files $uri =404;" in result.stdout
 
 
-def test_web_container_sees_the_uploads_volume():
+def test_web_containers_see_the_uploads_volume():
+    # The two-slot layout declares each role once, in a YAML anchor (x-web/x-api), and both slots
+    # take it with <<: *web / <<: *api. Checking for a service literally named `web` is what left
+    # this test red on master after the cutover: the volume was still mounted, under a new name.
     text = COMPOSE.read_text()
-    web = re.search(r"^  web:\n(?:.*\n)*?(?=^  \w)", text, re.MULTILINE)
-    assert web is not None, "compose.yaml has no web service"
+    web = re.search(r"^x-web: &web\n(?:.*\n)*?(?=^\S)", text, re.MULTILINE)
+    assert web is not None, "compose.yaml has no x-web anchor"
     assert "/srv/data/mizan/uploads:/data/uploads:ro" in web.group(0), (
-        "the web service must mount the uploads volume read-only, "
+        "the web slots must mount the uploads volume read-only, "
         "otherwise /uploads/ has nothing to serve"
     )
-    api = re.search(r"^  api:\n(?:.*\n)*?(?=^  \w)", text, re.MULTILINE)
-    assert api is not None
+    for slot in ("web-a", "web-b"):
+        assert re.search(r"^  %s:\n    <<: \*web\b" % slot, text, re.MULTILINE), (
+            f"{slot} does not take the x-web anchor, so it may not see /data/uploads"
+        )
+    api = re.search(r"^x-api: &api\n(?:.*\n)*?(?=^\S)", text, re.MULTILINE)
+    assert api is not None, "compose.yaml has no x-api anchor"
     assert "/srv/data/mizan/uploads:/data/uploads" in api.group(0), (
         "web and api must mount the same host directory"
     )
+    for slot in ("api-a", "api-b"):
+        assert re.search(r"^  %s:\n    <<: \*api\b" % slot, text, re.MULTILINE), (
+            f"{slot} does not take the x-api anchor"
+        )
 
 
 if __name__ == "__main__":
