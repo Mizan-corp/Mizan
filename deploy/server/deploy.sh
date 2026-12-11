@@ -80,6 +80,14 @@ docker compose --env-file .env.next run --rm --no-deps -T \
   -e MIZAN_PROD_DATABASE_URL="postgresql://mizan:$(sed -n 's/^POSTGRES_PASSWORD=//p' mizan.env)@postgres:5432/mizan" \
   "api-$NEXT" python manage.py db migrate --production --yes --no-backup
 
+# An earlier attempt that was cut off - an SSH session closing takes this script with it, and
+# abandon() never runs - can leave the idle slot running mid-boot. The next attempt would then
+# "start" a container that is already up, wait for a health check it may have missed, and move
+# the edge onto an API that is still importing. Every release begins from a slot that is either
+# absent or the one it is about to create, never from whatever a dead run left behind.
+echo "== clear the idle slot ($NEXT) if an earlier run left it running"
+docker compose --env-file .env.next stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
+
 echo "== start the idle slot ($NEXT) on $TAG"
 docker compose --env-file .env.next up -d --no-deps "api-$NEXT" "web-$NEXT"
 

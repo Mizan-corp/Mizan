@@ -257,6 +257,18 @@ class Release(unittest.TestCase):
         self.assertIn("edge-error.log notice;", http)
         self.assertIn("tail -n 200 /var/log/nginx/edge-error.log", DEPLOY.read_text())
 
+    def test_a_slot_left_running_by_a_dead_run_is_stopped_before_it_is_started(self):
+        # A release cut off mid-flight (the SSH session closing kills the script, so abandon never
+        # runs) leaves the idle slot up and importing. The next attempt must not "start" that
+        # container and move the edge onto it: it clears the slot first.
+        result = self.run_deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cleared = self.index("stop api-b web-b")
+        started = self.index("up -d --no-deps api-b web-b")
+        self.assertLess(cleared, started, "the idle slot is cleared before it is started")
+        # and the clearing happens before the edge moves, not after
+        self.assertLess(cleared, self.index("exec -T edge nginx -s reload"))
+
     def test_the_old_slot_is_never_removed_as_an_orphan(self):
         # --remove-orphans would delete the slot that is still serving.
         self.assertNotIn("--remove-orphans", DEPLOY.read_text())
