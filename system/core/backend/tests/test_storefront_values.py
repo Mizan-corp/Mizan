@@ -8,6 +8,9 @@ if not getattr(v,'__mizan_loaded__',False):spec.loader.exec_module(v);v.__mizan_
 class ValuesTests(unittest.TestCase):
  def test_exact_money_and_unambiguous_display(self):
   self.assertEqual(v.money_value(Decimal('12.5'),'EGP'),{'schema':v.MONEY_SCHEMA,'amount':'12.50','currency':'EGP'});self.assertEqual(v.money_text(v.money_value('0','USD')),'0.00 USD')
+ def test_arabic_pages_write_money_the_way_the_merchant_does(self):
+  big=v.money_value('37495','EGP');self.assertEqual(v.money_display(big,'ar'),'37,495 ج.م');self.assertEqual(v.money_display(big,'en'),'37495.00 EGP')
+  self.assertEqual(v.money_display(v.money_value('12.50','EGP'),'ar'),'12.50 ج.م');self.assertEqual(v.money_display(v.money_value('0','USD'),'ar'),'0 دولار');self.assertEqual(v.money_display(v.money_value('1234.5','USD'),'en'),'1234.50 USD')
  def test_no_float_rounding_fx_or_unknown_currency(self):
   for amount,currency in [(1.2,'EGP'),(True,'EGP'),('1.001','EGP'),('-1','EGP'),('NaN','EGP'),('Infinity','USD'),('10000000000','EGP'),('1','EGP<script>'),('1',{}),({},'EGP')]:
    with self.assertRaises(r.ProjectionInvalid):v.money_value(amount,currency)
