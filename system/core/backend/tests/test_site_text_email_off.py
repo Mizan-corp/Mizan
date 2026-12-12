@@ -30,6 +30,13 @@ class EmailOff(unittest.TestCase):
         self.assertIn('href="mailto:info@allwirya.live"', html)
         self.assertIn("info@allwirya.live", html)
 
+    def test_a_plain_text_address_is_marked_too(self):
+        # The rebuilt shop's contact page publishes the address as text, not as a mailto link,
+        # and Cloudflare replaced it exactly the same way. Both shapes get the markers.
+        html = render_page(text_tree("<ul><li>Email: info@allwirya.live</li></ul>"), lang="en")
+        self.assertIn("<!--email_off-->", html)
+        self.assertIn("info@allwirya.live", html)
+
     def test_a_block_without_an_address_is_left_alone(self):
         html = render_page(text_tree("<p>Plain text.</p>"), lang="en")
         self.assertNotIn("email_off", html)

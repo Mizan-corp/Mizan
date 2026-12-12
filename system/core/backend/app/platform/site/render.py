@@ -50,6 +50,10 @@ DROP_CONTENT = ("script", "style", "iframe", "object", "embed", "template", "svg
 
 RTL = ("ar", "he", "fa", "ur")
 
+# An address written into page copy, with or without a mailto: link around it. Used only to decide
+# whether a text block needs Cloudflare's email opt-out markers.
+_EMAIL_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+
 
 def _safe_href(value) -> str | None:
     return value if page_url(value, "href") else None
@@ -381,9 +385,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         body = _text_list_html(c.get("html", ""), tag) if tag else sanitize_html(c.get("html", ""))
         # Cloudflare's email obfuscation rewrites every address it finds into
         # /cdn-cgi/l/email-protection with a "[email protected]" placeholder, and the page then
-        # shows that placeholder to anyone the script does not reach. The published address is
-        # the merchant's own, so it is wrapped in Cloudflare's opt-out markers and left alone.
-        if "mailto:" in body:
+        # shows that placeholder to anyone the script does not reach. It rewrites a plain-text
+        # address as readily as a mailto link - the contact page on the rebuilt shop published the
+        # address as text and the edge replaced it - so both shapes are wrapped in Cloudflare's
+        # opt-out markers.
+        if "mailto:" in body or _EMAIL_ADDRESS.search(body):
             body = "<!--email_off-->" + body + "<!--/email_off-->"
         return f'<div class="{cls}">{body}</div>'
     if ntype == "image":
@@ -455,7 +461,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if c.get("title"):
             parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
         if form_sent and form_sent == node_id:
-            parts.append(f'<p class="mz-form-success" role="status">{_esc(c.get("success_message") or "Thank you.")}</p>')
+            parts.append(f'<p class="mz-form-success" role="status">{_esc(c.get("success_message") or ("شكرًا لك. سنتواصل معك قريبًا." if lang.split("-")[0] == "ar" else "Thank you."))}</p>')
         # The block's own labels win; when a page has not been written in Arabic yet, the
         # fallback follows the page's language instead of falling back to English on an Arabic
         # page - a form that says "Name" under "أرسل رسالة" is the same block half-translated.
