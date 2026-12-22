@@ -8,7 +8,23 @@ from .provider import site_provider
 from .collections import navigation_labels_provider
 
 def scalar_registry(db):return ProviderRegistry((site_provider(db),core_provider(db)))
-def collection_registry(db):return CollectionRuntime((navigation_labels_provider(db),*inventory_providers(db),*helpdesk_providers(db)))
+def collection_registry(db):return CollectionRuntime((navigation_labels_provider(db),*inventory_providers(db),*helpdesk_providers(db)),item_links=product_links(db))
+
+
+def product_links(db):
+    """Consented product ids -> public address segments (/product/<slug>) for the cards a
+    category repeat lays out. Only when the workspace publishes its product page, so a card
+    never links into a 404; the same rule and reader as card sections (card_runtime).
+    Explicit trusted registration, never client metadata."""
+    async def links(context, module, source, keys):
+        if (module, source) != ('inventory', 'category_products') or not keys:
+            return {}
+        from .card_runtime import product_page_published
+        if not await product_page_published(db, context):
+            return {}
+        from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+        return await inventory_cards._public_slugs(db, context, list(keys))
+    return links
 def item_resolver(db):
     from .item_bindings import ScopedItems
     return ScopedItems(db)

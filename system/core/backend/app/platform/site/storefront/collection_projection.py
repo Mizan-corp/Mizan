@@ -18,6 +18,16 @@ from app.framework.storefront_runtime import SourceContext, SourceUnavailable
 
 # One category id chosen in the Studio (canonical lowercase UUID).
 _CATEGORY_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# A category page's cards sell, like every product card (card_projection.py): each one gets
+# add-to-cart and save-for-later, and its name and picture link the product's own page.
+_SELLING_SOURCES = {('inventory', 'category_products')}
+_SELLING_EXTRA_NODES = 2
+# The same product address segment card_projection.PRODUCT_SLUG accepts.
+_PRODUCT_SLUG = re.compile(r'^[0-9a-z\u0621-\u064a]+(?:-[0-9a-z\u0621-\u064a]+)*$')
+
+
+def _sells(plan:dict)->bool:
+    return (plan.get('module'),plan.get('source')) in _SELLING_SOURCES
 
 
 def checked_template(tree: dict, plan: dict, runtime: CollectionRuntime, context: SourceContext):
@@ -176,7 +186,8 @@ def checked_card_template(tree:dict, plan:dict, slots:dict, runtime:CollectionRu
     if sorted(kinds)!=sorted(_SLOT_NODE_KIND[k] for k in slots) or any('children' in child for child in children):
         raise SourceUnavailable('Card template children must match the declared slots exactly.')
     subtree=1+len(children)
-    if count+(plan['limit']-1)*subtree>PAGE_MAX_NODES:
+    extra=_SELLING_EXTRA_NODES*plan['limit'] if _sells(plan) else 0
+    if count+(plan['limit']-1)*subtree+extra>PAGE_MAX_NODES:
         raise SourceUnavailable('Missing template or expanded page exceeds native node bound.')
     return static,found
 
@@ -204,11 +215,17 @@ async def expand_card_collection(tree:dict, plan:dict, slots:dict, runtime:Colle
     context=_read_context(context,plan)
     items=await runtime.items(context,plan['module'],plan['source'],plan['limit'])
     items=_filter_items(items,slots['heading'],plan,runtime,context,query)
+    sells=_sells(plan)
+    resolver=getattr(runtime,'item_links',None)
+    links=await resolver(context,plan['module'],plan['source'],tuple(items)) if sells and items and resolver else {}
     result=[]
     for item in items:
         name=runtime.text(context,item,module=plan['module'],source=plan['source'],field=slots['heading'],on_missing=plan['on_missing'])
         if name is None:
             continue  # on_missing hide drops the whole card when its heading is absent
+        slug=links.get(item.key) if sells else None
+        if slug is not None and (not isinstance(slug,str) or len(slug)>120 or not _PRODUCT_SLUG.fullmatch(slug)):
+            raise SourceUnavailable('Invalid product address.')
         clone=deepcopy(template)
         kept=[]
         assignment=_slot_assignment(slots,clone['children'])
@@ -216,11 +233,14 @@ async def expand_card_collection(tree:dict, plan:dict, slots:dict, runtime:Colle
             kind=child['type'];spec=contract['fields'][field]
             if kind=='heading':
                 child.setdefault('content',{}).setdefault(context.language,{})['text']=name
+                if slug is not None:
+                    child['content'][context.language]['href']='/product/'+slug
             elif spec['type']=='media':
                 value=runtime.typed_value(context,item,module=plan['module'],source=plan['source'],field=field)
                 if value is None:
                     continue  # no renderable empty image; the card keeps its other slots
-                child['content'][context.language]={'src':value['src'],'alt':value['alt']}
+                child['content'][context.language]={'src':value['src'],'alt':value['alt'],
+                                                    **({'href':'/product/'+slug} if slug is not None else {})}
             elif spec['type']=='money':
                 value=runtime.typed_value(context,item,module=plan['module'],source=plan['source'],field=field)
                 if value is None and plan['on_missing']=='hide':
@@ -239,6 +259,17 @@ async def expand_card_collection(tree:dict, plan:dict, slots:dict, runtime:Colle
         clone['children']=kept
         for node in [clone,*kept]:
             node['id']=_derived_id(plan['module'],plan['source'],node['id'],item.key)
+        if sells:
+            # The same two entries card_projection appends to every product card. The product
+            # id is the consent-checked item key; the cart endpoint re-checks it on every post.
+            clone['children'].append({'id':_derived_id(plan['module'],plan['source'],template['id']+':add_to_cart',item.key),
+                                      'type':'add_to_cart','settings':{},
+                                      'content':{'en':{'label':'Add to cart','product':item.key},
+                                                 'ar':{'label':'أضف إلى السلة','product':item.key}}})
+            clone['children'].append({'id':_derived_id(plan['module'],plan['source'],template['id']+':wishlist',item.key),
+                                      'type':'wishlist_toggle','settings':{},
+                                      'content':{'en':{'label':'Save for later','product':item.key},
+                                                 'ar':{'label':'احفظ للاحقاً','product':item.key}}})
         result.append(clone)
     if query and not result:
         wrapper={'id':_derived_id(plan['module'],plan['source'],template['id'],'empty-results'),
