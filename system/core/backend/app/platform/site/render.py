@@ -2009,9 +2009,13 @@ def _theme_style(theme: dict | None) -> str:
     return "<style>" + faces + "".join(rules) + "</style>"
 
 
+# <!--email_off-->: Cloudflare's Email Address Obfuscation rewrites any address in the page into
+# "[email protected]" plus a decoder script, and the site's Content-Security-Policy blocks that
+# script, so a visitor read "[email protected]" where the owner wrote their email. The markers
+# tell Cloudflare to leave the page's addresses as the owner wrote them.
 _DOCUMENT = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined).from_string(
     '<!doctype html>\n<html lang="{{ language }}" dir="{{ direction }}">\n'
-    '<head>{{ head | safe }}</head>\n<body>{{ body | safe }}</body>\n</html>\n')
+    '<head>{{ head | safe }}</head>\n<body><!--email_off-->{{ body | safe }}<!--/email_off--></body>\n</html>\n')
 
 
 def _headings(tree: dict) -> list[dict]:
