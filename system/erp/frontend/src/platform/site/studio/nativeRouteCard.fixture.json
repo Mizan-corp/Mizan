@@ -666,7 +666,7 @@
            "html": "<p>Price</p>"
           },
           "ar": {
-           "html": "<p><bdi dir=\"auto\">37495.00 EGP</bdi></p>"
+           "html": "<p><bdi dir=\"auto\">37,495 ج.م</bdi></p>"
           }
          }
         },

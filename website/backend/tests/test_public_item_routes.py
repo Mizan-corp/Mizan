@@ -247,6 +247,16 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("<a ", pp._route_notice_html({"ar": "منتج"}, None))
         self.assertIn('href="/site/s"', pp._route_notice_html({"ar": "منتج"}, None, "/site/s"))
 
+    async def test_back_link_keeps_the_language_like_every_site_link(self):
+        # Same rule as render._site_link: the default language stays at the bare address, any
+        # other travels as ?lang=, and a language the page does not offer is never added.
+        from app.platform.site.render import _site_link
+        titles = {"ar": "منتج", "en": "Product"}
+        self.assertIn(f'href="{_site_link("/site/s", None, "en")}"', pp._route_notice_html(titles, "en", "/site/s"))
+        self.assertIn('href="/site/s?lang=en"', pp._route_notice_html(titles, "en", "/site/s"))
+        self.assertIn('href="/site/s"', pp._route_notice_html(titles, "ar", "/site/s"))
+        self.assertIn('href="/site/s"', pp._route_notice_html(titles, "fr", "/site/s"))
+
     async def test_missing_route_record_gets_generic_notice(self):
         # A route URL whose record does not resolve renders one generic
         # visitor notice with 404 - never a holed page, never which cause.
