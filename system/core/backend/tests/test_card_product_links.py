@@ -121,7 +121,6 @@ class CardLinkTests(unittest.TestCase):
 
 class LinkGateTests(unittest.IsolatedAsyncioTestCase):
     async def resolve(self, published):
-        read = AsyncMock(return_value=[row(slug=SLUG)])
         page = AsyncMock(return_value=([row(slug=SLUG)], 1, 1))
         with patch.object(c, 'scalar_registry', return_value=ProviderRegistry(())), \
                 patch.object(c, 'read_catalogue_page', page), \
