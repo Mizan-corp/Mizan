@@ -150,6 +150,22 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rendered, [])
         self.assertIsNone(current_tenant_id.get())
 
+    async def test_product_id_redirect_keeps_the_visitor_language(self):
+        async def slug_for(db_, tid, item_key):
+            return "acme-widget"
+
+        for query, location in (({"lang": "en"}, "/site/site/product/acme-widget?lang=en"),
+                                ({"lang": "en\"x"}, "/site/site/product/acme-widget")):
+            pp._rate_hits.clear()
+            request = make_request()
+            request.query_params = query
+            with patch.object(pp, "_render_public", new=AsyncMock()), \
+                 patch.object(pp, "_public_slug_for_item", new=slug_for):
+                resp = await pp.public_page_item("site", "product", "p", str(PID), request,
+                                                 db_scripted(ok_script()))
+            self.assertEqual(resp.status_code, 301)
+            self.assertEqual(resp.headers["location"], location)
+
     async def test_product_id_address_without_a_public_slug_still_renders(self):
         # A record that is not exposable, or whose key would be ambiguous, keeps the
         # id address: the redirect must never point at a 404 or the wrong product.
@@ -268,3 +284,36 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PagerLanguageTests(unittest.IsolatedAsyncioTestCase):
+    """The pager's links follow the same rule as every other internal link: the
+    language travels only when the page is served in a non-default language."""
+
+    async def pager(self, lang_override):
+        seen = {}
+
+        def render_document(tree, meta, theme, **kwargs):
+            seen.update(kwargs)
+            return "<html></html>"
+
+        page = MagicMock(titles={"ar": "المتجر", "en": "Shop"}, published_tree={"id": "n_r", "type": "section"})
+        with patch("app.platform.site.service.check_bound_tree", new=AsyncMock()), \
+             patch.object(pp, "get_active_modules", new=AsyncMock(return_value=set())), \
+             patch("app.platform.site.storefront.card_runtime.has_card", return_value=True), \
+             patch("app.platform.site.storefront.card_runtime.resolve_cards",
+                   new=AsyncMock(return_value=({}, {"page": 2, "pages": 3}))), \
+             patch("app.platform.site.render.render_document", new=render_document):
+            await pp._render_public(AsyncMock(), page, {}, TID, "https://x/site/s/shop",
+                                    lang_override=lang_override, listing_page=2,
+                                    pagination_base="/site/s/shop")
+        return seen["pagination"]
+
+    async def test_english_pager_links_keep_english(self):
+        pager = await self.pager("en")
+        self.assertEqual((pager["prev"], pager["next"]), ("/site/s/shop?p=1&lang=en", "/site/s/shop?p=3&lang=en"))
+
+    async def test_default_and_unknown_languages_stay_bare(self):
+        for override in (None, "ar", "fr", "en<x"):
+            pager = await self.pager(override)
+            self.assertEqual((pager["prev"], pager["next"]), ("/site/s/shop?p=1", "/site/s/shop?p=3"))
