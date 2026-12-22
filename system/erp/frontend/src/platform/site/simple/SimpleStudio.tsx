@@ -8,9 +8,17 @@ import DraftPreview,{resetPreviewSettings} from './DraftPreview';
 import {t} from './simpleStrings';
 import {chromeRow,pageStatus,planStatus,productsRow,roleTitle,rows} from './plan';
 import {switchMode} from './studioMode';
+import Publish,{LiveBox,usePublishState} from './Publish';
+import {createPublishClient,statusLine} from './publishModel';
 import {createSimpleClient,type BuildResult,type ChoiceProduct,type Me,type PlanItem,type ProductSwitches,type Role,type SimplePage,type SimpleState} from './simpleApi';
 import './toggle.css';
 import './simple.css';
+
+/** The shop's name for the share message, in the language the owner wrote it first. */
+function shopName(s:SimpleState):string{
+ const n=s.answers?.name,p=s.prefill?.name;
+ return n?.ar||n?.en||(typeof p==='string'?p:p?.ar||p?.en||'')||'';
+}
 
 const ORDER:Role[]=['home','shop','category','product','cart','checkout','services','track','account','contact','policies'];
 
@@ -21,11 +29,13 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  const client=useMemo(()=>createSimpleClient({baseUrl:apiBase}),[apiBase]);
  const pagesApi=useMemo(()=>createSitePagesClient({baseUrl:apiBase}),[apiBase]);
  const media=useMemo(()=>createMediaClient({baseUrl:apiBase}),[apiBase]);
+ const publishApi=useMemo(()=>createPublishClient({baseUrl:apiBase}),[apiBase]);
  const [state,setState]=useState(initialState);
  const [me,setMe]=useState<Me|null>(null);
  const [switches,setSwitches]=useState<ProductSwitches|null>(null),[switchesDenied,setSwitchesDenied]=useState(false);
  const [products,setProducts]=useState<ChoiceProduct[]>([]),[categories,setCategories]=useState<{id:string;name:string}[]>([]);
- const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'>(initialState.built?'ready':'wizard');
+ const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'|'publish'>(initialState.built?'ready':'wizard');
+ const pub=usePublishState(publishApi,view==='ready'&&!!state.built);
  const [fresh,setFresh]=useState<{plan:PlanItem[];result:BuildResult;ticked:number}|null>(null);
  const [previewId,setPreviewId]=useState<string|null>(null);
  const [lang,setLang]=useState<'ar'|'en'>('ar'),[device,setDevice]=useState<'mobile'|'desktop'>(()=>typeof innerWidth==='number'&&innerWidth>=1024?'desktop':'mobile');
@@ -72,6 +82,10 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   onBuilt={(result,n)=>{setFresh({plan:result.plan,result,ticked:n});setTicked(n);setView('ready')}}
   onCancel={state.built?()=>setView('ready'):undefined}/>;
 
+ if(view==='publish')return <Publish client={publishApi} initial={pub.state} name={shopName(state)}
+  onBack={()=>setView('ready')} onFix={screen=>{setFresh(null);setView(screen==='rebuild'?'rebuild':'wizard')}}
+  onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}))}}/>;
+
  if(view==='preview'){
   const langs=state.answers?.languages??['ar','en'];
   return <Shell title={t('معاينة موقعك')} sub={t('مسودة: محدش يشوفها غيرك')} progress={null}
@@ -88,14 +102,15 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  const done=!fresh||ticked>=list.length;
  const ownPages=sitePages.filter(p=>!p.role||p.kit_state==='owner').filter(p=>!fresh||!fresh.plan.some(x=>x.slug===p.slug));
  const firstLang=(state.answers?.languages??['ar'])[0]==='en'?'en':'ar';
- return <Shell title={t('موقعك')} sub={state.live?t('موقعك شغّال'):t('مسودة، لسه مش منشور')} progress={fresh&&!done?ticked/Math.max(1,list.length):null}
+ return <Shell title={t('موقعك')} sub={pub.state?statusLine(pub.state):state.live?t('موقعك شغّال'):t('مسودة، لسه مش منشور')} progress={fresh&&!done?ticked/Math.max(1,list.length):null}
   side={home?<DraftPreview api={pagesApi} pages={pages} pageId={home.id} lang={firstLang} device="mobile"/>:undefined}
   sideLabel={t('موقعك وهو بيتعمل، بمنتجاتك الحقيقية')}>
   <h1>{fresh?(done?t('خلصنا'):t('بنجهّز موقعك…')):t('موقعك')}</h1>
   {done&&<>
-   <ReadyBox live={!!state.live}/>
-   <button type="button" className="mz-btn primary big sm-wide" onClick={()=>{setPreviewId(home?.id??null);setLang(firstLang);setView('preview')}}>{t('اتفرّج على موقعك')}</button>
-   <p className="sm-hint">{t('النشر بزرار واحد جاي قريب. دلوقتي بتنشر كل صفحة من الوضع المتقدّم، وتعدّل فيها من هناك كمان.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
+   {pub.state?.published&&!pub.state.pending.length?<LiveBox state={pub.state}/>:<ReadyBox live={!!state.live}/>}
+   <button type="button" className="mz-btn primary big sm-wide" onClick={()=>setView('publish')}>{t('انشر')}</button>
+   <button type="button" className="mz-btn ghost big sm-wide" onClick={()=>{setPreviewId(home?.id??null);setLang(firstLang);setView('preview')}}>{t('اتفرّج على موقعك')}</button>
+   <p className="sm-hint">{t('تعدّل في الصفحات نفسها من الوضع المتقدّم، وبعدين تنشر من هنا.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
   </>}
   <PlanList items={list} ticked={fresh?ticked:list.length}/>
   {done&&ownPages.length>0&&<div className="sm-own"><h2>{t('صفحات عملتها بنفسك')}</h2><ul>{ownPages.map(p=><li key={p.id}><span dir="ltr">/{p.slug}</span><small>{p.status==='published'?t('منشورة'):t('مسودة')}</small></li>)}</ul></div>}

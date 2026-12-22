@@ -1,0 +1,177 @@
+// One-button publish (ADR-017 Phase 2): the API shapes of GET/POST /site/simple/publish, and the
+// plain words the screen shows for them. Pure, so the wording is tested without a browser.
+import {SiteApiError,siteRequestHeaders} from '../studio/sitePages';
+import {t,tf} from './simpleStrings';
+import type {Role} from './simpleApi';
+
+export type Fix =
+ | {kind:'simple';screen:'answers'|'rebuild'}
+ | {kind:'erp';path:string}
+ | {kind:'advanced';page_id:string|null};
+
+export type CheckItem = {
+ id:'products'|'prices'|'photos'|'translation'|'phone'|'pages'|'links'|'services'|string;
+ level:'must'|'can_wait';
+ ok:boolean;
+ count:number|null;
+ fix:Fix|null;
+ reason?:string|null;
+ categories?:number;
+ count_ar?:number;
+ value?:string|null;
+ wa?:string|null;
+ pending?:number;
+ missing?:string[];
+ home?:boolean;
+ catalog?:boolean;
+ page?:string;
+};
+
+export type PendingPage = {id:string;slug:string;role:Role|null;titles:Partial<Record<'ar'|'en',string>>;reason:'new'|'changed'|'not_public'|'needs_approval';private:boolean};
+
+export type PublishState = {
+ live:boolean;
+ public_url:string|null;
+ published:boolean;
+ pending:PendingPage[];
+ skipped:{id:string;slug:string;role:Role|null;reason:string}[];
+ home:{id:string;slug:string}|null;
+ checklist:CheckItem[];
+ blocking:string[];
+ audience_version:string;
+ state_token:string;
+};
+
+export type PublishedPage = {id:string;slug:string;role:Role|null;reason:string;public:boolean;steps:string[]};
+export type PublishResult = PublishState&{result:'published'|'nothing_to_publish';pages:PublishedPage[];home:{id:string;slug:string}|null};
+
+/** A refused publish: the owner's words, and the page it stopped on when there is one. */
+export class PublishError extends SiteApiError{
+ constructor(status:number,detail:string,public page:{id:string;slug:string}|null){super(status,detail);this.name='PublishError'}
+}
+
+type FetchLike=(input:string,init?:RequestInit)=>Promise<Response>;
+
+export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike}){
+ const {baseUrl}=options;
+ const fetchImpl:FetchLike=options.fetchImpl??((input,init)=>fetch(input,init));
+ async function call<T>(method:string,body?:unknown):Promise<T>{
+  const headers=siteRequestHeaders(baseUrl,method,body!==undefined,typeof document==='undefined'?'':document.cookie);
+  const response=await fetchImpl(`${baseUrl}/site/simple/publish`,{method,credentials:'include',cache:'no-store',headers,
+   body:body===undefined?undefined:JSON.stringify(body)});
+  if(!response.ok){
+   let detail='',page:{id:string;slug:string}|null=null;
+   try{
+    const data=await response.json() as {detail?:unknown;page?:{id?:unknown;slug?:unknown}};
+    if(typeof data?.detail==='string')detail=data.detail;
+    if(data?.page&&typeof data.page.id==='string'&&typeof data.page.slug==='string')page={id:data.page.id,slug:data.page.slug};
+   }catch{/* non-JSON error body */}
+   throw new PublishError(response.status,detail,page);
+  }
+  return await response.json() as T;
+ }
+ return {
+  state:()=>call<PublishState>('GET'),
+  publish:(s:Pick<PublishState,'audience_version'|'state_token'>)=>call<PublishResult>('POST',{audience_version:s.audience_version,state_token:s.state_token}),
+ };
+}
+export type PublishClient=ReturnType<typeof createPublishClient>;
+
+/** The status line under the title: «كل التعديلات منشورة» / «تعديلين لسه متنشروش». */
+export function statusLine(s:Pick<PublishState,'pending'|'published'>|null):string{
+ if(!s)return '';
+ const n=s.pending.filter(p=>!p.private).length;
+ if(!s.published)return t('لسه مش منشور: محدش شايفه غيرك');
+ if(n===0)return t('كل التعديلات منشورة');
+ if(n===1)return t('تعديل واحد لسه متنشرش');
+ if(n===2)return t('تعديلين لسه متنشروش');
+ return n<=10?tf('{n} تعديلات لسه متنشروش',{n}):tf('{n} تعديل لسه متنشروش',{n});
+}
+
+export function buttonText(s:PublishState):string{
+ const n=s.pending.length;
+ if(!s.published)return t('انشر الموقع');
+ if(n===0&&!s.home)return t('كل التعديلات منشورة');
+ return tf('انشر التعديلات ({n})',{n:Math.max(n,1)});
+}
+
+export function canPublish(s:PublishState):boolean{
+ return s.blocking.length===0&&(s.pending.length>0||!!s.home);
+}
+
+export function headline(s:PublishState):string{
+ if(s.blocking.length)return t('فيه حاجة لازم تتصلّح قبل النشر');
+ const warns=s.checklist.filter(i=>!i.ok).length;
+ if(!warns)return t('كله تمام');
+ if(warns===1)return t('كله تمام، وفيه حاجة واحدة تقدر تكمّلها بعدين');
+ if(warns===2)return t('كله تمام، وفيه حاجتين تقدر تكمّلها بعدين');
+ return tf('كله تمام، وفيه {n} حاجات تقدر تكمّلها بعدين',{n:warns});
+}
+
+export type ItemView={title:string;value?:string;detail:string;action:string;tone:'ok'|'warn'|'must'};
+
+export function itemView(i:CheckItem):ItemView{
+ const tone:ItemView['tone']=i.ok?'ok':i.level==='must'?'must':'warn';
+ const fix=i.ok?t('راجعها'):t('صلّح');
+ const n=i.count??0;
+ switch(i.id){
+  case 'products':
+   if(i.ok)return {tone,title:tf('المنتجات ظاهرة: {n} منتج في {m} فئات',{n,m:i.categories??0}),detail:t('من المخزن، وبتتحدّث لوحدها'),action:fix};
+   if(i.reason==='consent')return {tone,title:t('المنتجات لسه مش متاحة على الموقع'),detail:t('اختار المنتجات من أسئلة الموقع، في خطوة «بتبيع إيه؟».'),action:fix};
+   if(i.reason==='stored_invalid')return {tone,title:t('إعدادات المنتجات على الموقع مش سليمة'),detail:t('افتحها من الوضع المتقدّم وصلّحها.'),action:fix};
+   return {tone,title:t('مفيش منتجات ظاهرة في الموقع'),detail:t('شغّل «يظهر في الموقع» للمنتجات اللي عايزها، من المخزن.'),action:fix};
+  case 'prices':
+   return i.ok?{tone,title:t('الأسعار ظاهرة'),detail:t('نفس أسعار البيع في المخزن'),action:t('غيّر')}
+    :{tone,title:t('الأسعار مقفولة'),detail:t('العميل مش هيشوف أسعار على الموقع'),action:fix};
+  case 'photos':
+   if(i.reason==='off')return {tone,title:t('الصور مقفولة'),detail:t('المنتجات بتظهر من غير صور'),action:fix};
+   if(i.ok)return {tone,title:t('كل المنتجات ليها صور'),detail:'',action:t('راجعها')};
+   return {tone,title:n===1?t('منتج واحد من غير صورة'):tf('{n} منتجات من غير صورة',{n}),detail:t('بيظهر من غير صورة لحد ما ترفع له صورة في المخزن'),action:t('ضيف صور')};
+  case 'translation':{
+   const ar=i.count_ar??0;
+   if(i.ok)return {tone,title:t('الإنجليزي كامل'),detail:'',action:t('راجعها')};
+   if(!n&&ar)return {tone,title:tf('{n} نصوص مكتوبة بالإنجليزي بس',{n:ar}),detail:t('مش هتظهر في الصفحة العربي'),action:t('ترجم')};
+   return {tone,title:n===1?t('نص واحد لسه مش مترجم'):tf('{n} نصوص لسه مش مترجمة',{n}),detail:t('هتظهر بالعربي في الصفحة الإنجليزي'),action:t('ترجم')};
+  }
+  case 'phone':
+   return i.ok?{tone,title:t('رقم الواتساب للعملاء:'),value:i.value??'',detail:t('جرّبه: هيفتح واتساب برسالة'),action:t('جرّب')}
+    :{tone,title:t('رقم الواتساب ناقص'),detail:t('العملاء مش هيلاقوا رقم يكلموك عليه'),action:fix};
+  case 'pages':{
+   const missing=i.missing??[];
+   if(missing.includes('product'))return {tone,title:t('صفحة المنتج ناقصة'),detail:t('من غيرها المنتجات مش بتفتح صفحتها'),action:fix};
+   if(missing.includes('category'))return {tone,title:t('صفحة الفئة ناقصة'),detail:t('فيه لينكات لفئات ومفيش صفحة تفتحها'),action:fix};
+   if(i.home===false)return {tone,title:t('مفيش صفحة رئيسية'),detail:t('عنوان موقعك هيفتح رسالة بدل الصفحة'),action:fix};
+   return {tone,title:tf('الصفحات جاهزة: {n}',{n}),detail:i.pending?tf('منهم {n} هتتنشر دلوقتي',{n:i.pending}):t('كلها منشورة'),action:t('راجعها')};
+  }
+  case 'links':
+   if(i.ok)return {tone,title:t('كل اللينكات شغالة'),detail:'',action:t('راجعها')};
+   return {tone,title:n===1?t('لينك واحد مش وراه صفحة'):tf('{n} لينكات مش وراها صفحة',{n}),detail:t('العميل هيوصل لصفحة مش موجودة'),action:fix};
+  case 'services':
+   if(i.ok)return {tone,title:tf('الخدمات ظاهرة: {n}',{n}),detail:t('الطلبات بتوصلك في الدعم الفني'),action:t('راجعها')};
+   if(i.catalog===false)return {tone,title:t('كتالوج الخدمات مقفول في الدعم الفني'),detail:t('شغّله من إعدادات الدعم الفني'),action:fix};
+   return {tone,title:t('مفيش خدمات ظاهرة في الموقع'),detail:t('اختار الخدمات اللي تظهر من الدعم الفني'),action:fix};
+  case 'offsite':
+   return {tone,title:tf('صفحة «{page}» فيها لينك لبرّه موقعك',{page:i.page??''}),detail:t('النشر بيرفضه لحد ما تشيله أو تغيّره من الوضع المتقدّم'),action:fix};
+  default:
+   return {tone,title:i.id,detail:'',action:fix};
+ }
+}
+
+/** Where a fix opens, as an address: the ERP screen (a new tab, so the Studio stays open), the
+    advanced Studio on one page, or WhatsApp to try the number. Simple screens are handled by
+    the caller (null here). */
+export function fixHref(i:CheckItem,studioPath:string):{href:string;newTab:boolean}|null{
+ if(i.id==='phone'&&i.ok&&i.wa)return {href:`https://wa.me/${i.wa}?text=${encodeURIComponent(t('تجربة من موقعي'))}`,newTab:true};
+ const fix=i.fix;
+ if(!fix)return null;
+ if(fix.kind==='erp')return {href:fix.path,newTab:true};
+ if(fix.kind==='advanced')return {href:fix.page_id?`${studioPath}?page=${encodeURIComponent(fix.page_id)}`:`${studioPath}?mode=advanced`,newTab:false};
+ return null;
+}
+
+export function shareLinks(url:string,name:string):{whatsapp:string;facebook:string}{
+ return {
+  whatsapp:`https://wa.me/?text=${encodeURIComponent(tf('ده موقع {name}: اطلب أونلاين والدفع عند الاستلام {url}',{name,url}))}`,
+  facebook:`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+ };
+}
