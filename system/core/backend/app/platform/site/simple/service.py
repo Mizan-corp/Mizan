@@ -49,9 +49,11 @@ MSG_CURRENCY = "العملة دي مش متاحة على الموقع."
 MSG_SLUG_RACE = "صفحة بنفس العنوان اتعملت في نفس الوقت. افتح تاني."
 
 
-def is_enabled_for(slug: str | None) -> bool:
-    from app.platform.site.simple_flag import workspace_flagged
-    return workspace_flagged(slug)
+def is_enabled_for(slug: str | None, opt_in: str | None = None) -> bool:
+    """The server setting names the workspace, or its own opt-in is on (ADR-017 D6); the same
+    rule as simple_flag.simple_studio_enabled, from rows the snapshot already read."""
+    from app.platform.site.simple_flag import opted_in, workspace_flagged
+    return workspace_flagged(slug) or opted_in(opt_in)
 
 
 @dataclass
@@ -110,7 +112,8 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
     from app.activities.general.modules.inventory.storefront.cards import SETTING_KEY as C_KEY
     from app.activities.general.modules.inventory.storefront.provider import SETTING_KEY as P_KEY
     from app.activities.general.modules.helpdesk.storefront.provider import SETTING_KEY as H_KEY
-    keys = [RECORD_KEY, "store_name", "store_phone", P_KEY, C_KEY, H_KEY]
+    from app.platform.site.simple_flag import OPT_IN_KEY
+    keys = [RECORD_KEY, "store_name", "store_phone", P_KEY, C_KEY, H_KEY, OPT_IN_KEY]
     rows = {row.key: row for row in (await db.execute(
         select(StoreSetting).where(StoreSetting.tenant_id == tid, StoreSetting.key.in_(keys))
         .execution_options(populate_existing=True))).scalars()}
@@ -127,7 +130,7 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
     live = (await db.execute(text(
         "SELECT 1 FROM site_activation WHERE tenant_id = :t AND enabled IS TRUE LIMIT 1"), {"t": tid})).first() is not None
     snap = Snapshot(
-        tenant_slug=slug, enabled=is_enabled_for(slug), record_row=record_row, record=record, pages=pages,
+        tenant_slug=slug, enabled=is_enabled_for(slug, rows[OPT_IN_KEY].value if OPT_IN_KEY in rows else None), record_row=record_row, record=record, pages=pages,
         settings_row=settings_row, settings_value=dict(settings_row.value) if settings_row and isinstance(settings_row.value, dict) else {},
         live=live, modules=modules, activity=await workspace_activity(db),
         store_name=(rows["store_name"].value if "store_name" in rows else "") or "",

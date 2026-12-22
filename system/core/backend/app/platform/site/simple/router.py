@@ -18,11 +18,9 @@ router = APIRouter(prefix="/site/simple", tags=["Site Simple Studio"])
 
 
 async def require_enabled(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))) -> User:
-    from sqlalchemy import select
-    from app.platform.tenancy.context import current_tenant_id
-    from app.platform.tenancy.models import Tenant
-    slug = await db.scalar(select(Tenant.slug).where(Tenant.id == current_tenant_id.get()))
-    if not service.is_enabled_for(slug):
+    from app.platform.site.simple_flag import simple_studio_enabled
+    # The server setting or the workspace's own opt-in (ADR-017 D6).
+    if not await simple_studio_enabled(db):
         raise HTTPException(404, "غير متاح")
     return user
 
