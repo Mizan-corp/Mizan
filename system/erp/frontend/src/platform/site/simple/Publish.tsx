@@ -1,0 +1,126 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import Shell from './Shell';
+import {t} from './simpleStrings';
+import {PublishError,buttonText,canPublish,fixHref,headline,itemView,shareLinks,statusLine,type CheckItem,type PublishClient,type PublishResult,type PublishState} from './publishModel';
+import './publish.css';
+
+const OK=<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5"/></svg>;
+const WARN=<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden><path d="M12 7v6"/><path d="M12 17h.01"/></svg>;
+
+/** The publish state for the Simple Studio's status line and its «انشر» button. It reloads when
+    the owner comes back to the tab, because a fix usually happens in another tab (stock, Help Desk). */
+export function usePublishState(client:PublishClient,enabled=true){
+ const [state,setState]=useState<PublishState|null>(null);
+ const [error,setError]=useState<PublishError|null>(null);
+ const load=useCallback(()=>client.state().then(s=>{setState(s);setError(null);return s}).catch(e=>{setError(e instanceof PublishError?e:new PublishError(0,'',null));return null}),[client]);
+ useEffect(()=>{
+  if(!enabled)return;
+  void load();
+  const again=()=>{if(document.visibilityState!=='hidden')void load()};
+  window.addEventListener('focus',again);document.addEventListener('visibilitychange',again);
+  return()=>{window.removeEventListener('focus',again);document.removeEventListener('visibilitychange',again)};
+ },[load,enabled]);
+ return {state,error,load,setState};
+}
+
+function studioPath(){return typeof location==='undefined'?'':location.pathname}
+
+function Item({item,onFix}:{item:CheckItem;onFix:(screen:'answers'|'rebuild')=>void}){
+ const v=itemView(item);
+ const link=fixHref(item,studioPath());
+ const cls='mz-btn '+(item.ok?'ghost':'soft');
+ const action=link
+  ?<a className={cls} href={link.href} {...(link.newTab?{target:'_blank',rel:'noopener'}:{})}>{v.action}</a>
+  :item.fix?.kind==='simple'?<button type="button" className={cls} onClick={()=>onFix(item.fix&&item.fix.kind==='simple'?item.fix.screen:'answers')}>{v.action}</button>:null;
+ return <li className={'sm-ck tone-'+v.tone} data-item={item.id}>
+  <i aria-hidden>{item.ok?OK:WARN}</i>
+  <span><b>{v.title}{v.value?<> <bdi dir="ltr">{v.value}</bdi></>:null}</b>{v.detail&&<small>{v.detail}</small>}</span>
+  {action}
+ </li>;
+}
+
+export function Done({result,name,onBack}:{result:PublishResult|PublishState;name:string;onBack:()=>void}){
+ const [copied,setCopied]=useState(false);
+ const url=result.public_url;
+ const share=url?shareLinks(url,name):null;
+ const kept=('pages' in result?result.pages:[]).filter(p=>p.steps.includes('kept_private'));
+ return <>
+  <div className="sm-done" role="status">
+   <h1>{t('موقعك اتنشر')}</h1>
+   <p>{t('أي حد معاه اللينك يقدر يطلب. الطلبات بتوصلك في ميزان › الموقع › الطلبات، وطلبات الخدمة في الدعم الفني.')}</p>
+   {url?<div className="sm-url" aria-label={t('عنوان موقعك')}><bdi dir="ltr">{url}</bdi><button type="button" className="mz-btn ghost" onClick={()=>{void navigator.clipboard?.writeText(url).then(()=>setCopied(true),()=>setCopied(false));setCopied(true)}}>{t('انسخ')}</button></div>
+    :<p className="sm-hint">{t('النشر للناس مش متاح على السيرفر ده، فالصفحات اتنشرت بس مش مفتوحة لحد')}</p>}
+   {copied&&<small className="sm-copied" role="status">{t('اتنسخ اللينك')}</small>}
+  </div>
+  {share&&<>
+   <a className="mz-btn primary big sm-wide" href={share.whatsapp} target="_blank" rel="noopener">{t('ابعته لعملائك على واتساب')}</a>
+   <a className="mz-btn ghost big sm-wide" href={share.facebook} target="_blank" rel="noopener">{t('انشره على فيسبوك')}</a>
+   <a className="mz-btn ghost big sm-wide" href={url!} target="_blank" rel="noopener">{t('افتحه زي العميل')}</a>
+  </>}
+  {kept.length>0&&<p className="sm-hint">{t('الصفحة دي فضلت مقفولة للناس زي ما انت عاملها')}: {kept.map(p=><bdi key={p.id} dir="ltr">/{p.slug} </bdi>)}</p>}
+  <section className="sm-panel sm-after"><b>{t('بعد كده')}</b><p className="sm-hint">{t('السعر والصورة والمنتج الجديد بيظهروا في الموقع على طول من المخزن. أي تعديل في الصفحات بيتحفظ مسودة، ويظهر للعملاء لما تدوس «انشر» تاني.')}</p></section>
+  <button type="button" className="sm-textbtn sm-center" onClick={onBack}>{t('ارجع لموقعك')}</button>
+ </>;
+}
+
+/** The ready screen's box once everything is out: the status line and the address. */
+export function LiveBox({state}:{state:PublishState}){
+ return <div className="sm-ready" role="status"><b>{t('موقعك منشور')}</b><span>{statusLine(state)}</span>
+  {state.public_url&&<a className="sm-live-url" href={state.public_url} target="_blank" rel="noopener"><bdi dir="ltr">{state.public_url}</bdi></a>}</div>;
+}
+
+/** «انشر»: the plain checklist first (orange never blocks; red does), then one button that
+    publishes every page with changes and approves the data it shows, all or nothing. */
+export default function Publish({client,name,onBack,onFix,onPublished,initial}:{client:PublishClient;name:string;onBack:()=>void;onFix:(screen:'answers'|'rebuild')=>void;onPublished:(r:PublishResult)=>void;initial?:PublishState|null}){
+ const {state,error,load,setState}=usePublishState(client);
+ const [busy,setBusy]=useState(false);
+ const [failure,setFailure]=useState<PublishError|null>(null),[note,setNote]=useState('');
+ const [done,setDone]=useState<PublishResult|null>(null);
+ const alertRef=useRef<HTMLDivElement|null>(null);
+ const s=state??initial??null;
+ useEffect(()=>{if(failure)alertRef.current?.scrollIntoView?.({block:'center'})},[failure]);
+
+ async function publish(){
+  if(!s||busy)return;
+  setBusy(true);setFailure(null);setNote('');
+  try{
+   const r=await client.publish(s);
+   setState(r);setDone(r);onPublished(r);
+   try{scrollTo({top:0})}catch{/* jsdom */}
+  }catch(e){
+   const err=e instanceof PublishError?e:new PublishError(0,'',null);
+   if(err.status===409&&!err.page&&(await load())){setNote(t('الموقع اتغيّر من مكان تاني. راجعنا القايمة تاني، انشر لما تكون جاهز.'))}
+   else setFailure(err);
+  }finally{setBusy(false)}
+ }
+
+ if(done)return <Shell title={t('موقعك منشور')} sub={statusLine(done)} progress={null}>
+  <div className="sm-publish"><Done result={done} name={name} onBack={onBack}/></div>
+ </Shell>;
+
+ const blocking=!!s&&s.blocking.length>0;
+ return <Shell title={t('قبل ما تنشر')} sub={statusLine(s)} progress={null}>
+  <div className="sm-publish">
+  {!s&&!error&&<p className="sm-hint" role="status">{t('بنراجع موقعك…')}</p>}
+  {!s&&error&&<div className="sm-alert" role="alert"><p>{error.status===403?t('الحساب ده مش من حقه ينشر الموقع. اطلب من صاحب المحل.'):t('مقدرناش نراجع موقعك. جرّب تاني.')}</p>
+   <button type="button" className="mz-btn ghost" onClick={()=>void load()}>{t('جرّب تاني')}</button></div>}
+  {s&&<>
+   <h1>{headline(s)}</h1>
+   <ul className="sm-panel sm-checks">{s.checklist.map(i=><Item key={i.id} item={i} onFix={onFix}/>)}</ul>
+   <p className="sm-hint">{blocking?t('الحاجة اللي عليها علامة حمرا لازم تتصلّح الأول، وبعدين تنشر.'):t('الحاجات اللي عليها علامة برتقاني مش بتمنع النشر. تقدر تنشر دلوقتي وتكمّلها وقت ما تحب.')}</p>
+   {note&&<p className="sm-note" role="status">{note}</p>}
+   {failure&&<div className="sm-alert" role="alert" ref={alertRef}>
+    <p>{failure.status===403?t('الحساب ده مش من حقه ينشر الموقع. اطلب من صاحب المحل.'):failure.detail||t('مقدرناش ننشر الموقع، فما نشرناش أي صفحة والموقع زي ما هو. جرّب تاني.')}</p>
+    {failure.page&&<a className="mz-btn ghost" href={`${studioPath()}?page=${encodeURIComponent(failure.page.id)}`}>{t('صلّح الصفحة')}</a>}
+   </div>}
+   <div className="sm-pubbar">
+    <button type="button" className="mz-btn primary big sm-wide" onClick={()=>void publish()} disabled={busy||!canPublish(s)} aria-busy={busy}>
+     {busy?<span className="sm-busy"><i aria-hidden/>{t('بننشر…')}</span>:buttonText(s)}
+    </button>
+   </div>
+   <p className="sm-hint sm-pubnote">{t('لما تنشر، أي حد معاه اللينك يقدر يفتح موقعك ويشوف صفحاته، والمنتجات والخدمات اللي شغّلت لها «يظهر في الموقع»، من غير تسجيل دخول. كل نشر بيتحفظ كنسخة، وتقدر ترجع لأي نسخة قبلها.')}</p>
+  </>}
+  <button type="button" className="sm-textbtn sm-center" onClick={onBack} disabled={busy}>{t('ارجع لموقعك')}</button>
+  </div>
+ </Shell>;
+}

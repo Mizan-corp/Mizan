@@ -1,0 +1,87 @@
+import {describe,it,expect,afterEach} from 'vitest';
+import {setUILang} from '../studio/uiStrings';
+import './simpleStrings';
+import {buttonText,canPublish,fixHref,headline,itemView,shareLinks,statusLine,type CheckItem,type PendingPage,type PublishState} from './publishModel';
+
+const pending=(n:number,extra:Partial<PendingPage>={}):PendingPage[]=>Array.from({length:n},(_,i)=>({id:'p'+i,slug:'s'+i,role:null,titles:{},reason:'changed',private:false,...extra}));
+const base:PublishState={live:true,public_url:'https://wirya-c.allmizan.live/site/wirya/',published:true,pending:[],skipped:[],home:null,checklist:[],blocking:[],audience_version:'mizan.site-audience.connected-data.v1',state_token:'a'.repeat(64)};
+const item=(over:Partial<CheckItem>):CheckItem=>({id:'products',level:'can_wait',ok:true,count:0,fix:null,...over});
+afterEach(()=>setUILang('en'));
+
+describe('the status line',()=>{
+ it('says it plainly in Arabic, with the right number form',()=>{
+  setUILang('ar');
+  expect(statusLine({published:false,pending:pending(9)})).toBe('لسه مش منشور: محدش شايفه غيرك');
+  expect(statusLine({published:true,pending:[]})).toBe('كل التعديلات منشورة');
+  expect(statusLine({published:true,pending:pending(1)})).toBe('تعديل واحد لسه متنشرش');
+  expect(statusLine({published:true,pending:pending(2)})).toBe('تعديلين لسه متنشروش');
+  expect(statusLine({published:true,pending:pending(7)})).toBe('7 تعديلات لسه متنشروش');
+  expect(statusLine({published:true,pending:pending(12)})).toBe('12 تعديل لسه متنشروش');
+ });
+ it('does not count a page the owner keeps private',()=>{
+  setUILang('ar');
+  expect(statusLine({published:true,pending:pending(1,{private:true})})).toBe('كل التعديلات منشورة');
+ });
+ it('speaks English too',()=>{
+  setUILang('en');
+  expect(statusLine({published:true,pending:[]})).toBe('All changes are published');
+  expect(statusLine({published:true,pending:pending(2)})).toBe('Two changes not published yet');
+  expect(statusLine({published:true,pending:pending(5)})).toBe('5 changes not published yet');
+ });
+});
+
+describe('the button',()=>{
+ it('names what it does and is off when there is nothing to publish or something red',()=>{
+  setUILang('ar');
+  expect(buttonText({...base,published:false,pending:pending(9)})).toBe('انشر الموقع');
+  expect(buttonText({...base,pending:pending(2)})).toBe('انشر التعديلات (2)');
+  expect(buttonText(base)).toBe('كل التعديلات منشورة');
+  expect(canPublish(base)).toBe(false);
+  expect(canPublish({...base,pending:pending(1)})).toBe(true);
+  expect(canPublish({...base,home:{id:'h',slug:'home'}})).toBe(true);
+  expect(canPublish({...base,pending:pending(1),blocking:['pages']})).toBe(false);
+ });
+ it('sums up the checklist like the mockup',()=>{
+  setUILang('ar');
+  expect(headline({...base,checklist:[item({}),item({id:'links',ok:false})]})).toBe('كله تمام، وفيه حاجة واحدة تقدر تكمّلها بعدين');
+  expect(headline({...base,checklist:[item({ok:false}),item({id:'links',ok:false})]})).toBe('كله تمام، وفيه حاجتين تقدر تكمّلها بعدين');
+  expect(headline({...base,checklist:[item({})]})).toBe('كله تمام');
+  expect(headline({...base,blocking:['pages']})).toBe('فيه حاجة لازم تتصلّح قبل النشر');
+ });
+});
+
+describe('each checklist item',()=>{
+ it('reads like the mockup in Arabic',()=>{
+  setUILang('ar');
+  expect(itemView(item({count:12,categories:6}))).toMatchObject({title:'المنتجات ظاهرة: 12 منتج في 6 فئات',detail:'من المخزن، وبتتحدّث لوحدها',tone:'ok'});
+  expect(itemView(item({id:'photos',ok:false,count:5}))).toMatchObject({title:'5 منتجات من غير صورة',action:'ضيف صور',tone:'warn'});
+  expect(itemView(item({id:'translation',ok:false,count:6,count_ar:0}))).toMatchObject({title:'6 نصوص لسه مش مترجمة',detail:'هتظهر بالعربي في الصفحة الإنجليزي',action:'ترجم'});
+  expect(itemView(item({id:'phone',value:'01067790350',wa:'201067790350'}))).toMatchObject({title:'رقم الواتساب للعملاء:',value:'01067790350',action:'جرّب'});
+  expect(itemView(item({id:'pages',level:'must',ok:false,missing:['product']}))).toMatchObject({title:'صفحة المنتج ناقصة',action:'صلّح',tone:'must'});
+  expect(itemView(item({id:'links',ok:false,count:3}))).toMatchObject({title:'3 لينكات مش وراها صفحة',action:'صلّح'});
+  expect(itemView(item({id:'prices',ok:false}))).toMatchObject({title:'الأسعار مقفولة'});
+  expect(itemView(item({id:'services',level:'must',ok:false,catalog:false}))).toMatchObject({title:'كتالوج الخدمات مقفول في الدعم الفني'});
+  expect(itemView(item({id:'offsite',level:'must',ok:false,count:1,page:'من إحنا'}))).toMatchObject({title:'صفحة «من إحنا» فيها لينك لبرّه موقعك',tone:'must',action:'صلّح'});
+ });
+ it('and in English',()=>{
+  setUILang('en');
+  expect(itemView(item({id:'translation',ok:false,count:6}))).toMatchObject({title:'6 texts are not translated yet',detail:'Shown in Arabic on the English page',action:'Translate'});
+  expect(itemView(item({id:'pages',count:9,pending:9}))).toMatchObject({title:'Pages ready: 9',detail:'9 of them go out now'});
+ });
+ it('opens the right screen to fix it',()=>{
+  expect(fixHref(item({ok:false,fix:{kind:'erp',path:'/products'}}),'/studio-preview.html')).toEqual({href:'/products',newTab:true});
+  expect(fixHref(item({id:'translation',ok:false,fix:{kind:'advanced',page_id:'pg-1'}}),'/studio-preview.html')).toEqual({href:'/studio-preview.html?page=pg-1',newTab:false});
+  expect(fixHref(item({id:'links',ok:false,fix:{kind:'advanced',page_id:null}}),'/studio-preview.html')).toEqual({href:'/studio-preview.html?mode=advanced',newTab:false});
+  expect(fixHref(item({ok:false,fix:{kind:'simple',screen:'answers'}}),'/x')).toBeNull();
+  expect(fixHref(item({id:'phone',wa:'201067790350',fix:{kind:'simple',screen:'answers'}}),'/x')!.href).toMatch(/^https:\/\/wa\.me\/201067790350\?text=/);
+ });
+});
+
+describe('sharing',()=>{
+ it('builds the WhatsApp message and the Facebook link around the public address',()=>{
+  setUILang('ar');
+  const s=shareLinks('https://wirya-c.allmizan.live/site/wirya/','وريا');
+  expect(decodeURIComponent(s.whatsapp.split('text=')[1])).toBe('ده موقع وريا: اطلب أونلاين والدفع عند الاستلام https://wirya-c.allmizan.live/site/wirya/');
+  expect(s.facebook).toBe('https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fwirya-c.allmizan.live%2Fsite%2Fwirya%2F');
+ });
+});

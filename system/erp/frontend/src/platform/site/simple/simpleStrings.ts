@@ -1,6 +1,7 @@
 // The Simple Studio's words: Arabic first (the key), English beside it. They join the Studio's
 // one catalogue (uiStrings.t), so the language switch and the fallback rules are the same.
 import {addStrings,t} from '../studio/uiStrings';
+import {PUBLISH_STRINGS} from './publishStrings';
 
 export const SIMPLE_STRINGS:Record<string,string>={
  // frame
@@ -79,7 +80,6 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'صفحاتك الجديدة جاهزة كمسودات':'Your new pages are ready as drafts','موقعك الشغّال زي ما هو لحد ما تنشر الصفحات الجديدة.':'Your live site stays as it is until you publish the new pages.',
  'موقعك شغّال':'Your site is live','مسودة، لسه مش منشور':'Draft, not published yet',
  'اتفرّج على موقعك':'See your site',
- 'النشر بزرار واحد جاي قريب. دلوقتي بتنشر كل صفحة من الوضع المتقدّم، وتعدّل فيها من هناك كمان.':'One-button publishing is coming soon. For now you publish each page in advanced mode, and edit it there too.',
  'حدّث من بياناتي':'Update from my data','غيّر إجاباتك':'Change your answers',
  '«حدّث من بياناتي» بيحدّث الفئات في الصفحات اللي ما عدّلتش فيها. الصفحات اللي عدّلتها بنفسك مش بتتلمس.':'“Update from my data” refreshes the categories on pages you have not edited. Pages you edited yourself are never touched.',
  'صفحات عملتها بنفسك':'Pages you made yourself','منشورة':'Published','مسودة':'Draft','مسودة جاهزة':'Draft ready','إنت عدّلت فيها':'You edited it','صفحة عملتها بنفسك':'A page you made yourself','مؤرشفة':'Archived',
@@ -115,6 +115,7 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'المنتجات في الموقع':'Products on the site','{n} منتج في الموقع':'{n} products on the site','اللي شغّلت «يظهر في الموقع» بتاعها':'The ones with “Shows on the site” turned on','اتسجّلت':'Saved',
  'السابق':'Previous','اللي بعده':'Next','صفحة {n} من {m} · {total} منتج':'Page {n} of {m} · {total} products',
 };
+Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS);
 addStrings(SIMPLE_STRINGS);
 
 export {t};
