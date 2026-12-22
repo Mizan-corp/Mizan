@@ -27,6 +27,13 @@ All of it stays on the second partition (`/mnt/media`) plus Mizan's off-site cop
 
 ## Housekeeping rules
 
+- **Swap files are removed only at a quiet moment, never under load.** homie has 1967 MB of RAM
+  and two swap files: `/swapfile` (2 GB, priority -2) and `/mnt/media/swap.img` (4 GB, priority 10,
+  `nofail` in `/etc/fstab`). Taking a swap file out with `swapoff` pulls every page held in it back
+  into RAM first. Measured 2026-12-07 17:46: 632 MB available against 586.7 MB held in
+  `/mnt/media/swap.img`, so a `swapoff` then would have put the box one allocation away from the OOM
+  killer, which takes the API that serves the sites. Remove it after a reboot, or at a quiet hour
+  with the API not serving, and check `free -m` against `cat /proc/swaps` immediately before.
 - Old release images stay pullable from ghcr.io; only the running and the previous release's
   images need to stay local. Delete superseded tags freely.
 - The working clones live in `/tmp` (`/tmp/mizan-site`, `/tmp/wirya-website`): fine between
