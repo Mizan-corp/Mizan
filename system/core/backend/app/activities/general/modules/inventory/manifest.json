@@ -147,6 +147,10 @@
           "label": "الوصف"
         },
         {
+          "key": "image",
+          "label": "صورة الصنف"
+        },
+        {
           "key": "stock_status",
           "label": "يتتبع المخزون"
         },

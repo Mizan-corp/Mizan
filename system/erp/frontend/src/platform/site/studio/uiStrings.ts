@@ -456,6 +456,7 @@ const en:Record<string,string>={
   "بننشر…":"Publishing…",
   "بيانات الموديولات لموقعك":"Module data for your site",
   "بيتحقّق بس من سجل ملف صورة منتج مطابق جوه المساحة دي. روابط الصور العشوائية والملفات الخاصة والملفات غير المرتبطة بترفُض.":"Only a matching product image file record inside this workspace passes the check. Random image links, private files and unlinked files are refused.",
+  "الصورة بتظهر لما ترفعها للمنتج نفسه: صفحة المنتجات ← افتح المنتج ← «تعديل» ← «صورة الصنف»، أو تبويب «الصورة» في بطاقة المنتج. المنتج اللي ملوش صورة مرفوعة بيظهر من غير صورة.":"A picture shows once you upload it for that product: Products page → open the product → Edit → “Product picture”, or the “Picture” tab on the product card. A product with no uploaded picture shows without one.",
   "تحذف العنصر ده وكل اللي جواه من المسودة؟ التراجع متاح قبل ما تسيب الصفحة.":"Delete this element and everything inside it from the draft? Undo is available until you leave the page.",
   "تحرير":"Edit",
   "تحريك العنصر":"Element motion",

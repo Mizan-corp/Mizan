@@ -81,7 +81,9 @@ G3. RESOLVED 2026-12-05: image upload and storage are built, tested and live in 
     Editor: `MediaPickerField` is mounted on the image element's `src` field and on Style > Header's
     logo, so a normal user uploads and picks instead of pasting a URL.
     Catalog: product images have their own upload and remove (`POST/DELETE /products/{id}/image`,
-    inventory permission, buttons in `ProductDetail`).
+    inventory permission, buttons in `ProductDetail`, and the «صورة الصنف» field on the product
+    form, `ProductPicture`). The stored address takes its extension from the file's type, so every
+    accepted upload passes the card's image-path check.
     Storage is self-hosted: `UPLOAD_DIR=/data/uploads`, bind-mounted to `/srv/data/mizan/uploads` on
     production, with a database-backed fallback (v122) where there is no writable disk. All of this
     is an ancestor of the deployed commit 97abd081. The old "no BLOB_READ_WRITE_TOKEN" note was true
