@@ -131,6 +131,35 @@ class PreviewRouteTests(unittest.TestCase):
         self.assertEqual(self.post(language='fr').status_code, 422)
         self.assertEqual(self.post(extra=1).status_code, 422)
 
+    def test_the_editor_draws_its_unsaved_tree_through_the_same_check(self):
+        """The on-page editor (ADR-017 Phase 4) sends the draft it is editing; it is checked like
+        a saved draft, drawn, and written nowhere."""
+        from app.platform.site import service
+        edited = heading_tree('عنوان جديد', 'New title')
+        out = self.post(language='ar', tree=edited).json()
+        self.assertIn('عنوان جديد', out['html'])
+        self.assertNotIn('مسودة', out['html'])
+        self.assertTrue(out['draft'])
+        service.check_bound_tree.assert_awaited_with(self.db, edited)
+        self.db.commit.assert_not_called()
+        self.assertEqual(self.page.draft_tree['children'][0]['children'][0]['children'][0]['content']['ar']['text'], 'مسودة')
+        self.assertEqual(self.post(language='ar', tree=self.page.published_tree).json()['draft'], False)
+        self.assertEqual(self.post(tree=[1]).status_code, 422)
+
+    def test_each_drawn_product_card_names_its_product(self):
+        from app.platform.site.simple.preview import card_products
+        resolved = {'id': 'n_root', 'type': 'section', 'children': [
+            {'id': 'n_row', 'type': 'columns', 'children': [
+                {'id': 'n_card1', 'type': 'column', 'children': [
+                    {'id': 'n_name1', 'type': 'heading', 'content': {'ar': {'text': 'ماوس'}}},
+                    {'id': 'n_add1', 'type': 'add_to_cart', 'content': {'en': {'label': 'Add', 'product': 'p-1'},
+                                                                         'ar': {'label': 'أضف', 'product': 'p-1'}}}]},
+                {'id': 'n_card2', 'type': 'column', 'children': [
+                    {'id': 'n_add2', 'type': 'add_to_cart', 'content': {'ar': {'label': 'أضف', 'product': 'p-2'}}}]},
+                {'id': 'n_plain', 'type': 'column', 'children': [{'id': 'n_t', 'type': 'text', 'content': {}}]}]}]}
+        self.assertEqual(card_products(resolved), {'n_card1': 'p-1', 'n_card2': 'p-2'})
+        self.assertEqual(self.post().json()['products'], {})
+
 
 class SampleLanguageTests(unittest.TestCase):
     """The inert samples previews show are in the page's language, never English on an Arabic page."""

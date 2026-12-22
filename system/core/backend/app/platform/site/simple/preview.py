@@ -1,11 +1,15 @@
 """One saved page drawn exactly as a visitor gets it, for the Simple Studio's preview.
 
-`POST /site/simple/preview {page_id, language, device}` resolves the page's draft (or its
-published tree when it has no draft) with the signed-in data preview's context, the same way
+`POST /site/simple/preview {page_id, language, device, tree?}` resolves the page's draft (or its
+published tree when it has no draft; or `tree`, the on-page editor's unsaved draft of that page) with the signed-in data preview's context, the same way
 `POST /site/data/preview` does, and renders it with `render_document` and the site settings a
 visitor gets. The Studio shows the answer in a sandboxed frame, so the owner sees the site's own
 styles (product links, cards, the header and footer) instead of the editor's canvas approximation.
 Nothing is written and nothing becomes public.
+
+The answer also names the product behind every product card it drew (`products`: the card's
+node id to the product id its add-to-cart entry carries), so the on-page editor can open the
+product's own sheet when the owner taps a card (ADR-017 D5, Phase 4).
 """
 from __future__ import annotations
 
@@ -27,6 +31,31 @@ class PreviewIn(BaseModel):
     page_id: uuid.UUID
     language: Literal["ar", "en"] = "ar"
     device: Literal["desktop", "mobile"] = "desktop"
+    # The on-page editor's draft of this page, drawn before its autosave lands. It passes the
+    # same check as a saved draft (check_bound_tree) and is written nowhere.
+    tree: dict | None = None
+
+
+def card_products(tree) -> dict[str, str]:
+    """Each drawn product card's node id → the product it shows. The projection appends one
+    add-to-cart entry to every card it fills (card_projection, collection_projection); its
+    `product` is the consent-checked product id, so a card is known by the entry it holds."""
+    out: dict[str, str] = {}
+
+    def walk(node):
+        if not isinstance(node, dict):
+            return
+        for child in node.get("children") or []:
+            if isinstance(child, dict) and child.get("type") == "add_to_cart" and isinstance(node.get("id"), str):
+                for copy in (child.get("content") or {}).values():
+                    product = copy.get("product") if isinstance(copy, dict) else None
+                    if isinstance(product, str) and product:
+                        out[node["id"]] = product
+                        break
+            walk(child)
+
+    walk(tree)
+    return out
 
 
 async def _sample_route_category(db, ctx, tree):
@@ -66,7 +95,10 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
         raise HTTPException(404, "الصفحة مش موجودة")
     draft = page.draft_tree is not None and page.draft_tree != page.published_tree
     tree = page.draft_tree if page.draft_tree is not None else page.published_tree
-    out = {"status": page.status, "draft": draft, "html": ""}
+    if data.tree is not None:
+        tree = data.tree
+        draft = tree != page.published_tree
+    out = {"status": page.status, "draft": draft, "html": "", "products": {}}
     if tree is None:
         return out
     await service.check_bound_tree(db, tree)
@@ -93,6 +125,7 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
     meta = {"canonical": "", "titles": titles, "descriptions": {}, "languages": languages,
             "default_language": "ar" if "ar" in languages else languages[0], "noindex": True}
     theme = await service.resolved_settings(db)
+    out["products"] = card_products(resolved)
     out["html"] = render_document(resolved, meta, theme if isinstance(theme, dict) else None, lang=lang,
                                   device=data.device)
     return out
