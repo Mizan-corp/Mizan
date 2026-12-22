@@ -240,6 +240,10 @@ router.include_router(helpdesk_website_router)
 from .page_kits_router import router as page_kits_router
 router.include_router(page_kits_router)
 
+# The Simple Studio: its state, the "store from data" kit's preview and build (ADR-017).
+from .simple.router import router as simple_router
+router.include_router(simple_router)
+
 # Site media library (studio image upload/list/delete).
 from .media import media_router
 router.include_router(media_router)

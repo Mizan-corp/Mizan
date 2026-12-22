@@ -1,0 +1,48 @@
+{
+  "schema": "mizan.site-kit.experimental.v0",
+  "activity": "healthcare",
+  "banner_line": {
+    "ar": "اعرف خدماتنا واطلب ميعادك أونلاين.",
+    "en": "See our services and request your appointment online."
+  },
+  "why_title": {"ar": "ليه تختارنا", "en": "Why choose us"},
+  "why": [
+    {"icon": "Stethoscope", "ar": "رعاية بتهتم بيك", "en": "Care that pays attention to you"},
+    {"icon": "Clock", "ar": "اطلب ميعادك أونلاين", "en": "Request your appointment online"},
+    {"icon": "MessageCircle", "ar": "بنأكد ميعادك معاك", "en": "We confirm your appointment with you"}
+  ],
+  "sells": {"products": false, "services": true, "track": false, "accounts": false},
+  "labels": {
+    "services": {"ar": "الخدمات وطلب ميعاد", "en": "Services and appointments"}
+  },
+  "policies": {
+    "returns": {
+      "title": {"ar": "الإلغاء وتغيير الميعاد", "en": "Cancelling or moving an appointment"},
+      "body": {
+        "ar": "لو محتاج تلغي ميعادك أو تغيّره، بلغنا قبلها بوقت كافي عشان نقدر نرتب ميعاد تاني.",
+        "en": "If you need to cancel or move your appointment, tell us in good time so we can arrange another one."
+      }
+    },
+    "shipping": {
+      "title": {"ar": "طلب الميعاد", "en": "Requesting an appointment"},
+      "body": {
+        "ar": "طلب الميعاد من الموقع طلب وليس حجزًا نهائيًا. نتواصل معك لتأكيد الميعاد والتكلفة.",
+        "en": "An appointment request on the site is a request, not a final booking. We contact you to confirm the time and the cost."
+      }
+    },
+    "warranty": {
+      "title": {"ar": "الشروط", "en": "Terms"},
+      "body": {
+        "ar": "المعلومات في الموقع للتعريف بخدماتنا ولا تغني عن الكشف والاستشارة. الأسعار المعروضة تبدأ من، والتكلفة النهائية تتحدد بعد الكشف.",
+        "en": "The information on this site introduces our services and does not replace an examination or consultation. Prices shown are starting prices; the final cost is set after the examination."
+      }
+    },
+    "privacy": {
+      "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
+      "body": {
+        "ar": "نجمع الاسم ورقم الهاتف وما تكتبه في طلبك لتنظيم ميعادك والتواصل معك. بياناتك الصحية سرية، ولا نبيع بياناتك ولا نشاركها لأغراض تسويقية.",
+        "en": "We collect your name, phone number and what you write in your request to arrange your appointment and contact you. Your health information is confidential, and we do not sell your data or share it for marketing."
+      }
+    }
+  }
+}

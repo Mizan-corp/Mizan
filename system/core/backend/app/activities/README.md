@@ -8,6 +8,7 @@ activities/<activity>/
                      positions, menus and dashboards per role, settings, home screen
   positions.json     the activity's positions
   seed.py            demo data: a CATALOG and/or async seed(db, ctx) (app/framework/demo.py)
+  site_kit.json      the Simple Studio kit's copy for this activity (ADR-017 D2.1); without it, general's
   modules/<id>/      the activity's own modules, in the standard structure (docs/MODULE_STANDARD.md)
   variants/<module>/ how this activity adapts another activity's module: variant.json (fields,
                      terms, settings, screens, uses) and hooks.py (rules at the module's hooks)

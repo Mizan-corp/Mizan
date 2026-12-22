@@ -1,0 +1,48 @@
+{
+  "schema": "mizan.site-kit.experimental.v0",
+  "activity": "general",
+  "banner_line": {
+    "ar": "كل اللي محتاجه في مكان واحد، واطلب أونلاين بسهولة.",
+    "en": "Everything you need in one place, easy to order online."
+  },
+  "why_title": {"ar": "ليه تتعامل معانا", "en": "Why choose us"},
+  "why": [
+    {"icon": "ShoppingBag", "ar": "اطلب أونلاين في دقايق", "en": "Order online in minutes"},
+    {"icon": "MessageCircle", "ar": "بنرد على أسئلتك بسرعة", "en": "We answer your questions quickly"},
+    {"icon": "ShieldCheck", "ar": "بنأكد كل طلب معاك قبل التنفيذ", "en": "We confirm every order with you first"}
+  ],
+  "sells": {"products": true, "services": false, "track": false, "accounts": false},
+  "labels": {
+    "services": {"ar": "الخدمات", "en": "Services"}
+  },
+  "policies": {
+    "returns": {
+      "title": {"ar": "الاسترجاع والاستبدال", "en": "Returns and exchanges"},
+      "body": {
+        "ar": "يمكنك استبدال المنتج أو استرجاعه خلال 14 يومًا من الاستلام، بشرط أن يكون بحالته الأصلية وبعبوته وملحقاته، وفق قانون حماية المستهلك. إذا ظهر عيب في المنتج نستبدله أو نصلحه أو نرد ثمنه.",
+        "en": "You can exchange or return a product within 14 days of delivery, in its original condition with its box and accessories, under the consumer protection law. If a product is faulty we replace it, repair it or refund it."
+      }
+    },
+    "shipping": {
+      "title": {"ar": "الشحن والتوصيل", "en": "Shipping and delivery"},
+      "body": {
+        "ar": "نتواصل معك لتأكيد الطلب وموعد التوصيل ورسومه قبل الشحن. الدفع عند الاستلام.",
+        "en": "We contact you to confirm the order, the delivery time and its fee before shipping. You pay on delivery."
+      }
+    },
+    "warranty": {
+      "title": {"ar": "الضمان والشروط", "en": "Warranty and terms"},
+      "body": {
+        "ar": "الطلب عبر الموقع طلب شراء وليس دفعًا، ونؤكد التوفر والسعر النهائي عند التواصل معك. مدة الضمان مذكورة مع كل منتج أو نوضحها لك عند تأكيد الطلب.",
+        "en": "An order on the site is a purchase request, not a payment; we confirm availability and the final price when we contact you. The warranty period is stated with each product or explained when we confirm your order."
+      }
+    },
+    "privacy": {
+      "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
+      "body": {
+        "ar": "عند الطلب أو التواصل نجمع الاسم ورقم الهاتف والعنوان عند الحاجة، لتنفيذ طلبك والتواصل معك بخصوصه. لا نبيع بياناتك ولا نشاركها لأغراض تسويقية.",
+        "en": "When you order or contact us we collect your name, phone number and, when needed, your address, to fulfil your order and contact you about it. We do not sell your data or share it for marketing."
+      }
+    }
+  }
+}
