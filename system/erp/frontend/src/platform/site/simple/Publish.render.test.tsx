@@ -4,6 +4,7 @@ import {createElement as h} from 'react';
 import {render,fireEvent,cleanup,waitFor,screen,act} from '@testing-library/react';
 import SimpleStudio from './SimpleStudio';
 import {setUILang} from '../studio/uiStrings';
+import {rememberSimpleLang} from './simpleStrings';
 import type {SimpleState} from './simpleApi';
 import type {CheckItem,PublishState} from './publishModel';
 
@@ -141,7 +142,7 @@ describe('one-button publish',()=>{
  });
 
  it('speaks English when the Studio is in English',async()=>{
-  setUILang('en');
+  setUILang('en');rememberSimpleLang('en');
   routes['GET /site/simple/publish']=()=>({json:{...before,published:true,pending:before.pending}});
   render(h(SimpleStudio,{apiBase:'/api',initialState:built}));
   await waitFor(()=>expect(screen.getByText('Two changes not published yet')).toBeTruthy());

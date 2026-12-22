@@ -12,11 +12,13 @@
  * is recorded under. A client holding an older text gets a 409 and must reload, so a switch can
  * never record a consent the owner was not shown.
  */
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Settings2 } from "lucide-react";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { useI18nStore } from "@/i18n";
-import { Button } from "@/components/ui";
+import { Button, ConfirmDialog } from "@/components/ui";
 import { Switch } from "@/components/kit/switch";
 
 export const SITE_PATH = "/site/module-settings/inventory/simple";
@@ -104,16 +106,12 @@ export function ProductSiteSwitch({ id, checked, onChange }: { id: string; check
   );
 }
 
-/** The products list's «في الموقع» mark. */
-export function OnSiteMark() {
-  const { L } = useSiteText();
-  return <span className="inline-flex h-5 items-center rounded-4xl bg-accent px-2 text-xs font-medium text-accent-foreground">{L("في الموقع", "On site")}</span>;
-}
-
 /**
- * «على الموقع»: the shop-wide switches, the counts, and a plain line when the products are not
- * public yet (an older consent, or the two lists drifted apart). Any write here re-records the
- * consent at v4 and puts both lists back together.
+ * «إعدادات الموقع»: the shop-wide «اعرض الأسعار» / «اعرض الصور», the counts, and a plain line when
+ * the products are not public yet (an older consent, or the two lists drifted apart). It lives in
+ * its own labelled dialog, away from the rows: one switch here changes every product on the site,
+ * so turning one off asks first. Any write here re-records the consent at v4 and puts both lists
+ * back together.
  */
 export function SiteDisplayPanel({ state, busy, onDisplay }: {
   state: SiteSwitches;
@@ -124,16 +122,19 @@ export function SiteDisplayPanel({ state, busy, onDisplay }: {
   const { counts } = state;
   const older = state.recorded_schema !== null && state.recorded_schema !== SITE_CONSENT_VERSION;
   const drift = state.needs_align.length;
+  const [confirm, setConfirm] = useState<null | "prices" | "images">(null);
   return (
-    <section aria-label={L("على الموقع", "On the site")} className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-      <h2 className="text-sm font-bold">{L("على الموقع", "On the site")}</h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <section aria-label={L("إعدادات الموقع", "Site settings")} className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">{L("الإعدادات دي بتأثر على كل المنتجات اللي في الموقع مرة واحدة.", "These settings change every product on the site at once.")}</p>
+      <div className="flex flex-col gap-3">
         <DisplayRow id="site-show-prices" title={L("اعرض الأسعار", "Show prices")}
-                    hint={L("لو قفلته، الأسعار مش هتظهر في الموقع.", "When off, prices don't show on the site.")}
-                    checked={state.show_prices} disabled={busy} onChange={(v) => onDisplay(v, state.show_images)} />
+                    hint={L("لو قفلته، الأسعار مش هتظهر في الموقع لأي منتج.", "When off, no product's price shows on the site.")}
+                    checked={state.show_prices} disabled={busy}
+                    onChange={(v) => (v ? onDisplay(true, state.show_images) : setConfirm("prices"))} />
         <DisplayRow id="site-show-images" title={L("اعرض الصور", "Show photos")}
                     hint={L("صور المنتجات اللي رفعتها في المخزن", "Product photos you uploaded in stock")}
-                    checked={state.show_images} disabled={busy} onChange={(v) => onDisplay(state.show_prices, v)} />
+                    checked={state.show_images} disabled={busy}
+                    onChange={(v) => (v ? onDisplay(state.show_prices, true) : setConfirm("images"))} />
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <span><b className="num text-foreground">{counts.on_site}</b> {L(`من ${counts.active} منتج ظاهرين`, `of ${counts.active} products showing`)}</span>
@@ -158,20 +159,60 @@ export function SiteDisplayPanel({ state, busy, onDisplay }: {
         <b className="text-foreground">{L("يظهر في الموقع.", "Shows on the site.")}</b> {en ? SITE_WORDING.en : SITE_WORDING.ar}{" "}
         {L("المنتج الجديد بيبدأ مقفول لحد ما تشغّله.", "A new product starts off until you turn it on.")}
       </p>
+      <ConfirmDialog open={confirm !== null} onClose={() => setConfirm(null)}
+        title={confirm === "prices" ? L("تخفي الأسعار من الموقع؟", "Hide prices on the site?") : L("تخفي الصور من الموقع؟", "Hide photos on the site?")}
+        message={confirm === "prices"
+          ? L("كل المنتجات في الموقع هتظهر من غير سعر لحد ما تشغّله تاني. الأسعار في المخزن والكاشير زي ما هي.", "Every product on the site will show without a price until you turn it back on. Prices in stock and at the till stay as they are.")
+          : L("كل المنتجات في الموقع هتظهر من غير صورة لحد ما تشغّله تاني. الصور في المخزن زي ما هي.", "Every product on the site will show without a photo until you turn it back on. Photos in stock stay as they are.")}
+        confirmLabel={confirm === "prices" ? L("اخفي الأسعار", "Hide prices") : L("اخفي الصور", "Hide photos")}
+        onConfirm={() => { if (confirm === "prices") onDisplay(false, state.show_images); else onDisplay(state.show_prices, false); setConfirm(null); }} />
     </section>
   );
 }
 
+/** The switch sits right beside its own label, so it is never read against the wrong line. */
 function DisplayRow({ id, title, hint, checked, disabled, onChange }: {
   id: string; title: string; hint: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3">
+    <div className="flex items-start gap-3 rounded-lg border border-line/80 p-3">
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={(v: boolean) => onChange(v)} className="mt-0.5 shrink-0" />
       <div className="min-w-0">
         <label htmlFor={id} className="block text-sm font-semibold">{title}</label>
         <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={(v: boolean) => onChange(v)} />
     </div>
+  );
+}
+
+/** The products list's one-line summary and the way into «إعدادات الموقع». */
+export function SiteSummary({ state, onOpen }: { state: SiteSwitches; onOpen: () => void }) {
+  const { L } = useSiteText();
+  const { counts } = state;
+  const notPublic = (state.recorded_schema !== null && state.recorded_schema !== SITE_CONSENT_VERSION) || state.needs_align.length > 0;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 text-sm">
+      {notPublic && <span role="status" className="basis-full text-xs text-warning-ink">{L("منتجاتك لسه مش ظاهرة كلها للزوار. افتح «إعدادات الموقع» وظبّطها.", "Your products are not fully public yet. Open “Site settings” to fix it.")}</span>}
+      <span className="text-muted-foreground">
+        <b className="num text-foreground">{counts.on_site}</b> {L(`من ${counts.active} منتج ظاهرين في الموقع`, `of ${counts.active} products are on the site`)}
+        {" · "}{state.show_prices ? L("الأسعار ظاهرة", "prices shown") : L("الأسعار مخفية", "prices hidden")}
+        {" · "}{state.show_images ? L("الصور ظاهرة", "photos shown") : L("الصور مخفية", "photos hidden")}
+      </span>
+      <Button type="button" size="sm" variant="outline" onClick={onOpen}>
+        <Settings2 size={15} /> {L("إعدادات الموقع", "Site settings")}
+      </Button>
+    </div>
+  );
+}
+
+/** The row's own «يظهر في الموقع» switch. */
+export function RowSiteSwitch({ id, name, checked, disabled, onChange }: { id: string; name: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
+  const { L } = useSiteText();
+  return (
+    <span className="inline-flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={(v: boolean) => onChange(v)}
+              aria-label={L(`${name}: يظهر في الموقع`, `${name}: shows on the site`)} />
+      <span className="hidden text-xs text-muted-foreground xl:inline">{checked ? L("ظاهر", "Showing") : L("مخفي", "Hidden")}</span>
+    </span>
   );
 }

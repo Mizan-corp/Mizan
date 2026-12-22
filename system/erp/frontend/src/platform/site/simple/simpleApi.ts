@@ -167,6 +167,9 @@ export function createSimpleClient(options: { baseUrl: string; fetchImpl?: Fetch
     state: () => call<SimpleState>('GET', '/site/simple/state'),
     preview: (body: BuildBody) => call<BuildPreview>('POST', '/site/simple/build/preview', body),
     build: (body: BuildBody) => call<BuildResult>('POST', '/site/simple/build', body),
+    /** One page as a visitor gets it (the site's own styles), drawn in a sandboxed frame. */
+    pagePreview: (pageId: string, language: Lang, device: 'desktop' | 'mobile') =>
+      call<{ html: string; status: 'draft' | 'published' | 'archived'; draft: boolean }>('POST', '/site/simple/preview', { page_id: pageId, language, device }),
     /** The workspace's own opt-in (D6): `enabled` is the effective flag (opt-in or server setting). */
     optIn: (enabled: boolean) => call<{ opted_in: boolean; env: boolean; enabled: boolean }>('PUT', '/site/simple/opt-in', { enabled }),
     me: () => call<Me>('GET', '/auth/me'),

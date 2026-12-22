@@ -5,7 +5,7 @@
 // switch is written after the product saves, and a refused switch reads as "saved, but not put on
 // the site", never as a refused product.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
@@ -29,8 +29,8 @@ vi.mock("@/components/ui", async (importOriginal) => ({
   useToast: () => ({ toast: state.toast }),
 }));
 vi.mock("@/components/kit/switch", () => ({
-  Switch: ({ checked, onCheckedChange, id, disabled }: any) => (
-    <input id={id} type="checkbox" checked={!!checked} disabled={disabled} onChange={(e) => onCheckedChange(e.target.checked)} />
+  Switch: ({ checked, onCheckedChange, id, disabled, "aria-label": label }: any) => (
+    <input id={id} aria-label={label} type="checkbox" checked={!!checked} disabled={disabled} onChange={(e) => onCheckedChange(e.target.checked)} />
   ),
 }));
 vi.mock("@activities/general/modules/inventory/components/ProductDetail", () => ({ ProductDetailModal: () => null }));
@@ -95,8 +95,8 @@ describe("the products page where the site switches do not apply", () => {
     serve(new ApiError(404, "off"));
     mount();
     await screen.findByText("شاي");
-    expect(screen.queryByText("على الموقع")).toBeNull();
-    expect(screen.queryByText("في الموقع")).toBeNull();
+    expect(screen.queryByText(/إعدادات الموقع/)).toBeNull();
+    expect(screen.queryByText("يظهر في الموقع")).toBeNull();
     await openNewForm();
     expect(screen.queryByText("يظهر في الموقع")).toBeNull();
   });
@@ -107,21 +107,43 @@ describe("the products page where the site switches do not apply", () => {
     mount();
     await screen.findByText("شاي");
     expect(state.get).not.toHaveBeenCalledWith("/site/module-settings/inventory/simple");
-    expect(screen.queryByText("على الموقع")).toBeNull();
+    expect(screen.queryByText(/إعدادات الموقع/)).toBeNull();
   });
 });
 
 describe("the products page with the site switches", () => {
-  it("marks the products on the site and shows the shop-wide switches and counts", async () => {
+  it("puts each product's own switch on its row, and the shop-wide switches in «إعدادات الموقع»", async () => {
     serve(SITE);
+    state.put.mockResolvedValue({ on_site_count: 2, changed: [P2], unchanged: [], dropped_inactive: [], categories_added: [] });
     mount();
-    expect(await screen.findByText("على الموقع")).toBeTruthy();
-    const tea = screen.getByText("شاي").closest("tr")!;
-    const coffee = screen.getByText("قهوة").closest("tr")!;
-    expect(within(tea).queryByText("في الموقع")).toBeTruthy();
-    expect(within(coffee).queryByText("في الموقع")).toBeNull();
+    expect(await screen.findByText(/من 2 منتج ظاهرين في الموقع/)).toBeTruthy();
+    expect((screen.getByLabelText("شاي: يظهر في الموقع") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("قهوة: يظهر في الموقع") as HTMLInputElement).checked).toBe(false);
+    // The shop-wide switches are not on the page itself: they sit in their own labelled dialog.
+    expect(document.getElementById("site-show-prices")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /إعدادات الموقع/ }));
     expect((document.getElementById("site-show-prices") as HTMLInputElement).checked).toBe(true);
     expect((document.getElementById("site-show-images") as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText("قهوة: يظهر في الموقع"));
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/products", {
+      consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID, changes: [{ product_id: P2, on_site: true }],
+    }));
+  });
+
+  it("asks before hiding every price, and writes nothing on cancel", async () => {
+    serve(SITE);
+    state.put.mockResolvedValue({ ...SITE, show_prices: false });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: /إعدادات الموقع/ }));
+    fireEvent.click(document.getElementById("site-show-prices")!);
+    expect(await screen.findByText("تخفي الأسعار من الموقع؟")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء" }));
+    expect(state.put).not.toHaveBeenCalled();
+    fireEvent.click(document.getElementById("site-show-prices")!);
+    fireEvent.click(await screen.findByRole("button", { name: "اخفي الأسعار" }));
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/display", {
+      consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID, show_prices: false, show_images: false,
+    }));
   });
 
   it("starts a new product off, and writes the switch after the product saves", async () => {
@@ -129,7 +151,7 @@ describe("the products page with the site switches", () => {
     state.post.mockResolvedValue({ id: P2 });
     state.put.mockResolvedValue({ on_site_count: 2, changed: [P2], unchanged: [], dropped_inactive: [], categories_added: [] });
     mount();
-    await screen.findByText("على الموقع");
+    await screen.findByRole("button", { name: /إعدادات الموقع/ });
     await openNewForm();
     const sw = document.getElementById("f-product-on_site") as HTMLInputElement;
     expect(sw.checked).toBe(false);
@@ -147,7 +169,7 @@ describe("the products page with the site switches", () => {
     serve(SITE);
     state.post.mockResolvedValue({ id: P2 });
     mount();
-    await screen.findByText("على الموقع");
+    await screen.findByRole("button", { name: /إعدادات الموقع/ });
     await openNewForm();
     fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
     await waitFor(() => expect(state.toast).toHaveBeenCalledWith("success", "أُضيف الصنف"));
@@ -159,7 +181,7 @@ describe("the products page with the site switches", () => {
     state.post.mockResolvedValue({ id: P2 });
     state.put.mockRejectedValue(new ApiError(422, "الموقع بيعرض لحد 200 منتج دلوقتي"));
     mount();
-    await screen.findByText("على الموقع");
+    await screen.findByRole("button", { name: /إعدادات الموقع/ });
     await openNewForm();
     fireEvent.click(document.getElementById("f-product-on_site")!);
     fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
@@ -172,7 +194,7 @@ describe("the products page with the site switches", () => {
     serve(SITE);
     state.put.mockResolvedValue({ on_site_count: 2, changed: [P2], unchanged: [P1], dropped_inactive: [], categories_added: [] });
     mount();
-    await screen.findByText("على الموقع");
+    await screen.findByRole("button", { name: /إعدادات الموقع/ });
     fireEvent.click(screen.getByLabelText("تحديد كل أصناف الصفحة"));
     fireEvent.click(screen.getByRole("button", { name: "اعرضها في الموقع" }));
     await waitFor(() => expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/products", {
@@ -185,7 +207,7 @@ describe("the products page with the site switches", () => {
     serve(SITE);
     state.put.mockResolvedValue({ ...SITE, show_images: true });
     mount();
-    await screen.findByText("على الموقع");
+    fireEvent.click(await screen.findByRole("button", { name: /إعدادات الموقع/ }));
     fireEvent.click(document.getElementById("site-show-images")!);
     await waitFor(() => expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/display", {
       consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID, show_prices: true, show_images: true,
@@ -196,7 +218,8 @@ describe("the products page with the site switches", () => {
     serve({ ...SITE, recorded_schema: "mizan.inventory-website-cards.experimental.v3", public_ready: false });
     state.put.mockResolvedValue(SITE);
     mount();
-    expect(await screen.findByText(/منتجاتك لسه مش ظاهرة كلها للزوار/)).toBeTruthy();
+    expect(await screen.findByText(/منتجاتك لسه مش ظاهرة كلها للزوار. افتح/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /إعدادات الموقع/ }));
     fireEvent.click(screen.getByRole("button", { name: "ظبّطها دلوقتي" }));
     await waitFor(() => expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/display",
       expect.objectContaining({ show_prices: true, show_images: false })));

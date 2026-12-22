@@ -2,17 +2,20 @@ import {useEffect,useMemo,useState} from 'react';
 import {SiteApiError,createSitePagesClient} from '../studio/sitePages';
 import {createMediaClient} from '../studio/mediaLibrary';
 import {syncUILang,useUILang} from '../studio/uiStrings';
-import Shell from './Shell';
-import Wizard,{PlanList,ReadyBox,reducedMotion,type Blocked} from './Wizard';
-import DraftPreview,{resetPreviewSettings} from './DraftPreview';
-import {t} from './simpleStrings';
-import {chromeRow,pageStatus,planStatus,productsRow,roleTitle,rows} from './plan';
+import Shell,{ShellActions} from './Shell';
+import Wizard,{MARKS,PlanList,ReadyBox,reducedMotion,type Blocked} from './Wizard';
+import DraftPreview from './DraftPreview';
+import {simpleDefaultLang,t} from './simpleStrings';
+import {chromeRow,pageName,pageRank,pageRows,planRows,productsRow,roleTitle,type PageNames} from './plan';
 import {switchMode} from './studioMode';
 import Publish,{LiveBox,usePublishState} from './Publish';
 import {createPublishClient,statusLine} from './publishModel';
-import {createSimpleClient,type BuildResult,type ChoiceProduct,type Me,type PlanItem,type ProductSwitches,type Role,type SimplePage,type SimpleState} from './simpleApi';
+import {createSimpleClient,type BuildResult,type ChoiceProduct,type Me,type PlanItem,type ProductSwitches,type SimpleState} from './simpleApi';
+import type {SiteLook} from './wizardModel';
 import './toggle.css';
 import './simple.css';
+
+const ARABIC=/[\u0600-\u06FF]/;
 
 /** The shop's name for the share message, in the language the owner wrote it first. */
 function shopName(s:SimpleState):string{
@@ -20,12 +23,18 @@ function shopName(s:SimpleState):string{
  return n?.ar||n?.en||(typeof p==='string'?p:p?.ar||p?.en||'')||'';
 }
 
-const ORDER:Role[]=['home','shop','category','product','cart','checkout','services','track','account','contact','policies'];
+/** Whether the site (or, before it exists, the shop) speaks Arabic first. */
+export function siteArabicFirst(state:SimpleState):boolean{
+ const langs=state.answers?.languages;
+ if(langs&&langs.length)return langs[0]==='ar';
+ const name=state.prefill?.name;
+ return typeof name==='string'?ARABIC.test(name):!!(name&&typeof name==='object'&&name.ar);
+}
 
 /** The Studio for shop owners (ADR-017): the start wizard until the kit has built the site,
-    then the site's pages as drafts with a preview. The advanced Studio stays one tap away. */
+    then the site's pages with a preview. The advanced Studio stays one tap away. */
 export default function SimpleStudio({apiBase,initialState}:{apiBase:string;initialState:SimpleState}){
- useUILang();
+ const uiLang=useUILang();
  const client=useMemo(()=>createSimpleClient({baseUrl:apiBase}),[apiBase]);
  const pagesApi=useMemo(()=>createSitePagesClient({baseUrl:apiBase}),[apiBase]);
  const media=useMemo(()=>createMediaClient({baseUrl:apiBase}),[apiBase]);
@@ -34,20 +43,28 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  const [me,setMe]=useState<Me|null>(null);
  const [switches,setSwitches]=useState<ProductSwitches|null>(null),[switchesDenied,setSwitchesDenied]=useState(false);
  const [products,setProducts]=useState<ChoiceProduct[]>([]),[categories,setCategories]=useState<{id:string;name:string}[]>([]);
+ // The site as it is: its settings (name, logo, colours) and every page's own title.
+ const [site,setSite]=useState<SiteLook|null|undefined>(undefined),[names,setNames]=useState<PageNames|undefined>(undefined);
  const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'|'publish'>(initialState.built?'ready':'wizard');
  const pub=usePublishState(publishApi,view==='ready'&&!!state.built);
  const [fresh,setFresh]=useState<{plan:PlanItem[];result:BuildResult;ticked:number}|null>(null);
  const [previewId,setPreviewId]=useState<string|null>(null);
  const [lang,setLang]=useState<'ar'|'en'>('ar'),[device,setDevice]=useState<'mobile'|'desktop'>(()=>typeof innerWidth==='number'&&innerWidth>=1024?'desktop':'mobile');
 
- useEffect(()=>{try{if(!localStorage.getItem('mizan-studio-ui-lang'))syncUILang('ar')}catch{syncUILang('ar')}},[]);
+ // Arabic for an Arabic shop or an Arabic browser, unless the owner picked a language here.
+ useEffect(()=>{syncUILang(simpleDefaultLang(siteArabicFirst(initialState)))},[]);
  function loadSwitches(){
   if(state.prefill?.has_inventory===false)return;
   client.switches().then(s=>{setSwitches(s);setSwitchesDenied(false)}).catch(e=>{if(e instanceof SiteApiError&&e.status===403)setSwitchesDenied(true)});
  }
+ function loadNames(){
+  pagesApi.listPages().then(r=>setNames(new Map(r.items.map(p=>[p.slug,p.titles??{}])))).catch(()=>setNames(new Map()));
+ }
  useEffect(()=>{
   client.me().then(setMe).catch(()=>setMe(null));
   loadSwitches();
+  loadNames();
+  pagesApi.getSettings().then(r=>setSite((r.value&&Object.keys(r.value).length?r.value:r.resolved??null) as SiteLook|null)).catch(()=>setSite(null));
   if(state.prefill?.has_inventory!==false)client.choices().then(r=>{setProducts((r.products?.items??[]).slice(0,24));setCategories(r.categories?.items??[])}).catch(()=>{});
  },[]);
 
@@ -60,50 +77,55 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  };
  const pages=state.pages??[];
  const sitePages=pages.filter(p=>p.status!=='archived');
- const byRole=new Map<Role,SimplePage>();for(const p of sitePages)if(p.role&&!byRole.has(p.role))byRole.set(p.role,p);
- const home=byRole.get('home')??sitePages.find(p=>p.is_home)??null;
+ const home=sitePages.find(p=>p.is_home)??sitePages.find(p=>p.role==='home')??null;
  const activity=state.answers?.activity??'';
  const info={products:switches?switches.counts.on_site:null,categories:categories.filter(c=>!/›/.test(c.name)).map(c=>c.name),activity};
-
- const freshRoles=fresh?[...ORDER.filter(r=>fresh.plan.some(x=>x.role===r)),...fresh.plan.map(x=>x.role).filter(r=>!ORDER.includes(r))]:[];
+ const nameMap=names??new Map();
  const list=fresh
-  ?[...rows(freshRoles,r=>{const item=fresh.plan.find(x=>x.role===r);return item?planStatus(item):null},info),...(fresh.result.chrome?[chromeRow(fresh.result.chrome)]:[]),...(fresh.result.products&&fresh.result.products.reason!=='not_requested'?[productsRow(fresh.result.products)]:[])]
-  :rows(ORDER.filter(r=>byRole.has(r)),r=>{const p=byRole.get(r);return p?pageStatus(p):null},info);
+  ?[...planRows(fresh.plan,nameMap,info),...(fresh.result.chrome?[chromeRow(fresh.result.chrome)]:[]),...(fresh.result.products&&fresh.result.products.reason!=='not_requested'?[productsRow(fresh.result.products)]:[])]
+  :pageRows(sitePages,nameMap,info);
  const [ticked,setTicked]=useState(0);
  useEffect(()=>{
   if(!fresh||ticked>=list.length)return;
   const timer=setTimeout(()=>setTicked(n=>Math.max(n,fresh.ticked)+1),reducedMotion()?0:110);
   return()=>clearTimeout(timer);
  },[fresh,ticked,list.length]);
+ const actions=useMemo(()=>({optOut:()=>client.optIn(false)}),[client]);
 
- if(view==='wizard'||view==='rebuild')return <Wizard key={view} client={client} media={media} state={state} switches={switches} blocked={blocked}
-  products={products} categories={categories} rebuild={view==='rebuild'}
-  onState={next=>{setState(next);resetPreviewSettings()}} onSwitches={loadSwitches}
-  onBuilt={(result,n)=>{setFresh({plan:result.plan,result,ticked:n});setTicked(n);setView('ready')}}
-  onCancel={state.built?()=>setView('ready'):undefined}/>;
+ if(site===undefined||names===undefined)return <ShellActions.Provider value={actions}><Shell title={t('موقعك')} progress={null}><p className="sm-hint" role="status">{t('بنجهّز…')}</p></Shell></ShellActions.Provider>;
 
- if(view==='publish')return <Publish client={publishApi} initial={pub.state} name={shopName(state)}
+ if(view==='wizard'||view==='rebuild')return <ShellActions.Provider value={actions}><Wizard key={view} client={client} media={media} state={state} switches={switches} blocked={blocked}
+  products={products} categories={categories} site={site} names={nameMap} rebuild={view==='rebuild'}
+  onState={next=>{setState(next);loadNames()}} onSwitches={loadSwitches}
+  onBuilt={(result,n)=>{setFresh({plan:result.plan,result,ticked:n});setTicked(n);setView('ready');scrollTo?.(0,0)}}
+  onCancel={state.built?()=>setView('ready'):undefined}/></ShellActions.Provider>;
+
+ if(view==='publish')return <ShellActions.Provider value={actions}><Publish client={publishApi} initial={pub.state} name={shopName(state)}
   onBack={()=>setView('ready')} onFix={screen=>{setFresh(null);setView(screen==='rebuild'?'rebuild':'wizard')}}
-  onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}))}}/>;
+  onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}));client.state().then(setState).catch(()=>{})}}/></ShellActions.Provider>;
 
  if(view==='preview'){
   const langs=state.answers?.languages??['ar','en'];
-  return <Shell title={t('معاينة موقعك')} sub={t('مسودة: محدش يشوفها غيرك')} progress={null}
+  const shown=sitePages.find(p=>p.id===(previewId??home?.id))??null;
+  // Say plainly what the owner is looking at: what visitors see, or a draft only they see.
+  const what=!shown?'':shown.status==='published'?(shown.has_draft?t('منشورة، وده التعديل اللي لسه مش منشور'):t('منشورة: ده اللي الناس شايفاه')):t('مسودة: محدش يشوفها غيرك');
+  const ordered=[...sitePages].sort((a,b)=>pageRank(a)-pageRank(b));
+  return <ShellActions.Provider value={actions}><Shell title={t('معاينة موقعك')} sub={what} progress={null}
    footer={<button type="button" className="mz-btn ghost big" onClick={()=>setView('ready')}>{t('رجوع')}</button>}>
-   <div className="sm-tabs" role="tablist" aria-label={t('صفحات موقعك')}>{ORDER.filter(r=>r!=='checkout'&&byRole.has(r)).map(r=>{const p=byRole.get(r)!;return <button key={r} type="button" role="tab" aria-selected={previewId===p.id} className={previewId===p.id?'on':''} onClick={()=>setPreviewId(p.id)}>{roleTitle(r,activity)}</button>})}</div>
+   <div className="sm-tabs" role="tablist" aria-label={t('صفحات موقعك')}>{ordered.map(p=><button key={p.id} type="button" role="tab" aria-selected={shown?.id===p.id} className={shown?.id===p.id?'on':''} onClick={()=>setPreviewId(p.id)}>{pageName(nameMap.get(p.slug),uiLang)||(p.role?roleTitle(p.role,activity):'/'+p.slug)}</button>)}</div>
    <div className="sm-row-btns sm-view-tools">
     {langs.length>1&&<span className="sm-seg" role="group" aria-label={t('لغة الموقع')}>{langs.map(l=><button key={l} type="button" aria-pressed={lang===l} className={lang===l?'on':''} onClick={()=>setLang(l)}>{l==='ar'?'عربي':'English'}</button>)}</span>}
     <span className="sm-seg" role="group" aria-label={t('الشاشة')}><button type="button" aria-pressed={device==='mobile'} className={device==='mobile'?'on':''} onClick={()=>setDevice('mobile')}>{t('موبايل')}</button><button type="button" aria-pressed={device==='desktop'} className={device==='desktop'?'on':''} onClick={()=>setDevice('desktop')}>{t('كمبيوتر')}</button></span>
+    {shown&&<span className={'sm-state '+(shown.status==='published'&&!shown.has_draft?'is-live':'is-draft')}>{shown.status==='published'?t('منشورة'):t('مسودة')}</span>}
    </div>
-   <div className={'sm-view sm-view-'+device}><DraftPreview api={pagesApi} pages={pages} pageId={previewId??home?.id??null} lang={langs.includes(lang)?lang:langs[0]} device={device} onOpen={setPreviewId}/></div>
-  </Shell>;
+   <div className={'sm-view sm-view-'+device}><DraftPreview client={client} pages={pages} pageId={shown?.id??null} lang={langs.includes(lang)?lang:langs[0]} device={device} onOpen={setPreviewId}/></div>
+  </Shell></ShellActions.Provider>;
  }
 
  const done=!fresh||ticked>=list.length;
- const ownPages=sitePages.filter(p=>!p.role||p.kit_state==='owner').filter(p=>!fresh||!fresh.plan.some(x=>x.slug===p.slug));
  const firstLang=(state.answers?.languages??['ar'])[0]==='en'?'en':'ar';
- return <Shell title={t('موقعك')} sub={pub.state?statusLine(pub.state):state.live?t('موقعك شغّال'):t('مسودة، لسه مش منشور')} progress={fresh&&!done?ticked/Math.max(1,list.length):null}
-  side={home?<DraftPreview api={pagesApi} pages={pages} pageId={home.id} lang={firstLang} device="mobile"/>:undefined}
+ return <ShellActions.Provider value={actions}><Shell title={t('موقعك')} sub={pub.state?statusLine(pub.state):state.live?t('موقعك شغّال'):t('مسودة، لسه مش منشور')} progress={fresh&&!done?ticked/Math.max(1,list.length):null}
+  side={home?<DraftPreview client={client} pages={pages} pageId={home.id} lang={firstLang} device="mobile"/>:undefined}
   sideLabel={t('موقعك وهو بيتعمل، بمنتجاتك الحقيقية')}>
   <h1>{fresh?(done?t('خلصنا'):t('بنجهّز موقعك…')):t('موقعك')}</h1>
   {done&&<>
@@ -112,12 +134,13 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
    <button type="button" className="mz-btn ghost big sm-wide" onClick={()=>{setPreviewId(home?.id??null);setLang(firstLang);setView('preview')}}>{t('اتفرّج على موقعك')}</button>
    <p className="sm-hint">{t('تعدّل في الصفحات نفسها من الوضع المتقدّم، وبعدين تنشر من هنا.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
   </>}
+  {done&&<ul className="sm-legend" aria-label={t('العلامات')}>{([['new',t('جديدة')],['updated',t('اتحدّثت')],['same',t('جاهزة، زي ما هي')],['kept',t('صفحتك، ما اتلمستش')]] as const).map(([k,label])=><li key={k} className={'kind-'+k}><i aria-hidden>{MARKS[k]}</i>{label}</li>)}</ul>}
+  <h2 className="sm-list-title">{t('صفحات موقعك')}</h2>
   <PlanList items={list} ticked={fresh?ticked:list.length}/>
-  {done&&ownPages.length>0&&<div className="sm-own"><h2>{t('صفحات عملتها بنفسك')}</h2><ul>{ownPages.map(p=><li key={p.id}><span dir="ltr">/{p.slug}</span><small>{p.status==='published'?t('منشورة'):t('مسودة')}</small></li>)}</ul></div>}
   {done&&<div className="sm-row-btns sm-again">
    <button type="button" className="mz-btn ghost" onClick={()=>{setFresh(null);setView('rebuild')}}>{t('حدّث من بياناتي')}</button>
    <button type="button" className="mz-btn ghost" onClick={()=>{setFresh(null);setView('wizard')}}>{t('غيّر إجاباتك')}</button>
   </div>}
   {done&&<p className="sm-hint">{t('«حدّث من بياناتي» بيحدّث الفئات في الصفحات اللي ما عدّلتش فيها. الصفحات اللي عدّلتها بنفسك مش بتتلمس.')}</p>}
- </Shell>;
+ </Shell></ShellActions.Provider>;
 }

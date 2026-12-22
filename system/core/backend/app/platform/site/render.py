@@ -93,6 +93,24 @@ _ACCENT = re.compile(r"<mark>([^<]{0,120}?)</mark>")
 _INLINE = re.compile(r"<\s*(/?)\s*(mark|strong|b|em|i)\s*>|<\s*br\s*/?\s*>", re.IGNORECASE)
 
 
+# Inert sample copy for the previews (Studio canvas, signed-in preview, offline render), in the
+# page's language so an Arabic page never shows English placeholder text.
+_SAMPLE_COPY = {
+    "ar": {"recipient": "اسم المستلم &middot; العنوان", "product": "منتج للتجربة", "product2": "منتج تاني للتجربة",
+           "service": "خدمة للتجربة", "service2": "خدمة تانية", "service_desc": "سطر عن الخدمة دي.",
+           "service2_desc": "اللي بتشمله، بكلامك.", "price": "100 ج.م", "price2": "250 ج.م",
+           "services_note": "خدمات للتجربة. الموقع المنشور بيعرض بس اللي تنشره من تاب الموقع."},
+    "en": {"recipient": "Sample recipient &middot; Sample address", "product": "Sample product", "product2": "Another sample",
+           "service": "Sample service", "service2": "Another service", "service_desc": "One line about this service.",
+           "service2_desc": "What it covers, in your own words.", "price": "100 EGP", "price2": "250 EGP",
+           "services_note": "Sample services. The published site shows only what you publish from the Website tab."},
+}
+
+
+def _sample(lang: str, key: str) -> str:
+    return _SAMPLE_COPY["ar" if str(lang).split("-")[0] == "ar" else "en"][key]
+
+
 def _accented(text: str) -> str:
     """Escape a heading's text, keeping only the bounded inline set (accent, bold, italic,
     line break). Tags with attributes, and every other tag, escape. The output is always
@@ -777,7 +795,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ('<div class="mz-form mz-form-inert mz-addresses">' + title_html
                     + '<div class="mz-address-row"><span class="mz-address-badge">'
                     + _esc(_label(lang, c.get("default_badge"), "account_addresses", "default_badge")) + '</span>'
-                    + '<p class="mz-address-line">Sample recipient &middot; Sample address</p></div>'
+                    + f'<p class="mz-address-line">{_sample(lang, "recipient")}</p></div>'
                     + '<div class="mz-address-row">'
                     + '<div class="mz-form-field"><label class="mz-form-label">'
                     + _esc(_label(lang, c.get("name_label"), "account_addresses", "name_label")) + '</label>'
@@ -914,7 +932,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         base = str((info or {}).get("post_base") or "").rstrip("/")
         if info is None:
             return ('<div class="mz-form mz-form-inert mz-wishlist">' + title_html
-                    + '<div class="mz-wish-row"><span class="mz-wish-name">Sample product</span>'
+                    + f'<div class="mz-wish-row"><span class="mz-wish-name">{_esc(_sample(lang, "product"))}</span>'
                     + '<button class="mz-button mz-button-ghost" type="button" disabled>'
                     + _esc(_label(lang, c.get("remove_label"), "account_wishlist", "remove_label")) + '</button></div></div>')
         if info.get("state") != "signed_in":
@@ -946,8 +964,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         price_label = _label(lang, c.get("starting_price_label"), "services_catalog", "starting_price_label")
         info = services if isinstance(services, dict) else None
         if info is None:
-            sample = [("Sample service", "One line about this service.", "100 EGP"),
-                      ("Another service", "What it covers, in your own words.", "250 EGP")]
+            sample = [(_sample(lang, "service"), _sample(lang, "service_desc"), _sample(lang, "price")),
+                      (_sample(lang, "service2"), _sample(lang, "service2_desc"), _sample(lang, "price2"))]
             rows = "".join(
                 '<div class="mz-service">'
                 f'<p class="mz-service-name">{_esc(name)}</p>'
@@ -955,8 +973,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 f'<p class="mz-service-price">{_esc(str(price_label))}: {_esc(price)}</p></div>'
                 for name, desc, price in sample)
             return ('<div class="mz-services mz-services-inert">' + title_html + rows
-                    + '<p class="mz-services-note">Sample services. The published site shows only '
-                      'what you publish from the Website tab.</p></div>')
+                    + f'<p class="mz-services-note">{_esc(_sample(lang, "services_note"))}</p></div>')
         items = info.get("items") if isinstance(info.get("items"), list) else []
         if not items:
             return ('<div class="mz-services">' + title_html
@@ -1039,7 +1056,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     f'maxlength="{maxlen}" required>')
 
         if info is None:
-            opts = '<option>Sample service</option><option>Another service</option>'
+            opts = f'<option>{_esc(_sample(lang, "service"))}</option><option>{_esc(_sample(lang, "service2"))}</option>'
             body = "".join((field("name", control("name", "text")),
                             field("phone", control("phone", "tel")),
                             field("service", control("service", "select", opts)),
@@ -1084,12 +1101,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             # signed-in preview, offline render): sample lines that can never
             # post, mirroring the form block's inert variant.
             rows = "".join(
-                f'<div class="mz-cart-line"><span class="mz-cart-name">{name}</span>'
+                f'<div class="mz-cart-line"><span class="mz-cart-name">{_esc(name)}</span>'
                 f'<span class="mz-cart-unit">{unit}</span>'
                 f'<span class="mz-cart-qtysample">{qty}</span>'
                 f'<span class="mz-cart-total">{total}</span></div>'
                 for name, unit, qty, total in (
-                    ("Sample product", "0.00", 1, "0.00"), ("Another sample", "0.00", 2, "0.00")))
+                    (_sample(lang, "product"), "0.00", 1, "0.00"), (_sample(lang, "product2"), "0.00", 2, "0.00")))
             grand = (f'<div class="mz-cart-totalrow"><span>{_esc(_label(lang, c.get("total_label"), "cart", "total_label"))}</span>'
                      '<span class="mz-cart-grand">0.00</span></div>')
             # The way on to checkout, as a sample: on the live site it is a link to the
@@ -1457,6 +1474,8 @@ def _background_image_style(node_type: str, settings: dict, lang: str = "ar") ->
 # A plain link keeps the surface it sits on: a linked product name reads as the name and not
 # as a coloured underline, and the whole picture is a target without a border around it.
 _BASE_CSS = (".mz-link-plain{color:inherit;text-decoration:none}"
+             ".mz-order-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:10px 0;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}"
+             ".mz-order-number{font-weight:700;direction:ltr;unicode-bidi:isolate}.mz-order-status{opacity:.8}.mz-order-total{margin-inline-start:auto;font-variant-numeric:tabular-nums}"
              ".mz-link-plain:hover{text-decoration:underline}"
              ".mz-frame-square>a{display:block;width:100%;height:100%}")
 _BASE_CSS += """
