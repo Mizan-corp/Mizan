@@ -19,7 +19,7 @@ const checklist:CheckItem[]=[
  {id:'products',level:'must',ok:true,count:6,categories:2,fix:{kind:'erp',path:'/products'}},
  {id:'prices',level:'can_wait',ok:true,count:null,fix:{kind:'simple',screen:'answers'}},
  {id:'photos',level:'can_wait',ok:false,count:2,fix:{kind:'erp',path:'/products'}},
- {id:'translation',level:'can_wait',ok:false,count:6,count_ar:0,fix:{kind:'advanced',page_id:'h'}},
+ {id:'translation',level:'can_wait',ok:false,count:6,count_ar:0,fix:{kind:'simple',screen:'translate'}},
  {id:'phone',level:'can_wait',ok:true,count:null,value:'01067790350',wa:'201067790350',fix:{kind:'simple',screen:'answers'}},
  {id:'pages',level:'can_wait',ok:true,count:2,pending:2,missing:[],home:true,fix:{kind:'simple',screen:'rebuild'}},
  {id:'links',level:'can_wait',ok:true,count:0,fix:{kind:'advanced',page_id:null}},
@@ -70,11 +70,11 @@ describe('one-button publish',()=>{
   setUILang('ar');
   await openChecklist();
   expect(screen.getByText('قبل ما تنشر')).toBeTruthy();
-  expect(screen.getByText('المنتجات ظاهرة: 6 منتج في 2 فئات')).toBeTruthy();
+  expect(screen.getByText('المنتجات ظاهرة: 6 منتجات في فئتين')).toBeTruthy();
   expect(screen.getByText('6 نصوص لسه مش مترجمة')).toBeTruthy();
   expect(screen.getByText('هتظهر بالعربي في الصفحة الإنجليزي')).toBeTruthy();
-  const translate=screen.getByRole('link',{name:'ترجم'}) as HTMLAnchorElement;
-  expect(translate.getAttribute('href')).toBe('/?page=h');
+  // Fixed in place (Phase 3): the Simple Studio's own screen, not the advanced Studio.
+  expect(screen.getByRole('button',{name:'ترجم'})).toBeTruthy();
   const photos=screen.getByRole('link',{name:'ضيف صور'}) as HTMLAnchorElement;
   expect([photos.getAttribute('href'),photos.target]).toEqual(['/products','_blank']);
   expect((screen.getByRole('link',{name:'جرّب'}) as HTMLAnchorElement).href).toMatch(/^https:\/\/wa\.me\/201067790350/);

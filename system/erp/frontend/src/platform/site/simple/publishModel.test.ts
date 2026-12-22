@@ -70,8 +70,8 @@ describe('each checklist item',()=>{
  });
  it('opens the right screen to fix it',()=>{
   expect(fixHref(item({ok:false,fix:{kind:'erp',path:'/products'}}),'/studio-preview.html')).toEqual({href:'/products',newTab:true});
-  expect(fixHref(item({id:'translation',ok:false,fix:{kind:'advanced',page_id:'pg-1'}}),'/studio-preview.html')).toEqual({href:'/studio-preview.html?page=pg-1',newTab:false});
-  expect(fixHref(item({id:'links',ok:false,fix:{kind:'advanced',page_id:null}}),'/studio-preview.html')).toEqual({href:'/studio-preview.html?mode=advanced',newTab:false});
+  expect(fixHref(item({id:'translation',ok:false,fix:{kind:'advanced',page_id:'pg-1'}}),'/studio-preview.html')).toEqual({href:'/studio-preview.html?page=pg-1&view=publish',newTab:false});
+  expect(fixHref(item({id:'links',ok:false,fix:{kind:'advanced',page_id:null}}),'/studio-preview.html')).toEqual({href:'/studio-preview.html?mode=advanced&view=publish',newTab:false});
   expect(fixHref(item({ok:false,fix:{kind:'simple',screen:'answers'}}),'/x')).toBeNull();
   expect(fixHref(item({id:'phone',wa:'201067790350',fix:{kind:'simple',screen:'answers'}}),'/x')!.href).toMatch(/^https:\/\/wa\.me\/201067790350\?text=/);
  });

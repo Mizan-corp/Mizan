@@ -28,7 +28,8 @@
 .sm-url bdi{flex:1;font-weight:600;text-align:start;overflow-wrap:anywhere;min-width:0}
 .sm-url .mz-btn{min-height:44px}
 .sm-copied{color:var(--teal-dark);font-weight:600}
-.sm-after{display:grid;gap:6px;padding:14px 16px}
+.sm-panel.sm-after{display:grid;gap:6px;padding:14px 16px 16px}
+.sm-panel.sm-after p{margin:0}
 .sm-center{justify-self:center}
 .sm-publish{display:grid;gap:18px;width:100%;max-width:712px;margin-inline:auto;align-content:start}
 .sm-pubbar{position:sticky;bottom:0;z-index:5;background:var(--surface);padding:12px 0 calc(12px + env(safe-area-inset-bottom));display:grid;gap:6px}

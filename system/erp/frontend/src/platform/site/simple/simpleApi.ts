@@ -92,7 +92,7 @@ export type BuildBody = {
 export type PlanAction = 'create' | 'refresh' | 'unchanged' | 'keep' | 'replace' | 'skipped';
 export type PlanItem = { role: Role; slug: string; action: PlanAction | string; reason?: string; page_id?: string | null; skipped?: string };
 /** Header, footer and colours (D2.2/D2.4): one entry beside the pages. */
-export type ChromePlan = { action: PlanAction | string; reason?: string };
+export type ChromePlan = { action: PlanAction | string; reason?: string; draft?: boolean; menu_added?: { role: string; slug: string; where: 'header' | 'footer' }[] };
 export type RecordPlan = { action?: string; reason?: string; on_site?: number; categories?: number; offerings?: number; dropped_inactive?: unknown };
 
 export type BuildPreview = {

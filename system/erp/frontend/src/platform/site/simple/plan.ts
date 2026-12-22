@@ -134,7 +134,11 @@ export function chromeRow(c: ChromePlan): Row {
   const base = c.action === 'keep'
     ? { status: live ? t('زي ما هي، عشان موقعك شغّال دلوقتي') : own ? t('سبناها زي ما هي: إنت عملتها') : t('سبناها زي ما هي، ما اتغيّرتش'), kind: 'kept' as const }
     : c.action === 'create' ? { status: t('اتعملت'), kind: 'new' as const } : planStatus(c);
-  return { key: 'chrome', title: t('الألوان والشعار والقائمة'), detail: t('فوق كل صفحة وتحتها'), ...base };
+  // Phase 3: on a live site the kit's header and footer wait as a draft for «انشر», and pages a
+  // visitor must reach join the menu.
+  const added = c.menu_added?.length ?? 0;
+  const status = c.draft || (added && live) ? t('جاهزة، وهتظهر للناس لما تنشر') : base.status;
+  return { key: 'chrome', title: t('الألوان والشعار والقائمة'), detail: added ? tf('فوق كل صفحة وتحتها · اتضاف للقائمة {n}', { n: added }) : t('فوق كل صفحة وتحتها'), ...base, status };
 }
 
 /** The products record line: how many products the build left on the site. */
