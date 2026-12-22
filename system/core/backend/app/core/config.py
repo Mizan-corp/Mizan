@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # /site/{slug}/{page_path} for. Empty (default) disables the route
     # server-side, regardless of activation rows.
     PUBLIC_SITE_HOST: str = ""
+    # The Simple Studio (ADR-017 D6): comma-separated workspace slugs it opens for, or "*"
+    # for every workspace. Empty (default) keeps every workspace on the advanced Studio.
+    SIMPLE_STUDIO_WORKSPACES: str = ""
 
     # Licences for single-device and LAN installs (ADR-005). The private key is set
     # only on the owner API; installs verify with the public key.

@@ -1,0 +1,48 @@
+{
+  "schema": "mizan.site-kit.experimental.v0",
+  "activity": "retail",
+  "banner_line": {
+    "ar": "تسوّق منتجاتنا أونلاين، وادفع عند الاستلام.",
+    "en": "Shop our products online and pay on delivery."
+  },
+  "why_title": {"ar": "ليه تشتري مننا", "en": "Why shop with us"},
+  "why": [
+    {"icon": "ShoppingBag", "ar": "اطلب أونلاين في دقايق", "en": "Order online in minutes"},
+    {"icon": "Banknote", "ar": "ادفع كاش عند الاستلام", "en": "Pay cash on delivery"},
+    {"icon": "MessageCircle", "ar": "بنأكد طلبك معاك قبل التوصيل", "en": "We confirm your order with you before delivery"}
+  ],
+  "sells": {"products": true, "services": false, "track": false, "accounts": false},
+  "labels": {
+    "services": {"ar": "الخدمات", "en": "Services"}
+  },
+  "policies": {
+    "returns": {
+      "title": {"ar": "الاسترجاع والاستبدال", "en": "Returns and exchanges"},
+      "body": {
+        "ar": "يمكنك استبدال المنتج أو استرجاعه خلال 14 يومًا من الاستلام، بشرط أن يكون بحالته الأصلية وبعبوته وملحقاته، وفق قانون حماية المستهلك. إذا ظهر عيب في المنتج نستبدله أو نصلحه أو نرد ثمنه.",
+        "en": "You can exchange or return a product within 14 days of delivery, in its original condition with its box and accessories, under the consumer protection law. If a product is faulty we replace it, repair it or refund it."
+      }
+    },
+    "shipping": {
+      "title": {"ar": "الشحن والتوصيل", "en": "Shipping and delivery"},
+      "body": {
+        "ar": "نتواصل معك لتأكيد الطلب وموعد التوصيل ورسومه قبل الشحن. الاستلام من المحل متاح، والدفع عند الاستلام.",
+        "en": "We contact you to confirm the order, the delivery time and its fee before shipping. You can also pick up from the shop, and you pay on delivery."
+      }
+    },
+    "warranty": {
+      "title": {"ar": "الضمان والشروط", "en": "Warranty and terms"},
+      "body": {
+        "ar": "الطلب عبر الموقع طلب شراء وليس دفعًا، ونؤكد التوفر والسعر النهائي عند التواصل معك. ضمان المنتجات حسب ضمان الشركة المصنعة أو الوكيل.",
+        "en": "An order on the site is a purchase request, not a payment; we confirm availability and the final price when we contact you. Products carry the manufacturer's or distributor's warranty."
+      }
+    },
+    "privacy": {
+      "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
+      "body": {
+        "ar": "عند الطلب أو التواصل نجمع الاسم ورقم الهاتف والعنوان عند الحاجة، لتنفيذ طلبك والتواصل معك بخصوصه. لا نبيع بياناتك ولا نشاركها لأغراض تسويقية.",
+        "en": "When you order or contact us we collect your name, phone number and, when needed, your address, to fulfil your order and contact you about it. We do not sell your data or share it for marketing."
+      }
+    }
+  }
+}
