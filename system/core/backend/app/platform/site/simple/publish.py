@@ -20,6 +20,7 @@ and kit pages for something the owner no longer sells that were never published.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from dataclasses import dataclass, field
@@ -32,7 +33,7 @@ from app.platform.site import service as site_service
 from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.tenancy.context import current_tenant_id
 
-from . import kit
+from . import kit, menu
 from .service import MSG_STALE, Snapshot, _marks, load_snapshot, state_token
 
 log = logging.getLogger(__name__)
@@ -46,7 +47,8 @@ HINT_LINK = "فيها لينك لمكان برّه موقعك. شيله أو غ�
 HINT_OTHER = "افتح الصفحة في الوضع المتقدّم وشوف إيه اللي فيها."
 
 # The labels the blocking message names, in the owner's words.
-MUST_NAMES = {"products": "المنتجات", "pages": "الصفحات", "services": "الخدمات", "offsite": "لينك لبرّه موقعك"}
+MUST_NAMES = {"products": "المنتجات", "pages": "الصفحات", "services": "الخدمات", "offsite": "لينك لبرّه موقعك",
+              "menu": "القائمة"}
 
 # Pages a site links to by role: the product page first (cards link to /product/<slug> only
 # once it is published), then the category page, then everything else, the home page last.
@@ -71,6 +73,7 @@ class Survey:
     live_pages: list = field(default_factory=list)   # pages visitors get after a publish
     home: object | None = None                       # the page a publish marks as home
     has_home: bool = False
+    chrome: str | None = None                        # the menu draft: "pending", "conflict" or None
 
 
 # --- What a press would do ------------------------------------------------------------
@@ -145,6 +148,10 @@ def survey(snap: Snapshot, host: str, slug: str | None, activations: dict) -> Su
         if not private:
             out.live_pages.append((page, role))
     out.has_home = any(p.is_home and p.status == "published" and p.published_tree is not None for p in snap.pages)
+    if menu.conflict(snap):
+        out.chrome = "conflict"
+    elif menu.pending(snap):
+        out.chrome = "pending"
     if not out.has_home:
         live = [p for p, _ in out.live_pages]
         by_role = {role: p for p, role in out.live_pages if role}
@@ -258,11 +265,10 @@ def _preset_covered(node: dict, lang: str) -> bool:
     return True
 
 
-def missing_copy_counts(tree, languages=("ar", "en")) -> dict:
-    """Elements whose copy exists in one site language and not in another: the same count as
-    the Studio's contentLang.missingCopyCounts (copy filled from data and an interactive
-    block's untouched preset line are not gaps)."""
-    counts = {lang: 0 for lang in languages}
+def walk_gaps(tree, languages, visit) -> None:
+    """Call visit(node, present, missing) for every element whose copy exists in some site
+    languages and not in others, by the Studio's contentLang rule (copy filled from data and an
+    interactive block's untouched preset line are not gaps)."""
     seen = [0]
 
     def walk(node, from_parent):
@@ -278,10 +284,9 @@ def missing_copy_counts(tree, languages=("ar", "en")) -> dict:
                 data.add(lang)
         present = [lang for lang in languages
                    if _has_copy(node, lang) or lang in data or _preset_covered(node, lang)]
-        if present:
-            for lang in languages:
-                if lang not in present:
-                    counts[lang] += 1
+        missing = [lang for lang in languages if lang not in present]
+        if present and missing:
+            visit(node, present, missing)
         targets = set()
         if isinstance(card, dict) and isinstance(card.get("content"), dict):
             for plan in card["content"].values():
@@ -293,6 +298,17 @@ def missing_copy_counts(tree, languages=("ar", "en")) -> dict:
             walk(child, languages if isinstance(child, dict) and child.get("id") in targets else repeated)
 
     walk(tree, [])
+
+
+def missing_copy_counts(tree, languages=("ar", "en")) -> dict:
+    """Elements whose copy exists in one site language and not in another: the same count as
+    the Studio's contentLang.missingCopyCounts."""
+    counts = {lang: 0 for lang in languages}
+
+    def visit(_node, _present, missing):
+        for lang in missing:
+            counts[lang] += 1
+    walk_gaps(tree, languages, visit)
     return counts
 
 
@@ -347,6 +363,10 @@ def _item(id_, level, ok, *, count=None, fix=None, **extra) -> dict:
 
 SIMPLE_ANSWERS = {"kind": "simple", "screen": "answers"}
 SIMPLE_REBUILD = {"kind": "simple", "screen": "rebuild"}
+SIMPLE_MENU = {"kind": "simple", "screen": "menu"}
+SIMPLE_TRANSLATE = {"kind": "simple", "screen": "translate"}
+SIMPLE_PRODUCTS = {"kind": "simple", "screen": "products", "filter": "off"}
+SIMPLE_NO_PHOTO = {"kind": "simple", "screen": "products", "filter": "no_photo"}
 ERP_PRODUCTS = {"kind": "erp", "path": "/products"}
 ERP_HELPDESK = {"kind": "erp", "path": "/helpdesk"}
 
@@ -370,7 +390,7 @@ async def _products_item(db: AsyncSession, snap: Snapshot) -> list[dict]:
     v4 = records.recorded_schema == cards.SCHEMA_V4
     reason = None if v4 and on_site else ("consent" if not v4 else "none_on_site")
     items = [_item("products", "must", reason is None, count=len(on_site), categories=len(categories),
-                   reason=reason, fix=SIMPLE_ANSWERS if reason == "consent" else ERP_PRODUCTS)]
+                   reason=reason, fix=SIMPLE_ANSWERS if reason == "consent" else SIMPLE_PRODUCTS)]
     if not v4:
         return items
     policy = records.policy
@@ -387,7 +407,7 @@ async def _products_item(db: AsyncSession, snap: Snapshot) -> list[dict]:
     if not policy["show_image"]:
         items.append(_item("photos", "can_wait", False, count=no_photo, reason="off", fix=SIMPLE_ANSWERS))
     else:
-        items.append(_item("photos", "can_wait", no_photo == 0, count=no_photo, fix=ERP_PRODUCTS))
+        items.append(_item("photos", "can_wait", no_photo == 0, count=no_photo, fix=SIMPLE_NO_PHOTO))
     return items
 
 
@@ -409,7 +429,6 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
     languages = site_languages(snap, live)
     if len(languages) > 1:
         missing = {lang: 0 for lang in languages}
-        worst, worst_count = None, 0
         for page in live:
             counts = missing_copy_counts(_tree(page), languages)
             for lang in languages:
@@ -417,14 +436,12 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
                     counts[lang] += 1
             for lang in languages:
                 missing[lang] += counts[lang]
-            if sum(counts.values()) > worst_count:
-                worst, worst_count = page, sum(counts.values())
-        chrome = _chrome_gaps(snap.settings_value, languages)
+        chrome = _chrome_gaps(menu.effective(snap), languages)
         for lang in languages:
             missing[lang] += chrome[lang]
         total = sum(missing.values())
         items.append(_item("translation", "can_wait", total == 0, count=missing.get("en", 0),
-                           count_ar=missing.get("ar", 0), fix=_advanced(worst)))
+                           count_ar=missing.get("ar", 0), fix=SIMPLE_TRANSLATE))
 
     phone = _phone(snap)
     items.append(_item("phone", "can_wait", bool(kit.whatsapp_digits(phone)), value=phone or None,
@@ -434,7 +451,7 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
     has_home = sv.has_home or sv.home is not None
     product_page = "product" in slugs or not reads_inventory or not snap.has_inventory
     linked = [h for page in live for h in internal_targets(_tree(page), None)]
-    linked += internal_targets(None, snap.settings_value)
+    linked += internal_targets(None, menu.effective(snap))
     category_page = "category" in slugs or not any(_path(h).startswith("/category/") for h in linked)
     missing_pages = [slug for slug, ok in (("product", product_page), ("category", category_page)) if not ok]
     items.append(_item("pages", "must" if missing_pages else "can_wait", not missing_pages and has_home,
@@ -447,8 +464,21 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
         total += dead
         if dead > worst_dead:
             worst, worst_dead = page, dead
-    total += dead_links(internal_targets(None, snap.settings_value), slugs, has_home)
+    total += dead_links(internal_targets(None, menu.effective(snap)), slugs, has_home)
     items.append(_item("links", "can_wait", total == 0, count=total, fix=_advanced(worst)))
+
+    # The menu: how many links it has, which visitor pages nothing links to, and its draft.
+    chrome = menu.effective(snap)
+    header_links = (chrome.get("header") or {}).get("links") or [] if isinstance(chrome.get("header"), dict) else []
+    reachable = menu.linked_paths(chrome)
+    unlinked = [page for page, role in sv.live_pages
+                if (role or (page.slug if page.slug in menu.JOIN_ROLES else None)) in menu.JOIN_ROLES
+                and "/" + page.slug not in reachable]
+    items.append(_item("menu", "must" if sv.chrome == "conflict" else "can_wait",
+                       sv.chrome != "conflict" and not unlinked, count=len(header_links),
+                       draft=sv.chrome == "pending", conflict=sv.chrome == "conflict",
+                       unlinked=[(p.titles or {}).get("ar") or (p.titles or {}).get("en") or p.slug for p in unlinked],
+                       fix=SIMPLE_MENU))
 
     # A page about to go out with a link off the site is refused by publish (the visitor
     # contract allows only this site's own addresses): say so before the press, by name.
@@ -506,6 +536,7 @@ def _view(snap: Snapshot, sv: Survey, items: list[dict]) -> dict:
         "public_url": public_url(sv.host, sv.slug),
         "published": published,
         "pending": [_page_view(e) for e in sv.pending],
+        "chrome": {"pending": sv.chrome is not None, "conflict": sv.chrome == "conflict"},
         "skipped": [{"id": str(s["page"].id), "slug": s["page"].slug, "role": s["role"], "reason": s["reason"]}
                     for s in sv.skipped],
         "home": ({"id": str(sv.home.id), "slug": sv.home.slug} if sv.home is not None else None),
@@ -589,7 +620,7 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
     snap = await load_snapshot(db, lock=True)
     host, slug = await _host_and_slug(db)
     sv = survey(snap, host, slug, await _activations(db, host, slug))
-    if not sv.pending and sv.home is None:
+    if not sv.pending and sv.home is None and sv.chrome is None:
         # Nothing to do: a second press (or a double tap) gets the same answer as the first.
         await db.rollback()
         return {"result": "nothing_to_publish", "pages": [], "home": None,
@@ -607,6 +638,19 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
     results: list[dict] = []
     current = None
     try:
+        chrome = None
+        if sv.chrome == "pending":
+            # The menu and page bottom go out first, so every page published below snapshots
+            # the new header and footer into its public activation.
+            draft = menu.draft_of(snap.record)
+            if snap.settings_row is None:
+                from app.platform.site.models import SiteSettings
+                db.add(SiteSettings(value=draft))
+            else:
+                snap.settings_row.value = draft
+            snap.record_row.value = json.dumps(menu.without_draft(snap.record), sort_keys=True)
+            await db.flush()
+            chrome = "published"
         for entry in ordered:
             current = {"id": str(entry.page.id), "slug": entry.page.slug,
                        "name": (entry.page.titles or {}).get("ar") or (entry.page.titles or {}).get("en") or entry.page.slug}
@@ -617,8 +661,15 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
         home = {"id": str(sv.home.id), "slug": sv.home.slug} if sv.home is not None else None
         if home is not None:
             await site_service.set_home_page(db, sv.home.id, commit=False)
+        if chrome and host and slug:
+            # Pages this press did not touch render the header and footer from their own
+            # activation snapshot: refresh every one of them.
+            theme = await site_service.resolved_settings(db)
+            await db.execute(text("UPDATE site_activation SET theme = CAST(:theme AS jsonb), updated_at = now()"
+                                  " WHERE host = :h AND slug = :s"),
+                             {"theme": json.dumps(theme, ensure_ascii=False), "h": host, "s": slug})
         await audit.log(db, "site_simple_publish", "publish", uid, user_name, changes={
-            "audience_version": AUDIENCE_POLICY_CONNECTED, "pages": results, "home": home,
+            "audience_version": AUDIENCE_POLICY_CONNECTED, "pages": results, "home": home, "chrome": chrome,
             "skipped": [{"id": str(s["page"].id), "slug": s["page"].slug, "reason": s["reason"]} for s in sv.skipped],
             "warnings": [i["id"] for i in items if not i["ok"]]})
         await db.commit()
@@ -638,7 +689,7 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
         await _audit_failure(db, uid, user_name, current, "internal error")
         raise PublishFailed(500, MSG_FAILED, page=current) from None
     view = await publish_view(db)
-    return {"result": "published", "pages": results, "home": home, **view}
+    return {"result": "published", "pages": results, "home": home, **view, "menu": chrome}
 
 
 async def _audit_failure(db: AsyncSession, uid, user_name, page: dict | None, reason: str) -> None:

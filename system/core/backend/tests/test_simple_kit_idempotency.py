@@ -200,13 +200,23 @@ class PageRules(Base):
 class ChromeRules(Base):
     def test_a_live_site_keeps_its_header_and_footer(self):
         p = plan(snapshot(settings={}, live=True))
-        self.assertEqual(p.chrome, {'action': 'keep', 'reason': 'kept_live_site'})
+        self.assertEqual((p.chrome['action'], p.chrome['reason']), ('keep', 'kept_live_site'))
         self.assertIsNone(p.settings)
         self.assertIsNone(p.record['chrome_hash'])
+        # Phase 3: the pages a visitor must reach still join the menu, in the Simple Studio's
+        # draft, so they go out with «انشر» and the live settings are untouched.
+        self.assertEqual([a['slug'] for a in p.chrome['menu_added']], ['services', 'policies'])
+        self.assertIn('chrome_draft', p.record)
 
     def test_settings_the_owner_designed_are_kept_unless_replaced(self):
         designed = {'colors': {'light': {'primary': '#000000'}}}
-        self.assertEqual(plan(snapshot(settings=designed)).chrome, {'action': 'keep', 'reason': 'owner_settings'})
+        kept = plan(snapshot(settings=designed))
+        self.assertEqual((kept.chrome['action'], kept.chrome['reason']), ('keep', 'owner_settings'))
+        # Only the pages a visitor must reach are added to the owner's own settings; the kit
+        # does not claim them (no chrome_hash), so they stay the owner's.
+        self.assertEqual([link['href'] for link in kept.settings['header']['links']], ['/services', '/policies'])
+        self.assertEqual(kept.settings['colors'], designed['colors'])
+        self.assertIsNone(kept.record['chrome_hash'])
         p = plan(snapshot(settings=designed), replace=['chrome'])
         self.assertEqual(p.chrome, {'action': 'replace'})
         self.assertEqual(p.record['chrome_hash'], kit.settings_hash(p.settings))

@@ -124,7 +124,9 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
     languages = [k for k in titles if k in ("ar", "en")] or [lang]
     meta = {"canonical": "", "titles": titles, "descriptions": {}, "languages": languages,
             "default_language": "ar" if "ar" in languages else languages[0], "noindex": True}
-    theme = await service.resolved_settings(db)
+    from app.platform.site.simple.menu import preview_settings
+    # The menu and page bottom as the owner left them in the Simple Studio (Phase 3 draft).
+    theme = await preview_settings(db)
     out["products"] = card_products(resolved)
     out["html"] = render_document(resolved, meta, theme if isinstance(theme, dict) else None, lang=lang,
                                   device=data.device)
