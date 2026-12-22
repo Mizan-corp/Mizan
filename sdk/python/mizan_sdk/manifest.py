@@ -1345,3 +1345,35 @@ def page_problems(tree: dict, languages: tuple[str, ...] | None = None) -> list[
     if state["canvas"] > 1:
         problems.append("a page holds at most one canvas")
     return problems
+
+
+def page_card_language_gaps(tree, languages=("ar", "en")) -> list[dict]:
+    """Card sections with no plan for a language the page is offered in; [] when there are none.
+
+    Not a problem: page_problems() accepts a card section set up in one language only, and the
+    public renderer gives a visitor in the other language the plan the section does have (en, then
+    ar). The studio shows these before publish so the owner knows that is what visitors will get.
+    `languages`: the languages the page is offered in (its titles). Each gap is
+    {"node": card column id, "missing": language, "fallback": language served instead}."""
+    wanted = [lang for lang in ("ar", "en") if lang in (languages or ())]
+    gaps: list[dict] = []
+    seen = [0]
+
+    def walk(node, depth):
+        seen[0] += 1
+        if not isinstance(node, dict) or depth > PAGE_MAX_DEPTH or seen[0] > PAGE_MAX_NODES:
+            return
+        card = node.get("card")
+        content = card.get("content") if isinstance(card, dict) else None
+        if isinstance(content, dict) and isinstance(node.get("id"), str):
+            have = [lang for lang in ("en", "ar") if isinstance(content.get(lang), dict) and content[lang]]
+            for lang in wanted:
+                if have and lang not in have:
+                    gaps.append({"node": node["id"], "missing": lang, "fallback": have[0]})
+        children = node.get("children")
+        if isinstance(children, list):
+            for child in children:
+                walk(child, depth + 1)
+
+    walk(tree, 1)
+    return gaps

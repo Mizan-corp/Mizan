@@ -1,6 +1,7 @@
 import {nativeProjectionMap,emptyCardColumns} from './nativeProjectionMap';
 import {missingCopyCounts,missingCopyElements,pickContentLanguage} from './contentLang';
 import {deadLinkCount} from './deadLinks';
+import CardLanguageGaps from './CardLanguageGaps';
 import NativeCardControls, {NativeCardHint} from './NativeCardControls';
 import {previewFailure} from './previewFailure';
 import NativeCardRepeatControls from './NativeCardRepeatControls';
@@ -480,6 +481,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
           <p>{t('الصفحة بتنشر عادي، وكل عنصر ناقص بيختفي من النسخة اللي مفيهاش لغته.')}</p>
         </div>;
       })()}
+      <CardLanguageGaps tree={page.draft_tree} gaps={page.card_language_gaps}/>
       {(() => {
         const dead = deadLinkCount(history?.tree ?? page.draft_tree, theme, pubPages);
         if (!dead) return null;
