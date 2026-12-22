@@ -225,3 +225,35 @@ describe("the products page with the site switches", () => {
       expect.objectContaining({ show_prices: true, show_images: false })));
   });
 });
+
+describe("the products list on a phone (owner trial 23 Dec)", () => {
+  const LONG = "رامة لابتوب هيكسيمو 8 جيجا DDR3 1600 للابتوب";
+  it("gives each row its whole name, a small picture and the price, with the switch beside the name", async () => {
+    serve(SITE);
+    state.get.mockImplementation((url: string) => {
+      if (url === "/products") return Promise.resolve({ items: [{ ...row(P1, LONG), image_url: "/uploads/t/x/product_image/p.png" }, row(P2, "قهوة")], total: 2, pages: 1 });
+      if (url === "/site/module-settings/inventory/simple") return Promise.resolve(SITE);
+      return Promise.resolve([]);
+    });
+    mount();
+    const name = await screen.findByText(LONG);
+    // Up to two lines, never cut to a few letters.
+    expect(name.className).toContain("line-clamp-2");
+    const cell = name.closest("td")!;
+    expect(cell.className).toContain("whitespace-normal");
+    expect(cell.className).not.toContain("truncate");
+    expect(cell.querySelector("img")?.getAttribute("src")).toMatch(/\/uploads\/t\/x\/product_image\/p\.png$/);
+    // The price sits under the name on a phone; its own column is for wider screens.
+    const phonePrice = Array.from(cell.querySelectorAll("span")).find((s) => s.className.includes("sm:hidden"));
+    expect(phonePrice?.textContent).toMatch(/100/);
+    const row1 = cell.closest("tr")!;
+    const cells = Array.from(row1.children) as HTMLElement[];
+    const phoneCells = cells.filter((c) => !/(^|\s)hidden(\s|$)/.test(c.className));
+    // Tick, name, switch: what a 390 px screen shows.
+    expect(phoneCells).toHaveLength(3);
+    expect(phoneCells[1]).toBe(cell);
+    expect(phoneCells[2].querySelector(`[aria-label="${LONG}: يظهر في الموقع"]`)).toBeTruthy();
+    // A product without a picture gets the quiet frame, not a broken image.
+    expect(screen.getByText("قهوة").closest("td")!.querySelector("img")).toBeNull();
+  });
+});
