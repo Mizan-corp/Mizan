@@ -159,6 +159,10 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'مش مطلوبة دلوقتي، سبناها زي ما هي':'Not needed now; left as it is',
  'المنتجات في الموقع':'Products on the site','{n} منتج في الموقع':'{n} products on the site','اللي شغّلت «يظهر في الموقع» بتاعها':'The ones with “Shows on the site” turned on','اتسجّلت':'Saved',
  'السابق':'Previous','اللي بعده':'Next','صفحة {n} من {m} · {total} منتج':'Page {n} of {m} · {total} products',
+ // the way into the on-page editor (Phase 4; its own words are in edit/editStrings.ts)
+ 'عدّل موقعك':'Edit your site',
+ 'دوس على أي كلام أو صورة أو منتج في موقعك وغيّره، وكل حاجة بتتحفظ لوحدها.':'Tap any text, photo or product on your site to change it. Everything saves by itself.',
+ 'الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.':'The bigger things (layers, columns and motion) are in advanced mode.',
 };
 Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS);
 addStrings(SIMPLE_STRINGS);

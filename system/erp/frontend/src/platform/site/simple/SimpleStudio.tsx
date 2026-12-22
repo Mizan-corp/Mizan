@@ -5,6 +5,7 @@ import {syncUILang,useUILang} from '../studio/uiStrings';
 import Shell,{ShellActions} from './Shell';
 import Wizard,{MARKS,PlanList,ReadyBox,reducedMotion,type Blocked} from './Wizard';
 import DraftPreview from './DraftPreview';
+import Editor from './edit/Editor';
 import {simpleDefaultLang,t} from './simpleStrings';
 import {chromeRow,pageName,pageRank,pageRows,planRows,productsRow,roleTitle,type PageNames} from './plan';
 import {switchMode} from './studioMode';
@@ -45,7 +46,8 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  const [products,setProducts]=useState<ChoiceProduct[]>([]),[categories,setCategories]=useState<{id:string;name:string}[]>([]);
  // The site as it is: its settings (name, logo, colours) and every page's own title.
  const [site,setSite]=useState<SiteLook|null|undefined>(undefined),[names,setNames]=useState<PageNames|undefined>(undefined);
- const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'|'publish'>(initialState.built?'ready':'wizard');
+ const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'|'publish'|'edit'>(initialState.built?'ready':'wizard');
+ const [editPage,setEditPage]=useState<string|null>(null);
  const pub=usePublishState(publishApi,view==='ready'&&!!state.built);
  const [fresh,setFresh]=useState<{plan:PlanItem[];result:BuildResult;ticked:number}|null>(null);
  const [previewId,setPreviewId]=useState<string|null>(null);
@@ -104,6 +106,11 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   onBack={()=>setView('ready')} onFix={screen=>{setFresh(null);setView(screen==='rebuild'?'rebuild':'wizard')}}
   onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}));client.state().then(setState).catch(()=>{})}}/></ShellActions.Provider>;
 
+ // The on-page editor (Phase 4): the site's real pages, tap to change.
+ if(view==='edit')return <Editor apiBase={apiBase} state={state} names={nameMap} initialPageId={editPage}
+  onBack={()=>{setView('ready');loadNames();client.state().then(setState).catch(()=>{});scrollTo?.(0,0)}}
+  onPublish={()=>{setView('publish');client.state().then(setState).catch(()=>{});scrollTo?.(0,0)}}/>;
+
  if(view==='preview'){
   const langs=state.answers?.languages??['ar','en'];
   const shown=sitePages.find(p=>p.id===(previewId??home?.id))??null;
@@ -131,8 +138,10 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   {done&&<>
    {pub.state?.published&&!pub.state.pending.length?<LiveBox state={pub.state}/>:<ReadyBox live={!!state.live}/>}
    <button type="button" className="mz-btn primary big sm-wide" onClick={()=>setView('publish')}>{t('انشر')}</button>
+   {home&&<button type="button" className="mz-btn ghost big sm-wide ed-entry" onClick={()=>{setEditPage(home.id);setView('edit');scrollTo?.(0,0)}}>{t('عدّل موقعك')}</button>}
+   <p className="sm-hint">{t('دوس على أي كلام أو صورة أو منتج في موقعك وغيّره، وكل حاجة بتتحفظ لوحدها.')}</p>
    <button type="button" className="mz-btn ghost big sm-wide" onClick={()=>{setPreviewId(home?.id??null);setLang(firstLang);setView('preview')}}>{t('اتفرّج على موقعك')}</button>
-   <p className="sm-hint">{t('تعدّل في الصفحات نفسها من الوضع المتقدّم، وبعدين تنشر من هنا.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
+   <p className="sm-hint">{t('الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
   </>}
   {done&&<ul className="sm-legend" aria-label={t('العلامات')}>{([['new',t('جديدة')],['updated',t('اتحدّثت')],['same',t('جاهزة، زي ما هي')],['kept',t('صفحتك، ما اتلمستش')]] as const).map(([k,label])=><li key={k} className={'kind-'+k}><i aria-hidden>{MARKS[k]}</i>{label}</li>)}</ul>}
   <h2 className="sm-list-title">{t('صفحات موقعك')}</h2>
