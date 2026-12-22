@@ -328,14 +328,68 @@ def clean_slug(value: str) -> str | None:
     return text or None
 
 
+SLUG_NEEDS_TEXT = "عنوان الصفحة يحتاج حروفًا أو أرقامًا (مثل dell-latitude-5490)"
+
+
+def _slug_taken(slug: str, name: str) -> str:
+    return f"عنوان الصفحة «{slug}» مستخدم للصنف «{name}»"
+
+
+def typed_slug(value: str | None) -> str | None:
+    """The address the owner typed, normalized; None when nothing was typed.
+
+    Something typed that has no letter or digit left once normalized ("---", "!!") is
+    refused rather than dropped: the owner asked for an address and must not be left
+    believing the product has one."""
+    if value is None or not str(value).strip():
+        return None
+    slug = clean_slug(value)
+    if slug is None:
+        raise HTTPException(422, SLUG_NEEDS_TEXT)
+    return slug
+
+
 async def ensure_slug_free(db: AsyncSession, slug: str, exclude_id: uuid.UUID | None = None) -> None:
     """Two products must never answer the same public address. The unique index
-    is the backstop for a race; this is the message that names the problem."""
-    q = select(Product.id).where(Product.slug == slug)
-    if exclude_id is not None:
-        q = q.where(Product.id != exclude_id)
-    if await db.scalar(q):
-        raise ConflictError("That public address is already used by another product.")
+    is the backstop for a race; this is the message that names the problem.
+
+    A product without an address of its own answers on its name's address, and a
+    stored address wins over a name (storefront/cards.resolve_route_item_slug), so
+    taking another active product's name address would silently move that product's
+    page to this one. That is refused too."""
+    others = [Product.id != exclude_id] if exclude_id is not None else []
+    name = await db.scalar(select(Product.name).where(func.lower(Product.slug) == slug, *others).limit(1))
+    if name is None:
+        # Narrow in SQL on every word of the address, then compare the exact key.
+        words = [w for w in slug.split("-") if w][:6]
+        rows = (await db.execute(select(Product.name).where(
+            Product.slug.is_(None), Product.is_active.is_(True), *others,
+            *[func.lower(Product.name).contains(w, autoescape=True) for w in words]).limit(50))).scalars().all()
+        name = next((n for n in rows if clean_slug(n) == slug), None)
+    if name is not None:
+        raise ConflictError(_slug_taken(slug, name))
+
+
+async def public_address(db: AsyncSession, slug: str | None, name: str | None,
+                         product_id: uuid.UUID | None) -> dict:
+    """What the product form shows under «عنوان الصفحة»: the full public address the
+    product page answers on, the address as it will be saved, and why it can't be,
+    with the same rules the save applies. Without a typed address the product's page
+    is addressed by its name (`from_name`), which follows the name if it changes."""
+    from app.platform.site.service import public_product_base
+
+    out = {"base": await public_product_base(db), "slug": None, "from_name": False, "error": None}
+    try:
+        out["slug"] = typed_slug(slug)
+    except HTTPException as exc:
+        return {**out, "error": exc.detail}
+    if out["slug"] is None:
+        return {**out, "slug": clean_slug(name or ""), "from_name": True}
+    try:
+        await ensure_slug_free(db, out["slug"], product_id)
+    except ConflictError as exc:
+        out["error"] = exc.detail
+    return out
 
 
 async def _check_subcategory_exists(db: AsyncSession, subcategory_id: uuid.UUID | None) -> None:
@@ -370,10 +424,9 @@ async def create_product(db: AsyncSession, data: ProductCreate, current_user_id:
     payload["category_id"] = await _filing_category(db, data.subcategory_id, data.category_id)
     await ensure_barcode_free(db, payload["barcode"])
     payload["extra"] = await _clean_extra(db, payload.get("extra"))
-    if payload.get("slug"):
-        payload["slug"] = clean_slug(payload["slug"])
-        if payload["slug"]:
-            await ensure_slug_free(db, payload["slug"])
+    payload["slug"] = typed_slug(payload.get("slug"))
+    if payload["slug"]:
+        await ensure_slug_free(db, payload["slug"])
     p = Product(**payload)
     db.add(p)
     await _commit_or_conflict(db, _barcode_in_use(payload["barcode"]))
@@ -444,8 +497,10 @@ async def update_product(
                 # The refinement no longer belongs to the category it is being filed under.
                 payload["subcategory_id"] = None
     if "slug" in payload:
-        payload["slug"] = clean_slug(payload["slug"]) if payload["slug"] else None
-        if payload["slug"]:
+        # Only a sent address changes it ("" clears it, back to the name's address): a
+        # rename alone never moves a product's page.
+        payload["slug"] = typed_slug(payload["slug"])
+        if payload["slug"] and payload["slug"] != p.slug:
             await ensure_slug_free(db, payload["slug"], p.id)
     barcode = payload.get("barcode", p.barcode)
     if payload.get("is_active", p.is_active) and barcode and (barcode != p.barcode or not p.is_active):

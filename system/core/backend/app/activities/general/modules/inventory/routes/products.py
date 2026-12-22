@@ -97,6 +97,20 @@ async def create_product(data: ProductCreate, db: AsyncSession = Depends(get_db)
     return await product_service.create_product(db, data, current_user.id)
 
 
+@router.get("/products/public-address")
+async def product_public_address(
+    slug: str | None = Query(None, max_length=200),
+    name: str | None = Query(None, max_length=200),
+    product_id: uuid.UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require_perm("inventory")),
+):
+    """The product form's «عنوان الصفحة» hint: the full public address, the address as it
+    will be saved, and the save's own normalization or uniqueness refusal ({base, slug,
+    from_name, error}). Declared before /products/{product_id}, which would take the path."""
+    return await product_service.public_address(db, slug, name, product_id)
+
+
 @router.get("/products/barcode/{barcode}", response_model=ProductOut)
 async def get_by_barcode(barcode: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(can_read)):
     """The active product with this barcode (its main one or an extra one)."""

@@ -102,3 +102,12 @@ export function imageSrc(url: string | null | undefined, apiUrl: (path: string) 
   if (!url) return null;
   return /^https?:\/\//.test(url) ? url : apiUrl(url);
 }
+
+/** A product page's public address segment, normalized the way the server saves and resolves it
+ *  (services/products.clean_slug, storefront/cards._public_slug_key): lowercase, letters and digits
+ *  only with Arabic kept, one dash between words, at most 120 characters. "" when nothing is left. */
+export function publicAddressKey(value: string | null | undefined): string {
+  const text = (value ?? "").normalize("NFKC").trim().toLowerCase();
+  return text.replace(/[^0-9a-z\u0621-\u064a]+/g, "-").replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-").slice(0, 120).replace(/^-+|-+$/g, "");
+}
