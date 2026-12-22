@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.base import get_db
-from app.framework.manifest import PAGE_NODE_ID
+from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
@@ -568,8 +568,10 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         number, pages = listing["page"], listing["pages"]
 
         def _paged(n: int) -> str:
+            # Same rule as every other internal link (render._site_link): the language
+            # the page is served in travels when it is not the default one.
             url = f"{pagination_base}?p={n}"
-            return url + (f"&lang={lang_override}" if isinstance(lang_override, str) else "")
+            return url + (f"&lang={lang}" if lang != default_lang else "")
 
         pagination = {"page": number, "pages": pages,
                       "prev": _paged(number - 1) if number > 1 else None,
@@ -737,7 +739,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # redirect into one.
             canonical_slug = await _public_slug_for_item(db, row.tid, route_item)
             if canonical_slug:
-                return RedirectResponse(f"/site/{slug}/product/{canonical_slug}", status_code=301)
+                lang_q = request.query_params.get("lang")
+                lang_suffix = f"?lang={lang_q}" if isinstance(lang_q, str) and PAGE_LANGUAGE.fullmatch(lang_q) else ""
+                return RedirectResponse(f"/site/{slug}/product/{canonical_slug}{lang_suffix}", status_code=301)
         # The header's brand links to the site root only when the workspace has a home
         # page that address can serve. The home lookup rides along with the page read, so
         # a page view costs no extra round trip.

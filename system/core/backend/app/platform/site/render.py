@@ -13,7 +13,6 @@ a tree reaches this renderer.
 """
 from __future__ import annotations
 
-import copy
 import html as _html
 import re
 
@@ -405,7 +404,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                        form_action_base: str | None = None, form_sent: str | None = None,
                        cart: dict | None = None, cart_add_base: str | None = None,
                        checkout: dict | None = None, track: dict | None = None,
-                       account: dict | None = None, services: dict | None = None) -> str:
+                       account: dict | None = None, services: dict | None = None,
+                       link_lang: str | None = None) -> str:
     ntype = node.get("type")
     if ntype not in PAGE_BLOCKS:
         return ""
@@ -418,7 +418,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     copy_key = _COPY_BLOCKS.get(ntype)
     if copy_key is not None and not _copy_renders(ntype, c.get(copy_key)):
         return ""
-    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track, account, services)
+    kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track, account, services,
+                                link_lang)
                    for k in node.get("children") or [] if isinstance(k, dict))
     if _container_emptied(ntype, node, kids):
         return ""
@@ -465,7 +466,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             track_style = f' style="--mz-tracks-m:{m_weights}"'
         if s.get("reverse") is True:
             kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
-                                        checkout, track, account, services)
+                                        checkout, track, account, services, link_lang)
                            for k in reversed(node.get("children") or []) if isinstance(k, dict))
         return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
     if ntype == "column":
@@ -492,7 +493,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # _site_link, like the button: a card whose author typed "/services" is a page of this
         # site, and the published page lives under /site/<slug>. Without it the card's link
         # dropped the site prefix and left the site (the button branch already did this).
-        link = _site_link(_safe_href(href), link_base) if isinstance(href, str) and _safe_href(href) else None
+        link = _site_link(_safe_href(href), link_base, link_lang) if isinstance(href, str) and _safe_href(href) else None
         if link:
             return f'<a class="{card_class}" href="{_esc(link)}">{kids}</a>'
         return f'<div class="{card_class}">{kids}</div>'
@@ -515,7 +516,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # page, so the anchor sits inside the heading and the heading keeps its own box.
         href = _content_ref(node, lang, "href")
         if isinstance(href, str) and page_url(href, "href"):
-            body = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base))}">{body}</a>'
+            body = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base, link_lang))}">{body}</a>'
         return f'<h{level} class="mz-heading" dir="auto">{body}</h{level}>'
     if ntype == "text":
         variant = s.get("variant") if s.get("variant") in ("eyebrow", "note", "check_list",
@@ -548,7 +549,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # picture's box, so a linked picture lines up exactly like an unlinked one.
         href = _content_ref(node, lang, "href")
         if isinstance(href, str) and page_url(href, "href"):
-            img = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base))}">{img}</a>'
+            img = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base, link_lang))}">{img}</a>'
         # The frame is the picture's box: a square tile with the picture contained inside
         # it, so pictures of different shapes still line up across a row of cards.
         if s.get("frame") == "square":
@@ -577,7 +578,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         href = _safe_href(_content_ref(node, lang, "href"))
         if href is None:
             return ""
-        href = _site_link(href, link_base)
+        href = _site_link(href, link_base, link_lang)
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
         return f'<a class="mz-button mz-button-{style}" href="{_esc(href)}">{_esc(c.get("label", ""))}</a>'
     if ntype == "icon_list":
@@ -1231,7 +1232,8 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
                  form_action_base: str | None = None, form_sent: str | None = None,
                  cart: dict | None = None, cart_add_base: str | None = None,
                  checkout: dict | None = None, track: dict | None = None,
-                 account: dict | None = None, services: dict | None = None) -> str:
+                 account: dict | None = None, services: dict | None = None,
+                 link_lang: str | None = None) -> str:
     # Per-device visibility on the single-render visitor route: the page is
     # rendered once (desktop settings) and narrow viewports adapt through media
     # queries, so a mobile `visible` override becomes a CSS class instead of a
@@ -1245,7 +1247,7 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
     elif device == "desktop" and ((node.get("settings") or {}).get("mobile") or {}).get("visible") is False:
         device_visibility_class = "mz-hide-mobile"
     rendered = _render_node_inner(node, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
-                                  checkout, track, account, services)
+                                  checkout, track, account, services, link_lang)
     if not rendered:
         return ""
     if device_visibility_class:
@@ -1525,7 +1527,7 @@ def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate:
                 form_sent: str | None = None, cart: dict | None = None,
                 cart_add_base: str | None = None, checkout: dict | None = None,
                 track: dict | None = None, account: dict | None = None,
-                services: dict | None = None) -> str:
+                services: dict | None = None, link_lang: str | None = None) -> str:
     """The page body: every visible block of the published tree, in order.
     `form_action_base`: per-page submission URL prefix (e.g. "/forms/studio/about");
     when set, form blocks render as live POST forms to <base>/<node_id>. `form_sent`:
@@ -1548,16 +1550,35 @@ def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate:
     if unresolved(tree):
         raise ValueError("Dynamic content requires authorized provider resolution before rendering.")
     return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout,
-                        track, account, services)
+                        track, account, services, link_lang)
 
 
-def _site_link(href: str, link_base: str | None) -> str:
-    """Root-relative theme links (\"/about\") only resolve when the page is served
-    under a mounted site base (e.g. \"/site/studio\"). Anchors, protocol-relative
-    and absolute URLs are returned unchanged."""
-    if link_base and href.startswith("/") and not href.startswith("//"):
-        return link_base.rstrip("/") + href
-    return href
+def _with_lang(href: str, link_lang: str | None) -> str:
+    """The site serves its default language at the bare address and any other one only at
+    ?lang=<code>, so a link that leaves the code out drops the visitor back into the default
+    language. `link_lang` is set only when the page is served in a non-default language;
+    a link that already names a language keeps the one it names."""
+    if not link_lang or not PAGE_LANGUAGE.fullmatch(link_lang):
+        return href
+    path, hash_mark, fragment = href.partition("#")
+    _, question, query = path.partition("?")
+    if question and any(part.split("=", 1)[0] == "lang" for part in query.split("&")):
+        return href
+    path += ("&" if question and query else "" if question else "?") + "lang=" + link_lang
+    return path + hash_mark + fragment
+
+
+def _site_link(href: str, link_base: str | None, link_lang: str | None = None) -> str:
+    """Every internal link the renderer emits goes through here. Root-relative links
+    (\"/about\") only resolve when the page is served under a mounted site base (e.g.
+    \"/site/studio\"), and they carry the visitor's language when it is not the site's
+    default. Anchors, protocol-relative, absolute, mailto and tel URLs are returned
+    unchanged."""
+    if not href.startswith("/") or href.startswith("//"):
+        return href
+    if link_base:
+        href = link_base.rstrip("/") + href
+    return _with_lang(href, link_lang)
 
 
 def _chrome_label(value, lang: str, plain: str = "") -> str:
@@ -1591,7 +1612,8 @@ def _link_label(entry, lang: str) -> str:
     return _chrome_label(entry.get("labels"), lang, plain if isinstance(plain, str) else "")
 
 
-def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: str = "ar") -> list:
+def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: str = "ar",
+                 link_lang: str | None = None) -> list:
     links = []
     for entry in (entries or [])[:limit]:
         if not isinstance(entry, dict):
@@ -1600,7 +1622,7 @@ def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: st
         label = _link_label(entry, lang)
         if href is None or not label:
             continue
-        links.append((_site_link(href, link_base), label[:40]))
+        links.append((_site_link(href, link_base, link_lang), label[:40]))
     return links
 
 
@@ -1673,8 +1695,11 @@ def _social_icon(name: str) -> str:
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{path}</svg>')
 
 def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar",
-                  brand_href: str | None = None, icon_counts: dict | None = None) -> tuple[str, str]:
-    """Constrained v0 site chrome: escaped brand, allow-listed links; no markup from the theme."""
+                  brand_href: str | None = None, icon_counts: dict | None = None,
+                  link_lang: str | None = None) -> tuple[str, str]:
+    """Constrained v0 site chrome: escaped brand, allow-listed links; no markup from the theme.
+    `link_lang`: the visitor's language when it is not the site default; every internal
+    link, the brand link included, carries it (see _site_link)."""
     if not isinstance(theme, dict):
         return "", ""
     header = theme.get("header")
@@ -1715,11 +1740,11 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             # The anchor carries the reorder variable so the header row keeps its layout,
             # and it adds no styling: .mz-site-header a already inherits the colour and
             # drops the underline.
-            brand_html = (f'<a class="mz-site-brand-link"{brand_style} href="{_esc(brand_href)}">'
+            brand_html = (f'<a class="mz-site-brand-link"{brand_style} href="{_esc(_site_link(brand_href, None, link_lang))}">'
                           f'{logo_html}{brand_html}</a>')
             logo_html = ""
-        links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("links"), link_base=link_base, lang=lang))
-        actions = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("actions"), 4, link_base=link_base, lang=lang))
+        links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("links"), link_base=link_base, lang=lang, link_lang=link_lang))
+        actions = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("actions"), 4, link_base=link_base, lang=lang, link_lang=link_lang))
         nav = f"<nav>{links}</nav>" if links else ""
         act = f'<div class="mz-site-actions">{actions}</div>' if actions else ""
         # The band layout keeps the main row for the brand, the search and the icons and
@@ -1732,9 +1757,11 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             if isinstance(target, str) and target.startswith("/") and page_url(target, "href"):
                 placeholder = _chrome_label(header.get("search_placeholder_labels"), lang,
                                             str(header.get("search_placeholder") or ""))[:80]
+                # A GET form replaces the action's query with its own fields, so the
+                # language travels as a field here instead of on the action.
                 hidden_lang = ""
-                if locale and locale.get("current") != locale.get("default"):
-                    hidden_lang = f'<input type="hidden" name="lang" value="{_esc(str(locale["current"]))}">'
+                if link_lang:
+                    hidden_lang = f'<input type="hidden" name="lang" value="{_esc(link_lang)}">'
                 search_html = (f'<form class="mz-header-search"{search_style_attr} role="search" action="{_esc(_site_link(target, link_base))}" method="get">'
                                f'<input type="search" name="q" placeholder="{_esc(placeholder)}" aria-label="{_esc(placeholder)}">{hidden_lang}'
                                f'<button type="submit" aria-label="{_esc(placeholder or "Search")}">{_header_icon("search")}</button></form>')
@@ -1761,7 +1788,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                     count = icon_counts.get(str(name))
                     if isinstance(count, int) and count > 0:
                         badge_html = f'<span class="mz-header-icon-count">{count if count < 100 else "99+"}</span>'
-                parts.append(f'<a class="mz-header-icon" href="{_esc(_site_link(href, link_base))}" aria-label="{_esc(label)}" title="{_esc(label)}">{_header_icon(str(name))}{badge_html}</a>')
+                parts.append(f'<a class="mz-header-icon" href="{_esc(_site_link(href, link_base, link_lang))}" aria-label="{_esc(label)}" title="{_esc(label)}">{_header_icon(str(name))}{badge_html}</a>')
             if parts:
                 icons_html = f'<div class="mz-header-icons"{icons_style}>{"".join(parts)}</div>'
         locale_html = ""
@@ -1771,7 +1798,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                 for code, label, href in locale["switches"])
             locale_html = f'<div class="mz-header-locale">{switch_links}</div>'
         bar_html = ""
-        bar_links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("bar_links"), 12, link_base=link_base, lang=lang))
+        bar_links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("bar_links"), 12, link_base=link_base, lang=lang, link_lang=link_lang))
         if band_layout:
             # The band shape takes the navigation into the second row, so the main row is
             # left to the brand, the search and the icons and the search can take the width
@@ -1782,7 +1809,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         cta_href = _safe_href(header.get("bar_cta_href"))
         cta_html = ""
         if isinstance(cta_label, str) and cta_label.strip() and cta_href is not None:
-            cta_html = f'<a class="mz-header-cta" href="{_esc(_site_link(cta_href, link_base))}">{_esc(cta_label.strip()[:40])}</a>'
+            cta_html = f'<a class="mz-header-cta" href="{_esc(_site_link(cta_href, link_base, link_lang))}">{_esc(cta_label.strip()[:40])}</a>'
         if bar_links or cta_html:
             bar_nav = f"<nav>{bar_links}</nav>" if bar_links else ""
             bar_html = f'<div class="mz-header-bar">{bar_nav}{cta_html}</div>'
@@ -1838,7 +1865,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
     foot_html = ""
     if isinstance(footer, dict):
         lines = [t[:120] for t in (_chrome_label(x, lang) for x in (footer.get("lines") or [])[:4]) if t]
-        links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(footer.get("links"), link_base=link_base, lang=lang))
+        links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(footer.get("links"), link_base=link_base, lang=lang, link_lang=link_lang))
         groups_html = ""
         groups = footer.get("groups")
         if isinstance(groups, list):
@@ -1846,7 +1873,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                 if not isinstance(group, dict):
                     continue
                 title = _chrome_label(group.get("title_labels"), lang, str(group.get("title") or ""))
-                glinks = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(group.get("links"), 6, link_base=link_base, lang=lang))
+                glinks = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(group.get("links"), 6, link_base=link_base, lang=lang, link_lang=link_lang))
                 if isinstance(title, str) and title.strip() and glinks:
                     groups_html += (f'<div class="mz-footer-group"><span class="mz-footer-group-title">'
                                     f'{_esc(title.strip()[:40])}</span>{glinks}</div>')
@@ -1864,7 +1891,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                 name = entry.get("icon")
                 if href is None or not isinstance(label, str) or not label.strip() or name not in _SOCIAL_ICONS:
                     continue
-                sparts.append(f'<a class="mz-footer-social" href="{_esc(_site_link(href, link_base))}" aria-label="{_esc(label.strip()[:40])}" title="{_esc(label.strip()[:40])}">{_social_icon(str(name))}</a>')
+                sparts.append(f'<a class="mz-footer-social" href="{_esc(_site_link(href, link_base, link_lang))}" aria-label="{_esc(label.strip()[:40])}" title="{_esc(label.strip()[:40])}">{_social_icon(str(name))}</a>')
             if sparts:
                 socials_html = f'<div class="mz-footer-socials">{"".join(sparts)}</div>'
         parts = "".join(f"<span>{_esc(x)}</span>" for x in lines) + links + groups_html + socials_html
@@ -2014,55 +2041,6 @@ _DOCUMENT = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined).fro
     '<head>{{ head | safe }}</head>\n<body>{{ body | safe }}</body>\n</html>\n')
 
 
-def _headings(tree: dict) -> list[dict]:
-    found: list[dict] = []
-    def walk(node):
-        if not isinstance(node, dict):
-            return
-        if node.get("type") == "heading":
-            found.append(node)
-        for child in node.get("children") or []:
-            walk(child)
-    walk(tree)
-    return found
-
-
-def _drop_seeded_page_title(tree: dict, titles: dict, lang: str) -> dict:
-    """Drop the page-title heading a new page is seeded with, when the page has its own.
-
-    A new page starts as a card holding a level-1 heading with the page title
-    (studio/newPage.ts, "rule zero"). A template or the author then adds a hero
-    with its own heading, and the served page showed the title twice. The rule is
-    deliberately narrow so it never eats authored copy: only the FIRST heading in
-    document order is dropped, only when its text equals the page's title in this
-    language exactly (after trimming), and only when the page carries another
-    heading after it. A page whose title heading is its only heading keeps it.
-    """
-    title = titles.get(lang)
-    if not isinstance(title, str) or not title.strip():
-        return tree
-    headings = _headings(tree)
-    if len(headings) < 2:
-        return tree
-    first = headings[0]
-    text = (_content(first, lang) or {}).get("text")
-    if not isinstance(text, str) or text.strip() != title.strip():
-        return tree
-    pruned = copy.deepcopy(tree)
-    target = _headings(pruned)[0]
-
-    def drop(node) -> bool:
-        children = node.get("children") or []
-        kept = [c for c in children if c is not target]
-        if len(kept) != len(children):
-            node["children"] = kept
-            return True
-        return any(drop(c) for c in children)
-
-    drop(pruned)
-    return pruned
-
-
 _PAGER_CSS = ("<style>.mz-pager{display:flex;gap:1rem;align-items:center;justify-content:center;"
              "padding:1.5rem 1rem;flex-wrap:wrap}.mz-pager a,.mz-pager span{padding:.5rem .9rem;"
              "border-radius:.5rem;text-decoration:none}.mz-pager a{border:1px solid currentColor}"
@@ -2180,14 +2158,17 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                   "switches": [(code, _LOCALE_LABELS.get(code, code), _lang_url(code))
                                for code in languages if code != lang]}
 
+    # The default language lives at the bare address and every other one at ?lang=<code>,
+    # so the links of a page served in another language carry it, or the visitor's next
+    # click lands them back in the default language.
+    link_lang = lang if len(languages) > 1 and lang in languages and lang != default_language else None
     header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang,
-                                            brand_href=brand_href)
-    tree = _drop_seeded_page_title(tree, titles, lang)
+                                            brand_href=brand_href, link_lang=link_lang)
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,
                                      checkout=checkout, track=track, account=account,
-                                     services=services) + pager_html(pagination, lang) + footer_html
+                                     services=services, link_lang=link_lang) + pager_html(pagination, lang) + footer_html
     # The tree's own per-device rules go last so a declared tablet/mobile value wins over the
     # base stylesheet and the theme, and over the desktop token the body carries as a class.
     device_css = _device_override_css(tree)
