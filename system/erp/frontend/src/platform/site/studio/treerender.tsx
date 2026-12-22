@@ -440,7 +440,10 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       // Studio always renders the inert sample (mirrors render.py without
       // services data): two sample rows, nothing that can post or price.
       const svTitle = typeof c.title === 'string' ? c.title : '';
-      const svLabel = String(c.starting_price_label ?? 'Starting from');
+      // Same default as the published page (render.py _DEFAULT_LABELS): the author's label,
+      // else the page language's.
+      const svLabel = typeof c.starting_price_label === 'string' && c.starting_price_label
+        ? c.starting_price_label : (lang === 'ar' ? 'يبدأ من' : 'Starting from');
       inner = (
         <div className="mz-services mz-services-inert">
           {svTitle && <p className="mz-form-title">{svTitle}</p>}
