@@ -18,6 +18,22 @@ export function labelProblem(value:unknown,limit=40):string|null{
   const text=map[key];if(typeof text!=='string'||!text.trim()||text.length>limit||text!==text.trim())return `Each language label must be 1-${limit} characters without outer spaces.`;}
  return null;
 }
+/** A link row the owner has added but not filled in yet: no label, and the placeholder href. It
+ * carries nothing, so it is dropped before the save is checked and sent - otherwise one added row
+ * made the whole shared design unsavable, with nothing in the row itself to say what was wrong. */
+export function blankLink(link:unknown):boolean{
+ if(!link||typeof link!=='object')return false;
+ const l=link as Record<string,unknown>;
+ return typeof l.label==='string'&&!l.label.trim()&&(l.href===undefined||l.href===''||l.href==='/');
+}
+export function pruneBlankLinks(value:SiteSettingsValue):SiteSettingsValue{
+ const next=structuredClone(value) as any;
+ for(const part of ['header','footer']as const){const s=next[part];if(!s)continue;
+  for(const field of (part==='header'?['links','actions','bar_links']:['links']))if(Array.isArray(s[field]))s[field]=s[field].filter((l:unknown)=>!blankLink(l));
+  if(part==='footer'&&Array.isArray(s.groups))s.groups=s.groups.map((g:any)=>({...g,links:Array.isArray(g?.links)?g.links.filter((l:unknown)=>!blankLink(l)):g?.links}));
+ }
+ return next as SiteSettingsValue;
+}
 /** Refuse a lossy shared save. Unknown metadata stays in memory but is not silently dropped by API normalization. */
 export function chromeProblems(value:SiteSettingsValue):string[]{
  const errors:string[]=[];
@@ -38,7 +54,16 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
  if(value.follow_workspace!==undefined&&typeof value.follow_workspace!=='boolean')errors.push('Shared follow_workspace flag is not a boolean.');
  for(const part of ['header','footer'] as const){const section=value[part];if(!section)continue;
   if(Object.keys(section).some(k=>!(part==='header'?['brand','logo','logo_alt','links','actions','layout','surface','sticky','search_enabled','search_target','search_placeholder','search_style','bar_style','density','row_align','row_gap','gap_px','element_order','tablet','mobile','icons','bar_links','bar_cta_label','bar_cta_labels','bar_cta_href','search_placeholder_labels','show_brand_with_logo']:['lines','links','groups','socials','layout','surface']).includes(k)))errors.push('Shared '+part+' has unsupported fields.');
-  for(const field of part==='header'?['links','actions','bar_links']:['links']){const links=(section as Record<string,unknown>)[field];if(links!==undefined&&(!Array.isArray(links)||links.length>(field==='actions'?4:field==='bar_links'?12:8)||links.some(l=>!l||Object.keys(l).some(k=>!['label','href','labels'].includes(k))||(l.labels!==undefined&&!!labelProblem(l.labels))||typeof l.label!=='string'||l.label!==l.label.trim()||!l.label.trim()||l.label.length>40||typeof l.href!=='string'||l.href.length>200||!safeNativeUrl(l.href)||!(/^(\/|#|https:\/\/)/.test(l.href)))))errors.push('Use a label and safe /path, #anchor or https:// link for every '+field+'.');}
+  // One message per offending row, naming the row: a single sentence for every link said nothing
+  // about which one was wrong, so an added empty row read as a panel that refused to save.
+  for(const field of part==='header'?['links','actions','bar_links']:['links']){const links=(section as Record<string,unknown>)[field];if(links===undefined)continue;
+   const label=field==='actions'?'action':field==='bar_links'?'category bar row':'navigation row';
+   if(!Array.isArray(links)||links.length>(field==='actions'?4:field==='bar_links'?12:8)){errors.push('Too many '+field+': keep it to '+(field==='actions'?4:field==='bar_links'?12:8)+'.');continue;}
+   links.forEach((l:any,i:number)=>{const row=i+1;
+    if(!l||typeof l!=='object'||Object.keys(l).some(k=>!['label','href','labels'].includes(k))||(l.labels!==undefined&&!!labelProblem(l.labels))){errors.push('The '+label+' '+row+' carries a field this editor cannot keep. Remove it and add it again.');return;}
+    if(typeof l.label!=='string'||l.label!==l.label.trim()||!l.label.trim()||l.label.length>40){errors.push('The '+label+' '+row+' needs a label of 1-40 characters.');return;}
+    if(typeof l.href!=='string'||l.href.length>200||!safeNativeUrl(l.href)||!(/^(\/|#|https:\/\/)/.test(l.href)))errors.push('The '+label+' '+row+' needs a /path, #anchor or https:// link.');
+   });}
  }
  if(value.header?.brand!==undefined&&(value.header.brand.length>80||value.header.brand!==value.header.brand.trim()))errors.push('Brand must have no outer spaces and at most 80 characters.');
  if(value.header?.logo!==undefined&&(typeof value.header.logo!=='string'||!value.header.logo||value.header.logo!==value.header.logo.trim()||value.header.logo.length>300||!/^(\/|https:\/\/)/.test(value.header.logo)||!safeNativeUrl(value.header.logo,true)))errors.push('استخدم عنوان /مسار أو https:// سليم للوجو، من غير مسافات زيادة.');

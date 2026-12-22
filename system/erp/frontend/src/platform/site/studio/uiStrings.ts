@@ -186,6 +186,7 @@ const en:Record<string,string>={
   "الحساب ده مش من حقه يغيّر الإتاحة.":"This account may not change availability.",
   "الحساب ده مش من حقه ينشر الصفحة دي.":"This account may not publish this page.",
   "الحفظ متعطل عشان نحمي الإعدادات الأصلية.":"Saving is disabled to protect the original settings.",
+  "الصف اللي من غير تسمية بيتشال لما تحفظ. اكتب تسمية ولينك عشان يفضل.":"A row with no label is dropped when you save. Type a label and a link to keep it.",
   "الحفظ متوقف. شكل الموقع بتاعك موجود هنا. حمّل من جديد بس لو اخترت تتجاهله.":"Saving is paused. Your site design is kept here. Reload only if you choose to discard it.",
   "الزر الأساسي":"Primary button",
   "الصفحات":"Pages",

@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {chromeCatalog,chromePreset,chromeProblems,logoAltNotice} from './sharedChrome';
+import {chromeCatalog,chromePreset,chromeProblems,logoAltNotice,pruneBlankLinks} from './sharedChrome';
 import type {SiteSettingsValue} from './sitePages';
 const value:SiteSettingsValue={colors:{light:{primary:'#123456'}},typography:{family:'serif'},shape:{radius:12},header:{brand:'Brand',links:[{label:'About',href:'/about'}],actions:[]},footer:{lines:['A real footer'],links:[]}};
 it('every shared variant preserves content, links and unrelated theme without body nodes',()=>{for(const c of chromeCatalog){const next=chromePreset(value,c.id);expect(chromeProblems(next)).toEqual([]);expect(next.colors).toEqual(value.colors);expect(next.typography).toEqual(value.typography);expect(next.shape).toEqual(value.shape);expect(next.header?.brand).toBe('Brand');expect(next.footer?.lines).toEqual(value.footer?.lines);expect(next.header?.links).toEqual(value.header?.links);expect(next).not.toHaveProperty('children')}expect(value.header).not.toHaveProperty('layout')});
@@ -51,4 +51,27 @@ it('refuses a nav link that has no name of its own',()=>{
  const named=structuredClone(value);
  named.header!.links=[{label:'Store',href:'/'}];
  expect(chromeProblems(named)).toEqual([]);
+});
+
+const withLinks = (links: unknown[]) => ({ header: { brand: "Shop", links, actions: [] } }) as never;
+
+it('drops a row the owner added and has not filled in, instead of blocking the save',()=>{
+  const typed = withLinks([{label:'About',href:'/about'},{label:'',href:'/'}]);
+  // As typed, the blank row is a problem the panel would report...
+  expect(chromeProblems(typed).length).toBeGreaterThan(0);
+  // ...but it carries nothing, so it is dropped before checking and saving.
+  const pruned = pruneBlankLinks(typed);
+  expect(pruned.header!.links).toEqual([{label:'About',href:'/about'}]);
+  expect(chromeProblems(pruned)).toEqual([]);
+});
+
+it('keeps a row that has a label, and still refuses it while its link is wrong',()=>{
+  const pruned = pruneBlankLinks(withLinks([{label:'Careers',href:'javascript:alert(1)'}]));
+  expect(pruned.header!.links).toHaveLength(1);
+  expect(chromeProblems(pruned).some((p) => p.includes('navigation row 1'))).toBe(true);
+});
+
+it('names the row that needs attention',()=>{
+  const problems = chromeProblems(withLinks([{label:'About',href:'/about'},{label:'',href:'/'}]));
+  expect(problems.some((p) => p.includes('navigation row 2'))).toBe(true);
 });
