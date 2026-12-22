@@ -148,12 +148,15 @@ class ThePageReadsShorterInsteadOfBlank(unittest.TestCase):
         self.assertEqual(page.count('class="mz-heading"'), 1)
         self.assertEqual(page.count('class="mz-text"'), 1)
 
-    def test_the_english_render_is_unchanged(self):
+    def test_the_english_render_shows_the_arabic_it_has_no_english_for(self):
+        # The owner's decision (ADR-017 Phase 2): untranslated text reads in Arabic on the
+        # English page instead of hiding; test_site_english_shows_arabic.py has the details.
         page = render.render_page(self._tree(), lang="en")
         self.assertIn("Devices &amp; parts", page)
         self.assertIn("From EGP 265", page)
-        self.assertNotIn("أجهزة وقطع غيار", page)
-        self.assertEqual(page.count('class="mz-heading"'), 1)
+        self.assertIn('<h2 lang="ar" class="mz-heading" dir="auto">أجهزة وقطع غيار</h2>', page)
+        self.assertIn('<div lang="ar" dir="rtl" class="mz-text"><p>لابتوبات وذاكرة وتخزين.</p></div>', page)
+        self.assertEqual(page.count('class="mz-heading"'), 2)
 
     def test_a_page_with_nothing_in_the_served_language_has_no_empty_sections(self):
         tree = _node("section", children=[
