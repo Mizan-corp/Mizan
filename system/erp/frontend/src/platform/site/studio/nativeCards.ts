@@ -27,8 +27,9 @@ export function hasListing(tree:PageNode):boolean{
  return visit(tree);
 }
 const id=(v:unknown)=>typeof v==='string'&&/^n_[a-z0-9]{4,16}$/.test(v);
-/** Exactly the two card connections the platform accepts: a fixed section, or a listing
-    of the catalogue. Anything else, in either mode, is refused here before it is saved. */
+/** Exactly the three card connections the platform accepts: a fixed section, a listing
+    of the catalogue, or the product the page link names. Anything else is refused here
+    before it is saved. */
 function cardTargets(t:unknown):boolean{
  return !!t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t as object).sort().join()==='image,name,price'&&Object.values(t as Record<string,unknown>).every(id)&&new Set(Object.values(t as Record<string,unknown>)).size===3;
 }
@@ -36,6 +37,9 @@ function planProblem(p:unknown):boolean{
  if(!p||typeof p!=='object'||Array.isArray(p))return true;
  const plan=p as Record<string,unknown>;
  if(isListPlan(p))return !['mode,module,per_page,source,targets','empty,mode,module,per_page,source,targets'].includes(Object.keys(plan).sort().join())||plan.module!=='inventory'||plan.source!=='website_cards'||!listPerPage(plan.per_page)||('empty' in plan&&(typeof plan.empty!=='string'||!plan.empty.trim()||plan.empty.length>200))||!cardTargets(plan.targets);
+ // The product page's card: exactly the keys card_projection.checked_card_template and
+ // manifest.page_card_problems accept for mode 'route', no bound and no product list.
+ if(isRoutePlan(p))return Object.keys(plan).sort().join()!=='mode,module,source,targets'||plan.module!=='inventory'||plan.source!=='website_cards'||!cardTargets(plan.targets);
  const q=p as CardPlan;
  return !['limit,module,source,targets','limit,module,products,source,targets'].includes(Object.keys(plan).sort().join())||q.module!=='inventory'||q.source!=='website_cards'||!Number.isInteger(q.limit)||q.limit<1||q.limit>6||('products' in q&&(!Array.isArray(q.products)||q.products.length>6||q.products.some(x=>typeof x!=='string'||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x))||new Set(q.products).size!==q.products.length))||!cardTargets(plan.targets);
 }
@@ -110,6 +114,13 @@ export function validCardMedia(src:unknown):src is string{
  if(path.test(src))return true;
  try{const u=new URL(src);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.hostname.endsWith('.public.blob.vercel-storage.com')&&/^\/t\/[a-f0-9-]{36}\/product_image\/[A-Za-z0-9._/-]+\.(png|jpe?g|gif|webp)$/i.test(u.pathname)}catch{return false}
 }
+/** A card's price as storefront_values.money_display writes it: English keeps the exact amount
+    and ISO code ("37495.00 EGP"); Arabic groups thousands, drops a whole pound's ".00" and
+    names the currency in Arabic ("37,495 ج.م"). */
+const cardPrice:Record<'en'|'ar',RegExp>={
+ en:/^<p>(0|[1-9]\d{0,9})\.\d{2} (EGP|USD|EUR|GBP|SAR|AED)<\/p>$/,
+ ar:/^<p>(0|[1-9]\d{0,2}(,\d{3}){0,3})(\.\d{2})? (ج\.م|دولار|يورو|جنيه إسترليني|ر\.س|د\.إ)<\/p>$/,
+};
 /** Exact native render-copy verification, with bounded mapped fields only. */
 /** The product address the storefront writes on a card's name and picture when the workspace
     publishes a product page: one bounded segment, never an off-site or query-shaped link. */
@@ -152,7 +163,7 @@ export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'
     const g=generatedNodes[index++];if(!g||!/^n_[a-f0-9]{16}$/.test(g.id)||g.type!==n.type)return false;
     const old=n.id;n.id=g.id;n.content[lang]={...n.content[lang]};
     if(old===plan.targets.name){const value=g.content[lang]?.text;if(typeof value!=='string'||!value.trim()||value.length>200)return false;n.content[lang]=linkedContent(g.content[lang],{...n.content[lang],text:value})}
-    if(old===plan.targets.price){const value=g.content[lang]?.html;if(typeof value!=='string'||!/^<p>(0|[1-9]\d{0,9})\.\d{2} (EGP|USD|EUR|GBP|SAR|AED)<\/p>$/.test(value))return false;n.content[lang]={...n.content[lang],html:value}}
+    if(old===plan.targets.price){const value=g.content[lang]?.html;if(typeof value!=='string'||!cardPrice[lang].test(value))return false;n.content[lang]={...n.content[lang],html:value}}
     if(old===plan.targets.image){const value=g.content[lang];if(!value||!validCardMedia(value.src)||typeof value.alt!=='string'||value.alt.length>200)return false;n.content[lang]=linkedContent(value,{...n.content[lang],src:value.src,alt:value.alt})}
     if(n.children){const kept:PageNode[]=[];for(const child of n.children){const optional=child.id===plan.targets.price||child.id===plan.targets.image;if(optional&&generatedNodes[index]?.type!==child.type)continue;if(!visit(child))return false;kept.push(child)}n.children=kept;}
     return true;
@@ -165,7 +176,7 @@ export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'
    const expected=projectionNodeTypes.filter(kind=>!templateNodes.some(n=>n.type===kind));
    if(appended.length!==expected.length||!appended.every((n,i)=>projectionEntry(n,expected[i],lang)))return false
    const kids=generated.children??[],authored=kids.slice(0,kids.length-appended.length);
-   if(!same(clone,{...generated,children:authored})){console.error('DBG same',JSON.stringify(clone).slice(0,300),'||',JSON.stringify({...generated,children:authored}).slice(0,300));return false}
+   if(!same(clone,{...generated,children:authored}))return false
    authoredCards.push({...generated,children:authored});
   }
   }

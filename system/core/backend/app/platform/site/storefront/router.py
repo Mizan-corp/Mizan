@@ -60,6 +60,24 @@ class PreviewIn(BaseModel):
     page: int = 1
 
 
+async def _sample_route_item(db, ctx: SourceContext, tree) -> SourceContext:
+    """The canvas has no page link, so a page that reads the product its link names
+    (a route card or a page-link element) would draw nothing and the owner would design
+    blind. Lay it out with one real product the visitor could open instead: the first
+    record the publish-approval probe would also read, under the same v4 consent gate.
+    Signed-in preview only; the visitor's own address still decides on the public site."""
+    from dataclasses import replace
+    from app.platform.site import service
+    from .registry import route_probe
+    refs = service.route_references(tree).get('p') or set()
+    sample = route_probe(db)
+    for module, source in sorted(refs):
+        keys = await sample(ctx, 'p', module, source)
+        if keys:
+            return replace(ctx, route_item=keys[0])
+    return ctx
+
+
 @router.post('/preview')
 async def preview(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.manage'))):
     from app.platform.site import service
@@ -73,6 +91,7 @@ async def preview(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends
     await service.check_bound_tree(db,data.tree)
     ctx=await context(db,data.language)
     try:
+        ctx=await _sample_route_item(db,ctx,data.tree)
         from .repeats import has_repeat
         from .card_runtime import has_card, resolve_cards
         listing=None
