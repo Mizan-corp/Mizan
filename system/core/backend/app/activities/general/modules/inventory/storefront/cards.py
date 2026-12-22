@@ -36,7 +36,12 @@ _DESCRIPTION_MAX = 2000
 
 def card_policy(raw, *, schema=SCHEMA):
     if raw is None:
-        return {'products': (), 'show_price': False, 'show_image': False, 'show_description': False, 'currency': None}
+        # The empty policy carries every field the settings panel reads, availability included:
+        # the panel refuses a response that is missing one, and a workspace that has never saved a
+        # policy is exactly the case where it used to get an incomplete one - so the panel showed
+        # "Card policy response unverified", every box off, and no way to save (no edit token).
+        return {'products': (), 'show_price': False, 'show_image': False, 'show_description': False,
+                'show_availability': False, 'currency': None}
     try:
         value = json.loads(raw)
     except (TypeError, ValueError):
