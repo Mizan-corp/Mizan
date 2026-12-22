@@ -219,10 +219,15 @@ class _Page:
         return self.node(path, "button", self.per_lang(lambda lang: {"label": _pick(COPY[label_key], lang), "href": href}),
                          settings={"desktop": {"style": style}})
 
-    def preset(self, path, ntype, settings=None, copy_key=None):
+    def preset(self, path, ntype, settings=None, copy_key=None, untitled=False):
+        """`untitled`: the block follows the page's level-1 title, so its own title would print
+        the page title twice (the Studio's duplicateTitle.ts names that pair); it comes without."""
         copy = PRESETS[copy_key or ntype]
-        return self.node(path, ntype, {lang: deepcopy(copy[lang]) for lang in self.languages},
-                         settings=settings or {})
+        content = {lang: deepcopy(copy[lang]) for lang in self.languages}
+        if untitled:
+            for values in content.values():
+                values.pop("title", None)
+        return self.node(path, ntype, content, settings=settings or {})
 
     def column(self, path, children, settings=None):
         return self.node(path, "column", settings=settings or {"desktop": {"padding": "s"}, "mobile": {"padding": "s"}},
@@ -455,7 +460,7 @@ def build_services(answers, copy, facts, roles):
     p = _Page("services", tuple(answers["languages"]))
     return p.root([
         p.band("head", [p.heading("head/title", lambda lang: copy["labels"]["services"][lang], level=1)]),
-        p.band("catalog", [p.preset("catalog/block", "services_catalog")]),
+        p.band("catalog", [p.preset("catalog/block", "services_catalog", untitled=True)]),
         p.band("request", [p.preset("request/block", "service_request")]),
     ])
 
@@ -575,6 +580,11 @@ def build_settings(answers: dict, copy: dict, roles: list[str], facts: dict) -> 
     if digits:
         icons.append({"icon": "whatsapp", **_link(languages, COPY["icon_whatsapp"], "https://wa.me/" + digits)})
     header = {"brand": name[:80], "links": links, "actions": [], "icons": icons, "layout": "inline", "sticky": True}
+    # The shop's name in each language the owner wrote it (the name step): the English page shows
+    # the English name; a language without its own name shows the default one.
+    brand_labels = {lang: _name(answers, lang)[:80] for lang in languages if _name(answers, lang)[:80] != name[:80]}
+    if brand_labels:
+        header["brand_labels"] = brand_labels
     if logo["kind"] == "upload":
         header["logo"] = logo["url"]
         header["logo_alt"] = name[:120]

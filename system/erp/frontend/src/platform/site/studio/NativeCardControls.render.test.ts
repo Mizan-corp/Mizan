@@ -4,6 +4,9 @@ import {createElement as h} from 'react';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
 import NativeCardControls from './NativeCardControls';
 import type {PageNode} from './pagetree';
+import {syncUILang} from './uiStrings';
+// These assertions read the Studio in English; the Studio's own default follows the owner (Arabic here).
+syncUILang('en');
 
 // The card commit needs the column alone in its row. The panel says so before the
 // user fills three selects, and offers the one click that satisfies it. Moving the

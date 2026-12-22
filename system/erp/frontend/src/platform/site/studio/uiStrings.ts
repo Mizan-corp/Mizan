@@ -1,11 +1,29 @@
-// Studio chrome UI language. Default English; Arabic kept as a switchable option.
+// Studio chrome UI language: the owner's own choice in the Studio, else studioDefaultLang().
 // Arabic literals stay in components as lookup keys: t('حفظ') -> 'Save' when lang is en.
 // Unmapped keys fall back to the Arabic source text, so partial coverage degrades safely.
 import {useSyncExternalStore} from 'react';
 
 export type UILang='en'|'ar';
-const KEY='mizan-studio-ui-lang';
-let current:UILang=(()=>{try{const v=localStorage.getItem(KEY);return v==='ar'?'ar':'en';}catch{return 'en';}})();
+export const STUDIO_LANG_KEY='mizan-studio-ui-lang';
+const KEY=STUDIO_LANG_KEY;
+function stored(key:string):string|null{try{return typeof localStorage==='undefined'?null:localStorage.getItem(key)}catch{return null}}
+/** The language the owner picked in the Studio itself, if they ever did. */
+export function chosenUILang():UILang|null{const v=stored(KEY);return v==='ar'||v==='en'?v:null}
+/**
+ * The language the Studio opens in when the owner never picked one here: the one they picked in
+ * the Simple Studio, else Arabic when the site is Arabic-first, the browser prefers Arabic or the
+ * ERP is in Arabic (it is unless set to English), else English. The same rule as the Simple
+ * Studio's, so moving between the two never switches the language under the owner.
+ */
+export function studioDefaultLang(env:{siteArabicFirst?:boolean;simple?:string|null;erp?:string|null;browser?:readonly string[]}={}):UILang{
+ const simple=env.simple!==undefined?env.simple:stored('mizan.simple.ui-lang');
+ if(simple==='ar'||simple==='en')return simple;
+ const erp=env.erp!==undefined?env.erp:stored('mizan.locale');
+ const browser=env.browser??(typeof navigator==='undefined'?[]:(navigator.languages?.length?navigator.languages:[navigator.language]));
+ const browserArabic=(browser[0]??'').toLowerCase().startsWith('ar');
+ return env.siteArabicFirst||browserArabic||erp!=='en'?'ar':'en';
+}
+let current:UILang=chosenUILang()??studioDefaultLang();
 const listeners=new Set<()=>void>();
 export function setUILang(l:UILang){current=l;try{localStorage.setItem(KEY,l);}catch{}listeners.forEach(f=>f());}
 // Host-driven sync (e.g. the ERP embed follows the ERP locale): updates the live
@@ -144,6 +162,15 @@ const en:Record<string,string>={
   "اتفرّج على القوالب":"Browse templates",
   "احفظ الصفحة بس":"Save page only",
   "احفظ دلوقتي":"Save now",
+  "احذف العنوان المكرر":"Remove the repeated title",
+  "اسم البراند في الصفحة الإنجليزي":"Brand name on the English page",
+  "اسم البراند في الصفحة العربي":"Brand name on the Arabic page",
+  "اسم البراند بلغة التسميات":"Brand name in the label language",
+  "فاضي = الصفحة دي بتعرض «اسم البراند» اللي فوق.":"Empty: this page shows the brand name above.",
+  "العنوان ظاهر مرتين:":"The title shows twice:",
+  "وتحته على طول":"and right below it",
+  "عنوان الصفحة بيفضل، وعنوان البلوك اللي تحته بيتشال من النسختين وبيتحفظ. «تراجع» بيرجّعه.":"The page title stays; the block's own title below it is removed in both languages and saved. Undo brings it back.",
+  "مقدرناش نشيل العنوان.":"The title could not be removed.",
   "احفظ مسودة الصفحة دي. تصميم الموقع ليه حفظ لوحده.":"Save this page draft. Site design has its own separate save.",
   "اختار العنصر الفرعي":"Choose the child element",
   "اختار مجموعة":"Choose a collection",
@@ -304,7 +331,7 @@ const en:Record<string,string>={
   "خطوط":"Typefaces",
   "خلفية الصفحة":"Page background",
   "خليه على ذوقك. التغييرات بتأثر على الصفحة دي بس.":"Make it yours. Changes affect this page only.",
-  "دخول":"Entrance",
+  "دخول":"Sign in",
   "دخول واحد لكل تحميل صفحة. مفيش تكرار لا نهائي ولا محفزات تمرير. إعدادات الجهاز بترث الكمبيوتر لحد ما تتغير. تفضيلات تقليل الحركة بتطفي كل التأثيرات وبتسيب المحتوى ظاهر.":"One entrance per page load. No infinite loops and no scroll triggers. Device settings inherit desktop until changed. Reduced-motion preferences turn all effects off and keep content visible.",
   "دوس للمعاينة · اسحب على الصفحة":"Press to preview · drag onto the page",
   "دوس للمعاينة · اسحب للإضافة":"Press to preview · drag to add",

@@ -5,6 +5,9 @@ import {validResolvedTree} from './nativeBindings';
 import {cardProblem,isListPlan,planBound,hasListing,emptyListingText,assertCardScope} from './nativeCards';
 import type {CardListPlan,CardConnection} from './nativeCards';
 import type {PageNode} from './pagetree';
+import {syncUILang} from './uiStrings';
+// These assertions read the Studio in English; the Studio's own default follows the owner (Arabic here).
+syncUILang('en');
 const f=fixtures as unknown as Record<string,PageNode>;
 
 /** The authored card column, switched to listing mode for one language. */

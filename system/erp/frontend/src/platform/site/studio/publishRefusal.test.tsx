@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import PublishStatus, { publishHeaderTitle } from './PublishStatus';
+import {syncUILang} from './uiStrings';
+// These assertions read the Studio in English; the Studio's own default follows the owner (Arabic here).
+syncUILang('en');
 
 const REFUSAL = 'This page cannot be published for the public test host: it references '
   + 'https://wa.me/201067790350. Public pages in synthetic scope only allow addresses on '
