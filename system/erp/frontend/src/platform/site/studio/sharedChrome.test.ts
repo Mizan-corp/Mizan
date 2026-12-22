@@ -75,3 +75,39 @@ it('names the row that needs attention',()=>{
   const problems = chromeProblems(withLinks([{label:'About',href:'/about'},{label:'',href:'/'}]));
   expect(problems.some((p) => p.includes('navigation row 2'))).toBe(true);
 });
+
+// The panel writes the label of the language being edited into `labels` and leaves the plain
+// `label` empty, so a row named only per language is a named row everywhere the save looks.
+it('accepts nav, footer, bar and icon rows named only per language',()=>{
+  const next:SiteSettingsValue={header:{brand:'Shop',links:[{label:'',labels:{ar:'الرئيسية',en:'Home'},href:'/'}],actions:[],
+    bar_links:[{label:'',labels:{en:'Parts'},href:'/shop/parts'}],icons:[{icon:'cart',label:'',labels:{ar:'السلة'},href:'/cart'}],
+    bar_cta_labels:{ar:'احجز',en:'Book'},bar_cta_href:'/contact'},
+   footer:{lines:[],links:[{label:'',labels:{ar:'السياسات',en:'Policies'},href:'/policies'}],groups:[{title:'',title_labels:{en:'Shop'},links:[{label:'',labels:{ar:'كل المنتجات'},href:'/shop'}]}]}};
+  expect(chromeProblems(next)).toEqual([]);
+  expect(pruneBlankLinks(next)).toEqual(next);
+});
+
+it('still refuses a row with no label in any language, and names it',()=>{
+  for(const row of [{label:'',labels:{},href:'/x'},{label:'',href:'/x'},{href:'/x'}]){
+    const problems=chromeProblems(withLinks([{label:'About',href:'/about'},row]));
+    expect(problems.some(p=>p.includes('navigation row 2')&&p.includes('label'))).toBe(true);
+  }
+  const icon={header:{brand:'Shop',links:[],actions:[],icons:[{icon:'cart',label:'',href:'/cart'}]}} as never;
+  expect(chromeProblems(icon).length).toBeGreaterThan(0);
+});
+
+it('keeps a Home row at / that is named only per language instead of pruning it as blank',()=>{
+  const pruned=pruneBlankLinks(withLinks([{label:'',labels:{ar:'الرئيسية'},href:'/'},{label:'',labels:{ar:'',en:''},href:'/'}]));
+  expect(pruned.header!.links).toEqual([{label:'',labels:{ar:'الرئيسية'},href:'/'}]);
+});
+
+it('saves per-language labels trimmed, with a cleared language dropped',()=>{
+  const typed={header:{brand:'Shop',links:[{label:'',labels:{ar:'المتجر ',en:''},href:'/shop'}],actions:[],
+    icons:[{icon:'cart',label:'',labels:{ar:'',en:' Cart'},href:'/cart'},{icon:'globe',label:'',href:'/'}],bar_cta_labels:{ar:'',en:'Book '}}} as never;
+  expect(chromeProblems(typed).length).toBeGreaterThan(0);
+  const tidy=pruneBlankLinks(typed);
+  expect(tidy.header!.links).toEqual([{label:'',labels:{ar:'المتجر'},href:'/shop'}]);
+  expect(tidy.header!.icons).toEqual([{icon:'cart',label:'',labels:{en:'Cart'},href:'/cart'}]);
+  expect(tidy.header!.bar_cta_labels).toEqual({en:'Book'});
+  expect(chromeProblems(tidy)).toEqual([]);
+});

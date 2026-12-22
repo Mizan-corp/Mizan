@@ -423,25 +423,33 @@ def _check_labels(raw, limit: int = 40) -> dict:
     return out
 
 
+def _check_link(entry) -> dict:
+    """One chrome link: a label in at least one language and a safe href. The Studio writes the
+    label of the language being edited into `labels`, so a row typed there has an empty plain
+    `label`; a saved theme that only has the plain `label` stays valid as it is."""
+    if not isinstance(entry, dict):
+        raise HTTPException(422, "روابط الموقع غير صالحة")
+    label, href = entry.get("label", ""), entry.get("href")
+    if label is None:
+        label = ""
+    if (not isinstance(label, str) or len(label) > 40
+            or not isinstance(href, str) or not href.startswith(("#", "/", "https://")) or len(href) > 200):
+        raise HTTPException(422, "روابط الموقع غير صالحة")
+    labels = _check_labels(entry.get("labels"))
+    if not label.strip() and not labels:
+        raise HTTPException(422, "روابط الموقع غير صالحة")
+    item = {"label": label.strip(), "href": href}
+    if labels:
+        item["labels"] = labels
+    return item
+
+
 def _check_links(entries, limit: int) -> list:
     if entries is None:
         return []
     if not isinstance(entries, list) or len(entries) > limit:
         raise HTTPException(422, "روابط الموقع غير صالحة")
-    out = []
-    for entry in entries:
-        if not isinstance(entry, dict):
-            raise HTTPException(422, "روابط الموقع غير صالحة")
-        label, href = entry.get("label"), entry.get("href")
-        if (not isinstance(label, str) or not label.strip() or len(label) > 40
-                or not isinstance(href, str) or not href.startswith(("#", "/", "https://")) or len(href) > 200):
-            raise HTTPException(422, "روابط الموقع غير صالحة")
-        item = {"label": label.strip(), "href": href}
-        labels = _check_labels(entry.get("labels"))
-        if labels:
-            item["labels"] = labels
-        out.append(item)
-    return out
+    return [_check_link(entry) for entry in entries]
 
 
 def check_settings(value) -> dict:
@@ -588,10 +596,16 @@ def check_settings(value) -> dict:
             for entry in icons:
                 if not isinstance(entry, dict) or entry.get("icon") not in HEADER_ICON_NAMES:
                     raise HTTPException(422, "أيقونات الترويسة غير صالحة")
-                pair = _check_links([{"label": entry.get("label"), "href": entry.get("href")}], 1)
-                if not pair:
+                badge = entry.get("badge")
+                if badge is not None and not isinstance(badge, bool):
                     raise HTTPException(422, "أيقونات الترويسة غير صالحة")
-                checked_icons.append({"icon": entry["icon"], "label": pair[0]["label"], "href": pair[0]["href"]})
+                # The per-language labels and the badge flag are kept: dropping them made the
+                # saved value differ from what the Studio sent, so the save read as failed.
+                link = _check_link({k: entry[k] for k in ("label", "labels", "href") if k in entry})
+                checked = {"icon": entry["icon"], **link}
+                if badge is not None:
+                    checked["badge"] = badge
+                checked_icons.append(checked)
             out["header"]["icons"] = checked_icons
         if "bar_links" in header:
             out["header"]["bar_links"] = _check_links(header.get("bar_links"), 12)
@@ -636,12 +650,12 @@ def check_settings(value) -> dict:
             for group in groups:
                 if not isinstance(group, dict):
                     raise HTTPException(422, "تذييل الموقع غير صالح")
-                title = group.get("title")
-                if (not isinstance(title, str) or not title.strip()
+                title = group.get("title", "")
+                title_labels = _check_labels(group.get("title_labels"))
+                if (not isinstance(title, str) or (not title.strip() and not title_labels)
                         or len(title) > 40 or title != title.strip()):
                     raise HTTPException(422, "تذييل الموقع غير صالح")
                 item = {"title": title, "links": _check_links(group.get("links"), 6)}
-                title_labels = _check_labels(group.get("title_labels"))
                 if title_labels:
                     item["title_labels"] = title_labels
                 checked_groups.append(item)

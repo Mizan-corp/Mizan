@@ -115,5 +115,94 @@ class ChromeLabelSettingsTests(unittest.TestCase):
                 service.check_settings({"footer": {"lines": [bad]}})
 
 
+def _row(ar, en, href):
+    return {"label": "", "labels": {"ar": ar, "en": en}, "href": href}
+
+
+# What the Studio panel sends once an owner has typed a label in each language: the plain
+# label is empty and the per-language labels carry the text.
+STUDIO = {
+    "header": {
+        "brand": "Wirya",
+        "links": [_row("الرئيسية", "Home", "/"), _row("المتجر", "Shop", "/shop"),
+                  _row("الخدمات", "Services", "/services"), _row("تواصل معنا", "Contact", "/contact"),
+                  _row("السياسات", "Policies", "/policies")],
+        "actions": [{"label": "", "labels": {"ar": "احجز"}, "href": "/contact"}],
+        "icons": [{"icon": "cart", "label": "", "labels": {"ar": "السلة", "en": "Cart"}, "href": "/cart", "badge": True}],
+        "bar_links": [_row("قطع غيار", "Spare parts", "/shop/parts")],
+        "bar_cta_labels": {"ar": "احجز صيانة", "en": "Book a repair"},
+        "bar_cta_href": "/contact",
+    },
+    "footer": {
+        "lines": [],
+        "links": [_row("الرئيسية", "Home", "/"), _row("السياسات", "Policies", "/policies")],
+        "groups": [{"title": "", "title_labels": {"en": "Shop"}, "links": [{"label": "", "labels": {"ar": "كل المنتجات"}, "href": "/shop"}]}],
+    },
+}
+
+
+class StudioPerLanguageRowsTests(unittest.TestCase):
+    def test_rows_named_only_per_language_save_unchanged(self):
+        # The Studio compares the saved value with what it sent; any difference reads as a
+        # failed save, so the validator has to keep the rows exactly as they came.
+        self.assertEqual(service.check_settings(STUDIO), STUDIO)
+
+    def test_header_icons_keep_their_labels_and_badge(self):
+        checked = service.check_settings(STUDIO)
+        self.assertEqual(checked["header"]["icons"][0]["labels"], {"ar": "السلة", "en": "Cart"})
+        self.assertIs(checked["header"]["icons"][0]["badge"], True)
+
+    def test_a_row_with_no_label_in_any_language_is_still_refused(self):
+        for row in ({"label": "", "href": "/x"}, {"label": "", "labels": {}, "href": "/x"},
+                    {"label": "  ", "labels": {"ar": ""}, "href": "/x"}, {"href": "/x"}):
+            for part, field in (("header", "links"), ("header", "actions"), ("header", "bar_links"), ("footer", "links")):
+                with self.assertRaises(Exception):
+                    service.check_settings({part: {field: [row]}})
+        with self.assertRaises(Exception):
+            service.check_settings({"header": {"icons": [{"icon": "cart", "label": "", "href": "/cart"}]}})
+        with self.assertRaises(Exception):
+            service.check_settings({"footer": {"groups": [{"title": "", "links": []}]}})
+
+    def test_an_unsafe_link_is_still_refused_when_named_per_language(self):
+        with self.assertRaises(Exception):
+            service.check_settings({"header": {"links": [_row("س", "x", "javascript:alert(1)")]}})
+
+    def test_a_badge_that_is_not_a_flag_is_refused(self):
+        with self.assertRaises(Exception):
+            service.check_settings({"header": {"icons": [{"icon": "cart", "label": "Cart", "href": "/cart", "badge": "yes"}]}})
+
+    def test_a_design_with_only_plain_labels_saves_as_before(self):
+        plain = {"header": {"brand": "Wirya", "links": [{"label": "About", "href": "/about"}], "actions": [],
+                            "icons": [{"icon": "cart", "label": "Cart", "href": "/cart"}], "bar_cta_label": "Call us"},
+                 "footer": {"lines": [], "links": [{"label": "Contact", "href": "/contact"}],
+                            "groups": [{"title": "Legal", "links": [{"label": "Privacy", "href": "/privacy"}]}]}}
+        self.assertEqual(service.check_settings(plain), plain)
+
+    def test_the_public_header_and_footer_read_the_visitor_language(self):
+        head, foot = render._theme_chrome(service.check_settings(STUDIO), lang="ar")
+        for text in (">الرئيسية<", ">المتجر<", ">الخدمات<", ">تواصل معنا<", ">السياسات<", ">قطع غيار<", "احجز صيانة", 'aria-label="السلة"'):
+            self.assertIn(text, head + foot)
+        self.assertNotIn(">Home<", head + foot)
+        head, foot = render._theme_chrome(service.check_settings(STUDIO), lang="en")
+        for text in (">Home<", ">Shop<", ">Services<", ">Contact<", ">Policies<", ">Spare parts<", "Book a repair", 'aria-label="Cart"'):
+            self.assertIn(text, head + foot)
+        self.assertNotIn(">الرئيسية<", head + foot)
+
+    def test_a_language_with_no_label_shows_the_other_one(self):
+        checked = service.check_settings(STUDIO)
+        head, foot = render._theme_chrome(checked, lang="en")
+        # Only Arabic was typed for the action and the group link, only English for the group title.
+        self.assertIn(">احجز<", head)
+        self.assertIn(">كل المنتجات<", foot)
+        _, foot_ar = render._theme_chrome(checked, lang="ar")
+        self.assertIn(">Shop<", foot_ar)
+
+    def test_the_nav_order_is_the_saved_order(self):
+        head, _ = render._theme_chrome(service.check_settings(STUDIO), lang="en")
+        nav = head[head.index("<nav>"):head.index("</nav>")]
+        positions = [nav.index(f">{x}<") for x in ("Home", "Shop", "Services", "Contact", "Policies")]
+        self.assertEqual(positions, sorted(positions))
+
+
 if __name__ == "__main__":
     unittest.main()
