@@ -71,6 +71,19 @@ def card_plan(tree, registry, context, items=None):
     return static, declarations, scalars
 
 
+def plan_for_language(content, language):
+    """The plan a card section carries for the visitor's language, or the one it does carry.
+
+    A section keeps one plan per content language. A section authored in one language only used to
+    take the whole public page down with a 503 the moment a visitor asked for the other language,
+    while the signed-in canvas (which renders the language being edited) looked fine. Falling back
+    keeps the page up; a section with no plan at all is still refused by the caller."""
+    if not isinstance(content, dict):
+        return None
+    return content.get(language) or next(
+        (content[lang] for lang in ('en', 'ar') if content.get(lang) is not None), None)
+
+
 async def resolve_cards(db, tree, context, page=None):
     """Resolve every card section, and the listing page it asked for.
 
@@ -80,7 +93,12 @@ async def resolve_cards(db, tree, context, page=None):
     """
     registry = scalar_registry(db)
     static, declarations, scalars = card_plan(tree, registry, context, item_resolver(db))
-    plans=[(node_id,content.get(context.language)) for node_id,content in declarations]
+    # A card section keeps one plan per content language. A section the owner authored in one
+    # language only used to take the whole public page down with a 503 the moment a visitor asked
+    # for the other language, while the signed-in canvas (which renders the language being edited)
+    # looked fine. The copy falls back to a language the section does have - the requested one
+    # first, then the page's other - and only a section with no plan at all is refused.
+    plans=[(node_id,plan_for_language(content,context.language)) for node_id,content in declarations]
     if any(plan is None for _,plan in plans):
         raise SourceUnavailable('Every card section language must be explicitly configured.')
     listing=None
