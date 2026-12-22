@@ -6,12 +6,15 @@ export type CardPlan={module:'inventory';source:'website_cards';limit:number;pro
     size is an allowlist the platform enforces too (manifest.PAGE_CARD_LIST_PER_PAGE), and
     `empty` is the author's own sentence for a catalogue with nothing to show. */
 export type CardListPlan={module:'inventory';source:'website_cards';mode:'list';per_page:number;empty?:string;targets:{name:string;price:string;image:string}};
-export type CardConnection=CardPlan|CardListPlan;
+export type CardRoutePlan={module:'inventory';source:'website_cards';mode:'route';targets:{name:string;price:string;image:string}};
+export type CardConnection=CardPlan|CardListPlan|CardRoutePlan;
 export type NativeCard={schema:typeof cardSchema;content:Partial<Record<'en'|'ar',CardConnection>>};
 export const listPerPage=(v:unknown):v is number=>v===6||v===12||v===24;
 export const isListPlan=(p:unknown):p is CardListPlan=>!!p&&typeof p==='object'&&(p as {mode?:unknown}).mode==='list';
+/** The card reads the product the visitor's address names (/product/<slug>), not a list. */
+export const isRoutePlan=(p:unknown):p is CardRoutePlan=>!!p&&typeof p==='object'&&(p as {mode?:unknown}).mode==='route';
 /** How many cards one render of this connection may lay out. */
-export const planBound=(p:CardConnection):number=>isListPlan(p)?p.per_page:p.limit;
+export const planBound=(p:CardConnection):number=>isListPlan(p)?p.per_page:isRoutePlan(p)?1:(p as CardPlan).limit;
 /** The sentence a listing shows when the catalogue has nothing to offer. Mirrors
     card_projection.empty_listing, so the studio and the storefront agree on the copy. */
 export function emptyListingText(plan:CardListPlan,lang:'en'|'ar'):string{
