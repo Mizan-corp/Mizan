@@ -18,21 +18,59 @@ export function labelProblem(value:unknown,limit=40):string|null{
   const text=map[key];if(typeof text!=='string'||!text.trim()||text.length>limit||text!==text.trim())return `Each language label must be 1-${limit} characters without outer spaces.`;}
  return null;
 }
-/** A link row the owner has added but not filled in yet: no label, and the placeholder href. It
- * carries nothing, so it is dropped before the save is checked and sent - otherwise one added row
- * made the whole shared design unsavable, with nothing in the row itself to say what was wrong. */
+/** True when a chrome row names itself in at least one language: the plain `label` or a
+ * per-language `labels` entry. The Studio writes the language being edited into `labels`, so
+ * a row typed there has an empty plain label and is still a named row. */
+export function hasLinkLabel(link:unknown):boolean{
+ if(!link||typeof link!=='object')return false;
+ const l=link as Record<string,unknown>;
+ if(typeof l.label==='string'&&l.label.trim())return true;
+ const labels=l.labels;
+ return !!labels&&typeof labels==='object'&&!Array.isArray(labels)&&Object.values(labels as Record<string,unknown>).some(v=>typeof v==='string'&&!!v.trim());
+}
+/** A link row the owner has added but not filled in yet: no label in any language, and the
+ * placeholder href. It carries nothing, so it is dropped before the save is checked and sent -
+ * otherwise one added row made the whole shared design unsavable, with nothing in the row itself
+ * to say what was wrong. A row named only per language (a Home row pointing at /) is kept. */
 export function blankLink(link:unknown):boolean{
  if(!link||typeof link!=='object')return false;
  const l=link as Record<string,unknown>;
- return typeof l.label==='string'&&!l.label.trim()&&(l.href===undefined||l.href===''||l.href==='/');
+ return (l.label===undefined||typeof l.label==='string')&&!hasLinkLabel(l)&&(l.href===undefined||l.href===''||l.href==='/');
 }
+/** The per-language labels as they are saved: trimmed, a cleared language dropped, and no
+ * object at all once both are cleared. The server stores exactly this shape, so the save
+ * round-trips instead of reading back as a different value. */
+function tidyLabels<T extends Record<string,unknown>>(row:T):T{
+ const labels=row.labels;
+ if(!labels||typeof labels!=='object'||Array.isArray(labels))return row;
+ const kept=Object.fromEntries(Object.entries(labels as Record<string,unknown>).map(([k,v])=>[k,typeof v==='string'?v.trim():v]).filter(([,v])=>v!==''));
+ const next:Record<string,unknown>={...row};
+ if(Object.keys(kept).length)next.labels=kept;else delete next.labels;
+ return next as T;
+}
+function tidyField(owner:Record<string,unknown>,field:string){
+ const raw=owner[field];if(!raw||typeof raw!=='object'||Array.isArray(raw))return;
+ const tidy=tidyLabels({labels:raw}).labels;
+ if(tidy)owner[field]=tidy;else delete owner[field];
+}
+const tidyRows=(rows:unknown)=>Array.isArray(rows)?rows.filter(l=>!blankLink(l)).map(l=>l&&typeof l==='object'&&!Array.isArray(l)?tidyLabels({...(l as Record<string,unknown>),label:(l as Record<string,unknown>).label??''}):l):rows;
 export function pruneBlankLinks(value:SiteSettingsValue):SiteSettingsValue{
  const next=structuredClone(value) as any;
  for(const part of ['header','footer']as const){const s=next[part];if(!s)continue;
-  for(const field of (part==='header'?['links','actions','bar_links']:['links']))if(Array.isArray(s[field]))s[field]=s[field].filter((l:unknown)=>!blankLink(l));
-  if(part==='footer'&&Array.isArray(s.groups))s.groups=s.groups.map((g:any)=>({...g,links:Array.isArray(g?.links)?g.links.filter((l:unknown)=>!blankLink(l)):g?.links}));
+  for(const field of (part==='header'?['links','actions','bar_links','icons']:['links']))if(Array.isArray(s[field]))s[field]=tidyRows(s[field]);
+  if(part==='footer'&&Array.isArray(s.groups))s.groups=s.groups.map((g:any)=>{if(!g||typeof g!=='object')return g;const next={...g,links:tidyRows(g.links)};tidyField(next,'title_labels');return next;});
+  if(part==='header')tidyField(s,'bar_cta_labels');
  }
  return next as SiteSettingsValue;
+}
+/** A link row's own problem, or null. Shared by every chrome row kind. */
+function linkRowProblem(l:any):'shape'|'label'|'href'|null{
+ if(!l||typeof l!=='object'||Array.isArray(l))return 'shape';
+ if(l.labels!==undefined&&!!labelProblem(l.labels))return 'shape';
+ if(l.label!==undefined&&(typeof l.label!=='string'||l.label!==l.label.trim()||l.label.length>40))return 'label';
+ if(!hasLinkLabel(l))return 'label';
+ if(typeof l.href!=='string'||l.href.length>200||!safeNativeUrl(l.href)||!(/^(\/|#|https:\/\/)/.test(l.href)))return 'href';
+ return null;
 }
 /** Refuse a lossy shared save. Unknown metadata stays in memory but is not silently dropped by API normalization. */
 export function chromeProblems(value:SiteSettingsValue):string[]{
@@ -60,9 +98,10 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
    const label=field==='actions'?'action':field==='bar_links'?'category bar row':'navigation row';
    if(!Array.isArray(links)||links.length>(field==='actions'?4:field==='bar_links'?12:8)){errors.push('Too many '+field+': keep it to '+(field==='actions'?4:field==='bar_links'?12:8)+'.');continue;}
    links.forEach((l:any,i:number)=>{const row=i+1;
-    if(!l||typeof l!=='object'||Object.keys(l).some(k=>!['label','href','labels'].includes(k))||(l.labels!==undefined&&!!labelProblem(l.labels))){errors.push('The '+label+' '+row+' carries a field this editor cannot keep. Remove it and add it again.');return;}
-    if(typeof l.label!=='string'||l.label!==l.label.trim()||!l.label.trim()||l.label.length>40){errors.push('The '+label+' '+row+' needs a label of 1-40 characters.');return;}
-    if(typeof l.href!=='string'||l.href.length>200||!safeNativeUrl(l.href)||!(/^(\/|#|https:\/\/)/.test(l.href)))errors.push('The '+label+' '+row+' needs a /path, #anchor or https:// link.');
+     const problem=l&&typeof l==='object'&&Object.keys(l).some(k=>!['label','href','labels'].includes(k))?'shape':linkRowProblem(l);
+     if(problem==='shape')errors.push('The '+label+' '+row+' carries a field this editor cannot keep. Remove it and add it again.');
+     else if(problem==='label')errors.push('The '+label+' '+row+' needs a label of 1-40 characters in at least one language.');
+     else if(problem==='href')errors.push('The '+label+' '+row+' needs a /path, #anchor or https:// link.');
    });}
  }
  if(value.header?.brand!==undefined&&(value.header.brand.length>80||value.header.brand!==value.header.brand.trim()))errors.push('Brand must have no outer spaces and at most 80 characters.');
@@ -71,7 +110,7 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
  const footerSocials=value.footer?.socials;
  if(footerSocials!==undefined&&(!Array.isArray(footerSocials)||footerSocials.length>6||footerSocials.some(s=>!s||Object.keys(s).some(k=>!['icon','label','href'].includes(k))||!['whatsapp','facebook','instagram','x','youtube','linkedin'].includes(s.icon as string)||typeof s.label!=='string'||s.label!==s.label.trim()||!s.label.trim()||s.label.length>40||typeof s.href!=='string'||s.href.length>200||!safeNativeUrl(s.href)||!/^(\/|#|https:\/\/)/.test(s.href))))errors.push('كل أيقونة تواصل تحتاج أيقونة مدعومة وتسمية قصيرة ولينك سليم.');
  const footerGroups=value.footer?.groups;
- if(footerGroups!==undefined&&(!Array.isArray(footerGroups)||footerGroups.length>4||footerGroups.some(g=>!g||Object.keys(g).some(k=>!['title','title_labels','links'].includes(k))||(g.title_labels!==undefined&&!!labelProblem(g.title_labels))||typeof g.title!=='string'||g.title!==g.title.trim()||!g.title.trim()||g.title.length>40||!Array.isArray(g.links)||g.links.length>6||g.links.some(l=>!l||Object.keys(l).some(k=>!['label','href','labels'].includes(k))||(l.labels!==undefined&&!!labelProblem(l.labels))||typeof l.label!=='string'||l.label!==l.label.trim()||!l.label.trim()||l.label.length>40||typeof l.href!=='string'||l.href.length>200||!safeNativeUrl(l.href)||!/^(\/|#|https:\/\/)/.test(l.href)))))errors.push('كل مجموعة لينكات فوتر تحتاج عنوان قصير وحتى ٦ لينكات سليمة.');
+ if(footerGroups!==undefined&&(!Array.isArray(footerGroups)||footerGroups.length>4||footerGroups.some(g=>!g||Object.keys(g).some(k=>!['title','title_labels','links'].includes(k))||(g.title_labels!==undefined&&!!labelProblem(g.title_labels))||typeof g.title!=='string'||g.title!==g.title.trim()||g.title.length>40||(!g.title.trim()&&!hasLinkLabel({labels:g.title_labels}))||!Array.isArray(g.links)||g.links.length>6||g.links.some(l=>!l||Object.keys(l).some(k=>!['label','href','labels'].includes(k))||!!linkRowProblem(l)))))errors.push('كل مجموعة لينكات فوتر تحتاج عنوان قصير وحتى ٦ لينكات سليمة.');
  if(value.header?.search_enabled!==undefined&&typeof value.header.search_enabled!=='boolean')errors.push('Header search flag is not a boolean.');
  if(value.header?.show_brand_with_logo!==undefined&&typeof value.header.show_brand_with_logo!=='boolean')errors.push('Header show-brand-with-logo flag is not a boolean.');
  if(value.footer?.surface!==undefined&&!['default','dark'].includes(value.footer.surface))errors.push('Footer surface is not supported.');
@@ -84,7 +123,7 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
   for(const dev of['tablet','mobile']as const){const s=(value.header as any)?.[dev];if(s!==undefined){if(!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).some(k=>!['density','hide_search','hide_bar'].includes(k)))errors.push('تجاوزات ترويسة الجهاز غير مدعومة.');else{if(s.density!==undefined&&!['comfortable','compact'].includes(s.density))errors.push('قيمة density في تجاوزات الجهاز غير مدعومة.');for(const k of['hide_search','hide_bar']as const)if(s[k]!==undefined&&typeof s[k]!=='boolean')errors.push('قيمة '+k+' في تجاوزات الجهاز غير مدعومة.')}}}
   if(value.header?.element_order!==undefined&&(!Array.isArray(value.header.element_order)||value.header.element_order.length>3||value.header.element_order.some(t=>!['brand','search','icons'].includes(t as string))||new Set(value.header.element_order).size!==value.header.element_order.length))errors.push('ترتيب عناصر الترويسة غير مدعوم.')
  const headerIcons=value.header?.icons;
- if(headerIcons!==undefined&&(!Array.isArray(headerIcons)||headerIcons.length>6||headerIcons.some(ic=>!ic||Object.keys(ic).some(k=>!['icon','label','labels','badge','href'].includes(k))||!['whatsapp','cart','heart','user','phone','globe'].includes(ic.icon)||typeof ic.label!=='string'||ic.label!==ic.label.trim()||!ic.label.trim()||ic.label.length>40||(ic.labels!==undefined&&!!labelProblem(ic.labels))||(ic.badge!==undefined&&typeof ic.badge!=='boolean')||typeof ic.href!=='string'||ic.href.length>200||!safeNativeUrl(ic.href)||!/^(\/|#|https:\/\/)/.test(ic.href))))errors.push('كل أيقونة ترويسة تحتاج نوع معروف وتسمية قصيرة ورابط سليم.');
+ if(headerIcons!==undefined&&(!Array.isArray(headerIcons)||headerIcons.length>6||headerIcons.some(ic=>!ic||Object.keys(ic).some(k=>!['icon','label','labels','badge','href'].includes(k))||!['whatsapp','cart','heart','user','phone','globe'].includes(ic.icon)||(ic.badge!==undefined&&typeof ic.badge!=='boolean')||!!linkRowProblem({label:ic.label,labels:ic.labels,href:ic.href}))))errors.push('كل أيقونة ترويسة تحتاج نوع معروف وتسمية قصيرة ورابط سليم.');
  if(value.header?.bar_cta_label!==undefined&&(typeof value.header.bar_cta_label!=='string'||value.header.bar_cta_label!==value.header.bar_cta_label.trim()||value.header.bar_cta_label.length>40))errors.push('تسمية زر الشريط من غير مسافات زيادة وبحد أقصى ٤٠ حرف.');
  if(value.header?.bar_cta_href!==undefined&&(typeof value.header.bar_cta_href!=='string'||value.header.bar_cta_href.length>200||!safeNativeUrl(value.header.bar_cta_href)||!/^(\/|#|https:\/\/)/.test(value.header.bar_cta_href)))errors.push('رابط زر الشريط لازم يكون /مسار أو #عنصر أو https:// سليم.');
  if(value.header?.layout&&!['inline','centered','band'].includes(value.header.layout))errors.push('Unsupported header layout.');
