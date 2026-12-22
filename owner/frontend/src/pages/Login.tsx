@@ -201,7 +201,7 @@ export default function Login() {
                          autoComplete="current-password" dir="ltr" className="pe-10 text-start" required />
                 </Field>
                 <button type="button" onClick={() => setShow(!show)} aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-                        className="absolute bottom-0 end-0 grid h-11 w-11 place-items-center text-mute hover:text-ink">
+                        className="absolute bottom-0 right-0 grid h-11 w-11 place-items-center text-mute hover:text-ink">
                   {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>

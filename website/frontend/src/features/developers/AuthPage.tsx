@@ -69,7 +69,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
                        minLength={signup ? 8 : undefined} required />
               </Field>
               <button type="button" onClick={() => setShow(!show)} aria-label={show ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}
-                      className="absolute end-0 top-[1.85rem] grid size-9 place-items-center text-muted-foreground hover:text-foreground">
+                      className="absolute right-0 top-[1.85rem] grid size-9 place-items-center text-muted-foreground hover:text-foreground">
                 {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>
             </div>
