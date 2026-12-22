@@ -130,6 +130,12 @@ export function initialAnswers(state: SimpleState, switches: ProductSwitches | n
   const fromBrand = brand ? (ARABIC.test(brand)
     ? { ar: brand, en: fromStore.en && !ARABIC.test(fromStore.en) ? fromStore.en : brand }
     : { ar: ARABIC.test(fromStore.ar) ? fromStore.ar : brand, en: brand }) : null;
+  // A name the header already carries per language (header.brand_labels) is that language's name.
+  const labels = site?.header?.brand_labels as Partial<Record<Lang, unknown>> | undefined;
+  for (const l of ['ar', 'en'] as const) {
+    const own = typeof labels?.[l] === 'string' ? (labels[l] as string).trim().slice(0, 80) : '';
+    if (fromBrand && own) fromBrand[l] = own;
+  }
   const name = saved?.name ? { ar: saved.name.ar ?? '', en: saved.name.en ?? '' } : fromBrand ?? fromStore;
   const known = ACTIVITIES.some(a => a.id === pre.activity) ? String(pre.activity) : 'general';
   const activity = saved?.activity && ACTIVITIES.some(a => a.id === saved.activity) ? saved.activity : known;
@@ -172,7 +178,7 @@ export function initialAnswers(state: SimpleState, switches: ProductSwitches | n
 }
 
 /** The parts of the site settings the wizard starts from (GET /site/settings). */
-export type SiteLook = { header?: { brand?: unknown; logo?: unknown }; colors?: { light?: Record<string, string> } };
+export type SiteLook = { header?: { brand?: unknown; brand_labels?: unknown; logo?: unknown }; colors?: { light?: Record<string, string> } };
 
 function colorsOf(light: Partial<Record<string, unknown>> | undefined | null): Colors | null {
   if (!light) return null;

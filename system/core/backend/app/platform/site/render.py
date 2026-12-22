@@ -586,7 +586,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                                                            "bullet_list", "number_list") else ""
         cls = f"mz-text mz-text-{variant}" if variant else "mz-text"
         tag = _TEXT_LIST_TAGS.get(variant or "")
-        body = _text_list_html(c.get("html", ""), tag) if tag else sanitize_html(c.get("html", ""))
+        body = _isolate_phones_html(_text_list_html(c.get("html", ""), tag) if tag else sanitize_html(c.get("html", "")))
         # Cloudflare's email obfuscation rewrites every address it finds into
         # /cdn-cgi/l/email-protection with a "[email protected]" placeholder, and the page then
         # shows that placeholder to anyone the script does not reach. It rewrites a plain-text
@@ -1776,6 +1776,30 @@ def _social_icon(name: str) -> str:
     return ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{path}</svg>')
 
+# A phone number written in a line of text: a + or a leading 0 (an international or a local
+# number), then digits with spaces, dashes or brackets between them, at least seven digits.
+# Prices, years, counts and the tail of a longer code (ORD-202612-4919) never match.
+_PHONE = re.compile(r"(?<![\w+\-./])(?:\+\(?\d|\(?0)[\d\s()\-]{5,}\d(?!\w)(?![.,]\d)")
+
+
+def _isolate_phones(text: str) -> str:
+    """Phone numbers in escaped plain text, each wrapped in a left-to-right isolate. In an
+    Arabic line the bidi algorithm moves a leading + behind the digits («201067790350+»)
+    and can reorder the groups of a spaced number; <bdi dir="ltr"> keeps it as written."""
+    def wrap(match: re.Match) -> str:
+        number = match.group(0)
+        if sum(ch.isdigit() for ch in number) < 7:
+            return number
+        return f'<bdi dir="ltr">{number}</bdi>'
+    return _PHONE.sub(wrap, text)
+
+
+def _isolate_phones_html(markup: str) -> str:
+    """_isolate_phones on the text between the tags of sanitized markup, never inside a tag."""
+    return "".join(part if part.startswith("<") else _isolate_phones(part)
+                   for part in re.split(r"(<[^>]*>)", markup))
+
+
 def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar",
                   brand_href: str | None = None, icon_counts: dict | None = None,
                   link_lang: str | None = None) -> tuple[str, str]:
@@ -1787,7 +1811,9 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
     header = theme.get("header")
     head_html = ""
     if isinstance(header, dict):
-        brand = header.get("brand")
+        # The shop's name in the page's language when the owner wrote one, else the one name.
+        plain_brand = header.get("brand")
+        brand = _chrome_label(header.get("brand_labels"), lang, plain_brand if isinstance(plain_brand, str) else "")
         order_list = header.get("element_order")
         order_map = {}
         if isinstance(order_list, list) and order_list:
@@ -1976,7 +2002,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                 sparts.append(f'<a class="mz-footer-social" href="{_esc(_site_link(href, link_base, link_lang))}" aria-label="{_esc(label.strip()[:40])}" title="{_esc(label.strip()[:40])}">{_social_icon(str(name))}</a>')
             if sparts:
                 socials_html = f'<div class="mz-footer-socials">{"".join(sparts)}</div>'
-        parts = "".join(f"<span>{_esc(x)}</span>" for x in lines) + links + groups_html + socials_html
+        parts = "".join(f"<span>{_isolate_phones(_esc(x))}</span>" for x in lines) + links + groups_html + socials_html
         if parts:
             footer_class = "mz-site-footer mz-footer-stacked" if footer.get("layout") == "stacked" else "mz-site-footer"
             if footer.get("surface") == "dark":

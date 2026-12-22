@@ -288,6 +288,7 @@ describe('the front door',()=>{
  it('keeps today\'s Studio on ?mode=advanced and offers the way back',async()=>{
   history.replaceState(null,'','/studio-preview.html?mode=advanced');
   routes['GET /site/pages']=()=>({json:{items:[]}});
+  lang('en');
   render(h(StudioEntry,{config:{apiBase:'/api',label:'x'} as never}));
   await waitFor(()=>expect(screen.getByRole('button',{name:'Simple mode'})).toBeTruthy());
   expect(screen.queryByText('What is your shop called?')).toBeNull();

@@ -5,7 +5,7 @@ import DraftPageKit from './DraftPageKit';
 import {type PreviewConfig} from './previewConfig';
 import {createSitePagesClient,siteRequestHeaders,ssoWorkspace,type PageStatus} from './sitePages';
 import PageActions from './PageActions';
-import {t,getUILang,useUILang,uiDir} from './uiStrings';
+import {t,getUILang,useUILang,uiDir,setUILang,syncUILang,chosenUILang,studioDefaultLang,type UILang} from './uiStrings';
 type Page={id:string;slug:string;titles:Record<string,string>;status:PageStatus;has_draft:boolean;created_at:string|null;updated_at:string|null;published:boolean};
 function arNum(n:number){return getUILang()==='en'?String(n):n.toLocaleString('ar-EG')}
 function pagesWord(n:number){if(n===1)return t('صفحة');if(n===2)return t('صفحتين');if(n>=3&&n<=10)return t('صفحات');return t('صفحة')}
@@ -29,6 +29,13 @@ function greeting():string{
  return hour<12?t('صباح الفل'):t('مساء الفل');
 }
 function pageTitle(p:Page):string{return p.titles?.ar||p.titles?.en||p.slug}
+/** A site is Arabic-first when it has Arabic pages: the public site then opens in Arabic. */
+export function siteHasArabic(pages:readonly {titles?:Record<string,string>}[]):boolean{return pages.some(p=>typeof p.titles?.ar==='string'&&!!p.titles.ar.trim())}
+/** The Studio's own language switch (the same choice as the editor's «لغة الواجهة»). */
+export function UILangSwitch({lang}:{lang:UILang}){
+ const other:UILang=lang==='ar'?'en':'ar';
+ return <button type="button" className="mz-btn ghost mz-lang-btn" lang={other} onClick={()=>setUILang(other)} aria-label={other==='ar'?'الواجهة بالعربي':'Interface in English'}>{other==='ar'?'العربية':'English'}</button>;
+}
 function Thumb({tone}:{tone:'store'|'blog'|'land'}){
  const logoBg=tone==='blog'?'var(--amber)':'var(--teal)';
  const ctaBg=tone==='land'?'var(--amber)':'var(--teal)';
@@ -51,7 +58,11 @@ export default function PreviewSession({config,onSignedIn,onSimple,extra}:{confi
   if(result.status===401){setState('signin');return false}
   if(!result.ok)throw Error(result.status===403?t('الحساب ده مش من حقه يعدّل الموقع ده. سجّل دخولك بحساب الاستوديو بتاعك.'):t('مقدرناش نفتح مساحة العمل. صفحاتك زي ما هي، جرّب تاني.'));
   const data=await result.json();if(!Array.isArray(data.items))throw Error(t('مقدرناش نحمّل صفحاتك. جرّب تاني.'));
-  setPages(data.items);return true;
+  setPages(data.items);
+  // Signed in, the site itself is known: an Arabic site opens the Studio in Arabic unless the
+  // owner picked the Studio's language themselves.
+  if(!chosenUILang())syncUILang(studioDefaultLang({siteArabicFirst:siteHasArabic(data.items)}));
+  return true;
  }
  async function check(){
   if(!await loadPages())return;
@@ -68,7 +79,8 @@ export default function PreviewSession({config,onSignedIn,onSimple,extra}:{confi
  const filtered=useMemo(()=>{const q=query.trim().toLowerCase();if(!q)return pages;return pages.filter(p=>pageTitle(p).toLowerCase().includes(q)||p.slug.toLowerCase().includes(q))},[pages,query]);
  if(pageId)return <NativeStudio apiBase={config.apiBase} onHome={()=>{setPageId('');history.replaceState(null,'',location.pathname);check().catch(()=>{})}}/>;
  if(state==='checking')return <div dir={uiDir(uiLang)} className="mz-home"><div className="mz-checking">{t('بنجهّز مساحة العمل بتاعتك…')}</div></div>;
- if(state==='signin')return <div dir={uiDir(uiLang)} className="mz-home"><div className="mz-signin"><form className="mz-signin-card" onSubmit={signIn} aria-busy={busy}>
+ if(state==='signin')return <div dir={uiDir(uiLang)} lang={uiLang} className="mz-home"><div className="mz-signin"><form className="mz-signin-card" onSubmit={signIn} aria-busy={busy}>
+  <div className="mz-signin-top"><UILangSwitch lang={uiLang}/></div>
   <div className="mz-logo"><div className="mz-logo-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><path d="M12 4v13M8 20h8M4 8h16"/><circle cx="7" cy="12.5" r="2.6"/><circle cx="17" cy="12.5" r="2.6"/></svg></div>{t('ميزان ستوديو')}</div>
   <h1>{t('سجّل دخولك')}</h1>
   <p className="mz-sub">{t('ادخل على مساحة العمل بتاعتك عشان تكمّل شغل على صفحاتك. مفيش أي حاجة هتتنشر من غير ما تختار بنفسك.')}</p>
@@ -86,6 +98,7 @@ export default function PreviewSession({config,onSignedIn,onSimple,extra}:{confi
    <div className="mz-logo"><div className="mz-logo-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><path d="M12 4v13M8 20h8M4 8h16"/><circle cx="7" cy="12.5" r="2.6"/><circle cx="17" cy="12.5" r="2.6"/></svg></div>{t('ميزان ستوديو')}</div>
    <div className="mz-wkchip" title={workspaceLabel}>{t('مساحة عمل')} {workspaceLabel}</div>
    <div className="mz-spacer"/>
+   <UILangSwitch lang={uiLang}/>
    {onSimple&&<button type="button" className="mz-btn ghost" onClick={onSimple}>{t('الوضع البسيط')}</button>}
    <div className="mz-search-home"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("دوّر على صفحة…")} aria-label={t("دوّر على صفحة")}/></div>
    <div className="mz-avatar" aria-hidden>{name?name[0]:t('م')}</div>

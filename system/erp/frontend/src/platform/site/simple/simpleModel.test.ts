@@ -92,6 +92,9 @@ describe('the wizard answers',()=>{
   // An Arabic brand fills the Arabic name and keeps the shop's English one.
   const b=initialAnswers({...wirya,prefill:{...wirya.prefill,name:'Wirya'}},null,{header:{brand:'وريا'}});
   expect([b.nameAr,b.nameEn]).toEqual(['وريا','Wirya']);
+  // A header that names the shop per language fills each field with its own name.
+  const d=initialAnswers(wirya,null,{header:{brand:'وريا',brand_labels:{en:'Wirya Store'}}});
+  expect([d.nameAr,d.nameEn]).toEqual(['وريا','Wirya Store']);
   // No logo anywhere: the name stands in for it; a site without colours starts on a palette.
   const c=initialAnswers(wirya,null,{});
   expect([c.logo,c.palette]).toEqual(['name','brick']);

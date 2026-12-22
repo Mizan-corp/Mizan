@@ -535,6 +535,8 @@ export interface ThemeChrome {
   surface?: 'default'|'dark';
   sticky?: boolean;
   brand?: string;
+  /** The brand per language; a language without one shows `brand` (render.py does the same). */
+  brand_labels?: ChromeLabels;
   logo?: string;
   logo_alt?: string;
   show_brand_with_logo?: boolean;
@@ -622,6 +624,21 @@ export function chromeLabel(value: unknown, lang: string, limit = 40, plain = ''
   return map ? pick(map[lang === 'ar' ? 'en' : 'ar']) : '';
 }
 
+// render.py _PHONE: a + or leading-0 number of at least seven digits, kept left to right in an
+// Arabic line (otherwise «+201067790350» reads «201067790350+»).
+const PHONE = /(?<![\w+\-./])(?:\+\(?\d|\(?0)[\d\s()\-]{5,}\d(?!\w)(?![.,]\d)/g;
+export function isolatePhones(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(PHONE)) {
+    if ((m[0].match(/\d/g) ?? []).length < 7) continue;
+    out.push(text.slice(last, m.index), <bdi key={m.index} dir="ltr">{m[0]}</bdi>);
+    last = m.index! + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out.filter(x => x !== '');
+}
+
 export function linkLabel(entry: { label?: unknown; labels?: ChromeLabels } | undefined, lang: string, limit = 40): string {
   return chromeLabel(entry?.labels, lang, limit, typeof entry?.label === 'string' ? entry.label : '');
 }
@@ -694,7 +711,7 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   const devOver = device && device !== 'desktop' ? header[device] : undefined;
   const links = cleanLinks(header.links, 8, lang);
   const actions = cleanLinks(header.actions, 4, lang);
-  const brand = header.brand ? String(header.brand).slice(0, 80) : '';
+  const brand = chromeLabel(header.brand_labels, lang, 80, header.brand ? String(header.brand) : '');
   const logo = header.logo ? safeUrl(header.logo, 'url') : null;
   // Same fallback the server uses: site settings name it, the site name stands in otherwise.
   const logoAlt = (typeof header.logo_alt === 'string' && header.logo_alt.trim()) || (typeof brand === 'string' ? brand : '') || '';
@@ -786,7 +803,7 @@ export function ThemeFooter({ footer, lang = 'ar' }: { footer?: ThemeSpec['foote
   if (!lines.length && !links.length && !groups.length && !socials.length) return null;
   return (
     <footer className={`mz-site-footer${footer?.layout==='stacked'?' mz-footer-stacked':''}${footer?.surface==='dark'?' mz-site-footer-dark':''}`}>
-      {lines.map((x, i) => <span key={i}>{x}</span>)}
+      {lines.map((x, i) => <span key={i}>{isolatePhones(x)}</span>)}
       {links.map((l, i) => <a key={`l${i}`} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}
       {!!groups.length && <div className="mz-footer-groups">{groups.map((g, i) => (
         <div className="mz-footer-group" key={`g${i}`}>

@@ -5,6 +5,9 @@ import {render,cleanup} from '@testing-library/react';
 import NativeRepeatControls from './NativeRepeatControls';
 import NativeCardRepeatControls from './NativeCardRepeatControls';
 import {repeatSchema,repeatCardSchema} from './nativeBindings';
+import {syncUILang} from './uiStrings';
+// These assertions read the Studio in English; the Studio's own default follows the owner (Arabic here).
+syncUILang('en');
 
 // Regression: a collection bound under one content language silently rendered
 // NOTHING when the page was rendered in its other/default language (live finding

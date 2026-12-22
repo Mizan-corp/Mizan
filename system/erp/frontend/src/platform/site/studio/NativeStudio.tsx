@@ -2,6 +2,7 @@ import {nativeProjectionMap,emptyCardColumns} from './nativeProjectionMap';
 import {missingCopyCounts,missingCopyElements,pickContentLanguage} from './contentLang';
 import {deadLinkCount} from './deadLinks';
 import CardLanguageGaps from './CardLanguageGaps';
+import {duplicateTitle,withoutBlockTitle} from './duplicateTitle';
 import NativeCardControls, {NativeCardHint} from './NativeCardControls';
 import {previewFailure} from './previewFailure';
 import NativeCardRepeatControls from './NativeCardRepeatControls';
@@ -98,7 +99,8 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
   const setPanel=async(next:typeof panel)=>{if(panel==='connect'&&next!=='connect'&&moduleDirty&&!await confirmAction('Discard unsaved website module settings? Saved values will stay unchanged.'))return;if(next!=='connect')setModuleDirty(false);rawSetPanel(next)};
    const [pageId,setPageId]=useState(()=>new URLSearchParams(location.search).get('page')??'');
   const loadedOnce=useRef(false);
-  const [lang,setLang]=useState<'en'|'ar'>('en');
+  // The page opens in the owner's language when it has it (pickContentLanguage keeps it on first load).
+  const [lang,setLang]=useState<'en'|'ar'>(()=>getUILang()==='ar'?'ar':'en');
   const [device,setDevice]=useState<NativeDevice>(()=>window.innerWidth<700?'mobile':'desktop');
   const [zoomMode,setZoomMode]=useState<'fit'|'full'>('fit');
   const [canvasW,setCanvasW]=useState(0);
@@ -115,7 +117,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
   const [saved,setSaved]=useState('');
   const [titles,setTitles]=useState<Record<string,string>>({}),[savedTitles,setSavedTitles]=useState<Record<string,string>>({});
   const [titleOpen,setTitleOpen]=useState(false),[titleValue,setTitleValue]=useState(''),[titleError,setTitleError]=useState('');
-  const [titleLanguage,setTitleLanguage]=useState<'en'|'ar'>('en');
+  const [titleLanguage,setTitleLanguage]=useState<'en'|'ar'>(()=>getUILang()==='ar'?'ar':'en');
   const [busy,setBusy]=useState(false);
   const [theme,setTheme]=useState<ThemeSpec|undefined>();
   const [themeBase,setThemeBase]=useState<ThemeSpec|undefined>();
@@ -248,13 +250,14 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
     try{const next=changeStructure(history,operation);setHistory(next);if(operation.kind==='insert')setSelected(operation.id);else if(operation.kind==='remove')setSelected(next.tree.id);else if(operation.kind==='template'){setLang('en');setSelected(next.tree.id);setPanel(null);}else if(operation.kind==='preset'){setSelected(next.tree.children![operation.index??next.tree.children!.length-1].id);setPanel(null);}setNotice('Unsaved structure edit. Existing node IDs retained. Column-count changes are limited to the edited row.');}
     catch(e){setNotice(`Structure edit refused: ${e instanceof Error?e.message:'unsupported operation'}`,'important')}
   };
-  const save=async()=>{
-    if(!history||!page||conflict||!gate.current.start())return;
+  const save=async()=>saveFrom(history);
+  const saveFrom=async(start:typeof history)=>{
+    if(!start||!page||conflict||!gate.current.start())return;
     // Whatever an accepted link field is showing is what gets saved. The fields commit on
     // blur, so a value filled without a blur (bulk fill, paste then keyboard-save) used to
     // be dropped and the previous address saved instead. Read them here, before the
     // snapshot is taken, and refuse only what the field itself refuses.
-    let base=history;
+    let base=start;
     document.querySelectorAll<HTMLInputElement>('input[data-native-field][data-node-id]').forEach(input=>{
       const id=input.dataset.nodeId,field=input.dataset.field,fieldLang=input.dataset.lang;
       const value=input.value.trim();
@@ -262,7 +265,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       if(!safeNativeUrl(value,field==='src'))return;
       try{base=nativeChange(base,{kind:'content',id,lang:fieldLang,field,value});}catch{/* the tree refused it; keep what it holds */ }
     });
-    if(base!==history)setHistory(base);
+    if(base!==current.current)setHistory(base);
     const snapshot=structuredClone(base.tree),snapshotKey=nativeTreeKey(snapshot),titleSnapshot=structuredClone(titles);setBusy(true);setNotice('Saving native tree snapshot...');
     try{
       const detail=await api.saveTreeDraft(page.id,snapshot,page.edit_token,titleSnapshot);
@@ -270,6 +273,17 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       setPage(detail);setSaved(snapshotKey);clearDraft(page.id);setSavedTitles(titleSnapshot);setNotice(nativeTreeKey(current.current?.tree)===snapshotKey?'Page saved. Your live website has not changed.':'Earlier native snapshot saved. Newer edits remain unsaved.');
     }catch(e){if(e instanceof SiteApiError&&e.isConflict)setConflict(true);setNotice(`Native save failed or unverified: ${e instanceof Error?e.message:'unreachable'}. Editor copy retained.`);}
     finally{gate.current.finish();setBusy(false);}
+  };
+  // «احذف العنوان المكرر»: the block's own title goes in every language, in one undo step, and
+  // the page is saved so it can be published right away.
+  const dropDuplicateTitle=async()=>{
+    if(!history)return;
+    const dup=duplicateTitle(history.tree,lang);if(!dup)return;
+    let tree:PageNode;
+    try{tree=withoutBlockTitle(history.tree,dup.blockId)}catch(e){setPubError(e instanceof Error?e.message:t('مقدرناش نشيل العنوان.'));return}
+    const next={tree,past:[...history.past.slice(-29),history.tree],future:[]};
+    setHistory(next);
+    await saveFrom(next);
   };
   const openPublish=async()=>{
     if(!page)return;
@@ -473,6 +487,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       <ul className="mz-publish-checks">
       <li className={!dirty&&!moduleDirty&&!sharedDirty?'ok':'warn'}>{!dirty&&!moduleDirty&&!sharedDirty?t('كل التغييرات محفوظة'):<>{t('في تغييرات لسه مش محفوظة. النشر بياخد آخر نسخة محفوظة بس.')} <button className="mz-inline" disabled={busy} onClick={()=>void save()}>{t('احفظ دلوقتي')}</button></>}</li>
       <li className={Object.values(titles).some(x=>typeof x==='string'&&x.trim())?'ok':'warn'}>{Object.values(titles).some(x=>typeof x==='string'&&x.trim())?t('الصفحة ليها عنوان'):t('الصفحة محتاجة عنوان قبل النشر')}</li>
+      {(()=>{const dup=duplicateTitle(history?.tree??page.draft_tree,lang);return dup&&<li className="warn mz-publish-duptitle"><span>{t('العنوان ظاهر مرتين:')} <b dir="auto">«{dup.pageTitle}»</b> {t('وتحته على طول')} <b dir="auto">«{dup.blockTitle}»</b>. <button className="mz-inline" disabled={busy||pubBusy||conflict} onClick={()=>void dropDuplicateTitle()}>{t('احذف العنوان المكرر')}</button><small>{t('عنوان الصفحة بيفضل، وعنوان البلوك اللي تحته بيتشال من النسختين وبيتحفظ. «تراجع» بيرجّعه.')}</small></span></li>})()}
       <li className="info">{page.published?t('الصفحة منشورة قبل كده. النشر بيحدّث النسخة العامة وبيحفظ نسخة جديدة.'):t('أول نشرة للصفحة دي. كل نشر بيتحفظ كنسخة تقدر ترجع لها.')}</li>
       </ul>
       {(() => {

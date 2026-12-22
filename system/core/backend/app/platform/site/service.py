@@ -517,6 +517,14 @@ def check_settings(value) -> dict:
         out["header"] = {"brand": (brand or "").strip(),
                          "links": _check_links(header.get("links"), 8),
                          "actions": _check_links(header.get("actions"), 4)}
+        # The brand per language ({ar?, en?}); the plain brand stays the name every other
+        # language shows, so a saved theme with one brand renders exactly as before.
+        try:
+            brand_labels = _check_labels(header.get("brand_labels"), 80)
+        except HTTPException:
+            raise HTTPException(422, "اسم المتجر غير صالح") from None
+        if brand_labels:
+            out["header"]["brand_labels"] = brand_labels
         if logo:
             out["header"]["logo"] = logo
         if show_brand:
