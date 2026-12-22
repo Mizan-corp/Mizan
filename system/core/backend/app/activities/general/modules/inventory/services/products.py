@@ -1,4 +1,5 @@
 """Product service — business logic for products, categories, subcategories, barcodes."""
+import os
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -647,7 +648,8 @@ async def move_product(
 
 # ── Product Image ────────────────────────────────────────────────────────────
 
-ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+IMAGE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}
+ALLOWED_IMAGE_TYPES = set(IMAGE_EXTENSIONS)
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
 
 
@@ -670,8 +672,12 @@ async def upload_product_image(
 
     from app.framework import files
 
+    # The stored address ends in the extension of the file's type, not of its name: the website
+    # card only serves product images whose address ends in an image extension, and phones and
+    # browsers name files as they like ("camera", "photo.jfif").
+    stem = os.path.splitext((filename or "").replace("\\", "/").split("/")[-1])[0] or "img"
     p.image_url = await files.store(db, file_content, kind="product_image", owner_id=str(product_id),
-                                    filename=filename or "img.png", content_type=content_type)
+                                    filename=stem + IMAGE_EXTENSIONS[content_type], content_type=content_type)
     await db.commit()
     return p.image_url
 

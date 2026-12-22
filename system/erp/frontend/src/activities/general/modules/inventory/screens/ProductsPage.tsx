@@ -26,6 +26,7 @@ import { subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import { BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inventory/components/ProductSwitches";
+import { ProductPictureField, uploadProductImage } from "@activities/general/modules/inventory/components/ProductPicture";
 
 interface Product extends ProductRow {
   size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
@@ -46,6 +47,7 @@ export default function ProductsPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [extra, setExtra] = useState<ExtraValues>({});
+  const [picture, setPicture] = useState<File | null>(null);
   const layout = useRecordForm("product");
   const vat = useVat();
   const missing = missingRequired(layout.data, extra);
@@ -64,6 +66,7 @@ export default function ProductsPage() {
   function openNew() {
     setForm(EMPTY_FORM);
     setExtra({});
+    setPicture(null);
     setEditing({});
   }
   function openEdit(p: Product) {
@@ -74,11 +77,12 @@ export default function ProductsPage() {
       cost_price: p.cost_price ?? "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
     });
     setExtra(p.extra ?? {});
+    setPicture(null);
     setEditing(p);
   }
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const body: Record<string, unknown> = {
         name: form.name, name_en: form.name_en.trim() || null, slug: form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
         description: form.description.trim() || null,
@@ -93,12 +97,22 @@ export default function ProductsPage() {
       // subcategory that belongs to a category it is no longer filed under.
       if (editing?.id && !form.category_id) body.clear_category = true;
       if (editing?.id && !form.subcategory_id) body.clear_subcategory = true;
-      return editing?.id ? api.put(`/products/${editing.id}`, body) : api.post("/products", body);
+      const saved = editing?.id ? await api.put<Product>(`/products/${editing.id}`, body) : await api.post<Product>("/products", body);
+      const id = editing?.id ?? saved.id;
+      // The picture goes up once the product exists. A refused picture must not read as a
+      // refused product: the product is saved either way, and the owner is told which part failed.
+      let pictureError: string | null = null;
+      if (picture) {
+        try { await uploadProductImage(id, picture); } catch (e) { pictureError = (e as Error).message; }
+      }
+      return { id, pictureError };
     },
-    onSuccess: () => {
-      toast("success", editing?.id ? "حُفظ الصنف" : "أُضيف الصنف");
-      if (editing?.id) qc.invalidateQueries({ queryKey: ["product", editing.id] });
+    onSuccess: ({ id, pictureError }) => {
+      if (pictureError) toast("error", `حُفظ الصنف، لكن الصورة لم تُرفع: ${pictureError}`);
+      else toast("success", editing?.id ? "حُفظ الصنف" : "أُضيف الصنف");
+      qc.invalidateQueries({ queryKey: ["product", id] });
       setEditing(null);
+      setPicture(null);
       qc.invalidateQueries({ queryKey: ["products"] });
     },
   });
@@ -194,6 +208,7 @@ export default function ProductsPage() {
           <RecordFormFields
             record="product"
             required={["name", "retail_price"]}
+            wide={["image"]}
             extra={extra}
             onExtra={setExtra}
             builtin={{
@@ -218,6 +233,9 @@ export default function ProductsPage() {
               stock_status: (
                 <TrackingSwitch id="f-product-stock_status" tracked={form.stock_status}
                                 onChange={(v) => setForm({ ...form, stock_status: v ? "tracked" : "untracked" })} />
+              ),
+              image: (
+                <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />
               ),
               allow_backorder: (
                 <BackorderSwitch id="f-product-allow_backorder" value={form.allow_backorder}

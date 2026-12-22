@@ -149,3 +149,17 @@ it('shows a stored selection the catalogue no longer offers and lets the owner c
  await waitFor(()=>expect(puts).toHaveLength(1));
  expect((puts[0].body as {products:string[]}).products).toEqual(['p1']);
 });
+
+// The image opt-in alone shows nothing for a catalogue entered by hand: a card shows a picture
+// only when one was uploaded for that product. The panel names where that upload is, in both
+// interface languages, instead of leaving the owner with "a matching product image file record".
+it('tells the owner where a product picture is uploaded, in Arabic and English',async()=>{
+ const {getByLabelText,getByText,unmount}=render(h(WebsiteCardSettings,{apiBase:'https://api.test',onDirty:()=>{},onSaved:()=>{}}));
+ await waitFor(()=>expect(getByLabelText('Card product Widget')).toBeTruthy());
+ expect(getByText(/صفحة المنتجات ← افتح المنتج ← «تعديل» ← «صورة الصنف»/)).toBeTruthy();
+ unmount();
+ setUILang('en');
+ const en=render(h(WebsiteCardSettings,{apiBase:'https://api.test',onDirty:()=>{},onSaved:()=>{}}));
+ await waitFor(()=>expect(en.getByLabelText('Card product Widget')).toBeTruthy());
+ expect(en.getByText(/Products page → open the product → Edit → “Product picture”/)).toBeTruthy();
+});

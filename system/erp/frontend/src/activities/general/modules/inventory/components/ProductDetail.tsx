@@ -10,6 +10,7 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import type { MovementRow, Paged, ProductDetail as Product } from "../api";
 import { imageSrc, movementLabel } from "../lib";
+import { PRODUCT_IMAGE_TYPES, uploadProductImage } from "./ProductPicture";
 
 type Tab = "stock" | "barcodes" | "image" | "movements" | "prices";
 
@@ -155,11 +156,7 @@ function Picture({ product }: { product: Product }) {
   const input = useRef<HTMLInputElement>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["product", product.id] }); qc.invalidateQueries({ queryKey: ["products"] }); };
   const upload = useMutation({
-    mutationFn: (file: File) => {
-      const form = new FormData();
-      form.append("file", file);
-      return api.postForm(`/products/${product.id}/image`, form);
-    },
+    mutationFn: (file: File) => uploadProductImage(product.id, file),
     onSuccess: () => { toast("success", "حُفظت الصورة"); refresh(); },
   });
   const remove = useMutation({
@@ -173,9 +170,9 @@ function Picture({ product }: { product: Product }) {
       {src ? (
         <img src={src} alt={product.name} className="max-h-56 rounded-xl border border-line object-contain" />
       ) : (
-        <Empty text="لا توجد صورة" hint="تظهر الصورة في نقطة البيع. JPEG أو PNG أو WebP حتى 5 ميجابايت." />
+        <Empty text="لا توجد صورة" hint="تظهر الصورة في نقطة البيع، وعلى كروت المنتجات في الموقع لو سمحت بصور المنتجات. JPEG أو PNG أو WebP حتى 5 ميجابايت." />
       )}
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/gif,image/webp" className="hidden"
+      <input ref={input} type="file" accept={PRODUCT_IMAGE_TYPES.join(",")} className="hidden"
              onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ""; }} />
       <div className="flex gap-2">
         <Button variant="outline" disabled={upload.isPending} onClick={() => input.current?.click()}>
