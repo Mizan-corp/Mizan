@@ -1,0 +1,710 @@
+{
+ "seed": {
+  "id": "n_page0001",
+  "type": "section",
+  "settings": {},
+  "content": {},
+  "children": [
+   {
+    "id": "n_row00001",
+    "type": "columns",
+    "settings": {},
+    "content": {},
+    "children": [
+     {
+      "id": "n_card0001",
+      "type": "column",
+      "settings": {},
+      "content": {},
+      "children": [
+       {
+        "id": "n_name0001",
+        "type": "heading",
+        "settings": {},
+        "content": {
+         "en": {
+          "text": "Product name"
+         },
+         "ar": {
+          "text": "اسم المنتج"
+         }
+        }
+       },
+       {
+        "id": "n_price001",
+        "type": "text",
+        "settings": {},
+        "content": {
+         "en": {
+          "html": "<p>Price</p>"
+         },
+         "ar": {
+          "html": "<p>السعر</p>"
+         }
+        }
+       },
+       {
+        "id": "n_image001",
+        "type": "image",
+        "settings": {},
+        "content": {
+         "en": {
+          "src": "/placeholder.png",
+          "alt": "Product picture"
+         },
+         "ar": {
+          "src": "/placeholder.png",
+          "alt": "صورة المنتج"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "plan": {
+  "module": "inventory",
+  "source": "website_cards",
+  "mode": "route",
+  "targets": {
+   "name": "n_name0001",
+   "price": "n_price001",
+   "image": "n_image001"
+  }
+ },
+ "source": {
+  "id": "n_page0001",
+  "type": "section",
+  "settings": {},
+  "content": {},
+  "children": [
+   {
+    "id": "n_row00001",
+    "type": "columns",
+    "settings": {},
+    "content": {},
+    "children": [
+     {
+      "id": "n_card0001",
+      "type": "column",
+      "settings": {},
+      "content": {},
+      "children": [
+       {
+        "id": "n_name0001",
+        "type": "heading",
+        "settings": {},
+        "content": {
+         "en": {
+          "text": "Product name"
+         },
+         "ar": {
+          "text": "اسم المنتج"
+         }
+        }
+       },
+       {
+        "id": "n_price001",
+        "type": "text",
+        "settings": {},
+        "content": {
+         "en": {
+          "html": "<p>Price</p>"
+         },
+         "ar": {
+          "html": "<p>السعر</p>"
+         }
+        }
+       },
+       {
+        "id": "n_image001",
+        "type": "image",
+        "settings": {},
+        "content": {
+         "en": {
+          "src": "/placeholder.png",
+          "alt": "Product picture"
+         },
+         "ar": {
+          "src": "/placeholder.png",
+          "alt": "صورة المنتج"
+         }
+        }
+       }
+      ],
+      "card": {
+       "schema": "mizan.page-card.experimental.v0",
+       "content": {
+        "en": {
+         "module": "inventory",
+         "source": "website_cards",
+         "mode": "route",
+         "targets": {
+          "name": "n_name0001",
+          "price": "n_price001",
+          "image": "n_image001"
+         }
+        },
+        "ar": {
+         "module": "inventory",
+         "source": "website_cards",
+         "mode": "route",
+         "targets": {
+          "name": "n_name0001",
+          "price": "n_price001",
+          "image": "n_image001"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "product": "b2c075bd-43bd-5924-a645-d53079717d60",
+ "names": {
+  "en": "MSI Modern 15",
+  "ar": "لابتوب ام اس اي مودرن ١٥"
+ },
+ "projected": {
+  "en": {
+   "id": "n_page0001",
+   "type": "section",
+   "settings": {},
+   "content": {},
+   "children": [
+    {
+     "id": "n_row00001",
+     "type": "columns",
+     "settings": {
+      "desktop": {
+       "columns": 1
+      }
+     },
+     "content": {},
+     "children": [
+      {
+       "id": "n_eb96516520e7bd6f",
+       "type": "column",
+       "settings": {},
+       "content": {
+        "en": {}
+       },
+       "children": [
+        {
+         "id": "n_d1a2ead131e72132",
+         "type": "heading",
+         "settings": {},
+         "content": {
+          "en": {
+           "text": "MSI Modern 15"
+          },
+          "ar": {
+           "text": "اسم المنتج"
+          }
+         }
+        },
+        {
+         "id": "n_a0cacf36d610f2ec",
+         "type": "text",
+         "settings": {},
+         "content": {
+          "en": {
+           "html": "<p>37495.00 EGP</p>"
+          },
+          "ar": {
+           "html": "<p>السعر</p>"
+          }
+         }
+        },
+        {
+         "id": "n_087a4cc2c0280ce1",
+         "type": "image",
+         "settings": {},
+         "content": {
+          "en": {
+           "src": "/uploads/t/00000000-0000-4000-8000-000000000001/product_image/msi.png",
+           "alt": "MSI Modern 15"
+          },
+          "ar": {
+           "src": "/placeholder.png",
+           "alt": "صورة المنتج"
+          }
+         }
+        },
+        {
+         "id": "n_fe4d17a652bc3e84",
+         "type": "add_to_cart",
+         "settings": {},
+         "content": {
+          "en": {
+           "label": "Add to cart",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          },
+          "ar": {
+           "label": "أضف إلى السلة",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          }
+         }
+        },
+        {
+         "id": "n_593214f331b02175",
+         "type": "wishlist_toggle",
+         "settings": {},
+         "content": {
+          "en": {
+           "label": "Save for later",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          },
+          "ar": {
+           "label": "احفظ للاحقاً",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "ar": {
+   "id": "n_page0001",
+   "type": "section",
+   "settings": {},
+   "content": {},
+   "children": [
+    {
+     "id": "n_row00001",
+     "type": "columns",
+     "settings": {
+      "desktop": {
+       "columns": 1
+      }
+     },
+     "content": {},
+     "children": [
+      {
+       "id": "n_eb96516520e7bd6f",
+       "type": "column",
+       "settings": {},
+       "content": {
+        "ar": {}
+       },
+       "children": [
+        {
+         "id": "n_d1a2ead131e72132",
+         "type": "heading",
+         "settings": {},
+         "content": {
+          "en": {
+           "text": "Product name"
+          },
+          "ar": {
+           "text": "لابتوب ام اس اي مودرن ١٥"
+          }
+         }
+        },
+        {
+         "id": "n_a0cacf36d610f2ec",
+         "type": "text",
+         "settings": {},
+         "content": {
+          "en": {
+           "html": "<p>Price</p>"
+          },
+          "ar": {
+           "html": "<p>37,495 ج.م</p>"
+          }
+         }
+        },
+        {
+         "id": "n_087a4cc2c0280ce1",
+         "type": "image",
+         "settings": {},
+         "content": {
+          "en": {
+           "src": "/placeholder.png",
+           "alt": "Product picture"
+          },
+          "ar": {
+           "src": "/uploads/t/00000000-0000-4000-8000-000000000001/product_image/msi.png",
+           "alt": "لابتوب ام اس اي مودرن ١٥"
+          }
+         }
+        },
+        {
+         "id": "n_fe4d17a652bc3e84",
+         "type": "add_to_cart",
+         "settings": {},
+         "content": {
+          "en": {
+           "label": "Add to cart",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          },
+          "ar": {
+           "label": "أضف إلى السلة",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          }
+         }
+        },
+        {
+         "id": "n_593214f331b02175",
+         "type": "wishlist_toggle",
+         "settings": {},
+         "content": {
+          "en": {
+           "label": "Save for later",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          },
+          "ar": {
+           "label": "احفظ للاحقاً",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "bound": {
+  "id": "n_page0001",
+  "type": "section",
+  "settings": {},
+  "content": {},
+  "children": [
+   {
+    "id": "n_row00001",
+    "type": "columns",
+    "settings": {},
+    "content": {},
+    "children": [
+     {
+      "id": "n_card0001",
+      "type": "column",
+      "settings": {},
+      "content": {},
+      "children": [
+       {
+        "id": "n_name0001",
+        "type": "heading",
+        "settings": {},
+        "content": {
+         "en": {
+          "text": "Product name"
+         },
+         "ar": {
+          "text": "اسم المنتج"
+         }
+        },
+        "bindings": {
+         "schema": "mizan.page-bindings.experimental.v2",
+         "content": {
+          "en": {
+           "text": {
+            "mode": "route",
+            "module": "inventory",
+            "source": "products",
+            "field": "name",
+            "on_missing": "hide"
+           }
+          },
+          "ar": {
+           "text": {
+            "mode": "route",
+            "module": "inventory",
+            "source": "products",
+            "field": "name",
+            "on_missing": "hide"
+           }
+          }
+         }
+        }
+       },
+       {
+        "id": "n_price001",
+        "type": "text",
+        "settings": {},
+        "content": {
+         "en": {
+          "html": "<p>Price</p>"
+         },
+         "ar": {
+          "html": "<p>السعر</p>"
+         }
+        },
+        "bindings": {
+         "schema": "mizan.page-bindings.experimental.v2",
+         "content": {
+          "en": {
+           "html": {
+            "mode": "route",
+            "module": "inventory",
+            "source": "products",
+            "field": "price",
+            "on_missing": "hide"
+           }
+          },
+          "ar": {
+           "html": {
+            "mode": "route",
+            "module": "inventory",
+            "source": "products",
+            "field": "price",
+            "on_missing": "hide"
+           }
+          }
+         }
+        }
+       },
+       {
+        "id": "n_image001",
+        "type": "image",
+        "settings": {},
+        "content": {
+         "en": {
+          "src": "/placeholder.png",
+          "alt": "Product picture"
+         },
+         "ar": {
+          "src": "/placeholder.png",
+          "alt": "صورة المنتج"
+         }
+        },
+        "bindings": {
+         "schema": "mizan.page-bindings.experimental.v2",
+         "content": {
+          "en": {
+           "src": {
+            "mode": "route",
+            "module": "inventory",
+            "source": "products",
+            "field": "image",
+            "on_missing": "hide"
+           }
+          },
+          "ar": {
+           "src": {
+            "mode": "route",
+            "module": "inventory",
+            "source": "products",
+            "field": "image",
+            "on_missing": "hide"
+           }
+          }
+         }
+        }
+       },
+       {
+        "id": "n_cart0001",
+        "type": "add_to_cart",
+        "settings": {},
+        "content": {
+         "en": {
+          "label": "Add to cart",
+          "product": ""
+         },
+         "ar": {
+          "label": "أضف إلى السلة",
+          "product": ""
+         }
+        },
+        "bindings": {
+         "schema": "mizan.page-bindings.experimental.v2",
+         "content": {
+          "en": {
+           "product": {
+            "mode": "route",
+            "module": "inventory",
+            "source": "products",
+            "field": "id",
+            "on_missing": "hide"
+           }
+          },
+          "ar": {
+           "product": {
+            "mode": "route",
+            "module": "inventory",
+            "source": "products",
+            "field": "id",
+            "on_missing": "hide"
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "bound_projected": {
+  "en": {
+   "id": "n_page0001",
+   "type": "section",
+   "settings": {},
+   "content": {},
+   "children": [
+    {
+     "id": "n_row00001",
+     "type": "columns",
+     "settings": {},
+     "content": {},
+     "children": [
+      {
+       "id": "n_card0001",
+       "type": "column",
+       "settings": {},
+       "content": {},
+       "children": [
+        {
+         "id": "n_name0001",
+         "type": "heading",
+         "settings": {},
+         "content": {
+          "en": {
+           "text": "MSI Modern 15"
+          },
+          "ar": {
+           "text": "اسم المنتج"
+          }
+         }
+        },
+        {
+         "id": "n_price001",
+         "type": "text",
+         "settings": {},
+         "content": {
+          "en": {
+           "html": "<p><bdi dir=\"auto\">37495.00 EGP</bdi></p>"
+          },
+          "ar": {
+           "html": "<p>السعر</p>"
+          }
+         }
+        },
+        {
+         "id": "n_image001",
+         "type": "image",
+         "settings": {},
+         "content": {
+          "en": {
+           "src": "/uploads/t/00000000-0000-4000-8000-000000000001/product_image/msi.png",
+           "alt": "Product picture"
+          },
+          "ar": {
+           "src": "/placeholder.png",
+           "alt": "صورة المنتج"
+          }
+         }
+        },
+        {
+         "id": "n_cart0001",
+         "type": "add_to_cart",
+         "settings": {},
+         "content": {
+          "en": {
+           "label": "Add to cart",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          },
+          "ar": {
+           "label": "أضف إلى السلة",
+           "product": ""
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "ar": {
+   "id": "n_page0001",
+   "type": "section",
+   "settings": {},
+   "content": {},
+   "children": [
+    {
+     "id": "n_row00001",
+     "type": "columns",
+     "settings": {},
+     "content": {},
+     "children": [
+      {
+       "id": "n_card0001",
+       "type": "column",
+       "settings": {},
+       "content": {},
+       "children": [
+        {
+         "id": "n_name0001",
+         "type": "heading",
+         "settings": {},
+         "content": {
+          "en": {
+           "text": "Product name"
+          },
+          "ar": {
+           "text": "لابتوب ام اس اي مودرن ١٥"
+          }
+         }
+        },
+        {
+         "id": "n_price001",
+         "type": "text",
+         "settings": {},
+         "content": {
+          "en": {
+           "html": "<p>Price</p>"
+          },
+          "ar": {
+           "html": "<p><bdi dir=\"auto\">37495.00 EGP</bdi></p>"
+          }
+         }
+        },
+        {
+         "id": "n_image001",
+         "type": "image",
+         "settings": {},
+         "content": {
+          "en": {
+           "src": "/placeholder.png",
+           "alt": "Product picture"
+          },
+          "ar": {
+           "src": "/uploads/t/00000000-0000-4000-8000-000000000001/product_image/msi.png",
+           "alt": "صورة المنتج"
+          }
+         }
+        },
+        {
+         "id": "n_cart0001",
+         "type": "add_to_cart",
+         "settings": {},
+         "content": {
+          "en": {
+           "label": "Add to cart",
+           "product": ""
+          },
+          "ar": {
+           "label": "أضف إلى السلة",
+           "product": "b2c075bd-43bd-5924-a645-d53079717d60"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

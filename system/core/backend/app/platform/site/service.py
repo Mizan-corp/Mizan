@@ -891,6 +891,12 @@ def _route_references(tree) -> dict[str, set[tuple[str, str]]]:
                                 module, source = plan.get("module"), plan.get("source")
                                 if isinstance(module, str) and isinstance(source, str):
                                     found["c"].add((module, source))
+                            # A product card in mode "route" reads the record the URL item
+                            # segment names through the same reader as a route element
+                            # binding (inventory products), so it is the same reference.
+                            if (key == "card" and isinstance(plan, dict) and plan.get("mode") == "route"
+                                    and plan.get("module") == "inventory"):
+                                found["p"].add(("inventory", "products"))
             for child in node.get("children") or []:
                 visit(child)
 

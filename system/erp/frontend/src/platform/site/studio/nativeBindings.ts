@@ -48,7 +48,10 @@ export function changeItemBinding(tree:PageNode,id:string,language:'en'|'ar',bin
  const next=structuredClone(tree);const visit=(n:PageNode):boolean=>{if(n.id===id){
   const target=itemRouteBindingTargets[n.type] as Record<string,ReadonlyArray<NativeRouteItemField>>|undefined;if(!target||n.repeat||n.card)throw Error('Remove collection or cards before item binding.');
   const field=Object.keys(target)[0];
-  const schema=binding?.mode==='route'?itemRouteBindingSchema:itemBindingSchema;
+  // Back to Static in one language keeps the other language's connection under the envelope it
+  // was made with: relabelling a page-link connection as a pinned-product one made the whole
+  // element invalid ("Unsupported dynamic binding") whenever it was bound in both languages.
+  const schema=binding?(binding.mode==='route'?itemRouteBindingSchema:itemBindingSchema):(n.bindings?.schema===itemRouteBindingSchema?itemRouteBindingSchema:itemBindingSchema);
   if(n.bindings&&n.bindings.schema!==itemBindingSchema&&n.bindings.schema!==itemRouteBindingSchema)throw Error('Remove the existing binding first.');
   if(n.bindings&&binding&&n.bindings.schema!==schema)throw Error('Remove the existing binding first.');
   if(n.bindings&&!binding&&n.bindings.schema!==itemBindingSchema&&n.bindings.schema!==itemRouteBindingSchema)throw Error('Remove the existing binding first.');
@@ -57,6 +60,16 @@ export function changeItemBinding(tree:PageNode,id:string,language:'en'|'ar',bin
   if(binding)content[language]={[field]:structuredClone(binding)};else delete content[language];
   if(Object.keys(content).length)n.bindings={schema,content} as NativeItemBindings|NativeRouteItemBindings;else delete n.bindings;return true;}return(n.children??[]).some(visit);};
  if(!visit(next))throw Error('Element not found.');return next;
+}
+/** A card column fills its own name, price and picture, so an element connection inside it
+    (Product, or Product from the page link) is the same data asked for twice and the card is
+    refused. Connecting the card drops those element connections, in both languages, and says
+    so; any other kind of data inside the column is left for the card check to name. */
+export function dropElementBindingsInside(tree:PageNode,columnId:string):{tree:PageNode;dropped:number}{
+ const next=structuredClone(tree);let dropped=0;
+ const strip=(n:PageNode)=>{if(n.bindings&&(n.bindings.schema===itemBindingSchema||n.bindings.schema===itemRouteBindingSchema)){delete n.bindings;dropped++}(n.children??[]).forEach(strip)};
+ const find=(n:PageNode):boolean=>{if(n.id===columnId){(n.children??[]).forEach(strip);return true}return(n.children??[]).some(find)};
+ find(next);return {tree:next,dropped};
 }
 export function hasBindings(tree:PageNode):boolean{return !!tree.bindings||!!tree.repeat||!!tree.card||(tree.children??[]).some(hasBindings);}
 
@@ -132,8 +145,12 @@ function validResolvedScalars(source:PageNode,resolved:PageNode,language:'en'|'a
   if(boundFields)for(const field of Object.keys(boundFields)){
    const value=b.content[language]?.[field];
    if(field==='text'){if(typeof value!=='string'||value.length>200)return false;}
-   else if(field==='html'){if(typeof value!=='string'||value.length>20000||!/^<p>(?:[^&<>]|&(amp|lt|gt|quot|#x27);)*<\/p>$/.test(value))return false;}
+   // A product value keeps its own direction inside the paragraph (item_bindings.py writes
+   // <p><bdi dir="auto">…</bdi></p>), so an Arabic name in an English page stays in order.
+   else if(field==='html'){if(typeof value!=='string'||value.length>20000||!/^<p>(?:(?:[^&<>]|&(amp|lt|gt|quot|#x27);)*|<bdi dir="auto">(?:[^&<>]|&(amp|lt|gt|quot|#x27);)*<\/bdi>)<\/p>$/.test(value))return false;}
    else if(field==='src'){if(typeof value!=='string'||!safeRepeatMedia(value))return false;}
+   // An add-to-cart block bound to the page's product receives that product's identity.
+   else if(field==='product'){if(typeof value!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value))return false;}
    else return false;
    expected[language]={...expected[language],[field]:value};
   }

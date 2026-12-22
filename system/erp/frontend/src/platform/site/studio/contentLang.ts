@@ -17,10 +17,23 @@ export function pickContentLanguage(available: string[], previous: ContentLang, 
 // falls back per node, so a page with a gap still serves; this count is the
 // diagnostic the studio shows before publishing. A node with no copy in any
 // language is an empty placeholder, not a translation gap, and is not counted.
+//
+// Copy that comes from data is not a gap: an element connected to a product (or to
+// the product the page link names) in a language gets its text, price or picture
+// from that product there, and a product card's name, price and picture are filled
+// from each product in both languages (a card section falls back to the plan it has).
+// Counting their placeholders as missing warned about elements that render fine.
 type ContentNode = {
+  id?: string;
   content?: Record<string, Record<string, unknown> | undefined>;
   children?: ContentNode[];
+  bindings?: { content?: Record<string, unknown> };
+  repeat?: { slots?: Record<string, unknown>; content?: Record<string, unknown> };
+  card?: { content?: Record<string, { targets?: Record<string, unknown> } | undefined> };
 };
+
+const declared = (content: Record<string, unknown> | undefined, lang: string) =>
+  !!content && typeof content === 'object' && content[lang] !== undefined && content[lang] !== null;
 
 function hasCopy(node: ContentNode, lang: string): boolean {
   const fields = node.content?.[lang];
@@ -28,16 +41,36 @@ function hasCopy(node: ContentNode, lang: string): boolean {
   return Object.values(fields).some(v => typeof v === 'string' && v.trim() !== '');
 }
 
+// Walks the tree with, for every node, the languages its copy is supplied in:
+// written copy, or data filling it in that language.
+function walkSupplied(tree: ContentNode | null | undefined, languages: readonly string[],
+                      visit: (node: ContentNode, supplied: (lang: string) => boolean) => void) {
+  const walk = (node: ContentNode | null | undefined, fromParent: readonly string[]) => {
+    if (!node || typeof node !== 'object') return;
+    const data = new Set(fromParent);
+    for (const lang of languages) {
+      if (declared(node.bindings?.content, lang)) data.add(lang);
+      if (!node.repeat?.slots && declared(node.repeat?.content, lang)) data.add(lang);
+    }
+    visit(node, lang => hasCopy(node, lang) || data.has(lang));
+    const plans = Object.values(node.card?.content ?? {}).filter(Boolean);
+    const targets = new Set(plans.flatMap(plan => Object.values(plan?.targets ?? {})));
+    const repeated = node.repeat?.slots ? languages.filter(lang => declared(node.repeat?.content, lang)) : [];
+    for (const child of node.children ?? []) {
+      const filled = child && targets.has(child.id) ? languages : repeated;
+      walk(child, filled);
+    }
+  };
+  walk(tree, []);
+}
+
 export function missingCopyCounts(tree: ContentNode | null | undefined, languages: ContentLang[] = ['ar', 'en']): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const lang of languages) counts[lang] = 0;
-  const walk = (node: ContentNode | null | undefined) => {
-    if (!node || typeof node !== 'object') return;
-    const present = languages.filter(lang => hasCopy(node, lang));
+  walkSupplied(tree, languages, (_node, supplied) => {
+    const present = languages.filter(supplied);
     if (present.length) for (const lang of languages) if (!present.includes(lang)) counts[lang] += 1;
-    for (const child of node.children ?? []) walk(child);
-  };
-  walk(tree);
+  });
   return counts;
 }
 
@@ -64,13 +97,8 @@ export function missingCopyElements(
   limit = 8,
 ): MissingCopyElement[] {
   const found: MissingCopyElement[] = [];
-  const walk = (node: NamedNode | null | undefined) => {
-    if (!node || typeof node !== 'object') return;
-    const has = (l: ContentLang) => {
-      const fields = node.content?.[l];
-      return !!fields && typeof fields === 'object' && Object.values(fields).some(v => typeof v === 'string' && v.trim() !== '');
-    };
-    if (has(other) && !has(lang)) {
+  walkSupplied(tree, [lang, other], (node: NamedNode, supplied) => {
+    if (supplied(other) && !supplied(lang)) {
       const text = firstCopyText(node, other);
       const type = node.type ?? '';
       found.push({
@@ -79,8 +107,6 @@ export function missingCopyElements(
         label: text ? `${type} «${text.length > 40 ? text.slice(0, 40) + '…' : text}»` : type,
       });
     }
-    for (const child of node.children ?? []) walk(child as NamedNode);
-  };
-  walk(tree as NamedNode);
+  });
   return found.slice(0, limit);
 }
