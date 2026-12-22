@@ -28,6 +28,9 @@ import { ProductDetailModal } from "@activities/general/modules/inventory/compon
 import { BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inventory/components/ProductSwitches";
 import { ProductPictureField, uploadProductImage } from "@activities/general/modules/inventory/components/ProductPicture";
 import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/modules/inventory/components/ProductAddress";
+import {
+  OnSiteMark, ProductSiteSwitch, SITE_SWITCHES_KEY, SiteDisplayPanel, putSiteDisplay, putSiteProducts, useSiteSwitches, useSiteText,
+} from "@activities/general/modules/inventory/components/ProductSite";
 
 interface Product extends ProductRow {
   size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
@@ -49,6 +52,13 @@ export default function ProductsPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [extra, setExtra] = useState<ExtraValues>({});
   const [picture, setPicture] = useState<File | null>(null);
+  // «يظهر في الموقع»: shown only where the Simple Studio is on and the user may change the site.
+  const site = useSiteSwitches();
+  const siteState = site.data ?? null;
+  const onSiteIds = new Set(siteState?.on_site ?? []);
+  const [onSite, setOnSite] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const { L } = useSiteText();
   const layout = useRecordForm("product");
   const vat = useVat();
   const missing = missingRequired(layout.data, extra);
@@ -68,6 +78,7 @@ export default function ProductsPage() {
     setForm(EMPTY_FORM);
     setExtra({});
     setPicture(null);
+    setOnSite(false);
     setEditing({});
   }
   function openEdit(p: Product) {
@@ -79,6 +90,7 @@ export default function ProductsPage() {
     });
     setExtra(p.extra ?? {});
     setPicture(null);
+    setOnSite(onSiteIds.has(p.id));
     setEditing(p);
   }
 
@@ -108,19 +120,64 @@ export default function ProductsPage() {
       if (picture) {
         try { await uploadProductImage(id, picture); } catch (e) { pictureError = (e as Error).message; }
       }
-      return { id, pictureError };
+      // The site switch is written once the product exists, and the same way: a refused switch
+      // must not read as a refused product.
+      let siteError: string | null = null;
+      const wasOnSite = !!editing?.id && onSiteIds.has(editing.id);
+      if (siteState && onSite !== wasOnSite) {
+        try {
+          const out = await putSiteProducts([{ product_id: id, on_site: onSite }]);
+          if (out.dropped_inactive.includes(id)) siteError = L("الصنف موقوف", "the product is inactive");
+        } catch (e) { siteError = (e as Error).message; }
+      }
+      return { id, pictureError, siteError, siteWanted: onSite };
     },
     // A refused address is shown under the field: ask again so the hint has the server's reason.
     onError: () => qc.invalidateQueries({ queryKey: [PUBLIC_ADDRESS_KEY] }),
-    onSuccess: ({ id, pictureError }) => {
+    onSuccess: ({ id, pictureError, siteError, siteWanted }) => {
       if (pictureError) toast("error", `حُفظ الصنف، لكن الصورة لم تُرفع: ${pictureError}`);
-      else toast("success", editing?.id ? "حُفظ الصنف" : "أُضيف الصنف");
+      if (siteError) {
+        toast("error", siteWanted
+          ? L(`حُفظ الصنف، لكن لم يُعرض في الموقع: ${siteError}`, `The product was saved, but it was not put on the site: ${siteError}`)
+          : L(`حُفظ الصنف، لكنه ما زال ظاهرًا في الموقع: ${siteError}`, `The product was saved, but it is still on the site: ${siteError}`));
+      }
+      if (!pictureError && !siteError) toast("success", editing?.id ? "حُفظ الصنف" : "أُضيف الصنف");
+      qc.invalidateQueries({ queryKey: SITE_SWITCHES_KEY });
       qc.invalidateQueries({ queryKey: ["product", id] });
       setEditing(null);
       setPicture(null);
       qc.invalidateQueries({ queryKey: ["products"] });
     },
   });
+
+  // Many products at once, from the list's ticks.
+  const bulk = useMutation({
+    mutationFn: (on: boolean) => putSiteProducts(selected.map((product_id) => ({ product_id, on_site: on }))),
+    onSuccess: (out, on) => {
+      const skipped = out.dropped_inactive.length;
+      toast("success", on
+        ? L(`اتعرض في الموقع: ${out.changed.length} صنف`, `Put on the site: ${out.changed.length} products`)
+        : L(`اتشال من الموقع: ${out.changed.length} صنف`, `Taken off the site: ${out.changed.length} products`));
+      if (skipped) toast("error", L(`${skipped} صنف موقوف ومش هيظهر في الموقع`, `${skipped} inactive products cannot show on the site`));
+      setSelected([]);
+      qc.invalidateQueries({ queryKey: SITE_SWITCHES_KEY });
+    },
+    onError: (e) => toast("error", (e as Error).message),
+  });
+  const display = useMutation({
+    mutationFn: ({ prices, images }: { prices: boolean; images: boolean }) => putSiteDisplay(prices, images),
+    onSuccess: (out) => {
+      qc.setQueryData(SITE_SWITCHES_KEY, out);
+      toast("success", L("اتحفظ، وظاهر في الموقع على طول", "Saved, and live on the site"));
+    },
+    onError: (e) => {
+      toast("error", (e as Error).message);
+      qc.invalidateQueries({ queryKey: SITE_SWITCHES_KEY });
+    },
+  });
+  // Ticks only make sense where the switches apply, and only for active products.
+  const ticks = !!siteState && status === "active";
+  const pageIds = (list.data?.items ?? []).map((p) => p.id);
 
   const totalPages = list.data?.pages ?? 1;
   const total = list.data?.total ?? 0;
@@ -134,6 +191,11 @@ export default function ProductsPage() {
         actions={<Button onClick={openNew}><Plus size={16} /> صنف جديد</Button>}
       />
 
+      {siteState && (
+        <SiteDisplayPanel state={siteState} busy={display.isPending}
+                          onDisplay={(prices, images) => display.mutate({ prices, images })} />
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-64 flex-1">
           <SearchField value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="ابحث بالاسم أو الكود أو الباركود…" />
@@ -142,11 +204,26 @@ export default function ProductsPage() {
           <option value="">كل التصنيفات</option>
           {(cats.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
-        <Select className="w-36" value={status} onChange={(e) => { setStatus(e.target.value as Status); setPage(1); }} aria-label="الحالة">
+        <Select className="w-36" value={status} onChange={(e) => { setStatus(e.target.value as Status); setPage(1); setSelected([]); }} aria-label="الحالة">
           <option value="active">النشطة</option>
           <option value="inactive">الموقوفة</option>
         </Select>
       </div>
+
+      {ticks && selected.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-primary">{L(`تم تحديد ${selected.length} صنف`, `${selected.length} selected`)}</span>
+            <button type="button" onClick={() => setSelected([])} className="text-[11px] text-muted-foreground underline hover:text-foreground">
+              {L("إلغاء التحديد", "Clear selection")}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate(true)}>{L("اعرضها في الموقع", "Put on the site")}</Button>
+            <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => bulk.mutate(false)}>{L("شيلها من الموقع", "Take off the site")}</Button>
+          </div>
+        </div>
+      )}
 
       {list.isLoading ? (
         <div className="flex flex-col gap-2" aria-busy="true">
@@ -170,6 +247,16 @@ export default function ProductsPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                {ticks && (
+                  <TableHead className="w-10 text-center">
+                    <input type="checkbox" aria-label={L("تحديد كل أصناف الصفحة", "Select every product on this page")}
+                           checked={pageIds.length > 0 && pageIds.every((id) => selected.includes(id))}
+                           onChange={(e) => setSelected(e.target.checked
+                             ? Array.from(new Set([...selected, ...pageIds]))
+                             : selected.filter((id) => !pageIds.includes(id)))}
+                           className="size-4 cursor-pointer rounded border-border accent-primary" />
+                  </TableHead>
+                )}
                 <TableHead>الكود</TableHead>
                 <TableHead>الاسم</TableHead>
                 <TableHead className="hidden md:table-cell">التصنيف</TableHead>
@@ -182,6 +269,13 @@ export default function ProductsPage() {
             <TableBody>
               {list.data!.items.map((p) => (
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpenId(p.id)}>
+                  {ticks && (
+                    <TableCell className="w-10 text-center" onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={L(`تحديد ${p.name}`, `Select ${p.name}`)} checked={selected.includes(p.id)}
+                             onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id))}
+                             className="size-4 cursor-pointer rounded border-border accent-primary" />
+                    </TableCell>
+                  )}
                   <TableCell className="num text-xs text-muted-foreground" dir="ltr">{p.code ?? "—"}</TableCell>
                   <TableCell className="w-full max-w-0 truncate font-medium">{p.name}</TableCell>
                   <TableCell className="hidden md:table-cell text-muted-foreground">{(p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—"}</TableCell>
@@ -189,7 +283,10 @@ export default function ProductsPage() {
                   <TableCell className="num hidden sm:table-cell text-end">{money(p.wholesale_price)}</TableCell>
                   <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? `${fq(p.current_qty)} ${p.unit}` : "—"}</TableCell>
                   <TableCell>
-                    <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? "نشط" : "موقوف"}</KitBadge>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? "نشط" : "موقوف"}</KitBadge>
+                      {siteState && p.is_active && onSiteIds.has(p.id) && <OnSiteMark />}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -243,7 +340,10 @@ export default function ProductsPage() {
                                 onChange={(v) => setForm({ ...form, stock_status: v ? "tracked" : "untracked" })} />
               ),
               image: (
-                <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />
+                <div className="flex flex-col gap-3">
+                  <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />
+                  {siteState && <ProductSiteSwitch id="f-product-on_site" checked={onSite} onChange={setOnSite} />}
+                </div>
               ),
               allow_backorder: (
                 <BackorderSwitch id="f-product-allow_backorder" value={form.allow_backorder}

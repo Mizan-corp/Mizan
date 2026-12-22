@@ -1,0 +1,177 @@
+/**
+ * «يظهر في الموقع»: the product's own switch for the website, and the shop-wide «اعرض الأسعار» /
+ * «اعرض الصور» (ADR-017 D3, the Simple Studio's product switches).
+ *
+ * The switches write Inventory's two website records through /site/module-settings/inventory/
+ * simple, which keeps them together: a product on the site is in the catalogue selection AND in
+ * the display policy, so it is listed, its category page lists it and its own address works. The
+ * server answers 404 while the Simple Studio is off for the workspace, and 403 without both
+ * site.manage and inventory: then nothing here shows, and the product form is exactly as before.
+ *
+ * Every write names the wording it showed (`SITE_WORDING`) and the consent version that wording
+ * is recorded under. A client holding an older text gets a 409 and must reload, so a switch can
+ * never record a consent the owner was not shown.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { ApiError, api } from "@/lib/api";
+import { useAuth } from "@/stores/auth";
+import { useI18nStore } from "@/i18n";
+import { Button } from "@/components/ui";
+import { Switch } from "@/components/kit/switch";
+
+export const SITE_PATH = "/site/module-settings/inventory/simple";
+export const SITE_SWITCHES_KEY = ["site-switches"] as const;
+export const SITE_CONSENT_VERSION = "mizan.inventory-website-cards.experimental.v4";
+export const SITE_WORDING_ID = "mizan.simple-studio.products.v1";
+
+/** The text the switches record consent under (ADR-017 D3.1), in both languages. */
+export const SITE_WORDING = {
+  ar: "المنتج بيظهر في صفحات موقعك: في قوايم المنتجات، وفي صفحة فئته، وفي صفحته على عنوانه، باسمه ووصفه ولو متوفر ولا لأ. السعر والصورة بيظهروا لو «اعرض الأسعار» و«اعرض الصور» شغالين. اقفله والمنتج يختفي من الموقع ويفضل يتباع عادي في الكاشير.",
+  en: "This product appears on your site: in product lists, on its category's page and on its own page at its address, with its name, description and whether it is in stock. Its price and photo show when \"Show prices\" and \"Show photos\" are on. Turn it off and it leaves the site; it is still sold at the till.",
+};
+
+export interface SiteSwitches {
+  consent_version: string;
+  wording: string;
+  recorded_schema: string | null;
+  show_prices: boolean;
+  show_images: boolean;
+  currency: string | null;
+  on_site: string[];
+  counts: { active: number; on_site: number; no_photo: number };
+  limit: number;
+  needs_align: string[];
+  public_ready: boolean;
+}
+
+export interface SiteVisibilityResult {
+  on_site_count: number;
+  changed: string[];
+  unchanged: string[];
+  dropped_inactive: string[];
+  categories_added: string[];
+}
+
+/** The two languages for this file's own lines; the rest of the page keeps its own text. */
+export function useSiteText() {
+  const en = useI18nStore((s) => s.locale) === "en";
+  return { en, L: (ar: string, english: string) => (en ? english : ar) };
+}
+
+/** The switches' state, or null where they do not apply (Simple Studio off, or no permission). */
+export function useSiteSwitches() {
+  const can = useAuth((s) => s.can);
+  const allowed = can("site.manage") && can("inventory");
+  return useQuery({
+    queryKey: SITE_SWITCHES_KEY,
+    enabled: allowed,
+    retry: false,
+    staleTime: 30_000,
+    queryFn: async (): Promise<SiteSwitches | null> => {
+      try {
+        return await api.get<SiteSwitches>(SITE_PATH);
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null;
+        throw e;
+      }
+    },
+  });
+}
+
+export function putSiteProducts(changes: { product_id: string; on_site: boolean }[]) {
+  return api.put<SiteVisibilityResult>(`${SITE_PATH}/products`, {
+    consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID, changes,
+  });
+}
+
+export function putSiteDisplay(show_prices: boolean, show_images: boolean) {
+  return api.put<SiteSwitches>(`${SITE_PATH}/display`, {
+    consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID, show_prices, show_images,
+  });
+}
+
+/** The product form's switch. A new product's switch starts off (no product is on the site by default). */
+export function ProductSiteSwitch({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const { en, L } = useSiteText();
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-lg border border-line/80 bg-elevated/40 p-3">
+      <div className="min-w-0">
+        <label htmlFor={id} className="block text-sm font-semibold text-foreground">{L("يظهر في الموقع", "Shows on the site")}</label>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{en ? SITE_WORDING.en : SITE_WORDING.ar}</p>
+      </div>
+      <Switch id={id} checked={checked} onCheckedChange={(v: boolean) => onChange(v)} aria-label={L("يظهر في الموقع", "Shows on the site")} />
+    </div>
+  );
+}
+
+/** The products list's «في الموقع» mark. */
+export function OnSiteMark() {
+  const { L } = useSiteText();
+  return <span className="inline-flex h-5 items-center rounded-4xl bg-accent px-2 text-xs font-medium text-accent-foreground">{L("في الموقع", "On site")}</span>;
+}
+
+/**
+ * «على الموقع»: the shop-wide switches, the counts, and a plain line when the products are not
+ * public yet (an older consent, or the two lists drifted apart). Any write here re-records the
+ * consent at v4 and puts both lists back together.
+ */
+export function SiteDisplayPanel({ state, busy, onDisplay }: {
+  state: SiteSwitches;
+  busy: boolean;
+  onDisplay: (showPrices: boolean, showImages: boolean) => void;
+}) {
+  const { en, L } = useSiteText();
+  const { counts } = state;
+  const older = state.recorded_schema !== null && state.recorded_schema !== SITE_CONSENT_VERSION;
+  const drift = state.needs_align.length;
+  return (
+    <section aria-label={L("على الموقع", "On the site")} className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-xs">
+      <h2 className="text-sm font-bold">{L("على الموقع", "On the site")}</h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <DisplayRow id="site-show-prices" title={L("اعرض الأسعار", "Show prices")}
+                    hint={L("لو قفلته، الأسعار مش هتظهر في الموقع.", "When off, prices don't show on the site.")}
+                    checked={state.show_prices} disabled={busy} onChange={(v) => onDisplay(v, state.show_images)} />
+        <DisplayRow id="site-show-images" title={L("اعرض الصور", "Show photos")}
+                    hint={L("صور المنتجات اللي رفعتها في المخزن", "Product photos you uploaded in stock")}
+                    checked={state.show_images} disabled={busy} onChange={(v) => onDisplay(state.show_prices, v)} />
+      </div>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span><b className="num text-foreground">{counts.on_site}</b> {L(`من ${counts.active} منتج ظاهرين`, `of ${counts.active} products showing`)}</span>
+        <span><b className="num text-foreground">{counts.no_photo}</b> {L("من غير صورة", "without a photo")}</span>
+        {counts.on_site >= state.limit && <span className="text-warning-ink">{L("الموقع بيعرض لحد 200 منتج دلوقتي", "The site shows up to 200 products for now")}</span>}
+      </p>
+      {(older || drift > 0) && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+          <span>
+            {older
+              ? L("منتجاتك لسه مش ظاهرة كلها للزوار: الموافقة المتسجلة أقدم من صفحات الفئات وصفحة المنتج. أي تغيير هنا بيسجّلها من جديد.",
+                  "Your products are not fully public yet: the recorded consent predates category pages and product pages. Any change here records it again.")
+              : L(`${drift} منتج محتاجين يتظبطوا عشان يكون ليهم عنوان في الموقع.`,
+                  `${drift} products need fixing to have their own address on the site.`)}
+          </span>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onDisplay(state.show_prices, state.show_images)}>
+            {L("ظبّطها دلوقتي", "Fix it now")}
+          </Button>
+        </div>
+      )}
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        <b className="text-foreground">{L("يظهر في الموقع.", "Shows on the site.")}</b> {en ? SITE_WORDING.en : SITE_WORDING.ar}{" "}
+        {L("المنتج الجديد بيبدأ مقفول لحد ما تشغّله.", "A new product starts off until you turn it on.")}
+      </p>
+    </section>
+  );
+}
+
+function DisplayRow({ id, title, hint, checked, disabled, onChange }: {
+  id: string; title: string; hint: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <label htmlFor={id} className="block text-sm font-semibold">{title}</label>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={(v: boolean) => onChange(v)} />
+    </div>
+  );
+}
