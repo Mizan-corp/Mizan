@@ -300,6 +300,8 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
             </div>
           ))}
           <div className="mz-cart-totalrow"><span>{String(c.total_label ?? 'Total')}</span><span className="mz-cart-grand">0.00</span></div>
+          {/* Mirrors render.py: the live cart links on to the site's checkout page. */}
+          <span className="mz-button mz-button-primary mz-cart-checkout" aria-disabled="true">{lang.split('-')[0] === 'ar' ? 'متابعة إتمام الطلب' : 'Proceed to checkout'}</span>
         </div>
       ); break;
     }

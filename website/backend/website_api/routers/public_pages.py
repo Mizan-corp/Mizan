@@ -311,43 +311,63 @@ _ROUTE_NOTICE = {
 _ROUTE_NOTICE_BACK = {"en": "Back to the shop", "ar": "العودة إلى المتجر"}
 
 
-def _route_notice_html(titles, lang_override: str | None, back_href: str | None = None) -> str:
+def _route_notice_document(titles, lang_override: str | None, theme: dict | None,
+                           link_base: str, back: bool) -> str:
+    """The missing-record notice inside the site's own header and footer.
+
+    It used to be a standalone bare page: a visitor who followed an old or wrong
+    product address lost the site's navigation, logo and footer exactly when they needed
+    a way back into the shop. This renders the same wording as an ordinary site page,
+    through the activation's theme snapshot like every other public page, and keeps the
+    visitor's language on every link (render._site_link). Still noindex, still a 404.
+    """
+    from app.platform.site.render import render_document
     titles = titles if isinstance(titles, dict) else {}
     languages = [k for k in titles.keys() if isinstance(k, str) and k] or ["en"]
-    default_lang = "ar" if "ar" in languages else languages[0]
-    # Same override semantics as the page render itself: only a language the
-    # page actually offers is honored, anything else falls back to its default.
-    lang = default_lang
-    if isinstance(lang_override, str) and lang_override in languages and lang_override in _ROUTE_NOTICE:
-        lang = lang_override
-    if lang not in _ROUTE_NOTICE:
-        lang = "en"
-    heading, subtext = _ROUTE_NOTICE[lang]
-    title = titles.get(lang) or titles.get(default_lang) or heading
-    if not isinstance(title, str):
+    lang = _page_language(titles, lang_override)
+    default_lang = _page_language(titles, None)
+    notice_lang = lang if lang in _ROUTE_NOTICE else "en"
+    heading, subtext = _ROUTE_NOTICE[notice_lang]
+    title = titles.get(lang)
+    if not isinstance(title, str) or not title:
         title = heading
-    direction = "rtl" if lang == "ar" else "ltr"
-    back = ""
-    if back_href:
-        # The visitor keeps the language they were reading in, by the same rule as every
-        # other internal link on the site (render._site_link).
-        from app.platform.site.render import _site_link
-        href = _site_link(back_href, None, lang if lang != default_lang else None)
-        back = ("<p style=\"margin:1.5rem 0 0;\"><a href=\"%s\" style=\"display:inline-block;padding:.6rem 1.25rem;"
-                "border-radius:.5rem;background:#1e293b;color:#fff;text-decoration:none;font-weight:600;\">%s</a></p>"
-                ) % (html_escape(href), html_escape(_ROUTE_NOTICE_BACK[lang]))
-    return (
-        "<!DOCTYPE html><html lang=\"%s\" dir=\"%s\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-        "<meta name=\"robots\" content=\"noindex\">"
-        "<title>%s</title></head>"
-        "<body style=\"margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
-        "font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#f8fafc;color:#1e293b;\">"
-        "<main style=\"text-align:center;padding:2rem;max-width:28rem;\">"
-        "<h1 style=\"font-size:1.5rem;margin:0 0 .75rem;\">%s</h1>"
-        "<p style=\"margin:0;color:#64748b;\">%s</p>%s"
-        "</main></body></html>"
-    ) % (html_escape(lang), direction, html_escape(title), html_escape(heading), html_escape(subtext), back)
+    copy = [{"id": "n_notice000head", "type": "heading", "settings": {"desktop": {"level": 1, "size": "m"}},
+             "content": {lang: {"text": heading}}},
+            {"id": "n_notice000text", "type": "text", "settings": {},
+             "content": {lang: {"html": f"<p>{html_escape(subtext)}</p>"}}}]
+    if back:
+        copy.append({"id": "n_notice000back", "type": "button", "settings": {"desktop": {"style": "primary"}},
+                     "content": {lang: {"label": _ROUTE_NOTICE_BACK[notice_lang], "href": "/"}}})
+    tree = {"id": "n_notice000root", "type": "section", "settings": {}, "content": {}, "children": [
+        {"id": "n_notice000cols", "type": "columns", "settings": {"desktop": {"columns": 1}}, "content": {},
+         "children": [{"id": "n_notice0000col", "type": "column",
+                       "settings": {"desktop": {"padding": "l", "align": "center"}}, "content": {},
+                       "children": copy}]}]}
+    meta = {"canonical": "", "titles": {lang: title}, "descriptions": {}, "languages": languages,
+            "default_language": default_lang, "noindex": True}
+    return render_document(tree, meta, theme if isinstance(theme, dict) else None, lang=lang,
+                           link_base=link_base, brand_href=link_base if back else None)
+
+
+async def _function_page_path(db: AsyncSession, host: str, slug: str, tenant_id, block_type: str) -> str | None:
+    """The address of this site's published page that carries `block_type` (the cart or
+    the checkout), as a root-relative path the renderer prefixes with the site base, or
+    None when the site has no such page a visitor can open.
+
+    A page counts only when it is published AND publicly enabled for this host, the
+    same activation row the visitor route itself requires, so a link built from this
+    never leads to a 404. A page whose address is the block's own name wins; otherwise
+    the first by address, so the answer is stable."""
+    rows = (await db.execute(text(
+        "SELECT slug FROM site_pages WHERE tenant_id = :t AND status = 'published'"
+        " AND published_tree IS NOT NULL"
+        " AND jsonb_path_exists(published_tree, CAST(:path AS jsonpath))"
+        " ORDER BY (slug = :prefer) DESC, slug LIMIT 5"
+    ), {"t": tenant_id, "path": f'$.** ? (@.type == "{block_type}")', "prefer": block_type})).scalars().all()
+    for path in rows:
+        if isinstance(path, str) and _SLUG_RE.fullmatch(path) and await _activation(db, host, slug, path) is not None:
+            return f"/{path}"
+    return None
 
 
 def _find_cart(node):
@@ -520,6 +540,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          cart_set_base: str | None = None, cart_allow_data: bool = False,
                          cart_add_base: str | None = None, checkout: dict | None = None,
                          cart_error: str | None = None,
+                         cart_added: str | None = None, cart_href: str | None = None,
+                         checkout_href: str | None = None,
                          services: dict | None = None,
                          track: dict | None = None, account: dict | None = None,
                          site_root: str | None = None, listing_page: int | None = None,
@@ -546,11 +568,19 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     if cart_set_base and _find_cart(tree) is not None:
         cart_data = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data,
                                         error=cart_error)
-    elif cart_error:
+        # A cart with something in it leads on to the checkout page.
+        if checkout_href and cart_data.get("lines"):
+            cart_data["checkout_href"] = checkout_href
+    elif cart_error or cart_added:
         # A page without a cart block (a product page) still has to explain a
         # refused add: the add/checkout blocks render the same notice, so the
-        # reason travels even when there is no cart to draw.
+        # reason travels even when there is no cart to draw. An accepted add is
+        # confirmed the same way.
         cart_data = {"error": cart_error}
+    if cart_added and cart_data is not None:
+        cart_data["added"] = cart_added
+        if cart_href:
+            cart_data["cart_href"] = cart_href
     if route_item is not None and route_kind in ("p", "c"):
         # Visitor-facing missing-record notice: only a page that actually reads
         # this route segment can have a missing record. The availability gate
@@ -652,6 +682,19 @@ async def _public_slug_for_item(db: AsyncSession, tid, item_key: str) -> str | N
     return await public_slug_for_item(db)(context, item_key)
 
 
+async def _moved_product_slug(db: AsyncSession, tid, route_slug: str) -> str | None:
+    """The address a product answers on now, for an address it used to answer on.
+
+    Same consent-checked resolver family as the two above: nothing outside the recorded
+    consent is ever named, and an address another product answers on, or one that more
+    than one product used to have, moves nowhere."""
+    from app.framework.storefront_runtime import SourceContext
+    from app.platform.site.storefront.registry import moved_product_slug
+    context = SourceContext(tid, "ar", frozenset(await get_active_modules(db)),
+                            audience="public", route_item=None)
+    return await moved_product_slug(db)(context, route_slug)
+
+
 @router.api_route("/site/{slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @router.api_route("/site/{slug}/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def public_home(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
@@ -737,6 +780,18 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # page that address can serve. The home lookup rides along with the page read, so
         # a page view costs no extra round trip.
         site_root = f"/site/{slug}" if getattr(page, "home_slug", None) else None
+        # Connected and synthetic scope both take the activation row's approval-time theme
+        # snapshot; the tenant's shared site_settings are never read on this anonymous
+        # route. Read here so the missing-record notice below wears the same chrome.
+        theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
+        lang_q = request.query_params.get("lang")
+        lang_suffix = f"?lang={lang_q}" if isinstance(lang_q, str) and PAGE_LANGUAGE.fullmatch(lang_q) else ""
+
+        def notice() -> HTMLResponse:
+            return HTMLResponse(_route_notice_document(page.titles, lang_q, theme, f"/site/{slug}",
+                                                       back=site_root is not None),
+                                status_code=404, headers=_HEADERS)
+
         if route_slug is not None:
             # Public product address: the URL segment selects the record, and the
             # resolver only ever matches records the recorded consent already
@@ -746,8 +801,13 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # whose product page is unpublished still gets the plain 404.
             route_item = await _route_item_by_slug(db, row.tid, route_slug)
             if route_item is None:
-                return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang"), site_root),
-                                    status_code=404, headers=_HEADERS)
+                # An address the product used to answer on (its name's address before it
+                # got one of its own, or an address it has since changed) moves to the
+                # one it answers on now, like the old /product/p/<id> shape does.
+                moved = await _moved_product_slug(db, row.tid, route_slug)
+                if moved:
+                    return RedirectResponse(f"/site/{slug}/product/{moved}{lang_suffix}", status_code=301)
+                return notice()
             kind = "p"
         if route_slug is None and kind == "p" and page_path == "product":
             # The canonical product address is /product/<slug> (owner decision). The
@@ -758,21 +818,13 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # redirect into one.
             canonical_slug = await _public_slug_for_item(db, row.tid, route_item)
             if canonical_slug:
-                lang_q = request.query_params.get("lang")
-                lang_suffix = f"?lang={lang_q}" if isinstance(lang_q, str) and PAGE_LANGUAGE.fullmatch(lang_q) else ""
                 return RedirectResponse(f"/site/{slug}/product/{canonical_slug}{lang_suffix}", status_code=301)
-        if row.allow_data:
-            # Connected scope: same activation-snapshot theme as synthetic. The
-            # approval time snapshot is the public theme; the tenant's shared
-            # site_settings are never read on this anonymous route.
-            theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
-        else:
+        if not row.allow_data:
             # Synthetic scope: enforceable boundary - no bound/provider nodes, no
             # off-host destinations, and chrome only from the activation row's own
             # synthetic theme. Shared business profile settings are never read.
             if not _synthetic_ok(page.published_tree, host):
                 raise _not_found()
-            theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
         # Maintenance tracking (design D4): a one-time ?tr= token is spent here, on a
         # real GET only (HEAD must not burn it), then the tenant is bound again
         # because the commit that persists the spend clears the transaction-local
@@ -855,6 +907,20 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if isinstance(services_data, dict) and isinstance(sent_ref, str) and _ENQUIRY_REF.fullmatch(sent_ref):
                 # Only echoed back, escaped, in the success message. It is never looked up.
                 services_data = {**services_data, "sent_ref": sent_ref}
+        # The shopping path's own links: a cart leads on to checkout, and an accepted add
+        # says so with a link to the cart. Both point at this site's published pages that
+        # carry those blocks, looked up only when the page will use the answer.
+        checkout_href = None
+        if row.allow_data and _find_cart(page.published_tree) is not None:
+            checkout_href = await _function_page_path(db, host, slug, row.tid, "checkout")
+            if checkout_href == f"/{page_path}":
+                checkout_href = None  # the checkout form is on this very page
+        cart_added = None
+        cart_href = None
+        added_q = request.query_params.get("cart_added")
+        if isinstance(added_q, str) and _SERVICE_KEY.fullmatch(added_q):
+            cart_added = added_q.lower()
+            cart_href = await _function_page_path(db, host, slug, row.tid, "cart")
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
             # The canonical is the address the owner named for the record: the slug
@@ -880,6 +946,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 cart_set_base=f"/cart/{slug}/{page_path}/set",
                 cart_allow_data=bool(row.allow_data),
                 cart_error=request.query_params.get("cart_error"),
+                cart_added=cart_added,
+                cart_href=cart_href,
+                checkout_href=checkout_href,
                 cart_add_base=f"/cart/{slug}/{page_path}/add",
                 checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
                           "ordered": request.query_params.get("ordered"),
@@ -892,8 +961,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 pagination_base=f"/site/{slug}/{page_path}",
             )
         except RouteRecordUnavailable:
-            return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang"), site_root),
-                                status_code=404, headers=_HEADERS)
+            return notice()
         except (SourceUnavailable, ProjectionInvalid, ValueError) as exc:
             # The client response stays opaque on purpose; the operator needs the reason.
             logger.warning("public page render unavailable: %s: %s", type(exc).__name__, exc)

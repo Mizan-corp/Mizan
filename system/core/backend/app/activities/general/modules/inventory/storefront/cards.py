@@ -662,6 +662,45 @@ async def public_slug_for_item(db, context, item_key):
     return wanted if by_name == [item_key] else None
 
 
+async def moved_route_item_slug(db, context, slug):
+    """An address a consented product used to answer on -> the address it answers on now.
+
+    Two kinds of old address move: the name's address of a product that has since been
+    given one of its own (it answered on /product/<its name> until then), and an address
+    the product had before it was changed (products.previous_slugs). Nothing moves when a
+    product answers on the address now, or when more than one product could have been
+    meant: those answer exactly as resolve_route_item_slug does. Matching stays inside the
+    recorded v4 policy's product list, like every other address read."""
+    if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        raise SourceUnavailable('Website element source unavailable.')
+    wanted = _public_slug_key(slug)
+    if not wanted:
+        return None
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded != SCHEMA_V4:
+        return None
+    consent = card_policy(raw, schema=SCHEMA_V4)
+    if not consent['products']:
+        return None
+    rows = (await db.execute(select(Product.id, Product.name, Product.slug, Product.previous_slugs).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.id.in_(consent['products'])))).all()
+    if any(_public_slug_key(r.slug if r.slug else r.name) == wanted for r in rows):
+        return None
+    holders = [r for r in rows
+               if (r.slug and _public_slug_key(r.name) == wanted)
+               or any(_public_slug_key(old) == wanted for old in (r.previous_slugs or []) if isinstance(old, str))]
+    if len(holders) != 1:
+        return None
+    current = await public_slug_for_item(db, context, str(holders[0].id))
+    return current if current and current != wanted else None
+
+
 async def _with_public_slugs(db, context, rows):
     """Attach each row's public address segment, for a card that links its own page.
 

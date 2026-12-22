@@ -214,14 +214,15 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         async def resolve(db_, tid, item_slug):
             return None
 
-        for lang, heading, back, href in ((None, "هذا العنصر غير متاح", "العودة إلى المتجر", "/site/site"),
-                                          ("en", "This item is not available", "Back to the shop", "/site/site?lang=en")):
+        for lang, heading, back, href in ((None, "هذا العنصر غير متاح", "العودة إلى المتجر", "/site/site/"),
+                                          ("en", "This item is not available", "Back to the shop", "/site/site/?lang=en")):
             page = MagicMock(slug="product", titles={"ar": "صفحة المنتج", "en": "Product"},
                              published_tree={"id": "n_r", "type": "section"}, home_slug="home")
             db = db_scripted([None, pp_row(), None, None, page])
             request = make_request()
             request.query_params = {"lang": lang} if lang else {}
-            with patch.object(pp, "_route_item_by_slug", new=resolve):
+            with patch.object(pp, "_route_item_by_slug", new=resolve), \
+                    patch.object(pp, "_moved_product_slug", new=AsyncMock(return_value=None)):
                 resp = await pp.public_product("site", "nope-xyz", request, db)
             self.assertEqual(resp.status_code, 404)
             self.assertIn("text/html", resp.media_type)
@@ -244,18 +245,41 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cm.exception.status_code, 404)
 
     async def test_notice_has_no_back_link_without_a_home_page(self):
-        self.assertNotIn("<a ", pp._route_notice_html({"ar": "منتج"}, None))
-        self.assertIn('href="/site/s"', pp._route_notice_html({"ar": "منتج"}, None, "/site/s"))
+        bare = pp._route_notice_document({"ar": "منتج"}, None, {}, "/site/s", back=False)
+        self.assertNotIn('class="mz-button', bare)
+        self.assertNotIn("<a ", bare.split("<body>", 1)[1])
+        self.assertIn('href="/site/s/"', pp._route_notice_document({"ar": "منتج"}, None, {}, "/site/s", back=True))
 
     async def test_back_link_keeps_the_language_like_every_site_link(self):
         # Same rule as render._site_link: the default language stays at the bare address, any
         # other travels as ?lang=, and a language the page does not offer is never added.
-        from app.platform.site.render import _site_link
         titles = {"ar": "منتج", "en": "Product"}
-        self.assertIn(f'href="{_site_link("/site/s", None, "en")}"', pp._route_notice_html(titles, "en", "/site/s"))
-        self.assertIn('href="/site/s?lang=en"', pp._route_notice_html(titles, "en", "/site/s"))
-        self.assertIn('href="/site/s"', pp._route_notice_html(titles, "ar", "/site/s"))
-        self.assertIn('href="/site/s"', pp._route_notice_html(titles, "fr", "/site/s"))
+        doc = lambda lang: pp._route_notice_document(titles, lang, {}, "/site/s", back=True)  # noqa: E731
+        self.assertIn('href="/site/s/?lang=en"', doc("en"))
+        self.assertIn('href="/site/s/"', doc("ar"))
+        self.assertIn('href="/site/s/"', doc("fr"))
+        self.assertNotIn("lang=fr", doc("fr"))
+
+    async def test_the_notice_wears_the_site_header_and_footer(self):
+        # Acceptance rerun, 22 Dec: the styled 404 had no site header or footer, so a visitor on
+        # an old product address lost the shop's navigation exactly when they needed it.
+        theme = {"header": {"brand": "Wirya", "links": [{"label": "المتجر", "labels": {"ar": "المتجر", "en": "Shop"},
+                                                         "href": "/shop"}], "actions": []},
+                 "footer": {"lines": ["وريا · السويس"]}}
+        titles = {"ar": "صفحة المنتج", "en": "Product"}
+        arabic = pp._route_notice_document(titles, None, theme, "/site/s", back=True)
+        self.assertIn('class="mz-site-header', arabic)
+        self.assertIn('href="/site/s/shop"', arabic)
+        self.assertIn('class="mz-site-footer', arabic)
+        self.assertIn("وريا · السويس", arabic)
+        self.assertIn("<h1", arabic)
+        self.assertIn("هذا العنصر غير متاح", arabic)
+        self.assertIn('name="robots" content="noindex"', arabic)
+        self.assertNotIn('rel="canonical"', arabic)
+        english = pp._route_notice_document(titles, "en", theme, "/site/s", back=True)
+        # Header links keep the visitor's language, like on every other page.
+        self.assertIn('href="/site/s/shop?lang=en"', english)
+        self.assertIn("This item is not available", english)
 
     async def test_missing_route_record_gets_generic_notice(self):
         # A route URL whose record does not resolve renders one generic
@@ -279,17 +303,18 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(current_tenant_id.get())
 
     async def test_notice_language_follows_page_and_override(self):
-        arabic = pp._route_notice_html({"ar": "منتج", "en": "Product"}, None)
+        doc = lambda titles, lang: pp._route_notice_document(titles, lang, {}, "/site/s", back=True)  # noqa: E731
+        arabic = doc({"ar": "منتج", "en": "Product"}, None)
         self.assertIn('lang="ar"', arabic)
         self.assertIn("هذا العنصر غير متاح", arabic)
         self.assertIn("<title>منتج</title>", arabic)
-        english = pp._route_notice_html({"ar": "منتج", "en": "Product"}, "en")
+        english = doc({"ar": "منتج", "en": "Product"}, "en")
         self.assertIn('lang="en"', english)
         # An override the page does not offer falls back to the page default.
-        fallback = pp._route_notice_html({"en": "Product"}, "ar")
+        fallback = doc({"en": "Product"}, "ar")
         self.assertIn('lang="en"', fallback)
         # The page title is escaped before it reaches the notice.
-        escaped = pp._route_notice_html({"en": '<script>x</script>'}, None)
+        escaped = doc({"en": '<script>x</script>'}, None)
         self.assertNotIn("<script>x</script>", escaped)
 
     async def test_missing_route_record_notice_keeps_security_headers(self):

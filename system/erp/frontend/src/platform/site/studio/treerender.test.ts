@@ -461,3 +461,20 @@ describe('the projection controls the storefront appends to a card', () => {
     expect(html).not.toContain('<form');
   });
 });
+
+// The canvas mirrors render.py's inert cart: the live cart leads on to the site's checkout page,
+// so the sample shows where that link sits, in the page's language.
+describe('the cart sample on the canvas', () => {
+  const cartTree = {
+    id: 'n_page', type: 'section', settings: {}, content: {}, children: [{
+      id: 'n_cols', type: 'columns', settings: {}, content: {}, children: [{
+        id: 'n_col', type: 'column', settings: {}, content: {}, children: [
+          { id: 'n_cart', type: 'cart', settings: {}, content: { ar: { total_label: 'الإجمالي' }, en: { total_label: 'Total' } } }] }] }],
+  };
+  const html = (lang: string) => renderToStaticMarkup(createElement(TreePreview, { tree: cartTree as never, lang, device: 'desktop' }));
+  it('shows the way on to checkout, inert', () => {
+    expect(html('ar')).toContain('<span class="mz-button mz-button-primary mz-cart-checkout" aria-disabled="true">متابعة إتمام الطلب</span>');
+    expect(html('en')).toContain('Proceed to checkout</span>');
+    expect(html('en')).not.toContain('<a class="mz-button mz-button-primary mz-cart-checkout"');
+  });
+});

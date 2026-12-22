@@ -248,7 +248,7 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         with m1, m2:
             res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/shop?lang=en")
+        self.assertEqual(res.headers["location"], f"/site/site/shop?cart_added={PRODUCT}&lang=en")
         cookie = res.headers["set-cookie"]
         self.assertIn(f"{pc._CART_COOKIE}=", cookie)
         self.assertIn("HttpOnly", cookie)
@@ -277,7 +277,7 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         with m1, m2, m3:
             res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/product/ryzen-3-4300g?lang=en")
+        self.assertEqual(res.headers["location"], f"/site/site/product/ryzen-3-4300g?cart_added={PRODUCT}&lang=en")
         self.assertEqual(blind.violations, [])
         db.commit.assert_awaited()
 
@@ -294,7 +294,7 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 303)
         self.assertEqual(
             res.headers["location"],
-            "/site/site/product/%D8%A8%D8%B1%D9%88%D8%B3%D9%8A%D8%B3%D9%88%D8%B1-%D8%B1%D8%A7%D9%8A%D8%B2%D9%86-3-4300g?lang=ar")
+            f"/site/site/product/%D8%A8%D8%B1%D9%88%D8%B3%D9%8A%D8%B3%D9%88%D8%B1-%D8%B1%D8%A7%D9%8A%D8%B2%D9%86-3-4300g?cart_added={PRODUCT}&lang=ar")
         self.assertTrue(res.headers["location"].isascii())
 
     async def test_a_broken_address_lookup_never_breaks_the_add(self):
@@ -308,7 +308,7 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         with m1, m2, m3:
             res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/product?lang=en")
+        self.assertEqual(res.headers["location"], f"/site/site/product?cart_added={PRODUCT}&lang=en")
         self.assertTrue(any("INSERT INTO site_carts" in str(c.args[0])
                             for c in db.execute.await_args_list))
         db.commit.assert_awaited()

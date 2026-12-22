@@ -104,6 +104,12 @@ class PublicCartPageTests(unittest.IsolatedAsyncioTestCase):
         pp._rate_hits.clear()
         self._saved_host = settings.PUBLIC_SITE_HOST
         settings.PUBLIC_SITE_HOST = HOST
+        # The cart's link on to checkout looks up the site's checkout page; these tests
+        # script every other read, so that lookup answers "none" here (its own tests are
+        # in test_public_shop_links.py).
+        lookup = patch.object(pp, "_function_page_path", new=AsyncMock(return_value=None))
+        lookup.start()
+        self.addCleanup(lookup.stop)
 
     def tearDown(self):
         settings.PUBLIC_SITE_HOST = self._saved_host

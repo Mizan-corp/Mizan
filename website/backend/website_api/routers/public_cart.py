@@ -329,14 +329,22 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
         # redirect is built as a RedirectResponse, which percent-encodes the URL:
         # assigning a header by hand raised UnicodeEncodeError on an Arabic
         # product slug, because an HTTP header value is latin-1.
-        if mode == "add" and page_path == "product":
-            try:
-                await bind_tenant(db, row.tid)
-                target = await _record_target(db, slug, page_path, row.tid, product_id)
-                if target != f"/site/{slug}/{page_path}":
-                    back = RedirectResponse(f"{target}{lang_suffix}", status_code=303)
-            except Exception:
-                pass
+        #
+        # An accepted add says so: the redirect names the product it added, and the page
+        # confirms it beside that product's own add button with a link to the cart. The
+        # value is the canonical uuid this handler just validated, never request text.
+        if mode == "add":
+            target = f"/site/{slug}/{page_path}"
+            if page_path == "product":
+                try:
+                    await bind_tenant(db, row.tid)
+                    target = await _record_target(db, slug, page_path, row.tid, product_id)
+                except Exception:
+                    target = f"/site/{slug}/{page_path}"
+            query = f"cart_added={product_id}"
+            if lang_suffix:
+                query += "&" + lang_suffix.lstrip("?")
+            back = RedirectResponse(f"{target}?{query}", status_code=303)
 
         if set_cookie:
             # Path "/" on purpose: the visitor's cart is mutated under
