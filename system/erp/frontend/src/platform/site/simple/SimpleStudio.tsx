@@ -9,7 +9,12 @@ import Editor from './edit/Editor';
 import {simpleDefaultLang,t} from './simpleStrings';
 import {chromeRow,pageName,pageRank,pageRows,planRows,productsRow,roleTitle,type PageNames} from './plan';
 import {switchMode} from './studioMode';
-import Publish,{LiveBox,usePublishState} from './Publish';
+import Publish,{LiveBox,usePublishState,type SimpleFix} from './Publish';
+import Menu,{MenuSummary} from './Menu';
+import Translate from './Translate';
+import ProductPicker from './ProductPicker';
+import {createMenuClient} from './menuModel';
+import type {ThemeSpec} from '../studio/treerender';
 import {createPublishClient,statusLine} from './publishModel';
 import {createSimpleClient,type BuildResult,type ChoiceProduct,type Me,type PlanItem,type ProductSwitches,type SimpleState} from './simpleApi';
 import type {SiteLook} from './wizardModel';
@@ -40,14 +45,20 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  const pagesApi=useMemo(()=>createSitePagesClient({baseUrl:apiBase}),[apiBase]);
  const media=useMemo(()=>createMediaClient({baseUrl:apiBase}),[apiBase]);
  const publishApi=useMemo(()=>createPublishClient({baseUrl:apiBase}),[apiBase]);
+ const menuApi=useMemo(()=>createMenuClient({baseUrl:apiBase}),[apiBase]);
  const [state,setState]=useState(initialState);
  const [me,setMe]=useState<Me|null>(null);
  const [switches,setSwitches]=useState<ProductSwitches|null>(null),[switchesDenied,setSwitchesDenied]=useState(false);
  const [products,setProducts]=useState<ChoiceProduct[]>([]),[categories,setCategories]=useState<{id:string;name:string}[]>([]);
  // The site as it is: its settings (name, logo, colours) and every page's own title.
  const [site,setSite]=useState<SiteLook|null|undefined>(undefined),[names,setNames]=useState<PageNames|undefined>(undefined);
- const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'|'publish'|'edit'>(initialState.built?'ready':'wizard');
+ // `?view=publish` comes back from a fix made in the advanced Studio straight to the checklist.
+ const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'|'publish'|'edit'|'menu'|'translate'>(()=>!initialState.built?'wizard'
+  :typeof location!=='undefined'&&new URLSearchParams(location.search).get('view')==='publish'?'publish':'ready');
  const [editPage,setEditPage]=useState<string|null>(null);
+ // A screen opened from the checklist goes back to it; a product list opens over it.
+ const [back,setBack]=useState<'publish'|null>(null);
+ const [picker,setPicker]=useState<'all'|'off'|'no_photo'|null>(null),[pubKey,setPubKey]=useState(0);
  const pub=usePublishState(publishApi,view==='ready'&&!!state.built);
  const [fresh,setFresh]=useState<{plan:PlanItem[];result:BuildResult;ticked:number}|null>(null);
  const [previewId,setPreviewId]=useState<string|null>(null);
@@ -100,11 +111,20 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   products={products} categories={categories} site={site} names={nameMap} rebuild={view==='rebuild'}
   onState={next=>{setState(next);loadNames()}} onSwitches={loadSwitches}
   onBuilt={(result,n)=>{setFresh({plan:result.plan,result,ticked:n});setTicked(n);setView('ready');scrollTo?.(0,0)}}
-  onCancel={state.built?()=>setView('ready'):undefined}/></ShellActions.Provider>;
+  onCancel={state.built?()=>{setView(back??'ready');setBack(null)}:undefined}/></ShellActions.Provider>;
+
+ const backTo=()=>{setView(back??'ready');setBack(null)};
+ const backLabel=back==='publish'?t('رجوع لقبل ما تنشر'):t('رجوع لموقعك');
+ if(view==='menu')return <ShellActions.Provider value={actions}><Menu client={menuApi} theme={(site??undefined) as ThemeSpec|undefined} onBack={backTo} backLabel={backLabel}/></ShellActions.Provider>;
+ if(view==='translate')return <ShellActions.Provider value={actions}><Translate client={menuApi} onBack={backTo} backLabel={backLabel}/></ShellActions.Provider>;
 
  if(view==='publish')return <ShellActions.Provider value={actions}><Publish client={publishApi} initial={pub.state} name={shopName(state)}
-  onBack={()=>setView('ready')} onFix={screen=>{setFresh(null);setView(screen==='rebuild'?'rebuild':'wizard')}}
-  onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}));client.state().then(setState).catch(()=>{})}}/></ShellActions.Provider>;
+  key={pubKey} onBack={()=>setView('ready')} onFix={(fix:SimpleFix)=>{
+   if(fix.screen==='products'){setPicker(fix.filter);return}
+   setBack('publish');setFresh(null);setView(fix.screen==='answers'?'wizard':fix.screen);scrollTo?.(0,0);
+  }}
+  onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}));client.state().then(setState).catch(()=>{})}}/>
+  {picker&&switches&&<ProductPicker client={client} switches={switches} initialFilter={picker} closeLabel={t('رجوع لقبل ما تنشر')} onClose={()=>{setPicker(null);loadSwitches();setPubKey(k=>k+1)}}/>}</ShellActions.Provider>;
 
  // The on-page editor (Phase 4): the site's real pages, tap to change.
  if(view==='edit')return <Editor apiBase={apiBase} state={state} names={nameMap} initialPageId={editPage}
@@ -142,6 +162,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
    <p className="sm-hint">{t('دوس على أي كلام أو صورة أو منتج في موقعك وغيّره، وكل حاجة بتتحفظ لوحدها.')}</p>
    <button type="button" className="mz-btn ghost big sm-wide" onClick={()=>{setPreviewId(home?.id??null);setLang(firstLang);setView('preview')}}>{t('اتفرّج على موقعك')}</button>
    <p className="sm-hint">{t('الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
+   {state.built&&<MenuSummary client={menuApi} added={(fresh?.result.chrome?.menu_added??[]).map(a=>a.slug)} onOpen={()=>{setBack(null);setView('menu');scrollTo?.(0,0)}}/>}
   </>}
   {done&&<ul className="sm-legend" aria-label={t('العلامات')}>{([['new',t('جديدة')],['updated',t('اتحدّثت')],['same',t('جاهزة، زي ما هي')],['kept',t('صفحتك، ما اتلمستش')]] as const).map(([k,label])=><li key={k} className={'kind-'+k}><i aria-hidden>{MARKS[k]}</i>{label}</li>)}</ul>}
   <h2 className="sm-list-title">{t('صفحات موقعك')}</h2>

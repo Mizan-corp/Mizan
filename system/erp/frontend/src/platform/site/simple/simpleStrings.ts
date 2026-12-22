@@ -2,6 +2,7 @@
 // one catalogue (uiStrings.t), so the language switch and the fallback rules are the same.
 import {addStrings,t} from '../studio/uiStrings';
 import {PUBLISH_STRINGS} from './publishStrings';
+import {PHASE3_STRINGS} from './phase3Strings';
 
 export const SIMPLE_STRINGS:Record<string,string>={
  // frame
@@ -164,7 +165,7 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'دوس على أي كلام أو صورة أو منتج في موقعك وغيّره، وكل حاجة بتتحفظ لوحدها.':'Tap any text, photo or product on your site to change it. Everything saves by itself.',
  'الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.':'The bigger things (layers, columns and motion) are in advanced mode.',
 };
-Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS);
+Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS,PHASE3_STRINGS);
 addStrings(SIMPLE_STRINGS);
 
 export {t};

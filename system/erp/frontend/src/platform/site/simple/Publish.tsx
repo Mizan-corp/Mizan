@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Shell from './Shell';
 import {t} from './simpleStrings';
-import {PublishError,buttonText,canPublish,fixHref,headline,itemView,shareLinks,statusLine,type CheckItem,type PublishClient,type PublishResult,type PublishState} from './publishModel';
+import {PublishError,buttonText,canPublish,fixHref,headline,itemView,shareLinks,statusLine,type CheckItem,type Fix,type PublishClient,type PublishResult,type PublishState} from './publishModel';
 import './publish.css';
 
 const OK=<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5"/></svg>;
@@ -25,13 +25,15 @@ export function usePublishState(client:PublishClient,enabled=true){
 
 function studioPath(){return typeof location==='undefined'?'':location.pathname}
 
-function Item({item,onFix}:{item:CheckItem;onFix:(screen:'answers'|'rebuild')=>void}){
+export type SimpleFix=Extract<Fix,{kind:'simple'}>;
+
+function Item({item,onFix}:{item:CheckItem;onFix:(fix:SimpleFix)=>void}){
  const v=itemView(item);
  const link=fixHref(item,studioPath());
  const cls='mz-btn '+(item.ok?'ghost':'soft');
  const action=link
   ?<a className={cls} href={link.href} {...(link.newTab?{target:'_blank',rel:'noopener'}:{})}>{v.action}</a>
-  :item.fix?.kind==='simple'?<button type="button" className={cls} onClick={()=>onFix(item.fix&&item.fix.kind==='simple'?item.fix.screen:'answers')}>{v.action}</button>:null;
+  :item.fix?.kind==='simple'?<button type="button" className={cls} onClick={()=>{if(item.fix?.kind==='simple')onFix(item.fix)}}>{v.action}</button>:null;
  return <li className={'sm-ck tone-'+v.tone} data-item={item.id}>
   <i aria-hidden>{item.ok?OK:WARN}</i>
   <span><b>{v.title}{v.value?<> <bdi dir="ltr">{v.value}</bdi></>:null}</b>{v.detail&&<small>{v.detail}</small>}</span>
@@ -58,7 +60,7 @@ export function Done({result,name,onBack}:{result:PublishResult|PublishState;nam
    <a className="mz-btn ghost big sm-wide" href={url!} target="_blank" rel="noopener">{t('افتحه زي العميل')}</a>
   </>}
   {kept.length>0&&<p className="sm-hint">{t('الصفحة دي فضلت مقفولة للناس زي ما انت عاملها')}: {kept.map(p=><bdi key={p.id} dir="ltr">/{p.slug} </bdi>)}</p>}
-  <section className="sm-panel sm-after"><b>{t('بعد كده')}</b><p className="sm-hint">{t('السعر والصورة والمنتج الجديد بيظهروا في الموقع على طول من المخزن. أي تعديل في الصفحات بيتحفظ مسودة، ويظهر للعملاء لما تدوس «انشر» تاني.')}</p></section>
+  <section className="sm-panel sm-after"><b>{t('بعد كده')}</b><p className="sm-hint">{t('السعر والصورة والمنتج الجديد بيظهروا في الموقع على طول من المخزن. أي تعديل في الصفحات أو القائمة بيتحفظ مسودة، ويظهر للعملاء لما تدوس «انشر» تاني.')}</p></section>
   <button type="button" className="sm-textbtn sm-center" onClick={onBack}>{t('ارجع لموقعك')}</button>
  </>;
 }
@@ -71,7 +73,7 @@ export function LiveBox({state}:{state:PublishState}){
 
 /** «انشر»: the plain checklist first (orange never blocks; red does), then one button that
     publishes every page with changes and approves the data it shows, all or nothing. */
-export default function Publish({client,name,onBack,onFix,onPublished,initial}:{client:PublishClient;name:string;onBack:()=>void;onFix:(screen:'answers'|'rebuild')=>void;onPublished:(r:PublishResult)=>void;initial?:PublishState|null}){
+export default function Publish({client,name,onBack,onFix,onPublished,initial}:{client:PublishClient;name:string;onBack:()=>void;onFix:(fix:SimpleFix)=>void;onPublished:(r:PublishResult)=>void;initial?:PublishState|null}){
  const {state,error,load,setState}=usePublishState(client);
  const [busy,setBusy]=useState(false);
  const [failure,setFailure]=useState<PublishError|null>(null),[note,setNote]=useState('');
@@ -107,7 +109,9 @@ export default function Publish({client,name,onBack,onFix,onPublished,initial}:{
   {s&&<>
    <h1>{headline(s)}</h1>
    <ul className="sm-panel sm-checks">{s.checklist.map(i=><Item key={i.id} item={i} onFix={onFix}/>)}</ul>
-   <p className="sm-hint">{blocking?t('الحاجة اللي عليها علامة حمرا لازم تتصلّح الأول، وبعدين تنشر.'):t('الحاجات اللي عليها علامة برتقاني مش بتمنع النشر. تقدر تنشر دلوقتي وتكمّلها وقت ما تحب.')}</p>
+   {blocking?<p className="sm-hint">{t('الحاجة اللي عليها علامة حمرا لازم تتصلّح الأول، وبعدين تنشر.')}</p>
+    :s.checklist.some(i=>!i.ok&&i.level==='can_wait')&&<p className="sm-hint">{t('الحاجات اللي عليها علامة برتقاني مش بتمنع النشر. تقدر تنشر دلوقتي وتكمّلها وقت ما تحب.')}</p>}
+   {s.checklist.some(i=>!i.ok&&i.fix?.kind==='erp')&&<p className="sm-hint">{t('بيفتح في تاب جديدة. ارجع هنا بعد ما تخلّص والقايمة هتتحدّث.')}</p>}
    {note&&<p className="sm-note" role="status">{note}</p>}
    {failure&&<div className="sm-alert" role="alert" ref={alertRef}>
     <p>{failure.status===403?t('الحساب ده مش من حقه ينشر الموقع. اطلب من صاحب المحل.'):failure.detail||t('مقدرناش ننشر الموقع، فما نشرناش أي صفحة والموقع زي ما هو. جرّب تاني.')}</p>

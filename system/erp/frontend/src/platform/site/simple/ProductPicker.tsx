@@ -6,9 +6,9 @@ import type {ProductFilter,ProductRow,ProductSwitches,SimpleClient} from './simp
 
 /** «اختار بنفسك»: the shop's products with one «يظهر في الموقع» switch each (ADR-017 D3/D4).
     Every switch is written at once; nothing waits for the build. */
-export default function ProductPicker({client,switches,onClose}:{client:SimpleClient;switches:ProductSwitches;onClose:()=>void}){
+export default function ProductPicker({client,switches,onClose,initialFilter='all',closeLabel}:{client:SimpleClient;switches:ProductSwitches;onClose:()=>void;initialFilter?:ProductFilter;closeLabel?:string}){
  const lang=useUILang();
- const [filter,setFilter]=useState<ProductFilter>('all'),[q,setQ]=useState(''),[page,setPage]=useState(1);
+ const [filter,setFilter]=useState<ProductFilter>(initialFilter),[q,setQ]=useState(''),[page,setPage]=useState(1);
  const [items,setItems]=useState<ProductRow[]>([]),[pages,setPages]=useState(1),[total,setTotal]=useState(0);
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState<string|null>(null);
  const [count,setCount]=useState(switches.counts.on_site);
@@ -36,10 +36,11 @@ export default function ProductPicker({client,switches,onClose}:{client:SimpleCl
  const price=(r:ProductRow)=>{const n=Number(r.price);return r.price===null||!Number.isFinite(n)?'':(getUILang()==='ar'?`${n.toLocaleString('en-US')} ج.م`:`EGP ${n.toLocaleString('en-US')}`)};
  return <div className="sm-sheet-wrap" role="presentation" onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
   <div className="sm-sheet sm-picker" role="dialog" aria-modal="true" aria-labelledby="sm-pick-title">
-   <div className="sm-sheet-head"><h2 id="sm-pick-title">{t('المنتجات اللي في الموقع')}</h2><button type="button" className="mz-btn ghost" onClick={onClose}>{t('تمام')}</button></div>
+   <div className="sm-sheet-head"><h2 id="sm-pick-title">{t('المنتجات اللي في الموقع')}</h2><button type="button" className="mz-btn ghost" onClick={onClose}>{closeLabel??t('تمام')}</button></div>
    <p className="sm-hint">{tf('{n} من {m} منتج في الموقع. الموقع بيعرض لحد {limit} منتج.',{n:count,m:switches.counts.active,limit:switches.limit})}</p>
    <input className="sm-inp" type="search" value={q} placeholder={t('دوّر على منتج')} aria-label={t('دوّر على منتج')} onChange={e=>{setQ(e.target.value);setPage(1)}}/>
    <div className="sm-chips" role="group" aria-label={t('اعرض')}>{([['all',t('الكل')],['no_photo',t('من غير صورة')],['off',t('مش في الموقع')]] as [ProductFilter,string][]).map(([k,label])=><button key={k} type="button" aria-pressed={filter===k} className={filter===k?'on':''} onClick={()=>{setFilter(k);setPage(1)}}>{label}</button>)}</div>
+   {filter==='no_photo'&&<p className="sm-hint">{t('ضيف الصور من صفحة كل منتج في المخزن')} <a className="sm-textbtn" href="/products" target="_blank" rel="noopener">{t('افتح المخزن')}</a></p>}
    {error&&<p className="sm-err" role="alert">{error}</p>}
    <ul className="sm-plist" aria-busy={loading}>
     {items.map(r=><li key={r.id}>

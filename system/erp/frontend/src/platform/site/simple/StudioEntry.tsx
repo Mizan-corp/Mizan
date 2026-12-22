@@ -4,6 +4,8 @@ import type {PreviewConfig} from '../studio/previewConfig';
 import {chooseMode,storedMode,switchMode} from './studioMode';
 import {createSimpleClient,type SimpleState} from './simpleApi';
 import OptInCard from './OptInCard';
+import {t} from './simpleStrings';
+import './menu.css';
 
 const SimpleStudio=lazy(()=>import('./SimpleStudio'));
 
@@ -22,6 +24,11 @@ export default function StudioEntry({config}:{config:PreviewConfig}){
  if(mode==='simple'&&state)return <Suspense fallback={<div className="mz-home"><div className="mz-checking" role="status">…</div></div>}><SimpleStudio apiBase={config.apiBase} initialState={state}/></Suspense>;
  // `?simple=1` offers the workspace's own opt-in (D6) on today's Studio home.
  const offer=new URLSearchParams(location.search).get('simple')==='1'&&probed;
- return <PreviewSession config={config} onSignedIn={()=>{void probe()}} onSimple={state?.enabled?()=>switchMode('simple'):undefined}
-  extra={offer?<OptInCard client={client} enabled={!!state?.enabled} onOpen={()=>switchMode('simple')}/>:undefined}/>;
+ // A fix opened from the Simple Studio's checklist (`view=publish`) has one way back to it.
+ const fixing=new URLSearchParams(location.search).get('view')==='publish'&&!!state?.enabled;
+ return <>
+  <PreviewSession config={config} onSignedIn={()=>{void probe()}} onSimple={state?.enabled?()=>switchMode('simple'):undefined}
+   extra={offer?<OptInCard client={client} enabled={!!state?.enabled} onOpen={()=>switchMode('simple')}/>:undefined}/>
+  {fixing&&<button type="button" className="sm-return" onClick={()=>switchMode('simple')}>{t('رجوع لقايمة النشر')}</button>}
+ </>;
 }

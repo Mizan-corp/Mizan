@@ -55,7 +55,7 @@ export const PUBLISH_STRINGS:Record<string,string>={
  'ابعته لعملائك على واتساب':'Send it to customers on WhatsApp','انشره على فيسبوك':'Share it on Facebook','افتحه زي العميل':'Open it as a customer',
  'ده موقع {name}: اطلب أونلاين والدفع عند الاستلام {url}':'This is {name}’s site: order online, pay on delivery {url}',
  'بعد كده':'From now on',
- 'السعر والصورة والمنتج الجديد بيظهروا في الموقع على طول من المخزن. أي تعديل في الصفحات بيتحفظ مسودة، ويظهر للعملاء لما تدوس «انشر» تاني.':'Prices, photos and new products show on the site straight from stock. Any change to your pages is saved as a draft, and reaches customers when you tap “Publish” again.',
+ 'السعر والصورة والمنتج الجديد بيظهروا في الموقع على طول من المخزن. أي تعديل في الصفحات أو القائمة بيتحفظ مسودة، ويظهر للعملاء لما تدوس «انشر» تاني.':'Prices, photos and new products show on the site straight from stock. Any change to your pages or menu is saved as a draft, and reaches customers when you tap “Publish” again.',
  'ارجع لموقعك':'Back to your site',
  'تعدّل في الصفحات نفسها من الوضع المتقدّم، وبعدين تنشر من هنا.':'You edit the pages themselves in advanced mode, then publish from here.',
  'الصفحة دي فضلت مقفولة للناس زي ما انت عاملها':'This page stayed private, as you set it',
