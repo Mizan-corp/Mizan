@@ -1,0 +1,204 @@
+// @vitest-environment jsdom
+// «يظهر في الموقع» on the products page (ADR-017 D3.4): the form's switch, the list's mark and
+// ticks, and the shop-wide «اعرض الأسعار» / «اعرض الصور». They show only where the server says the
+// switches apply (the Simple Studio is on and the user holds site.manage and inventory); the
+// switch is written after the product saves, and a refused switch reads as "saved, but not put on
+// the site", never as a refused product.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+
+const state = vi.hoisted(() => ({
+  perms: new Set<string>(["inventory", "site.manage"]),
+  get: vi.fn(),
+  put: vi.fn(),
+  post: vi.fn(),
+  toast: vi.fn(),
+}));
+
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  api: { get: state.get, put: state.put, post: state.post, postForm: vi.fn() },
+}));
+vi.mock("@/stores/auth", () => ({
+  useAuth: (sel: any) => sel({ can: (p: string) => state.perms.has(p), tenant: null, user: { id: "u1" } }),
+}));
+vi.mock("@/components/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui")>()),
+  useToast: () => ({ toast: state.toast }),
+}));
+vi.mock("@/components/kit/switch", () => ({
+  Switch: ({ checked, onCheckedChange, id, disabled }: any) => (
+    <input id={id} type="checkbox" checked={!!checked} disabled={disabled} onChange={(e) => onCheckedChange(e.target.checked)} />
+  ),
+}));
+vi.mock("@activities/general/modules/inventory/components/ProductDetail", () => ({ ProductDetailModal: () => null }));
+vi.mock("@activities/general/modules/inventory/components/ProductAddress", () => ({
+  PUBLIC_ADDRESS_KEY: "public-address",
+  ProductAddressField: () => null,
+}));
+
+import { ApiError } from "@/lib/api";
+import ProductsPage from "./ProductsPage";
+import { SITE_CONSENT_VERSION, SITE_WORDING_ID } from "../components/ProductSite";
+
+const P1 = "00000000-0000-4000-8000-000000000001";
+const P2 = "00000000-0000-4000-8000-000000000002";
+const row = (id: string, name: string) => ({
+  id, name, code: "C1", barcode: null, unit: "قطعة", retail_price: "100.00", wholesale_price: "90.00", cost_price: null,
+  company: null, category_id: null, subcategory_id: null, is_active: true, current_qty: null, image_url: null,
+});
+const SITE = {
+  consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID, recorded_schema: SITE_CONSENT_VERSION,
+  show_prices: true, show_images: false, currency: "EGP", on_site: [P1],
+  counts: { active: 2, on_site: 1, no_photo: 2 }, limit: 200, needs_align: [], public_ready: true,
+};
+
+function serve(site: unknown) {
+  state.get.mockImplementation((url: string) => {
+    if (url === "/products") return Promise.resolve({ items: [row(P1, "شاي"), row(P2, "قهوة")], total: 2, pages: 1 });
+    if (url === "/site/module-settings/inventory/simple") return site instanceof Error ? Promise.reject(site) : Promise.resolve(site);
+    if (url === "/categories" || url === "/subcategories") return Promise.resolve([]);
+    return Promise.reject(new Error("unexpected " + url));
+  });
+}
+
+function mount() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter><ProductsPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function openNewForm() {
+  fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+  const name = await waitFor(() => {
+    const input = document.getElementById("f-product-name");
+    if (!input) throw new Error("the form is not open yet");
+    return input;
+  });
+  fireEvent.change(name, { target: { value: "عصير" } });
+  fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "25" } });
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  state.perms = new Set(["inventory", "site.manage"]);
+});
+
+describe("the products page where the site switches do not apply", () => {
+  it("shows no switch and no panel when the Simple Studio is off (404)", async () => {
+    serve(new ApiError(404, "off"));
+    mount();
+    await screen.findByText("شاي");
+    expect(screen.queryByText("على الموقع")).toBeNull();
+    expect(screen.queryByText("في الموقع")).toBeNull();
+    await openNewForm();
+    expect(screen.queryByText("يظهر في الموقع")).toBeNull();
+  });
+
+  it("does not even ask without site.manage", async () => {
+    state.perms = new Set(["inventory"]);
+    serve(SITE);
+    mount();
+    await screen.findByText("شاي");
+    expect(state.get).not.toHaveBeenCalledWith("/site/module-settings/inventory/simple");
+    expect(screen.queryByText("على الموقع")).toBeNull();
+  });
+});
+
+describe("the products page with the site switches", () => {
+  it("marks the products on the site and shows the shop-wide switches and counts", async () => {
+    serve(SITE);
+    mount();
+    expect(await screen.findByText("على الموقع")).toBeTruthy();
+    const tea = screen.getByText("شاي").closest("tr")!;
+    const coffee = screen.getByText("قهوة").closest("tr")!;
+    expect(within(tea).queryByText("في الموقع")).toBeTruthy();
+    expect(within(coffee).queryByText("في الموقع")).toBeNull();
+    expect((document.getElementById("site-show-prices") as HTMLInputElement).checked).toBe(true);
+    expect((document.getElementById("site-show-images") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("starts a new product off, and writes the switch after the product saves", async () => {
+    serve(SITE);
+    state.post.mockResolvedValue({ id: P2 });
+    state.put.mockResolvedValue({ on_site_count: 2, changed: [P2], unchanged: [], dropped_inactive: [], categories_added: [] });
+    mount();
+    await screen.findByText("على الموقع");
+    await openNewForm();
+    const sw = document.getElementById("f-product-on_site") as HTMLInputElement;
+    expect(sw.checked).toBe(false);
+    fireEvent.click(sw);
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+    await waitFor(() => expect(state.put).toHaveBeenCalled());
+    expect(state.post).toHaveBeenCalledWith("/products", expect.any(Object));
+    expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/products", {
+      consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID, changes: [{ product_id: P2, on_site: true }],
+    });
+    await waitFor(() => expect(state.toast).toHaveBeenCalledWith("success", "أُضيف الصنف"));
+  });
+
+  it("does not write the switch when it was left off", async () => {
+    serve(SITE);
+    state.post.mockResolvedValue({ id: P2 });
+    mount();
+    await screen.findByText("على الموقع");
+    await openNewForm();
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+    await waitFor(() => expect(state.toast).toHaveBeenCalledWith("success", "أُضيف الصنف"));
+    expect(state.put).not.toHaveBeenCalled();
+  });
+
+  it("says plainly when the product saved but the switch did not", async () => {
+    serve(SITE);
+    state.post.mockResolvedValue({ id: P2 });
+    state.put.mockRejectedValue(new ApiError(422, "الموقع بيعرض لحد 200 منتج دلوقتي"));
+    mount();
+    await screen.findByText("على الموقع");
+    await openNewForm();
+    fireEvent.click(document.getElementById("f-product-on_site")!);
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+    await waitFor(() => expect(state.toast).toHaveBeenCalledWith(
+      "error", "حُفظ الصنف، لكن لم يُعرض في الموقع: الموقع بيعرض لحد 200 منتج دلوقتي"));
+    expect(state.toast).not.toHaveBeenCalledWith("success", expect.anything());
+  });
+
+  it("puts many products on the site from the list's ticks", async () => {
+    serve(SITE);
+    state.put.mockResolvedValue({ on_site_count: 2, changed: [P2], unchanged: [P1], dropped_inactive: [], categories_added: [] });
+    mount();
+    await screen.findByText("على الموقع");
+    fireEvent.click(screen.getByLabelText("تحديد كل أصناف الصفحة"));
+    fireEvent.click(screen.getByRole("button", { name: "اعرضها في الموقع" }));
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/products", {
+      consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID,
+      changes: [{ product_id: P1, on_site: true }, { product_id: P2, on_site: true }],
+    }));
+  });
+
+  it("writes «اعرض الصور» for the whole shop", async () => {
+    serve(SITE);
+    state.put.mockResolvedValue({ ...SITE, show_images: true });
+    mount();
+    await screen.findByText("على الموقع");
+    fireEvent.click(document.getElementById("site-show-images")!);
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/display", {
+      consent_version: SITE_CONSENT_VERSION, wording: SITE_WORDING_ID, show_prices: true, show_images: true,
+    }));
+  });
+
+  it("says when the products are not public yet, and offers to fix it", async () => {
+    serve({ ...SITE, recorded_schema: "mizan.inventory-website-cards.experimental.v3", public_ready: false });
+    state.put.mockResolvedValue(SITE);
+    mount();
+    expect(await screen.findByText(/منتجاتك لسه مش ظاهرة كلها للزوار/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "ظبّطها دلوقتي" }));
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/site/module-settings/inventory/simple/display",
+      expect.objectContaining({ show_prices: true, show_images: false })));
+  });
+});
