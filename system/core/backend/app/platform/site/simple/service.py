@@ -50,12 +50,8 @@ MSG_SLUG_RACE = "صفحة بنفس العنوان اتعملت في نفس ال�
 
 
 def is_enabled_for(slug: str | None) -> bool:
-    from app.core.config import settings
-    raw = (settings.SIMPLE_STUDIO_WORKSPACES or "").strip().lower()
-    if not raw:
-        return False
-    allowed = {x.strip() for x in raw.split(",") if x.strip()}
-    return "*" in allowed or (bool(slug) and slug.lower() in allowed)
+    from app.platform.site.simple_flag import workspace_flagged
+    return workspace_flagged(slug)
 
 
 @dataclass
