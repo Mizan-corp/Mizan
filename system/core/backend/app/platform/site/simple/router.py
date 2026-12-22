@@ -12,8 +12,10 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 
+from . import menu
 from . import publish as publisher
 from . import service
+from . import translate
 from .schemas import BuildIn, PublishIn
 
 router = APIRouter(prefix="/site/simple", tags=["Site Simple Studio"])
@@ -59,3 +61,33 @@ async def publish(data: PublishIn, db: AsyncSession = Depends(get_db), user: Use
         return await publisher.publish_all(db, data, user)
     except publisher.PublishFailed as exc:
         return JSONResponse(status_code=exc.status, content=exc.body())
+
+
+@router.get("/menu")
+async def get_menu(db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    """The menu, the category bar and the page bottom the Simple Studio edits (Phase 3): the
+    draft on a live site, the settings themselves otherwise."""
+    return await menu.get_menu(db)
+
+
+@router.put("/menu")
+async def put_menu(data: menu.MenuIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    return await menu.put_menu(db, data, user)
+
+
+@router.post("/menu/discard")
+async def discard_menu(db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    """Back to the menu visitors have now."""
+    return await menu.discard(db, user)
+
+
+@router.get("/translations")
+async def get_translations(db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    """Every text written in one site language only, with its other-language box."""
+    return await translate.get_translations(db)
+
+
+@router.put("/translations")
+async def put_translations(data: translate.TranslationsIn, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(require_enabled)):
+    return await translate.put_translations(db, data, user)

@@ -13,6 +13,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -466,13 +467,26 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
             entry["new_id"] = pid or str(uuid.uuid4())
             new_marks[entry["new_id"]] = {"role": entry["role"],
                                           "hash": kit.page_hash(entry["built"]["tree"], entry["built"]["titles"])}
-    # Header, footer and colours: the same rule through chrome_hash, and never on a live site.
+    # Header, footer and colours: the same rule through chrome_hash. On a live site the settings
+    # are what visitors get, so the kit's header and footer go into the Simple Studio's draft
+    # instead and reach visitors with «انشر» (ADR-017 D5, Phase 3).
+    from . import menu
     record = snap.record or {}
     chrome_hash = record.get("chrome_hash")
     proposed = site_service.check_settings(kit.build_settings(answers, copy, roles, facts))
+    current = menu.effective(snap)
     settings_value = None
+    draft_value = None
     if snap.live:
-        chrome = {"action": "keep", "reason": "kept_live_site"}
+        if chrome_hash and kit.settings_hash(current) == chrome_hash:
+            if kit.settings_hash(proposed) == chrome_hash:
+                chrome = {"action": "unchanged"}
+            else:
+                chrome, draft_value = {"action": "refresh", "draft": True}, proposed
+        elif CHROME in replace:
+            chrome, draft_value = {"action": "replace", "draft": True}, proposed
+        else:
+            chrome = {"action": "keep", "reason": "kept_live_site"}
     elif chrome_hash and kit.settings_hash(snap.settings_value) == chrome_hash:
         if kit.settings_hash(proposed) == chrome_hash:
             chrome = {"action": "unchanged"}
@@ -484,11 +498,47 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
         chrome, settings_value = {"action": "replace"}, proposed
     else:
         chrome = {"action": "keep", "reason": "owner_settings"}
-    if settings_value is not None:
-        chrome_hash = kit.settings_hash(settings_value)
+    kit_chrome = settings_value if settings_value is not None else draft_value
+    # Pages a visitor has to be able to reach join the menu: added at its end, never moving or
+    # removing what the owner has, each role offered once.
+    wanted = {e["role"] for e in entries if e.get("reason") not in ("archived", "not_wanted")}
+    candidates = []
+    for entry in entries:
+        if entry["role"] in menu.JOIN_ROLES and entry["role"] in wanted and entry.get("reason") != "archived":
+            built = entry["built"]
+            page = entry["page"]
+            if entry["action"] in ("create", "refresh", "replace") or page is None:
+                page = SimpleNamespace(slug=entry["slug"], titles=built["titles"])
+            candidates.append((entry["role"], page))
+    target = kit_chrome if kit_chrome is not None else current
+    joined, added, full, offered = menu.join_pages(target, candidates, answers["languages"],
+                                                   list(record.get(menu.OFFERED) or []))
+    if full:
+        warnings.append("menu_full")
+    if added:
+        joined = site_service.check_settings(joined)
+        if settings_value is not None:
+            settings_value = joined
+        elif draft_value is not None:
+            draft_value = joined
+        elif snap.live:
+            draft_value = joined
+        else:
+            settings_value = joined
+        chrome = {**chrome, "menu_added": added}
+    if kit_chrome is not None:
+        chrome_hash = kit.settings_hash(settings_value if settings_value is not None else draft_value)
     new_record = {"schema": RECORD_SCHEMA, "kit": kit.KIT, "kit_version": kit.KIT_VERSION, "answers": answers,
                   "pages": new_marks, "chrome_hash": chrome_hash}
-    same_record = all(record.get(k) == new_record[k] for k in ("kit", "kit_version", "answers", "pages", "chrome_hash"))
+    for key in menu.KEEP_KEYS:
+        if key in record:
+            new_record[key] = record[key]
+    if offered:
+        new_record[menu.OFFERED] = offered
+    if draft_value is not None:
+        new_record = menu.with_draft(new_record, draft_value, snap.settings_value)
+    compared = ("kit", "kit_version", "answers", "pages", "chrome_hash") + menu.KEEP_KEYS
+    same_record = all(record.get(k) == new_record.get(k) for k in compared)
     writes = any(e["action"] in ("create", "refresh", "replace") for e in entries) or settings_value is not None
     record_changed = writes or not same_record or snap.record is None
     new_record["built_at"] = (now or datetime.now(timezone.utc)).isoformat()

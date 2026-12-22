@@ -81,6 +81,8 @@ class PreviewRouteTests(unittest.TestCase):
             patch('app.platform.site.simple_flag.simple_studio_enabled', enabled),
             patch('app.platform.site.service.check_bound_tree', AsyncMock()),
             patch('app.platform.site.service.resolved_settings', AsyncMock(return_value=theme)),
+            # The Simple Studio's menu draft (Phase 3) is read through here; none in these tests.
+            patch('app.platform.site.simple.menu.preview_settings', AsyncMock(return_value=theme)),
             patch('app.platform.site.storefront.router.context', AsyncMock(return_value=SimpleNamespace())),
             patch('app.platform.site.storefront.router._sample_route_item', AsyncMock(side_effect=lambda db, ctx, tree: ctx)),
             patch('app.platform.site.storefront.bindings.resolve_tree', identity),

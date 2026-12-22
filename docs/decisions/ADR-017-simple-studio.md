@@ -388,6 +388,23 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
   the draft started (an advanced-Studio edit). Links can be a page, a category
   (`/category/c/<id>`), WhatsApp (`https://wa.me/…`) or another `https://` address. A phone number
   stays text, because chrome refuses `tel:` (`service.py:436`).
+  - **As built (Phase 3):** `GET/PUT /site/simple/menu` and `POST /site/simple/menu/discard`
+    (`simple/menu.py`). The draft is the whole settings value (`chrome_draft`) plus the live token it
+    started from (`chrome_base_token`); rows the owner unticks that the screen cannot rebuild from
+    the pages or categories are kept in `menu_parked`. «انشر» applies the draft first, then the
+    pages, and re-snapshots every activation row's theme in the same transaction; the checklist's
+    `menu` item counts the draft as a change and is red on a conflict (the screen offers «كمّل
+    بتعديلاتي» or «ارجع للي منشور»). The Simple preview draws with the draft.
+  - **As built:** on a live site the kit's own header and footer (untouched, `chrome_hash`) also
+    go into the draft instead of being kept. Pages a visitor must reach (services, track, account,
+    policies) that nothing links to join the end of the menu (or the footer when the menu is full),
+    never moving or removing owner links; each role is offered once (`menu_offered`), so a page the
+    owner takes out stays out. On a site that is not live, additions to owner settings are written
+    directly and the kit does not claim them (`chrome_hash` unchanged).
+  - **As built:** texts written in one language are fixed in place: `GET/PUT
+    /site/simple/translations` (`simple/translate.py`) list every element, page title and menu
+    label the checklist counts (same rule as `contentLang.missingCopyCounts`) and write the other
+    language into the page draft (snapshotted, validated), the titles or the menu draft.
 - **Phase 4: the on-page editor.**
   - The canvas is the signed-in data preview (`POST /site/data/preview`,
     `storefront/router.py:81`).

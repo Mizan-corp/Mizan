@@ -233,7 +233,7 @@ class Checklist(Base):
         pages = [page('home', bound('/shop', '/category/c/1')), page('shop', bound()), page('product', bound()),
                  page('category', bound()), page('contact')]
         items = await self.items(pages)
-        self.assertEqual(list(items), ['products', 'translation', 'phone', 'pages', 'links'])
+        self.assertEqual(list(items), ['products', 'translation', 'phone', 'pages', 'links', 'menu'])
         self.assertTrue(all(i['ok'] for i in items.values()), items)
         self.assertEqual(items['phone']['wa'], '201067790350')
         self.assertEqual(items['pages']['count'], 5)
@@ -256,7 +256,7 @@ class Checklist(Base):
         items = await self.items([home, page('product', bound())])
         tr = items['translation']
         self.assertEqual((tr['level'], tr['ok'], tr['count'], tr['count_ar']), ('can_wait', False, 3, 0))
-        self.assertEqual(tr['fix'], {'kind': 'advanced', 'page_id': str(home.id)})
+        self.assertEqual(tr['fix'], {'kind': 'simple', 'screen': 'translate'})
 
     async def test_an_arabic_only_site_has_no_translation_item(self):
         items = await self.items([page('home', titles={'ar': 'x'})], answers={**ANSWERS, 'languages': ['ar']})
