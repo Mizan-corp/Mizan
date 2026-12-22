@@ -34,7 +34,7 @@ function Thumb({tone}:{tone:'store'|'blog'|'land'}){
  const ctaBg=tone==='land'?'var(--amber)':'var(--teal)';
  return <div className="mz-mini"><div className="mz-mnav"><div className="mz-mlogo" style={{background:logoBg}}/><div className="mz-mlinks"><i/><i/><i/></div></div><div className="mz-mhero"><div className="l1"/><div className="l2"/><div className="cta" style={{background:ctaBg}}/><div className="mz-mgrid"><i/><i/><i/></div></div></div>;
 }
-export default function PreviewSession({config}:{config:PreviewConfig}){
+export default function PreviewSession({config,onSignedIn,onSimple,extra}:{config:PreviewConfig;onSignedIn?:()=>void;onSimple?:()=>void;extra?:React.ReactNode}){
   const uiLang=useUILang();
    const go=uiDir(uiLang)==='rtl'?'←':'→';
  const [state,setState]=useState<'checking'|'signin'|'ready'>('checking');
@@ -61,7 +61,7 @@ export default function PreviewSession({config}:{config:PreviewConfig}){
  useEffect(()=>{check().catch(e=>{setError(e.message);setState('signin')})},[]);
  async function signIn(e:React.FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');
   try{const result=await fetch(config.apiBase+'/auth/login',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password,tenant_slug:workspace||null})});setPassword('');
-   if(!result.ok)throw Error(result.status===429?t('محاولات كتير أوي. استنى دقيقة وبعدين جرّب تاني.'):t('اتأكد من اسم المستخدم وكلمة السر وبعدين جرّب تاني.'));await check();
+   if(!result.ok)throw Error(result.status===429?t('محاولات كتير أوي. استنى دقيقة وبعدين جرّب تاني.'):t('اتأكد من اسم المستخدم وكلمة السر وبعدين جرّب تاني.'));await check();onSignedIn?.();
   }catch(e){setError(e instanceof Error?e.message:t('تسجيل الدخول فشل.'));}finally{setBusy(false)}
  }
  function open(id:string){const url=new URL(location.href);url.searchParams.set('page',id);history.replaceState(null,'',url);setPageId(id)}
@@ -86,6 +86,7 @@ export default function PreviewSession({config}:{config:PreviewConfig}){
    <div className="mz-logo"><div className="mz-logo-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><path d="M12 4v13M8 20h8M4 8h16"/><circle cx="7" cy="12.5" r="2.6"/><circle cx="17" cy="12.5" r="2.6"/></svg></div>{t('ميزان ستوديو')}</div>
    <div className="mz-wkchip" title={workspaceLabel}>{t('مساحة عمل')} {workspaceLabel}</div>
    <div className="mz-spacer"/>
+   {onSimple&&<button type="button" className="mz-btn ghost" onClick={onSimple}>{t('الوضع البسيط')}</button>}
    <div className="mz-search-home"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("دوّر على صفحة…")} aria-label={t("دوّر على صفحة")}/></div>
    <div className="mz-avatar" aria-hidden>{name?name[0]:t('م')}</div>
   </div>
@@ -99,6 +100,7 @@ export default function PreviewSession({config}:{config:PreviewConfig}){
      <button className="mz-btn ghost big" onClick={()=>document.getElementById('mz-templates')?.scrollIntoView({behavior:'smooth'})}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>{t('اتفرّج على القوالب')}</button>
     </div>
    </div>
+   {extra}
    <div className="mz-sec-head"><h2>{t('صفحاتك')}</h2><span className="mz-count">{arNum(filtered.length)} {pagesWord(filtered.length)}{query.trim()?(getUILang()==='en'?` (of ${pages.length})`:` (من ${arNum(pages.length)})`):''}</span>{query.trim()&&<button className="mz-more" onClick={()=>setQuery('')}>{t('كل الصفحات')} {go}</button>}</div>
    {notice&&<p className="mz-home-notice" role="status">{notice}</p>}
    {creating?<NewPage api={api} onCancel={()=>setCreating(false)} onCreated={page=>{setCreating(false);open(page.id)}}/>

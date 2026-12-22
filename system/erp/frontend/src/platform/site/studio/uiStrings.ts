@@ -837,6 +837,10 @@ const en:Record<string,string>={
   " متظبط بالعربية بس. زوار النسخة الإنجليزية هيشوفوا إعداده العربي بداله. لو عايز إعداد إنجليزي، حوّل لغة المحتوى للإنجليزية واختار الكارت وظبّطه هناك.":" is set up in Arabic only. Visitors to the English version will get its Arabic setup instead. For an English setup, switch the content language to English, select the card and set it up there.",
   " متظبط بالإنجليزية بس. زوار النسخة العربية هيشوفوا إعداده الإنجليزي بداله. لو عايز إعداد عربي، حوّل لغة المحتوى للعربية واختار الكارت وظبّطه هناك.":" is set up in English only. Visitors to the Arabic version will get its English setup instead. For an Arabic setup, switch the content language to Arabic, select the card and set it up there.",
   "الصفحة بتنشر عادي.":"The page still publishes.",
+  "الوضع البسيط":"Simple mode",
 };
 export function t(ar:string):string{if(current==='ar')return ar;const v=en[ar];return v&&v.length>0?v:ar;}
+// A screen with its own catalogue (the Simple Studio) adds its pairs here; an existing key keeps its English.
+export function addStrings(more:Record<string,string>){for(const [k,v] of Object.entries(more))if(!(k in en))en[k]=v;}
+export function hasString(ar:string):boolean{return typeof en[ar]==='string'&&en[ar].length>0;}
 
