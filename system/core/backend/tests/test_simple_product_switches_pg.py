@@ -162,6 +162,20 @@ class LiveSwitchTests(unittest.IsolatedAsyncioTestCase):
             current_tenant_id.reset(token)
         return listing, category, slugs
 
+    async def hidden_category(self, address):
+        """The category the not-available notice offers for a product address, over real SQL."""
+        from app.activities.general.modules.inventory.storefront import cards
+        from app.framework.storefront_runtime import SourceContext
+        from app.platform.tenancy.context import current_tenant_id
+
+        ctx = SourceContext(self.tid, 'ar', frozenset({'inventory'}), audience='public')
+        token = current_tenant_id.set(self.tid)
+        try:
+            async with self.sm() as s:
+                return await cards.hidden_route_item_category(s, ctx, address)
+        finally:
+            current_tenant_id.reset(token)
+
     async def test_switches_end_to_end(self):
         from app.activities.general.modules.inventory.storefront import cards, provider
         from app.activities.general.modules.inventory.storefront import simple as s
@@ -241,6 +255,11 @@ class LiveSwitchTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({r['item_key'] for r in category}, {str(self.a)})
             self.assertIsNone(slugs['قهوة'])
             self.assertEqual((await self.stored())[provider.SETTING_KEY]['categories'], [str(self.cat), str(self.cat2)])
+            # Its address now answers the not-available notice, which may lead on to the
+            # category it is filed under (still on the site), and only for a single active match.
+            self.assertEqual(await self.hidden_category('قهوة'), str(self.cat))
+            self.assertIsNone(await self.hidden_category('موقوف'))
+            self.assertIsNone(await self.hidden_category('مش-موجود'))
 
             # Prices off: no price is read, and no currency is recorded.
             out = (await self.call('PUT', '/display', {**consent, 'show_prices': False, 'show_images': False})).json()

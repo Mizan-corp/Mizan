@@ -76,6 +76,18 @@ def moved_product_slug(db):
     return resolve
 
 
+def hidden_product_category(db):
+    """A product address that answers nothing -> the published category its product is
+    filed under, for the not-available notice's way on. Explicit trusted registration,
+    never client metadata."""
+    from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+    async def resolve(context, slug):
+        if 'inventory' not in context.active_modules:
+            return None
+        return await inventory_cards.hidden_route_item_category(db, context, slug)
+    return resolve
+
+
 def route_availability(db):
     """Visitor-notice gate for dynamic template routes (/site/.../{p|c}/<id>).
 

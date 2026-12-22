@@ -22,6 +22,7 @@ import re
 import time
 import uuid
 from html import escape as html_escape
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -310,9 +311,27 @@ _ROUTE_NOTICE = {
 }
 _ROUTE_NOTICE_BACK = {"en": "Back to the shop", "ar": "العودة إلى المتجر"}
 
+# A product address that answers nothing (never existed, or the owner switched
+# «يظهر في الموقع» off). Nothing in it comes from the product: the visitor already typed
+# the address, and the page adds only the ways on into the site.
+_PRODUCT_NOTICE = {
+    "en": ("This product is not available right now", "You can find other products in the shop."),
+    "ar": ("المنتج ده مش متاح دلوقتي", "تقدر تلاقي منتجات تانية في المتجر."),
+}
+_PRODUCT_NOTICE_SHOP = {"en": "Browse the shop", "ar": "تصفّح المتجر"}
+_PRODUCT_NOTICE_CATEGORY = {"en": "More from this category", "ar": "منتجات من نفس الفئة"}
+
+# A site address no published page answers on (/site/<slug>/about).
+_PAGE_NOTICE = {
+    "en": ("This page doesn't exist", "The address may have changed, or the page was removed."),
+    "ar": ("الصفحة دي مش موجودة", "ممكن يكون العنوان اتغيّر أو الصفحة اتشالت."),
+}
+_PAGE_NOTICE_HOME = {"en": "Go to the home page", "ar": "الرجوع للصفحة الرئيسية"}
+
 
 def _route_notice_document(titles, lang_override: str | None, theme: dict | None,
-                           link_base: str, back: bool) -> str:
+                           link_base: str, back: bool, *, wording: dict | None = None,
+                           links: list | None = None, own_title: bool = False) -> str:
     """The missing-record notice inside the site's own header and footer.
 
     It used to be a standalone bare page: a visitor who followed an old or wrong
@@ -320,24 +339,32 @@ def _route_notice_document(titles, lang_override: str | None, theme: dict | None
     a way back into the shop. This renders the same wording as an ordinary site page,
     through the activation's theme snapshot like every other public page, and keeps the
     visitor's language on every link (render._site_link). Still noindex, still a 404.
+
+    `titles` only decides the languages (and, unless `own_title`, the document title).
+    `wording` is {lang: (heading, text)}; `links` is [(labels per language, root-relative
+    href)], the first one primary. Without `links`, `back` adds the one link home.
     """
     from app.platform.site.render import render_document
     titles = titles if isinstance(titles, dict) else {}
+    wording = wording or _ROUTE_NOTICE
     languages = [k for k in titles.keys() if isinstance(k, str) and k] or ["en"]
     lang = _page_language(titles, lang_override)
     default_lang = _page_language(titles, None)
-    notice_lang = lang if lang in _ROUTE_NOTICE else "en"
-    heading, subtext = _ROUTE_NOTICE[notice_lang]
-    title = titles.get(lang)
+    notice_lang = lang if lang in wording else "en"
+    heading, subtext = wording[notice_lang]
+    title = None if own_title else titles.get(lang)
     if not isinstance(title, str) or not title:
         title = heading
     copy = [{"id": "n_notice000head", "type": "heading", "settings": {"desktop": {"level": 1, "size": "m"}},
              "content": {lang: {"text": heading}}},
             {"id": "n_notice000text", "type": "text", "settings": {},
              "content": {lang: {"html": f"<p>{html_escape(subtext)}</p>"}}}]
-    if back:
-        copy.append({"id": "n_notice000back", "type": "button", "settings": {"desktop": {"style": "primary"}},
-                     "content": {lang: {"label": _ROUTE_NOTICE_BACK[notice_lang], "href": "/"}}})
+    if links is None:
+        links = [(_ROUTE_NOTICE_BACK, "/")] if back else []
+    for index, (labels, href) in enumerate(links):
+        copy.append({"id": "n_notice000back" if index == 0 else f"n_notice000link{index}", "type": "button",
+                     "settings": {"desktop": {"style": "primary" if index == 0 else "secondary"}},
+                     "content": {lang: {"label": labels[notice_lang], "href": href}}})
     tree = {"id": "n_notice000root", "type": "section", "settings": {}, "content": {}, "children": [
         {"id": "n_notice000cols", "type": "columns", "settings": {"desktop": {"columns": 1}}, "content": {},
          "children": [{"id": "n_notice0000col", "type": "column",
@@ -368,6 +395,105 @@ async def _function_page_path(db: AsyncSession, host: str, slug: str, tenant_id,
         if isinstance(path, str) and _SLUG_RE.fullmatch(path) and await _activation(db, host, slug, path) is not None:
             return f"/{path}"
     return None
+
+
+def _reads_url_record(tree) -> bool:
+    """Whether a page is a template that renders the record its address names
+    (a product page, a category page): opened at its bare address it has nothing to show."""
+    from app.platform.site import service
+    refs = service.route_references(tree)
+    return bool(refs.get("p") or refs.get("c"))
+
+
+async def _template_free_page(db: AsyncSession, host: str, slug: str, tenant_id, where: str,
+                              prefer: str, want_route: str | None) -> str | None:
+    """The first published, publicly enabled page matching `where`, `prefer` by address
+    first, then by address. `want_route` "c" asks for a category template; None asks for a
+    page that reads no URL record (a template is never the place to send a visitor)."""
+    from app.platform.site import service
+    rows = (await db.execute(text(
+        "SELECT slug, published_tree FROM site_pages WHERE tenant_id = :t AND status = 'published'"
+        " AND published_tree IS NOT NULL AND " + where +
+        " ORDER BY (slug = :prefer) DESC, slug LIMIT 10"
+    ), {"t": tenant_id, "prefer": prefer})).all()
+    for page in rows:
+        path = page.slug
+        if not isinstance(path, str) or not _SLUG_RE.fullmatch(path):
+            continue
+        refs = service.route_references(page.published_tree)
+        if want_route is None and (refs.get("p") or refs.get("c")):
+            continue
+        if want_route is not None and not refs.get(want_route):
+            continue
+        if await _activation(db, host, slug, path) is not None:
+            return f"/{path}"
+    return None
+
+
+async def _shop_page_path(db: AsyncSession, host: str, slug: str, tenant_id) -> str | None:
+    """The site's shop page: its page at /shop, else the first page that lays out product
+    cards, never the home page and never a product or category template. None when the site
+    has none a visitor can open."""
+    return await _template_free_page(
+        db, host, slug, tenant_id,
+        "NOT is_home AND (slug = 'shop' OR jsonb_path_exists(published_tree, '$.**.card'))",
+        "shop", None)
+
+
+async def _category_page_path(db: AsyncSession, host: str, slug: str, tenant_id) -> str | None:
+    """The site's category page (the template /<page>/c/<id> renders), or None."""
+    return await _template_free_page(
+        db, host, slug, tenant_id,
+        "jsonb_path_exists(published_tree, '$.** ? (@.category == \"route\")')",
+        "category", "c")
+
+
+async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Request) -> HTMLResponse:
+    """A site address no published page answers on: the site's own not-found page.
+
+    Only for a site that is live here (enabled activations for this host and slug, an
+    active workspace, and on a per-workspace host the workspace's own slug, exactly as
+    _activation keys it) and has a published page among them. That page decides the
+    languages and the theme snapshot the notice wears: the home page when there is one,
+    so the 404 looks like the site's front door. Unknown, draft and archived pages answer
+    alike. Anything else - an unknown site - stays the generic 404.
+    """
+    by_tenant_slug = _workspace_label(host) is not None
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    try:
+        rows = (await db.execute(text(
+            "SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme"
+            " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
+            " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE AND t.status = 'active'"
+            + (" AND t.slug = :s" if by_tenant_slug else "")
+            + " ORDER BY a.page_path LIMIT 200"
+        ), {"h": host, "s": slug})).all()
+    finally:
+        await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
+    tenants = {r.tid for r in rows}
+    if len(tenants) != 1:
+        raise _not_found()
+    tid = next(iter(tenants))
+    themes = {r.page_path: r.activation_theme for r in rows}
+    try:
+        await bind_tenant(db, tid)
+        page = (await db.execute(text(
+            "SELECT slug, COALESCE(published_titles, titles) AS titles, is_home FROM site_pages"
+            " WHERE tenant_id = :t AND status = 'published' AND published_tree IS NOT NULL"
+            " AND slug = ANY(:paths) ORDER BY is_home DESC, slug LIMIT 1"
+        ), {"t": tid, "paths": list(themes)})).first()
+        if page is None:
+            raise _not_found()
+        theme = themes.get(page.slug)
+        home = bool(page.is_home)
+        links = [(_PAGE_NOTICE_HOME, "/")] if home else []
+        return HTMLResponse(_route_notice_document(page.titles, request.query_params.get("lang"),
+                                                   theme if isinstance(theme, dict) else {},
+                                                   f"/site/{slug}", back=home, wording=_PAGE_NOTICE,
+                                                   links=links, own_title=True),
+                            status_code=404, headers=_HEADERS)
+    finally:
+        current_tenant_id.set(None)
 
 
 def _find_cart(node):
@@ -695,6 +821,40 @@ async def _moved_product_slug(db: AsyncSession, tid, route_slug: str) -> str | N
     return await moved_product_slug(db)(context, route_slug)
 
 
+async def _hidden_product_category(db: AsyncSession, tid, route_slug: str) -> str | None:
+    """For a product address that answers nothing: the published category (or subcategory)
+    the product it names is filed under, so the notice can lead on to it. None when the
+    address names no single product or its category is not on the site; never anything
+    else about the product."""
+    from app.framework.storefront_runtime import SourceContext
+    from app.platform.site.storefront.registry import hidden_product_category
+    context = SourceContext(tid, "ar", frozenset(await get_active_modules(db)),
+                            audience="public", route_item=None)
+    return await hidden_product_category(db)(context, route_slug)
+
+
+async def _product_notice_links(db: AsyncSession, host: str, slug: str, tid, route_slug: str,
+                                has_home: bool) -> list:
+    """The ways on from a product address that answers nothing: the shop (the home page
+    when the site has no shop page), and the product's category page when its category is
+    still on the site."""
+    links = []
+    shop = await _shop_page_path(db, host, slug, tid)
+    if shop is not None:
+        links.append((_PRODUCT_NOTICE_SHOP, shop))
+    elif has_home:
+        links.append((_PRODUCT_NOTICE_SHOP, "/"))
+    try:
+        category = await _hidden_product_category(db, tid, route_slug)
+    except SourceUnavailable:
+        category = None
+    if category:
+        category_page = await _category_page_path(db, host, slug, tid)
+        if category_page is not None:
+            links.append((_PRODUCT_NOTICE_CATEGORY, f"{category_page}/c/{category}"))
+    return links
+
+
 @router.api_route("/site/{slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @router.api_route("/site/{slug}/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def public_home(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
@@ -717,11 +877,11 @@ async def public_page(slug: str, page_path: str, request: Request, db: AsyncSess
 async def public_page_item(slug: str, page_path: str, kind: str, item_id: str, request: Request,
                            db: AsyncSession = Depends(get_db)):
     if kind not in ("p", "c"):
-        raise _not_found()
+        return await _unknown_address(slug, request, db)
     try:
         normalized = str(uuid.UUID(item_id))
     except (ValueError, TypeError, AttributeError):
-        raise _not_found() from None
+        return await _unknown_address(slug, request, db)
     return await _serve_public(slug, page_path, kind, normalized, request, db)
 
 
@@ -734,8 +894,36 @@ _PRODUCT_SLUG_RE = re.compile(r"[^\s/]{1,120}")
 @router.api_route("/site/{slug}/product/{item_slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def public_product(slug: str, item_slug: str, request: Request, db: AsyncSession = Depends(get_db)):
     if not _PRODUCT_SLUG_RE.fullmatch(item_slug):
-        raise _not_found()
+        return await _unknown_address(slug, request, db)
     return await _serve_public(slug, "product", "p", None, request, db, route_slug=item_slug)
+
+
+# Last on purpose: any other site address (/site/<slug>/en/about, /site/<slug>/a/b/c)
+# answers with the site's not-found page instead of the framework's JSON 404.
+@router.api_route("/site/{slug}/{rest:path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def public_unknown(slug: str, rest: str, request: Request, db: AsyncSession = Depends(get_db)):
+    _workspace_gate(_public_host(request), slug)
+    trimmed = rest.rstrip("/")
+    if trimmed != rest and trimmed and not trimmed.startswith("/") and _SLUG_RE.fullmatch(slug):
+        # /site/<slug>/shop/ is the shop page: the framework used to redirect a trailing
+        # slash when no route matched, and this route now matches everything.
+        url = getattr(request, "url", None)
+        query = url.query if url is not None else ""
+        return RedirectResponse(f"/site/{slug}/{quote(trimmed, safe='/')}" + (f"?{query}" if query else ""),
+                                status_code=307)
+    return await _unknown_address(slug, request, db)
+
+
+async def _unknown_address(slug: str, request: Request, db: AsyncSession) -> HTMLResponse:
+    """An address no visitor route serves, behind the same host gate and rate limit."""
+    host = _public_host(request)
+    _workspace_gate(host, slug)
+    if not _SLUG_RE.fullmatch(slug):
+        raise _not_found()
+    client = request.client.host if request.client else "unknown"
+    if not _rate_ok(f"{client}:{host}"):
+        raise _not_found()
+    return await _site_not_found(db, host, slug, request)
 
 
 async def _serve_public(slug: str, page_path: str, kind: str | None, route_item: str | None,
@@ -756,15 +944,19 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         if home is None:
             return HTMLResponse(_no_home_page_html(), status_code=404)
         page_path = home
-    if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
+    if not _SLUG_RE.fullmatch(slug):
         raise _not_found()
     client = request.client.host if request.client else "unknown"
     if not _rate_ok(f"{client}:{host}"):
         raise _not_found()
+    if not _SLUG_RE.fullmatch(page_path):
+        return await _site_not_found(db, host, slug, request)
 
     row = await _activation(db, host, slug, page_path)
     if row is None or row.tstatus != "active":
-        raise _not_found()
+        # Unknown, draft and archived pages of a live site all get the site's own
+        # not-found page; a site that is not live here gets the generic 404.
+        return await _site_not_found(db, host, slug, request)
 
     try:
         await bind_tenant(db, row.tid)
@@ -775,7 +967,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             " FROM site_pages WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
         ), {"p": page_path, "t": row.tid})).first()
         if page is None:
-            raise _not_found()
+            return await _site_not_found(db, host, slug, request)
         # The header's brand links to the site root only when the workspace has a home
         # page that address can serve. The home lookup rides along with the page read, so
         # a page view costs no extra round trip.
@@ -787,11 +979,19 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         lang_q = request.query_params.get("lang")
         lang_suffix = f"?lang={lang_q}" if isinstance(lang_q, str) and PAGE_LANGUAGE.fullmatch(lang_q) else ""
 
-        def notice() -> HTMLResponse:
+        def notice(**wording) -> HTMLResponse:
             return HTMLResponse(_route_notice_document(page.titles, lang_q, theme, f"/site/{slug}",
-                                                       back=site_root is not None),
+                                                       back=site_root is not None, **wording),
                                 status_code=404, headers=_HEADERS)
 
+        if route_item is None and route_slug is None and not at_root and _reads_url_record(page.published_tree):
+            # A product or category template opened at its bare address (/product) has no
+            # record to show and rendered an empty page between header and footer. The
+            # visitor is sent on to the shop, or to the home page when there is no shop page.
+            target = await _shop_page_path(db, host, slug, row.tid)
+            if target is None or target == f"/{page_path}":
+                target = ""
+            return RedirectResponse(f"/site/{slug}{target}{lang_suffix}", status_code=302)
         if route_slug is not None:
             # Public product address: the URL segment selects the record, and the
             # resolver only ever matches records the recorded consent already
@@ -807,7 +1007,12 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 moved = await _moved_product_slug(db, row.tid, route_slug)
                 if moved:
                     return RedirectResponse(f"/site/{slug}/product/{moved}{lang_suffix}", status_code=301)
-                return notice()
+                # Still a 404 (the item is gone as far as search is concerned), but one
+                # that leads on: to the shop, and to the product's category when that is
+                # still on the site.
+                links = await _product_notice_links(db, host, slug, row.tid, route_slug,
+                                                    has_home=site_root is not None)
+                return notice(wording=_PRODUCT_NOTICE, links=links, own_title=True)
             kind = "p"
         if route_slug is None and kind == "p" and page_path == "product":
             # The canonical product address is /product/<slug> (owner decision). The
