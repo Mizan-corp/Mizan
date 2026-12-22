@@ -334,7 +334,7 @@ async def inventory_print_report(db: AsyncSession, warehouse_id: uuid.UUID, with
                COALESCE(p.retail_price, 0) AS retail
         FROM products p
         LEFT JOIN subcategories sc ON sc.id = p.subcategory_id
-        LEFT JOIN categories c ON c.id = sc.category_id
+        LEFT JOIN categories c ON c.id = COALESCE(p.category_id, sc.category_id)
         LEFT JOIN bal ON bal.product_id = p.id
         WHERE p.is_active
         ORDER BY NULLIF(c.code, '') NULLS LAST, c.name NULLS LAST, NULLIF(sc.code, '') NULLS LAST, sc.name,

@@ -158,7 +158,7 @@ async def export_products(db: AsyncSession = Depends(get_db), user: User = Depen
                c.name as category, s.name as subcategory, p.stock_status, p.extra
         FROM products p
         LEFT JOIN subcategories s ON s.id = p.subcategory_id
-        LEFT JOIN categories c ON c.id = s.category_id
+        LEFT JOIN categories c ON c.id = COALESCE(p.category_id, s.category_id)
         ORDER BY p.name LIMIT :lim
     """, {"lim": EXPORT_LIMIT}, "المنتجات", "product")
     return _download(data, "products.xlsx")

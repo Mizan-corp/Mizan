@@ -166,9 +166,10 @@ class CategoryLinkageTests(unittest.IsolatedAsyncioTestCase):
         self.db.execute.return_value = all_rows((P1, 'In category', None, None))
         rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
         self.assertEqual(rows, [{'item_key': str(P1), 'name': 'In category', 'price': None, 'image': None}])
+        # Membership is the product's own category column (v145): a plain-category catalogue has no
+        # subcategory to join through, so the predicate is on the product row itself.
         stmt = self.db.execute.call_args.args[0]
-        from sqlalchemy.sql import Join
-        self.assertTrue(any(isinstance(f, Join) for f in stmt.get_final_froms()))
+        self.assertIn('products.category_id', str(stmt.whereclause))
 
     async def test_malformed_category_identity_fails_closed(self):
         for bad in ('not-a-uuid', str(CAT).upper(), '', 42):

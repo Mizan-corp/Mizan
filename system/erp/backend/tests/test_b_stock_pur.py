@@ -82,7 +82,7 @@ async def _env() -> dict:
             users[role] = User(id=uuid.uuid4(), tenant_id=t, username=f"{role[:5]}_{t.hex[:8]}", full_name=role,
                                role=role if own is None else "cashier", password_hash=hash_password("Pass123!"),
                                is_manager=role == "manager", permissions=grants[role], is_active=True)
-        product = Product(id=uuid.uuid4(), tenant_id=t, subcategory_id=sub.id, name="عصير برتقال", code=f"P-{t.hex[:6]}",
+        product = Product(id=uuid.uuid4(), tenant_id=t, category_id=cat.id, subcategory_id=sub.id, name="عصير برتقال", code=f"P-{t.hex[:6]}",
                           barcode=f"62{t.int % 10**11:011d}", retail_price=D("100"), cost_price=D("60"),
                           stock_status="tracked", is_active=True)
         supplier = Supplier(id=uuid.uuid4(), tenant_id=t, name="مورد", balance=D("0"))

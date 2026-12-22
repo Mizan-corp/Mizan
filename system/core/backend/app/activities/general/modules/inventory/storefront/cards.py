@@ -346,17 +346,17 @@ async def read_category_products(db, context, category_id, limit):
     consented = publication['products']
     if not consented:
         return []
-    from app.activities.general.modules.inventory.models.product import Subcategory
     columns = [Product.id, Product.name, Product.name_en]
     if policy['show_price']:
         columns.append(Product.retail_price)
     if policy['show_image']:
         columns.append(Product.image_url)
+    # The product's own category (v145), so a catalogue filed under plain categories - the shape a
+    # fresh workspace starts with - populates a category page exactly as a subcategory tree does.
     rows = (await db.execute(
         select(*columns)
-        .join(Subcategory, Product.subcategory_id == Subcategory.id)
         .where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
-               Product.id.in_(consented), Subcategory.category_id == category_uuid)
+               Product.id.in_(consented), Product.category_id == category_uuid)
         .order_by(Product.id).limit(limit))).all()
     out = []
     for row in rows:

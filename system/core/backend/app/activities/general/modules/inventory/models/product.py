@@ -45,6 +45,9 @@ class Product(TenantScoped, Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     # Values of the fields variants and the workspace add (app/framework/fields.py).
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    # The category the product is filed under (v145). The subcategory, when set, is a refinement of
+    # it and always belongs to it, so the category is the one column every category read can use.
+    category_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True)
     subcategory_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("subcategories.id", ondelete="RESTRICT"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     # Secondary-language name. The record's own name stays the Arabic one; a bilingual

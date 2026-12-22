@@ -131,8 +131,12 @@
           "label": "التكلفة"
         },
         {
-          "key": "subcategory_id",
+          "key": "category_id",
           "label": "التصنيف"
+        },
+        {
+          "key": "subcategory_id",
+          "label": "التصنيف الفرعي (اختياري)"
         },
         {
           "key": "tax_code",

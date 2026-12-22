@@ -116,14 +116,22 @@ async def delete_category(db: AsyncSession, cat_id: uuid.UUID) -> None:
     cat = result.scalar_one_or_none()
     if not cat:
         raise NotFoundError(CATEGORY_NOT_FOUND)
+    # A product counts whether it is filed under the category itself or under one of its
+    # subcategories (v145): the category is the product's own column now, and the subcategory
+    # join is kept so a row written before that column existed still blocks the delete.
     count = await db.scalar(sqlt(
-        "SELECT COUNT(*) FROM products p JOIN subcategories s ON s.id = p.subcategory_id WHERE s.category_id = :id AND p.is_active = true"
+        "SELECT COUNT(*) FROM products p LEFT JOIN subcategories s ON s.id = p.subcategory_id "
+        "WHERE (p.category_id = :id OR s.category_id = :id) AND p.is_active = true"
     ), {"id": cat_id})
     if count and count > 0:
         raise BusinessError(f"لا يمكن حذف التصنيف — يوجد {count} منتج نشط مرتبط به")
-    # Detach soft-deleted (inactive) products so FK RESTRICT doesn't block deletion
+    # Detach soft-deleted (inactive) products so FK RESTRICT doesn't block deletion: first their
+    # subcategory (it goes with the category), then the category itself.
     await db.execute(sqlt(
         "UPDATE products SET subcategory_id = NULL FROM subcategories s WHERE s.category_id = :id AND products.subcategory_id = s.id AND products.is_active = false"
+    ), {"id": cat_id})
+    await db.execute(sqlt(
+        "UPDATE products SET category_id = NULL WHERE category_id = :id AND is_active = false"
     ), {"id": cat_id})
     await db.delete(cat)
     await db.commit()
@@ -225,8 +233,15 @@ async def list_products(
         base_q = base_q.where(Product.subcategory_id == subcategory_id)
         count_q = count_q.where(Product.subcategory_id == subcategory_id)
     if category_id:
-        base_q = base_q.join(Subcategory).where(Subcategory.category_id == category_id)
-        count_q = count_q.join(Subcategory).where(Subcategory.category_id == category_id)
+        # The product's own category (v145), or - for a row written before that column - the
+        # category of the subcategory it sits in. A product filed under a child belongs to the
+        # parent too, which is what makes the catalogue's category filter work for both shapes.
+        in_category = or_(
+            Product.category_id == category_id,
+            Product.subcategory_id.in_(select(Subcategory.id).where(Subcategory.category_id == category_id)),
+        )
+        base_q = base_q.where(in_category)
+        count_q = count_q.where(in_category)
 
     base_q = base_q.order_by(func.nullif(Product.code, '').asc().nullslast(), Product.name)
 
@@ -327,12 +342,31 @@ async def _check_subcategory_exists(db: AsyncSession, subcategory_id: uuid.UUID 
         raise NotFoundError(SUBCATEGORY_NOT_FOUND)
 
 
+async def _check_category_exists(db: AsyncSession, category_id: uuid.UUID | None) -> None:
+    if category_id and not await db.scalar(select(Category.id).where(Category.id == category_id)):
+        raise NotFoundError(CATEGORY_NOT_FOUND)
+
+
+async def _filing_category(db: AsyncSession, subcategory_id: uuid.UUID | None,
+                           category_id: uuid.UUID | None) -> uuid.UUID | None:
+    """The category a product is filed under: the subcategory's own category when a subcategory is
+    given (so the two can never disagree), otherwise the category as given. Both are checked to be
+    this workspace's, so an id from elsewhere is a 404 rather than a foreign-key error."""
+    if subcategory_id:
+        sub = await db.scalar(select(Subcategory).where(Subcategory.id == subcategory_id))
+        if not sub:
+            raise NotFoundError(SUBCATEGORY_NOT_FOUND)
+        return sub.category_id
+    await _check_category_exists(db, category_id)
+    return category_id
+
+
 async def create_product(db: AsyncSession, data: ProductCreate, current_user_id: uuid.UUID) -> ProductOut:
     payload = data.model_dump()
     for key in ("code", "barcode", "name_en"):
         if not payload.get(key):
             payload[key] = None
-    await _check_subcategory_exists(db, data.subcategory_id)
+    payload["category_id"] = await _filing_category(db, data.subcategory_id, data.category_id)
     await ensure_barcode_free(db, payload["barcode"])
     payload["extra"] = await _clean_extra(db, payload.get("extra"))
     if payload.get("slug"):
@@ -389,11 +423,25 @@ async def update_product(
     payload = data.model_dump(exclude_none=True)
     if payload.pop("clear_subcategory", False) and "subcategory_id" not in payload:
         payload["subcategory_id"] = None
+    if payload.pop("clear_category", False) and "category_id" not in payload:
+        # Unfiling the product unfiles its subcategory too: a subcategory cannot outlive the
+        # category it belongs to.
+        payload["category_id"] = None
+        payload["subcategory_id"] = None
     for key in ("code", "barcode", "name_en"):
         if key in payload and not payload[key]:
             payload[key] = None  # "" clears it
-    if "subcategory_id" in payload:
-        await _check_subcategory_exists(db, payload["subcategory_id"])
+    if payload.get("subcategory_id"):
+        # The subcategory decides the category; the two are always consistent.
+        payload["category_id"] = await _filing_category(db, payload["subcategory_id"], None)
+    elif "category_id" in payload:
+        await _check_category_exists(db, payload["category_id"])
+        current_sub = payload.get("subcategory_id", p.subcategory_id)
+        if current_sub and payload["category_id"] is not None:
+            owner = await db.scalar(select(Subcategory.category_id).where(Subcategory.id == current_sub))
+            if owner != payload["category_id"]:
+                # The refinement no longer belongs to the category it is being filed under.
+                payload["subcategory_id"] = None
     if "slug" in payload:
         payload["slug"] = clean_slug(payload["slug"]) if payload["slug"] else None
         if payload["slug"]:
@@ -585,11 +633,13 @@ async def move_product(
 
     # Validate new subcategory exists
     sub_result = await db.execute(select(Subcategory).where(Subcategory.id == new_subcategory_id))
-    if not sub_result.scalar_one_or_none():
+    new_sub = sub_result.scalar_one_or_none()
+    if not new_sub:
         raise NotFoundError("التصنيف الفرعي الجديد غير موجود")
 
     old_subcat = str(p.subcategory_id)
     p.subcategory_id = new_subcategory_id
+    p.category_id = new_sub.category_id
     await audit_log(db, "product", "move", current_user.id, current_user.full_name, product_id, {"from_subcategory": old_subcat, "to_subcategory": str(p.subcategory_id)}, "نقل منتج بين الفئات")
     await db.commit()
     return {"detail": "Moved"}

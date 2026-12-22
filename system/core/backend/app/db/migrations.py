@@ -5082,3 +5082,20 @@ MIGRATIONS.append(("v144_products_allow_backorder", """
        AND extra IS NOT NULL
        AND lower(COALESCE(extra->>'allow_backorder', '')) IN ('true', 't', '1');
 """))
+
+
+# A product's category. Until now a product could only be filed under a subcategory, and its
+# category was whatever that subcategory belonged to - so a workspace whose catalogue is plain
+# categories (six categories, no children: the common first shape, and the shape the rebuild proof
+# hit) had no way to file a product at all: the product form's picker was empty and the storefront's
+# category filter could never populate. products.category_id makes the category the filing and the
+# subcategory a refinement of it. Additive and idempotent; existing rows are backfilled from their
+# subcategory, which is exactly what every read already derived, so nothing changes for them.
+MIGRATIONS.append(("v145_products_category_id", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS category_id uuid
+        REFERENCES categories(id) ON DELETE SET NULL;
+    UPDATE products p SET category_id = s.category_id
+      FROM subcategories s
+     WHERE s.id = p.subcategory_id AND p.category_id IS NULL;
+    CREATE INDEX IF NOT EXISTS ix_products_category_id ON products (category_id);
+"""))

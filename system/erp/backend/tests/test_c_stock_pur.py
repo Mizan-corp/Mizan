@@ -73,7 +73,7 @@ async def _env(accounting: bool = False, extra_modules: tuple = ()) -> dict:
                                permissions=standard_permissions(role), is_active=True)
         cat = Category(id=uuid.uuid4(), tenant_id=t, name="مشروبات")
         sub = Subcategory(id=uuid.uuid4(), tenant_id=t, category_id=cat.id, name="عصائر")
-        product = Product(id=uuid.uuid4(), tenant_id=t, name="صنف مخزن", code=f"P-{t.hex[:6]}", subcategory_id=sub.id,
+        product = Product(id=uuid.uuid4(), tenant_id=t, category_id=cat.id, name="صنف مخزن", code=f"P-{t.hex[:6]}", subcategory_id=sub.id,
                           retail_price=D("100"), cost_price=D("60"), stock_status="tracked", is_active=True)
         other = Product(id=uuid.uuid4(), tenant_id=t, name="صنف آخر", code=f"Q-{t.hex[:6]}",
                         retail_price=D("40"), cost_price=D("20"), stock_status="tracked", is_active=True)

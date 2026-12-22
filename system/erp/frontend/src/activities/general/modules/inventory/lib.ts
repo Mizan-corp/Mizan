@@ -76,6 +76,14 @@ export function groupSubcategories(categories: Category[], subcategories: Subcat
   }));
 }
 
+/** The subcategories of one category: the product form's second picker, limited to the category the
+ *  product is filed under. Empty before a category is chosen, and for a category with no children -
+ *  a plain-category catalogue files products on the category alone. */
+export function subcategoriesOf(subcategories: Subcategory[], categoryId: string): Subcategory[] {
+  if (!categoryId) return [];
+  return subcategories.filter((s) => s.category_id === categoryId);
+}
+
 /** What one collection's items cost (each at its average cost, as stock is valued, × its quantity);
  *  null when a cost is hidden from the user (or unknown), so no partial figure is shown. */
 export function componentsCost(items: CollectionItem[] | null | undefined): Decimal | null {
