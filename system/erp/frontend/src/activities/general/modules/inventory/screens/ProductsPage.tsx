@@ -7,12 +7,12 @@
  * Primary action (per state): populated → فتح بطاقة الصنف (الصف)؛ filtered-empty → «مسح البحث»؛ first-empty → «منتج جديد»؛ error → «إعادة المحاولة»
  * Secondary action: «صنف جديد» دائمًا في رأس الصفحة؛ عرض الأصناف الموقوفة
  * Required states: loading (skeleton), error (retry), filtered-empty (reset), first-use-empty, populated
- * Responsive: 1440 جدول كامل؛ 768 إخفاء الجملة/الشركة؛ 390 كود + اسم مقصوص + تجزئة + حالة
+ * Responsive: 1440 جدول كامل؛ 768 إخفاء الجملة/الشركة؛ 390 صورة صغيرة + الاسم كامل على سطرين + السعر تحته + «يظهر في الموقع» جنبه، والباقي في بطاقة الصنف
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { api } from "@/lib/api";
+import { ImageOff, Plus } from "lucide-react";
+import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
 import { Button, Empty, ErrorBox, Modal, Select, Spinner, Input, useToast } from "@/components/ui";
 import { SearchField, TablePagination, TableShell } from "@/components/app/shared";
@@ -22,7 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
 import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
-import { subcategoriesOf } from "@activities/general/modules/inventory/lib";
+import { imageSrc, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import { BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inventory/components/ProductSwitches";
@@ -271,14 +271,19 @@ export default function ProductsPage() {
                            className="size-4 cursor-pointer rounded border-border accent-primary" />
                   </TableHead>
                 )}
-                <TableHead>الكود</TableHead>
+                <TableHead className="hidden sm:table-cell">الكود</TableHead>
                 <TableHead>الاسم</TableHead>
                 <TableHead className="hidden md:table-cell">التصنيف</TableHead>
-                <TableHead className="text-end">تجزئة</TableHead>
+                <TableHead className="hidden sm:table-cell text-end">تجزئة</TableHead>
                 <TableHead className="hidden sm:table-cell text-end">جملة</TableHead>
                 <TableHead className="hidden lg:table-cell text-end">الرصيد</TableHead>
-                <TableHead>الحالة</TableHead>
-                {siteState && <TableHead className="whitespace-nowrap">{L("يظهر في الموقع", "On the site")}</TableHead>}
+                <TableHead className="hidden sm:table-cell">الحالة</TableHead>
+                {siteState && (
+                  <TableHead className="whitespace-nowrap">
+                    <span className="sm:hidden">{L("في الموقع", "On site")}</span>
+                    <span className="hidden sm:inline">{L("يظهر في الموقع", "On the site")}</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -291,13 +296,23 @@ export default function ProductsPage() {
                              className="size-4 cursor-pointer rounded border-border accent-primary" />
                     </TableCell>
                   )}
-                  <TableCell className="num text-xs text-muted-foreground" dir="ltr">{p.code ?? "—"}</TableCell>
-                  <TableCell className="w-full max-w-0 truncate font-medium">{p.name}</TableCell>
+                  <TableCell className="num hidden sm:table-cell text-xs text-muted-foreground" dir="ltr">{p.code ?? "—"}</TableCell>
+                  {/* The whole name on up to two lines, never cut to a few letters: on a phone it is
+                      the row's only text, with its picture and price; the rest opens in the card. */}
+                  <TableCell className="w-full max-w-0 whitespace-normal font-medium">
+                    <div className="flex items-center gap-3">
+                      <ProductThumb src={imageSrc(p.image_url, apiUrl)} />
+                      <div className="min-w-0 flex-1">
+                        <span className="line-clamp-2 break-words leading-snug" title={p.name}>{p.name}</span>
+                        <span className="num mt-0.5 block text-xs text-muted-foreground sm:hidden">{money(p.retail_price)}</span>
+                      </div>
+                    </div>
+                  </TableCell>
                   <TableCell className="hidden md:table-cell text-muted-foreground">{(p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—"}</TableCell>
-                  <TableCell className="num text-end font-semibold">{money(p.retail_price)}</TableCell>
+                  <TableCell className="num hidden sm:table-cell text-end font-semibold">{money(p.retail_price)}</TableCell>
                   <TableCell className="num hidden sm:table-cell text-end">{money(p.wholesale_price)}</TableCell>
                   <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? `${fq(p.current_qty)} ${p.unit}` : "—"}</TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <div className="flex flex-wrap items-center gap-1">
                       <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? "نشط" : "موقوف"}</KitBadge>
                     </div>
@@ -414,5 +429,17 @@ export default function ProductsPage() {
         </form>
       </Modal>
     </div>
+  );
+}
+
+/** The row's small picture, so a product is recognised at a glance; a quiet frame when it has none. */
+function ProductThumb({ src }: { src: string | null }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-background" aria-hidden="true">
+      {src && !broken
+        ? <img src={src} alt="" loading="lazy" className="size-full object-cover" onError={() => setBroken(true)} />
+        : <ImageOff className="size-4 text-muted-foreground/70" />}
+    </span>
   );
 }
