@@ -51,6 +51,27 @@ class TheTableMatchesTheStudio(unittest.TestCase):
         self.assertEqual(render._PRESET_COPY, studio)
 
 
+PRESET_COPY_TS = PRESETS.with_name("presetCopy.ts")
+
+
+def _studio_copy_table() -> dict:
+    """presetCopy.ts's PRESET_COPY, which the Studio's missing-language count reads."""
+    source = PRESET_COPY_TS.read_text(encoding="utf-8")
+    body = source[source.index("PRESET_COPY"):source.index("};")]
+    found: dict = {}
+    for ntype, entries in re.findall(r"([a-z_]+): \{(.*?)\}(?:,|\s*$)", body, re.S):
+        for key, ar, en in re.findall(r"([a-z_]+): \['([^']*)', '([^']*)'\]", entries):
+            found.setdefault(ntype, {})[key] = (ar, en)
+    return found
+
+
+class TheStudiosCountReadsTheSameTable(unittest.TestCase):
+    def test_the_studio_table_is_the_server_table(self):
+        # The Studio must count an untouched default as translated exactly when the public
+        # page prints it in the page language (the false «ناقصه النسخة العربية» warning).
+        self.assertEqual(_studio_copy_table(), render._PRESET_COPY)
+
+
 class AnUntouchedDefaultReadsInThePageLanguage(unittest.TestCase):
     def test_an_english_default_renders_its_arabic_on_the_arabic_page(self):
         for ntype, keys in render._PRESET_COPY.items():

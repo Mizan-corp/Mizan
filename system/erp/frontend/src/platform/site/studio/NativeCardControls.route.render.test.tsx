@@ -40,3 +40,25 @@ it('names the real product address on a page-link element and switches it back t
  fireEvent.click(view.getByRole('button',{name:'Static'}));
  expect(onChange).toHaveBeenCalledWith(null);
 });
+
+// Acceptance rerun, 22 Dec: once the card was connected the panel still offered "Use this column
+// as a product card", which would have replaced the page-link card with a repeating one.
+it('stops offering to turn the column into a card once it is one',()=>{
+ setUILang('en');
+ const view=render(h(NativeCardControls,{node:column(f.source),language:'en',apiBase:'',soloRow:true,onSoloRow:()=>{},onChange:()=>{},routePage:true}));
+ expect(view.queryByText('Use this column as a product card')).toBeNull();
+ cleanup();
+ const before=render(h(NativeCardControls,{node:column(f.seed),language:'en',apiBase:'',soloRow:true,onSoloRow:()=>{},onChange:()=>{},routePage:true}));
+ expect(before.getByText('Use this column as a product card')).toBeTruthy();
+});
+
+// «بدون عنوان» is "Untitled" (an element with no text yet), not "No address".
+it('names an element with no text yet "Untitled" in the English Studio',()=>{
+ setUILang('en');
+ const blank=structuredClone(column(f.seed));
+ for(const child of blank.children!)child.content={};
+ const view=render(h(NativeCardControls,{node:blank,language:'en',apiBase:'',soloRow:true,onSoloRow:()=>{},onChange:()=>{},routePage:true}));
+ const options=Array.from(view.container.querySelectorAll('option')).map(o=>o.textContent);
+ expect(options).toContain('heading · Untitled');
+ expect(options.join()).not.toContain('No address');
+});

@@ -95,7 +95,12 @@
        {
         "id": "n_name0001",
         "type": "heading",
-        "settings": {},
+        "settings": {
+         "desktop": {
+          "level": 1,
+          "size": "m"
+         }
+        },
         "content": {
          "en": {
           "text": "Product name"
@@ -197,7 +202,12 @@
         {
          "id": "n_d1a2ead131e72132",
          "type": "heading",
-         "settings": {},
+         "settings": {
+          "desktop": {
+           "level": 1,
+           "size": "m"
+          }
+         },
          "content": {
           "en": {
            "text": "MSI Modern 15"
@@ -298,7 +308,12 @@
         {
          "id": "n_d1a2ead131e72132",
          "type": "heading",
-         "settings": {},
+         "settings": {
+          "desktop": {
+           "level": 1,
+           "size": "m"
+          }
+         },
          "content": {
           "en": {
            "text": "Product name"
