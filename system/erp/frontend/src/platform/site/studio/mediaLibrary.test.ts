@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMediaClient, isInUseError, registerMediaClient, mediaClient } from './mediaLibrary';
 import { SiteApiError } from './sitePages';
 
@@ -17,6 +17,17 @@ describe('media library client', () => {
     const out = await api.list();
     expect(out.items).toEqual([item]);
     expect(calls).toEqual(['/__studio/api/site/media']);
+  });
+
+  it('sends the hosted session bearer on the list call', async () => {
+    vi.stubEnv('VITE_STUDIO_API', 'https://studio.example/api');
+    (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => JSON.stringify({ token: 'tok-abc' }) };
+    let seen: RequestInit | undefined;
+    const api = createMediaClient({ baseUrl: 'https://studio.example/api', fetchImpl: async (_i, init) => { seen = init; return res(200, { items: [item], total_bytes: 10 }); } });
+    await api.list();
+    expect((seen?.headers as Record<string, string>)['Authorization']).toBe('Bearer tok-abc');
+    vi.unstubAllEnvs();
+    delete (globalThis as { localStorage?: unknown }).localStorage;
   });
 
   it('uploads as multipart with the CSRF echo, never a JSON content type', async () => {

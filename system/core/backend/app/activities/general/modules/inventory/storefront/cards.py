@@ -3,7 +3,7 @@ import json
 from uuid import UUID
 from sqlalchemy import select
 from app.framework.storefront_runtime import SourceUnavailable
-from app.framework.storefront_values import money_value, media_value
+from app.framework.storefront_values import money_value, media_value, product_name_for_language
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import current_tenant_id
 from app.framework.files import WorkspaceFile
@@ -36,7 +36,12 @@ _DESCRIPTION_MAX = 2000
 
 def card_policy(raw, *, schema=SCHEMA):
     if raw is None:
-        return {'products': (), 'show_price': False, 'show_image': False, 'show_description': False, 'currency': None}
+        # The empty policy carries every field the settings panel reads, availability included:
+        # the panel refuses a response that is missing one, and a workspace that has never saved a
+        # policy is exactly the case where it used to get an incomplete one - so the panel showed
+        # "Card policy response unverified", every box off, and no way to save (no edit token).
+        return {'products': (), 'show_price': False, 'show_image': False, 'show_description': False,
+                'show_availability': False, 'currency': None}
     try:
         value = json.loads(raw)
     except (TypeError, ValueError):
@@ -76,6 +81,14 @@ def card_policy(raw, *, schema=SCHEMA):
     return {'products': parsed, 'show_price': value['show_price'], 'show_image': value['show_image'], 'show_description': show_description, 'show_availability': show_availability, 'currency': currency}
 
 
+def stale_selections(chosen, available):
+    """Stored selections the writer would refuse because the catalogue no longer offers them.
+
+    The owner still has to see them: the panel can only clear a selection it can show.
+    """
+    return [str(x) for x in chosen if str(x) not in available]
+
+
 def stored_policy(raw):
     """Read path for the settings UI: accept either consent version.
 
@@ -113,6 +126,19 @@ async def display_consent(db, context):
     if not isinstance(value, dict) or value.get('schema') not in accepted:
         return None
     return card_policy(raw, schema=value['schema'])
+
+
+async def _catalogue_products(db, context):
+    """The catalogue selection is the one product gate for the whole site.
+
+    A product the owner put in the site catalogue selection may appear; the card
+    policy decides presentation only (price, image, description, currency), never
+    a second allowlist that silently drops a product the owner already selected.
+    """
+    from app.activities.general.modules.inventory.storefront import provider as _provider
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == _provider.SETTING_KEY))
+    return _provider.publication_ids(raw)['products']
 
 
 async def element_consent(db, context):
@@ -162,7 +188,8 @@ async def read_cards(db, context, limit, products=None):
     # same multi-version read the settings UI uses. Parsing with the v0 default
     # here refused every row saved by the current (v2-stamping) writer.
     policy = stored_policy(raw)
-    selected=policy['products']
+    catalogue=await _catalogue_products(db, context)
+    selected=catalogue
     if products is not None:
         try:
             if not isinstance(products,list) or len(products)>6 or any(not isinstance(x,str) or str(UUID(x))!=x for x in products) or len(set(products))!=len(products):
@@ -173,21 +200,31 @@ async def read_cards(db, context, limit, products=None):
         # Revoked products drop out of the rendered rows; still-consented
         # selections and the rest of the page keep rendering. An empty
         # remainder hides the card row downstream (project_cards zero rows).
-        selected=tuple(x for x in selected if x in policy['products'])
+        selected=tuple(x for x in selected if x in catalogue)
     if not selected:
         return []
     # Do not even select optional fields before explicit field-level opt-in.
-    columns = [Product.id, Product.name]
+    columns = [Product.id, Product.name, Product.name_en]
     if policy['show_price']:
         columns.append(Product.retail_price)
     if policy['show_image']:
         columns.append(Product.image_url)
     rows = (await db.execute(select(*columns).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(selected)).order_by(Product.id).limit(limit))).all()
+    return await _row_cards(db, context, rows, policy)
+
+
+async def _row_cards(db, context, rows, policy):
+    """Provider rows -> the bounded card fields the projection renders.
+
+    Optional columns are read only after their field-level opt-in, which is why the
+    selection order in every reader above has to match the pop order here.
+    """
     out = []
     for row in rows:
-        product_id, name, *optional = row
+        product_id, name, name_en, *optional = row
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise SourceUnavailable('Invalid bounded website product name.')
+        name = product_name_for_language(name, name_en, context.language)
         price = money_value(optional.pop(0), policy['currency']) if policy['show_price'] else None
         image = None
         if policy['show_image']:
@@ -199,6 +236,72 @@ async def read_cards(db, context, limit, products=None):
                 image = media_value(url, name, context.tenant_id)
         out.append({'item_key': str(product_id), 'name': name, 'price': price, 'image': image})
     return out
+
+
+# Listing mode page sizes. The allowlist is the server's, not the studio's: a stored
+# plan asking for anything else is refused here rather than laid out.
+LIST_PER_PAGE = (6, 12, 24)
+
+
+def _public_consent_recorded(raw, context):
+    """Public reads need the wording that named public pages (v3), or v4 after it."""
+    if context.audience != 'public':
+        return
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded not in (SCHEMA_V3, SCHEMA_V4):
+        raise SourceUnavailable('Public product display requires the current website display consent.')
+
+
+def listing_page_bounds(total: int, per_page: int, page) -> tuple[int, int]:
+    """The page a request gets, and how many pages there are.
+
+    One page is the floor: a catalogue with nothing in it is page 1 of 1, not zero
+    pages of zero. A number past the end answers the last page, and anything that is
+    not a positive integer answers page one, so a visitor URL can never fail here.
+    """
+    pages = max(1, -(-max(0, total) // per_page))
+    number = page if type(page) is int and page > 0 else 1
+    return min(number, pages), pages
+
+
+async def read_catalogue_page(db, context, per_page, page=None):
+    """One page of the whole consented catalogue, for a listing-mode card column.
+
+    A listing is not a pinned selection: the catalogue selection stays the single
+    product gate, so a product the owner adds to it later appears without a new page
+    approval. Returns (rows, page_number, page_count). A page number past the end
+    answers the last page, and a catalogue with nothing in it answers page 1 of 1 with
+    no rows, so a visitor URL can never fail on its own shape or on an empty shop.
+    """
+    if (current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules
+            or type(per_page) is not int or per_page not in LIST_PER_PAGE):
+        raise SourceUnavailable('Website catalogue listing source unavailable.')
+    raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    _public_consent_recorded(raw, context)
+    policy = stored_policy(raw)
+    catalogue = await _catalogue_products(db, context)
+    if not catalogue:
+        return [], 1, 1
+    # Do not even select optional fields before explicit field-level opt-in.
+    columns = [Product.id, Product.name, Product.name_en]
+    if policy['show_price']:
+        columns.append(Product.retail_price)
+    if policy['show_image']:
+        columns.append(Product.image_url)
+    from sqlalchemy import func
+    total = await db.scalar(select(func.count()).select_from(Product).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)))
+    total = int(total or 0)
+    number, pages = listing_page_bounds(total, per_page, page)
+    if total == 0:
+        return [], number, pages
+    rows = (await db.execute(select(*columns).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)
+    ).order_by(Product.id).limit(per_page).offset((number - 1) * per_page))).all()
+    return await _row_cards(db, context, rows, policy), number, pages
 
 
 async def read_category_products(db, context, category_id, limit):
@@ -239,27 +342,33 @@ async def read_category_products(db, context, category_id, limit):
     publication_raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id,
         StoreSetting.key == _provider.SETTING_KEY))
-    if category_uuid not in _provider.publication_ids(publication_raw)['categories']:
+    publication = _provider.publication_ids(publication_raw)
+    if category_uuid not in publication['categories']:
         return []
-    if not policy['products']:
+    # One gate: the catalogue selection decides which products may appear on the
+    # site. The card policy keeps deciding presentation (price, image), not a
+    # second allowlist that silently drops products the owner already selected.
+    consented = publication['products']
+    if not consented:
         return []
-    from app.activities.general.modules.inventory.models.product import Subcategory
-    columns = [Product.id, Product.name]
+    columns = [Product.id, Product.name, Product.name_en]
     if policy['show_price']:
         columns.append(Product.retail_price)
     if policy['show_image']:
         columns.append(Product.image_url)
+    # The product's own category (v145), so a catalogue filed under plain categories - the shape a
+    # fresh workspace starts with - populates a category page exactly as a subcategory tree does.
     rows = (await db.execute(
         select(*columns)
-        .join(Subcategory, Product.subcategory_id == Subcategory.id)
         .where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
-               Product.id.in_(policy['products']), Subcategory.category_id == category_uuid)
+               Product.id.in_(consented), Product.category_id == category_uuid)
         .order_by(Product.id).limit(limit))).all()
     out = []
     for row in rows:
-        product_id, name, *optional = row
+        product_id, name, name_en, *optional = row
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise SourceUnavailable('Invalid bounded website product name.')
+        name = product_name_for_language(name, name_en, context.language)
         price = money_value(optional.pop(0), policy['currency']) if policy['show_price'] else None
         image = None
         if policy['show_image']:
@@ -301,7 +410,9 @@ async def read_scoped_item(db, context, item_key, fields):
     if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 4 or set(fields) - {'name', 'price', 'image', 'description'}:
         raise SourceUnavailable('Invalid bound field selection.')
     consent = await element_consent(db, context)
-    if consent is None or product_id not in consent['products']:
+    if consent is None:
+        return None
+    if product_id not in await _catalogue_products(db, context):
         return None
     return await _read_item_row(db, context, product_id, fields, consent)
 
@@ -375,7 +486,7 @@ async def read_route_item(db, context, item_key, fields):
     if recorded != SCHEMA_V4:
         return None
     consent = card_policy(raw, schema=SCHEMA_V4)
-    if product_id not in consent['products']:
+    if product_id not in await _catalogue_products(db, context):
         return None
     return await _read_item_row(db, context, product_id, fields, consent)
 
@@ -399,7 +510,13 @@ async def _availability(db, context, product_id):
 
 
 async def _read_item_row(db, context, product_id, fields, consent):
-    columns = [Product.id, Product.name]
+    # The item's own name is shown in every language it is recorded in, so the
+    # scoped and URL-selected readers carry the secondary name exactly as the
+    # card readers do. This widened the consent-pinned column set on purpose
+    # (2026-12-08, docs/studio-consent-scope-v4-name-languages.md): the name was
+    # always part of what a name consent unlocks; its other language is the same
+    # field, not a new one. Optional display fields stay opt-in.
+    columns = [Product.id, Product.name, Product.name_en]
     if 'price' in fields and consent['show_price']:
         columns.append(Product.retail_price)
     if 'image' in fields and consent['show_image']:
@@ -411,9 +528,10 @@ async def _read_item_row(db, context, product_id, fields, consent):
         Product.id == product_id))).first()
     if row is None:
         return None
-    product_id, name, *optional = row
+    product_id, name, name_en, *optional = row
     if not isinstance(name, str) or not name.strip() or len(name) > 200:
         raise SourceUnavailable('Invalid bounded website product name.')
+    name = product_name_for_language(name, name_en, context.language)
     item = {'name': name, 'price': None, 'image': None, 'description': None}
     if 'availability' in fields and consent.get('show_availability'):
         item['availability'] = await _availability(db, context, product_id)
@@ -487,6 +605,52 @@ async def resolve_route_item_slug(db, context, slug):
         return None
     by_name = [r.id for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
     return str(by_name[0]) if len(by_name) == 1 else None
+
+
+async def public_slug_for_item(db, context, item_key):
+    """Consented product id -> its public address segment (/product/<slug>).
+
+    The reverse of resolve_route_item_slug, used to send the page-scoped id
+    address to the canonical one. A product's own slug wins; a product without
+    one uses its normalized name. Answers None when the record is not currently
+    exposable, or when the key would resolve to a different or ambiguous record,
+    so a redirect never lands on a 404 or on the wrong product."""
+    if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        raise SourceUnavailable('Website element source unavailable.')
+    from uuid import UUID
+    try:
+        product_id = UUID(item_key)
+    except (TypeError, ValueError):
+        return None
+    if str(product_id) != item_key:
+        return None
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded != SCHEMA_V4:
+        return None
+    consent = card_policy(raw, schema=SCHEMA_V4)
+    if not consent['products']:
+        return None
+    rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.id.in_(consent['products'])))).all()
+    mine = [r for r in rows if str(r.id) == item_key]
+    if not mine:
+        return None
+    wanted = _public_slug_key(mine[0].slug or mine[0].name)
+    if not wanted:
+        return None
+    # Mirror the forward resolver exactly: a stored slug answers for its own key,
+    # and a name only answers for products that have no slug at all.
+    by_slug = [str(r.id) for r in rows if r.slug and _public_slug_key(r.slug) == wanted]
+    if by_slug:
+        return wanted if by_slug == [item_key] else None
+    by_name = [str(r.id) for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
+    return wanted if by_name == [item_key] else None
 
 
 async def probe_route_items(db, context, limit=24):

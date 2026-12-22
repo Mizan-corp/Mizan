@@ -1,11 +1,11 @@
 import {nativeTreeKey,safeNativeUrl} from './nativeTree';
 import type {SiteSettingsValue} from './sitePages';
 export type ChromePart='header'|'footer';
-export type ChromeVariant='header_inline'|'header_centered'|'footer_split'|'footer_stacked';
-export const chromeCatalog:{id:ChromeVariant;part:ChromePart;name:string}[]=[{id:'header_inline',part:'header',name:'Inline navigation'},{id:'header_centered',part:'header',name:'Centered navigation'},{id:'footer_split',part:'footer',name:'Split footer'},{id:'footer_stacked',part:'footer',name:'Stacked footer'}];
+export type ChromeVariant='header_inline'|'header_centered'|'header_band'|'footer_split'|'footer_stacked';
+export const chromeCatalog:{id:ChromeVariant;part:ChromePart;name:string}[]=[{id:'header_inline',part:'header',name:'Inline navigation'},{id:'header_centered',part:'header',name:'Centered navigation'},{id:'header_band',part:'header',name:'Navigation band'},{id:'footer_split',part:'footer',name:'Split footer'},{id:'footer_stacked',part:'footer',name:'Stacked footer'}];
 export function chromePreset(value:SiteSettingsValue,variant:ChromeVariant):SiteSettingsValue{
  const next=structuredClone(value);
- if(variant.startsWith('header_'))next.header={...next.header,brand:next.header?.brand??'Your brand',links:next.header?.links??[{label:'About',href:'/about'},{label:'Contact',href:'/contact'}],actions:next.header?.actions??[],layout:variant==='header_centered'?'centered':'inline'};
+ if(variant.startsWith('header_'))next.header={...next.header,brand:next.header?.brand??'Your brand',links:next.header?.links??[{label:'About',href:'/about'},{label:'Contact',href:'/contact'}],actions:next.header?.actions??[],layout:variant==='header_centered'?'centered':variant==='header_band'?'band':'inline'};
  else next.footer={...next.footer,lines:next.footer?.lines??['Your brand. Your story.'],links:next.footer?.links??[{label:'Contact',href:'/contact'}],layout:variant==='footer_stacked'?'stacked':'split'};
  return next;
 }
@@ -18,6 +18,22 @@ export function labelProblem(value:unknown,limit=40):string|null{
   const text=map[key];if(typeof text!=='string'||!text.trim()||text.length>limit||text!==text.trim())return `Each language label must be 1-${limit} characters without outer spaces.`;}
  return null;
 }
+/** A link row the owner has added but not filled in yet: no label, and the placeholder href. It
+ * carries nothing, so it is dropped before the save is checked and sent - otherwise one added row
+ * made the whole shared design unsavable, with nothing in the row itself to say what was wrong. */
+export function blankLink(link:unknown):boolean{
+ if(!link||typeof link!=='object')return false;
+ const l=link as Record<string,unknown>;
+ return typeof l.label==='string'&&!l.label.trim()&&(l.href===undefined||l.href===''||l.href==='/');
+}
+export function pruneBlankLinks(value:SiteSettingsValue):SiteSettingsValue{
+ const next=structuredClone(value) as any;
+ for(const part of ['header','footer']as const){const s=next[part];if(!s)continue;
+  for(const field of (part==='header'?['links','actions','bar_links']:['links']))if(Array.isArray(s[field]))s[field]=s[field].filter((l:unknown)=>!blankLink(l));
+  if(part==='footer'&&Array.isArray(s.groups))s.groups=s.groups.map((g:any)=>({...g,links:Array.isArray(g?.links)?g.links.filter((l:unknown)=>!blankLink(l)):g?.links}));
+ }
+ return next as SiteSettingsValue;
+}
 /** Refuse a lossy shared save. Unknown metadata stays in memory but is not silently dropped by API normalization. */
 export function chromeProblems(value:SiteSettingsValue):string[]{
  const errors:string[]=[];
@@ -27,7 +43,7 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
 
  const devH=(s:any)=>{if(!s||typeof s!=='object'||Array.isArray(s))return undefined;const o:Record<string,unknown>={};if(s.density==='comfortable'||s.density==='compact')o.density=s.density;if(s.hide_search===true)o.hide_search=true;if(s.hide_bar===true)o.hide_bar=true;return Object.keys(o).length?o:undefined};
  const normalized=structuredClone(value);
- for(const part of ['header','footer']as const){const s=value[part];if(s)normalized[part]=(part==='header'?{brand:(value.header?.brand??'').trim(),links:value.header?.links??[],actions:value.header?.actions??[],...(value.header?.layout?{layout:value.header.layout}:{}),...(value.header?.surface?{surface:value.header.surface}:{}),...(value.header?.sticky!==undefined?{sticky:value.header.sticky}:{}),...(value.header?.logo?{logo:value.header.logo}:{}),...(value.header?.search_enabled!==undefined?{search_enabled:value.header.search_enabled}:{}),...(value.header?.search_target?{search_target:value.header.search_target}:{}),...(value.header?.search_placeholder?.trim()?{search_placeholder:value.header.search_placeholder.trim()}:{}),...(value.header?.search_style?{search_style:value.header.search_style}:{}),...(value.header?.bar_style?{bar_style:value.header.bar_style}:{}),...(value.header?.density?{density:value.header.density}:{}),...(value.header?.row_align?{row_align:value.header.row_align}:{}),...(value.header?.row_gap?{row_gap:value.header.row_gap}:{}),...(value.header?.element_order?.length?{element_order:value.header.element_order}:{}),...(value.header?.gap_px!==undefined?{gap_px:value.header.gap_px}:{}),...(devH(value.header?.tablet)?{tablet:devH(value.header?.tablet)}:{}),...(devH(value.header?.mobile)?{mobile:devH(value.header?.mobile)}:{}),...(value.header?.icons?{icons:value.header.icons}:{}),...(value.header?.bar_links?{bar_links:value.header.bar_links}:{}),...(value.header?.bar_cta_label?.trim()?{bar_cta_label:value.header.bar_cta_label.trim()}:{}),...(value.header?.bar_cta_labels?{bar_cta_labels:value.header.bar_cta_labels}:{}),...(value.header?.search_placeholder_labels?{search_placeholder_labels:value.header.search_placeholder_labels}:{}),...(value.header?.bar_cta_href?{bar_cta_href:value.header.bar_cta_href}:{})}:{lines:value.footer?.lines??[],links:value.footer?.links??[],...(value.footer?.layout?{layout:value.footer.layout}:{}),...(value.footer?.surface?{surface:value.footer.surface}:{}),...(value.footer?.groups?.length?{groups:value.footer.groups}:{}),...(value.footer?.socials?.length?{socials:value.footer.socials}:{})})as never;}
+ for(const part of ['header','footer']as const){const s=value[part];if(s)normalized[part]=(part==='header'?{brand:(value.header?.brand??'').trim(),links:value.header?.links??[],actions:value.header?.actions??[],...(value.header?.logo_alt?{logo_alt:value.header.logo_alt}:{}),...(value.header?.layout?{layout:value.header.layout}:{}),...(value.header?.surface?{surface:value.header.surface}:{}),...(value.header?.sticky!==undefined?{sticky:value.header.sticky}:{}),...(value.header?.logo?{logo:value.header.logo}:{}),...(value.header?.search_enabled!==undefined?{search_enabled:value.header.search_enabled}:{}),...(value.header?.search_target?{search_target:value.header.search_target}:{}),...(value.header?.search_placeholder?.trim()?{search_placeholder:value.header.search_placeholder.trim()}:{}),...(value.header?.search_style?{search_style:value.header.search_style}:{}),...(value.header?.bar_style?{bar_style:value.header.bar_style}:{}),...(value.header?.density?{density:value.header.density}:{}),...(value.header?.row_align?{row_align:value.header.row_align}:{}),...(value.header?.row_gap?{row_gap:value.header.row_gap}:{}),...(value.header?.element_order?.length?{element_order:value.header.element_order}:{}),...(value.header?.gap_px!==undefined?{gap_px:value.header.gap_px}:{}),...(devH(value.header?.tablet)?{tablet:devH(value.header?.tablet)}:{}),...(devH(value.header?.mobile)?{mobile:devH(value.header?.mobile)}:{}),...(value.header?.icons?{icons:value.header.icons}:{}),...(value.header?.bar_links?{bar_links:value.header.bar_links}:{}),...(value.header?.bar_cta_label?.trim()?{bar_cta_label:value.header.bar_cta_label.trim()}:{}),...(value.header?.bar_cta_labels?{bar_cta_labels:value.header.bar_cta_labels}:{}),...(value.header?.search_placeholder_labels?{search_placeholder_labels:value.header.search_placeholder_labels}:{}),...(value.header?.bar_cta_href?{bar_cta_href:value.header.bar_cta_href}:{}),...(value.header?.show_brand_with_logo===true?{show_brand_with_logo:true}:{})}:{lines:value.footer?.lines??[],links:value.footer?.links??[],...(value.footer?.layout?{layout:value.footer.layout}:{}),...(value.footer?.surface?{surface:value.footer.surface}:{}),...(value.footer?.groups?.length?{groups:value.footer.groups}:{}),...(value.footer?.socials?.length?{socials:value.footer.socials}:{})})as never;}
  if(nativeTreeKey(normalized)!==nativeTreeKey(value))errors.push('Shared settings are not in the supported lossless format.');
 
  if(value.colors&&(Object.keys(value.colors).some(k=>k!=='light')||!value.colors.light||Object.entries(value.colors.light).some(([k,v])=>!['background','foreground','card','primary','primary-foreground','dark','dark-foreground','dark-raised'].includes(k)||!/^#[0-9a-fA-F]{6}$/.test(v))))errors.push('Shared colors contain unsupported values.');
@@ -37,16 +53,27 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
  if(Object.keys(value).some(k=>!['header','footer','colors','typography','shape','follow_workspace'].includes(k)))errors.push('Shared settings contain fields this editor cannot preserve.');
  if(value.follow_workspace!==undefined&&typeof value.follow_workspace!=='boolean')errors.push('Shared follow_workspace flag is not a boolean.');
  for(const part of ['header','footer'] as const){const section=value[part];if(!section)continue;
-  if(Object.keys(section).some(k=>!(part==='header'?['brand','logo','links','actions','layout','surface','sticky','search_enabled','search_target','search_placeholder','search_style','bar_style','density','row_align','row_gap','gap_px','element_order','tablet','mobile','icons','bar_links','bar_cta_label','bar_cta_labels','bar_cta_href','search_placeholder_labels']:['lines','links','groups','socials','layout','surface']).includes(k)))errors.push('Shared '+part+' has unsupported fields.');
-  for(const field of part==='header'?['links','actions','bar_links']:['links']){const links=(section as Record<string,unknown>)[field];if(links!==undefined&&(!Array.isArray(links)||links.length>(field==='actions'?4:field==='bar_links'?12:8)||links.some(l=>!l||Object.keys(l).some(k=>!['label','href','labels'].includes(k))||(l.labels!==undefined&&!!labelProblem(l.labels))||typeof l.label!=='string'||l.label!==l.label.trim()||!l.label.trim()||l.label.length>40||typeof l.href!=='string'||l.href.length>200||!safeNativeUrl(l.href)||!(/^(\/|#|https:\/\/)/.test(l.href)))))errors.push('Use a label and safe /path, #anchor or https:// link for every '+field+'.');}
+  if(Object.keys(section).some(k=>!(part==='header'?['brand','logo','logo_alt','links','actions','layout','surface','sticky','search_enabled','search_target','search_placeholder','search_style','bar_style','density','row_align','row_gap','gap_px','element_order','tablet','mobile','icons','bar_links','bar_cta_label','bar_cta_labels','bar_cta_href','search_placeholder_labels','show_brand_with_logo']:['lines','links','groups','socials','layout','surface']).includes(k)))errors.push('Shared '+part+' has unsupported fields.');
+  // One message per offending row, naming the row: a single sentence for every link said nothing
+  // about which one was wrong, so an added empty row read as a panel that refused to save.
+  for(const field of part==='header'?['links','actions','bar_links']:['links']){const links=(section as Record<string,unknown>)[field];if(links===undefined)continue;
+   const label=field==='actions'?'action':field==='bar_links'?'category bar row':'navigation row';
+   if(!Array.isArray(links)||links.length>(field==='actions'?4:field==='bar_links'?12:8)){errors.push('Too many '+field+': keep it to '+(field==='actions'?4:field==='bar_links'?12:8)+'.');continue;}
+   links.forEach((l:any,i:number)=>{const row=i+1;
+    if(!l||typeof l!=='object'||Object.keys(l).some(k=>!['label','href','labels'].includes(k))||(l.labels!==undefined&&!!labelProblem(l.labels))){errors.push('The '+label+' '+row+' carries a field this editor cannot keep. Remove it and add it again.');return;}
+    if(typeof l.label!=='string'||l.label!==l.label.trim()||!l.label.trim()||l.label.length>40){errors.push('The '+label+' '+row+' needs a label of 1-40 characters.');return;}
+    if(typeof l.href!=='string'||l.href.length>200||!safeNativeUrl(l.href)||!(/^(\/|#|https:\/\/)/.test(l.href)))errors.push('The '+label+' '+row+' needs a /path, #anchor or https:// link.');
+   });}
  }
  if(value.header?.brand!==undefined&&(value.header.brand.length>80||value.header.brand!==value.header.brand.trim()))errors.push('Brand must have no outer spaces and at most 80 characters.');
  if(value.header?.logo!==undefined&&(typeof value.header.logo!=='string'||!value.header.logo||value.header.logo!==value.header.logo.trim()||value.header.logo.length>300||!/^(\/|https:\/\/)/.test(value.header.logo)||!safeNativeUrl(value.header.logo,true)))errors.push('استخدم عنوان /مسار أو https:// سليم للوجو، من غير مسافات زيادة.');
+ if(value.header?.logo_alt!==undefined&&(typeof value.header.logo_alt!=='string'||!value.header.logo_alt||value.header.logo_alt!==value.header.logo_alt.trim()||value.header.logo_alt.length>120||/[\u0000-\u001f]/.test(value.header.logo_alt)))errors.push('نص بديل اللوجو لازم يكون من غير مسافات زيادة، وبحد أقصى 120 حرف.');
  const footerSocials=value.footer?.socials;
  if(footerSocials!==undefined&&(!Array.isArray(footerSocials)||footerSocials.length>6||footerSocials.some(s=>!s||Object.keys(s).some(k=>!['icon','label','href'].includes(k))||!['whatsapp','facebook','instagram','x','youtube','linkedin'].includes(s.icon as string)||typeof s.label!=='string'||s.label!==s.label.trim()||!s.label.trim()||s.label.length>40||typeof s.href!=='string'||s.href.length>200||!safeNativeUrl(s.href)||!/^(\/|#|https:\/\/)/.test(s.href))))errors.push('كل أيقونة تواصل تحتاج أيقونة مدعومة وتسمية قصيرة ولينك سليم.');
  const footerGroups=value.footer?.groups;
  if(footerGroups!==undefined&&(!Array.isArray(footerGroups)||footerGroups.length>4||footerGroups.some(g=>!g||Object.keys(g).some(k=>!['title','title_labels','links'].includes(k))||(g.title_labels!==undefined&&!!labelProblem(g.title_labels))||typeof g.title!=='string'||g.title!==g.title.trim()||!g.title.trim()||g.title.length>40||!Array.isArray(g.links)||g.links.length>6||g.links.some(l=>!l||Object.keys(l).some(k=>!['label','href','labels'].includes(k))||(l.labels!==undefined&&!!labelProblem(l.labels))||typeof l.label!=='string'||l.label!==l.label.trim()||!l.label.trim()||l.label.length>40||typeof l.href!=='string'||l.href.length>200||!safeNativeUrl(l.href)||!/^(\/|#|https:\/\/)/.test(l.href)))))errors.push('كل مجموعة لينكات فوتر تحتاج عنوان قصير وحتى ٦ لينكات سليمة.');
  if(value.header?.search_enabled!==undefined&&typeof value.header.search_enabled!=='boolean')errors.push('Header search flag is not a boolean.');
+ if(value.header?.show_brand_with_logo!==undefined&&typeof value.header.show_brand_with_logo!=='boolean')errors.push('Header show-brand-with-logo flag is not a boolean.');
  if(value.footer?.surface!==undefined&&!['default','dark'].includes(value.footer.surface))errors.push('Footer surface is not supported.');
  if(value.header?.search_target!==undefined&&(typeof value.header.search_target!=='string'||value.header.search_target.length>200||!/^\//.test(value.header.search_target)||!safeNativeUrl(value.header.search_target)))errors.push('استخدم مسار /داخلي سليم لصفحة نتائج البحث.');
  if(value.header?.bar_cta_labels!==undefined&&labelProblem(value.header.bar_cta_labels))errors.push('تسمية زر الشريط لازم تكون من غير مسافات زيادة وبحد أقصى ٤٠ حرف في كل لغة.');
@@ -57,10 +84,10 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
   for(const dev of['tablet','mobile']as const){const s=(value.header as any)?.[dev];if(s!==undefined){if(!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).some(k=>!['density','hide_search','hide_bar'].includes(k)))errors.push('تجاوزات ترويسة الجهاز غير مدعومة.');else{if(s.density!==undefined&&!['comfortable','compact'].includes(s.density))errors.push('قيمة density في تجاوزات الجهاز غير مدعومة.');for(const k of['hide_search','hide_bar']as const)if(s[k]!==undefined&&typeof s[k]!=='boolean')errors.push('قيمة '+k+' في تجاوزات الجهاز غير مدعومة.')}}}
   if(value.header?.element_order!==undefined&&(!Array.isArray(value.header.element_order)||value.header.element_order.length>3||value.header.element_order.some(t=>!['brand','search','icons'].includes(t as string))||new Set(value.header.element_order).size!==value.header.element_order.length))errors.push('ترتيب عناصر الترويسة غير مدعوم.')
  const headerIcons=value.header?.icons;
- if(headerIcons!==undefined&&(!Array.isArray(headerIcons)||headerIcons.length>6||headerIcons.some(ic=>!ic||Object.keys(ic).some(k=>!['icon','label','href'].includes(k))||!['whatsapp','cart','heart','user','phone','globe'].includes(ic.icon)||typeof ic.label!=='string'||ic.label!==ic.label.trim()||!ic.label.trim()||ic.label.length>40||typeof ic.href!=='string'||ic.href.length>200||!safeNativeUrl(ic.href)||!/^(\/|#|https:\/\/)/.test(ic.href))))errors.push('كل أيقونة ترويسة تحتاج نوع معروف وتسمية قصيرة ورابط سليم.');
+ if(headerIcons!==undefined&&(!Array.isArray(headerIcons)||headerIcons.length>6||headerIcons.some(ic=>!ic||Object.keys(ic).some(k=>!['icon','label','labels','badge','href'].includes(k))||!['whatsapp','cart','heart','user','phone','globe'].includes(ic.icon)||typeof ic.label!=='string'||ic.label!==ic.label.trim()||!ic.label.trim()||ic.label.length>40||(ic.labels!==undefined&&!!labelProblem(ic.labels))||(ic.badge!==undefined&&typeof ic.badge!=='boolean')||typeof ic.href!=='string'||ic.href.length>200||!safeNativeUrl(ic.href)||!/^(\/|#|https:\/\/)/.test(ic.href))))errors.push('كل أيقونة ترويسة تحتاج نوع معروف وتسمية قصيرة ورابط سليم.');
  if(value.header?.bar_cta_label!==undefined&&(typeof value.header.bar_cta_label!=='string'||value.header.bar_cta_label!==value.header.bar_cta_label.trim()||value.header.bar_cta_label.length>40))errors.push('تسمية زر الشريط من غير مسافات زيادة وبحد أقصى ٤٠ حرف.');
  if(value.header?.bar_cta_href!==undefined&&(typeof value.header.bar_cta_href!=='string'||value.header.bar_cta_href.length>200||!safeNativeUrl(value.header.bar_cta_href)||!/^(\/|#|https:\/\/)/.test(value.header.bar_cta_href)))errors.push('رابط زر الشريط لازم يكون /مسار أو #عنصر أو https:// سليم.');
- if(value.header?.layout&&!['inline','centered'].includes(value.header.layout))errors.push('Unsupported header layout.');
+ if(value.header?.layout&&!['inline','centered','band'].includes(value.header.layout))errors.push('Unsupported header layout.');
  if(value.header?.surface&&!['default','dark'].includes(value.header.surface))errors.push('Unsupported header surface.');
  if(value.header?.sticky!==undefined&&typeof value.header.sticky!=='boolean')errors.push('Unsupported header sticky.');
  if(value.footer?.layout&&!['split','stacked'].includes(value.footer.layout))errors.push('Unsupported footer layout.');
@@ -68,3 +95,17 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
  if(value.footer?.lines?.some(l=>labelProblem(l,120)))errors.push('Footer lines must be 1-120 characters without outer spaces, in either language.');
  return errors;
    }
+
+/**
+ * A logo with no alt text and no site name to stand in for it prints an unlabelled image
+ * on every published page. A published page carries the settings snapshot taken when it
+ * was published, so the author has to hear this while editing and at save time rather
+ * than from an audit afterwards.
+ */
+export function logoAltNotice(value:SiteSettingsValue):string|null{
+ const logo=(value.header?.logo??'').trim();
+ if(!logo)return null;
+ if((value.header?.logo_alt??'').trim())return null;
+ if((value.header?.brand??'').trim())return null;
+ return 'اللوجو مش معاه نص بديل ولا اسم موقع، فكل صفحة منشورة هتطبع الصورة من غير وصف لقارئ الشاشة. اكتب نص بديل للوجو أو اسم الموقع.';
+}

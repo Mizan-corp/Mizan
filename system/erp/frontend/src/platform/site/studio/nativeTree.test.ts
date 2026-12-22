@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toPageTree, type PageNode } from './pagetree';
 import { initialProject } from './model';
 import { assertNativeTree, nativeChange, nativeUndo, nativeRedo, editNativeTree, nativeNodes } from './nativeTree';
+import { projectionNodeTypes } from './nativeCards';
 
 export function compositions(): PageNode[] {
   const first=toPageTree(initialProject);
@@ -54,6 +55,27 @@ describe('tree-native immutable authoring',()=>{
   });
 });
 
+describe('projection node types',()=>{
+ it('knows every type the storefront card projection can append',()=>{
+  // Mirrors projectionNodeTypes in nativeCards.ts. The live preview validates the projected
+  // tree with assertNativeTree, so a type the storefront emits and this map does not list
+  // makes the canvas refuse the page: that is what blanked every card page from 2026-12-05,
+  // when the save-for-later entry joined the projection.
+  for(const [index,type] of projectionNodeTypes.entries()){
+   const tree:PageNode={id:'n_projroot',type:'section',settings:{},content:{},children:[{id:'n_projrow0',type:'columns',settings:{desktop:{columns:1}},content:{},children:[{id:'n_projcol'+index,type:'column',settings:{},content:{},children:[
+     {id:'n_proj'+index+'0000',type,settings:{},content:{en:{label:'Add to cart',product:'one'},ar:{label:'أضف إلى السلة',product:'one'}}},
+   ]}]}]};
+   expect(()=>assertNativeTree(tree)).not.toThrow();
+   const withSetting=structuredClone(tree);(withSetting.children![0].children![0].children![0] as unknown as {settings:Record<string,unknown>}).settings={desktop:{style:'ghost'}};
+   expect(()=>assertNativeTree(withSetting)).not.toThrow();
+  }
+ });
+ it('still refuses a type it does not know',()=>{
+  const tree:PageNode={id:'n_projroot',type:'section',settings:{},content:{},children:[{id:'n_projrow0',type:'columns',settings:{desktop:{columns:1}},content:{},children:[{id:'n_projcol0',type:'column',settings:{},content:{},children:[{id:'n_proj0000',type:'gallery',settings:{},content:{}}]}]}]};
+  expect(()=>assertNativeTree(tree)).toThrow();
+ });
+});
+
 describe('icon_list native editing',()=>{
   const tree=():PageNode=>({id:'n_iconsroot',type:'section',settings:{},content:{},children:[
     {id:'n_iconsrow',type:'columns',settings:{desktop:{columns:1}},content:{},children:[
@@ -89,4 +111,13 @@ it('accepts the text color tones on heading and text and refuses them elsewhere'
   const otherBlock = structuredClone(base);
   (otherBlock.children![0].children![0].children![0].settings.desktop as Record<string,unknown>).tone='card';
   expect(()=>assertNativeTree(otherBlock)).toThrow();
+});
+
+it('accepts a row of twelve columns and refuses thirteen',()=>{
+ const column=(i:number):PageNode=>({id:`n_col${String(i).padStart(2,'0')}`,type:'column',settings:{},content:{},children:[
+   {id:`n_hd${String(i).padStart(3,'0')}`,type:'heading',settings:{desktop:{level:2}},content:{en:{text:'Hi'}}}]} as PageNode);
+ const row=(n:number):PageNode=>({id:'n_root9',type:'section',settings:{desktop:{}},content:{},children:[
+   {id:'n_cols9',type:'columns',settings:{},content:{},children:Array.from({length:n},(_,i)=>column(i))}]} as PageNode);
+ expect(()=>assertNativeTree(row(12))).not.toThrow();
+ expect(()=>assertNativeTree(row(13))).toThrow();
 });

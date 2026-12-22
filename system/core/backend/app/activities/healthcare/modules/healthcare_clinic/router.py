@@ -344,6 +344,7 @@ async def _invoice_sale(db: AsyncSession, t_uuid: uuid.UUID, inv: ClinicInvoice,
             await db.flush()
         prod = Product(
             tenant_id=t_uuid,
+            category_id=cat.id,
             name="خدمات واستشارات طبية",
             code="SRV-MED-01",
             unit="خدمة",

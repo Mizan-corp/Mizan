@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {t} from './uiStrings';
 import {pageTitlesKey} from './pageTitles';
 import {SiteApiError,type PageDetail,type PageSummary,type SitePagesClient} from './sitePages';
+import {confirmAction} from './confirmDialog';
 
 /** Rename, archive and reopen one page, from either page list (the Studio home and the
     editor's Pages panel). Rename writes the draft titles only: the address and both
@@ -50,7 +51,7 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
  }
  async function discardDraft(){
   if(busy||!page.published)return;
-  if(!window.confirm(t('تتجاهل مسودة «')+name+t('»؟ المسودة هتترجع لمحتوى الصفحة المنشورة، وأي تعديل لسه ما اتنشرش هيضيع. المسودة اللي هتتجاهلها بتتحفظ كنسخة تقدر ترجعها من جوه الصفحة.')))return;
+  if(!await confirmAction(t('تتجاهل مسودة «')+name+t('»؟ المسودة هتترجع لمحتوى الصفحة المنشورة، وأي تعديل لسه ما اتنشرش هيضيع. المسودة اللي هتتجاهلها بتتحفظ كنسخة تقدر ترجعها من جوه الصفحة.')))return;
   setBusy(true);
   try{
    const detail=await api.discardDraft(page.id);
@@ -59,9 +60,22 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
   }catch{onNotice?.(t('مقدرناش نتجاهل المسودة. مفيش حاجة اتغيرت. حاول تاني.'))}
   finally{setBusy(false)}
  }
+ async function toggleHome(){
+  if(busy)return;
+  const making=!page.is_home;
+  if(making&&!await confirmAction(t('تخلي «')+name+t('» الصفحة الرئيسية للموقع؟ الصفحة دي هتفتح على عنوان الموقع نفسه، وأي صفحة كانت رئيسية قبل كده هتفضل على عنوانها زي ما هي.')))return;
+  if(!making&&!await confirmAction(t('تشيل «')+name+t('» من إنها الصفحة الرئيسية؟ عنوان الموقع مش هيفتح صفحة لحد ما تحدد واحدة تانية.')))return;
+  setBusy(true);
+  try{
+   const detail=making?await api.setHome(page.id):await api.clearHome(page.id);
+   if(detail.id!==page.id||Boolean(detail.is_home)!==making)throw Error('Home response did not match');
+   onChanged();onNotice?.(making?t('الصفحة دي بقت الصفحة الرئيسية. عنوان الموقع هيفتحها.'):t('الصفحة دي مش الصفحة الرئيسية خلاص.'));
+  }catch{onNotice?.(t('مقدرناش نغيّر الصفحة الرئيسية. مفيش حاجة اتغيرت. حاول تاني.'))}
+  finally{setBusy(false)}
+ }
  async function archive(){
   if(busy)return;
-  if(!window.confirm(t('تأرشف صفحة «')+name+t('»؟ الصفحة هتختفي من الموقع العام، والمسودة والنسخة المنشورة وكل النسخ القديمة بتفضل محفوظة. تقدر ترجّعها في أي وقت.')))return;
+  if(!await confirmAction(t('تأرشف صفحة «')+name+t('»؟ الصفحة هتختفي من الموقع العام، والمسودة والنسخة المنشورة وكل النسخ القديمة بتفضل محفوظة. تقدر ترجّعها في أي وقت.')))return;
   setBusy(true);
   try{
    const summary=await api.archive(page.id);
@@ -92,6 +106,8 @@ export default function PageActions({api,page,onRenamed,onChanged,onNotice}:{
  return <div className="page-actions">
   {page.status==='published'&&access!==null&&<span className={`mz-status ${access?'pub':'draft'}`}>{access?t('متاحة للناس'):t('خاصة')}</span>}
   <button type="button" disabled={busy||archived} onClick={startRename}>{t('إعادة تسمية')}</button>
+  {page.is_home&&<span className="mz-status pub">{t('الصفحة الرئيسية')}</span>}
+  {page.published&&!archived&&<button type="button" disabled={busy} onClick={()=>void toggleHome()}>{page.is_home?t('شيلها من الرئيسية'):t('اجعلها الصفحة الرئيسية')}</button>}
   {page.published&&!archived&&<button type="button" disabled={busy} onClick={()=>void discardDraft()}>{t('تجاهل المسودة')}</button>}
   {!page.published&&!archived&&<span className="hint">{t('لسه ما اتنشرتش، فمفيش نسخة منشورة تتجاهل المسودة ليه.')}</span>}
   {archived?<button type="button" disabled={busy} onClick={()=>void reopen()}>{t('رجّع الصفحة')}</button>

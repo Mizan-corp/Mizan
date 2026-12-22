@@ -14,7 +14,7 @@ it('persists free divider track ratios per device and resets to equal',()=>{
   assertNativeTree(reset);
 });
 it('rejects invalid track ratios',()=>{
-  for(const bad of [[99,1],[0.1,1],[1],[1,1,1,1,1,1,1],['2',1],'2fr 1fr',2])expect(()=>editNativeTree(tree,{kind:'setting',id:'n_row1234',device:'desktop',field:'tracks',value:bad as number[]})).toThrow();
+  for(const bad of [[99,1],[0.1,1],[1],[1,1,1,1,1,1,1,1,1,1,1,1,1],['2',1],'2fr 1fr',2])expect(()=>editNativeTree(tree,{kind:'setting',id:'n_row1234',device:'desktop',field:'tracks',value:bad as number[]})).toThrow();
 });
 it('persists px min-height and resets to content-based',()=>{
   const next=editNativeTree(tree,{kind:'setting',id:'n_col1234',device:'desktop',field:'min_height_px',value:320});

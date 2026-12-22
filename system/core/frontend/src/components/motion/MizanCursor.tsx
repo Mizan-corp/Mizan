@@ -79,7 +79,7 @@ export function MizanCursor() {
         opacity: isHovered ? 0.35 : 0.18,
       }}
       transition={{ duration: 0.2 }}
-      className="fixed top-0 start-0 w-8 h-8 rounded-full bg-[#B86B76] pointer-events-none z-50 mix-blend-multiply blur-[2px]"
+      className="fixed top-0 start-0 w-8 h-8 rounded-full bg-primary pointer-events-none z-50 mix-blend-multiply blur-[2px]"
     />
   );
 }

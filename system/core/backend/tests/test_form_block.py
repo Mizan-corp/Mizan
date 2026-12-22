@@ -65,6 +65,42 @@ class InertRender(unittest.TestCase):
         self.assertNotIn("Thanks!", html)
 
 
+class ArabicDefaults(unittest.TestCase):
+    """A form block on an Arabic page is labelled in Arabic even before the page has been
+    translated: the fallback follows the page's language, not the block's English defaults."""
+
+    def test_an_arabic_page_labels_the_fields_in_arabic(self):
+        tree = form_tree({"field_name": True})
+        tree["children"][0]["children"][0]["children"][0]["content"] = {"ar": {}}
+        html = render_page(tree, lang="ar", form_action_base="/forms/mysite/contact")
+        for label in ("الاسم", "البريد الإلكتروني", "الرسالة", "إرسال"):
+            self.assertIn(label, html)
+        for label in (">Name<", ">Email<", ">Message<", ">Send<"):
+            self.assertNotIn(label, html)
+
+    def test_an_english_page_keeps_the_english_defaults(self):
+        html = render_page(form_tree({"field_name": True}), lang="en", form_action_base="/forms/mysite/contact")
+        for label in ("Name", "Email", "Message", "Send"):
+            self.assertIn(label, html)
+
+
+class SuccessMessageLanguage(unittest.TestCase):
+    """The success line after a form post follows the page, like the labels do."""
+
+    def test_an_arabic_page_thanks_in_arabic(self):
+        tree = form_tree({"field_name": True})
+        tree["children"][0]["children"][0]["children"][0]["content"] = {"ar": {}}
+        html = render_page(tree, lang="ar", form_action_base="/forms/mysite/contact",
+                           form_sent="n_form01")
+        self.assertIn("شكرًا لك. سنتواصل معك قريبًا.", html)
+        self.assertNotIn("Thank you.", html)
+
+    def test_an_english_page_thanks_in_english(self):
+        html = render_page(form_tree({"field_name": True}), lang="en",
+                           form_action_base="/forms/mysite/contact", form_sent="n_form01")
+        self.assertIn("Thank you.", html)
+
+
 class LiveRender(unittest.TestCase):
     BASE = "/forms/mysite/contact"
 

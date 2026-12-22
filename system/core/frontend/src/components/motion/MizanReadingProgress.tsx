@@ -6,7 +6,7 @@ interface MizanReadingProgressProps {
 }
 
 export function MizanReadingProgress({
-  color = "#B86B76",
+  color = "var(--primary)",
   height = 3,
 }: MizanReadingProgressProps) {
   const { scrollYProgress } = useScroll();

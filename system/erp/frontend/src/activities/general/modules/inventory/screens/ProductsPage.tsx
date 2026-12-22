@@ -22,16 +22,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
 import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
+import { subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
-import { groupSubcategories } from "@activities/general/modules/inventory/lib";
+import { BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inventory/components/ProductSwitches";
 
 interface Product extends ProductRow {
-  size?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
+  size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
+  allow_backorder?: boolean;
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", slug: "", barcode: "", unit: "قطعة", retail_price: "", wholesale_price: "", cost_price: "", subcategory_id: "", tax_code: "standard" as TaxCode };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -49,8 +51,8 @@ export default function ProductsPage() {
   const missing = missingRequired(layout.data, extra);
   const cats = useCategories();
   const subs = useSubcategories();
-  const groups = groupSubcategories(cats.data ?? [], subs.data ?? []);
   const subName = new Map((subs.data ?? []).map((s) => [s.id, s.name]));
+  const catName = new Map((cats.data ?? []).map((c) => [c.id, c.name]));
 
   const list = useQuery({
     queryKey: ["products", search, status, categoryId, page],
@@ -66,9 +68,10 @@ export default function ProductsPage() {
   }
   function openEdit(p: Product) {
     setForm({
-      name: p.name, slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit,
-      retail_price: p.retail_price, wholesale_price: p.wholesale_price,
-      cost_price: p.cost_price ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
+      name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit, description: p.description ?? "",
+      retail_price: p.retail_price, wholesale_price: p.wholesale_price, stock_status: p.stock_status ?? "untracked",
+      allow_backorder: p.allow_backorder === true,
+      cost_price: p.cost_price ?? "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
     });
     setExtra(p.extra ?? {});
     setEditing(p);
@@ -77,12 +80,18 @@ export default function ProductsPage() {
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = {
-        name: form.name, slug: form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
-        retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0",
+        name: form.name, name_en: form.name_en.trim() || null, slug: form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
+        description: form.description.trim() || null,
+        retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0", stock_status: form.stock_status,
+        allow_backorder: form.allow_backorder,
+        category_id: form.category_id || null,
         subcategory_id: form.subcategory_id || null, tax_code: form.tax_code,
         extra: cleanExtra(extra),
       };
       if (form.cost_price !== "") body.cost_price = form.cost_price;
+      // The pair is always sent whole: clearing one clears the other, so a product can never keep a
+      // subcategory that belongs to a category it is no longer filed under.
+      if (editing?.id && !form.category_id) body.clear_category = true;
       if (editing?.id && !form.subcategory_id) body.clear_subcategory = true;
       return editing?.id ? api.put(`/products/${editing.id}`, body) : api.post("/products", body);
     },
@@ -156,7 +165,7 @@ export default function ProductsPage() {
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpenId(p.id)}>
                   <TableCell className="num text-xs text-muted-foreground" dir="ltr">{p.code ?? "—"}</TableCell>
                   <TableCell className="w-full max-w-0 truncate font-medium">{p.name}</TableCell>
-                  <TableCell className="hidden md:table-cell text-muted-foreground">{(p.subcategory_id && subName.get(p.subcategory_id)) ?? "—"}</TableCell>
+                  <TableCell className="hidden md:table-cell text-muted-foreground">{(p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—"}</TableCell>
                   <TableCell className="num text-end font-semibold">{money(p.retail_price)}</TableCell>
                   <TableCell className="num hidden sm:table-cell text-end">{money(p.wholesale_price)}</TableCell>
                   <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? `${fq(p.current_qty)} ${p.unit}` : "—"}</TableCell>
@@ -189,9 +198,11 @@ export default function ProductsPage() {
             onExtra={setExtra}
             builtin={{
               name: <Input id="f-product-name" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />,
+              name_en: <Input id="f-product-name_en" dir="ltr" value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />,
               barcode: <Input id="f-product-barcode" className="num" dir="ltr" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />,
               slug: <Input id="f-product-slug" className="num" dir="ltr" placeholder="dell-latitude-5490" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />,
               unit: <Input id="f-product-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />,
+              description: <Input id="f-product-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />,
               retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,
               wholesale_price: <Input id="f-product-wholesale_price" className="num" inputMode="decimal" value={form.wholesale_price} onChange={(e) => setForm({ ...form, wholesale_price: e.target.value })} />,
               cost_price: <Input id="f-product-cost_price" className="num" inputMode="decimal" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />,
@@ -201,20 +212,46 @@ export default function ProductsPage() {
                     { code: "exempt", label: "معفى من الضريبة" }]).map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
                 </Select>
               ),
-              subcategory_id: (
-                <Select id="f-product-subcategory_id" value={form.subcategory_id} onChange={(e) => setForm({ ...form, subcategory_id: e.target.value })}>
+              // The stock rules the storefront applies are per product, so both live
+              // here: whether stock is counted at all, and whether this product may
+              // be sold past zero on purpose.
+              stock_status: (
+                <TrackingSwitch id="f-product-stock_status" tracked={form.stock_status}
+                                onChange={(v) => setForm({ ...form, stock_status: v ? "tracked" : "untracked" })} />
+              ),
+              allow_backorder: (
+                <BackorderSwitch id="f-product-allow_backorder" value={form.allow_backorder}
+                                 onChange={(v) => setForm({ ...form, allow_backorder: v })} />
+              ),
+              // The category is the filing, the subcategory refines it. Both lists are real: a
+              // workspace whose catalogue is plain categories files products with the first alone.
+              category_id: (
+                <Select id="f-product-category_id" value={form.category_id}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          const keep = subcategoriesOf(subs.data ?? [], next).some((s) => s.id === form.subcategory_id);
+                          setForm({ ...form, category_id: next, subcategory_id: keep ? form.subcategory_id : "" });
+                        }}>
                   <option value="">— بدون تصنيف —</option>
-                  {groups.filter((g) => g.subcategories.length).map((g) => (
-                    <optgroup key={g.category.id} label={g.category.name}>
-                      {g.subcategories.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </optgroup>
+                  {(cats.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
+              ),
+              subcategory_id: (
+                <Select id="f-product-subcategory_id" value={form.subcategory_id}
+                        onChange={(e) => setForm({ ...form, subcategory_id: e.target.value })}>
+                  <option value="">— بدون تصنيف فرعي —</option>
+                  {subcategoriesOf(subs.data ?? [], form.category_id).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
                 </Select>
               ),
             }}
           />
-          {!subs.isLoading && !subs.data?.length && (
+          {!cats.isLoading && !cats.data?.length && (
             <p className="text-xs text-muted-foreground">لا توجد تصنيفات بعد: يُحفظ الصنف بلا تصنيف، ويمكن إنشاء التصنيفات من «التصنيفات».</p>
+          )}
+          {!!form.category_id && !subcategoriesOf(subs.data ?? [], form.category_id).length && (
+            <p className="text-xs text-muted-foreground">هذا التصنيف بلا تصنيفات فرعية — يُحفظ الصنف تحته مباشرة، ويمكن إضافة تصنيف فرعي من «التصنيفات».</p>
           )}
           {missing.length > 0 && <p className="text-xs text-muted-foreground">حقول مطلوبة: {missing.join("، ")}</p>}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}

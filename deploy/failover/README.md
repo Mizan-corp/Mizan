@@ -44,6 +44,7 @@ volume is NFS from homie.
 | homie's internet down, homie running | homie stops its tunnel at 90 s; latitude promotes at 3 min; when homie's internet returns it sees the flag and stays fenced |
 | Tailscale between them broken, both online | Cloudflare still sees homie: no promotion |
 | Cloudflare API unreachable | no promotion; homie stops its own connector (latitude's keeps serving on homie's database) |
+| a release is running (`/srv/mizan/deploy.lock` held) | the guard starts nothing: the release is moving traffic between the two API slots, and a `docker start` in the middle of that is what logged "marked for removal" |
 
 Still on homie only: uploads (NFS) and mail. After a failover they're unavailable until homie is back.
 
@@ -63,7 +64,8 @@ systemctl daemon-reload && systemctl enable --now mizan-guard
 ```
 
 Check without changing anything: `mizan-db-watchdog.sh --once` (latitude; `SIMULATE_GONE=1` also
-prints what a failover would do) and `mizan-guard.sh --status` (homie). Logs: `journalctl -u
+prints what a failover would do) and `mizan-guard.sh --status` (homie; it names the API container
+it watches - the slot in `/srv/mizan/active-slot` - and whether a release is running). Logs: `journalctl -u
 mizan-db-watchdog` / `-u mizan-guard`.
 
 The standby was made with:

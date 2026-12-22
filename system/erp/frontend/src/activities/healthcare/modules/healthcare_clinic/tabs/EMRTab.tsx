@@ -28,7 +28,7 @@ export default function EMRTab() {
             openDialog({ kind: "encounter" });
           }}
           size="sm"
-          className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8 gap-1.5 shadow-xs font-semibold"
+          className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs h-8 gap-1.5 shadow-xs font-semibold"
         >
           <Plus className="size-3.5" />
           توثيق كشف سريري جديد

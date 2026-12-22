@@ -1,15 +1,15 @@
 import {pageRecipes} from './library/pages/recipes';
 import type { PageNode } from './pagetree';
 import { nativeNodes } from './nativeTree';
-export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog'|'service_request'|'page_hero'|'content_card';
+export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'product_card_text'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog'|'service_request'|'page_hero'|'content_card'|'card_row'|'add_to_cart';
 export type TemplateKind='studio'|'service'|'editorial';
 export {blockCatalog} from './library/blocks/catalog';
 export const templateCatalog:{id:TemplateKind;name:string;description:string}[]=[
 {id:'studio',name:'Independent studio',description:'An intro, studio story, three values and contact section.'},
 {id:'service',name:'Creative services',description:'A service introduction, benefits, client quote and enquiry invitation.'},
 {id:'editorial',name:'Journal & ideas',description:'A publication introduction, feature story, quote and reading invitation.'}];
-export function readableType(type:string){return ({section:'Page',columns:'Section',column:'Column',card:'Card',heading:'Heading',text:'Text',image:'Image',button:'Button',icon_list:'Icon list',icon:'Icon',form:'Form'} as Record<string,string>)[type]??type;}
-export function readableTypeAr(type:string){return ({section:'صفحة',columns:'قسم',column:'عمود',card:'كارت',heading:'عنوان',text:'نص',image:'صورة',button:'زر',icon_list:'قائمة أيقونات',icon:'أيقونة',form:'نموذج تواصل'} as Record<string,string>)[type]??type;}
+export function readableType(type:string){return ({section:'Page',columns:'Section',column:'Column',card:'Card',heading:'Heading',text:'Text',image:'Image',button:'Button',icon_list:'Icon list',icon:'Icon',form:'Form',add_to_cart:'Add to cart'} as Record<string,string>)[type]??type;}
+export function readableTypeAr(type:string){return ({section:'صفحة',columns:'قسم',column:'عمود',card:'كارت',heading:'عنوان',text:'نص',image:'صورة',button:'زر',icon_list:'قائمة أيقونات',icon:'أيقونة',form:'نموذج تواصل',add_to_cart:'زر الإضافة للسلة'} as Record<string,string>)[type]??type;}
 export function readableName(node:PageNode,lang='en'):string {
  const c=node.content[lang]??node.content.en??{};
  const raw=node.type==='heading'?c.text:node.type==='text'?c.html:node.type==='button'?c.label:node.type==='image'?c.alt:node.type==='form'?c.title:null;
@@ -25,9 +25,22 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  const row=(children:PageNode[])=>node('columns',{}, {desktop:{columns:children.length,gap:'m'},mobile:{stack:true}},children);
  const art=(alt:string,alternate=false)=>node('image',{alt},{desktop:{art:alternate?'sculpture_alt':'sculpture',rounded:true}});
  const link=(label:string)=>node('button',{label,href:'/contact'},{desktop:{style:'secondary'}});
- if(kind==='product_card')return row([col([h('Product card template'),t('Display price placeholder, hidden unless explicitly connected'),node('image',{alt:'Product image placeholder'},{desktop:{art:'none',rounded:true}})])]);
+ if(kind==='add_to_cart'){
+  // Both languages: the button is the one piece of copy a visitor reads on a
+  // product page, and an English label on an Arabic page reads as unfinished.
+  const button:PageNode={id:id(),type:'add_to_cart',content:{en:{label:'Add to cart'},ar:{label:'أضف للسلة'}},settings:{desktop:{style:'primary',align:'start'}}};
+  return row([col([button])]);
+ }
+ // The picture is what sells a part, so a product card leads with it: image, then
+ // name, then price. The text-first order stays available as its own preset.
+ // The picture sits in a square box so a row of cards shares one baseline whatever shape
+ // each product photo is; the frame is part of the preset, not a per-page tweak.
+ const cardImage=()=>node('image',{alt:'Product image placeholder'},{desktop:{art:'none',rounded:true,frame:'square'}});
+ if(kind==='product_card')return row([col([cardImage(),h('Product card template'),t('Display price placeholder, hidden unless explicitly connected')])]);
+ if(kind==='product_card_text')return row([col([h('Product card template'),t('Display price placeholder, hidden unless explicitly connected'),cardImage()])]);
  if(kind==='page_hero')return node('columns',{}, {desktop:{columns:1,gap:'m',bleed:true,background:'dark'},mobile:{stack:true}},[node('column',{}, {desktop:{padding:'l',align:'start'}},[node('text',{html:'<p>— Your town</p>'},{desktop:{variant:'eyebrow',tone:'on_dark'}}),node('heading',{text:'Page title'},{desktop:{level:1,size:'l',tone:'on_dark'}}),node('text',{html:'<p>One line that says what this page answers, in your own words.</p>'},{desktop:{tone:'on_dark'}}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);
- if(kind==='content_card')return node('columns',{}, {desktop:{columns:1,gap:'m'},mobile:{stack:true}},[node('column',{}, {desktop:{padding:'l',background:'card',rounded:true,shadow:'m',align:'start'}},[h('Section title',2),t('Your content sits inside this white card, on the page background. Replace this line with your own words.'),node('text',{html:'<ul><li>First point. Replace it with your own.</li><li>Second point. Keep each one short.</li></ul>'},{desktop:{variant:'check_list'}})])]);
+ if(kind==='content_card')return node('columns',{}, {desktop:{columns:1,gap:'m'},mobile:{stack:true}},[node('column',{}, {desktop:{padding:'s',background:'card',rounded:true,shadow:'m',align:'start'}},[h('Section title',2),t('Your content sits inside this white card, on the page background. Replace this line with your own words.'),node('text',{html:'<ul><li>First point. Replace it with your own.</li><li>Second point. Keep each one short.</li></ul>'},{desktop:{variant:'check_list'}})])]);
+ if(kind==='card_row')return row([1,2,3].map(i=>node('column',{},{},[node('card',{},{desktop:{border:'hairline',background:'card',rounded:true,padding:'s',hover:'lift'}},[h('Card title '+i),t('One short line about this card. Replace it with your own words.')])])));
  if(kind==='hero_center')return row([col([h('A new way to see your everyday.',1),t('Your headline, your vision. Tell people what you are here to make possible.'),link('Start a conversation'),art('Editable introduction artwork')],'center')]);
  if(kind==='feedback_cards')return row([col([h('“A thoughtful experience from start to finish.”'),t('Sample testimonial. Replace with a real quote you have permission to use.'),t('Customer name · Role')]),col([h('“The detail made all the difference.”'),t('Sample testimonial. Replace before publishing.'),t('Customer name · Role')])]);
  if(kind==='features_split')return row([col([art('Editable benefit illustration',true)]),col([h('One idea. A meaningful difference.',2),t('Describe a clear benefit and show why it matters. Keep the explanation in your own voice.'),link('Learn more')])]);
@@ -51,14 +64,20 @@ export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  if(kind==='contact_form')return row([col([h('We would love to hear from you.',2),t('Visitors send a message through this form; you read every message in the Website tab.'),node('form',{title:'Contact us',name_label:'Name',email_label:'Email',phone_label:'Phone',message_label:'Message',submit_label:'Send',success_message:'Thank you! We will get back to you soon.'},{desktop:{field_name:true,field_phone:false}})])]);
  if(kind==='category_cards')return row([1,2,3].map(i=>col([art('Category artwork '+i,i%2===0),h('Category name '+i),t('One short line about this category. Replace it with your own.'),node('button',{label:'Browse category',href:'#'},{desktop:{style:'ghost'}})])));
  if(kind==='features')return node('columns',{}, {desktop:{columns:3,gap:'m'},mobile:{stack:true}},['Thoughtful by design','Made for real life','Room for your ideas'].map((title,i)=>node('column',{}, {desktop:{padding:'s'}},[node('heading',{text:title},{desktop:{level:3}}),node('text',{html:`<p>Benefit ${i+1}: explain what makes your work different, in your own words.</p>`})])));
- if(kind==='quote')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{align:'center',padding:'m'}},[node('heading',{text:'Good work starts with a different question.'},{desktop:{level:2,align:'center'}}),node('text',{html:'<p>A thought worth sharing. Add your own attribution here.</p>'},{desktop:{align:'center'}})])]);
- if(kind==='contact')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{padding:'m'}},[node('heading',{text:'Let’s make something meaningful.'},{desktop:{level:2}}),node('text',{html:'<p>Tell visitors how to reach you. Edit the button destination before using it on your website.</p>'}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);
- const heading=node('heading',{text:kind==='callout'?'Make your next move':kind==='story'?'A story worth sharing':'Make room for something better'},{desktop:{level:2}});
- const text=node('text',{html:'<p>Your own words go here. Select any element to make this section yours.</p>'});
- const button=node('button',{label:'Explore more',href:'#'},{desktop:{style:'primary'}});
- const copy=node('column',{}, {},[heading,text,button]);
+ if(kind==='quote')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{align:'center',padding:'s'}},[node('heading',{text:'Good work starts with a different question.'},{desktop:{level:2,align:'center'}}),node('text',{html:'<p>A thought worth sharing. Add your own attribution here.</p>'},{desktop:{align:'center'}})])]);
+ if(kind==='contact')return node('columns',{}, {desktop:{columns:1,gap:'m'}},[node('column',{}, {desktop:{padding:'s'}},[node('heading',{text:'Let’s make something meaningful.'},{desktop:{level:2}}),node('text',{html:'<p>Tell visitors how to reach you. Edit the button destination before using it on your website.</p>'}),node('button',{label:'Get in touch',href:'/contact'},{desktop:{style:'secondary'}})])]);
+ // Rule zero: the default has to make the block look finished and do its job.
+ // A callout that reads like body text is not a callout, so it takes the site's
+ // own dark surface; the hero stays light on purpose (a light opening is a real
+ // design, not a defect) and gets real spacing and a headline-sized title
+ // instead; the story stays neutral between the two.
+ const onDark=kind==='callout';
+ const heading=node('heading',{text:kind==='callout'?'Make your next move':kind==='story'?'A story worth sharing':'Make room for something better'},{desktop:{level:kind==='hero'?1:2,...(kind==='hero'?{size:'l' as const}:{}),...(onDark?{tone:'on_dark' as const}:{})}});
+ const text=node('text',{html:'<p>Your own words go here. Select any element to make this section yours.</p>'},{desktop:onDark?{tone:'on_dark' as const}:{}});
+ const button=node('button',{label:'Explore more',href:'#'},{desktop:{style:onDark?'soft' as const:'primary' as const}});
+ const copy=node('column',{}, {desktop:{padding:(kind==='hero'?'l':'s') as 'l'|'s',align:'start' as const}},[heading,text,button]);
  const media=node('column',{}, {},[node('image',{alt:'Editable decorative form'},{desktop:{art:kind==='story'?'sculpture_alt':'sculpture',rounded:true}})]);
- return node('columns',{}, {desktop:{columns:kind==='callout'?1:2,gap:'l'},mobile:{stack:true}},kind==='callout'?[copy]:kind==='story'?[media,copy]:[copy,media]);
+ return node('columns',{}, {desktop:{columns:kind==='callout'?1:2,gap:'l' as const,...(onDark?{bleed:true,background:'dark' as const}:{})},mobile:{stack:true}},kind==='callout'?[copy]:kind==='story'?[media,copy]:[copy,media]);
 }
 
 /** Templates replace page-body composition only. The page/root identity and shared site theme remain owned by the existing page. */

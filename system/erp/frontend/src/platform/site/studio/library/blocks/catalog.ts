@@ -1,6 +1,7 @@
 import type {PresetKind} from '../../nativePresets';
 export const blockCatalog: {id:PresetKind;name:string;category:string;description:string}[]=[
-{id:'product_card',name:'Product-card template',category:'Catalog',description:'Editable heading, display price text and image. Connect the column separately, with explicit module consent.'},
+{id:'product_card',name:'Product-card template',category:'Catalog',description:'Repeats real products from your Inventory catalogue: one card per product, with its picture, name and price. Pick the products once and the cards follow your catalogue instead of going stale. Typing a card by hand is the static option.'},
+{id:'product_card_text',name:'Product-card template (text first)',category:'Catalog',description:'The same live catalogue card, with the name and price above the picture. Pick the products once; the cards follow your catalogue.'},
 {id:'category_cards',name:'Category cards',category:'Catalog',description:'A row of category cards: artwork, name and a browse link each. Sample art and links until you add your own.'},
 {id:'services_catalog',name:'Services catalogue',category:'Catalog',description:'The services you published from the Website tab: name always, description and starting price only when you turned those on. A starting price is a floor, not a payable total. Live on the published site; shows sample services while you edit.'},
 {id:'service_request',name:'Service request',category:'Catalog',description:'A form where a visitor picks one of the services you published and leaves a name, phone and note. It reaches Help Desk as an enquiry you call back, never an order, and it shows no price. Live on the published site; shows a disabled sample while you edit.'},
@@ -15,6 +16,7 @@ export const blockCatalog: {id:PresetKind;name:string;category:string;descriptio
 {id:'contact_form',name:'Contact form',category:'Contact',description:'A working contact form: visitors send a message from the published page, you read every message in the Website tab. Email and message are always asked; name and phone are switches.'},
 {id:'hero_center',name:'Centered introduction',category:'Hero sections',description:'A centered headline with art beneath.'},
 {id:'page_hero',name:'Page hero band',category:'Hero sections',description:'A full-width dark band that opens a page: an eyebrow line, the page title, one introduction line and a button. Put it first, then edit each line.'},
+{id:'card_row',name:'Card row',category:'Sections',description:'Three cards in one row. Each card is a bordered, rounded, padded surface holding a heading and a line of text; the row keeps them equal height and each card lifts on hover. Replace the copy, or make a card one link.'},
 {id:'content_card',name:'Content card',category:'Sections',description:'A white rounded card with a soft shadow, sitting on the page background, holding a heading and your content.'},
 {id:'feedback_cards',name:'Two customer stories',category:'Feedback',description:'Two editable testimonial cards. Replace all sample quotes.'},
 {id:'features_split',name:'Benefit + illustration',category:'Features',description:'An illustration beside a focused benefit story.'},
@@ -28,6 +30,7 @@ export const blockCatalog: {id:PresetKind;name:string;category:string;descriptio
 {id:'team_pair',name:'Meet the founders',category:'Teams',description:'Two profiles with editable art, names and roles.'},
 {id:'team_grid',name:'Meet the team',category:'Teams',description:'Three editable profiles. All names are sample copy.'},
 {id:'cart',name:'Shopping cart',category:'Functions',description:'The visitor\'s cart: products they added, quantities they can change, and the total. Live on the published site; shows sample lines while you edit.'},
+{id:'add_to_cart',name:'Add to cart button',category:'Functions',description:'A button that adds the product this page is showing to the cart. Offered on a product page only, because the page itself supplies the product; on any other page it could only be a dead button, so the library does not list it there. A product card already carries its own add-to-cart button everywhere.'},
 {id:'checkout',name:'Checkout',category:'Functions',description:'The visitor\'s checkout: name, phone, address and notes, then the order lands in the Website tab (cash on delivery). Live on the published site; shows a sample form while you edit.'},
 {id:'maintenance_track',name:'Repair tracking',category:'Functions',description:'Visitors enter their tracking code and phone to see where their device is: device name, step N of 6, and your public note. Customer details never show. Live on the published site; shows a sample form while you edit.'},
 {id:'account',name:'Customer account',category:'Functions',description:'Signs a customer in with a one-time code on WhatsApp, no password, so they can see their orders and addresses on this site. Live on the published site; shows a sample form while you edit.'},

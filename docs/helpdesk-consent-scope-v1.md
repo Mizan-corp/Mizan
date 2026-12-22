@@ -30,6 +30,23 @@ owner never named:
 Neither field is named by v0 wording, so v0 consent must not be read as
 covering them.
 
+## The English name under v0
+
+`helpdesk_offerings.name_en` is the same name field in a second language, not a
+new data category. The v0 wording says **names only**, and an offering's own
+name in the language Help Desk records for it is that name: the v0 reader
+selects `name_en` next to `name` and prints it on an English page, including a
+name the owner typed after the approval was saved (they enter both names in
+their own ERP, so typing the English one asks the site to show it). No
+re-approval and no fresh opt-in gate.
+
+This does not widen v0 to anything else. Description and starting price stay
+refused under v0 and their columns are never selected, which is what the v1
+design below exists for. Decision 2026-12-09 12:20 EET; pinned by
+`tests/test_old_approval_name_language.py`, whose synthetic v0 row was recorded
+before the column existed (English name served, nothing but id, name and name_en
+selected).
+
 ## The change (design)
 
 1. New schema `mizan.helpdesk-website-services.experimental.v1`. Payload

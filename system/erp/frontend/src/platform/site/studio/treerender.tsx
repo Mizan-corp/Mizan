@@ -11,11 +11,16 @@ export type Device = 'desktop' | 'tablet' | 'mobile';
 const SPACER_PX: Record<string, number> = { none: 0, xs: 8, s: 16, m: 32, l: 64, xl: 128 };
 
 // Registry enum tokens that become mz-<key>-<value> classes (must mirror PAGE_BLOCKS).
+// Border tokens (mirrors PAGE_BORDER in the shared manifest): a column draws its edge on the
+// wrapper beside its background and padding, so a white band and a light band can be
+// separated by one hairline. A card draws the same tokens on its own surface instead.
+const BORDER_TOKENS = ['none', 'hairline', 'strong', 'brand'];
 const ENUM_SETTINGS: Record<string, string[]> = {
   padding: ['none', 'xs', 's', 'm', 'l', 'xl'],
   gap: ['none', 'xs', 's', 'm', 'l', 'xl'],
   height: ['none', 'xs', 's', 'm', 'l', 'xl'],
   background: ['background', 'card', 'primary', 'dark', 'dark_raised'],
+  border: BORDER_TOKENS,
   size: ['auto', 's', 'm', 'l'],
   wrap: ['normal', 'balance'],
   tone: ['none', 'primary', 'dark', 'card', 'muted', 'on_dark'],
@@ -30,6 +35,9 @@ const ENUM_SETTINGS: Record<string, string[]> = {
   animation_speed:['quick','normal','slow'],
   animation_delay:['none','short','long'],
 };
+
+// Card border tokens (mirrors PAGE_BORDER in the shared manifest). The card draws them on its
+// own surface element, so they must not land on the wrapper (see enumClasses).
 
 function settingsOf(node: PageNode, device: Device): Record<string, string | number | boolean | number[]> {
   const per = node.settings || {};
@@ -62,7 +70,11 @@ const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed
 
 function safeUrl(value: unknown, kind: 'href' | 'url' | 'embed'): string | null {
   if (typeof value !== 'string' || !value || value.length > 2000) return null;
-  if (/[\x00-\x20\x7f\\<>"']/.test(value)) return null;
+  // Mirrors page_url in the shared manifest: no controls, backslashes or attribute-breaking
+  // characters. An apostrophe is legal in a URL (a sub-delimiter) and every href is emitted
+  // inside a double-quoted attribute, so a link may carry one; a background/embed URL may not.
+  if (/[\x00-\x20\x7f\\<>"]/.test(value)) return null;
+  if (kind !== 'href' && value.includes("'")) return null;
   if (value.startsWith('/')) return kind !== 'embed' && !value.startsWith('//') ? value : null;
   if (value.startsWith('#')) return kind === 'href' ? value : null;
   try {
@@ -97,13 +109,17 @@ export function sanitizeHtml(markup: unknown): string {
   return [...doc.body.childNodes].map(walk).join('');
 }
 
-function enumClasses(s: Record<string, string | number | boolean | number[]>): string[] {
+function enumClasses(s: Record<string, string | number | boolean | number[]>, nodeType = ''): string[] {
   const out: string[] = [];
+  // A card draws its background, padding, corner radius and edge on the element inside the
+  // wrapper (see its case in NodeView), so those tokens must not also land on the wrapper.
+  const surfaceOwned = nodeType === 'card';
   for (const [key, tokens] of Object.entries(ENUM_SETTINGS)) {
+    if (surfaceOwned && (key === 'background' || key === 'padding' || key === 'border')) continue;
     const v = s[key];
     if (typeof v === 'string' && tokens.includes(v)) out.push(`mz-${key.replace('_', '-')}-${v}`);
   }
-  if (s.rounded === true) out.push('mz-rounded');
+  if (s.rounded === true && !surfaceOwned) out.push('mz-rounded');
   if (s.bleed === true) out.push('mz-bleed');
   if (s.background_fit === 'end_band' && typeof s.background_image === 'string' && s.background_image) out.push('mz-bg-band');
   return out;
@@ -161,6 +177,25 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       inner = <div className={`mz-columns mz-columns-${count}${s.stack ? ' mz-stack' : ''}${okTracks ? ' mz-cols-custom' : ''}${!okTracks && okTracksM ? ' mz-cols-custom-m' : ''}`} style={trackStyle}>{kids}</div>; break;
     }
     case 'column': inner = <div className="mz-column">{kids}</div>; break;
+    case 'card': {
+      // Mirrors render.py: the surface (border, background, radius, padding) lives on the
+      // element inside the wrapper, so a card that is one link has its whole surface
+      // clickable. The preview never navigates; a click selects the card instead.
+      const cardClasses = ['mz-card'];
+      const background = s.background;
+      if (typeof background === 'string' && ENUM_SETTINGS.background.includes(background)) cardClasses.push(`mz-background-${background}`);
+      if (s.rounded === true) cardClasses.push('mz-rounded');
+      const pad = s.padding;
+      if (typeof pad === 'string' && ENUM_SETTINGS.padding.includes(pad)) cardClasses.push(`mz-padding-${pad}`);
+      const border = s.border;
+      if (typeof border === 'string' && BORDER_TOKENS.includes(border)) cardClasses.push(`mz-border-${border}`);
+      const href = safeUrl(contentRef(node, lang, 'href'), 'href');
+      const className = cardClasses.join(' ');
+      inner = href
+        ? <a className={className} href={href} onClick={e => e.preventDefault()}>{kids}</a>
+        : <div className={className}>{kids}</div>;
+      break;
+    }
     case 'canvas': inner = <div className="mz-canvas">{kids}</div>; break;
     case 'heading': {
       const level = typeof s.level === 'number' && s.level >= 1 && s.level <= 6 ? s.level : 2;
@@ -182,7 +217,10 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         if (!art) return null;
         inner = <div className={`mz-art mz-art-${art}`} role="img" aria-label={String(c.alt ?? '')}><div className="mz-art-orb" /><div className="mz-art-plinth" /></div>; break;
       }
-      inner = <img className="mz-image" src={src} alt={String(c.alt ?? '')} loading="lazy" />; break;
+      const picture = <img className="mz-image" src={src} alt={String(c.alt ?? '')} loading="lazy" />;
+      // Same box as render.py: a square tile the picture is contained inside, so a row of
+      // cards lines up whatever shape each product photo is.
+      inner = s.frame === 'square' ? <div className="mz-frame mz-frame-square">{picture}</div> : picture; break;
     }
     case 'gallery': {
       const mode = s.mode === 'slider' ? 'slider' : 'grid';
@@ -434,6 +472,23 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         </div>
       ); break;
     }
+    // The card projection appends these two controls to every rendered product card, so the
+    // canvas has to draw them or the owner judges a card that is not the card he will get.
+    // Markup mirrors render.py exactly, and both are inert here: the canvas is an editor,
+    // never a shop, so neither can post.
+    case 'add_to_cart': {
+      const style = typeof s.style === 'string' && ['primary','secondary','ghost','soft'].includes(s.style) ? s.style : 'primary';
+      const align = s.align === 'center' ? ' mz-align-center' : s.align === 'end' ? ' mz-align-end' : '';
+      const label = typeof c.label === 'string' && c.label.trim() ? c.label : (lang === 'ar' ? 'أضف للسلة' : 'Add to cart');
+      inner = <div className={`mz-addcart mz-addcart-inert${align}`}><button className={`mz-button mz-button-${style} mz-addcart-submit`} type="button" disabled>{label}</button></div>;
+      break;
+    }
+    case 'wishlist_toggle': {
+      const style = typeof s.style === 'string' && ['primary','secondary','ghost','soft'].includes(s.style) ? s.style : 'ghost';
+      const label = typeof c.label === 'string' && c.label.trim() ? c.label : (lang === 'ar' ? 'احفظ للاحقاً' : 'Save for later');
+      inner = <div className="mz-wish mz-wish-inert"><button className={`mz-button mz-button-${style} mz-wish-submit`} type="button" disabled>{label}</button></div>;
+      break;
+    }
     case 'spacer': {
       const px = SPACER_PX[String(s.height)] ?? 0;
       inner = <div className="mz-spacer" aria-hidden="true" style={{ height: px }} />; break;
@@ -456,7 +511,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
   const minHM = pickMinH(rawMobile.min_height_px);
   const widthPct = pickWidth(rawDesktop.width_pct);
   const widthPctM = pickWidth(rawMobile.width_pct);
-  const cls = `mz-node ${enumClasses(s).join(' ')}${bgStyle ? ' mz-bg-image' : ''}${(minH || minHM) ? ' mz-minh-custom' : ''}${(widthPct || widthPctM) ? ' mz-width-custom' : ''}`;
+  const cls = `mz-node ${enumClasses(s, node.type).join(' ')}${bgStyle ? ' mz-bg-image' : ''}${(minH || minHM) ? ' mz-minh-custom' : ''}${(widthPct || widthPctM) ? ' mz-width-custom' : ''}`;
   const nodeStyle = { ...(bgStyle ?? {}), ...(minH ? { ['--mz-minh' as string]: `${minH}px` } : {}), ...(minHM ? { ['--mz-minh-m' as string]: `${minHM}px` } : {}), ...(widthPct ? { ['--mz-width' as string]: `${widthPct}%` } : {}), ...(widthPctM ? { ['--mz-width-m' as string]: `${widthPctM}%` } : {}) } as React.CSSProperties;
   return <div id={node.id} className={cls} style={Object.keys(nodeStyle).length ? nodeStyle : undefined}>{inner}</div>;
 }
@@ -465,11 +520,13 @@ export type ChromeLabels = { ar?: string; en?: string };
 export type HeaderIconName = 'whatsapp'|'cart'|'heart'|'user'|'phone'|'globe'|'search';
 
 export interface ThemeChrome {
-  layout?: 'inline'|'centered';
+  layout?: 'inline'|'centered'|'band';
   surface?: 'default'|'dark';
   sticky?: boolean;
   brand?: string;
   logo?: string;
+  logo_alt?: string;
+  show_brand_with_logo?: boolean;
   links?: { label: string; href: string; labels?: ChromeLabels }[];
   actions?: { label: string; href: string; labels?: ChromeLabels }[];
   search_enabled?: boolean;
@@ -484,7 +541,7 @@ export interface ThemeChrome {
   tablet?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean };
   mobile?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean };
   element_order?: ('brand'|'search'|'icons')[];
-  icons?: { icon: HeaderIconName; label: string; href: string }[];
+  icons?: { icon: HeaderIconName; label: string; labels?: { ar?: string; en?: string }; badge?: boolean; href: string }[];
   bar_links?: { label: string; href: string; labels?: ChromeLabels }[];
   bar_cta_label?: string;
   bar_cta_labels?: ChromeLabels;
@@ -628,15 +685,21 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   const actions = cleanLinks(header.actions, 4, lang);
   const brand = header.brand ? String(header.brand).slice(0, 80) : '';
   const logo = header.logo ? safeUrl(header.logo, 'url') : null;
+  // Same fallback the server uses: site settings name it, the site name stands in otherwise.
+  const logoAlt = (typeof header.logo_alt === 'string' && header.logo_alt.trim()) || (typeof brand === 'string' ? brand : '') || '';
   const searchTarget = !devOver?.hide_search && header.search_enabled && header.search_target ? safeUrl(header.search_target, 'href') : null;
   const searchPlaceholder = chromeLabel(header.search_placeholder_labels, lang, 80, String(header.search_placeholder ?? ''));
   const icons = (header.icons ?? []).slice(0, 6)
-    .map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
-    .filter((e): e is { icon: string; href: string; label: string } => !!e.href && !!e.label && e.icon in HEADER_ICON_PATHS);
+    .map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: chromeLabel(e?.labels, lang, 40, String(e?.label ?? '')), badge: e?.badge === true }))
+    .filter((e): e is { icon: string; href: string; label: string; badge: boolean } => !!e.href && !!e.label && e.icon in HEADER_ICON_PATHS);
   const barLinks = devOver?.hide_bar ? [] : cleanLinks(header.bar_links, 12, lang);
   const ctaLabel = chromeLabel(header.bar_cta_labels, lang, 40, String(header.bar_cta_label ?? ''));
   const ctaHref = header.bar_cta_href ? safeUrl(header.bar_cta_href, 'href') : null;
-  const rich = !!(searchTarget || icons.length || barLinks.length || (ctaLabel && ctaHref));
+  // The band shape carries the site navigation in the second row next to the CTA, so the
+  // preview has to move the same links the server moves.
+  const bandLayout = header.layout === 'band';
+  const bandBarItems = bandLayout ? [...links, ...actions, ...barLinks] : barLinks;
+  const rich = !!(searchTarget || icons.length || bandBarItems.length || (ctaLabel && ctaHref));
   const orderMap: Record<string, number> = {};
   if (header.element_order?.length) {
     header.element_order.forEach((tok, i) => { orderMap[tok] = i + 1; });
@@ -649,39 +712,50 @@ export function ThemeHeader({ header, device, lang = 'ar' }: { header?: ThemeChr
   if (!rich) {
     return (
       <header className={`mz-site-header${header?.layout==='centered'?' mz-header-centered':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.sticky?' mz-sticky':''}`}>
-        {logo && <img className="mz-site-logo" src={logo} alt="" />}
-        {brand && <span className="mz-site-brand">{brand}</span>}
+        {logo && <img className="mz-site-logo" src={logo} alt={logoAlt} />}
+        {brand && (!logo || header.show_brand_with_logo === true) && <span className="mz-site-brand">{brand}</span>}
         {!!links.length && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
         {!!actions.length && <div className="mz-site-actions">{actions.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</div>}
-      </header>
-    );
-  }
-  return (
-    <header className={`mz-site-header mz-header-rich${header?.sticky?' mz-sticky':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.search_style==='outline'?' mz-search-outline':''}${header?.bar_style==='plain'?' mz-bar-plain':''}${(devOver?.density ?? header?.density)==='compact'?' mz-density-compact':''}${header?.row_align?` mz-row-${header.row_align}`:''}${header?.row_gap?` mz-gap-${header.row_gap}`:''}${typeof header?.gap_px==='number'?' mz-gap-custom':''}${header?.element_order?.length?' mz-reorder':''}`} style={typeof header?.gap_px==='number'?({'--row-gap':header.gap_px+'px'} as CSSProperties):undefined}>
-      <div className="mz-header-main">
-        {logo && <img className="mz-site-logo" style={brandStyle} src={logo} alt="" />}
-        {brand && <span className="mz-site-brand" style={brandStyle}>{brand}</span>}
-        {searchTarget && <form className="mz-header-search" style={searchStyle} role="search" action={searchTarget ?? undefined} method="get" onSubmit={e => e.preventDefault()}>
-          <input type="search" name="q" placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
-          <button type="submit" aria-label={searchPlaceholder || 'Search'}><HeaderIcon name="search" /></button>
-        </form>}
-        {!!links.length && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
-        {!!actions.length && <div className="mz-site-actions">{actions.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</div>}
-        {!!icons.length && <div className="mz-header-icons" style={iconsStyle}>{icons.map((ic, i) => <a key={i} className="mz-header-icon" href={ic.href} aria-label={ic.label} title={ic.label} onClick={e => e.preventDefault()}><HeaderIcon name={ic.icon} /></a>)}</div>}
-        {(!!links.length || !!barLinks.length || (ctaLabel && ctaHref)) && <details className="mz-header-menu">
+        {!!links.length && <details className="mz-header-menu">
           <summary aria-label="Menu">
             <svg className="mz-menu-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             <svg className="mz-menu-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </summary>
           <nav>
             {links.map((l, i) => <a key={'n'+i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}
+            {actions.map((l, i) => <a key={'a'+i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}
+          </nav>
+        </details>}
+      </header>
+    );
+  }
+  return (
+    <header className={`mz-site-header mz-header-rich${bandLayout?' mz-header-band':''}${header?.sticky?' mz-sticky':''}${header?.surface==='dark'?' mz-site-header-dark':''}${header?.search_style==='outline'?' mz-search-outline':''}${header?.bar_style==='plain'?' mz-bar-plain':''}${(devOver?.density ?? header?.density)==='compact'?' mz-density-compact':''}${header?.row_align?` mz-row-${header.row_align}`:''}${header?.row_gap?` mz-gap-${header.row_gap}`:''}${typeof header?.gap_px==='number'?' mz-gap-custom':''}${header?.element_order?.length?' mz-reorder':''}`} style={typeof header?.gap_px==='number'?({'--row-gap':header.gap_px+'px'} as CSSProperties):undefined}>
+      <div className="mz-header-main">
+        {logo && <img className="mz-site-logo" style={brandStyle} src={logo} alt={logoAlt} />}
+        {brand && (!logo || header.show_brand_with_logo === true) && <span className="mz-site-brand" style={brandStyle}>{brand}</span>}
+        {searchTarget && <form className="mz-header-search" style={searchStyle} role="search" action={searchTarget ?? undefined} method="get" onSubmit={e => e.preventDefault()}>
+          <input type="search" name="q" placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
+          <button type="submit" aria-label={searchPlaceholder || 'Search'}><HeaderIcon name="search" /></button>
+        </form>}
+        {!!links.length && !bandLayout && <nav>{links.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
+        {!!actions.length && !bandLayout && <div className="mz-site-actions">{actions.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</div>}
+        {!!icons.length && <div className="mz-header-icons" style={iconsStyle}>{icons.map((ic, i) => <a key={i} className="mz-header-icon" href={ic.href} aria-label={ic.label} title={ic.label} onClick={e => e.preventDefault()}><HeaderIcon name={ic.icon} />{ic.badge && <span className="mz-header-icon-count">2</span>}</a>)}</div>}
+        {(!!links.length || !!actions.length || !!barLinks.length || (ctaLabel && ctaHref)) && <details className="mz-header-menu">
+          <summary aria-label="Menu">
+            <svg className="mz-menu-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            <svg className="mz-menu-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </summary>
+          <nav>
+            {links.map((l, i) => <a key={'n'+i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}
+            {actions.map((l, i) => <a key={'a'+i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}
             {barLinks.map((l, i) => <a key={'b'+i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}
             {ctaLabel && ctaHref && <a className="mz-header-cta" href={ctaHref} onClick={e => e.preventDefault()}>{ctaLabel}</a>}
           </nav>
         </details>}
       </div>
-      {(!!barLinks.length || (ctaLabel && ctaHref)) && <div className="mz-header-bar">
-        {!!barLinks.length && <nav>{barLinks.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
+      {(!!bandBarItems.length || (ctaLabel && ctaHref)) && <div className="mz-header-bar">
+        {!!bandBarItems.length && <nav>{bandBarItems.map((l, i) => <a key={i} href={l.href} onClick={e => e.preventDefault()}>{l.label}</a>)}</nav>}
         {ctaLabel && ctaHref && <a className="mz-header-cta" href={ctaHref} onClick={e => e.preventDefault()}>{ctaLabel}</a>}
       </div>}
     </header>

@@ -85,6 +85,26 @@ class EmptyRender(unittest.TestCase):
         self.assertNotIn("Sample product", html)
 
 
+class EmptyStateBelongsToTheBlock(unittest.TestCase):
+    """The empty state is the cart block's, not a paragraph on the page: a hand-written "your cart
+    is empty" text beside a live cart block keeps saying it after something is in the cart. The
+    block shows its own message only while the cart is empty, in the page's language."""
+
+    def test_an_arabic_page_gets_the_arabic_empty_message(self):
+        html = render_page(cart_tree({}, {"title": "سلة التسوق"}), lang="ar",
+                           cart={"lines": [], "total": "", "set_base": SET_BASE})
+        self.assertIn("السلة فارغة.", html)
+
+    def test_a_page_can_word_its_own_empty_state(self):
+        html = render_page(cart_tree({}, {**FULL_CONTENT, "empty_message": "Nothing here yet."}),
+                           lang="en", cart={"lines": [], "total": "", "set_base": SET_BASE})
+        self.assertIn("Nothing here yet.", html)
+
+    def test_the_empty_message_is_gone_once_the_cart_has_a_line(self):
+        html = render_page(cart_tree({}, FULL_CONTENT), lang="en", cart=dict(LIVE_CART))
+        self.assertNotIn("mz-cart-empty", html)
+
+
 class LiveRender(unittest.TestCase):
     def test_f_lines_render_with_update_and_remove_forms(self):
         html = render_page(cart_tree({}, FULL_CONTENT), lang="en", cart=dict(LIVE_CART))
@@ -127,3 +147,27 @@ class LiveRender(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_the_cart_block_does_not_repeat_a_refusal_notice(self):
+        # One refusal, one notice: the add button and the checkout form are the
+        # buttons a visitor presses, so they carry the copy. A page that holds
+        # both a cart and an add button used to print the same sentence three
+        # times over.
+        for code in ("stock", "checkout_stock"):
+            html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
+                               cart={"lines": [], "error": code}, cart_set_base=SET_BASE)
+            self.assertNotIn('role="alert"', html, code)
+            self.assertNotIn("The requested quantity is more than we have in stock.", html, code)
+
+    def test_no_notice_without_a_refusal(self):
+        html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
+                           cart={"lines": [], "error": None}, cart_set_base=SET_BASE)
+        self.assertNotIn('role="alert"', html)
+
+    def test_an_unknown_reason_code_shows_nothing(self):
+        # Only codes this backend set can render; a stray value must not reach
+        # the page as text.
+        html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
+                           cart={"lines": [], "error": "<b>hi</b>"}, cart_set_base=SET_BASE)
+        self.assertNotIn("<b>hi</b>", html)
+        self.assertNotIn('role="alert"', html)

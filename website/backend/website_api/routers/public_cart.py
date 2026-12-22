@@ -98,6 +98,60 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
+async def _record_target(db: AsyncSession, slug: str, page_path: str, tenant_id,
+                        product_id: str | None) -> str:
+    """Where a cart action on a product page should land: the record's own address.
+
+    The bare product template has no record behind it, so a visitor sent there
+    sees an empty product card - after a refused add that reads as a broken shop,
+    and after an accepted one it hides the product they just added. The canonical
+    /product/<slug> address is used because the page-scoped /product/p/<id> form
+    answers with a redirect of its own, and a redirect target cannot carry a
+    reason code. Anything that stops the slug resolving keeps the plain page: a
+    nicety here must never turn a cart action into an error.
+    """
+    plain = f"/site/{slug}/{page_path}"
+    if not product_id:
+        return plain
+    try:
+        from app.platform.site.storefront.registry import public_slug_for_item
+
+        ctx = SourceContext(tenant_id, "en", frozenset(await get_active_modules(db)),
+                            audience="public")
+        canonical = await public_slug_for_item(db)(ctx, product_id)
+        if isinstance(canonical, str) and canonical:
+            return f"/site/{slug}/product/{canonical}"
+    except Exception:  # pragma: no cover - the plain page is always a safe answer
+        return plain
+    return plain
+
+
+async def _refused(slug: str, page_path: str, lang_suffix: str, *, db: AsyncSession,
+                    tenant_id, product_id: str | None = None) -> RedirectResponse:
+    """Send the visitor back to the page with the reason code the render reads.
+
+    The code is one this router chose; the render turns it into fixed copy, so
+    a visitor can never put text of their own on the page through it.
+
+    A refused add on a product template goes back to that product's own address,
+    not to the bare template: landing on /product with no record left the
+    shopper staring at an empty product card with an error under it, which reads
+    as a broken shop rather than a refusal. The address is the canonical
+    /product/<slug> shape, because the page-scoped /product/p/<id> form answers
+    with a redirect of its own and a redirect target cannot carry the reason
+    code. Anything that stops the slug resolving falls back to the plain page:
+    a nicety here must never turn a refusal into an error.
+    """
+    # Only a product page has a record to land on: a refusal on a listing page
+    # stays on the listing, where the button the visitor pressed lives.
+    target = await _record_target(db, slug, page_path, tenant_id,
+                                  product_id if page_path == "product" else None)
+    query = "cart_error=stock"
+    if lang_suffix:
+        query += "&" + lang_suffix.lstrip("?")
+    return RedirectResponse(f"{target}?{query}", status_code=303)
+
+
 async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                   db: AsyncSession) -> RedirectResponse:
     host = _public_host(request)
@@ -198,6 +252,16 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                 "SELECT id, items FROM site_carts"
                 " WHERE token_hash = :h AND status = 'open'"
             ), {"h": _token_hash(token)})).first()
+            if cart is None:
+                # The cookie's cart is not open any more: it became an order, or
+                # it is past its life. Reusing that token would collide with
+                # ux_site_carts_tenant_token (one row per token, whatever its
+                # status) and answer the visitor a bare 409, which locked a
+                # returning shopper out of ever adding to a cart again. A fresh
+                # token gives them a working cart and leaves the converted row
+                # with the order it belongs to.
+                token = secrets.token_urlsafe(32)
+                set_cookie = True
 
         items: list[dict] = []
         cart_id = None
@@ -209,6 +273,18 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                          and isinstance(i.get("q"), int)]
 
         line = next((i for i in items if i["p"] == product_id), None)
+        # A shop must not sell past zero without saying so: the same balance the
+        # POS sells against gates the cart. `set` to 0 is a removal, so only a
+        # positive target quantity is checked. A product allowed to backorder,
+        # and a product that is not stock-counted, are never refused.
+        requested = ((line["q"] if line is not None else 0) + qty
+                     if mode == "add" else qty)
+        if requested > 0:
+            from app.activities.general.modules.inventory.storefront import stock as stock_rules
+            available, allow_backorder = await stock_rules.stock_state(db, row.tid, uuid.UUID(product_id))
+            if stock_rules.exceeds_available(available, requested, allow_backorder):
+                return await _refused(slug, page_path, lang_suffix, db=db, tenant_id=row.tid,
+                                      product_id=product_id)
         if mode == "add":
             if line is not None:
                 line["q"] = min(line["q"] + qty, _MAX_QTY)
@@ -241,9 +317,39 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             ), {"id": cart_id, "items": json.dumps(items)})
         await db.commit()
 
+        # Land the visitor back on the record they added instead of on the page
+        # shape they posted from: an add from a product page belongs to a record
+        # whose canonical address is /product/<slug>.
+        #
+        # Two things here are load-bearing. The address is resolved AFTER the
+        # commit and after the tenant is bound again, because the commit clears
+        # the transaction-local binding (the same pattern public_pages uses) -
+        # resolved inside the write, a lookup that raises would take the cart
+        # write down with it, which is how #359 answered every add a 500. And the
+        # redirect is built as a RedirectResponse, which percent-encodes the URL:
+        # assigning a header by hand raised UnicodeEncodeError on an Arabic
+        # product slug, because an HTTP header value is latin-1.
+        if mode == "add" and page_path == "product":
+            try:
+                await bind_tenant(db, row.tid)
+                target = await _record_target(db, slug, page_path, row.tid, product_id)
+                if target != f"/site/{slug}/{page_path}":
+                    back = RedirectResponse(f"{target}{lang_suffix}", status_code=303)
+            except Exception:
+                pass
+
         if set_cookie:
+            # Path "/" on purpose: the visitor's cart is mutated under
+            # /cart/{slug}/... and rendered under /site/{slug}/..., so a cookie
+            # scoped to either prefix is never sent to the other one. Scoped to
+            # /site/{slug} it was invisible to add/set/checkout: every add made a
+            # fresh one-item cart and every checkout bounced back with the cart
+            # intact, so no visitor could ever complete an order. "/" is safe
+            # here because this cookie name is only ever set by this router and
+            # every workspace is served from its own subdomain, so the reach is
+            # the same workspace and nothing else.
             back.set_cookie(_CART_COOKIE, token, max_age=_CART_COOKIE_MAX_AGE,
-                            path=f"/site/{slug}", httponly=True, secure=True,
+                            path="/", httponly=True, secure=True,
                             samesite="lax")
         return back
     finally:
@@ -400,14 +506,19 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
 
         from decimal import Decimal, InvalidOperation
         from app.activities.general.modules.inventory.storefront import cards as inventory_cards
-        ctx = SourceContext(row.tid, "en", frozenset(await get_active_modules(db)),
+        # The order record keeps the product name in the language the shopper
+        # bought in: an Arabic shop's order line used to carry the English name
+        # because this reader was pinned to "en", and the merchant reads that
+        # line back in the ERP.
+        order_lang = lang if isinstance(lang, str) and _SLUG_RE.fullmatch(lang) else "en"
+        ctx = SourceContext(row.tid, order_lang, frozenset(await get_active_modules(db)),
                             audience="public")
         lines = []
         currency = None
         for i in items[:_MAX_ITEMS]:
             try:
                 item = await inventory_cards.read_route_item(
-                    db, SourceContext(row.tid, "en", ctx.active_modules,
+                    db, SourceContext(row.tid, order_lang, ctx.active_modules,
                                       audience="public", route_item=i["p"]),
                     i["p"], ("name", "price"))
             except (SourceUnavailable, ValueError):
@@ -430,6 +541,19 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
                 product_id = uuid.UUID(i["p"])
             except (ValueError, TypeError):
                 continue
+            # Re-checked here because the cart is only a wish list: stock may
+            # have moved since the add (a confirm, a sale at the POS), and an
+            # order is the moment the shop promises the goods. Nothing is
+            # committed yet, so the claim above is rolled back with the refusal
+            # and the cart stays open for the visitor to fix.
+            from app.activities.general.modules.inventory.storefront import stock as stock_rules
+            available, allow_backorder = await stock_rules.stock_state(db, row.tid, product_id)
+            if stock_rules.exceeds_available(available, i["q"], allow_backorder):
+                await db.rollback()
+                # The checkout is what refused here, and the checkout form is the
+                # only block that says so: its own code keeps the notice from
+                # also landing above an add button on the same page.
+                return back_to("cart_error=checkout_stock")
             lines.append({"product_id": product_id, "name": item["name"][:255],
                           "unit": unit, "qty": i["q"]})
         if not lines or currency is None:

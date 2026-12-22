@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {changeCardRepeat,cardRepeatProblem,cardSlotProblem,repeatCardSchema,repeatSchema,validResolvedTree,hasBindings,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
+import {changeCardRepeat,cardRepeatProblem,cardSlotProblem,repeatCardSchema,repeatCategorySchema,repeatSchema,validResolvedTree,hasBindings,type NativeCardSlots,type NativeCardRepeatPlan} from './nativeBindings';
 import {assertNativeTree,nativeUndo} from './nativeTree';
 import {nativeProjectionMap} from './nativeProjectionMap';
 import {newPagePayload} from './newPage';
@@ -119,6 +119,19 @@ describe('native card repeats (v1)',()=>{
   over.children!.push(rowOf('n_aaaaaaaaaaaaaaa2',[clone(column,'n_555555555555555a','P5','5.00 EGP',IMG),clone(column,'n_666666666666666b','P6','6.00 EGP',IMG),clone(column,'n_777777777777777c','P7','7.00 EGP',IMG)]));
   expect(validResolvedTree(source,over,'en')).toBe(false); // total still bounded by the plan limit
  });
+ it('accepts the product grid count the server writes onto split rows',()=>{
+  const {tree,row,column}=fixture();
+  row.settings={desktop:{columns:1}};
+  const source=changeCardRepeat(tree,column.id,'en',slots,{...plan,limit:6});
+  const gridRow=(id:string,kids:PageNode[]):PageNode=>({...structuredClone(row),id,settings:{desktop:{columns:3}},children:kids});
+  const resolved=structuredClone(tree);
+  const cards=['1','2','3','4'].map(n=>clone(column,`n_${n.repeat(15)}${n}`,'P'+n,n+'.00 EGP',IMG));
+  resolved.children=[gridRow('n_aaaaaaaaaaaaaaa0',cards.slice(0,3)),gridRow('n_aaaaaaaaaaaaaaa1',cards.slice(3))];
+  expect(validResolvedTree(source,resolved,'en')).toBe(true);
+  // The count may differ from the source row, nothing else in its settings may.
+  const other=structuredClone(resolved);other.children![1].settings={desktop:{columns:3,align:'end'}};
+  expect(validResolvedTree(source,other,'en')).toBe(false);
+ });
  it('handles dropped slots, empty price and the all-hidden pruned row',()=>{
   const {tree,column}=fixture();
   const source=changeCardRepeat(tree,column.id,'en',slots,plan);
@@ -156,6 +169,45 @@ describe('native card repeats (v1)',()=>{
   expect(nativeProjectionMap(source,bad,'en')).toEqual({}); // unverified copies are never mapped
  });
 
+ it('maps a category repeat the same way, so a click inside an expanded card lands on the template',()=>{
+  const {tree,column}=fixture();
+  const category={module:'inventory',source:'category_products',category:'route',limit:3,on_missing:'hide' as const};
+  const source=changeCardRepeat(tree,column.id,'en',slots,category);
+  expect(source.children![0].children![0].repeat?.schema).toBe(repeatCategorySchema);
+  const resolved=structuredClone(tree);
+  const c1=clone(column,'n_aaaaaaaaaaaaaaa1','Widget','10.00 EGP',IMG),c2=clone(column,'n_bbbbbbbbbbbbbbb2','Gadget',null,null);
+  resolved.children![0].children=[c1,c2];
+  const map=nativeProjectionMap(source,resolved,'en');
+  expect(map[c1.id]).toBe(column.id);
+  expect(map[c1.children![0].id]).toBe(column.children![0].id);
+  expect(map[c1.children![1].id]).toBe(column.children![1].id);
+  expect(map[c1.children![2].id]).toBe(column.children![2].id);
+  // A record without a price keeps the name and picture selectable.
+  expect(map[c2.children![0].id]).toBe(column.children![0].id);
+  expect(Object.values(map)).not.toContain('n_bbbbbbbbbbbbbbb2');
+ });
+ it('maps a category repeat the server split into sibling rows',()=>{
+  const {tree,row,column}=fixture();
+  row.settings={desktop:{columns:1}};
+  const category={module:'inventory',source:'category_products',category:'route',limit:8,on_missing:'hide' as const};
+  const source=changeCardRepeat(tree,column.id,'en',slots,category);
+  const rowOf=(id:string,kids:PageNode[]):PageNode=>({...structuredClone(row),id,settings:{desktop:{columns:3}},children:kids});
+  const resolved=structuredClone(tree);
+  // Card ids end in a character the derived child ids never take, so a copy and its first
+  // child cannot share an id and hide an overwritten entry.
+  const cards=['1f','2f','3f','4f'].map(n=>clone(column,`n_${'a'.repeat(14)}${n}`,'P'+n,n+'.00 EGP',IMG));
+  resolved.children=[rowOf('n_aaaaaaaaaaaaaaa0',cards.slice(0,3)),rowOf('n_aaaaaaaaaaaaaaa1',cards.slice(3))];
+  expect(validResolvedTree(source,resolved,'en')).toBe(true);
+  const map=nativeProjectionMap(source,resolved,'en');
+  expect(map['n_aaaaaaaaaaaaaaa0']).toBe(row.id);
+  expect(map['n_aaaaaaaaaaaaaaa1']).toBe(row.id);
+  for(const card of cards){
+   expect(map[card.id]).toBe(column.id);
+   expect(map[card.children![0].id]).toBe(column.children![0].id);
+   expect(map[card.children![1].id]).toBe(column.children![1].id);
+   expect(map[card.children![2].id]).toBe(column.children![2].id);
+  }
+ });
  it('expands and validates Arabic content-language projections independently',()=>{
   const {tree,column}=fixture();
   const source=changeCardRepeat(tree,column.id,'ar',slots,plan);

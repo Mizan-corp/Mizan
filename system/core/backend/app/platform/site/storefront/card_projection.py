@@ -7,16 +7,44 @@ from copy import deepcopy
 import hashlib
 import html
 import json
-from app.framework.manifest import page_problems, PAGE_MAX_NODES, PAGE_NODE_ID
+from app.framework.manifest import (page_problems, page_card_grid_columns, PAGE_MAX_NODES, PAGE_NODE_ID,
+                                    PAGE_CARD_LIST_PER_PAGE, PAGE_CARD_LIST_EMPTY_MAX)
 from app.framework.storefront_runtime import SourceUnavailable, ProjectionInvalid
-from app.framework.storefront_values import check_money, money_text, check_media
+from app.framework.storefront_values import check_money, money_display, check_media
+
+# Listing mode is a mode of the same card connection, not a second block: the author's
+# card column becomes the template for one page of the whole catalogue. `per_page` is
+# the page size; the page number is a request parameter, never stored, so the page the
+# visitor asks for is the only thing that changes between renders.
+LIST_MODE = 'list'
+
+def is_list_plan(plan) -> bool:
+    return isinstance(plan, dict) and plan.get('mode') == LIST_MODE
+
+def plan_bound(plan) -> int:
+    """The most cards one render of this plan may lay out."""
+    return plan['per_page'] if is_list_plan(plan) else plan['limit']
 
 
 def checked_card_template(tree, plan):
-    if not isinstance(plan, dict) or set(plan) not in ({'template_id', 'module', 'source', 'limit', 'targets'}, {'template_id', 'module', 'source', 'limit', 'targets', 'products'}):
+    if not isinstance(plan, dict):
         raise SourceUnavailable('Exact reviewed card plan required.')
-    if plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['limit']) is not int or not 1 <= plan['limit'] <= 6:
+    if is_list_plan(plan):
+        if set(plan) not in ({'template_id', 'module', 'source', 'mode', 'per_page', 'targets'},
+                             {'template_id', 'module', 'source', 'mode', 'per_page', 'targets', 'empty'}):
+            raise SourceUnavailable('Exact reviewed card plan required.')
+        if (plan['module'] != 'inventory' or plan['source'] != 'website_cards'
+                or type(plan['per_page']) is not int or plan['per_page'] not in PAGE_CARD_LIST_PER_PAGE):
+            raise SourceUnavailable('Unsupported listing source or page size.')
+        if 'empty' in plan:
+            empty = plan['empty']
+            if not isinstance(empty, str) or not empty.strip() or len(empty) > PAGE_CARD_LIST_EMPTY_MAX:
+                raise SourceUnavailable('Bounded listing empty text required.')
+    elif set(plan) not in ({'template_id', 'module', 'source', 'limit', 'targets'}, {'template_id', 'module', 'source', 'limit', 'targets', 'products'}):
+        raise SourceUnavailable('Exact reviewed card plan required.')
+    if not is_list_plan(plan) and (plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['limit']) is not int or not 1 <= plan['limit'] <= 6):
         raise SourceUnavailable('Unsupported card source or bound.')
+    bound = plan_bound(plan)
     if 'products' in plan:
         from uuid import UUID
         products=plan['products']
@@ -60,14 +88,44 @@ def checked_card_template(tree, plan):
     def count(node):
         return 1 + sum(count(child) for child in node.get('children', []))
     subtree_count = count(template)
-    if len(nodes) + (plan['limit'] - 1) * subtree_count > PAGE_MAX_NODES:
+    if len(nodes) + (bound - 1) * subtree_count > PAGE_MAX_NODES:
         raise SourceUnavailable('Expanded cards exceed native node bound.')
     return static, parent, template
 
 
+def empty_listing(tree, plan, context):
+    """The author's empty state for a listing whose catalogue has nothing to show.
+
+    The row and its column stay (a native row cannot be empty), and the column's own
+    children are replaced by one heading carrying the empty text the author wrote, or
+    the plain sentence this platform ships when they wrote none. The document keeps
+    its chrome and the visitor is told why there are no products, instead of being
+    handed a blank page.
+    """
+    static, parent, template = checked_card_template(tree, plan)
+    text = plan.get('empty')
+    if not isinstance(text, str) or not text.strip():
+        text = ('مفيش منتجات معروضة دلوقتي.' if context.language == 'ar'
+                else 'No products are listed right now.')
+    identity = json.dumps(['inventory', 'website_cards', template['id'], 'listing-empty', context.language],
+                          separators=(',', ':'))
+    template['children'] = [{
+        'id': 'n_' + hashlib.sha256(identity.encode()).hexdigest()[:16],
+        'type': 'heading',
+        'content': {context.language: {'text': text}},
+    }]
+    parent['children'] = [template]
+    # One column in the row: the studio's own layout step settles a one-column row on
+    # one track, and the resolved copy has to agree with it.
+    parent.setdefault('settings', {}).setdefault('desktop', {})['columns'] = 1
+    if page_problems(static, ('en', 'ar')) or len(json.dumps(static, allow_nan=False).encode()) > 200000:
+        raise ProjectionInvalid('Listing empty state violates bounded native page contract.')
+    return static
+
+
 def project_cards(tree, plan, rows, context):
     static, parent, template = checked_card_template(tree, plan)
-    if not isinstance(rows, list) or len(rows) > plan['limit']:
+    if not isinstance(rows, list) or len(rows) > plan_bound(plan):
         raise ProjectionInvalid('Card result exceeds reviewed bound.')
     seen = set(); result = []
     for row in rows:
@@ -97,7 +155,7 @@ def project_cards(tree, plan, rows, context):
                 if row['price'] is None:
                     hidden.add(node['id'])
                 else:
-                    content['html'] = '<p>' + html.escape(money_text(row['price'])) + '</p>'
+                    content['html'] = '<p>' + html.escape(money_display(row['price'], context.language)) + '</p>'
             elif original_id == target_ids['image']:
                 if row['image'] is None:
                     hidden.add(node['id'])
@@ -145,9 +203,11 @@ def project_cards(tree, plan, rows, context):
         # The row keeps the author's designed column count as a cap: more cards wrap to
         # further rows instead of squeezing onto one, fewer cards take only their own tracks.
         designed = (parent.get('settings') or {}).get('desktop', {}).get('columns')
-        count = len(result)
-        if isinstance(designed, int) and not isinstance(designed, bool) and 1 <= designed <= 6:
-            count = min(count, designed)
+        # A count of 2..6 is the author's own choice and stays a cap on the row.
+        # Anything else is the card template's one-column shape, so the row is
+        # the product grid (manifest.page_card_grid_columns) rather than one card per row.
+        explicit = isinstance(designed, int) and not isinstance(designed, bool) and 2 <= designed <= 6
+        count = min(len(result), designed) if explicit else page_card_grid_columns(designed, len(result))
         parent.setdefault('settings', {}).setdefault('desktop', {})['columns'] = count
     if page_problems(static, ('en', 'ar')) or len(json.dumps(static, allow_nan=False).encode()) > 200000:
         raise ProjectionInvalid('Projected cards violate bounded native page contract.')

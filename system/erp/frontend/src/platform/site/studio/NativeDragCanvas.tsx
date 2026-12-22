@@ -26,15 +26,15 @@ export default function NativeDragCanvas({tree,projectionMap,selected,onSelect,o
   if(item.kind==='preset')return parent.id===tree.id;
   // Sections accept a card, column or content block directly; the drop wraps it
   // in the row (and column) it needs (see nativeStructure.changeStructure).
-  const effType=item.kind==='new'&&item.type==='card'?'column':item.type;
+  const effType=item.type;
   if(parent.type==='section'&&(effType==='column'||childTypes('column').includes(effType)))return true;
   if(!childTypes(parent.type).includes(effType))return false;
   if(item.kind==='node'){
    const node=nodes.find(n=>n.id===item.id),source=nodes.find(n=>n.children?.some(c=>c.id===item.id));
    if(!node||nativeNodes(node).some(n=>n.id===parent.id))return false;
    if(source?.id!==parent.id&&source?.type==='columns'&&source.children?.length===1)return false;
-   if(source?.id!==parent.id&&parent.type==='columns'&&(parent.children?.length??0)>=6)return false;
-  }else if(parent.type==='columns'&&(parent.children?.length??0)>=6)return false;
+   if(source?.id!==parent.id&&parent.type==='columns'&&(parent.children?.length??0)>=12)return false;
+  }else if(parent.type==='columns'&&(parent.children?.length??0)>=12)return false;
   return true;
  };
  const apply=(item:Pick,target:{parentId:string;index:number})=>{onChange(item.kind==='preset'?{kind:'preset',preset:item.preset,index:target.index}:item.kind==='template'?{kind:'template',template:item.template}:item.kind==='new'?{kind:'insert',type:item.type,id:newNativeId(tree),...target}:{kind:'relocate',id:item.id,...target});setPick(null);setDrop(null);setStatus('Drop processed. Unsaved page change. Undo is available.');};

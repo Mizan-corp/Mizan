@@ -53,12 +53,16 @@ The canon. Code, reviews and designs are measured against these.
 - Native pages: [draft page set](native-draft-page-set.md), [page creation](native-page-creation.md), [page titles](native-page-titles.md), [product card acceptance](native-product-card-local-acceptance.md)
 - Visitor runtime: [boundary proposal](visitor-runtime-boundary-proposal.md), [V1](visitor-runtime-v1-milestone.md), [V2](visitor-runtime-v2-milestone.md), [V3](visitor-runtime-v3-multipage-milestone.md), [V4](visitor-runtime-v4-gallery-titles-milestone.md)
 - [builder/](builder/) — the S2 page engine and page storage
+- [builder/card-block.md](builder/card-block.md) — the card block: border tokens, one-link cards, equal height across a row
+- [builder/service-request-validate-only.md](builder/service-request-validate-only.md) — validate a services form submit without creating an enquiry (test hook)
+- [builder/studio-inspector-labels.md](builder/studio-inspector-labels.md) — the inspector's setting labels and token words, one map with a raw-key fallback
 - [branding-onboarding-design.md](branding-onboarding-design.md) — workspace branding and onboarding redesign
 - [core-site-reflection-scope.md](core-site-reflection-scope.md) — shared core website reflection scope
 
 ## Help Desk
 
 - [helpdesk-current-status.md](helpdesk-current-status.md) — implementation status, start here
+- [helpdesk-navigation.md](helpdesk-navigation.md) — how the Help Desk is reached from the ERP, and where the left navigation still leaves it out
 - [helpdesk-srs-gap-assessment.md](helpdesk-srs-gap-assessment.md) — SRS gap assessment
 - [helpdesk-unification-impact-map.md](helpdesk-unification-impact-map.md) — unification impact map
 - [helpdesk-service-catalog-proposal.md](helpdesk-service-catalog-proposal.md) — service catalog contract proposal

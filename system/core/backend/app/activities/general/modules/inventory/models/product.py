@@ -45,8 +45,14 @@ class Product(TenantScoped, Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     # Values of the fields variants and the workspace add (app/framework/fields.py).
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    # The category the product is filed under (v145). The subcategory, when set, is a refinement of
+    # it and always belongs to it, so the category is the one column every category read can use.
+    category_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True)
     subcategory_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("subcategories.id", ondelete="RESTRICT"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
+    # Secondary-language name. The record's own name stays the Arabic one; a bilingual
+    # storefront falls back to it whenever this is empty.
+    name_en: Mapped[str | None] = mapped_column(String(256), nullable=True)
     code: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     # Public product address segment (/product/<slug>). Optional: a product without one
     # simply has no public page. Unique per workspace, case-insensitively (v113).
@@ -63,6 +69,11 @@ class Product(TenantScoped, Base):
     reorder_qty: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=0)
     reorder_level: Mapped[int] = mapped_column(Integer, default=5, server_default=text("5"))
     stock_status: Mapped[str] = mapped_column(String(32), default="untracked")
+    # A shop may sell this product past zero on purpose (made to order, dropship).
+    # Read by the storefront stock guard (storefront/stock.py); a real column, not an
+    # extra key, so every workspace has it whatever activity variant it runs.
+    allow_backorder: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
+                                                  server_default=text("false"))
     # VAT code (ADR-014 D6): standard (14 %), zero (0 %, still reported) or exempt; the rates are in
     # app/platform/settings/vat.py. Documents copy it onto their lines at the time of the document.
     tax_code: Mapped[str] = mapped_column(String(16), nullable=False, default="standard", server_default=text("'standard'"))

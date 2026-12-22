@@ -541,6 +541,8 @@ MIGRATIONS = [
         ALTER TABLE products             ADD COLUMN IF NOT EXISTS code varchar(32);
         ALTER TABLE products             ADD COLUMN IF NOT EXISTS shelf_number varchar(32);
         ALTER TABLE products             ADD COLUMN IF NOT EXISTS description text;
+        -- Secondary-language product name for bilingual storefronts.
+        ALTER TABLE products             ADD COLUMN IF NOT EXISTS name_en varchar(256);
         ALTER TABLE sales                ADD COLUMN IF NOT EXISTS returns_total numeric(12,2) NOT NULL DEFAULT 0;
         ALTER TABLE sales                ADD COLUMN IF NOT EXISTS last_paid_at timestamptz;
         ALTER TABLE customer_payments    ADD COLUMN IF NOT EXISTS sale_id uuid;
@@ -5035,4 +5037,65 @@ MIGRATIONS.append(("v140_site_page_draft_snapshots", """
     DROP POLICY IF EXISTS tenant_isolation ON site_page_draft_snapshots;
     CREATE POLICY tenant_isolation ON site_page_draft_snapshots
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
+
+# One home page per workspace: the page a visitor reaches at the site root. The
+# partial unique index is the rule - marking a new home cannot leave two, and the
+# previous home simply stops being home while keeping its own address.
+MIGRATIONS.append(("v141_site_page_home", """
+    ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS is_home boolean NOT NULL DEFAULT false;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_site_pages_home
+        ON site_pages (tenant_id) WHERE is_home;
+"""))
+
+
+# products.name_en for bilingual storefronts. The column was first written into
+# v26_model_column_backfill, which every existing database had already applied, so the
+# statement never ran there and the release refused to migrate ("columns the code
+# expects but the database lacks"). A new migration is the only way to reach a database
+# that is already past v26; v26 keeps its line so a fresh database still gets the column.
+MIGRATIONS.append(("v142_products_name_en", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS name_en varchar(256);
+"""))
+
+# helpdesk_offerings.name_en for bilingual sites. Same shape and same reason as
+# v142_products_name_en: an offering carried one name column, so a bilingual site showed
+# Arabic service names on its English page. Additive and idempotent; the model expects the
+# column, so a database already past v142 needs this line to pass the migrate-time check.
+MIGRATIONS.append(("v143_helpdesk_offerings_name_en", """
+    ALTER TABLE helpdesk_offerings ADD COLUMN IF NOT EXISTS name_en varchar(256);
+"""))
+
+
+# The storefront stock guard's per-product backorder setting. It used to be read
+# from the product's `extra` JSON, which only accepts keys a variant or the
+# workspace declares as fields - so on every shop whose activity declares no such
+# field the setting could not be saved at all (the product form's save was
+# refused with "unknown field"). A real column next to stock_status: every
+# workspace has it, whatever activity variant it runs. Additive and idempotent;
+# existing rows default to false, and any value an earlier build managed to store
+# in extra is carried over.
+MIGRATIONS.append(("v144_products_allow_backorder", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS allow_backorder boolean NOT NULL DEFAULT false;
+    UPDATE products SET allow_backorder = true
+     WHERE allow_backorder = false
+       AND extra IS NOT NULL
+       AND lower(COALESCE(extra->>'allow_backorder', '')) IN ('true', 't', '1');
+"""))
+
+
+# A product's category. Until now a product could only be filed under a subcategory, and its
+# category was whatever that subcategory belonged to - so a workspace whose catalogue is plain
+# categories (six categories, no children: the common first shape, and the shape the rebuild proof
+# hit) had no way to file a product at all: the product form's picker was empty and the storefront's
+# category filter could never populate. products.category_id makes the category the filing and the
+# subcategory a refinement of it. Additive and idempotent; existing rows are backfilled from their
+# subcategory, which is exactly what every read already derived, so nothing changes for them.
+MIGRATIONS.append(("v145_products_category_id", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS category_id uuid
+        REFERENCES categories(id) ON DELETE SET NULL;
+    UPDATE products p SET category_id = s.category_id
+      FROM subcategories s
+     WHERE s.id = p.subcategory_id AND p.category_id IS NULL;
+    CREATE INDEX IF NOT EXISTS ix_products_category_id ON products (category_id);
 """))

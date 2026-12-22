@@ -5,21 +5,94 @@ Mizan production runs on Mizan's own server with Docker Compose, replacing Verce
 of a k3s cluster when a stronger server joins as the control plane.
 
 ```
-internet ─ Cloudflare (DNS, TLS, *.allmizan.live) ─ tunnel ─┬─ api   (the four APIs, one process)
-                                                           ├─ web   (nginx: the four apps)
-                                                           └─ postgres (on /srv)
+internet ─ Cloudflare (DNS, TLS, *.allmizan.live) ─ Traefik (80/443, file provider)
+                                                     ├─ api   (the four APIs, one process)
+                                                     ├─ web   (nginx: the four apps)
+                                                     └─ postgres (on /srv)
 ```
+
+`allmizan.live` and `*.allmizan.live` are proxied A records to the box's public IP, so the request
+lands on Traefik (`stack-traefik-1`, project `stack`), whose routes live in
+`/srv/stack/traefik/routes.yaml` and whose services are `http://api:8000` and `http://web:8080` on
+`mizan_default`. The `mizan-homie` Cloudflare tunnel exists, is healthy, and is an unused fallback;
+its ingress names the same two, so if it is ever used it lands in the same place.
 
 | File | What |
 |---|---|
-| `compose.yaml` | The services. On the server in `/srv/mizan`, next to `mizan.env` (secrets) and `.env` (`MIZAN_TAG`, the running commit). Only `127.0.0.1` ports; the tunnel is the way in. |
+| `compose.yaml` | The services. On the server in `/srv/mizan`, next to `mizan.env` (secrets) and `.env` (`MIZAN_TAG`, the running commit). Only `127.0.0.1` ports; Traefik is the way in. Two slots per app (`api-a`/`api-b`, `web-a`/`web-b`) and an `edge` nginx that holds 18000 and 18080, so a release moves traffic instead of restarting the site (below). |
 | `asgi.py` | The four APIs in one process: picks the app by host (`api.`, `owner-api.`, `web-api.`, `admin-api.`) and drops the `/api` prefix, as Vercel's rewrites did. Every answer carries `X-Robots-Tag: noindex`, and `/robots.txt` disallows everything. |
 | `Dockerfile.api`, `Dockerfile.web` | The images. Dependencies sit in layers that change only with `pyproject.toml`/`package-lock.json`, so a release moves a few MB. |
 | `nginx.conf`, `mizan-*.conf` | The apps by host: `allmizan.live` the website's pre-rendered pages (real 404s, 301s for trailing slashes and moved addresses, robots.txt and sitemaps, application pages `noindex`; ADR-016), `dev.` the developer platform, `/owner/` and `/admin/` the panels (`mizan-panels.conf`), any other host the ERP (`noindex`, robots `Disallow: /`). Text files are served from the `.gz` copies the image makes (`gzip_static`); Cloudflare adds brotli for browsers. |
-| `deploy.sh` | A release: pull, back up, migrate (`manage.py db migrate --production`), switch; keeps the previous release for rollback (`deploy.sh <previous tag>`). |
+| `deploy.sh` | A release: pull, back up, migrate (`manage.py db migrate --production`), start the idle slot, wait for it, move the edge, prove it, stop the old slot; keeps the previous release for rollback (`deploy.sh <previous tag>`). |
+| `edge/` | The edge's nginx config and `active.conf`, the one file a release rewrites to say which slot serves. |
+| `cutover-to-slots.sh` | The one-time move from the single-slot layout to slots + edge. Safe to run again. |
 | `backup.sh`, `mizan-backup.{service,timer}` | Nightly `pg_dump` to `/mnt/media/backups/mizan` (another partition), 14 kept. |
 | `backup-offsite.sh` | Run by `mizan-backup.service` after the nightly `backup.sh` (not on releases): encrypts the newest dump (gpg, AES-256, passphrase in `/srv/mizan/backup.passphrase`) and uploads it to the R2 bucket `mizan-backups` (credentials in `/srv/mizan/r2.env`, scoped to that bucket). Each object is locked for 30 days and deleted after 35. See *Restoring from the off-site copy* below. |
 | `mizan-cron.sh`, `mizan-cron@.service`, `mizan-cron-{hourly,six-hourly,nightly,weekly,daily}.timer` | The scheduled platform jobs (Paymob reconcile hourly, subscription expiry every 6 h, nightly clean-up, storage and the ledger reconciliation, weekly stale data, daily owner emails). Each is a POST to the API on loopback with `CRON_SECRET`; results in `journalctl -t mizan-cron`; a failure emails the owner (once per 6 h per group). Replaces GitHub's scheduler, which fired only 4 to 10 times a day. The release copies `mizan-cron.sh`; the units are installed once: `sudo cp mizan-cron@.service mizan-cron-*.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now mizan-cron-{hourly,six-hourly,nightly,weekly,daily}.timer`. Run a group by hand: `sudo systemctl start mizan-cron@nightly`, or one job: `/srv/mizan/mizan-cron.sh measure_storage`. |
+
+## Zero-downtime releases
+
+A release used to stop the old api container before the new one was listening, so the site
+answered 502 for the 40-60 s the new API took to boot (about twice a day). Now:
+
+- two slots per app, one serving and one idle (`api-a` 18010, `api-b` 18011, `web-a` 18081,
+  `web-b` 18082), and an `edge` nginx on **18000** and **18080** - the ports Traefik's
+  `http://api:8000` and `http://web:8080` already reach, so nothing in Traefik or Cloudflare
+  changed;
+- `deploy.sh` starts the idle slot on the new tag, waits for `/api/health` on it, rewrites
+  `edge/active.conf` and reloads the edge (graceful), proves `/api/version` through the edge,
+  and only then stops the old slot;
+- a new slot that never gets healthy is removed and the release fails, with the old slot still
+  serving; a switch that does not verify is switched back;
+- the guard (`deploy/failover`) starts nothing while `deploy.sh` holds `/srv/mizan/deploy.lock`.
+
+The one-time move from the single-slot layout is `cutover-to-slots.sh`; the commands and the
+rollback are in [`docs/deploy-homie.md`](../../docs/deploy-homie.md).
+
+## What a start costs
+
+Every boot prints where its time went, so the next question about a slow release is answered by
+`docker logs` instead of a guess:
+
+```
+startup: imports system 12.3 s, website 3.1 s, owner 1.4 s, admin 1.6 s (total 18.4 s) at 18.4 s
+startup: create_all 19.8 s (327 tables checked)
+startup: doc_type_enum alter 0.05 s
+startup: system lifespan 19.9 s
+startup: website lifespan 0.0 s
+startup: ready to serve at 38.5 s
+```
+
+`imports` is the four backends `asgi.py` loads into one interpreter, `create_all` is the
+metadata-wide table check the system app runs at startup, and `ready to serve` is the moment
+uvicorn can answer - the number the release waits on. The clock behind those numbers is
+`startup_clock.py`, which reads the process's own age from `/proc`, so they line up with
+`docker logs --timestamps`.
+
+`create_all` is skipped when every table the models declare is already in the database, which is the
+normal case on this host: one query with the declared names as an array, asking which of them are
+missing, instead of a round trip per table. The line then reads `create_all skipped in 0.03 s: all
+327 tables the models declare are in the database`. A first boot on a machine with no schema is
+missing all of them and runs the walk as before, and so does any answer short of a clean "none
+missing" - including a query that fails.
+
+Most of `imports` is route assembly rather than business code, and three pieces of it were done
+twice on every boot:
+
+- the System API's routes were gathered into one aggregate `APIRouter` in
+  `system_api/router.py` and then copied again into the app. FastAPI copies every route into the
+  router it is included into, so `api_routers()` now hands `create_app` the list itself (each module
+  router with the `require_activity` dependency it is mounted with), and the routes are assembled
+  once. Same paths, same order, same dependencies;
+- `manifest_index()` (the catalogue) and `discover_modules()` (the registry) each read and parsed
+  all 166 `manifest.json` files. One read (`read_manifests`) now answers both, with the same skips
+  and the same `registry.errors` entries;
+- the activity gate walked every module route's dependency tree twice, once to find the signed-in
+  routes and once to see whether each already checks its module. It walks each route once and stops
+  at the first unguarded one.
+
+What is left is importing 154 module routers at startup, which is a routing design question rather
+than a mechanical cut: see the two-slot release above, which takes the boot out of the user's path.
 
 ## Releasing
 

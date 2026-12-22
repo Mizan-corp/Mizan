@@ -265,6 +265,87 @@ per-language copy is not yet authorable (see above).
     the services-hd-e2e draft: removing the en plan raised the hint,
     rebinding cleared it; published tree untouched (no republish).
 
+21. **A card repeat rendered one card per row** — RESOLVED 2026-12-10. The
+    product-card template is a row holding a single column, so the row declared
+    `columns: 1`. Expansion replaced that one template column with every item
+    and the declaration was read literally: seven products published as seven
+    full-width rows, each with a page-wide image, instead of a shop grid (live
+    finding on the Arabic parts page of the allwirya test tenant). A row of
+    product cards is now a grid: `manifest.page_card_grid_columns` (mirrored in
+    `nativeCards.ts` `cardGridColumns`) returns the author's own 2..6 when one
+    is declared, and otherwise three tracks - collapsing through the
+    stylesheet's existing breakpoints - never the template's one-column shape.
+    Both projections use it (`collection_projection.expand_card_collection`,
+    `card_projection.project_cards`), split rows carry the grid count they were
+    laid out on, and the client copy verification accepts exactly that one
+    derived key and nothing else in the row's settings. A single item keeps its
+    full-width row, and an author who wants one stacked column sets `stack`.
+    Regression: test_collection_projection.py::CardGridLayoutTests (4),
+    test_collection_card_repeats.py::test_more_than_six_cards_split_into_valid_rows,
+    nativeCardRepeats.test.ts (split-row grid count).
+
+22. **A product card read title, price, image** — RESOLVED 2026-12-10. The card
+    template led with the heading and its price text and put the picture last, so
+    a parts page sold with words first and a photograph underneath. The picture is
+    what sells a part: the `product_card` preset now lays out image, then name,
+    then price, and the previous order stays available as its own preset
+    (`product_card_text`, "Product-card template (text first)"). Fills follow a
+    child's kind, never its position, so an image-first template binds the same
+    name/price/media slots; that is now pinned by
+    test_collection_card_repeats.py::test_an_image_first_template_fills_each_slot_by_kind
+    and nativePresets.test.ts. A page authored before this keeps its own order.
+    Same closeout: the picture now sits in a square frame. A row of cards whose
+    photos have different shapes read ragged - the name and price of each card
+    started at a different height - so the image block gained one bounded setting,
+    `frame` (`none` | `square`), which draws a square tile and contains the picture
+    inside it (`object-fit:contain`). It is a preset default, not a per-page tweak:
+    both product-card presets set it, so a new card arrives aligned, and any image
+    on any page can use the same box. Pinned by test_site_image_frame.py and the
+    frame cases in treerender.test.ts / nativePresets.test.ts.
+
+23. **A click inside an expanded card selected nothing** — RESOLVED 2026-12-10. In the
+    canvas, clicking a product's name, price or picture inside a repeated card did
+    nothing: the breadcrumb stayed on «Page» and no item panel opened, while the same
+    click on any node outside the repeat selected normally. The canvas resolves a
+    click by mapping the rendered element's id back to an authored node
+    (`nativeProjectionMap`), and that map covered the card repeat (schema v1) but not
+    the category repeat (schema v2) the parts page uses: the copies themselves were
+    mapped and their children were not, so the click landed on an id the tree never
+    had and the handler returned before selecting anything. Both card schemas now map
+    through the same branch, matching each copy child to the template child by kind,
+    so a record without a price still maps its name and picture. Selecting the same
+    node from the layers panel always worked; this was the canvas path only. Pinned
+    by nativeCardRepeats.test.ts::maps a category repeat the same way.
+
+24. **A click inside an expanded card still selected nothing when the row was split** —
+    RESOLVED 2026-12-10. #23 shipped and the test tenant ran it; clicking a product name
+    in the live canvas still left the breadcrumb on «Page» and opened no item panel. The
+    map covered the category repeat by then, so the miss was elsewhere: the parts page's
+    row holds more cards than fit on one line, and the server splits that row into
+    sibling rows with ids of their own, one row per line, each holding copies of the same
+    template column. `nativeProjectionMap` advanced the resolved cursor by one row per
+    authored child, so the second and later split rows were never visited and
+    `map[card.id]` came back undefined for every card after the first line - which is
+    exactly the shape a click inside those cards lands on. A row whose child carries a
+    card or category repeat now consumes resolved rows until the next authored sibling
+    appears and maps each of them back to the authored row. Pinned by
+    nativeCardRepeats.test.ts::maps a category repeat the server split into sibling rows.
+
+25. **An untranslated block printed an empty element, not nothing** — RESOLVED 2026-12-10.
+    The Arabic home of the allwirya-rebuild-test tenant rendered 9 of its 15 rows as blank
+    bands: the copy was written in English only, `_content` correctly dropped the other
+    language (8595bf1f), and the element still rendered with its padding, gap and
+    background. Only `button` and `image`/`video_embed` returned nothing of their own
+    accord; `heading`, `text` and `icon_list` printed empty markup, and every container
+    (section, columns, card, the `.mz-node` wrapper) always rendered. Now a block whose
+    author copy is not written in the page's language hides, and a container whose
+    children all hid hides with them, so a partly translated page reads as a shorter page.
+    Kinds that carry no author copy keep rendering: an icon, a spacer, a divider, an image
+    with a `src` or a registered art token, and a card holding only children. A container
+    with no children at all still renders, so an empty block the author just dropped in
+    stays visible in the Studio. Pinned by tests/test_site_empty_block_hides.py (22 tests,
+    both languages, containers, and the page-level render).
+
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
 in source 2026-11-25: "كل الصفحات ←" is a search-reset button rendered only
@@ -587,3 +668,105 @@ needs no handling; the studio harness scripts that navigate to
 `studio.html?editor=tree` keep working against the native editor. The `/studio/` app
 built by `vite.studio.config.ts` and its deploy routes are untouched, so packaging is
 unchanged.
+
+## 2026-12-08 - PER-DEVICE PUBLISH + BLOCK PADDING, COLUMN BORDER, APOSTROPHE LINKS
+
+- GAP CLOSED: the published page ignored per-device settings. The visitor render ran once from the desktop segment; only `visible` and width/min-height were per-device. `render_document` now emits id-scoped media rules for the tablet (769-1024px) and mobile (<=768px) segments the tree declares: section padding and gap, columns track count and stack, columns gap, column padding, card padding. A page with no per-device value gets no rule and no extra bytes. Follow-up still desktop-only: background, border, rounded, hover, align, min-height tokens, section max-width.
+- GAP CLOSED: section padding was emitted on the wrapper div and the inner `<section>`, so a `padding-l` section served 64px top and bottom; card background/padding/border doubled the same way. Tokens owned by the inner box are now skipped on the wrapper.
+- Capability changed (insert defaults): a block that needs a box arrives with 16px wrapper padding (`s`, was `m`); one-line blocks (heading, text, button, icon, divider, spacer, add_to_cart) arrive with a bare column; new cards and the `card_row`/`quote`/`contact` presets moved `m` to `s`. A seam rule makes the columns of a row that follows another row give up their top padding, so two padded rows sit one padding apart instead of two.
+- Capability added: `column.settings.border` with the card's token list (none/hairline/strong/brand); the API no longer answers 422 "'border' isn't a column setting".
+- Capability added: a raw apostrophe is accepted in `href` (it is a legal sub-delimiter; `%27` still works). Angle brackets and double quotes stay refused, and `url`/`embed` stay stricter because those values can land in a style.
+- Proof: 21 python renderer/manifest tests + 34 SDK tests green; 48 vitest files / 307 tests green over `src/platform/site`. Details and per-item old-page behaviour: docs/builder/responsive-publish.md.
+
+## 2026-12-09 - A PUBLIC PAGE THAT GAINS A BOUND BLOCK CANNOT BE REPUBLISHED, AND THE WAY OUT IS AN API CALL
+
+Found while publishing Arabic labels on a live storefront (Wirya rebuild tenant, cart page).
+
+- What happens: a page published before the cart and checkout blocks counted as data reads
+  (`COMMERCE_BLOCKS` in `data_reads.py`, #350) is public under a **synthetic** activation. Add a
+  cart or checkout block, save, publish: the server refuses with "This page is public in synthetic
+  scope, which cannot serve connected data. Disable public access first, then publish again." The
+  refusal is correct - synthetic scope cannot resolve the catalogue - but the instruction is not a
+  way out. Disabling availability and publishing again works, and then the page cannot be made
+  public again at all: `set_public_access` refuses a published tree that holds a bound block
+  ("Pages that read business data cannot be made public in synthetic scope"). The only exit is
+  connected-data approval for that page.
+- The approval was not reachable from the UI. The publish card renders the consent
+  ("اوافق، خلّي البيانات دي عامة") only when `publishedBound` is true, and the frontend mirror of
+  the data-reads rule (`nativeBindings.ts`) knew about the Help Desk service blocks but not the
+  commerce blocks. For a cart-only page the button therefore never appeared, and the only way to
+  publish the page and keep it public was a direct `PUT /api/site/pages/{id}/connected-data-access`
+  with `audience_version: mizan.site-audience.connected-data.v1`. That is what was done, with the
+  owner's approval, on the test tenant.
+- Fixed here: the frontend mirror now includes the commerce blocks (`COMMERCE_DATA_BLOCKS`),
+  `hasDataReads` and the publish card's source list agree with the server again, and the consent
+  button appears for a cart or checkout page.
+- Still open (ideal behaviour): the publish card should warn **before** the first refused publish,
+  not after it. A page whose draft carries a block that will need data approval should say so next
+  to the publish button, naming the source and the one click that grants it, the way a missing
+  translation is already counted before publishing. A normal owner reads today's refusal as "the
+  editor is broken", and the two-step dance (stop availability, publish, approve) is invisible
+  until it is hit. A second, smaller gap in the same family: the refusal names the synthetic-scope
+  rule but not the approval that would satisfy it, so the message tells the owner what will not
+  work and not what will.
+
+## 2026-12-09 - A TRANSLATED LABEL HID A BLOCK'S LANGUAGE-NEUTRAL FIELDS
+
+- What happens: give an `add_to_cart` block an Arabic label in the Studio and the button
+  turns inert on the Arabic page. The block's product id lives in `content.en` (the Studio
+  inspector offers only the label fields, so the id is set once, by hand). A node's content
+  is resolved per language as a whole object: the moment `content.ar` exists, the renderer
+  reads it alone, `product` is missing, and the block falls back to the disabled "no cart
+  here" button. Nothing says why; the page simply stops selling.
+- Cost: found on the live Wirya rebuild tenant after the Arabic labels went in, and it
+  blocked the whole visitor flow until the product id was written into `content.ar` as well.
+- Fixed here: the product id is read through the same per-field fallback the renderer already
+  applies to an image source and a link (`_content_ref`), so a node translated field by field
+  keeps its neutral references.
+- Still open (ideal behaviour): the same whole-object rule applies to every block, so any
+  future neutral field (a variant id, a category id, a form target) repeats this bug. Either
+  every neutral field is declared and read through the fallback, or the inspector should
+  never create a language object that drops the keys it does not translate. And the block
+  should say on the canvas that it is inert and why, instead of quietly rendering a dead
+  button.
+
+## 2026-12-10 - THE SHOP SOLD PAST ZERO WITHOUT A WORD
+
+Found on a live storefront while running a real order end to end (Wirya rebuild tenant): a product
+with one unit on hand accepted the add, the checkout created the order, and confirming it in the
+ERP wrote a sale movement that took the balance to -1. Nothing in the flow said no.
+
+- GAP CLOSED: the cart accepted any quantity and the checkout created the order from it. A
+  tracked product is now measured against the same movement balance the POS sells against, on the
+  add, on the quantity set, and again on the checkout (stock can move between the two - a confirm,
+  a sale at the counter). A refused action lands back on the page with `cart_error=stock`, and the
+  cart, add-to-cart and checkout blocks render the reason as fixed copy in the page's language
+  (`الكمية المطلوبة أكتر من المتاح في المخزن.`). Nothing is written: no cart row, no order, and the
+  claim on the cart is rolled back so the cart stays open for the visitor to fix.
+- Capability added: per-product backorders. A product whose `allow_backorder` is `true` may be
+  sold past zero on purpose; anything else - absent, a string, a number - does not, so a client
+  mistake cannot silently unlock overselling. It is a product column next to `stock_status`
+  (migration `v144_products_allow_backorder`), not an `extra` key: `extra` only accepts keys a
+  variant or the workspace declares as fields, and no variant declares this one, so the first cut
+  of this (an `extra` key) could not be saved at all - the product form's save came back «حقل غير
+  معروف: allow_backorder» and the switch never persisted on any shop. A product that is not
+  stock-counted (`stock_status` other than `tracked`) is always sellable and never refused, and
+  `qty` 0 (removing a line) is never a sale.
+- GAP CLOSED (same PR): the ERP's product form carries the switches now - «يتتبع المخزون»
+  (`stock_status`, the column the guard counts on) and «السماح بالبيع عند نفاد المخزون»
+  (`allow_backorder`), both declared by the inventory manifest's product form, reading the
+  stored value on open and sending a real boolean either way. Before this neither was reachable
+  from the ERP at all: the flag only through the products API, and tracking not even there in the
+  UI. On the test tenant every one of the 95 products was `untracked`, so the guard could not have
+  fired for any of them until a merchant could mark one tracked.
+- GAP CLOSED (same PR): the refusal keeps the shopper on the product and says it once. A refused
+  add used to redirect to the bare `/site/<slug>/product` address, which has no record behind it -
+  the visitor got an empty product card with the error under it, which reads as a broken shop. It
+  now returns to the product's canonical `/product/<slug>` address. The notice used to render in
+  the cart block, the add block and the checkout form at once; it now renders once, in the block
+  that holds the button that was pressed (the add button for `cart_error=stock`, the checkout form
+  for `cart_error=checkout_stock`).
+- Still open: the refusal names no number. Telling the visitor what is actually available ("المتاح:
+  2") needs the balance at render time, which the page does not read today; the copy is generic
+  until then.
+- Design note: docs/storefront-stock-guard.md.

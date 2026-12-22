@@ -36,7 +36,7 @@ class TrackRatios(unittest.TestCase):
         self.assertIn("--mz-tracks:2fr 1fr", html)
 
     def test_c_invalid_tracks_are_rejected(self):
-        for bad in ([99, 1], [0.1, 1], [1], [1] * 7, ["2", 1], [True, 1], "2fr 1fr"):
+        for bad in ([99, 1], [0.1, 1], [1], [1] * 13, ["2", 1], [True, 1], "2fr 1fr"):
             self.assertNotEqual(page_problems(tree_with_row({"tracks": bad}), languages=("en",)), [], bad)
 
     def test_d_mismatched_track_count_renders_equal_columns(self):

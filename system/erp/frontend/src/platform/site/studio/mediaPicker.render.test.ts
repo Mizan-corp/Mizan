@@ -89,11 +89,12 @@ it('surfaces the in-use conflict message on delete', async () => {
   registerMediaClient(client({
     async remove() { const { SiteApiError } = await import('./sitePages'); throw new SiteApiError(409, 'in use'); },
   }));
-  window.confirm = () => true;
   const r = render(h(MediaPickerField, { onSelect: () => undefined }));
   fireEvent.click(r.getByRole('button', { name: 'Media library' }));
   await r.findByRole('dialog');
   fireEvent.click(r.getByRole('button', { name: 'Delete image hero-sunset.png' }));
+  // The question is asked inside the page now, not by the browser.
+  fireEvent.click(await r.findByRole('button', { name: 'Confirm' }));
   await r.findByText('This image is used in a page. Remove it from the page first.');
 });
 

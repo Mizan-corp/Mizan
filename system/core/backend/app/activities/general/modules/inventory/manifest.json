@@ -106,6 +106,10 @@
           "locked": true
         },
         {
+          "key": "name_en",
+          "label": "الاسم بالإنجليزي"
+        },
+        {
           "key": "barcode",
           "label": "الباركود"
         },
@@ -127,12 +131,28 @@
           "label": "التكلفة"
         },
         {
-          "key": "subcategory_id",
+          "key": "category_id",
           "label": "التصنيف"
+        },
+        {
+          "key": "subcategory_id",
+          "label": "التصنيف الفرعي (اختياري)"
         },
         {
           "key": "tax_code",
           "label": "ضريبة القيمة المضافة"
+        },
+        {
+          "key": "description",
+          "label": "الوصف"
+        },
+        {
+          "key": "stock_status",
+          "label": "يتتبع المخزون"
+        },
+        {
+          "key": "allow_backorder",
+          "label": "السماح بالبيع عند نفاد المخزون"
         }
       ]
     }

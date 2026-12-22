@@ -16,3 +16,16 @@ it('complete templates retain root identity/metadata and are reversible native c
 it('rejects unknown templates without mutating source',()=>{const tree=toPageTree(initialProject),original=structuredClone(tree);expect(()=>createTemplate(tree,'bad' as never)).toThrow();expect(tree).toEqual(original)});
 
 it('inserts ready section at the marked position and refuses an invalid drop',()=>{const tree=toPageTree(initialProject),state={tree,past:[],future:[]};const next=changeStructure(state,{kind:'preset',preset:'quote',index:0});expect(next.tree.children!.slice(1)).toEqual(tree.children);expect(()=>changeStructure(state,{kind:'preset',preset:'quote',index:999})).toThrow();expect(tree).toEqual(state.tree)});
+
+it('offers the add-to-cart button on a product page and inserts it inside a column',()=>{
+ const tree=toPageTree(initialProject);
+ const state={tree,past:[] as typeof tree[],future:[] as typeof tree[]};
+ expect(blockCatalog.some(b=>b.id==='add_to_cart')).toBe(true);
+ const next=changeStructure(state,{kind:'preset',preset:'add_to_cart'});
+ assertNativeTree(next.tree);
+ const added=nativeNodes(next.tree).find(n=>n.type==='add_to_cart');
+ expect(added).toBeTruthy();
+ const holder=nativeNodes(next.tree).find(n=>(n.children??[]).some(c=>c.id===added!.id));
+ expect(holder?.type).toBe('column');
+ expect(nativeUndo(next).tree).toEqual(state.tree);
+});

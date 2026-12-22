@@ -13,6 +13,7 @@ a tree reaches this renderer.
 """
 from __future__ import annotations
 
+import copy
 import html as _html
 import re
 
@@ -20,7 +21,7 @@ import nh3
 from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
-from app.framework.manifest import PAGE_BLOCKS, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
+from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
 
 # Order numbers the checkout block echoes on its confirmation state.
 ORDER_NUMBER = re.compile(r"^ORD-\d{6}-\d{4}$")
@@ -48,6 +49,10 @@ VOID_TAGS = ("br", "img", "hr")
 DROP_CONTENT = ("script", "style", "iframe", "object", "embed", "template", "svg", "math")
 
 RTL = ("ar", "he", "fa", "ur")
+
+# An address written into page copy, with or without a mailto: link around it. Used only to decide
+# whether a text block needs Cloudflare's email opt-out markers.
+_EMAIL_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 
 
 def _safe_href(value) -> str | None:
@@ -133,14 +138,58 @@ def _settings(node: dict, device: str) -> dict:
 
 
 def _content(node: dict, lang: str) -> dict:
+    """A node's content in the active language only.
+
+    An element with no variant in the page's language hides rather than printing
+    the other language: a served page never shows copy in the wrong language, and
+    never the block's authoring prompt. Chrome labels stay strict for the same
+    reason: they are site furniture, not the author's copy.
+    """
     return (node.get("content") or {}).get(lang) or {}
+
+
+# Blocks whose visible output is the author's copy in the served language, and the
+# content key that copy lives under. A block with no copy in this language hides: its
+# element used to render empty and still carry its padding and gap, which on a partly
+# translated page is a band of blank space (nine of them on the Arabic home of
+# allwirya-rebuild-test). Everything else carries no author copy and must keep
+# rendering: an icon, a spacer, a divider, an image with a src or a registered art
+# token, and a card holding only children.
+_COPY_BLOCKS = {"heading": "text", "text": "html", "html": "html", "icon_list": "items",
+                "gallery": "images", "button": "label"}
+
+# Containers lay out their children and hold no copy of their own.
+_CONTAINER_BLOCKS = ("section", "columns", "column", "card", "canvas")
+
+
+def _copy_renders(ntype: str, value) -> bool:
+    """Whether a copy-carrying block has anything to show in the active language."""
+    if ntype in ("heading", "text", "html", "button"):
+        return isinstance(value, str) and bool(value.strip())
+    if ntype == "icon_list":
+        # The branch draws one row per entry that names an icon; a list of rows with
+        # no icon renders nothing at all.
+        return any(isinstance(e, dict) and isinstance(e.get("icon"), str) and e.get("icon")
+                   for e in value or [])
+    if ntype == "gallery":
+        return any(isinstance(e, dict) and isinstance(e.get("src"), str) and e.get("src")
+                   for e in value or [])
+    return True
+
+
+def _container_emptied(ntype: str, node: dict, kids: str) -> bool:
+    """A container whose every child hid goes too, with its padding, gap and
+    background, instead of leaving a blank band. A container with no children at all
+    still renders, so an empty block the author just dropped in stays visible in the
+    Studio."""
+    return ntype in _CONTAINER_BLOCKS and bool(node.get("children")) and not kids
 
 
 # Language-neutral references that may fall back across languages: an image's
 # src and a button's href. Fallback applies only when the active language never
 # set the key; an explicit empty value is respected, so a deliberately blank
-# link or image stays blank. Text fields (label, alt, html, text) never fall
-# back - mixing languages into copy silently would be worse than an honest gap.
+# link or image stays blank. Body copy does not fall back: _content returns only the
+# active language, and a copy-carrying block that has none hides (_COPY_BLOCKS).
 def _content_ref(node: dict, lang: str, key: str):
     langs = node.get("content") or {}
     active = langs.get(lang) or {}
@@ -203,6 +252,24 @@ def _icon_svg(name: str) -> str:
             f"{inner}</svg>")
 
 
+def _cart_notice(cart, lang: str, code: str = "stock") -> str:
+    """The visitor-facing reason a cart action was refused.
+
+    Only a reason code this backend set can produce it - the value never comes
+    from the visitor's request, so nothing here is reflected input.
+
+    `code` is which refusal this block answers for: "stock" is an add or a
+    quantity change ("checkout_stock" is a refused checkout). One refusal gets
+    one notice: the block that holds the button the visitor pressed says it, and
+    the other blocks on the page stay quiet instead of repeating it.
+    """
+    if not isinstance(cart, dict) or cart.get("error") != code:
+        return ""
+    message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"
+               else "The requested quantity is more than we have in stock.")
+    return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
+
+
 def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None = None,
                        form_action_base: str | None = None, form_sent: str | None = None,
                        cart: dict | None = None, cart_add_base: str | None = None,
@@ -215,8 +282,15 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     # become CSS classes on the single-render visitor route); inner renders content.
     s = _settings(node, device)
     c = _content(node, lang)
+    # An element whose copy is not written in the served language hides, so a partly
+    # translated page reads as a shorter page instead of bands of empty elements.
+    copy_key = _COPY_BLOCKS.get(ntype)
+    if copy_key is not None and not _copy_renders(ntype, c.get(copy_key)):
+        return ""
     kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track, account, services)
                    for k in node.get("children") or [] if isinstance(k, dict))
+    if _container_emptied(ntype, node, kids):
+        return ""
 
     if ntype == "section":
         # The wrapper div also carries the padding class, but the inner section's
@@ -265,6 +339,29 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
     if ntype == "column":
         return f'<div class="mz-column">{kids}</div>'
+    if ntype == "card":
+        # A card draws its own surface: border, background, corner radius and padding sit on
+        # the element inside the wrapper, so a card that is one link (content href) has its
+        # whole surface clickable, padding included. The wrapper keeps visibility, animation
+        # and the hover/shadow treatments, which already act on a block's first child.
+        card_classes = ["mz-card"]
+        background = s.get("background")
+        if isinstance(background, str) and background in PAGE_BLOCKS["card"]["settings"]["background"][1]:
+            card_classes.append(f"mz-background-{background}")
+        if s.get("rounded") is True:
+            card_classes.append("mz-rounded")
+        pad = s.get("padding")
+        if isinstance(pad, str) and pad in _SPACER_PX:
+            card_classes.append(f"mz-padding-{pad}")
+        border = s.get("border")
+        if isinstance(border, str) and border in PAGE_BORDER:
+            card_classes.append(f"mz-border-{border}")
+        card_class = _esc(" ".join(card_classes))
+        href = _content_ref(node, lang, "href")
+        link = _safe_href(href) if isinstance(href, str) else None
+        if link:
+            return f'<a class="{card_class}" href="{_esc(link)}">{kids}</a>'
+        return f'<div class="{card_class}">{kids}</div>'
     if ntype == "canvas":
         return f'<div class="mz-canvas">{kids}</div>'
     if ntype == "heading":
@@ -286,6 +383,14 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         cls = f"mz-text mz-text-{variant}" if variant else "mz-text"
         tag = _TEXT_LIST_TAGS.get(variant or "")
         body = _text_list_html(c.get("html", ""), tag) if tag else sanitize_html(c.get("html", ""))
+        # Cloudflare's email obfuscation rewrites every address it finds into
+        # /cdn-cgi/l/email-protection with a "[email protected]" placeholder, and the page then
+        # shows that placeholder to anyone the script does not reach. It rewrites a plain-text
+        # address as readily as a mailto link - the contact page on the rebuilt shop published the
+        # address as text and the edge replaced it - so both shapes are wrapped in Cloudflare's
+        # opt-out markers.
+        if "mailto:" in body or _EMAIL_ADDRESS.search(body):
+            body = "<!--email_off-->" + body + "<!--/email_off-->"
         return f'<div class="{cls}">{body}</div>'
     if ntype == "image":
         src = _safe_src(_content_ref(node, lang, "src"))
@@ -298,7 +403,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             cls = "mz-art mz-art-" + art.replace("_", "-")
             return (f'<div class="{cls}" role="img" aria-label="{_esc(c.get("alt", ""))}">'
                     f'<div class="mz-art-orb"></div><div class="mz-art-plinth"></div></div>')
-        return f'<img class="mz-image" src="{_esc(src)}" alt="{_esc(c.get("alt", ""))}" loading="lazy">'
+        img = f'<img class="mz-image" src="{_esc(src)}" alt="{_esc(c.get("alt", ""))}" loading="lazy">'
+        # The frame is the picture's box: a square tile with the picture contained inside
+        # it, so pictures of different shapes still line up across a row of cards.
+        if s.get("frame") == "square":
+            return f'<div class="mz-frame mz-frame-square">{img}</div>'
+        return img
     if ntype == "gallery":
         mode = s.get("mode") if s.get("mode") in ("grid", "slider") else "grid"
         imgs = []
@@ -317,10 +427,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 f'<iframe src="{_esc(url)}" loading="lazy" allowfullscreen '
                 f'referrerpolicy="strict-origin-when-cross-origin"></iframe></div>')
     if ntype == "button":
-        if not c.get("label"):
-            # A link with no visible label in the active language is unusable;
-            # labels never fall back, so an untranslated button stays hidden.
-            return ""
+        # A link with no visible label in the active language is unusable; labels never
+        # fall back, so the copy guard above already hid an untranslated button.
         href = _safe_href(_content_ref(node, lang, "href"))
         if href is None:
             return ""
@@ -353,15 +461,22 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if c.get("title"):
             parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
         if form_sent and form_sent == node_id:
-            parts.append(f'<p class="mz-form-success" role="status">{_esc(c.get("success_message") or "Thank you.")}</p>')
+            parts.append(f'<p class="mz-form-success" role="status">{_esc(c.get("success_message") or ("شكرًا لك. سنتواصل معك قريبًا." if lang.split("-")[0] == "ar" else "Thank you."))}</p>')
+        # The block's own labels win; when a page has not been written in Arabic yet, the
+        # fallback follows the page's language instead of falling back to English on an Arabic
+        # page - a form that says "Name" under "أرسل رسالة" is the same block half-translated.
+        form_ar = lang.split("-")[0] == "ar"
+        default_label = {"name": "الاسم", "email": "البريد الإلكتروني", "phone": "رقم الموبايل",
+                         "message": "الرسالة"} if form_ar else {
+                         "name": "Name", "email": "Email", "phone": "Phone", "message": "Message"}
         controls = []
         if s.get("field_name"):
-            controls.append(("name", c.get("name_label") or "Name", "text", 120, False))
+            controls.append(("name", c.get("name_label") or default_label["name"], "text", 120, False))
         if s.get("field_email") is not False:
-            controls.append(("email", c.get("email_label") or "Email", "email", 254, True))
+            controls.append(("email", c.get("email_label") or default_label["email"], "email", 254, True))
         if s.get("field_phone"):
-            controls.append(("phone", c.get("phone_label") or "Phone", "text", 40, False))
-        controls.append(("message", c.get("message_label") or "Message", "text" if inline else "textarea", 2000, True))
+            controls.append(("phone", c.get("phone_label") or default_label["phone"], "text", 40, False))
+        controls.append(("message", c.get("message_label") or default_label["message"], "text" if inline else "textarea", 2000, True))
         for fname, flabel, fkind, fmax, frequired in controls:
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
@@ -373,7 +488,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
                            f'type="{fkind}" maxlength="{fmax}"{req}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
-        submit = _esc(c.get("submit_label") or "Send")
+        submit = _esc(c.get("submit_label") or ("إرسال" if form_ar else "Send"))
         if form_action_base and PAGE_NODE_ID.fullmatch(node_id):
             # lang rides the action URL so the post-submit redirect can return
             # the visitor to the same language.
@@ -808,9 +923,17 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                      '<span class="mz-cart-grand">0.00</span></div>')
             return '<div class="mz-cart mz-cart-inert">' + "".join(parts) + rows + grand + '</div>'
         lines = cart.get("lines") if isinstance(cart.get("lines"), list) else []
+        # A refused add or checkout comes back as a redirect with a reason code,
+        # never as a silent no-op: the visitor has to know why the button did
+        # nothing. The router sets cart["error"]; nothing else can.
         if not lines:
+            # The empty state is the block's, not the page's: a hand-written "your cart is empty"
+            # paragraph beside a live cart block keeps saying it after something is in the cart.
+            # Its wording follows the page's language rather than falling back to English.
+            empty = _esc(c.get("empty_message") or ("السلة فارغة." if lang.split("-")[0] == "ar"
+                                                    else "Your cart is empty."))
             return ('<div class="mz-cart">' + "".join(parts)
-                    + f'<p class="mz-cart-empty">{_esc(c.get("empty_message") or "Your cart is empty.")}</p></div>')
+                    + f'<p class="mz-cart-empty">{empty}</p></div>')
         # line ids are canonical uuid strings and unit/total are server-priced
         # display text, all built by the visitor route; everything is still
         # escaped as plain text here.
@@ -845,15 +968,21 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # visitor route); otherwise an inert disabled button that can never post.
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
         align_cls = " mz-align-center" if s.get("align") == "center" else (" mz-align-end" if s.get("align") == "end" else "")
-        label = _esc(c.get("label") or "Add to cart")
-        product = c.get("product")
+        label = _esc(c.get("label") or ("أضف للسلة" if lang == "ar" else "Add to cart"))
+        # The product id is a language-neutral reference, not copy: a translated
+        # label alone used to hide it (the active-language content object wins as
+        # a whole), which turned the button inert on an Arabic page whose block
+        # carried only its Arabic label. Read it with the per-field fallback the
+        # renderer already uses for an image source or a link.
+        product = _content_ref(node, lang, "product")
         if cart_add_base and isinstance(product, str) and 1 <= len(product) <= 80:
             # lang rides the action URL so the post-add redirect returns the
             # visitor to the same language (same contract as the cart endpoints).
             action = f"{cart_add_base.rstrip('/')}?lang={lang}"
             honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                         '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
-            return (f'<form class="mz-addcart{align_cls}" method="post" action="{_esc(action)}">'
+            return (_cart_notice(cart, lang, "stock")
+                    + f'<form class="mz-addcart{align_cls}" method="post" action="{_esc(action)}">'
                     f'<input type="hidden" name="product" value="{_esc(product)}">' + honeypot
                     + f'<button class="mz-button mz-button-{style} mz-addcart-submit" type="submit">{label}</button></form>')
         return (f'<div class="mz-addcart mz-addcart-inert{align_cls}">'
@@ -875,6 +1004,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ('<div class="mz-form mz-checkout mz-checkout-done">' + "".join(parts)
                     + f'<p class="mz-form-success" role="status">{_esc(success)}</p>'
                     + f'<p class="mz-checkout-orderno">{_esc(order_label)}: {_esc(ordered)}</p></div>')
+        parts.append(_cart_notice(cart, lang, "checkout_stock"))
         fields = [("name", c.get("name_label") or "Name", "text", 128, True),
                   ("phone", c.get("phone_label") or "Phone", "tel", 32, True),
                   ("address", c.get("address_label") or "Address", "textarea", 1000, False),
@@ -1005,11 +1135,19 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
     # Only registry enum tokens become classes, never arbitrary CSS from the tree.
     settings = _settings(node, device)
     schema = PAGE_BLOCKS[node["type"]]["settings"]
+    # A card draws its background, padding, corner radius and edge on the element inside the
+    # wrapper (see its branch in _render_node_inner). A section echoes its padding on the
+    # inner <section> for the same reason. Either way the token must not also land on the
+    # wrapper, or the box would be padded twice.
+    surface_owned = node["type"] == "card"
+    inner_owned = {"card": ("background", "padding", "border"), "section": ("padding",)}.get(node["type"], ())
     for key, value in settings.items():
+        if key in inner_owned:
+            continue
         spec = schema.get(key)
-        if isinstance(spec, tuple) and spec[0] == "choice" and value in spec[1]:
+        if isinstance(spec, tuple) and spec[0] in ("choice", "border") and value in spec[1]:
             classes.append("mz-" + key.replace("_", "-") + "-" + value)
-    if settings.get("rounded") is True:
+    if settings.get("rounded") is True and not surface_owned:
         classes.append("mz-rounded")
     if settings.get("bleed") is True and node["type"] == "columns":
         classes.append("mz-bleed")
@@ -1046,6 +1184,65 @@ def _render_node(node: dict, lang: str, device: str, link_base: str | None = Non
     return f'<div id="{_esc(node["id"])}" class="mz-node {class_value}"{style_attr}>{rendered}</div>'
 
 
+_DEVICE_QUERIES = {"tablet": "(min-width:769px) and (max-width:1024px)", "mobile": "(max-width:768px)"}
+
+
+def _device_override_css(tree: dict) -> str:
+    """Per-device settings the single desktop render cannot express as a class.
+
+    The visitor page is rendered once from desktop settings. `visible` travels as a class and
+    width/min-height as a custom property, but padding, gap and column count decide the shape
+    of the box itself, so a declared tablet/mobile value becomes one id-scoped rule per node
+    under the matching breakpoint (docs/builder/responsive-publish.md). Only registry enum
+    tokens and whole column counts are emitted, never CSS from the tree, and the id selector
+    outranks the base `.mz-*` classes, so a device value wins wherever the cascade puts it.
+    A node that declares nothing for a device inherits the desktop value, exactly as the
+    studio's per-device preview merges settings."""
+    rules: dict[str, list[str]] = {"tablet": [], "mobile": []}
+
+    def walk(node) -> None:
+        if not isinstance(node, dict):
+            return
+        nid, ntype = node.get("id"), node.get("type")
+        declared = node.get("settings") if isinstance(node.get("settings"), dict) else {}
+        if isinstance(nid, str) and nid and PAGE_NODE_ID.fullmatch(nid) and ntype in PAGE_BLOCKS:
+            for device in ("tablet", "mobile"):
+                segment = declared.get(device) if isinstance(declared.get(device), dict) else {}
+                if not segment:
+                    continue
+                out = rules[device]
+                pad = segment.get("padding")
+                gap = segment.get("gap")
+                if ntype == "section":
+                    # Padding and gap sit on the inner <section>, the box the desktop render
+                    # already echoes the token onto.
+                    if isinstance(pad, str) and pad in _SPACER_PX:
+                        out.append(f"#{nid}>.mz-section{{padding:{_SPACER_PX[pad]}px}}")
+                    if isinstance(gap, str) and gap in _SPACER_PX:
+                        out.append(f"#{nid}>.mz-section{{gap:{_SPACER_PX[gap]}px}}")
+                elif ntype == "columns":
+                    stack = segment.get("stack")
+                    count = segment.get("columns")
+                    if stack is True:
+                        out.append(f"#{nid}>.mz-columns{{grid-template-columns:1fr}}")
+                    elif isinstance(count, int) and not isinstance(count, bool) and 1 <= count <= 12:
+                        out.append(f"#{nid}>.mz-columns{{grid-template-columns:repeat({count},minmax(0,1fr))}}")
+                    if isinstance(gap, str) and gap in _SPACER_PX:
+                        out.append(f"#{nid}>.mz-columns{{gap:{_SPACER_PX[gap]}px}}")
+                elif ntype == "column":
+                    if isinstance(pad, str) and pad in _SPACER_PX:
+                        out.append(f"#{nid}{{padding:{_SPACER_PX[pad]}px}}")
+                elif ntype == "card":
+                    if isinstance(pad, str) and pad in _SPACER_PX:
+                        out.append(f"#{nid}>.mz-card{{padding:{_SPACER_PX[pad]}px}}")
+        for child in node.get("children") or []:
+            walk(child)
+
+    walk(tree)
+    return "".join(f"@media{_DEVICE_QUERIES[device]}{{{''.join(rules[device])}}}"
+                   for device in ("tablet", "mobile") if rules[device])
+
+
 def _background_image_style(node_type: str, settings: dict, lang: str = "ar") -> str:
     """Validated background-image layer for section/column bands. The URL is a registry
     "url" setting (page_url rules, no CSS-significant characters), dim is a fixed choice
@@ -1078,8 +1275,8 @@ def _background_image_style(node_type: str, settings: dict, lang: str = "ar") ->
 
 _BASE_CSS = """
 *{box-sizing:border-box}body{margin:0;background:var(--background,#FAF6F0);color:var(--foreground,#262321);font:18px/1.6 system-ui,sans-serif}
-.mz-section{padding:32px;max-width:1200px;margin:auto}.mz-columns{display:grid;gap:24px}.mz-columns-1{grid-template-columns:1fr}.mz-columns-2{grid-template-columns:repeat(2,minmax(0,1fr))}.mz-columns-3{grid-template-columns:repeat(3,minmax(0,1fr))}.mz-columns-4{grid-template-columns:repeat(4,minmax(0,1fr))}.mz-columns-5{grid-template-columns:repeat(5,minmax(0,1fr))}.mz-columns-6{grid-template-columns:repeat(6,minmax(0,1fr))}.mz-stack{grid-template-columns:1fr}
-.mz-heading{line-height:1.15;margin:0 0 24px;font-weight:750}.mz-heading mark{background:none;color:var(--primary,#651E2C)}h1{font-size:clamp(32px,4.8vw,64px)}h2.mz-heading{font-size:clamp(26px,3vw,38px)}h3.mz-heading{font-size:clamp(21px,2.2vw,27px)}.mz-text p{margin:0 0 24px}.mz-image{display:block;width:100%;height:auto}.mz-rounded{border-radius:var(--radius,16px)}.mz-site-header nav{flex-wrap:wrap;min-width:0}.mz-site-header nav a,.mz-site-footer a{min-height:44px;display:inline-flex;align-items:center}.mz-rounded img{border-radius:var(--radius,16px)}.mz-node:has(>.mz-button){display:inline-block;vertical-align:top}.mz-node:has(>.mz-image):where(.mz-width-half,.mz-width-third,.mz-width-two_thirds){display:inline-block;vertical-align:top}.mz-button{display:inline-block;margin:0 0 24px;margin-inline-end:12px;padding:12px 24px;border-radius:var(--radius,8px);text-decoration:none;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}.mz-button-secondary{background:var(--foreground,#262321);color:var(--background,#FAF6F0)}.mz-button-ghost{background:none;color:var(--primary,#651E2C);outline:1px solid currentColor}.mz-icon-list{list-style:none;padding-inline-start:0;margin:24px 0;display:grid;gap:12px}.mz-icon-list li{display:flex;align-items:center;gap:10px}.mz-icon-list .mz-icon{width:1.25em;height:1.25em;flex:none;color:var(--primary,#651E2C)}.mz-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.mz-gallery img{width:100%}.mz-gallery[data-mode=slider]{display:flex;overflow:auto;scroll-snap-type:x mandatory}.mz-gallery[data-mode=slider] img{flex:0 0 85%;scroll-snap-align:start}.mz-embed iframe{width:100%;aspect-ratio:16/9;border:0}.mz-embed[data-aspect="4:3"] iframe{aspect-ratio:4/3}.mz-embed[data-aspect="1:1"] iframe{aspect-ratio:1}.mz-divider-dashed{border-style:dashed}.mz-divider-dotted{border-style:dotted}.mz-align-start{text-align:start}.mz-align-center{text-align:center}.mz-align-end{text-align:end}.mz-background-background{background:var(--background,#FAF6F0);color:var(--foreground,#262321)}.mz-background-card{background:var(--card,#fff);color:var(--foreground,#262321)}.mz-background-primary{background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}.mz-background-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4)}.mz-background-dark-raised,.mz-background-dark_raised{background:var(--dark-raised,color-mix(in srgb,var(--dark,#20303C) 88%,#fff));color:var(--dark-foreground,#F3EEE4)}.mz-background-dark .mz-button-ghost,.mz-background-dark-raised .mz-button-ghost,.mz-background-dark_raised .mz-button-ghost{color:var(--dark-foreground,#F3EEE4)}.mz-button-soft{background:var(--background,#FAF6F0);color:var(--foreground,#262321);outline:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent)}.mz-icon-badge{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:var(--radius,8px);color:var(--primary,#651E2C);margin:0 0 16px}.mz-icon-badge .mz-icon{width:55%;height:55%}.mz-size-s .mz-icon-badge{width:32px;height:32px}.mz-size-l .mz-icon-badge{width:56px;height:56px}.mz-tone-primary .mz-icon-badge{background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}.mz-tone-dark .mz-icon-badge{background:var(--dark,#20303C);color:var(--primary,#651E2C)}.mz-tone-card .mz-icon-badge{background:var(--card,#fff);color:var(--primary,#651E2C);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--foreground,#262321) 14%,transparent)}.mz-size-s .mz-heading{font-size:clamp(19px,2vw,24px)}.mz-size-m .mz-heading{font-size:clamp(26px,3.2vw,40px)}.mz-size-l .mz-heading{font-size:clamp(30px,4vw,52px)}.mz-wrap-balance .mz-heading{text-wrap:balance}.mz-heading-icon{display:inline-flex;align-items:center;justify-content:center;width:1.6em;height:1.6em;margin-inline-end:.4em;vertical-align:-.35em;color:var(--primary,#651E2C);background:color-mix(in srgb,var(--dark,#20303C) 92%,#000);border-radius:calc(var(--radius,8px)*.6)}.mz-heading-icon .mz-icon{width:62%;height:62%}.mz-max-width-narrow{max-width:720px;margin:auto}.mz-max-width-normal{max-width:1000px;margin:auto}.mz-max-width-wide{max-width:1400px;margin:auto}.mz-max-width-full{max-width:none}.mz-width-auto{width:auto}.mz-width-full{width:100%}.mz-width-half{width:50%}.mz-width-third{width:33.333%}.mz-width-two_thirds{width:66.666%}.mz-width-three_fifths{width:60%}.mz-min-height-s{min-height:240px}.mz-min-height-m{min-height:480px}.mz-min-height-l{min-height:720px}.mz-cols-custom{grid-template-columns:var(--mz-tracks)}.mz-node.mz-minh-custom>:first-child{min-height:var(--mz-minh,0)}.mz-node.mz-width-custom{width:var(--mz-width,100%);display:inline-block;vertical-align:top}.mz-node.mz-width-fit{width:fit-content;display:inline-block;vertical-align:top}
+.mz-section{padding:32px;max-width:1200px;margin:auto}.mz-columns{display:grid;gap:24px}.mz-columns-1{grid-template-columns:1fr}.mz-columns-2{grid-template-columns:repeat(2,minmax(0,1fr))}.mz-columns-3{grid-template-columns:repeat(3,minmax(0,1fr))}.mz-columns-4{grid-template-columns:repeat(4,minmax(0,1fr))}.mz-columns-5{grid-template-columns:repeat(5,minmax(0,1fr))}.mz-columns-6{grid-template-columns:repeat(6,minmax(0,1fr))}.mz-columns-7{grid-template-columns:repeat(7,minmax(0,1fr))}.mz-columns-8{grid-template-columns:repeat(8,minmax(0,1fr))}.mz-columns-9{grid-template-columns:repeat(9,minmax(0,1fr))}.mz-columns-10{grid-template-columns:repeat(10,minmax(0,1fr))}.mz-columns-11{grid-template-columns:repeat(11,minmax(0,1fr))}.mz-columns-12{grid-template-columns:repeat(12,minmax(0,1fr))}.mz-stack{grid-template-columns:1fr}
+.mz-heading{line-height:1.15;margin:0 0 24px;font-weight:750}.mz-heading mark{background:none;color:var(--primary,#651E2C)}h1{font-size:clamp(32px,4.8vw,64px)}h2.mz-heading{font-size:clamp(26px,3vw,38px)}h3.mz-heading{font-size:clamp(21px,2.2vw,27px)}.mz-text p{margin:0 0 24px}.mz-image{display:block;width:100%;height:auto}.mz-frame{display:block;border-radius:inherit;overflow:hidden}.mz-frame-square{aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;background:var(--card,#fff)}.mz-frame-square .mz-image{width:100%;height:100%;object-fit:contain}.mz-rounded{border-radius:var(--radius,16px)}.mz-site-header nav{flex-wrap:wrap;min-width:0}.mz-site-header nav a,.mz-site-footer a{min-height:44px;display:inline-flex;align-items:center}.mz-rounded img{border-radius:var(--radius,16px)}.mz-node:has(>.mz-button){display:inline-block;vertical-align:top}.mz-node:has(>.mz-image):where(.mz-width-half,.mz-width-third,.mz-width-two_thirds){display:inline-block;vertical-align:top}.mz-button{display:inline-block;margin:0 0 24px;margin-inline-end:12px;padding:12px 24px;border-radius:var(--radius,8px);text-decoration:none;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}.mz-button-secondary{background:var(--foreground,#262321);color:var(--background,#FAF6F0)}.mz-button-ghost{background:none;color:var(--primary,#651E2C);outline:1px solid currentColor}.mz-icon-list{list-style:none;padding-inline-start:0;margin:24px 0;display:grid;gap:12px}.mz-icon-list li{display:flex;align-items:center;gap:10px}.mz-icon-list .mz-icon{width:1.25em;height:1.25em;flex:none;color:var(--primary,#651E2C)}.mz-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.mz-gallery img{width:100%}.mz-gallery[data-mode=slider]{display:flex;overflow:auto;scroll-snap-type:x mandatory}.mz-gallery[data-mode=slider] img{flex:0 0 85%;scroll-snap-align:start}.mz-embed iframe{width:100%;aspect-ratio:16/9;border:0}.mz-embed[data-aspect="4:3"] iframe{aspect-ratio:4/3}.mz-embed[data-aspect="1:1"] iframe{aspect-ratio:1}.mz-divider-dashed{border-style:dashed}.mz-divider-dotted{border-style:dotted}.mz-align-start{text-align:start}.mz-align-center{text-align:center}.mz-align-end{text-align:end}.mz-background-background{background:var(--background,#FAF6F0);color:var(--foreground,#262321)}.mz-background-card{background:var(--card,#fff);color:var(--foreground,#262321)}.mz-background-primary{background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}.mz-background-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4)}.mz-background-dark-raised,.mz-background-dark_raised{background:var(--dark-raised,color-mix(in srgb,var(--dark,#20303C) 88%,#fff));color:var(--dark-foreground,#F3EEE4)}.mz-background-dark .mz-button-ghost,.mz-background-dark-raised .mz-button-ghost,.mz-background-dark_raised .mz-button-ghost{color:var(--dark-foreground,#F3EEE4)}.mz-button-soft{background:var(--background,#FAF6F0);color:var(--foreground,#262321);outline:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent)}.mz-icon-badge{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:var(--radius,8px);color:var(--primary,#651E2C);margin:0 0 16px}.mz-icon-badge .mz-icon{width:55%;height:55%}.mz-size-s .mz-icon-badge{width:32px;height:32px}.mz-size-l .mz-icon-badge{width:56px;height:56px}.mz-tone-primary .mz-icon-badge{background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}.mz-tone-dark .mz-icon-badge{background:var(--dark,#20303C);color:var(--primary,#651E2C)}.mz-tone-card .mz-icon-badge{background:var(--card,#fff);color:var(--primary,#651E2C);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--foreground,#262321) 14%,transparent)}.mz-size-s .mz-heading{font-size:clamp(19px,2vw,24px)}.mz-size-m .mz-heading{font-size:clamp(26px,3.2vw,40px)}.mz-size-l .mz-heading{font-size:clamp(30px,4vw,52px)}.mz-wrap-balance .mz-heading{text-wrap:balance}.mz-heading-icon{display:inline-flex;align-items:center;justify-content:center;width:1.6em;height:1.6em;margin-inline-end:.4em;vertical-align:-.35em;color:var(--primary,#651E2C);background:color-mix(in srgb,var(--dark,#20303C) 92%,#000);border-radius:calc(var(--radius,8px)*.6)}.mz-heading-icon .mz-icon{width:62%;height:62%}.mz-max-width-narrow{max-width:720px;margin:auto}.mz-max-width-normal{max-width:1000px;margin:auto}.mz-max-width-wide{max-width:1400px;margin:auto}.mz-max-width-full{max-width:none}.mz-width-auto{width:auto}.mz-width-full{width:100%}.mz-width-half{width:50%}.mz-width-third{width:33.333%}.mz-width-two_thirds{width:66.666%}.mz-width-three_fifths{width:60%}.mz-min-height-s{min-height:240px}.mz-min-height-m{min-height:480px}.mz-min-height-l{min-height:720px}.mz-cols-custom{grid-template-columns:var(--mz-tracks)}.mz-node.mz-minh-custom>:first-child{min-height:var(--mz-minh,0)}.mz-node.mz-width-custom{width:var(--mz-width,100%);display:inline-block;vertical-align:top}.mz-node.mz-width-fit{width:fit-content;display:inline-block;vertical-align:top}
 /* Visual effects: bounded theme-token treatments on the block surface (the wrapper's
    first child), registry tokens only, never arbitrary CSS from the tree. */
 .mz-node.mz-shadow-s>:first-child{box-shadow:0 1px 3px rgb(0 0 0/.12),0 1px 2px rgb(0 0 0/.08)}
@@ -1092,11 +1289,11 @@ _BASE_CSS = """
 .mz-node.mz-hover-lift:hover>:first-child{transform:translateY(-3px);box-shadow:0 10px 24px rgb(0 0 0/.14)}
 .mz-node.mz-hover-glow>:first-child{transition:box-shadow .18s ease}
 .mz-node.mz-hover-glow:hover>:first-child{box-shadow:0 0 0 2px color-mix(in srgb,var(--primary,#007DA6) 55%,transparent),0 8px 28px color-mix(in srgb,var(--primary,#007DA6) 35%,transparent)}
-@media(prefers-reduced-motion:reduce){.mz-node.mz-hover-lift:hover>:first-child{transform:none}}.mz-canvas{position:relative;display:flex;flex-wrap:wrap;gap:16px}.mz-bg-image{background-size:cover;background-position:center}.mz-bg-band{position:relative}.mz-bg-band::before{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:40%;background-image:var(--mz-bg);background-size:cover;background-position:center;border-start-end-radius:inherit;border-end-end-radius:inherit}.mz-bg-band>*{position:relative}@media(max-width:768px){.mz-bg-band::before{display:none}}.mz-content-width-three_fifths>.mz-column{width:60%}@media(max-width:768px){.mz-content-width-three_fifths>.mz-column{width:100%}}html{overflow-x:clip}.mz-site{overflow-x:clip}.mz-node.mz-bleed{margin-inline:calc(50% - 50vw);padding-inline:max(calc(50vw - 50%),16px)}.mz-show-mobile{display:none}@media(max-width:768px){.mz-show-mobile{display:block}.mz-hide-mobile{display:none}}.mz-site-header-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4);border-bottom-color:color-mix(in srgb,var(--dark-foreground,#F3EEE4) 14%,transparent)}
+@media(prefers-reduced-motion:reduce){.mz-node.mz-hover-lift:hover>:first-child{transform:none}}.mz-canvas{position:relative;display:flex;flex-wrap:wrap;gap:16px}.mz-bg-image{background-size:cover;background-position:center}.mz-bg-band{position:relative}.mz-bg-band::before{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:40%;background-image:var(--mz-bg);background-size:cover;background-position:center;border-start-end-radius:inherit;border-end-end-radius:inherit}.mz-bg-band>*{position:relative}@media(max-width:768px){.mz-bg-band::before{display:none}}.mz-content-width-three_fifths>.mz-column{width:60%}@media(max-width:768px){.mz-content-width-three_fifths>.mz-column{width:100%}}html{overflow-x:clip}.mz-site{overflow-x:clip}.mz-node.mz-bleed{margin-inline:calc(50% - 50vw);padding-inline:max(calc(50vw - 50%),16px)}.mz-show-mobile{display:none}@media(max-width:768px){.mz-show-mobile{display:block}.mz-hide-mobile{display:none}}.mz-site-header-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4);border-bottom-color:color-mix(in srgb,var(--dark-foreground,#F3EEE4) 8%,transparent)}
 .mz-art{min-height:320px;height:100%;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;background:radial-gradient(ellipse at 45% 25%,#f2f4e8,transparent 65%),#d9e3d5}.mz-art-orb{width:150px;height:195px;border-radius:48% 48% 38% 38%;background:linear-gradient(115deg,#c0caac,#718463 75%,#516a50);box-shadow:inset -18px -10px 30px #344a3229,20px 25px 30px #40543f30;position:relative;z-index:2;transform:rotate(-12deg) translateY(-20px)}.mz-art-orb:before{content:'';display:block;width:60px;height:14px;background:#536b49;border-radius:50%;margin:15px auto;box-shadow:inset 0 5px 8px #182d1b66}.mz-art-plinth{position:absolute;width:220px;height:120px;background:linear-gradient(90deg,#ececdb,#b9c4ae);bottom:35px;border-radius:50% 50% 8% 8%;box-shadow:0 20px 30px #6879602a}.mz-art-sculpture-alt{background:radial-gradient(ellipse at 45% 25%,#f2f4e8,transparent 65%),#d8d4c7}.mz-art-sculpture-alt .mz-art-orb{border-radius:50%;width:185px;height:185px;background:linear-gradient(115deg,#e5d1a8,#ad8f60);transform:rotate(15deg) translateY(-20px)}
-.mz-text ul{list-style:disc;padding-inline-start:1.4em;margin:0 0 24px}.mz-text ol{list-style:decimal;padding-inline-start:1.4em;margin:0 0 24px}.mz-text li{margin:0 0 10px}.mz-text li>p{margin:0}
+.mz-text ul{list-style:disc;padding-inline-start:1.4em;margin:0 0 24px}.mz-text ol{list-style:decimal;padding-inline-start:1.4em;margin:0 0 24px}.mz-text li{margin:0 0 10px}.mz-text li>p{margin:0}.mz-text,.mz-text p,.mz-text li{unicode-bidi:plaintext}
 .mz-text-eyebrow p{text-transform:uppercase;letter-spacing:.14em;font-size:13px;opacity:.75}.mz-text-check_list ul{list-style:none;padding-inline-start:0}.mz-text-check_list li{position:relative;padding-inline-start:30px;margin-bottom:10px}.mz-text-check_list li::before{content:"";position:absolute;inset-inline-start:2px;top:4px;width:17px;height:17px;background:var(--primary,#651E2C);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 15.6 4.8 10.8l1.4-1.4 3.4 3.4 8.2-8.2 1.4 1.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 15.6 4.8 10.8l1.4-1.4 3.4 3.4 8.2-8.2 1.4 1.4z'/%3E%3C/svg%3E") center/contain no-repeat}.mz-text-bullet_list ul{list-style:disc;padding-inline-start:1.35em}.mz-text-number_list ol{list-style:decimal;padding-inline-start:1.35em}.mz-text-bullet_list li,.mz-text-number_list li{margin-bottom:8px}.mz-text-note p{text-transform:uppercase;letter-spacing:.1em;font-size:12px;opacity:.55}
-.mz-site-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 32px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}.mz-site-header nav{display:flex;gap:20px}.mz-site-header a{color:inherit;text-decoration:none}.mz-site-brand{font-weight:750;font-size:20px}.mz-site-header .mz-site-actions{display:flex;gap:16px;font-size:15px}
+.mz-site-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 32px;border-bottom:1px solid color-mix(in srgb,currentColor 8%,transparent)}.mz-site-header nav{display:flex;gap:20px}.mz-site-header a{color:inherit;text-decoration:none}.mz-site-brand{font-weight:750;font-size:20px}.mz-site-header .mz-site-actions{display:flex;gap:16px;font-size:15px}
 .mz-site-header.mz-sticky{position:sticky;top:0;z-index:30;background:var(--background,#FAF6F0)}.mz-site-header.mz-sticky.mz-site-header-dark{background:var(--dark,#20303C)}
 .mz-node:has(>.mz-heading).mz-tone-primary,.mz-node:has(>.mz-text).mz-tone-primary{color:var(--primary,#651E2C)}.mz-node:has(>.mz-heading).mz-tone-muted,.mz-node:has(>.mz-text).mz-tone-muted{color:color-mix(in srgb,currentColor 62%,transparent)}.mz-node:has(>.mz-heading).mz-tone-on_dark,.mz-node:has(>.mz-text).mz-tone-on_dark{color:var(--dark-foreground,#F3EEE4)}.mz-background-dark .mz-node.mz-tone-primary,.mz-background-dark-raised .mz-node.mz-tone-primary,.mz-background-dark_raised .mz-node.mz-tone-primary{color:color-mix(in srgb,var(--primary,#651E2C) 40%,var(--dark-foreground,#F3EEE4))}
 .mz-site-footer{padding:32px;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between;font-size:15px;opacity:.8}
@@ -1109,8 +1306,42 @@ _BASE_CSS = """
    narrow-viewport stacking and gutter tightening live in real media queries
    instead of device-rendered classes. Mirrors the editor's own mobile intent
    (toPageTree sets stack on multi-column blocks for mobile). */
-@media(max-width:1024px){.mz-columns-4,.mz-columns-5,.mz-columns-6{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1024px){.mz-columns-4,.mz-columns-5,.mz-columns-6,.mz-columns-7,.mz-columns-8,.mz-columns-9,.mz-columns-10,.mz-columns-11,.mz-columns-12{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+"""
+# Card surface (docs/builder/card-block.md). Border, background, corner radius and padding
+# are drawn on the element inside the wrapper, so a card that is one link has the whole
+# surface clickable. Every value is a theme token or a registry enum token; the border
+# tokens are the ones PAGE_BORDER declares and nothing else is expressible.
+_BASE_CSS += """
+.mz-card{display:flex;flex-direction:column;min-width:0;padding:32px;border:1px solid transparent;border-radius:var(--radius,16px)}
+:where(.mz-card){color:inherit}
+a.mz-card{text-decoration:none}
+a.mz-card:focus-visible{outline:2px solid var(--primary,#651E2C);outline-offset:2px}
+.mz-border-none{border:0}
+.mz-border-hairline{border:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.mz-border-strong{border:1px solid color-mix(in srgb,currentColor 45%,transparent)}
+.mz-border-brand{border:1px solid var(--primary,#651E2C)}
+/* Equal height across a row: the grid stretches the cell, the cell hands its height to the
+   column inside it, and the column hands it on to the card. The grid item is the column's own
+   wrapper (the .mz-node that carries the column's padding), not the .mz-column element, so the
+   wrapper has to stretch too: flex rather than height:100%, which would not resolve inside the
+   wrapper's padding. Only columns that actually hold a card change. */
+.mz-node:has(>.mz-column > .mz-node > .mz-card){display:flex;flex-direction:column}
+.mz-node:has(>.mz-column > .mz-node > .mz-card)>.mz-column{flex:1 0 auto;min-height:0}
+.mz-column:has(>.mz-node>.mz-card){display:flex;flex-direction:column}
+.mz-column>.mz-node:has(>.mz-card){display:flex;flex-direction:column;flex:1 0 auto;min-height:0}
+.mz-column>.mz-node:has(>.mz-card)>.mz-card{flex:1 0 auto}
+"""
+_BASE_CSS += """
+/* One seam between two padded bands (docs/builder/responsive-publish.md). Padding is the only
+   thing that separates one row from the next, so two padded rows used to sit 64px apart when
+   each column carried 32px. A row that follows another row gives up the top padding of its
+   columns, so the seam is one padding instead of two. A column that paints its own background
+   keeps its full box, and a card is untouched: its padding lives on the surface inside the
+   wrapper. */
+.mz-section>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]),
+.mz-canvas>.mz-node+.mz-node>.mz-columns>.mz-node[class*="mz-padding-"]:not([class*="mz-background-"]){padding-top:0}
 """
 _BASE_CSS += """
 .mz-node{--mz-duration:.6s;--mz-delay:0s}.mz-animation-fade{animation:mz-fade var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-rise{animation:mz-rise var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-slide{animation:mz-slide var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-zoom{animation:mz-zoom var(--mz-duration,.6s) ease-out var(--mz-delay,0s) both}.mz-animation-speed-quick{--mz-duration:.3s}.mz-animation-speed-normal{--mz-duration:.6s}.mz-animation-speed-slow{--mz-duration:1s}.mz-animation-delay-none{--mz-delay:0s}.mz-animation-delay-short{--mz-delay:.15s}.mz-animation-delay-long{--mz-delay:.35s}@keyframes mz-fade{from{opacity:0}to{opacity:1}}@keyframes mz-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}@keyframes mz-slide{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}@keyframes mz-zoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.mz-animation-fade,.mz-animation-rise,.mz-animation-slide,.mz-animation-zoom{animation:none!important;opacity:1;transform:none}}
@@ -1122,13 +1353,15 @@ _BASE_CSS += (".mz-node.mz-rounded.mz-shadow-s{box-shadow:0 1px 3px rgb(0 0 0/.1
               ".mz-node.mz-rounded.mz-shadow-l>:first-child{box-shadow:none}")
 _BASE_CSS += ".mz-site-footer.mz-site-footer-dark{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4);border-top-color:color-mix(in srgb,var(--dark-foreground,#F3EEE4) 14%,transparent)}.mz-site-footer-dark a{color:inherit}"
 _BASE_CSS += ".mz-header-centered{flex-direction:column;text-align:center}.mz-footer-stacked{flex-direction:column;align-items:center;text-align:center}"
-_BASE_CSS += ".mz-header-rich{display:block;padding:0;position:relative}.mz-header-rich .mz-header-main{display:flex;align-items:center;gap:14px;padding:10px 32px;flex-wrap:wrap}.mz-header-search{flex:1;min-width:200px;max-width:640px;margin-inline:auto;display:flex;align-items:center;gap:8px;padding:4px;padding-inline-start:16px;border-radius:999px;background:#fff;color:#00171f}.mz-header-search input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:15px;color:#00171f;outline:none}.mz-header-search input::placeholder{color:#475a64}.mz-header-search button{flex:none;width:36px;height:36px;border:0;border-radius:999px;display:grid;place-items:center;cursor:pointer;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}.mz-header-search button svg{width:18px;height:18px}.mz-header-icons{display:flex;align-items:center;gap:2px}.mz-header-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:inherit}.mz-header-icon:hover{background:color-mix(in srgb,currentColor 10%,transparent)}.mz-header-icon svg{width:20px;height:20px}.mz-header-menu{display:none}.mz-header-bar{display:flex;align-items:center;gap:10px;padding:6px 32px;min-height:48px;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent)}.mz-header-bar nav{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}.mz-header-bar nav a{white-space:nowrap;font-size:15px;min-height:36px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-header-bar nav a:hover{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit}.mz-header-bar nav a:first-child{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit;font-weight:600}.mz-header-cta{white-space:nowrap;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0);padding:8px 16px;border-radius:var(--radius,8px);font-size:14px;text-decoration:none}@media(max-width:768px){.mz-header-rich .mz-header-main{padding:8px 14px;gap:8px}.mz-header-rich .mz-site-brand{font-size:18px}.mz-header-search{order:9;flex-basis:100%;max-width:none}.mz-header-bar{display:none}.mz-header-menu{display:block;margin-inline-start:auto}.mz-header-menu summary{list-style:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;cursor:pointer}.mz-header-menu summary::-webkit-details-marker{display:none}.mz-header-menu summary svg{width:22px;height:22px}.mz-header-menu summary .mz-menu-close{display:none}.mz-header-menu[open] summary .mz-menu-close{display:block}.mz-header-menu[open] summary .mz-menu-open{display:none}.mz-header-menu nav{position:absolute;inset-inline:0;top:100%;z-index:20;display:flex;flex-direction:column;gap:2px;padding:8px 14px 14px;background:var(--background,#FAF6F0);color:var(--foreground,#262321);border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}.mz-site-header-dark .mz-header-menu nav{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4)}.mz-header-menu nav a{padding:10px 12px;border-radius:8px;text-decoration:none;color:inherit}.mz-header-menu nav a:hover{background:color-mix(in srgb,currentColor 8%,transparent)}.mz-header-menu nav .mz-header-cta{margin-top:8px;text-align:center}}"
+_BASE_CSS += ".mz-header-rich{display:block;padding:0;position:relative}.mz-header-rich .mz-header-main{display:flex;align-items:center;gap:14px;padding:12px 40px;flex-wrap:wrap}.mz-header-search{flex:1;min-width:200px;max-width:672px;min-height:52px;margin-inline:auto;display:flex;align-items:center;gap:8px;padding:4px;padding-inline-start:16px;border-radius:999px;background:#fff;color:#00171f}.mz-header-search input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:15px;color:#00171f;outline:none}.mz-header-search input::placeholder{color:#475a64}.mz-header-search button{flex:none;width:36px;height:36px;border:0;border-radius:999px;display:grid;place-items:center;cursor:pointer;background:none;color:#475a64}.mz-header-search button:hover{background:color-mix(in srgb,#00171f 8%,transparent)}.mz-header-search button svg{width:18px;height:18px}.mz-header-icons{display:flex;align-items:center;gap:2px}.mz-header-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:inherit}.mz-header-icon:hover{background:color-mix(in srgb,currentColor 10%,transparent)}.mz-header-icon svg{width:20px;height:20px}.mz-header-menu{display:none}.mz-header-bar{display:flex;align-items:center;gap:10px;padding:6px 40px;min-height:49px;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent)}.mz-header-bar nav{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}.mz-header-bar nav a{white-space:nowrap;font-size:15px;min-height:36px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-header-bar nav a:hover{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit}.mz-header-bar nav a:first-child{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit;font-weight:600}.mz-header-cta{white-space:nowrap;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0);padding:8px 16px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none}.mz-site-header a.mz-header-cta{color:var(--primary-foreground,#FAF6F0)}@media(max-width:768px){.mz-header-rich .mz-header-main{padding:8px 14px;gap:8px}.mz-header-rich .mz-site-brand{font-size:18px}.mz-header-search{order:9;flex-basis:100%;max-width:none}.mz-header-bar{display:none}.mz-header-main>nav,.mz-header-main>.mz-site-actions,.mz-site-header>nav,.mz-site-header>.mz-site-actions{display:none}.mz-site-header{position:relative}.mz-header-menu{display:block;margin-inline-start:auto}.mz-header-menu summary{list-style:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;cursor:pointer}.mz-header-menu summary::-webkit-details-marker{display:none}.mz-header-menu summary svg{width:22px;height:22px}.mz-header-menu summary .mz-menu-close{display:none}.mz-header-menu[open] summary .mz-menu-close{display:block}.mz-header-menu[open] summary .mz-menu-open{display:none}.mz-header-menu nav{position:absolute;inset-inline:0;top:100%;z-index:20;display:flex;flex-direction:column;gap:2px;padding:8px 14px 14px;background:var(--background,#FAF6F0);color:var(--foreground,#262321);border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}.mz-site-header-dark .mz-header-menu nav{background:var(--dark,#20303C);color:var(--dark-foreground,#F3EEE4)}.mz-header-menu nav a{padding:10px 12px;border-radius:8px;text-decoration:none;color:inherit}.mz-header-menu nav a:hover{background:color-mix(in srgb,currentColor 8%,transparent)}.mz-header-menu nav .mz-header-cta{margin-top:8px;text-align:center}}"
+_BASE_CSS += ".mz-header-band .mz-header-main>nav,.mz-header-band .mz-header-main>.mz-site-actions{display:none}.mz-header-band .mz-header-search{flex:1 1 auto;max-width:672px;margin-inline:0}.mz-header-band .mz-header-bar{gap:16px}.mz-header-band .mz-header-bar nav{flex:1;min-width:0}.mz-header-band .mz-header-bar nav a:first-child{background:none;font-weight:500;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-header-band .mz-header-bar nav a:first-child:hover{color:inherit}.mz-header-band .mz-header-cta{margin-inline-start:auto;flex:none}"
+_BASE_CSS += ".mz-header-icon{position:relative}.mz-header-icon-count{position:absolute;top:1px;inset-inline-end:1px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;display:grid;place-items:center;font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;background:var(--primary,#651E2C);color:var(--primary-foreground,#FAF6F0)}"
 _BASE_CSS += ".mz-search-outline .mz-header-search{background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);color:inherit}.mz-search-outline .mz-header-search input{color:inherit}.mz-search-outline .mz-header-search input::placeholder{color:color-mix(in srgb,currentColor 55%,transparent)}.mz-bar-plain .mz-header-bar{border-top:0}.mz-bar-plain .mz-header-bar nav a{border-radius:6px;min-height:32px}.mz-bar-plain .mz-header-bar nav a:first-child{background:none;font-weight:500;color:color-mix(in srgb,currentColor 82%,transparent)}.mz-bar-plain .mz-header-bar nav a:first-child:hover{color:inherit}.mz-density-compact .mz-header-main{padding:6px 32px;gap:10px}.mz-density-compact .mz-header-search{max-width:560px}.mz-density-compact .mz-header-search button{width:30px;height:30px}.mz-density-compact .mz-header-icon{width:34px;height:34px}.mz-density-compact .mz-header-bar{padding:4px 32px;min-height:40px}.mz-density-compact .mz-header-bar nav a{min-height:30px;font-size:14px}@media(max-width:768px){.mz-density-compact .mz-header-main{padding:4px 14px}}"
 _BASE_CSS += ".mz-row-start .mz-header-main{justify-content:flex-start}.mz-row-center .mz-header-main{justify-content:center}.mz-row-end .mz-header-main{justify-content:flex-end}.mz-row-between .mz-header-main{justify-content:space-between}.mz-row-around .mz-header-main{justify-content:space-around}.mz-row-evenly .mz-header-main{justify-content:space-evenly}.mz-row-start .mz-header-search,.mz-row-center .mz-header-search,.mz-row-end .mz-header-search,.mz-row-between .mz-header-search,.mz-row-around .mz-header-search,.mz-row-evenly .mz-header-search{flex:none;min-width:0;width:min(640px,100%);margin-inline:0}.mz-gap-tight .mz-header-main{gap:8px}.mz-gap-wide .mz-header-main{gap:24px}.mz-gap-custom .mz-header-main{gap:var(--row-gap,14px)}"
 _BASE_CSS += ".mz-reorder .mz-site-logo,.mz-reorder .mz-site-brand{order:var(--ord-brand,1)}.mz-reorder .mz-header-search{order:var(--ord-search,2)}.mz-reorder .mz-header-icons{order:var(--ord-icons,3)}.mz-reorder .mz-header-main>nav,.mz-reorder .mz-header-main>.mz-site-actions{order:2}.mz-reorder .mz-header-menu{order:9}"
 _BASE_CSS += ".mz-header-menu nav .mz-menu-bar{display:contents}@media(min-width:769px) and (max-width:1024px){.mz-t-density-compact .mz-header-main{padding:6px 32px;gap:10px}.mz-t-density-compact .mz-header-search{max-width:560px}.mz-t-density-compact .mz-header-search button{width:30px;height:30px}.mz-t-density-compact .mz-header-icon{width:34px;height:34px}.mz-t-density-compact .mz-header-bar{padding:4px 32px;min-height:40px}.mz-t-density-compact .mz-header-bar nav a{min-height:30px;font-size:14px}.mz-t-hide-search .mz-header-search{display:none}.mz-t-hide-bar .mz-header-bar{display:none}}"
 _BASE_CSS += ".mz-header-locale{display:flex;align-items:center;gap:4px}.mz-locale-switch{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:650;color:inherit;text-decoration:none;border:1px solid rgba(127,127,127,.45)}"
-_BASE_CSS += "@media(max-width:768px){.mz-columns-2,.mz-columns-3,.mz-columns-4,.mz-columns-5,.mz-columns-6{grid-template-columns:1fr}.mz-columns.mz-cols-custom{grid-template-columns:var(--mz-tracks-m,1fr)}.mz-columns.mz-cols-custom-m{grid-template-columns:var(--mz-tracks-m)}.mz-node.mz-minh-custom>:first-child{min-height:var(--mz-minh-m,var(--mz-minh))}.mz-columns{gap:16px}.mz-section{padding:24px 16px}.mz-width-half,.mz-width-third,.mz-width-two_thirds,.mz-width-three_fifths{width:100%}.mz-node.mz-width-custom{width:var(--mz-width-m,100%)}.mz-reorder .mz-header-search{order:9;flex-basis:100%}.mz-m-density-compact .mz-header-main{padding:4px 14px;gap:8px}.mz-m-hide-search .mz-header-search{display:none}.mz-m-hide-bar .mz-header-menu nav .mz-menu-bar{display:none}}"
+_BASE_CSS += "@media(max-width:768px){.mz-columns-2,.mz-columns-3,.mz-columns-4,.mz-columns-5,.mz-columns-6,.mz-columns-7,.mz-columns-8,.mz-columns-9,.mz-columns-10,.mz-columns-11,.mz-columns-12{grid-template-columns:1fr}.mz-columns.mz-cols-custom{grid-template-columns:var(--mz-tracks-m,1fr)}.mz-columns.mz-cols-custom-m{grid-template-columns:var(--mz-tracks-m)}.mz-node.mz-minh-custom>:first-child{min-height:var(--mz-minh-m,var(--mz-minh))}.mz-columns{gap:16px}.mz-section{padding:24px 16px}.mz-width-half,.mz-width-third,.mz-width-two_thirds,.mz-width-three_fifths{width:100%}.mz-node.mz-width-custom{width:var(--mz-width-m,100%)}.mz-reorder .mz-header-search{order:9;flex-basis:100%}.mz-m-density-compact .mz-header-main{padding:4px 14px;gap:8px}.mz-m-hide-search .mz-header-search{display:none}.mz-m-hide-bar .mz-header-menu nav .mz-menu-bar{display:none}}"
 _BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:640px;margin:0 0 24px}"
               ".mz-cart-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}"
               ".mz-cart-line{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--foreground,#262321) 14%,transparent)}"
@@ -1314,7 +1547,8 @@ def _social_icon(name: str) -> str:
     return ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{path}</svg>')
 
-def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar") -> tuple[str, str]:
+def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar",
+                  brand_href: str | None = None, icon_counts: dict | None = None) -> tuple[str, str]:
     """Constrained v0 site chrome: escaped brand, allow-listed links; no markup from the theme."""
     if not isinstance(theme, dict):
         return "", ""
@@ -1333,13 +1567,40 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         brand_style = f' style="--ord-brand:{order_map["brand"]}"' if order_map else ""
         search_style_attr = f' style="--ord-search:{order_map["search"]}"' if order_map else ""
         icons_style = f' style="--ord-icons:{order_map["icons"]}"' if order_map else ""
-        brand_html = f'<span class="mz-site-brand"{brand_style}>{_esc(str(brand)[:80])}</span>' if brand else ""
         logo = _safe_src(header.get("logo"))
-        logo_html = f'<img class="mz-site-logo"{brand_style} src="{_esc(logo)}" alt="">' if logo else ""
+        # A logo and a brand name used to print together, so a site whose logo is a
+        # wordmark read its own name twice. The name still exists and still feeds the
+        # logo's alt text; it renders as visible text only when there is no logo, or
+        # when the author asks for both.
+        show_brand = header.get("show_brand_with_logo") is True
+        brand_html = (f'<span class="mz-site-brand"{brand_style}>{_esc(str(brand)[:80])}</span>'
+                      if brand and (not logo or show_brand) else "")
+        # An empty alt on the logo left screen readers with an unlabelled image on every
+        # page. Site settings may name it; otherwise the site name stands in for it.
+        logo_alt = header.get("logo_alt")
+        if not isinstance(logo_alt, str) or not logo_alt.strip():
+            logo_alt = brand if isinstance(brand, str) else ""
+        logo_html = (f'<img class="mz-site-logo"{brand_style} src="{_esc(logo)}" alt="{_esc(logo_alt.strip()[:120])}">'
+                     if logo else "")
+        if brand_href and (brand_html or logo_html):
+            # The brand and the logo are the way back to the site root, so they are one
+            # link when the workspace has a home page for that address to serve. With no
+            # home page marked the root only answers with the explanatory page, so they
+            # stay plain elements instead of linking to a page that says none is set.
+            # The anchor carries the reorder variable so the header row keeps its layout,
+            # and it adds no styling: .mz-site-header a already inherits the colour and
+            # drops the underline.
+            brand_html = (f'<a class="mz-site-brand-link"{brand_style} href="{_esc(brand_href)}">'
+                          f'{logo_html}{brand_html}</a>')
+            logo_html = ""
         links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("links"), link_base=link_base, lang=lang))
         actions = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("actions"), 4, link_base=link_base, lang=lang))
         nav = f"<nav>{links}</nav>" if links else ""
         act = f'<div class="mz-site-actions">{actions}</div>' if actions else ""
+        # The band layout keeps the main row for the brand, the search and the icons and
+        # carries the site navigation in the second row next to the CTA. It is only a
+        # shape: the links, the actions and the bar links themselves are untouched.
+        band_layout = header.get("layout") == "band"
         search_html = ""
         if header.get("search_enabled") is True:
             target = header.get("search_target")
@@ -1360,11 +1621,22 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                 if not isinstance(entry, dict):
                     continue
                 href = _safe_href(entry.get("href"))
-                label = entry.get("label")
+                # A label may be a plain string, which every saved theme carries, or a
+                # per-language object; the active language wins and the plain string stays
+                # the fallback, the same rule the nav links and the search text follow.
+                label = _chrome_label(entry.get("labels"), lang, str(entry.get("label") or "")).strip()[:40]
                 name = entry.get("icon")
-                if href is None or not isinstance(label, str) or not label.strip() or name not in _HEADER_ICONS:
+                if href is None or not label or name not in _HEADER_ICONS:
                     continue
-                parts.append(f'<a class="mz-header-icon" href="{_esc(_site_link(href, link_base))}" aria-label="{_esc(label.strip()[:40])}" title="{_esc(label.strip()[:40])}">{_header_icon(str(name))}</a>')
+                # The badge is a shape this block can already draw. The count comes from
+                # whoever knows it: the storefront will pass the live cart count. An icon
+                # without the badge flag never draws one, and a zero count draws nothing.
+                badge_html = ""
+                if entry.get("badge") is True and isinstance(icon_counts, dict):
+                    count = icon_counts.get(str(name))
+                    if isinstance(count, int) and count > 0:
+                        badge_html = f'<span class="mz-header-icon-count">{count if count < 100 else "99+"}</span>'
+                parts.append(f'<a class="mz-header-icon" href="{_esc(_site_link(href, link_base))}" aria-label="{_esc(label)}" title="{_esc(label)}">{_header_icon(str(name))}{badge_html}</a>')
             if parts:
                 icons_html = f'<div class="mz-header-icons"{icons_style}>{"".join(parts)}</div>'
         locale_html = ""
@@ -1375,6 +1647,12 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             locale_html = f'<div class="mz-header-locale">{switch_links}</div>'
         bar_html = ""
         bar_links = "".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for h, l in _theme_links(header.get("bar_links"), 12, link_base=link_base, lang=lang))
+        if band_layout:
+            # The band shape takes the navigation into the second row, so the main row is
+            # left to the brand, the search and the icons and the search can take the width
+            # the reference header gives it. The mobile menu is built from the same link
+            # strings, so every link still appears behind the hamburger.
+            bar_links = links + actions + bar_links
         cta_label = _chrome_label(header.get("bar_cta_labels"), lang, str(header.get("bar_cta_label") or ""))
         cta_href = _safe_href(header.get("bar_cta_href"))
         cta_html = ""
@@ -1387,13 +1665,15 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         dev_m = header.get("mobile") if isinstance(header.get("mobile"), dict) else {}
         menu_bar_links = f'<span class="mz-menu-bar">{bar_links}</span>' if (bar_links and dev_m.get("hide_bar") is True) else bar_links
         menu_html = ""
-        if links or bar_links or cta_html:
+        if links or actions or bar_links or cta_html:
             menu_html = ('<details class="mz-header-menu"><summary aria-label="Menu">'
                          '<svg class="mz-menu-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
                          '<svg class="mz-menu-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
-                         f'</summary><nav>{links}{menu_bar_links}{cta_html}</nav></details>')
+                         f'</summary><nav>{links}{actions}{menu_bar_links}{cta_html}</nav></details>')
         if logo_html or brand_html or nav or act or search_html or icons_html or locale_html or bar_html:
             header_class = "mz-site-header mz-header-centered" if header.get("layout") == "centered" else "mz-site-header"
+            if band_layout:
+                header_class += " mz-header-band"
             if header.get("surface") == "dark":
                 header_class += " mz-site-header-dark"
             if header.get("sticky"):
@@ -1424,9 +1704,11 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                     header_class += " " + prefix + "hide-bar"
             if search_html or icons_html or bar_html:
                 header_class += " mz-header-rich"
-                head_html = f'<header class="{header_class}"{header_style}><div class="mz-header-main">{logo_html}{brand_html}{search_html}{nav}{act}{icons_html}{locale_html}{menu_html}</div>{bar_html}</header>'
+                main_nav = "" if band_layout else nav
+                main_act = "" if band_layout else act
+                head_html = f'<header class="{header_class}"{header_style}><div class="mz-header-main">{logo_html}{brand_html}{search_html}{main_nav}{main_act}{icons_html}{locale_html}{menu_html}</div>{bar_html}</header>'
             else:
-                head_html = f'<header class="{header_class}"{header_style}>{logo_html}{brand_html}{nav}{act}{locale_html}</header>'
+                head_html = f'<header class="{header_class}"{header_style}>{logo_html}{brand_html}{nav}{act}{locale_html}{menu_html}</header>'
     footer = theme.get("footer")
     foot_html = ""
     if isinstance(footer, dict):
@@ -1607,23 +1889,124 @@ _DOCUMENT = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined).fro
     '<head>{{ head | safe }}</head>\n<body>{{ body | safe }}</body>\n</html>\n')
 
 
+def _headings(tree: dict) -> list[dict]:
+    found: list[dict] = []
+    def walk(node):
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "heading":
+            found.append(node)
+        for child in node.get("children") or []:
+            walk(child)
+    walk(tree)
+    return found
+
+
+def _drop_seeded_page_title(tree: dict, titles: dict, lang: str) -> dict:
+    """Drop the page-title heading a new page is seeded with, when the page has its own.
+
+    A new page starts as a card holding a level-1 heading with the page title
+    (studio/newPage.ts, "rule zero"). A template or the author then adds a hero
+    with its own heading, and the served page showed the title twice. The rule is
+    deliberately narrow so it never eats authored copy: only the FIRST heading in
+    document order is dropped, only when its text equals the page's title in this
+    language exactly (after trimming), and only when the page carries another
+    heading after it. A page whose title heading is its only heading keeps it.
+    """
+    title = titles.get(lang)
+    if not isinstance(title, str) or not title.strip():
+        return tree
+    headings = _headings(tree)
+    if len(headings) < 2:
+        return tree
+    first = headings[0]
+    text = (_content(first, lang) or {}).get("text")
+    if not isinstance(text, str) or text.strip() != title.strip():
+        return tree
+    pruned = copy.deepcopy(tree)
+    target = _headings(pruned)[0]
+
+    def drop(node) -> bool:
+        children = node.get("children") or []
+        kept = [c for c in children if c is not target]
+        if len(kept) != len(children):
+            node["children"] = kept
+            return True
+        return any(drop(c) for c in children)
+
+    drop(pruned)
+    return pruned
+
+
+_PAGER_CSS = ("<style>.mz-pager{display:flex;gap:1rem;align-items:center;justify-content:center;"
+             "padding:1.5rem 1rem;flex-wrap:wrap}.mz-pager a,.mz-pager span{padding:.5rem .9rem;"
+             "border-radius:.5rem;text-decoration:none}.mz-pager a{border:1px solid currentColor}"
+             ".mz-pager a:focus-visible{outline:3px solid currentColor;outline-offset:2px}"
+             ".mz-pager-disabled{opacity:.45}</style>")
+
+
+def pager_html(pagination, lang: str) -> str:
+    """The visitor's pager for a paged listing: real links, the position, both languages.
+
+    One page means no pager at all: a catalogue that fits on one page has nothing to page.
+    The links are ordinary anchors so a visitor can open page 4 in a new tab, a crawler can
+    follow them, and the keyboard reaches them without any script.
+    """
+    if not isinstance(pagination, dict):
+        return ""
+    number, pages = pagination.get("page"), pagination.get("pages")
+    if type(number) is not int or type(pages) is not int or pages <= 1 or not 1 <= number <= pages:
+        return ""
+    ar = lang.split("-")[0] == "ar"
+    previous = "السابق" if ar else "Previous"
+    following = "التالي" if ar else "Next"
+    position = (f"صفحة {number} من {pages}" if ar else f"Page {number} of {pages}")
+    label = "صفحات القائمة" if ar else "Listing pages"
+    parts = [f'<nav class="mz-pager" aria-label="{_esc(label)}">']
+    prev_url, next_url = pagination.get("prev"), pagination.get("next")
+    if isinstance(prev_url, str) and prev_url:
+        parts.append(f'<a class="mz-pager-prev" rel="prev" href="{_esc(prev_url)}">{_esc(previous)}</a>')
+    else:
+        parts.append(f'<span class="mz-pager-prev mz-pager-disabled">{_esc(previous)}</span>')
+    parts.append(f'<span class="mz-pager-position" aria-current="page">{_esc(position)}</span>')
+    if isinstance(next_url, str) and next_url:
+        parts.append(f'<a class="mz-pager-next" rel="next" href="{_esc(next_url)}">{_esc(following)}</a>')
+    else:
+        parts.append(f'<span class="mz-pager-next mz-pager-disabled">{_esc(following)}</span>')
+    parts.append("</nav>")
+    return "".join(parts)
+
+
 def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str = "ar",
                     device: str = "desktop", link_base: str | None = None,
                     form_action_base: str | None = None, form_sent: str | None = None,
                     cart: dict | None = None, cart_add_base: str | None = None,
                     checkout: dict | None = None, track: dict | None = None,
-                    account: dict | None = None, services: dict | None = None) -> str:
+                    account: dict | None = None, services: dict | None = None,
+                    brand_href: str | None = None,
+                    pagination: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
     under a mounted site path (e.g. \"/site/studio\"), root-relative theme links are prefixed
-    with it so site navigation resolves for visitors."""
+    with it so site navigation resolves for visitors. `pagination`: {"page": n, "pages": m,
+    "prev": url, "next": url} for a paged listing; it adds rel=prev/next and marks the page
+    in the document title, never in the canonical."""
     titles = meta.get("titles") or {}
     descriptions = meta.get("descriptions") or {}
     title = titles.get(lang) or next(iter(titles.values()), "")
     description = descriptions.get(lang) or next(iter(descriptions.values()), "")
     canonical = meta.get("canonical") if page_url(meta.get("canonical"), "url") else ""
     direction = "rtl" if lang.split("-")[0] in RTL else "ltr"
+    # A paged listing renders one page of the same document per request. Page one is
+    # the canonical address, and the later pages say which page they are in their own
+    # title, so a crawler reads them as a series rather than as duplicates of page one.
+    pagination = pagination if isinstance(pagination, dict) else None
+    if pagination:
+        number = pagination.get("page")
+        pages = pagination.get("pages")
+        if isinstance(number, int) and isinstance(pages, int) and number > 1 and pages >= number:
+            title = f"{title} · {'صفحة' if lang.split('-')[0] == 'ar' else 'Page'} {number}"
 
     head = [f'<meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -1633,6 +2016,15 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     if canonical:
         head.append(f'<link rel="canonical" href="{_esc(canonical)}">')
         head.append(f'<meta property="og:url" content="{_esc(canonical)}">')
+    if pagination:
+        # rel=prev/next describes the series; the canonical above stays page one, so
+        # pages 2..N never compete with it for the same query.
+        prev_url = pagination.get("prev")
+        next_url = pagination.get("next")
+        if isinstance(prev_url, str) and prev_url:
+            head.append(f'<link rel="prev" href="{_esc(prev_url)}">')
+        if isinstance(next_url, str) and next_url:
+            head.append(f'<link rel="next" href="{_esc(next_url)}">')
     alternates = meta.get("alternates")
     if isinstance(alternates, dict):
         for code, url in alternates.items():
@@ -1663,11 +2055,18 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                   "switches": [(code, _LOCALE_LABELS.get(code, code), _lang_url(code))
                                for code in languages if code != lang]}
 
-    header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang)
+    header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang,
+                                            brand_href=brand_href)
+    tree = _drop_seeded_page_title(tree, titles, lang)
     body = header_html + render_page(tree, lang=lang, device=device, link_base=link_base,
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,
                                      checkout=checkout, track=track, account=account,
-                                     services=services) + footer_html
+                                     services=services) + pager_html(pagination, lang) + footer_html
+    # The tree's own per-device rules go last so a declared tablet/mobile value wins over the
+    # base stylesheet and the theme, and over the desktop token the body carries as a class.
+    device_css = _device_override_css(tree)
     return _DOCUMENT.render(language=lang, direction=direction,
-                            head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme), body=body)
+                            head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme)
+                                 + (_PAGER_CSS if pager_html(pagination, lang) else "")
+                                 + (f"<style>{device_css}</style>" if device_css else ""), body=body)

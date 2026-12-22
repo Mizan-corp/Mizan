@@ -41,6 +41,7 @@ def _summary(page) -> dict:
     return {
         "id": str(page.id), "slug": page.slug, "titles": page.titles, "status": page.status,
         "has_draft": page.draft_tree is not None, "published": page.published_tree is not None,
+        "is_home": bool(page.is_home),
         "created_at": page.created_at.isoformat() if page.created_at else None,
         "updated_at": page.updated_at.isoformat() if page.updated_at else None,
     }
@@ -115,6 +116,18 @@ async def revisions(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 async def rollback(page_id: uuid.UUID, revision_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                    user: User = Depends(require_perm("site.manage"))):
     return _detail(await service.rollback(db, page_id, revision_id))
+
+
+@pages_router.post("/{page_id}/home")
+async def set_home(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                   user: User = Depends(require_perm("site.manage"))):
+    return _detail(await service.set_home_page(db, page_id))
+
+
+@pages_router.delete("/{page_id}/home")
+async def clear_home(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                     user: User = Depends(require_perm("site.manage"))):
+    return _detail(await service.clear_home_page(db, page_id))
 
 
 @pages_router.get("/{page_id}/draft-snapshots")

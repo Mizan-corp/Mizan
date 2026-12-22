@@ -88,7 +88,7 @@ export default function BedsTab() {
                     sound.click();
                     openDialog({ kind: "admit", bed: b });
                   }}
-                  className="w-full text-xs h-7 gap-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+                  className="w-full text-xs h-7 gap-1 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold"
                 >
                   <UserPlus className="size-3.5" />
                   تسكين مريض بالسرير

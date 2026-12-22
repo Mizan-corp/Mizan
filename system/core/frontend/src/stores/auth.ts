@@ -29,6 +29,10 @@ export interface RoleRef {
 
 export interface LoginConfig {
   company_name?: string;
+  /** The business name as the owner wrote it in Arabic; empty when unset. */
+  company_name_ar?: string;
+  /** The business name as the owner wrote it in English; empty when unset. */
+  company_name_en?: string;
   logo_url?: string;
   login_title?: string;
   login_subtitle?: string;

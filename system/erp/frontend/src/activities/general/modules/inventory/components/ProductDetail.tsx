@@ -183,6 +183,7 @@ function Picture({ product }: { product: Product }) {
         </Button>
         {src && <Button variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate()}><Trash2 className="size-4 text-destructive" /> حذف</Button>}
       </div>
+      <p className="text-xs text-muted-foreground">ارفع الصورة من هنا. لينك من موقع تاني مش هيظهر على الموقع، لأن الموقع بيعرض الصور المرفوعة هنا بس.</p>
       {upload.isError && <ErrorBox message={(upload.error as Error).message} />}
     </div>
   );

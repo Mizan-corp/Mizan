@@ -41,6 +41,15 @@ def route_item_by_slug(db):
     return resolve
 
 
+def public_slug_for_item(db):
+    """Consented record id -> its public product address segment (/product/<slug>).
+    Explicit trusted registration, never client metadata."""
+    from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+    async def resolve(context, item_key):
+        return await inventory_cards.public_slug_for_item(db, context, item_key)
+    return resolve
+
+
 def route_availability(db):
     """Visitor-notice gate for dynamic template routes (/site/.../{p|c}/<id>).
 

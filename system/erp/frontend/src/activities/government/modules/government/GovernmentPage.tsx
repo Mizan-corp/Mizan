@@ -407,7 +407,7 @@ export default function GovernmentPage() {
                 }
                 setIsCommitmentModalOpen(true);
               }}
-              className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
+              className="gap-2 bg-primary hover:bg-primary-hover text-primary-foreground"
             >
               <Plus className="h-4 w-4" />
               حجز ارتباط مالي مسبق
@@ -1115,7 +1115,7 @@ export default function GovernmentPage() {
                 <Button type="button" variant="outline" onClick={() => setIsCommitmentModalOpen(false)}>
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground">
+                <Button type="submit" className="bg-primary hover:bg-primary-hover text-primary-foreground">
                   حجز الارتباط المالي
                 </Button>
               </div>

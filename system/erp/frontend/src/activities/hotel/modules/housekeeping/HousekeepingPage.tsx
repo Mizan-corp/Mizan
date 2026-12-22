@@ -76,25 +76,25 @@ export default function HousekeepingView() {
   });
 
   return (
-    <div className="space-y-6 text-[#262321]" dir="rtl">
+    <div className="space-y-6 text-foreground" dir="rtl">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-l from-[#651E2C]/5 via-[#FAF6F0] to-[#FAF6F0] border border-[#651E2C]/15 shadow-sm">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-l from-primary/5 via-background to-background border border-primary/15 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-[#651E2C] text-[#FAF6F0] flex items-center justify-center shadow-md">
+          <div className="w-12 h-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-md">
             <Sparkles className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold font-serif text-[#262321]">التدبير المنزلي ونظافة الغرف (Housekeeping)</h2>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-[#651E2C]/10 text-[#651E2C] font-mono font-bold">HOT-HK</span>
+              <h2 className="text-xl font-bold font-serif text-foreground">التدبير المنزلي ونظافة الغرف (Housekeeping)</h2>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-bold">HOT-HK</span>
             </div>
-            <p className="text-xs text-[#262321]/70 mt-0.5">جدولة وتنفيذ مهام النظافة والتعقيم، تسليم الغرف الجاهزة، ومتابعة فرق العمل</p>
+            <p className="text-xs text-foreground/70 mt-0.5">جدولة وتنفيذ مهام النظافة والتعقيم، تسليم الغرف الجاهزة، ومتابعة فرق العمل</p>
           </div>
         </div>
 
         <Button
           onClick={() => setShowNewTaskModal(true)}
-          className="bg-[#651E2C] hover:bg-[#521824] text-[#FAF6F0] text-xs font-semibold px-4 py-2 rounded-xl shadow transition"
+          className="bg-primary hover:bg-primary text-primary-foreground text-xs font-semibold px-4 py-2 rounded-xl shadow transition"
         >
           <Plus className="w-4 h-4 ml-1.5" />
           أمر تنظيف جديد
@@ -102,25 +102,25 @@ export default function HousekeepingView() {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center justify-between gap-3 p-3 bg-[#FAF6F0] rounded-xl border border-[#651E2C]/10 text-xs">
+      <div className="flex items-center justify-between gap-3 p-3 bg-background rounded-xl border border-primary/10 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-[#262321]/70">تصفية المهام:</span>
+          <span className="font-semibold text-foreground/70">تصفية المهام:</span>
           {["all", "pending", "in_progress", "completed"].map((st) => (
             <button
               key={st}
               onClick={() => setFilterStatus(st)}
               className={`px-3 py-1 rounded-lg transition font-medium ${
                 filterStatus === st
-                  ? "bg-[#651E2C] text-[#FAF6F0] shadow-xs"
-                  : "bg-white text-[#262321]/80 hover:bg-[#651E2C]/5 border border-[#651E2C]/10"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "bg-white text-foreground/80 hover:bg-primary/5 border border-primary/10"
               }`}
             >
               {st === "all" ? "جميع المهام" : st === "pending" ? "قيد الانتظار" : st === "in_progress" ? "جاري العمل" : "مكتملة"}
             </button>
           ))}
         </div>
-        <div className="text-xs text-[#262321]/60 font-medium">
-          إجمالي المهام: <span className="num font-bold text-[#651E2C]">{filteredTasks.length}</span>
+        <div className="text-xs text-foreground/60 font-medium">
+          إجمالي المهام: <span className="num font-bold text-primary">{filteredTasks.length}</span>
         </div>
       </div>
 
@@ -134,15 +134,15 @@ export default function HousekeepingView() {
                 ? "border-emerald-200 bg-emerald-50/10"
                 : t.priority === "urgent"
                 ? "border-rose-300 bg-rose-50/20"
-                : "border-[#651E2C]/10"
+                : "border-primary/10"
             }`}
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-[#651E2C]/10 text-[#651E2C]">
+                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-primary/10 text-primary">
                   غرفة {t.room_number}
                 </span>
-                <h4 className="text-sm font-bold text-[#262321] mt-1.5">{t.task_type}</h4>
+                <h4 className="text-sm font-bold text-foreground mt-1.5">{t.task_type}</h4>
               </div>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -157,19 +157,19 @@ export default function HousekeepingView() {
               </span>
             </div>
 
-            <div className="mt-3 text-xs text-[#262321]/70 space-y-1">
+            <div className="mt-3 text-xs text-foreground/70 space-y-1">
               <div className="flex justify-between">
                 <span>المسؤول المكلف:</span>
-                <span className="font-semibold text-[#262321]">{t.assigned_to}</span>
+                <span className="font-semibold text-foreground">{t.assigned_to}</span>
               </div>
               {t.notes && (
-                <div className="text-[11px] text-[#262321]/60 bg-[#FAF6F0] p-1.5 rounded-lg border border-[#651E2C]/5">
+                <div className="text-[11px] text-foreground/60 bg-background p-1.5 rounded-lg border border-primary/5">
                   {t.notes}
                 </div>
               )}
             </div>
 
-            <div className="mt-4 pt-2.5 border-t border-[#651E2C]/10 flex items-center justify-between">
+            <div className="mt-4 pt-2.5 border-t border-primary/10 flex items-center justify-between">
               <span
                 className={`text-[11px] font-semibold ${
                   t.status === "completed" ? "text-emerald-700" : "text-amber-700"
@@ -196,9 +196,9 @@ export default function HousekeepingView() {
       {/* Modal: New Housekeeping Task */}
       {showNewTaskModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl border border-[#651E2C]/20 shadow-2xl max-w-md w-full p-6 text-right space-y-4">
-            <div className="flex items-center justify-between border-b border-[#651E2C]/10 pb-3">
-              <h3 className="font-bold font-serif text-lg text-[#262321]">تكليف مهمة تنظيف جديدة</h3>
+          <div className="bg-white rounded-2xl border border-primary/20 shadow-2xl max-w-md w-full p-6 text-right space-y-4">
+            <div className="flex items-center justify-between border-b border-primary/10 pb-3">
+              <h3 className="font-bold font-serif text-lg text-foreground">تكليف مهمة تنظيف جديدة</h3>
               <button onClick={() => setShowNewTaskModal(false)} className="text-gray-400 hover:text-gray-600">
                 <X className="w-5 h-5" />
               </button>
@@ -206,7 +206,7 @@ export default function HousekeepingView() {
 
             <form onSubmit={handleCreateTask} className="space-y-3 text-xs">
               <div>
-                <label className="block font-medium mb-1 text-[#262321]">رقم الغرفة:</label>
+                <label className="block font-medium mb-1 text-foreground">رقم الغرفة:</label>
                 <Input
                   required
                   value={taskForm.room_number}
@@ -217,11 +217,11 @@ export default function HousekeepingView() {
               </div>
 
               <div>
-                <label className="block font-medium mb-1 text-[#262321]">نوع المهمة:</label>
+                <label className="block font-medium mb-1 text-foreground">نوع المهمة:</label>
                 <select
                   value={taskForm.task_type}
                   onChange={(e) => setTaskForm({ ...taskForm, task_type: e.target.value })}
-                  className="w-full text-xs p-2 rounded-lg border border-[#651E2C]/20 bg-white"
+                  className="w-full text-xs p-2 rounded-lg border border-primary/20 bg-white"
                 >
                   <option value="تنظيف مغادرة (Checkout Clean)">تنظيف مغادرة كامل وتغيير مفارش (Checkout Clean)</option>
                   <option value="تنظيف يومي (Stayover Clean)">تنظيف دوري أثناء الإقامة (Stayover Clean)</option>
@@ -232,11 +232,11 @@ export default function HousekeepingView() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">الأولوية:</label>
+                  <label className="block font-medium mb-1 text-foreground">الأولوية:</label>
                   <select
                     value={taskForm.priority}
                     onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
-                    className="w-full text-xs p-2 rounded-lg border border-[#651E2C]/20 bg-white"
+                    className="w-full text-xs p-2 rounded-lg border border-primary/20 bg-white"
                   >
                     <option value="urgent">عاجل جداً (نزيل قادم)</option>
                     <option value="high">مرتفعة</option>
@@ -244,7 +244,7 @@ export default function HousekeepingView() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-medium mb-1 text-[#262321]">المسؤول المكلف:</label>
+                  <label className="block font-medium mb-1 text-foreground">المسؤول المكلف:</label>
                   <Input
                     required
                     value={taskForm.assigned_to}
@@ -256,7 +256,7 @@ export default function HousekeepingView() {
               </div>
 
               <div>
-                <label className="block font-medium mb-1 text-[#262321]">ملاحظات إضافية:</label>
+                <label className="block font-medium mb-1 text-foreground">ملاحظات إضافية:</label>
                 <Input
                   value={taskForm.notes}
                   onChange={(e) => setTaskForm({ ...taskForm, notes: e.target.value })}
@@ -265,11 +265,11 @@ export default function HousekeepingView() {
                 />
               </div>
 
-              <div className="pt-3 flex justify-end gap-2 border-t border-[#651E2C]/10">
+              <div className="pt-3 flex justify-end gap-2 border-t border-primary/10">
                 <Button type="button" variant="outline" onClick={() => setShowNewTaskModal(false)} className="text-xs">
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-[#651E2C] hover:bg-[#521824] text-white text-xs font-semibold px-4">
+                <Button type="submit" className="bg-primary hover:bg-primary text-white text-xs font-semibold px-4">
                   إرسال التكليف
                 </Button>
               </div>

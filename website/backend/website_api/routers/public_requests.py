@@ -19,13 +19,18 @@ On top of that:
   (client IP, host, page, node) and a looser one per tenant, so one site cannot be
   flooded into Help Desk through many addresses;
 - the same phone asking for the same service inside the dedupe window is one
-  enquiry (create_enquiry), and the visitor gets the same success page either way.
+  enquiry (create_enquiry), and the visitor gets the same success page either way;
+- a submit may ask to be validated only, by posting validate_only=1 (or "true"). The route
+  then runs every check above and the enquiry's own input rules, and answers with the
+  outcome as JSON instead of redirecting, storing nothing. It is a test hook, not a
+  user-facing feature: a visitor's form never sends the key, and a value it does not
+  recognise is refused outright rather than treated as a normal submit.
 """
 import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +52,10 @@ _hits: dict[str, list[float]] = {}
 _MAX_BODY_BYTES = 16384
 _FIELD_CAPS = {"name": 120, "phone": 40, "note": 2000}
 _KEYS = {"name", "phone", "service", "note"}
+# The one posted key that is not a field: a validate-only submit asks for the outcome and
+# no record. Only an explicit, recognised value takes that path.
+_VALIDATE_ONLY_KEY = "validate_only"
+_VALIDATE_ONLY_VALUES = {"1", "true"}
 
 
 def _rate_ok(key: str, window: int, limit: int) -> bool:
@@ -70,6 +79,18 @@ def _find_request_block(node, node_id: str):
             if found is not None:
                 return found
     return None
+
+
+def _outcome(errors: list, service: str = "") -> JSONResponse:
+    """The answer to a validate-only submit: the same findings the form would show, as data.
+
+    200 either way, because the answer is the outcome rather than a failure of the request;
+    the caller reads "valid" and, when it is false, the field each problem belongs to.
+    """
+    body: dict = {"valid": not errors, "errors": errors}
+    if service and not errors:
+        body["service"] = service
+    return JSONResponse(body)
 
 
 @router.post("/requests/{slug}/{page_path}/{node_id}")
@@ -140,8 +161,14 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
             raise _not_found()
 
         keys = [k for k, _ in posted.multi_items() if k != "website"]
-        if len(set(keys)) != len(keys) or set(keys) != _KEYS:
+        if len(set(keys)) != len(keys) or set(keys) - {_VALIDATE_ONLY_KEY} != _KEYS:
             raise HTTPException(400, "Invalid request")
+        validate_only = False
+        if _VALIDATE_ONLY_KEY in keys:
+            asked = posted.get(_VALIDATE_ONLY_KEY)
+            if not isinstance(asked, str) or asked.strip().lower() not in _VALIDATE_ONLY_VALUES:
+                raise HTTPException(400, "Invalid request")
+            validate_only = True
         values = {}
         for key in _KEYS:
             value = posted.get(key)
@@ -149,17 +176,34 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
                 raise HTTPException(400, "Invalid request")
             values[key] = value.strip()
         # Mistakes a visitor can fix come back to the form with a message, not a bare 400.
+        # A validate-only submit gets the same findings as a list instead.
+        problems: list[dict] = []
+
+        def refuse(field: str, error: str) -> None:
+            problems.append({"field": field, "error": error})
+
         for key, cap in _FIELD_CAPS.items():
             if len(values[key]) > cap:
-                return error_redirect
-        if not values["name"] or not values["phone"]:
-            return error_redirect
-        try:
-            offering_id = uuid.UUID(values["service"])
-        except ValueError:
+                refuse(key, "too_long")
+        if not values["name"]:
+            refuse("name", "required")
+        if not values["phone"]:
+            refuse("phone", "required")
+        offering_id = None
+        if not values["service"]:
+            refuse("service", "required")
+        else:
+            try:
+                offering_id = uuid.UUID(values["service"])
+            except ValueError:
+                refuse("service", "invalid")
+        if problems:
+            if validate_only:
+                return _outcome(problems)
             return error_redirect
 
-        from app.activities.general.modules.helpdesk.enquiries import create_enquiry
+        from app.activities.general.modules.helpdesk.enquiries import (
+            create_enquiry, validate_enquiry)
         from app.activities.general.modules.helpdesk.storefront.provider import helpdesk_providers
         from app.framework.activation import get_active_modules
         from app.framework.storefront_runtime import SourceContext, SourceUnavailable
@@ -172,7 +216,23 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         chosen = next((i for i in published if isinstance(i, dict)
                        and i.get("item_key") == str(offering_id)), None)
         if chosen is None:
+            if validate_only:
+                return _outcome([{"field": "service", "error": "unknown"}])
             return error_redirect
+
+        # The enquiry's own input rules, the same function create_enquiry runs before it
+        # touches the database: a validate-only answer covers exactly what a real submit would.
+        try:
+            validate_enquiry(name=values["name"], phone=values["phone"],
+                             note=values["note"], service_name=str(chosen.get("name") or ""))
+        except ValueError as exc:
+            if validate_only:
+                field, _, rest = str(exc).partition(" ")
+                return _outcome([{"field": field, "error": "_".join(rest.split())}])
+            return error_redirect
+        if validate_only:
+            # Everything above is read-only: no enquiry is created and nothing is committed.
+            return _outcome([], service=str(chosen.get("name") or ""))
 
         try:
             enquiry, _replayed = await create_enquiry(

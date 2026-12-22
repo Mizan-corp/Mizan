@@ -223,9 +223,9 @@ THEME_REQUIRED = ("background", "foreground", "card", "card-foreground", "primar
                   "border", "input", "ring", "sidebar", "sidebar-foreground", "sidebar-primary",
                   "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground", "sidebar-border",
                   "sidebar-ring")
-THEME_OPTIONAL = ("popover", "popover-foreground", "destructive", "destructive-foreground", "success",
-                  "success-foreground", "warning", "warning-foreground", "chart-1", "chart-2", "chart-3",
-                  "chart-4", "chart-5")
+THEME_OPTIONAL = ("popover", "popover-foreground", "primary-hover", "brand-deep", "brand-deep-foreground",
+                  "destructive", "destructive-foreground", "success", "success-foreground", "warning",
+                  "warning-foreground", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5")
 THEME_TOKENS = THEME_REQUIRED + THEME_OPTIONAL
 THEME_SHADOWS = ("flat", "soft", "raised")
 THEME_MOTION = ("full", "reduced", "none")
@@ -597,6 +597,15 @@ def activity_package_problems(files: dict[str, bytes], known: dict | None = None
 
 PAGE_DEVICES = ("desktop", "tablet", "mobile")
 PAGE_SPACING = ("none", "xs", "s", "m", "l", "xl")
+# Card border tokens. The renderer carries one .mz-border-* rule per token (render.py) and
+# the studio's inspector lists the same set; a token is a drawn edge on the theme, never a
+# width, colour or style the author typed.
+PAGE_BORDER = ("none", "hairline", "strong", "brand")
+# Blocks a card that is one link may not hold: each one renders a control the anchor would
+# swallow (a button, a form, or the add-to-cart form). A link inside a link is not valid HTML,
+# and the browser breaks the card open, so page_problems() refuses the combination and names
+# the block. The studio's tree assert carries the same list.
+CARD_LINK_CONFLICTS = {"button": "a button", "form": "a form", "add_to_cart": "an add-to-cart button"}
 PAGE_NODE_ID = re.compile(r"^n_[a-z0-9]{4,16}$")
 PAGE_LANGUAGE = re.compile(r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$")  # ar, en, en-US
 PAGE_MAX_NODES = 500
@@ -624,8 +633,27 @@ def _count(lo: int, hi: int):
 
 # Each block declares: version, category, which children it holds, a settings schema (validated
 # per device) and a translatable content schema. Settings kinds: "bool", "string", "url",
-# ("choice", …), ("count", lo, hi), ("tracks",). Content kinds: ("text", limit), "url", "href", "embed",
-# "images", "icons".
+# ("choice", …), ("count", lo, hi), ("tracks",), ("border", …). Content kinds: ("text", limit),
+# "url", "href", "embed", "images", "icons". A "border" setting carries its own bounded token
+# list (PAGE_BORDER) so an edge is drawn from the theme, never from a raw CSS value.
+# How many cards a row of product cards shows at once. A card repeat expands one
+# template column into many, so the row that holds the template declares a single
+# column - the template's own shape - and reading that count literally stacks every
+# product as its own full-width row. A row of product cards is a grid instead: three
+# across at a desktop width, with the stylesheet's breakpoints collapsing it on
+# narrower screens. A count of 2..6 is an author's own choice and stays exactly as
+# authored, and an author who wants one stacked column sets the row's `stack` flag.
+# nativeCards.ts (cardGridColumns) mirrors this rule for the client-side copy
+# verification, so both sides agree on the row a page resolves to.
+PAGE_CARD_GRID_COLUMNS = 3
+
+
+def page_card_grid_columns(designed, item_count: int) -> int:
+    if isinstance(designed, int) and not isinstance(designed, bool) and 2 <= designed <= 6:
+        return designed
+    return min(PAGE_CARD_GRID_COLUMNS, item_count) if item_count > 1 else 1
+
+
 PAGE_BLOCKS = {
     "section": {"version": 1, "category": "layout", "children": ("columns", "canvas"),
                 "settings": {"visible": "bool", "padding": _choices(*PAGE_SPACING), "gap": _choices(*PAGE_SPACING),
@@ -641,13 +669,33 @@ PAGE_BLOCKS = {
                 "content": {}},
     "column": {"version": 1, "category": "layout", "children": "blocks",
                "settings": {"visible": "bool", "width": _choices("auto", "full", "half", "third", "two_thirds", "fit"), "padding": _choices(*PAGE_SPACING),
-                            "align": _choices("start", "center", "end"), "background": _choices("background", "card", "primary", "dark", "dark_raised"), "rounded": "bool",
+                            "align": _choices("start", "center", "end"), "background": _choices("background", "card", "primary", "dark", "dark_raised"),
+                            # Same bounded tokens as the card: a column band draws its edge from
+                            # the theme, so a white band and a light band can be separated by one
+                            # hairline without inventing a width, colour or style.
+                            "border": ("border", PAGE_BORDER), "rounded": "bool",
                             "shadow": _choices("s", "m", "l"), "gradient": _choices("soft", "brand", "dark"), "hover": _choices("lift", "glow"),
                             "min_height": _choices("s", "m", "l"),
                             "background_image": "url", "background_dim": _choices("none", "soft", "strong"),
                             "background_fit": _choices("cover", "end_band"),
                             "content_width": _choices("full", "three_fifths")},
                "content": {}},
+    # A card is the surface a normal user reaches for: a bordered, padded container that
+    # holds basic blocks and fills the row it sits in. It is a layout block because it
+    # holds children, but unlike section/columns/column it sits INSIDE a column, so a row
+    # of cards is one columns row holding one column per card (see the "blocks" allowance
+    # in page_problems). `href` turns the whole surface into one link; such a card may not
+    # also hold a button, because a link inside a link is not valid HTML.
+    "card": {"version": 1, "category": "layout", "children": "blocks",
+             "settings": {"visible": "bool", "border": ("border", PAGE_BORDER),
+                          "padding": _choices(*PAGE_SPACING),
+                          "background": _choices("background", "card", "primary", "dark", "dark_raised"),
+                          # Same shadow tokens as the column and the section: the token lands on
+                          # the wrapper and the shared .mz-shadow-* rule draws it on the card
+                          # surface, so a card can sit on the page with a shadow before hover.
+                          "shadow": _choices("s", "m", "l"),
+                          "rounded": "bool", "hover": _choices("lift", "glow")},
+             "content": {"href": "href"}},
     "canvas": {"version": 1, "category": "layout", "children": "blocks", "per_page": 1,
                "settings": {"visible": "bool", "min_height": _choices("s", "m", "l")},
                "content": {}},
@@ -664,9 +712,13 @@ PAGE_BLOCKS = {
                           "tone": _choices("primary", "muted", "on_dark"),
                           "width": _choices("auto", "full", "half", "third", "two_thirds", "three_fifths", "fit"), "width_pct": _count(10, 100)},
              "content": {"html": ("text", 20000)}},
+    # "frame" is the picture's box, not its decoration: a row of product cards only reads
+    # as a row when every picture sits in the same square and is contained inside it, so a
+    # boxed processor and a bare RAM stick share one baseline. The card preset sets it.
     "image": {"version": 1, "category": "basic",
               "settings": {"visible": "bool", "width": _choices("auto", "full", "half", "third", "two_thirds", "fit"), "width_pct": _count(10, 100), "rounded": "bool",
                        "shadow": _choices("s", "m", "l"), "hover": _choices("lift", "glow"),
+                       "frame": _choices("none", "square"),
                        "art": _choices("none", "sculpture", "sculpture_alt")},
               "content": {"src": "url", "alt": ("text", 300)}},
     "gallery": {"version": 1, "category": "basic",
@@ -813,7 +865,12 @@ def page_url(value, kind: str = "href") -> bool:
         return False
     if any(ord(c) < 33 or ord(c) == 127 for c in value) or "\\" in value:
         return False
-    if any(c in value for c in '<>"\''):
+    # Attribute-breaking characters never travel: the renderers escape what they emit, and
+    # this keeps markup out of the tree altogether. An apostrophe is the one exception, and
+    # only for a link: it is a legal URL character (a sub-delimiter, so ?text=I'd reads as
+    # written), and every href is emitted inside a double-quoted attribute. Background and
+    # embed URLs stay stricter because a background URL can land inside a style value.
+    if any(c in value for c in ('<', '>', '"')) or (kind != "href" and "'" in value):
         return False
     if value.startswith("/"):
         return kind != "embed" and not value.startswith("//")
@@ -882,15 +939,15 @@ def _page_setting_problems(where: str, kind, value) -> list[str]:
         # page_url's rules they never carry CSS-significant characters.
         ok = page_url(value, "url") and not any(ch in value for ch in "();")
         return [] if ok else [f"{where} must be a permitted link"]
-    if isinstance(kind, tuple) and kind[0] == "choice":
+    if isinstance(kind, tuple) and kind[0] in ("choice", "border"):
         return [] if value in kind[1] else [f"{where} must be one of: {', '.join(map(str, kind[1]))}"]
     if isinstance(kind, tuple) and kind[0] == "count":
         ok = isinstance(value, int) and not isinstance(value, bool) and kind[1] <= value <= kind[2]
         return [] if ok else [f"{where} must be a whole number between {kind[1]} and {kind[2]}"]
     if isinstance(kind, tuple) and kind[0] == "tracks":
-        ok = (isinstance(value, list) and 2 <= len(value) <= 6
+        ok = (isinstance(value, list) and 2 <= len(value) <= 12
               and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0.2 <= v <= 8 for v in value))
-        return [] if ok else [f"{where} must be 2 to 6 track weights between 0.2 and 8"]
+        return [] if ok else [f"{where} must be 2 to 12 track weights between 0.2 and 8"]
     return [f"{where} has a kind this validator doesn't know"]  # a registry bug, not user data
 
 
@@ -1119,6 +1176,11 @@ def _page_repeat_category_problems(value, node_type, languages=None) -> list[str
 
 
 PAGE_CARD_SCHEMA = "mizan.page-card.experimental.v0"
+# Listing mode: one card column that pages the whole catalogue instead of a fixed
+# selection. The page size is an allowlist, checked here (the server) and not only in
+# the studio, so no stored plan can ask for a page the renderer cannot lay out.
+PAGE_CARD_LIST_PER_PAGE = (6, 12, 24)
+PAGE_CARD_LIST_EMPTY_MAX = 200
 
 def page_card_problems(value, node_type, languages=None):
     if not isinstance(value, dict) or set(value) != {"schema", "content"} or value.get("schema") != PAGE_CARD_SCHEMA or node_type != "column":
@@ -1129,9 +1191,19 @@ def page_card_problems(value, node_type, languages=None):
     errors=[]
     for language, plan in content.items():
         if language not in ("en","ar") or (languages is not None and language not in languages):errors.append("card: unsupported language")
-        if not isinstance(plan, dict) or set(plan) not in ({"module","source","limit","targets"},{"module","source","limit","targets","products"}):
+        listing = isinstance(plan, dict) and plan.get('mode') == 'list'
+        if listing:
+            accepted = ({"module","source","mode","per_page","targets"},{"module","source","mode","per_page","targets","empty"})
+        else:
+            accepted = ({"module","source","limit","targets"},{"module","source","limit","targets","products"})
+        if not isinstance(plan, dict) or set(plan) not in accepted:
             errors.append("card: exact source and targets required");continue
-        if plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['limit']) is not int or not 1 <= plan['limit'] <= 6:errors.append("card: unsupported source or bound")
+        if listing:
+            if plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['per_page']) is not int or plan['per_page'] not in PAGE_CARD_LIST_PER_PAGE:errors.append("card: unsupported listing source or page size")
+            if 'empty' in plan:
+                empty=plan['empty']
+                if not isinstance(empty,str) or not empty.strip() or len(empty) > PAGE_CARD_LIST_EMPTY_MAX:errors.append("card: bounded listing empty text required")
+        elif plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['limit']) is not int or not 1 <= plan['limit'] <= 6:errors.append("card: unsupported source or bound")
         if 'products' in plan:
             from uuid import UUID
             ids=plan['products']
@@ -1181,7 +1253,9 @@ def page_problems(tree: dict, languages: tuple[str, ...] | None = None) -> list[
             problems.append(f"{label}: unknown block type")
             return
         if allowed == "blocks":
-            if block["category"] == "layout":
+            # A card is the one container allowed among the basic blocks: it holds blocks
+            # itself, so a row of cards stays one columns row with a column per card.
+            if block["category"] == "layout" and ntype != "card":
                 problems.append(f"{label}: a {ntype} block can't sit here")
         elif allowed is None or ntype not in allowed:
             problems.append(f"{label}: a {ntype} block can't sit here")
@@ -1227,6 +1301,15 @@ def page_problems(tree: dict, languages: tuple[str, ...] | None = None) -> list[
                 else:
                     problems.extend(_page_value_problems(f"{label} {lang}.{field}", kind, value))
 
+        if ntype == "card":
+            linked = any(isinstance(fields, dict) and isinstance(fields.get("href"), str) and fields["href"]
+                         for fields in content.values())
+            if linked:
+                for child in node.get("children") or []:
+                    kind = child.get("type") if isinstance(child, dict) else None
+                    if kind in CARD_LINK_CONFLICTS:
+                        problems.append(f"{label}: a card that is one link can't also hold {CARD_LINK_CONFLICTS[kind]}")
+
         if "bindings" in node:
             problems.extend(f"{label}: {problem}" for problem in page_binding_problems(node["bindings"], ntype, languages))
 
@@ -1246,8 +1329,8 @@ def page_problems(tree: dict, languages: tuple[str, ...] | None = None) -> list[
             if not isinstance(children, list):
                 problems.append(f"{label}: children must be a list")
                 return
-            if ntype == "columns" and not 1 <= len(children) <= 6:
-                problems.append(f"{label}: columns holds 1 to 6 column nodes")
+            if ntype == "columns" and not 1 <= len(children) <= 12:
+                problems.append(f"{label}: columns holds 1 to 12 column nodes")
             for child in children[:PAGE_MAX_NODES + 1]:
                 walk(child, label, depth + 1, block["children"])
 

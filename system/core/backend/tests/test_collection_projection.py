@@ -84,4 +84,34 @@ class MultiTextSlotCardTests(unittest.IsolatedAsyncioTestCase):
   self.assertEqual(manifest.page_problems(t),[])
   column['repeat']['slots']={'heading':'name','text':'description','text4':'starting_price'}
   self.assertTrue(manifest.page_problems(t))
+class CardGridLayoutTests(unittest.IsolatedAsyncioTestCase):
+ async def expand(self,items,row_settings=None):
+  async def read(*_):return items
+  runtime=collections.CollectionRuntime((collections.CollectionProvider(CARD_C,read,True),));ctx=r.SourceContext(A,'en',frozenset())
+  source=card_tree()
+  if row_settings is not None:source['children'][0]['settings']=row_settings
+  return await p.expand_card_collection(source,CARD_PLAN,CARD_SLOTS,runtime,ctx)
+ def rows(self,out):return out["children"]
+ async def test_seven_cards_lay_out_three_across_instead_of_one_per_row(self):
+  items=[{'item_key':str(i),'name':'Item %d'%i,'description':'d','starting_price':'%d.00 EGP'%i} for i in range(7)]
+  out=await self.expand(items);self.assertEqual(manifest.page_problems(out),[])
+  rows=self.rows(out);self.assertEqual([len(row['children']) for row in rows],[3,3,1])
+  self.assertEqual([row['settings']['desktop']['columns'] for row in rows],[3,3,3])
+  self.assertEqual(len({row['id'] for row in rows}),3)
+ async def test_one_column_declaration_is_the_template_shape_not_a_stack(self):
+  items=[{'item_key':str(i),'name':'Item %d'%i,'description':'d','starting_price':'1.00 EGP'} for i in range(4)]
+  out=await self.expand(items,{'desktop':{'columns':1,'gap':'m'}});self.assertEqual(manifest.page_problems(out),[])
+  rows=self.rows(out);self.assertEqual([len(row['children']) for row in rows],[3,1])
+  self.assertEqual([row['settings']['desktop']['columns'] for row in rows],[3,3])
+  self.assertEqual(rows[0]['settings']['desktop']['gap'],'m')
+ async def test_an_authors_own_count_is_kept(self):
+  items=[{'item_key':str(i),'name':'Item %d'%i,'description':'d','starting_price':'1.00 EGP'} for i in range(3)]
+  out=await self.expand(items,{'desktop':{'columns':2}});self.assertEqual(manifest.page_problems(out),[])
+  rows=self.rows(out);self.assertEqual(len(rows),1);self.assertEqual(len(rows[0]['children']),3)
+  self.assertEqual(rows[0]['settings']['desktop']['columns'],2)
+ async def test_a_single_card_keeps_its_full_width_row(self):
+  out=await self.expand([{'item_key':'a','name':'One','description':'d','starting_price':'1.00 EGP'}])
+  rows=self.rows(out);self.assertEqual(len(rows),1);self.assertEqual(len(rows[0]['children']),1)
+  self.assertEqual(rows[0]['settings'],{})
+
 if __name__=='__main__':unittest.main()

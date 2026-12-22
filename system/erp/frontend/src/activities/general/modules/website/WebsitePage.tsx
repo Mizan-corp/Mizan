@@ -16,13 +16,19 @@
  *   settings sections reuse the same consent components the Studio Data panel mounts,
  *   against the same workspace endpoints and edit tokens.
  * Required states: loading (skeleton), error (retry), empty (no pages yet), populated.
+ *
+ * Pages list (2026-12-09): the sidebar entry opens this page, and each page row opens
+ *   the Studio editor on that page, so the owner reaches any page in two clicks instead
+ *   of needing a URL. Navigation only: creating, designing, publishing, renaming and
+ *   archiving stay in Studio (the 2026-11-25 split above still holds).
  */
 import { Globe } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
 import { useI18nStore } from "@/i18n";
 import { syncUILang } from "@app/platform/site/studio/uiStrings";
+import { createSitePagesClient, type PageSummary } from "@app/platform/site/studio/sitePages";
 import WebsiteModuleSettings from "@app/platform/site/studio/WebsiteModuleSettings";
 import WebsiteCustomers from "./WebsiteCustomers";
 import WebsiteMaintenance from "./WebsiteMaintenance";
@@ -59,6 +65,23 @@ export default function WebsitePage() {
     window.open(studioLaunchUrl(pageId), "_blank", "noopener,noreferrer");
   };
 
+  // The pages themselves: names and addresses only, each row a way into the editor.
+  const [pages, setPages] = useState<PageSummary[] | null>(null);
+  const [pagesFailed, setPagesFailed] = useState(false);
+  const [pagesReload, setPagesReload] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setPagesFailed(false);
+    createSitePagesClient({ baseUrl: API_BASE })
+      .listPages()
+      .then((result) => { if (!cancelled) setPages(result.items); })
+      .catch(() => { if (!cancelled) { setPages([]); setPagesFailed(true); } });
+    return () => { cancelled = true; };
+  }, [pagesReload]);
+
+  const pageName = (page: PageSummary) =>
+    page.titles[locale] ?? page.titles.ar ?? page.titles.en ?? Object.values(page.titles)[0] ?? page.slug;
+
   return (
     <div className="website-module-page flex flex-col gap-8">
       <PageHeader
@@ -71,6 +94,44 @@ export default function WebsitePage() {
           </Button>
         }
       />
+
+      <section aria-label="صفحات الموقع" className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">صفحات الموقع</h2>
+        {pages === null ? (
+          <p role="status" className="text-sm text-muted-foreground">بنحمّل الصفحات…</p>
+        ) : pagesFailed ? (
+          <p role="alert" className="flex items-center gap-3 text-sm">
+            مقدرناش نحمّل الصفحات. مفيش حاجة اتغيرت.
+            <Button type="button" variant="outline" onClick={() => setPagesReload((n) => n + 1)}>
+              حاول تاني
+            </Button>
+          </p>
+        ) : pages.length === 0 ? (
+          <p className="text-sm text-muted-foreground">لسه مفيش صفحات. اعمل أول صفحة من Studio.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {pages.map((page) => (
+              <li key={page.id}>
+                <button
+                  type="button"
+                  onClick={() => openStudio(page.id)}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2 text-start hover:bg-muted"
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <b className="truncate font-semibold">{pageName(page)}</b>
+                    <small dir="ltr" className="truncate text-muted-foreground">/{page.slug}</small>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                    {page.is_home ? "الصفحة الرئيسية · " : ""}
+                    {page.status === "published" ? "منشورة" : page.status === "draft" ? "مسودة" : "مؤرشفة"}
+                    <Globe aria-hidden="true" className="size-4" />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <WebsiteOrders apiBase={API_BASE} />
 

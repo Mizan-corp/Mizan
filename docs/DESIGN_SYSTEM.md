@@ -1,6 +1,8 @@
 # Mizan ERP — Design System & Visual Canon
 
-The look is **warm editorial**: a merchant's ledger, not a generic admin template. Brand
+The default look is the **Wirya identity**: a white side rail, a cool light page and one
+teal-blue action colour, shared with the storefront so the shop and the admin read as one brand.
+Theme packs may replace it (section 2). Brand
 background, voice and the full identity: [`developer/mizan/frontend/08-brand-identity-full.md`](developer/mizan/frontend/08-brand-identity-full.md).
 Screen-level rules: [`UI_UX_GUIDELINES.md`](UI_UX_GUIDELINES.md) and [`ui-ux-kit/`](ui-ux-kit/).
 
@@ -13,16 +15,29 @@ Screens never write a colour. They use the **design tokens**, the CSS variables 
 
 | Token | Purpose | Mizan theme, light | dark |
 |---|---|---|---|
-| `background` / `foreground` | Page and its text | `#FAF6F0` / `#262321` | `#270F16` / `#FAF6F0` |
-| `card` / `card-foreground` | Cards, tables, dialogs (`popover` too) | `#FFFFFF` / `#262321` | `#35151D` / `#FAF6F0` |
-| `primary` / `primary-foreground` | The one main action, active states, brand | `#651E2C` (oxblood) / `#FAF6F0` | `#D4626E` / `#270F16` |
-| `secondary`, `muted`, `accent` (+ `-foreground`) | Quiet surfaces, hovers, selected rows | `#E7D6C1`, `#EFE4D6`, `#EFE4D6` | `#481D26`, `#3D161F`, `#4D1B26` |
-| `muted-foreground` | Labels, help, metadata | `#77716E` | `#BCA39B` |
-| `destructive`, `success`, `warning` | Status: refused/overdue, done/paid, waiting/expiring | `#C14E50`, `#27835C`, `#C58A35` | `#E05A68`, `#34A876`, `#E0A346` |
-| `border`, `input`, `ring` | Lines, fields, focus ring | `#E6DCD2`, `#E6DCD2`, `#651E2C` | translucent, `#D4626E` |
-| `sidebar`, `sidebar-foreground`, `sidebar-primary`, `sidebar-accent`, `sidebar-border`, `sidebar-ring` | The side rail | `#35151D` (deep merlot) … | `#1F0A11` … |
-| `chart-1` … `chart-5` | Charts, in order | `#651E2C`, `#B86B76`, … | |
+| `background` / `foreground` | Page and its text | `#F1F5F8` / `#0D2430` | `#00121A` / `#E3EEF3` |
+| `card` / `card-foreground` | Cards, tables, dialogs (`popover` too) | `#FFFFFF` / `#0D2430` | `#001E29` / `#E3EEF3` |
+| `primary` / `primary-foreground` | The one main action, active states, brand | `#00A8E8` / `#00171F` | `#00A8E8` / `#00171F` |
+| `primary-hover` | A primary button or link under the pointer | `#33BDF0` | `#33BDF0` |
+| `secondary`, `muted`, `accent` (+ `-foreground`) | Quiet surfaces, hovers, selected rows | `#F4F8FA`, `#F4F8FA`, `#E0F3FB` | `#002735`, `#002735`, `#002F42` |
+| `muted-foreground` | Labels, help, metadata | `#475A64` | `#A3B9C3` |
+| `destructive`, `success`, `warning` | Status: refused/overdue, done/paid, waiting/expiring | `#B42318`, `#12805C`, `#B45309` | `#FF8A80`, `#4CD39B`, `#F5B454` |
+| `border`, `input`, `ring` | Lines, fields, focus ring | `#D5E0E6`, `#D5E0E6`, `#007EA7` | `#12394A`, `#22506A`, `#5CCBF5` |
+| `sidebar`, `sidebar-foreground`, `sidebar-primary`, `sidebar-accent`, `sidebar-border`, `sidebar-ring` | The side rail | `#FFFFFF`, `#0D2430`, `#007EA7`, `#E0F3FB`, `#D5E0E6`, `#00A8E8` | `#000F15`, `#E3EEF3`, `#33BDF0`, `#002A45`, `#12394A`, `#33BDF0` |
+| `brand-deep` / `brand-deep-foreground` | The deep brand surface: the login page's cover panel | `#00171F` / `#FFFFFF` | `#000F15` / `#E3EEF3` |
+| `chart-1` … `chart-5` | Charts, in order | `#00A8E8`, `#007EA7`, `#12805C`, `#B45309`, `#475A64` | `#00A8E8`, `#5CCBF5`, `#4CD39B`, `#F5B454`, `#A3B9C3` |
 
+- The default theme shares the storefront identity (allwirya.live): a white side rail, a cool
+  light page, one teal-blue action colour. Its palette is
+  `system/core/backend/app/themes/_palettes/wirya.json`; `styles.css` carries the same values as
+  the fallback used before a theme pack loads, and a test compares the two.
+- `primary-hover` is a token, not an opacity trick: a primary button hovers through
+  `hover:bg-primary-hover`. Do not write `hover:bg-primary/90`.
+- The old brand names (`oxblood`, `merlot`, `rose`, `rose-coral`, `ivory`, `sand`, `charcoal`)
+  are aliases of the tokens now, so a screen that still names them follows the workspace theme.
+  New work uses the token names directly.
+- On a deep surface (`brand-deep`, the login cover) text uses `brand-deep-foreground`, never the
+  light-surface text tokens.
 - Status colours keep their meaning in every theme: a theme may tint them, never swap them.
 - Status is a dot and a word, never colour alone.
 
@@ -46,7 +61,8 @@ motion. Users choose only what is theirs, on their device: dark mode, layout and
 ## 3. Typography
 
 - **Interface:** IBM Plex Sans Arabic for Arabic, Manrope for Latin (`--font-sans`, which a
-  theme's `fonts.body` replaces).
+  theme's `fonts.body` and `fonts.body_arabic` replace). The default theme keeps exactly that
+  pair, because the approved shell mockup was rendered in IBM Plex Sans Arabic.
 - **Display headings** (`.font-display`): Noto Naskh Arabic in Arabic, Cormorant Garamond in
   English (a theme's `fonts.display` replaces them).
 - **Numbers:** always Western digits (`ar-EG-u-nu-latn`), tabular and isolated from the Arabic
@@ -81,3 +97,32 @@ motion. Users choose only what is theirs, on their device: dark mode, layout and
 | The ERP (`system/`) | The workspace's theme |
 | The owner panel, the admin panel | Mizan's own tokens (the admin panel is English, LTR) |
 | The website and the developer platform | The warm editorial brand palette directly (`#651E2C`, `#FAF6F0`, `#E7D6C1`…); the developer platform is English (LTR) by default with Arabic on request |
+
+## 7. Known debt: module palettes that are not tokens
+
+Section 1 says tokens, never colours. Two things under `system/erp/frontend/src/activities` still
+break that rule, on purpose, and are listed here so the next reader knows it was decided rather
+than missed.
+
+**The facility-management module carries its own palette.** It is a standalone healthcare app with
+its own shell and eleven screens, and it names a slate and a navy directly instead of using tokens:
+about 1,000 slate literals (`#0F172A`, `#334155`, `#64748B`, `#CBD5E1`, `#E2E8F0`, `#F8FAFC`,
+`#F1F5F9`, `#475569`, `#94A3B8`) and about 230 navy (`#1E3A8A`, `#1E40AF`, `#2563EB`). Mapping them
+to theme tokens re-hues every screen in the module, which is a design decision for a module the
+workspace does not currently run, not a mechanical sweep. Files:
+
+- `healthcare/modules/facility_management/FacilityManagementPage.tsx`
+- `healthcare/modules/facility_management/components/AppShell.tsx`
+- `healthcare/modules/facility_management/screens/Screen01_Dashboard.tsx` … `Screen11_FacilitySettings.tsx` (eleven screens)
+- `healthcare/modules/healthcare_clinic/components/StandaloneModuleView.tsx` (one link)
+- `general/modules/finance/components/CategoriesVendorsWorkspace.tsx` (the navy in the category colour list, see below)
+
+**Not debt, on purpose.** The finance category swatches
+(`general/modules/finance/components/CategoriesVendorsWorkspace.tsx`) are colour values a user picks
+and the app stores per category, so they are data, not styling. The kitchen display
+(`restaurant/modules/kitchen_display/KitchenDisplayPage.tsx`) is a deliberately dark screen with red,
+green and amber tints on the tickets that show late versus ready; its ground and surfaces are part
+of that screen's design.
+
+Red and rose are never a brand colour. They mean error, destructive and late, and a decorative red
+accent in a module comes from the token set instead.

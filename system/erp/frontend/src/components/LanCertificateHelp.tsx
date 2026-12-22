@@ -32,24 +32,24 @@ export function LanCertificateHelp() {
   if (!IS_ON_PREMISE || !q.data?.ca_certificate) return null;
 
   return (
-    <details className="group pt-4 border-t border-[#E6DCD2] text-xs text-[#4D4744]">
-      <summary className="flex cursor-pointer list-none items-center justify-center gap-1.5 font-semibold text-[#651E2C] hover:underline">
+    <details className="group pt-4 border-t border-border text-xs text-foreground">
+      <summary className="flex cursor-pointer list-none items-center justify-center gap-1.5 font-semibold text-primary hover:underline">
         <ShieldCheck className="h-3.5 w-3.5" />
         أول مرة على هذا الجهاز؟ ثبّت شهادة الأمان
       </summary>
-      <div className="mt-3 space-y-2.5 rounded-2xl bg-[#FAF6F0] border border-[#DECFC0] p-3.5 leading-relaxed">
+      <div className="mt-3 space-y-2.5 rounded-2xl bg-background border border-border p-3.5 leading-relaxed">
         <p>مرة واحدة لكل جهاز كاشير أو مكتب: تجعل المتصفح يثق بخادم ميزان، فيعمل البيع حتى أثناء انقطاع الشبكة.</p>
         <a
           href="/api/onprem/ca.crt"
           download="mizan-ca.crt"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#651E2C] px-3 py-1.5 font-semibold text-white hover:bg-[#521723]"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 font-semibold text-primary-foreground hover:bg-primary-hover"
         >
           <Download className="h-3.5 w-3.5" /> تنزيل شهادة الأمان
         </a>
         <dl className="space-y-1.5">
           {STEPS.map((s) => (
             <div key={s.device}>
-              <dt className="font-semibold text-[#262321]">{s.device}</dt>
+              <dt className="font-semibold text-foreground">{s.device}</dt>
               <dd>{s.steps}</dd>
             </div>
           ))}

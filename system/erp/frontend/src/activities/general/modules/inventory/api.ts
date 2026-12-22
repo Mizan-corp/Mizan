@@ -39,6 +39,8 @@ export interface ProductRow {
   avg_cost?: string | null;
   company: string | null;
   is_active: boolean;
+  /** The category the product is filed under (v145); its subcategory, when set, belongs to it. */
+  category_id?: string | null;
   subcategory_id: string | null;
   image_url?: string | null;
   stock_status?: string;

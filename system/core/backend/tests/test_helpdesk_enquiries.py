@@ -155,6 +155,35 @@ class CreateEnquiryTests(unittest.IsolatedAsyncioTestCase):
                                      phone='01012345678', now=NOW)
 
 
+class ValidateEnquiryTests(unittest.TestCase):
+    """The input rules on their own: the same function create_enquiry runs before it writes,
+    and the one the public request route's validate-only path answers from."""
+
+    def test_cleans_the_same_values_a_stored_enquiry_holds(self):
+        from app.activities.general.modules.helpdesk.enquiries import validate_enquiry
+        self.assertEqual(validate_enquiry(name="  Mona ", phone=" 0100 123 4567 ",
+                                          note=" Tap leaks ", service_name=" Bathroom repair "),
+                         ("Mona", "0100 123 4567", "1001234567", "Tap leaks", "Bathroom repair"))
+
+    def test_refuses_what_create_enquiry_refuses(self):
+        from app.activities.general.modules.helpdesk.enquiries import validate_enquiry
+        for kwargs in ({"name": " ", "phone": "0100 123 4567"},
+                       {"name": "x" * 121, "phone": "0100 123 4567"},
+                       {"name": "Mona", "phone": "12"},
+                       {"name": "Mona", "phone": "1" * 41},
+                       {"name": "Mona", "phone": "0100 123 4567", "note": "n" * 2001},
+                       {"name": "Mona", "phone": "0100 123 4567",
+                        "service_name": "s" * 257}):
+            with self.assertRaises(ValueError, msg=kwargs):
+                validate_enquiry(**kwargs)
+
+    def test_the_message_names_the_field_it_refuses(self):
+        from app.activities.general.modules.helpdesk.enquiries import validate_enquiry
+        with self.assertRaises(ValueError) as cm:
+            validate_enquiry(name="Mona", phone="12")
+        self.assertEqual(str(cm.exception), "phone too short")
+
+
 class ProjectionAndShapeTests(unittest.TestCase):
     def test_projection_carries_no_price(self):
         row = HelpdeskEnquiry(id=uuid4(), tenant_id=TENANT, reference='ENQ-1', name='منى',

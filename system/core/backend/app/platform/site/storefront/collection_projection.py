@@ -12,7 +12,7 @@ from copy import deepcopy
 import hashlib
 import html
 import json
-from app.framework.manifest import page_problems, PAGE_MAX_NODES, PAGE_NODE_ID
+from app.framework.manifest import page_problems, page_card_grid_columns, PAGE_MAX_NODES, PAGE_NODE_ID
 from app.framework.storefront_collections import CollectionRuntime, KEY
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
 
@@ -242,6 +242,11 @@ async def expand_card_collection(tree:dict, plan:dict, slots:dict, runtime:Colle
                  'type':'column','children':[_empty_results_node(plan,query)]}
         result=[wrapper]
     index=parent['children'].index(template)
+    declared=(parent.get('settings') or {}).get('desktop',{}).get('columns')
+    # A count of 2..6 is the author's own choice; anything else is the template
+    # row's one-column shape, which must not stack every card full width.
+    explicit=type(declared) is int and 2<=declared<=6
+    per_row=page_card_grid_columns(declared,len(result))
     if not result:
         # Every item was hidden: an empty columns row is not a valid native
         # node, so the row itself is dropped (empty sections stay valid).
@@ -251,32 +256,40 @@ async def expand_card_collection(tree:dict, plan:dict, slots:dict, runtime:Colle
                 return True
             return any(_prune(child) for child in node.get('children',[]))
         _prune(static)
-    elif len(result)<=6:
+    elif len(result)<=6 and explicit:
         parent['children'][index:index+1]=result
     else:
-        # A columns block holds 1..6 columns. More items than that are split
-        # into sibling rows cloned from the template's row (settings carried,
-        # fresh derived identities), never into an invalid over-full row. When
-        # the row declares a track count, chunks honor it so split rows stay
-        # uniform (4+4, not 6+2) and the row's own grid gap applies within
-        # every chunk exactly as within one row.
-        declared=(parent.get('settings') or {}).get('desktop',{}).get('columns')
-        chunk=declared if type(declared) is int and 1<=declared<=6 else 6
-        rows=[result[i:i+chunk] for i in range(0,len(result),chunk)]
+        # A columns block holds 1..6 columns. Items are laid out in rows of the
+        # grid's width (or the author's count), a row holding more items than
+        # that would squeeze them, and a row of cards is a grid rather than one
+        # card per row (manifest.page_card_grid_columns). A single row keeps the template
+        # row's own identity; extra rows are siblings cloned from it (settings
+        # carried, fresh derived identities) so split rows stay uniform.
+        width=declared if explicit else per_row
+        rows=[result[i:i+width] for i in range(0,len(result),width)]
         blocks=[]
-        for row_index,chunk in enumerate(rows):
-            block={key:deepcopy(value) for key,value in parent.items() if key!='children'}
-            block['children']=chunk
-            block['id']=_derived_id(plan['module'],plan['source'],parent['id'],'row%d'%row_index)
-            blocks.append(block)
-        def _replace(node):
-            if parent in node.get('children',[]):
-                at=node['children'].index(parent)
-                node['children'][at:at+1]=blocks
-                return True
-            return any(_replace(child) for child in node.get('children',[]))
-        if not _replace(static):
-            raise SourceUnavailable('Card repeat template row is unreachable.')
+        if len(rows)==1:
+            # One row keeps the template row's identity, so a page's existing
+            # per-node styles and ids survive the expansion unchanged.
+            parent['children'][index:index+1]=rows[0]
+            if not explicit and per_row>1:
+                parent.setdefault('settings',{}).setdefault('desktop',{})['columns']=per_row
+        else:
+            for row_index,items in enumerate(rows):
+                block={key:deepcopy(value) for key,value in parent.items() if key!='children'}
+                block['children']=items
+                block['id']=_derived_id(plan['module'],plan['source'],parent['id'],'row%d'%row_index)
+                if not explicit:
+                    block.setdefault('settings',{}).setdefault('desktop',{})['columns']=per_row
+                blocks.append(block)
+            def _replace(node):
+                if parent in node.get('children',[]):
+                    at=node['children'].index(parent)
+                    node['children'][at:at+1]=blocks
+                    return True
+                return any(_replace(child) for child in node.get('children',[]))
+            if not _replace(static):
+                raise SourceUnavailable('Card repeat template row is unreachable.')
     # Includes duplicate generated IDs, global node/layout limits and per-device styles.
     if page_problems(static,('en','ar')) or len(json.dumps(static,allow_nan=False).encode())>200000:
         raise SourceUnavailable('Expanded page is not a valid bounded native tree.')

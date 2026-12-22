@@ -180,8 +180,9 @@ describe('content fallback for language-neutral refs', () => {
   // absent; explicit '' stays blank; labels never fall back, so an untranslated
   // button stays hidden.
   const theme = previewPayload(project, 'page-1').theme as never;
-  function node(id: string, type: string, content: Record<string, Record<string, unknown>>) {
-    return { id, type, content, settings: {}, children: [] } as never;
+  function node(id: string, type: string, content: Record<string, Record<string, unknown>>,
+                settings: Record<string, unknown> = {}) {
+    return { id, type, content, settings, children: [] } as never;
   }
   function renderNodes(nodes: unknown[], lang: string) {
     const tree = {
@@ -195,6 +196,12 @@ describe('content fallback for language-neutral refs', () => {
     const html = renderNodes([node('i1', 'image', { en: { src: '/studio-assets/tech-laptop.svg', alt: 'Laptop' }, ar: { alt: 'لابتوب' } })], 'ar');
     expect(html).toContain('tech-laptop.svg');
     expect(html).toContain('لابتوب');
+  });
+  it('puts a framed picture in a square tile, mirroring render.py', () => {
+    const framed = renderNodes([node('i3', 'image', { en: { src: '/studio-assets/tech-laptop.svg', alt: 'Laptop' } }, { desktop: { frame: 'square' } })], 'en');
+    expect(framed).toContain('mz-frame mz-frame-square');
+    const bare = renderNodes([node('i4', 'image', { en: { src: '/studio-assets/tech-laptop.svg', alt: 'Laptop' } })], 'en');
+    expect(bare).not.toContain('mz-frame');
   });
   it('keeps an explicitly blank Arabic src blank', () => {
     const html = renderNodes([node('i2', 'image', { en: { src: '/studio-assets/tech-laptop.svg' }, ar: { src: '' } })], 'ar');
@@ -389,5 +396,68 @@ describe('account_wishlist block preview', () => {
     expect(html).toContain('Saved items');
     expect(html).toContain('Sample product');
     expect(html).toContain('disabled');
+  });
+});
+
+describe('a column edge and a link that carries an apostrophe', () => {
+  const bandTree = {
+    id: 'n_rootedge', type: 'section', settings: { desktop: {} }, content: {},
+    children: [{
+      id: 'n_colsedge', type: 'columns', settings: { desktop: { columns: 1 } }, content: {},
+      children: [{
+        id: 'n_coledge', type: 'column',
+        settings: { desktop: { background: 'card', padding: 'm', border: 'hairline' } }, content: {},
+        children: [{
+          id: 'n_btnedge', type: 'button', settings: {},
+          content: { en: { label: 'Chat', href: "https://wa.me/201558695202?text=I'd%20like" } },
+        }],
+      }],
+    }],
+  };
+  const html = () => renderToStaticMarkup(
+    createElement(TreePreview, { tree: bandTree as never, lang: 'en', device: 'desktop' }),
+  );
+  it('draws the border token on the column wrapper beside its background and padding', () => {
+    const tag = html().match(/<div[^>]*id="n_coledge"[^>]*>/)?.[0] ?? '';
+    expect(tag).toContain('mz-background-card');
+    expect(tag).toContain('mz-padding-m');
+    expect(tag).toContain('mz-border-hairline');
+  });
+  it('keeps a raw apostrophe in a link instead of dropping the link', () => {
+    // The link survives; React escapes the apostrophe inside the quoted attribute.
+    expect(html()).toContain("href=\"https://wa.me/201558695202?text=I&#x27;d%20like\"");
+  });
+});
+
+describe('the projection controls the storefront appends to a card', () => {
+  const card = (childType: string, content: Record<string, unknown>) => ({
+    id: 'n_pcroot00', type: 'section', settings: {}, content: {}, children: [
+      { id: 'n_pcrow000', type: 'columns', settings: { desktop: { columns: 1 } }, content: {}, children: [
+        { id: 'n_pccol000', type: 'column', settings: {}, content: {}, children: [
+          { id: 'n_pccard00', type: 'column', settings: {}, content: {}, children: [
+            { id: 'n_pcname00', type: 'heading', settings: {}, content: { en: { text: 'Chosen product' }, ar: { text: 'منتج' } } },
+            { id: 'n_pcctrl00', type: childType, settings: {}, content },
+          ] },
+        ] },
+      ] },
+    ],
+  }) as never;
+  const render2 = (tree: unknown, lang: 'en'|'ar') => renderToStaticMarkup(
+    createElement(TreePreview, { tree: tree as never, lang, device: 'desktop', theme: previewPayload(project, 'page-1').theme as never }),
+  );
+  it('draws the add-to-cart entry as an inert button, as render.py does', () => {
+    const html = render2(card('add_to_cart', { en: { label: 'Add to cart', product: 'one' }, ar: { label: 'أضف إلى السلة', product: 'one' } }), 'ar');
+    expect(html).toContain('mz-addcart mz-addcart-inert');
+    expect(html).toContain('mz-button mz-button-primary mz-addcart-submit');
+    expect(html).toContain('disabled');
+    expect(html).toContain('أضف إلى السلة');
+    expect(html).not.toContain('<form');
+  });
+  it('draws the save-for-later entry the same way, ghost by default', () => {
+    const html = render2(card('wishlist_toggle', { en: { label: 'Save for later', product: 'one' }, ar: { label: 'احفظ للاحقاً', product: 'one' } }), 'ar');
+    expect(html).toContain('mz-wish mz-wish-inert');
+    expect(html).toContain('mz-button mz-button-ghost mz-wish-submit');
+    expect(html).toContain('احفظ للاحقاً');
+    expect(html).not.toContain('<form');
   });
 });

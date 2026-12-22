@@ -13,6 +13,13 @@ activity's for that role, else the activity's, else general's; then only screens
 installed modules that the role's permissions allow. A screen's permission is its own: a menu
 arranges and renames screens, it never changes who may see them. A variant can relabel a screen
 ("screens" with a dict value in variant.json).
+
+A menu arranges; it never hides an installed module. Whatever the resolved menu came from, any
+screen of an installed module the role may open that no group placed is appended to it: into the
+group the screen declares ("group": {"id", "label"} on its manifest entry), else into one shared
+fallback group. The role's home and the index screen are exempt, because the shell already reaches both.
+So a workspace whose layout predates a module, and an activity whose menu was written before one,
+both still reach the screen.
 """
 from __future__ import annotations
 
@@ -28,6 +35,9 @@ from app.framework.layout_schema import SHELL_IDS
 ALWAYS_ON = ("core", "reporting")
 SIZES = ("s", "m", "l")
 GROUP_ID = re.compile(r"^[a-z0-9_]{1,40}$")
+# Where a screen goes when no menu group placed it and it declares no group of its own: one group
+# for every module, so a forgotten screen never invents a section of its own.
+FALLBACK_GROUP = ("extra", "وحدات إضافية")
 ICON = re.compile(r"^[A-Z][A-Za-z0-9]{1,40}$")  # a lucide icon name; unknown ones render a circle
 
 
@@ -126,6 +136,38 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
                  for sid in catalogue()[0] if (s := visible(sid))]
 
     home = visible(layout.get("home") or base["home"])
+    # A menu arranges, it never hides: a screen of an installed module the role may open that no
+    # group placed is appended once, where the screen says it belongs. The home is exempt (the
+    # shell features it on its own) and a path already in the menu is left alone.
+    placed = {item["path"] for group in menu for item in group["items"]}
+    placed.add("/")  # the index screen: the shell's brand link and the index route reach it
+    if home:
+        placed.add(home["path"])
+    fallback: list[dict] = []
+    for sid in catalogue()[0]:
+        s = visible(sid)
+        if not s or s["path"] in placed:
+            continue
+        placed.add(s["path"])
+        item = {"id": s["id"], "path": s["path"], "label": s.get("label"), "icon": s.get("icon")}
+        declared = s.get("group")
+        gid = str(declared.get("id") or "") if isinstance(declared, dict) else ""
+        if not GROUP_ID.match(gid):
+            fallback.append(item)
+            continue
+        for group in menu:
+            if group.get("id") == gid:
+                group["items"].append(item)
+                break
+        else:
+            label = str(declared.get("label") or s.get("label") or gid)[:64]
+            menu.append({"id": gid, "label": label, "items": [item]})
+    if fallback:
+        existing = next((g for g in menu if g.get("id") == FALLBACK_GROUP[0]), None)
+        if existing is not None:
+            existing["items"].extend(fallback)
+        else:
+            menu.append({"id": FALLBACK_GROUP[0], "label": FALLBACK_GROUP[1], "items": fallback})
 
     widgets = catalogue()[1]
     dashboard = []

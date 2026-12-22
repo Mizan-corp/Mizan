@@ -45,8 +45,8 @@ def policy(schema, products, **kw):
     return json.dumps(value)
 
 
-def publication(categories):
-    return json.dumps({'schema': p.SCHEMA, 'products': [],
+def publication(categories, products=()):
+    return json.dumps({'schema': p.SCHEMA, 'products': [str(x) for x in products],
                        'categories': [str(x) for x in categories]})
 
 
@@ -75,33 +75,58 @@ class RouteItemReadTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         current_tenant_id.reset(self.t)
 
-    def db(self, scalars=(), result=None):
+    def db(self, scalars=(), result=None, catalogue=None):
         db = AsyncMock()
-        db.scalar = AsyncMock(side_effect=list(scalars))
+        rows = list(scalars)
+        # The catalogue selection is the site's one product gate, so every read
+        # takes a second settings row unless the test supplied one itself.
+        if not any('"categories"' in str(x) for x in rows):
+            rows.append(publication([], catalogue if catalogue is not None else (P1,)))
+        db.scalar = AsyncMock(side_effect=rows)
         db.execute = AsyncMock(return_value=result if result is not None else first_row())
         return db
 
     async def test_v4_recorded_consent_reads_the_url_selected_record(self):
-        db = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], result=first_row(P1, 'Screen'))
+        db = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], result=first_row(P1, 'Screen', None))
         item = await c.read_route_item(db, self.ctx, str(P1), ('name',))
         self.assertEqual(item['name'], 'Screen')
 
     async def test_older_recorded_wordings_never_authorize_url_selected_reads(self):
         for schema in (c.SCHEMA, c.SCHEMA_V1, c.SCHEMA_V2, c.SCHEMA_V3):
-            db = self.db(scalars=[policy(schema, [P1])], result=first_row(P1, 'Screen'))
+            db = self.db(scalars=[policy(schema, [P1])], result=first_row(P1, 'Screen', None))
             self.assertIsNone(await c.read_route_item(db, self.ctx, str(P1), ('name',)))
             db.execute.assert_not_called()
+
+    async def test_an_approved_item_shows_the_name_in_each_page_language(self):
+        # The consent covers the product name in every language recorded for it,
+        # including an English name entered AFTER the approval was saved: the
+        # owner types it in their own ERP, so serving it is their intent, not a
+        # new disclosure (docs/studio-consent-scope-v4-name-languages.md).
+        recorded = policy(c.SCHEMA_V4, [P1])
+        en = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(P1))
+        ar = SourceContext(A, 'ar', frozenset({'inventory'}), route_item=str(P1))
+        row = first_row(P1, '\u0634\u0627\u0634\u0629', 'Screen')
+        item_en = await c.read_route_item(self.db(scalars=[recorded], result=row), en, str(P1), ('name',))
+        item_ar = await c.read_route_item(self.db(scalars=[recorded], result=row), ar, str(P1), ('name',))
+        self.assertEqual(item_en['name'], 'Screen')
+        self.assertEqual(item_ar['name'], '\u0634\u0627\u0634\u0629')
+
+    async def test_a_product_outside_the_approval_never_appears(self):
+        db = self.db(scalars=[policy(c.SCHEMA_V4, [P1])])
+        self.assertIsNone(await c.read_route_item(db, self.ctx, str(P2), ('name',)))
 
     async def test_public_audience_also_requires_v4(self):
         ctx = SourceContext(A, 'en', frozenset({'inventory'}), audience='public', route_item=str(P1))
         db = self.db(scalars=[policy(c.SCHEMA_V3, [P1])])
         self.assertIsNone(await c.read_route_item(db, ctx, str(P1), ('name',)))
-        db2 = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], result=first_row(P1, 'Screen'))
+        db2 = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], result=first_row(P1, 'Screen', None))
         self.assertIsNotNone(await c.read_route_item(db2, ctx, str(P1), ('name',)))
 
     async def test_unconsented_inactive_and_missing_records_hide(self):
-        db = self.db(scalars=[policy(c.SCHEMA_V4, [P2])])
+        db = self.db(scalars=[policy(c.SCHEMA_V4, [P2])], catalogue=[])
         self.assertIsNone(await c.read_route_item(db, self.ctx, str(P1), ('name',)))
+        db_out = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], catalogue=[P2])
+        self.assertIsNone(await c.read_route_item(db_out, self.ctx, str(P1), ('name',)))
         no_row = MagicMock()
         no_row.first.return_value = None
         db2 = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], result=no_row)
@@ -115,13 +140,13 @@ class RouteItemReadTests(unittest.IsolatedAsyncioTestCase):
             await c.read_route_item(db, self.ctx, str(P1), ('cost',))
 
     async def test_description_selected_only_after_explicit_optin(self):
-        db = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], result=first_row(P1, 'Screen'))
+        db = self.db(scalars=[policy(c.SCHEMA_V4, [P1])], result=first_row(P1, 'Screen', None))
         item = await c.read_route_item(db, self.ctx, str(P1), ('description',))
         self.assertIsNone(item['description'])
         sql = str(db.execute.call_args[0][0])
         self.assertNotIn('description', sql)
         db2 = self.db(scalars=[policy(c.SCHEMA_V4, [P1], show_description=True)],
-                      result=first_row(P1, 'Screen', 'Long text'))
+                      result=first_row(P1, 'Screen', None, 'Long text'))
         item2 = await c.read_route_item(db2, self.ctx, str(P1), ('description',))
         self.assertEqual(item2['description'], 'Long text')
         self.assertIn('description', str(db2.execute.call_args[0][0]))
@@ -139,8 +164,8 @@ class RouteBindingResolveTests(unittest.IsolatedAsyncioTestCase):
         items = ScopedItems(AsyncMock())
         items.validate(ctx, route_binding('name'), 'text')
         db = AsyncMock()
-        db.scalar = AsyncMock(return_value=policy(c.SCHEMA_V4, [P1]))
-        db.execute = AsyncMock(return_value=first_row(P1, 'Screen'))
+        db.scalar = AsyncMock(side_effect=[policy(c.SCHEMA_V4, [P1]), publication([], [P1])])
+        db.execute = AsyncMock(return_value=first_row(P1, 'Screen', None))
         value = await ScopedItems(db).resolve(ctx, route_binding('name'), 'text')
         self.assertEqual(value, 'Screen')
 
@@ -173,8 +198,8 @@ class CategoryProductsProviderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_route_category_delegates_to_the_v4_gate(self):
         db = AsyncMock()
-        db.scalar = AsyncMock(side_effect=[policy(c.SCHEMA_V4, [P1]), publication([CAT])])
-        db.execute = AsyncMock(return_value=all_rows((P1, 'Screen')))
+        db.scalar = AsyncMock(side_effect=[policy(c.SCHEMA_V4, [P1]), publication([CAT], [P1])])
+        db.execute = AsyncMock(return_value=all_rows((P1, 'Screen', None)))
         provider = p.category_products_provider(db)
         ctx = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(CAT))
         rows = await provider.read(ctx, 5)

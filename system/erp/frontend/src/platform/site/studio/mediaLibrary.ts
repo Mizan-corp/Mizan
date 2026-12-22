@@ -22,7 +22,14 @@ export function createMediaClient(options: { baseUrl: string; fetchImpl?: FetchL
   const cookies = () => (typeof document === 'undefined' ? '' : document.cookie);
   return {
     async list(): Promise<MediaList> {
-      const res = await fetchImpl(`${baseUrl}/site/media`, { credentials: 'include' });
+      // Same headers as every other workspace call: a studio that is signed in with the
+      // hosted bearer session (baseUrl === VITE_STUDIO_API) sends no cookie the media
+      // route can use, so a bare credentialed fetch 401s and the picker reports a
+      // library that will not load while the pages list right next to it works.
+      const res = await fetchImpl(`${baseUrl}/site/media`, {
+        credentials: 'include',
+        headers: siteRequestHeaders(baseUrl, 'GET', false, cookies()),
+      });
       if (!res.ok) throw new SiteApiError(res.status, await errorDetail(res));
       return res.json() as Promise<MediaList>;
     },

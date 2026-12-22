@@ -20,6 +20,7 @@ EXPECTED_COLUMNS = {
     ('id', 'uuid', False, True),
     ('tenant_id', 'uuid', False, True),
     ('name', 'character varying', False, None),
+    ('name_en', 'character varying', True, None),
     ('description', 'text', False, True),
     ('starting_amount', 'numeric', False, None),
     ('currency', 'character varying', False, None),

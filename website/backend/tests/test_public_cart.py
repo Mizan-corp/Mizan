@@ -15,6 +15,8 @@ import unittest
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from .blind_at_commit import BlindAtCommit
+
 import os, sys
 from pathlib import Path
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
@@ -33,6 +35,7 @@ HOST = "sites.example"
 PRODUCT = "b2c975ac-32ac-4813-9b35-e43069616c5f"
 TOKEN = "a" * 43
 
+_SLUG = 'app.platform.site.storefront.registry.public_slug_for_item'
 _CARDS = 'app.activities.general.modules.inventory.storefront.cards.read_route_item'
 _MODULES = 'website_api.routers.public_cart.get_active_modules'
 
@@ -81,6 +84,9 @@ def db_scripted(results):
 
     db.execute.side_effect = _exec
     db.connection.return_value = AsyncMock()
+    # The address resolution runs inside a savepoint (db.begin_nested()); a mock
+    # session has to answer that as an async context manager.
+    db.begin_nested = MagicMock(return_value=AsyncMock())
     return db
 
 
@@ -118,6 +124,12 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(counter.stop)
         ratelimit._degraded = True
         self.addCleanup(setattr, ratelimit, "_degraded", False)
+        # The stock guard is exercised in test_public_stock_guard.py; here the
+        # product is not stock-counted, so the guard is inert and these tests
+        # keep pinning the cart/checkout mechanics alone.
+        stock_guard = patch('app.activities.general.modules.inventory.storefront.stock.stock_state', new=AsyncMock(return_value=(None, {})))
+        stock_guard.start()
+        self.addCleanup(stock_guard.stop)
         pc._cart_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
         pp.settings.PUBLIC_SITE_HOST = HOST
@@ -240,13 +252,83 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         cookie = res.headers["set-cookie"]
         self.assertIn(f"{pc._CART_COOKIE}=", cookie)
         self.assertIn("HttpOnly", cookie)
-        self.assertIn("Path=/site/site", cookie)
+        self.assertIn("Path=/", cookie)
         self.assertIn("samesite=lax", cookie.lower())
         insert_call = db.execute.await_args_list[4]
         params = insert_call.args[1]
         self.assertEqual(params["items"], f'[{{"p": "{PRODUCT}", "q": 1}}]')
         self.assertEqual(len(params["h"]), 64)
         db.commit.assert_awaited()
+
+    async def test_add_lands_the_visitor_on_the_record_they_added(self):
+        # An add from a product page returns the visitor to that record's public
+        # address, not to the bare page shape, so the page they land on still
+        # shows the product they just added. The address is resolved after the
+        # commit and after the tenant is bound again, so the session is blind
+        # until the re-bind: BlindAtCommit fails the test if the code reads the
+        # address before that.
+        pc._cart_hits.clear()
+        # add_script: bypass on, activation, bypass off, bind; then the write;
+        # then the re-bind that follows the commit.
+        db = db_scripted(add_script() + [None, None])
+        blind = BlindAtCommit(db)
+        m1, m2 = patched()
+        m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value="ryzen-3-4300g")))
+        with m1, m2, m3:
+            res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/product/ryzen-3-4300g?lang=en")
+        self.assertEqual(blind.violations, [])
+        db.commit.assert_awaited()
+
+    async def test_an_arabic_record_slug_is_percent_encoded_in_the_redirect(self):
+        # An HTTP header value is latin-1: handing the Arabic slug straight to
+        # the header raised UnicodeEncodeError and answered every add a 500 on
+        # the live switch (#361). RedirectResponse encodes it.
+        pc._cart_hits.clear()
+        db = db_scripted(add_script() + [None, None])
+        m1, m2 = patched()
+        m3 = patch(_SLUG, new=MagicMock(return_value=AsyncMock(return_value="بروسيسور-رايزن-3-4300g")))
+        with m1, m2, m3:
+            res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "ar"}), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(
+            res.headers["location"],
+            "/site/site/product/%D8%A8%D8%B1%D9%88%D8%B3%D9%8A%D8%B3%D9%88%D8%B1-%D8%B1%D8%A7%D9%8A%D8%B2%D9%86-3-4300g?lang=ar")
+        self.assertTrue(res.headers["location"].isascii())
+
+    async def test_a_broken_address_lookup_never_breaks_the_add(self):
+        # The redirect is a nicety: a lookup that blows up keeps the plain page
+        # and leaves the cart write intact. It runs after the commit, so it
+        # cannot take the write down with it either.
+        pc._cart_hits.clear()
+        db = db_scripted(add_script() + [None, None])
+        m1, m2 = patched()
+        m3 = patch(_SLUG, new=MagicMock(side_effect=RuntimeError("boom")))
+        with m1, m2, m3:
+            res = await pc.cart_add("site", "product", make_request(form=GOOD_ADD, query={"lang": "en"}), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/product?lang=en")
+        self.assertTrue(any("INSERT INTO site_carts" in str(c.args[0])
+                            for c in db.execute.await_args_list))
+        db.commit.assert_awaited()
+
+    async def test_add_with_a_closed_cart_mints_a_fresh_token(self):
+        # A shopper whose cart became an order (or expired) still holds the old
+        # cookie. Reusing that token collides with ux_site_carts_tenant_token and
+        # answered 409, which locked them out of adding anything ever again.
+        db = db_scripted(add_script(cart=None) + [None])  # +INSERT
+        m1, m2 = patched()
+        with m1, m2:
+            res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, cookie=TOKEN), db)
+        self.assertEqual(res.status_code, 303)
+        cookie = res.headers["set-cookie"]
+        self.assertIn(f"{pc._CART_COOKIE}=", cookie)
+        self.assertNotIn(f"{pc._CART_COOKIE}={TOKEN}", cookie)
+        insert_call = db.execute.await_args_list[-1]
+        self.assertIn("INSERT INTO site_carts", str(insert_call.args[0]))
+        self.assertNotEqual(insert_call.args[1]["h"], pc._token_hash(TOKEN))
+        self.assertEqual(len(insert_call.args[1]["h"]), 64)
 
     async def test_add_with_cookie_updates_existing_cart(self):
         db = db_scripted(add_script(cart_row([{"p": PRODUCT, "q": 2}])) + [None])  # +UPDATE

@@ -74,7 +74,9 @@ class ContentRefFallbackTests(unittest.TestCase):
   btn=self._node('button',{'en':{'href':'/x','label':'Go'},'ar':{'label':'روح'}})
   out=_render_node(btn,'ar','desktop')
   self.assertIn('href="/x"',out);self.assertIn('روح',out)
- def test_button_without_active_label_stays_hidden(self):
+ def test_button_without_active_label_hides(self):
+  # A served page never prints the other language: a button with copy in one
+  # language only drops out of the other language's view.
   from app.platform.site.render import _render_node
   btn=self._node('button',{'en':{'href':'/x','label':'Go'}})
   self.assertEqual(_render_node(btn,'ar','desktop'),'')
@@ -177,13 +179,24 @@ class ChromeLogoGroupTests(unittest.TestCase):
   self.assertIn('aria-label="واتساب"',foot)
  def test_render_header_logo_and_footer_groups(self):
   from app.platform.site.render import _theme_chrome
-  theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg','links':[{'label':'Shop','href':'/shop'}]},
+  theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg','show_brand_with_logo':True,'links':[{'label':'Shop','href':'/shop'}]},
                'footer':{'lines':['حقوق النشر'],'groups':[{'title':'الشركة','links':[{'label':'من نحن','href':'/about'}]},{'title':'Escaped <b>','links':[{'label':'x','href':'/x'}]}]}}
   head,foot=_theme_chrome(theme_value,link_base='/site/studio')
-  self.assertIn('<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="">',head)
+  self.assertIn('<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="ويريا">',head)
   self.assertIn('mz-site-brand',head)
   self.assertIn('mz-footer-groups',foot);self.assertIn('الشركة',foot);self.assertIn('href="/site/studio/about"',foot)
   self.assertIn('Escaped &lt;b&gt;',foot)
+ def test_brand_links_to_the_site_root_only_when_a_home_page_is_marked(self):
+  from app.platform.site.render import _theme_chrome
+  theme_value={'header':{'brand':'ويريا','logo':'https://cdn.example.com/logo.svg','show_brand_with_logo':True}}
+  head,_=_theme_chrome(theme_value,link_base='/site/studio')
+  self.assertNotIn('mz-site-brand-link',head)
+  self.assertIn('<span class="mz-site-brand">ويريا</span>',head)
+  head,_=_theme_chrome(theme_value,link_base='/site/studio',brand_href='/site/studio')
+  self.assertIn('<a class="mz-site-brand-link" href="/site/studio">'
+                '<img class="mz-site-logo" src="https://cdn.example.com/logo.svg" alt="ويريا">'
+                '<span class="mz-site-brand">ويريا</span></a>',head)
+  self.assertNotIn('href="javascript:',head)
  def test_render_drops_unsafe_logo(self):
   from app.platform.site.render import _theme_chrome
   head,_=_theme_chrome({'header':{'logo':'javascript:alert(1)','brand':'B'}},link_base=None)

@@ -25,19 +25,31 @@ const gradient = ['soft','brand','dark'];
 const hover = ['lift','glow'];
 const widthBasic = ['auto','full','half','third','two_thirds','fit'];
 const widthFull = ['auto','full','half','third','two_thirds','three_fifths','fit'];
+// A card that is one link may not hold a control the anchor would swallow. Mirrors
+// CARD_LINK_CONFLICTS in the shared page-tree manifest (system/core/backend/app/framework).
+const CARD_LINK_CONFLICTS=new Map<string,string>([['button','a button'],['form','a form'],['add_to_cart','an add-to-cart button']]);
 // Deliberately bounded authoring subset, not the complete platform validator.
 const settings: Record<string, Record<string, readonly (string|number|boolean)[]>> = {
   section:{visible:[true,false],padding:spacing,shadow,gradient,gap:spacing,background:['background','card','primary','dark','dark_raised'],max_width:['narrow','normal','wide','full'],background_dim:['none','soft','strong']},
   columns:{visible:[true,false],columns:[1,2,3,4,5,6],gap:spacing,stack:[true,false],reverse:[true,false],bleed:[true,false],background:['background','card','primary','dark','dark_raised']},
-  column:{visible:[true,false],width:widthBasic,shadow,gradient,hover,padding:spacing,align,background:['background','card','primary','dark','dark_raised'],rounded:[true,false],min_height:['s','m','l'],background_dim:['none','soft','strong'],background_fit:['cover','end_band'],content_width:['full','three_fifths']},
+  column:{visible:[true,false],width:widthBasic,shadow,gradient,hover,padding:spacing,align,background:['background','card','primary','dark','dark_raised'],border:['none','hairline','strong','brand'],rounded:[true,false],min_height:['s','m','l'],background_dim:['none','soft','strong'],background_fit:['cover','end_band'],content_width:['full','three_fifths']},
+  card:{visible:[true,false],border:['none','hairline','strong','brand'],padding:spacing,background:['background','card','primary','dark','dark_raised'],shadow,rounded:[true,false],hover},
   heading:{visible:[true,false],level:[1,2,3,4,5,6],align,width:widthFull,size:['auto','s','m','l'],wrap:['normal','balance'],tone:['primary','muted','on_dark'],icon:iconNames()},
   text:{visible:[true,false],align,width:widthFull,variant:['body','eyebrow','note','check_list','bullet_list','number_list'],tone:['primary','muted','on_dark']},
-  image:{visible:[true,false],width:widthBasic,shadow,hover,rounded:[true,false],art:['none','sculpture','sculpture_alt']},
+  image:{visible:[true,false],width:widthBasic,shadow,hover,rounded:[true,false],frame:['none','square'],art:['none','sculpture','sculpture_alt']},
   button:{visible:[true,false],style:['primary','secondary','ghost','soft'],align,hover},
   icon_list:{visible:[true,false],gap:spacing},
   icon:{visible:[true,false],icon:iconNames(),size:['s','m','l'],tone:['none','primary','dark','card'],align},
   form:{visible:[true,false],field_name:[true,false],field_phone:[true,false],field_email:[true,false],layout:['stack','inline'],align:['start','center']},
   cart:{visible:[true,false]},
+  add_to_cart:{visible:[true,false],style:['primary','secondary','ghost','soft'],align},
+  // Projection-generated, never authored: the storefront appends one save-for-later
+  // control per rendered product card (manifest wishlist_toggle, design D9). The studio
+  // has to know the type because the live preview validates and renders the projected
+  // tree, and a type this map does not list is refused as an unsupported node. Keep it in
+  // step with projectionNodeTypes in nativeCards.ts and with card_projection.py; the
+  // platform test test_projection_types_are_known_to_the_studio fails when they drift.
+  wishlist_toggle:{visible:[true,false],style:['primary','secondary','ghost','soft']},
   checkout:{visible:[true,false]},
   maintenance_track:{visible:[true,false]},
   account:{visible:[true,false]},
@@ -46,13 +58,13 @@ const settings: Record<string, Record<string, readonly (string|number|boolean)[]
   account_wishlist:{visible:[true,false]},
   services_catalog:{visible:[true,false]},service_request:{visible:[true,false]},
 };
-const fields: Record<string, Record<string, number>> = {section:{},columns:{},column:{},heading:{text:200},text:{html:20000},image:{src:2000,alt:300},button:{label:80,href:2000},icon_list:{},icon:{},form:{title:120,name_label:40,email_label:40,phone_label:40,message_label:40,submit_label:40,success_message:200},cart:{title:120,empty_message:200,qty_label:40,update_label:40,remove_label:40,total_label:40},checkout:{title:120,name_label:40,phone_label:40,address_label:40,notes_label:40,submit_label:40,success_message:200,order_label:40},maintenance_track:{title:120,code_label:40,phone_label:40,submit_label:40,not_found_text:200},account:{title:120,phone_label:40,send_label:40,code_label:40,verify_label:40,signed_in_message:200,signout_label:40,error_text:200},account_addresses:{title:120,empty_text:200,label_label:40,name_label:40,phone_label:40,address_label:40,save_label:40,delete_label:40,default_label:40,default_badge:40,saved_text:200,error_text:200,full_text:200,signin_text:200},account_orders:{title:120,empty_text:200,signin_text:200,status_pending:40,status_confirmed:40,status_preparing:40,status_out_for_delivery:40,status_completed:40,status_cancelled:40},account_wishlist:{title:120,empty_text:200,signin_text:200,remove_label:40},services_catalog:{title:120,empty_message:200,starting_price_label:40},service_request:{title:120,intro:300,name_label:40,phone_label:40,service_label:40,note_label:40,submit_label:40,success_message:200,empty_message:200}};
+const fields: Record<string, Record<string, number>> = {section:{},columns:{},column:{},card:{href:2000},heading:{text:600},text:{html:40000},image:{src:2000,alt:500},button:{label:120,href:2000},icon_list:{},icon:{},form:{title:120,name_label:40,email_label:40,phone_label:40,message_label:40,submit_label:40,success_message:200},cart:{title:120,empty_message:200,qty_label:40,update_label:40,remove_label:40,total_label:40},checkout:{title:120,name_label:40,phone_label:40,address_label:40,notes_label:40,submit_label:40,success_message:200,order_label:40},maintenance_track:{title:120,code_label:40,phone_label:40,submit_label:40,not_found_text:200},account:{title:120,phone_label:40,send_label:40,code_label:40,verify_label:40,signed_in_message:200,signout_label:40,error_text:200},account_addresses:{title:120,empty_text:200,label_label:40,name_label:40,phone_label:40,address_label:40,save_label:40,delete_label:40,default_label:40,default_badge:40,saved_text:200,error_text:200,full_text:200,signin_text:200},account_orders:{title:120,empty_text:200,signin_text:200,status_pending:40,status_confirmed:40,status_preparing:40,status_out_for_delivery:40,status_completed:40,status_cancelled:40},account_wishlist:{title:120,empty_text:200,signin_text:200,remove_label:40},add_to_cart:{label:80,product:80},wishlist_toggle:{label:80,product:80},services_catalog:{title:120,empty_message:200,starting_price_label:40},service_request:{title:120,intro:300,name_label:40,phone_label:40,service_label:40,note_label:40,submit_label:40,success_message:200,empty_message:200}};
 // Free-text URL settings (validated with safeNativeUrl, image rules), rendered as text
 // inputs in the inspector instead of choice selects. Mirrored from the manifest's "url" kind.
 const urlSettings: Record<string, readonly string[]> = {section:['background_image'],column:['background_image']};
 // Free numeric settings written by border/divider drags (never arbitrary CSS). A null edit
 // removes the key, resetting the block to content-based sizing. Mirrored from the manifest.
-const tracksRule=(v:unknown)=>Array.isArray(v)&&v.length>=2&&v.length<=6&&v.every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0.2&&x<=8);
+const tracksRule=(v:unknown)=>Array.isArray(v)&&v.length>=2&&v.length<=12&&v.every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0.2&&x<=8);
 const minHeightPxRule=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=40&&v<=1200;
 const widthPctRule=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=10&&v<=100;
 const freeSettings: Record<string, Record<string,(v:unknown)=>boolean>> = {};
@@ -63,12 +75,30 @@ const motion={animation:['none','fade','rise','slide','zoom'],animation_speed:['
 for(const schema of Object.values(settings))Object.assign(schema,motion);
 export function safeNativeUrl(value: string, image = false): boolean {
   if (!value) return true;
-  if (/[\x00-\x20\x7f\\<>"']/.test(value) || value.startsWith('//')) return false;
+  // An apostrophe is a legal URL character (a sub-delimiter), so ?text=I'd is accepted as typed
+  // instead of having to be hand-encoded as %27. It never breaks markup: every href is emitted
+  // inside a double-quoted attribute, and an image address stays strict because it can land in a
+  // style value. This mirrors page_url in app/framework/manifest.py.
+  const breaking = image ? /[\x00-\x20\x7f\\<>"']/ : /[\x00-\x20\x7f\\<>"]/;
+  if (breaking.test(value) || value.startsWith('//')) return false;
   if (value.startsWith('/')) return true;
   if (!image && value.startsWith('#')) return true;
   try { const u=new URL(value); return ['http:','https:'].includes(u.protocol) && !u.username && !u.password && (!u.port || ['80','443'].includes(u.port)); } catch { return false; }
 }
 export function nativeSettingChoices(type: string) { return settings[type] ?? {}; }
+export function nativeSettingTypes(): string[] { return Object.keys(settings); }
+// A field that refuses text must say so. The inspector shows this the moment a value reaches
+// its limit, so a rejected fill is visible instead of silently dropped.
+export function fieldLimitNotice(length: number, max: number, ar: boolean): string | null {
+  if (!Number.isFinite(max) || max <= 0) return null;
+  if (length >= max) {
+    return ar
+      ? `الحد الأقصى ${max} حرف. النص الطويل مكانه بلوك نص.`
+      : `Limit reached: ${max} characters. Long copy belongs in a text block.`;
+  }
+  if (length > max * 0.8) return `${length}/${max}`;
+  return null;
+}
 export function nativeSettingUrls(type: string) { return urlSettings[type] ?? []; }
 export function nativeContentFields(type: string) { return fields[type] ?? {}; }
 export function nativeNodes(tree: PageNode): PageNode[] { return [tree,...(tree.children ?? []).flatMap(nativeNodes)]; }
@@ -87,7 +117,14 @@ export function assertNativeTree(tree: PageNode): void {
     if(n.card!==undefined&&(cardProblem(n.card,n.type)||n.bindings||n.repeat))throw Error('Unsupported product card.');
     ids.add(n.id);
     if (Object.keys(n).some(k=>!['id','type','settings','content','children','bindings','repeat','card'].includes(k))) throw Error('Unsupported node metadata. Source is protected.');
-    if (parent === null ? n.type !== 'section' : parent === 'section' ? n.type !== 'columns' : parent === 'columns' ? n.type !== 'column' : parent === 'column' ? ['section','columns','column'].includes(n.type) : true) throw Error('Unsupported composition.');
+    if (parent === null ? n.type !== 'section' : parent === 'section' ? n.type !== 'columns' : parent === 'columns' ? n.type !== 'column' : parent === 'column' ? ['section','columns','column'].includes(n.type) : parent === 'card' ? ['section','columns','column','card'].includes(n.type) : true) throw Error('Unsupported composition.');
+    // A card that is one link cannot also hold a button, a form or the add-to-cart block: a
+    // link inside a link is not valid HTML, and the browser would break the card open.
+    // Mirrors page_problems().
+    if (n.type==='card' && Object.values(n.content).some(c=>!!c && typeof c==='object' && typeof (c as Record<string,unknown>).href==='string' && !!(c as Record<string,unknown>).href)) {
+      const clash=(n.children??[]).find(c=>CARD_LINK_CONFLICTS.has(c.type));
+      if (clash) throw Error(`A card that is one link cannot also hold ${CARD_LINK_CONFLICTS.get(clash.type)}.`);
+    }
     if (!n.settings || !n.content || typeof n.settings !== 'object' || typeof n.content !== 'object' || Array.isArray(n.settings) || Array.isArray(n.content)) throw Error('Malformed node fields.');
     for (const [device,values] of Object.entries(n.settings)) {
       if (!['desktop','tablet','mobile'].includes(device) || !values || typeof values!=='object' || Array.isArray(values)) throw Error('Unsupported device settings.');
@@ -111,8 +148,8 @@ export function assertNativeTree(tree: PageNode): void {
       }
     }
     if (n.children !== undefined && !Array.isArray(n.children)) throw Error('Malformed children.');
-    if (!['section','columns','column'].includes(n.type) && n.children?.length) throw Error('Leaf node has children.');
-    if (n.type==='columns' && ((n.children?.length ?? 0)<1 || (n.children?.length ?? 0)>6)) throw Error('A row needs one to six columns.');
+    if (!['section','columns','column','card'].includes(n.type) && n.children?.length) throw Error('Leaf node has children.');
+    if (n.type==='columns' && ((n.children?.length ?? 0)<1 || (n.children?.length ?? 0)>12)) throw Error('A row needs one to twelve columns.');
     for(const child of n.children ?? []) visit(child,n.type,depth+1);
   };
   visit(tree,null,0);

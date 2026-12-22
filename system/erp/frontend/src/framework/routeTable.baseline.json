@@ -416,7 +416,7 @@
   {
     "path": "website",
     "perm": "site.manage",
-    "module": null,
+    "module": "website",
     "component": "WebsitePage"
   },
   {

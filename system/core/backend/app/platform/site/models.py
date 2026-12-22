@@ -36,6 +36,10 @@ class SitePage(TenantScoped, Base):
     # page's languages (or its title) before an explicit publish. NULL on legacy rows
     # predating the split; public serving coalesces to titles.
     published_titles: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # The page a visitor reaches at the site root. At most one per workspace (a
+    # partial unique index enforces it), so marking a new home unmarks the old one;
+    # the previous home keeps working at its own address.
+    is_home: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
 

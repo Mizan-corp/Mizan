@@ -16,7 +16,7 @@ it('inserts, reorders, removes and undo/redoes without regenerating existing IDs
 it('updates only edited row column-count when adding a column',()=>{
  const tree=toPageTree(initialProject),row=tree.children![0];
  const added=changeStructure({tree,past:[],future:[]},{kind:'insert',parentId:row.id,type:'column',id:'n_newcolumn'});
- const expected=structuredClone(tree);expected.children![0].children!.push({id:'n_newcolumn',type:'column',settings:{},content:{},children:[]});expected.children![0].settings.desktop.columns=3;
+ const expected=structuredClone(tree);expected.children![0].children!.push({id:'n_newcolumn',type:'column',settings:{desktop:{padding:'s'}},content:{},children:[]});expected.children![0].settings.desktop.columns=3;
  expect(added.tree).toEqual(expected);
 });
 it('refuses root deletion, unsupported placement and duplicate IDs without mutation',()=>{
@@ -56,14 +56,16 @@ it('places inserts and moves across compatible columns with original subtree IDs
  expect(state.tree).toEqual(tree);
 });
 
-it('wraps a card dropped straight onto a section in a row, styled as a card',()=>{
+it('wraps a card dropped straight onto a section in a row and a column, with the card inside',()=>{
  const tree=toPageTree(initialProject),state={tree,past:[],future:[]};
  const next=changeStructure(state,{kind:'insert',parentId:tree.id,type:'card',id:'n_newcard'});
  const row=next.tree.children!.at(-1)!;
  expect(row.type).toBe('columns');expect(row.settings.desktop.columns).toBe(1);
  const col=row.children![0];
- expect(col.type).toBe('column');expect(col.id).toBe('n_newcard');
- expect(col.settings.desktop).toEqual({background:'card',padding:'s',rounded:true});
+ expect(col.type).toBe('column');
+ expect(col.children![0]).toMatchObject({id:'n_newcard',type:'card'});
+ // The card arrives finished: a hairline edge, the card surface, rounded, padded, lifting.
+ expect(col.children![0].settings.desktop).toEqual({border:'hairline',background:'card',rounded:true,padding:'s',hover:'lift'});
 });
 it('wraps a content block dropped straight onto a section in a row and column',()=>{
  const tree=toPageTree(initialProject),state={tree,past:[],future:[]};
@@ -85,12 +87,37 @@ it('wraps a column relocated onto a section in a fresh row and keeps the source 
  expect(source.settings.desktop.columns).toBe(source.children!.length);
 });
 
-it('drops a card into an existing row as a styled column and grows the track count',()=>{
+it('drops a card into an existing row inside a new column and grows the track count',()=>{
  const tree=toPageTree(initialProject),row=tree.children![0],before=row.children!.length,state={tree,past:[],future:[]};
  const next=changeStructure(state,{kind:'insert',parentId:row.id,type:'card',id:'n_card2',index:0});
  const newRow=next.tree.children![0];
  expect(newRow.children).toHaveLength(before+1);
  expect(newRow.settings.desktop.columns).toBe(before+1);
- expect(newRow.children![0]).toMatchObject({id:'n_card2',type:'column'});
- expect(newRow.children![0].settings.desktop).toEqual({background:'card',padding:'s',rounded:true});
+ expect(newRow.children![0].type).toBe('column');
+ expect(newRow.children![0].children![0]).toMatchObject({id:'n_card2',type:'card'});
+});
+
+it('arrives a block in the compact 16px wrapper and a one-line block with none',()=>{
+ const tree=toPageTree(initialProject),state={tree,past:[],future:[]};
+ // A block with a surface of its own gets the compact wrapper.
+ const image=changeStructure(state,{kind:'insert',parentId:tree.id,type:'image',id:'n_newimage'});
+ const imageCol=image.tree.children!.at(-1)!.children![0];
+ expect(imageCol.type).toBe('column');
+ expect(imageCol.settings.desktop).toEqual({padding:'s'});
+ // A one-line block carries no padding of its own, so a stack of them has no gaps to stack.
+ const heading=changeStructure(state,{kind:'insert',parentId:tree.id,type:'heading',id:'n_newheading2'});
+ expect(heading.tree.children!.at(-1)!.children![0].settings.desktop).toEqual({});
+ // The card draws its own surface, so its column carries no padding either.
+ const card=changeStructure(state,{kind:'insert',parentId:tree.id,type:'card',id:'n_newcard2'});
+ expect(card.tree.children!.at(-1)!.children![0].settings.desktop).toEqual({});
+});
+it('never lets a legacy 32px wrapper survive into a newly inserted block',()=>{
+ const tree=toPageTree(initialProject),state={tree,past:[],future:[]};
+ const image=changeStructure(state,{kind:'insert',parentId:tree.id,type:'image',id:'n_imagepad'});
+ expect(image.tree.children!.at(-1)!.children![0].settings.desktop).toEqual({padding:'s'});
+ // A card is the one block that pads its own surface, so its column stays bare.
+ const card=changeStructure(state,{kind:'insert',parentId:tree.id,type:'card',id:'n_cardpad'});
+ const cardColumn=card.tree.children!.at(-1)!.children![0];
+ expect(cardColumn.settings.desktop).toEqual({});
+ expect(cardColumn.children![0].settings.desktop).toEqual({border:'hairline',background:'card',rounded:true,padding:'s',hover:'lift'});
 });

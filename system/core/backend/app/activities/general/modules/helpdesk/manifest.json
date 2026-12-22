@@ -59,7 +59,11 @@
       "path": "/helpdesk",
       "label": "مكتب الخدمات والدعم",
       "icon": "Headset",
-      "permission": "helpdesk:view|helpdesk:work:view"
+      "permission": "helpdesk:view|helpdesk:work:view",
+      "group": {
+        "id": "helpdesk",
+        "label": "الخدمات والدعم"
+      }
     }
   ],
   "widgets": [],

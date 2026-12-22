@@ -7,6 +7,7 @@
  * Art Direction: Warm Editorial Luxury (Oxblood, Deep Merlot, Warm Ivory, Muted Rose)
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { initialTheme } from "./onboardingTheme";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Check,
@@ -266,15 +267,19 @@ export default function OnboardingWizard() {
       .then((b) => {
         if (!live) return;
         setBranding(b);
-        const rec = b.activities?.[sector]?.themes?.[0];
-        if (rec && b.full?.[rec]) {
-          setPalette(rec);
-          const body = b.full[rec].fonts?.body ?? "";
-          const display = b.full[rec].fonts?.display ?? body;
+        // A new workspace starts on the platform's own theme: the approved identity, visible
+        // without choosing anything. The activity's recommendations stay in the picker as
+        // suggestions; picking one is the user's call, not the default.
+        const start = initialTheme(b.full, palette);
+        const pack = b.full?.[start];
+        if (pack) {
+          setPalette(start);
+          const body = pack.fonts?.body ?? "";
+          const display = pack.fonts?.display ?? body;
           setBodyFont(body);
           setDisplayFont(display);
-          const files = [...(b.full[rec].fonts?.files ?? [])];
-          applyTheme({ ...b.full[rec], fonts: { ...b.full[rec].fonts, body, display, files } });
+          const files = [...(pack.fonts?.files ?? [])];
+          applyTheme({ ...pack, fonts: { ...pack.fonts, body, display, files } });
         }
       })
       .catch(() => undefined);

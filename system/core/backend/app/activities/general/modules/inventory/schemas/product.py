@@ -48,8 +48,12 @@ class SubcategoryOut(BaseModel):
 class ProductCreate(BaseModel):
     model_config = _TRIM
     # Optional (INV-9): a workspace that hasn't made categories yet can still add products.
+    # The category is the filing; the subcategory, when given, refines it and must belong to it
+    # (v145 - a plain-category catalogue files products with category_id alone).
+    category_id: uuid.UUID | None = None
     subcategory_id: uuid.UUID | None = None
     name: str = Field(..., min_length=1, max_length=256)
+    name_en: str | None = Field(None, max_length=256)
     code: str | None = Field(None, max_length=32)
     # Public product address segment (/product/<slug>); normalized in the service.
     slug: str | None = Field(None, max_length=120)
@@ -69,6 +73,8 @@ class ProductCreate(BaseModel):
     reorder_qty: Decimal = Field(default=Decimal("0"), ge=0, le=QTY_MAX)
     reorder_level: int = Field(default=5, ge=0, le=1_000_000_000)
     tax_code: TaxCode = "standard"
+    # The shop may sell this product past zero on purpose; the storefront guard reads it.
+    allow_backorder: bool = False
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
     extra: dict = Field(default_factory=dict)
 
@@ -76,6 +82,7 @@ class ProductCreate(BaseModel):
 class ProductUpdate(BaseModel):
     model_config = _TRIM
     name: str | None = Field(None, min_length=1, max_length=256)
+    name_en: str | None = Field(None, max_length=256)
     code: str | None = Field(None, max_length=32)
     slug: str | None = Field(None, max_length=120)
     barcode: str | None = Field(None, max_length=64)
@@ -83,9 +90,13 @@ class ProductUpdate(BaseModel):
     retail_price: Decimal | None = Field(None, ge=0, le=PRICE_MAX)
     wholesale_price: Decimal | None = Field(None, ge=0, le=PRICE_MAX)
     cost_price: Decimal | None = Field(None, ge=0, le=PRICE_MAX)
+    category_id: uuid.UUID | None = None
     subcategory_id: uuid.UUID | None = None
     # subcategory_id null keeps it; this takes the product out of its category.
     clear_subcategory: bool = False
+    # category_id null keeps it; this unfiles the product (and its subcategory, which cannot
+    # outlive the category it belongs to).
+    clear_category: bool = False
     company: str | None = Field(None, max_length=128)
     size: str | None = Field(None, max_length=64)
     product_type: str | None = Field(None, max_length=64)
@@ -97,6 +108,8 @@ class ProductUpdate(BaseModel):
     reorder_level: int | None = Field(default=None, ge=0, le=1_000_000_000)
     # "untracked": stock isn't followed for this product (a service); sales don't check its balance.
     stock_status: str | None = Field(default=None, pattern="^(tracked|untracked)$")
+    # The shop may sell this product past zero on purpose; the storefront guard reads it.
+    allow_backorder: bool | None = None
     description: str | None = Field(None, max_length=5000)
     tax_code: TaxCode | None = None
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
@@ -105,8 +118,10 @@ class ProductUpdate(BaseModel):
 
 class ProductOut(BaseModel):
     id: uuid.UUID
+    category_id: uuid.UUID | None = None
     subcategory_id: uuid.UUID | None = None
     name: str
+    name_en: str | None = None
     code: str | None = None
     slug: str | None = None
     barcode: str | None
@@ -130,6 +145,7 @@ class ProductOut(BaseModel):
     reorder_qty: Decimal
     reorder_level: int = 5
     stock_status: str = "untracked"
+    allow_backorder: bool = False
     tax_code: str = "standard"
     created_at: datetime
     updated_at: datetime

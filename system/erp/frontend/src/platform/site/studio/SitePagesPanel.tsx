@@ -50,6 +50,7 @@ export default function SitePagesPanel({api,currentId='',lang,busy=false,query='
     </button>
     <PageActions api={api} page={p} onChanged={reload} onNotice={onNotice} onRenamed={detail=>{onRenamed?.(detail);reload()}}/>
    </li>)}</ul>}
+  {!loading&&!error&&visible.length>0&&!pages.some(p=>p.is_home)&&<p className="library-note" role="status">{t('مفيش صفحة متعينة تكون الصفحة الرئيسية، فعنوان الموقع نفسه مش هيفتح صفحة لحد ما تحدد واحدة من أزرار «اجعلها الصفحة الرئيسية».')}</p>}
   <p className="library-note">{t('الصفحات المؤرشفة بتفضل في القائمة بكل بياناتها، ومش بتتعرض للزوار ومش بتتفتح للتحرير لحد ما ترجّعها.')}</p>
  </div>;
 }

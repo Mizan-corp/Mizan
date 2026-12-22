@@ -51,6 +51,23 @@ class CheckoutBlockTests(unittest.TestCase):
         self.assertIn('type="submit">Place order</button>', html)
         self.assertNotIn("disabled", html)
 
+    def test_a_refused_checkout_is_explained_in_the_form(self):
+        # The checkout is the button that was pressed, so its own refusal code is
+        # the one this block answers; the copy sits above the fields.
+        html = render_page(checkout_tree(), lang="en",
+                           checkout={"post_base": POST_BASE, "ordered": None},
+                           cart={"error": "checkout_stock"})
+        self.assertIn('role="alert"', html)
+        self.assertIn("The requested quantity is more than we have in stock.", html)
+
+    def test_the_checkout_does_not_answer_an_add_refusal(self):
+        # An add refusal belongs next to the add button; the checkout form stays
+        # quiet so the page says the sentence once.
+        html = render_page(checkout_tree(), lang="en",
+                           checkout={"post_base": POST_BASE, "ordered": None},
+                           cart={"error": "stock"})
+        self.assertNotIn('role="alert"', html)
+
     def test_inert_without_base_can_never_post(self):
         html = render_page(checkout_tree(), lang="en")
         self.assertIn("mz-form-inert", html)

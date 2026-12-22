@@ -39,7 +39,7 @@ export default function AppointmentsTab() {
             openDialog({ kind: "booking" });
           }}
           size="sm"
-          className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8 gap-1.5 shadow-xs"
+          className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs h-8 gap-1.5 shadow-xs"
         >
           <Plus className="size-3.5" />
           حجز موعد كشف
@@ -122,7 +122,7 @@ export default function AppointmentsTab() {
                     <Button
                       size="sm"
                       onClick={() => actions.updateAppointmentStatus(a.id, "in_consultation")}
-                      className="text-[10px] h-7 px-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+                      className="text-[10px] h-7 px-2 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold"
                     >
                       بدء الكشف الطبي
                     </Button>

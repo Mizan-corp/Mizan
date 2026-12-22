@@ -9,6 +9,7 @@ import { safeNativeUrl } from './nativeTree';
 export type PageStatus = 'draft' | 'published' | 'archived';
 
 export type PageSummary = {
+  is_home?: boolean;
   id: string;
   slug: string;
   titles: Record<string, string>;
@@ -150,7 +151,7 @@ export type SiteSettingsValue = {
   colors?: { light?: Record<string, string> };
   typography?: { family?: string; display?: string };
   shape?: { radius?: number };
-  header?: { layout?: 'inline'|'centered'; surface?: 'default'|'dark'; sticky?: boolean; brand?: string; logo?: string; links?: { label: string; href: string; labels?: ChromeLabels }[]; actions?: { label: string; href: string; labels?: ChromeLabels }[]; search_enabled?: boolean; search_target?: string; search_placeholder?: string; search_style?: 'filled'|'outline'; bar_style?: 'pills'|'plain'; density?: 'comfortable'|'compact'; row_align?: 'start'|'center'|'end'|'between'|'around'|'evenly'; row_gap?: 'tight'|'wide'; gap_px?: number; tablet?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean }; mobile?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean }; element_order?: ('brand'|'search'|'icons')[]; icons?: { icon: 'whatsapp'|'cart'|'heart'|'user'|'phone'|'globe'|'search'; label: string; href: string }[]; bar_links?: { label: string; href: string; labels?: ChromeLabels }[]; bar_cta_label?: string; bar_cta_labels?: ChromeLabels; bar_cta_href?: string; search_placeholder_labels?: ChromeLabels };
+  header?: { layout?: 'inline'|'centered'|'band'; surface?: 'default'|'dark'; sticky?: boolean; brand?: string; logo?: string; logo_alt?: string; show_brand_with_logo?: boolean; links?: { label: string; href: string; labels?: ChromeLabels }[]; actions?: { label: string; href: string; labels?: ChromeLabels }[]; search_enabled?: boolean; search_target?: string; search_placeholder?: string; search_style?: 'filled'|'outline'; bar_style?: 'pills'|'plain'; density?: 'comfortable'|'compact'; row_align?: 'start'|'center'|'end'|'between'|'around'|'evenly'; row_gap?: 'tight'|'wide'; gap_px?: number; tablet?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean }; mobile?: { density?: 'comfortable'|'compact'; hide_search?: boolean; hide_bar?: boolean }; element_order?: ('brand'|'search'|'icons')[]; icons?: { icon: 'whatsapp'|'cart'|'heart'|'user'|'phone'|'globe'|'search'; label: string; labels?: ChromeLabels; badge?: boolean; href: string }[]; bar_links?: { label: string; href: string; labels?: ChromeLabels }[]; bar_cta_label?: string; bar_cta_labels?: ChromeLabels; bar_cta_href?: string; search_placeholder_labels?: ChromeLabels };
   footer?: { layout?: 'split'|'stacked'; surface?: 'default'|'dark'; lines?: (string | ChromeLabels)[]; links?: { label: string; href: string; labels?: ChromeLabels }[]; groups?: { title: string; title_labels?: ChromeLabels; links: { label: string; href: string; labels?: ChromeLabels }[] }[]; socials?: { icon: string; label: string; href: string }[] };
   /** Server-owned flag the editor does not edit but must round-trip untouched. */
   follow_workspace?: boolean;
@@ -219,7 +220,10 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
   return {
     baseUrl,
     discoverData: () => call<{modules:unknown[];collections?:unknown[]}>('GET','/site/data'),
-    previewData: (tree:PageNode,language:string,device:string) => call<{tree:PageNode;html:string}>('POST','/site/data/preview',{tree,language,device}),
+    // A listing-mode card column renders one page of the catalogue. The canvas asks for
+    // page one and the answer says how many pages there are, so the author sees the grid
+    // they are shipping instead of an empty section.
+    previewData: (tree:PageNode,language:string,device:string,page=1) => call<{tree:PageNode;html:string;listing?:{page:number;pages:number}|null}>('POST','/site/data/preview',{tree,language,device,page}),
     listPages: () => call<ListResponse<PageSummary>>('GET', '/site/pages'),
     createPage: (project: Project, slug?: string) => call<PageDetail>('POST', '/site/pages', createPayload(project, slug)),
     createNativePage: (payload: {slug:string;titles:Record<string,string>;tree:PageNode}) => call<PageDetail>('POST', '/site/pages', payload),
@@ -238,6 +242,8 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
     connectedDataAudienceVersion: 'mizan.site-audience.connected-data.v1' as const,
     listRevisions: (pageId: string) => call<ListResponse<Revision>>('GET', `/site/pages/${pageId}/revisions`),
     rollback: (pageId: string, revisionId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/rollback/${revisionId}`),
+    setHome: (pageId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/home`),
+    clearHome: (pageId: string) => call<PageDetail>('DELETE', `/site/pages/${pageId}/home`),
     listDraftSnapshots: (pageId: string) => call<ListResponse<DraftSnapshot>>('GET', `/site/pages/${pageId}/draft-snapshots`),
     restoreDraftSnapshot: (pageId: string, snapshotId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/draft-snapshots/${snapshotId}/restore`),
     discardDraft: (pageId: string) => call<PageDetail>('POST', `/site/pages/${pageId}/discard-draft`),

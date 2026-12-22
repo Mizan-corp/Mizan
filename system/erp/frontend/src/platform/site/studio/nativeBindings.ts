@@ -20,6 +20,13 @@ export const itemBindingTargets:Record<string,Record<string,ReadonlyArray<Native
 export const itemRouteBindingTargets:Record<string,Record<string,ReadonlyArray<NativeRouteItemField>>>={heading:{text:['name']},text:{html:['name','price','description','availability']},image:{src:['image']},add_to_cart:{product:['id']}};
 // v2 route mode ("current item"): the visitor URL's item segment selects the
 // record, so the declaration carries no pinned item_key. Mirrors the manifest.
+// Node types the inspector offers an element binding for, and the ones that can
+// only be filled from the page's own record. The target table above and the
+// inspector condition drifted apart once: add_to_cart was bindable in the table
+// and never offered in the UI, so a product template could only hardcode a
+// single product id typed by hand.
+export const itemBindingNodeTypes:ReadonlyArray<string>=['heading','text','image','add_to_cart'];
+export const itemRouteOnlyNodeTypes:ReadonlyArray<string>=['add_to_cart'];
 export const itemRouteBindingSchema='mizan.page-bindings.experimental.v2';
 export type NativeRouteItemBinding={mode:'route';module:string;source:string;field:NativeRouteItemField;on_missing:'hide'|'empty'};
 export type NativeRouteItemBindings={schema:typeof itemRouteBindingSchema;content:Partial<Record<'en'|'ar',Record<string,NativeRouteItemBinding>>>};
@@ -52,6 +59,25 @@ export function changeItemBinding(tree:PageNode,id:string,language:'en'|'ar',bin
  if(!visit(next))throw Error('Element not found.');return next;
 }
 export function hasBindings(tree:PageNode):boolean{return !!tree.bindings||!!tree.repeat||!!tree.card||(tree.children??[]).some(hasBindings);}
+
+// Mirrors app/platform/site/data_reads.py: the Help Desk service blocks and the shop's cart
+// and checkout read a module's website publication without a binding payload, so a page
+// carrying one still reads business data. Without this mirror the publish dialog offered
+// such a page the ordinary public toggle, the server refused it as connected data, and the
+// approval that makes the offerings (or the cart's own lines) live was unreachable from the
+// UI: a cart page could be published once as synthetic scope and then never again, with the
+// only way out being an API call.
+export const SERVICE_DATA_BLOCKS:Record<string,string>={services_catalog:'helpdesk.services',service_request:'helpdesk.services'};
+export const COMMERCE_DATA_BLOCKS:Record<string,string>={cart:'inventory.products',checkout:'inventory.products'};
+export function blockSources(tree:PageNode):string[]{
+ const found=new Set<string>();
+ const visit=(n:PageNode)=>{const source=SERVICE_DATA_BLOCKS[String(n.type)]??COMMERCE_DATA_BLOCKS[String(n.type)];if(source)found.add(source);(n.children??[]).forEach(visit);};
+ visit(tree);
+ return [...found].sort();
+}
+/** Kept for the call sites that only care about the service blocks. */
+export function serviceSources(tree:PageNode):string[]{return blockSources(tree).filter(s=>s.startsWith('helpdesk.'));}
+export function hasDataReads(tree:PageNode):boolean{return hasBindings(tree)||blockSources(tree).length>0;}
 export function changeBinding(tree:PageNode,id:string,language:'en'|'ar',binding:NativeBinding|null):PageNode{
  const next=structuredClone(tree);const visit=(n:PageNode):boolean=>{if(n.id===id){if(n.type!=='heading'||n.repeat)throw Error('Remove collection before scalar binding.');if(n.bindings&&n.bindings.schema!==bindingSchema)throw Error('Remove the existing binding first.');const content:Partial<Record<'en'|'ar',{text:NativeBinding}>>={...(n.bindings?.schema===bindingSchema?(n.bindings as NativeBindings).content:{})};if(binding)content[language]={text:structuredClone(binding)};else delete content[language];if(Object.keys(content).length)n.bindings={schema:bindingSchema,content};else delete n.bindings;return true;}return(n.children??[]).some(visit);};
  if(!visit(next))throw Error('Heading not found.');return next;
@@ -88,6 +114,13 @@ function validCardClone(template:PageNode,clone:PageNode,language:'en'|'ar'):boo
  }
  return true;
 }
+/** A row of cards the server split carries the grid count it wrote onto every
+    sibling row (manifest.page_card_grid_columns). Everything else in the row's settings still
+    has to match the source row exactly. */
+function sameSplitRow(source:PageNode,row:PageNode):boolean{
+ const strip=(settings:PageNode['settings'])=>{const copy=structuredClone(settings??{});if(copy.desktop)delete copy.desktop.columns;return copy;};
+ return sameJson(strip(source.settings),strip(row.settings));
+}
 /** Trust only an exact structural projection, never a replacement page from preview. */
 function validResolvedScalars(source:PageNode,resolved:PageNode,language:'en'|'ar'):boolean{
  const same=sameJson;
@@ -114,8 +147,8 @@ function validResolvedScalars(source:PageNode,resolved:PageNode,language:'en'|'a
    if(kids[index]?.id===child.id){if(!visit(child,kids[index++]))return false;}else if(Object.values(((child.bindings?.content as Record<string,Record<string,{on_missing:string}>>|undefined)?.[language])??{}).some(b=>b.on_missing==='hide')){continue;}else if(containsCardRepeat(child,language)){
     // A repeat that overflows its row is split by the server into sibling rows cloned from this row (derived ids, same type and settings). Rejoin them so the row validates as one.
     const stop=original[originalIndex+1]?.id,group:PageNode[]=[];
-    while(index<kids.length&&kids[index].id!==stop&&/^n_[a-f0-9]{16}$/.test(kids[index].id)&&kids[index].type===child.type&&same(kids[index].settings,child.settings))group.push(kids[index++]);
-    if(group.length){const merged:PageNode={...group[0],id:child.id,children:group.flatMap(g=>g.children??[])};if(!visit(child,merged))return false;}
+    while(index<kids.length&&kids[index].id!==stop&&/^n_[a-f0-9]{16}$/.test(kids[index].id)&&kids[index].type===child.type&&sameSplitRow(child,kids[index]))group.push(kids[index++]);
+    if(group.length){const merged:PageNode={...group[0],id:child.id,settings:child.settings,children:group.flatMap(g=>g.children??[])};if(!visit(child,merged))return false;}
    }else return false;
   }
   return index===kids.length;

@@ -13,11 +13,20 @@ from test_storefront_collections import C
 def repeated():
  t=tree();plan={k:v for k,v in PLAN.items() if k!='template_id'};t['children'][0]['children'][0]['children'][0]['repeat']={'schema':manifest.PAGE_REPEAT_SCHEMA,'content':{'en':plan}};return t
 class RepeatTests(unittest.IsolatedAsyncioTestCase):
- async def test_versioned_native_envelope_resolution_and_static_other_language(self):
+ async def test_versioned_native_envelope_resolution_and_neutral_plan_other_language(self):
   async def read(*_):return [{'item_key':'a','label':'A'}]
   runtime=collections.CollectionRuntime((collections.CollectionProvider(C,read,True),));source=repeated();before=copy.deepcopy(source);self.assertEqual(manifest.page_problems(source),[])
   out=await p.resolve_repeat(source,runtime,r.SourceContext(A,'en',frozenset()));self.assertEqual(out['children'][0]['children'][0]['children'][0]['content']['en']['text'],'A');self.assertEqual(source,before)
-  out=await p.resolve_repeat(source,runtime,r.SourceContext(A,'ar',frozenset()));self.assertEqual(out['children'][0]['children'][0]['children'][0]['content']['ar']['text'],'ثابت');self.assertNotIn('repeat',out['children'][0]['children'][0]['children'][0])
+  # A plan names records, not words: one plan repeats in every served language.
+  out=await p.resolve_repeat(source,runtime,r.SourceContext(A,'ar',frozenset()));self.assertEqual(out['children'][0]['children'][0]['children'][0]['content']['ar']['text'],'A');self.assertNotIn('repeat',out['children'][0]['children'][0]['children'][0])
+ async def test_repeat_plan_lookup_is_language_neutral(self):
+  source=repeated();repeat=source['children'][0]['children'][0]['children'][0]['repeat']
+  self.assertEqual(p._plan_for(repeat,'ar'),repeat['content']['en'])
+  repeat['content']['ar']=dict(repeat['content']['en'],field='supplier_cost')
+  self.assertEqual(p._plan_for(repeat,'ar')['field'],'supplier_cost')
+  self.assertIsNone(p._plan_for(repeat,'fr'))
+  node_id=source['children'][0]['children'][0]['children'][0]['id']
+  self.assertEqual(p._drop_node(copy.deepcopy(source),node_id)['children'][0]['children'][0]['children'],[])
   self.assertEqual((ROOT/'app/framework/manifest.py').read_bytes(),next(q/'sdk/python/mizan_sdk/manifest.py' for q in ROOT.parents if (q/'sdk/python/mizan_sdk/manifest.py').exists()).read_bytes())
  async def test_malformed_envelopes_and_inactive_language_rejected_before_read(self):
   async def read(*_):raise AssertionError('must not read')

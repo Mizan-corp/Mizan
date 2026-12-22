@@ -90,7 +90,7 @@ files_mod.WorkspaceFile = stub_model(id='id', tenant_id='tenant_id', kind='kind'
 tenancy = types.ModuleType('app.platform.tenancy.context')
 tenancy.current_tenant_id = ContextVar('typed_fields_test_tenant', default=None)
 
-Product = stub_model(id='id', name='name', tenant_id='tenant_id', is_active='is_active',
+Product = stub_model(id='id', name='name', name_en='name_en', tenant_id='tenant_id', is_active='is_active',
                      retail_price='retail_price', image_url='image_url')
 Category = stub_model(id='id', name='name', tenant_id='tenant_id')
 product_mod = types.ModuleType('app.activities.general.modules.inventory.models.product')
@@ -278,31 +278,32 @@ class ProviderConsentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v0_consent_yields_no_typed_values(self):
         self._scalars(catalog_selection(), v1_policy().replace(cards.SCHEMA_V1, cards.SCHEMA))
-        self._rows((P1, 'Widget'))
+        self._rows((P1, 'Widget', None))
         rows = await self.products.read(self.ctx, 3)
         self.assertEqual(rows, [{'item_key': str(P1), 'name': 'Widget', 'price': None, 'image': None}])
-        # No v1 opt-in: optional columns were not even selected.
-        self.assertEqual(len(self.db.execute.call_args.args[0].columns), 2)
+        # No v1 opt-in: optional display columns were not even selected. The
+        # secondary name travels with the name, not with the display opt-ins.
+        self.assertEqual(len(self.db.execute.call_args.args[0].columns), 3)
 
     async def test_v1_consent_fills_typed_values_with_provenance(self):
         self._scalars(catalog_selection(), v1_policy())
-        self._rows((P1, 'Widget', Decimal('10.00'), IMG))
+        self._rows((P1, 'Widget', None, Decimal('10.00'), IMG))
         rows = await self.products.read(self.ctx, 3)
         self.assertEqual(rows[0]['price'],
                          {'schema': 'mizan.money.experimental.v0', 'amount': '10.00', 'currency': 'EGP'})
         self.assertEqual(rows[0]['image'],
                          {'schema': 'mizan.media.experimental.v0', 'src': IMG, 'alt': 'Widget'})
-        self.assertEqual(len(self.db.execute.call_args.args[0].columns), 4)
+        self.assertEqual(len(self.db.execute.call_args.args[0].columns), 5)
 
     async def test_v1_image_without_provenance_fails_closed(self):
         self._scalars(catalog_selection(), v1_policy(), workspace_file=False)
-        self._rows((P1, 'Widget', Decimal('10.00'), IMG))
+        self._rows((P1, 'Widget', None, Decimal('10.00'), IMG))
         with self.assertRaises(r.SourceUnavailable):
             await self.products.read(self.ctx, 3)
 
     async def test_v1_product_not_in_consent_gets_no_typed_values(self):
         self._scalars(catalog_selection(), v1_policy(products=(Z,)))
-        self._rows((P1, 'Widget', Decimal('10.00'), IMG))
+        self._rows((P1, 'Widget', None, Decimal('10.00'), IMG))
         rows = await self.products.read(self.ctx, 3)
         self.assertIsNone(rows[0]['price'])
         self.assertIsNone(rows[0]['image'])
@@ -313,15 +314,15 @@ class ProviderConsentTests(unittest.IsolatedAsyncioTestCase):
         # opted-in price/image columns. Description is never read, so a
         # visitor query can never match, count or rank on hidden text.
         self._scalars(catalog_selection(), v1_policy())
-        self._rows((P1, 'Widget', Decimal('10.00'), IMG))
+        self._rows((P1, 'Widget', None, Decimal('10.00'), IMG))
         await self.products.read(self.ctx, 3)
         selected = {c.name for c in self.db.execute.call_args.args[0].columns}
-        self.assertLessEqual(selected, {'id', 'name', 'retail_price', 'image_url'})
+        self.assertLessEqual(selected, {'id', 'name', 'name_en', 'retail_price', 'image_url'})
         self.assertNotIn('description', selected)
 
     async def test_no_consent_means_no_typed_values(self):
         self._scalars(catalog_selection(), None)
-        self._rows((P1, 'Widget'))
+        self._rows((P1, 'Widget', None))
         rows = await self.products.read(self.ctx, 3)
         self.assertEqual(rows, [{'item_key': str(P1), 'name': 'Widget', 'price': None, 'image': None}])
 
@@ -331,7 +332,7 @@ class ProviderConsentTests(unittest.IsolatedAsyncioTestCase):
         self._scalars(catalog_selection(),
                       json.dumps({'schema': cards.SCHEMA, 'products': [str(P1)],
                                   'show_price': True, 'show_image': True, 'currency': 'EGP'}))
-        self._rows((P1, 'Widget'))
+        self._rows((P1, 'Widget', None))
         rows = await self.products.read(self.ctx, 3)
         self.assertEqual(rows, [{'item_key': str(P1), 'name': 'Widget', 'price': None, 'image': None}])
 
@@ -343,7 +344,7 @@ class ProviderConsentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rows_pass_collection_runtime_end_to_end(self):
         self._scalars(catalog_selection(), v1_policy())
-        self._rows((P1, 'Widget', Decimal('10.00'), IMG))
+        self._rows((P1, 'Widget', None, Decimal('10.00'), IMG))
         runtime = m.CollectionRuntime(provider.inventory_providers(self.db))
         items = await runtime.items(self.ctx, 'inventory', 'products', 3)
         self.assertEqual(items[0].values['price']['currency'], 'EGP')

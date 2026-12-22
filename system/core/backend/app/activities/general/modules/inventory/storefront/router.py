@@ -39,28 +39,71 @@ async def put_publication(data:PublicationIn,db=Depends(get_db),_=Depends(requir
     value={'schema':SCHEMA,'products':[str(x) for x in data.products],'categories':[str(x) for x in data.categories]}
     try:ids=publication_ids(json.dumps(value))
     except SourceUnavailable:raise HTTPException(422,'Invalid bounded website selection.') from None
+    # A record the catalogue no longer offers (deactivated or deleted) must not
+    # block the whole save: the owner cannot even see it in the panel to uncheck
+    # it. Drop those ids, keep the rest, and say what was dropped so the client
+    # can show it. Same shape the card policy uses for its stale selections.
+    dropped={}
     for kind,model in [('products',Product),('categories',Category)]:
         selected=ids[kind]
         if not selected:continue
         query=select(model.id).where(model.tenant_id==tid,model.id.in_(selected))
         if kind=='products':query=query.where(Product.is_active.is_(True))
         found=set((await db.execute(query)).scalars())
-        if found!=set(selected):raise HTTPException(422,'Selected catalog records unavailable in this workspace.')
+        keep=[str(x) for x in selected if x in found]
+        gone=[str(x) for x in selected if x not in found]
+        value[kind]=keep
+        if gone:dropped[kind]=gone
     encoded=json.dumps(value,sort_keys=True)
     if row is None:db.add(StoreSetting(tenant_id=tid,key=SETTING_KEY,value=encoded))
     else:row.value=encoded
     await db.commit()
-    return {'value':{k:v for k,v in value.items() if k!='schema'},'edit_token':token(encoded)}
+    return {'value':{k:v for k,v in value.items() if k!='schema'},'edit_token':token(encoded),'dropped':dropped}
 
 @router.get('/choices')
 async def choices(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('inventory'))):
-    await read(db)
+    row,raw=await read(db)
     tid=current_tenant_id.get();out={}
     for kind,model in [('products',Product),('categories',Category)]:
-        query=select(model.id,model.name).where(model.tenant_id==tid)
-        if kind=='products':query=query.where(Product.is_active.is_(True))
+        if kind=='products':
+            # What an author needs to pick a product for a card: the name in both
+            # languages, the price the card would print, and whether it has an image.
+            # This is the signed-in workspace's own catalogue; consent for the public
+            # page stays a separate policy.
+            query=select(Product.id,Product.name,Product.name_en,Product.retail_price,
+                         Product.image_url,Product.stock_status).where(
+                Product.tenant_id==tid,Product.is_active.is_(True))
+        else:
+            query=select(model.id,model.name).where(model.tenant_id==tid)
         rows=(await db.execute(query.order_by(model.name,model.id).limit(201))).all()
-        out[kind]={'items':[{'id':str(key),'name':name} for key,name in rows[:200]],'truncated':len(rows)>200}
+        if kind=='products':
+            items=[{'id':str(r[0]),'name':r[1],'name_en':r[2] or None,
+                    'price':format(r[3],'f') if r[3] is not None else None,
+                    'image_url':r[4] or None,'stock_status':r[5] or None} for r in rows[:200]]
+        else:
+            items=[{'id':str(r[0]),'name':r[1]} for r in rows[:200]]
+        out[kind]={'items':items,'truncated':len(rows)>200}
+    # A stored selection the catalogue no longer offers is still part of the policy, and
+    # the writer refuses it. The panel can only clear what it can show, so the stored but
+    # unavailable selections come back with the choices, named, instead of silently
+    # riding along in every save and failing it.
+    out['products']['unavailable']=await unavailable_products(db,tid,raw,out['products']['items'])
+    return out
+
+async def unavailable_products(db,tid,raw,items):
+    from .cards import stale_selections,stored_policy
+    try:chosen=stored_policy(raw)['products']
+    except SourceUnavailable:return []
+    stale=stale_selections(chosen,{x['id'] for x in items})
+    if not stale:return []
+    rows=(await db.execute(select(Product.id,Product.name,Product.is_active).where(
+        Product.tenant_id==tid,Product.id.in_([UUID(x) for x in stale])))).all()
+    known={str(r[0]):r for r in rows}
+    out=[]
+    for sid in stale:
+        r=known.get(sid)
+        reason='inactive' if r is not None and not r[2] else ('unlisted' if r is not None else 'missing')
+        out.append({'id':sid,'name':r[1] if r is not None else None,'reason':reason})
     return out
 
 class CardPublicationIn(BaseModel):
@@ -74,7 +117,19 @@ class CardPublicationIn(BaseModel):
     show_price:StrictBool
     show_image:StrictBool
     show_description:StrictBool
+    # Availability is a v4 display field the settings panel has always shown as an
+    # owner choice, and the reader (cards.card_policy) has always accepted it as an
+    # optional v4 key. The request model used to omit it, so the panel's own save
+    # body was refused with a validation 422 before this route ran: no owner could
+    # record any card policy from the UI. It defaults off, so a client that never
+    # sends it keeps saving exactly as before.
+    show_availability:StrictBool=False
     currency:str|None
+
+def publication_value(data:CardPublicationIn,*,schema:str)->dict:
+    # One builder for the recorded policy: a field the panel shows but this builder
+    # drops would be silently discarded while the save still reported success.
+    return {'schema':schema,'products':[str(x) for x in data.products],'show_price':data.show_price,'show_image':data.show_image,'show_description':data.show_description,'show_availability':data.show_availability,'currency':data.currency}
 
 async def card_read(db):
     from .cards import SETTING_KEY as key
@@ -116,7 +171,7 @@ async def put_cards(data:CardPublicationIn,db=Depends(get_db),_=Depends(require_
     await db.execute(select(Tenant.id).where(Tenant.id==tid).with_for_update())
     row,raw=await card_read(db)
     if token(raw)!=data.expected_token:raise HTTPException(409,'Website card policy changed. Reload before saving.')
-    value={'schema':schema,'products':[str(x) for x in data.products],'show_price':data.show_price,'show_image':data.show_image,'show_description':data.show_description,'currency':data.currency}
+    value=publication_value(data,schema=schema)
     try:policy=card_policy(json.dumps(value),schema=schema)
     except SourceUnavailable:raise HTTPException(422,'Invalid explicit website card policy.') from None
     if policy['products']:

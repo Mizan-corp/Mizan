@@ -35,7 +35,7 @@ export function Button({
 }) {
   const normalizedVariant = variant === "destructive" ? "danger" : variant;
   const styles = {
-    default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90",
+    default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover",
     ghost: "hover:bg-accent hover:text-accent-foreground",
     danger: "bg-destructive text-white shadow-xs hover:bg-destructive/90",
     outline: "border border-input bg-card shadow-xs hover:bg-accent hover:text-accent-foreground",

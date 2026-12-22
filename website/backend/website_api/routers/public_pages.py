@@ -24,7 +24,7 @@ import uuid
 from html import escape as html_escape
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -207,7 +207,7 @@ def _has_services_block(node) -> bool:
     return False
 
 
-async def _services_items(db, tenant_id, with_keys: bool = False) -> dict:
+async def _services_items(db, tenant_id, with_keys: bool = False, language: str = "en") -> dict:
     """The offerings this merchant published for the site, read through the Help
     Desk module's own consent-scoped collection provider - the same one the
     Studio's collection picker discovers, so the site can never show more than
@@ -218,7 +218,7 @@ async def _services_items(db, tenant_id, with_keys: bool = False) -> dict:
     from app.framework.activation import get_active_modules
     from app.framework.storefront_runtime import SourceContext, SourceUnavailable
     try:
-        ctx = SourceContext(tenant_id, "en", frozenset(await get_active_modules(db)),
+        ctx = SourceContext(tenant_id, language, frozenset(await get_active_modules(db)),
                             audience="public")
         items = await helpdesk_providers(db)[0].read(ctx, 24)
     except (SourceUnavailable, ValueError):
@@ -351,7 +351,15 @@ def _find_cart(node):
     return None
 
 
-async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data):
+def _money(amount, currency, lang):
+    """A cart amount written the way the page writes money (grouped, currency in the page's
+    language). Same amount the line was priced at - this is display text only."""
+    from app.framework.storefront_values import money_display
+    return money_display({"schema": "mizan.money.experimental.v0", "amount": f"{amount:.2f}",
+                          "currency": currency}, lang)
+
+
+async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None):
     """The visitor route's live cart: lines re-validated and re-priced through
     the inventory storefront's consent-checked route reader, under the public
     audience. A product that stops being exposable (or loses its public price)
@@ -399,9 +407,10 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data):
             line_total = unit * qty
             total += line_total
             lines.append({"id": i["p"], "name": item.get("name") or "", "qty": qty,
-                          "unit": f"{unit} {cur}", "total": f"{line_total} {cur}"})
-    return {"lines": lines, "total": f"{total} {currency}" if currency else "",
-            "set_base": set_base}
+                          "unit": _money(unit, cur, ctx.language),
+                          "total": _money(line_total, cur, ctx.language)})
+    return {"lines": lines, "total": _money(total, currency, ctx.language) if currency else "",
+            "set_base": set_base, "error": error}
 
 
 def _has_bound_node(node) -> bool:
@@ -468,6 +477,30 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     return row
 
 
+def _page_language(titles, lang_override: str | None) -> str:
+    """The language a page serves: the workspace default, or a requested one it carries.
+    The renderer and the services read both use this, so the offerings a visitor sees are
+    in the same language as the page around them."""
+    languages = [k for k in (titles or {}).keys() if isinstance(k, str) and k] or ["en"]
+    default_lang = "ar" if "ar" in languages else languages[0]
+    if isinstance(lang_override, str) and lang_override in languages:
+        return lang_override
+    return default_lang
+
+
+def _listing_page(request: Request) -> int | None:
+    """The listing page a visitor asked for, or None for page one.
+
+    Anything unparseable reads as page one, and the catalogue reader clamps a number
+    past the end to the last page, so a visitor URL can never fail on its own shape.
+    """
+    raw = request.query_params.get("p")
+    if not isinstance(raw, str) or not raw.isdigit():
+        return None
+    number = int(raw)
+    return number if 1 <= number <= 10000 else None
+
+
 async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id: uuid.UUID, canonical: str,
                          link_base: str | None = None, query: str | None = None,
                          lang_override: str | None = None, route_item: str | None = None,
@@ -475,8 +508,11 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          form_sent: str | None = None, cart_cookie: str | None = None,
                          cart_set_base: str | None = None, cart_allow_data: bool = False,
                          cart_add_base: str | None = None, checkout: dict | None = None,
+                         cart_error: str | None = None,
                          services: dict | None = None,
-                         track: dict | None = None, account: dict | None = None) -> str:
+                         track: dict | None = None, account: dict | None = None,
+                         site_root: str | None = None, listing_page: int | None = None,
+                         pagination_base: str | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -489,17 +525,21 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     tree = page.published_tree
     titles = page.titles or {}
     languages = [k for k in titles.keys() if isinstance(k, str) and k] or ["en"]
-    default_lang = "ar" if "ar" in languages else languages[0]
-    lang = default_lang
-    if isinstance(lang_override, str) and lang_override in languages:
-        lang = lang_override
+    lang = _page_language(titles, lang_override)
+    default_lang = _page_language(titles, None)
 
     await service.check_bound_tree(db, tree)
     ctx = SourceContext(tenant_id, lang, frozenset(await get_active_modules(db)), audience="public",
                         route_item=route_item)
     cart_data = None
     if cart_set_base and _find_cart(tree) is not None:
-        cart_data = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data)
+        cart_data = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data,
+                                        error=cart_error)
+    elif cart_error:
+        # A page without a cart block (a product page) still has to explain a
+        # refused add: the add/checkout blocks render the same notice, so the
+        # reason travels even when there is no cart to draw.
+        cart_data = {"error": cart_error}
     if route_item is not None and route_kind in ("p", "c"):
         # Visitor-facing missing-record notice: only a page that actually reads
         # this route segment can have a missing record. The availability gate
@@ -509,8 +549,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         if service.route_references(tree).get(route_kind) and not await route_availability(db)(
                 ctx, route_kind, route_item):
             raise RouteRecordUnavailable()
+    listing = None
     if has_card(tree):
-        resolved = await resolve_cards(db, tree, ctx)
+        resolved, listing = await resolve_cards(db, tree, ctx, page=listing_page)
     elif has_repeat(tree):
         from app.platform.site.storefront.composition import resolve_composition
         resolved = await resolve_composition(tree, scalar_registry(db), collection_registry(db), ctx,
@@ -520,10 +561,89 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                       item_resolver(db))
     meta = {"canonical": canonical, "titles": titles, "descriptions": {}, "languages": languages,
             "default_language": default_lang}
+    # A paged listing: page one is the canonical address and the series is described by
+    # rel=prev/next, so the later pages never read as duplicates of it.
+    pagination = None
+    if listing and pagination_base:
+        number, pages = listing["page"], listing["pages"]
+
+        def _paged(n: int) -> str:
+            url = f"{pagination_base}?p={n}"
+            return url + (f"&lang={lang_override}" if isinstance(lang_override, str) else "")
+
+        pagination = {"page": number, "pages": pages,
+                      "prev": _paged(number - 1) if number > 1 else None,
+                      "next": _paged(number + 1) if number < pages else None}
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
-                           checkout=checkout, track=track, account=account, services=services)
+                           checkout=checkout, track=track, account=account, services=services,
+                           brand_href=site_root, pagination=pagination)
+
+
+async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:
+    """The workspace's home page path for this site, or None when it has not marked one.
+
+    Minimum unbound lookup under the request-local bypass, like _activation: the
+    activation rows say which workspace owns this (host, slug), and the workspace's
+    home page says which path to serve.
+    """
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    tenant = (await db.execute(text(
+        "SELECT a.tenant_id FROM site_activation a"
+        " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE LIMIT 1"
+    ), {"h": host, "s": slug})).scalar()
+    if tenant is None:
+        return None
+    return await db.scalar(text(
+        "SELECT slug FROM site_pages WHERE tenant_id = :t AND is_home AND status = 'published'"
+        " AND published_tree IS NOT NULL"
+    ), {"t": tenant})
+
+
+def _no_home_page_html() -> str:
+    """The root of a site that has not marked a home page: a plain page that says so,
+    never a JSON body, because this is the address a visitor and the brand link reach."""
+    return ("<!doctype html>\n<html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"robots\" content=\"noindex\"><title>الصفحة الرئيسية لسه ما اتحددتش</title>"
+            "<style>body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;"
+            "place-items:center;background:#f7f7f5;color:#1f2933}main{max-width:34rem;padding:2rem;"
+            "text-align:center}h1{font-size:1.25rem;margin:0 0 .75rem}p{margin:0;line-height:1.7;"
+            "color:#52606d}</style></head><body><main><h1>الصفحة الرئيسية لسه ما اتحددتش</h1>"
+            "<p>الموقع ده ما فيش فيه صفحة متعينة تكون الصفحة الرئيسية. صاحب الموقع يحددها من استوديو "
+            "الموقع، وبعد كده العنوان ده هيفتحها.</p></main></body></html>")
+
+
+async def _route_item_by_slug(db: AsyncSession, tid, route_slug: str) -> str | None:
+    """The consented record a public product address (/product/<slug>) names.
+
+    Same resolver the page-scoped id route is checked against, so the slug address
+    can never widen what the id address allows."""
+    from app.framework.storefront_runtime import SourceContext
+    from app.platform.site.storefront.registry import route_item_by_slug
+    context = SourceContext(tid, "ar", frozenset(await get_active_modules(db)),
+                            audience="public", route_item=None)
+    return await route_item_by_slug(db)(context, route_slug)
+
+
+async def _public_slug_for_item(db: AsyncSession, tid, item_key: str) -> str | None:
+    """The canonical public address segment for a consented product id.
+
+    One hop through the same consent-checked resolver the /product/<slug> route
+    uses, so the id address can only ever redirect to an address that resolves
+    back to the same record."""
+    from app.framework.storefront_runtime import SourceContext
+    from app.platform.site.storefront.registry import public_slug_for_item
+    context = SourceContext(tid, "ar", frozenset(await get_active_modules(db)),
+                            audience="public", route_item=None)
+    return await public_slug_for_item(db)(context, item_key)
+
+
+@router.api_route("/site/{slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
+@router.api_route("/site/{slug}/", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def public_home(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
+    """The site root: the page the workspace marked as its home."""
+    return await _serve_public(slug, "", None, None, request, db, at_root=True)
 
 
 @router.api_route("/site/{slug}/{page_path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -563,13 +683,23 @@ async def public_product(slug: str, item_slug: str, request: Request, db: AsyncS
 
 
 async def _serve_public(slug: str, page_path: str, kind: str | None, route_item: str | None,
-                        request: Request, db: AsyncSession, route_slug: str | None = None):
+                        request: Request, db: AsyncSession, route_slug: str | None = None,
+                        at_root: bool = False):
     host = _public_host(request)
     # The request must have arrived through the registered domain this
     # deployment is configured for; a matching Host alone is never enough.
     # Per-workspace host: the workspace is the tenant whose own slug fills the
     # configured pattern. The URL path never selects it; it must agree with it.
     _workspace_gate(host, slug)
+    if at_root:
+        # The root carries no page path, and serving is keyed by (host, slug, page_path).
+        # Resolve the page the workspace marked as its home and serve it through that
+        # page's own activation; the canonical below stays at the root, so the same
+        # page is not published at two addresses as far as search is concerned.
+        home = await _home_page_path(db, host, slug)
+        if home is None:
+            return HTMLResponse(_no_home_page_html(), status_code=404)
+        page_path = home
     if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
         raise _not_found()
     client = request.client.host if request.client else "unknown"
@@ -586,20 +716,32 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # Public product address: the URL segment selects the record, and the
             # resolver only ever matches records the recorded consent already
             # names, so an unconsented product answers like a missing one.
-            from app.framework.storefront_runtime import SourceContext
-            from app.platform.site.storefront.registry import route_item_by_slug
-            slug_context = SourceContext(row.tid, "ar", frozenset(await get_active_modules(db)),
-                                         audience="public", route_item=None)
-            route_item = await route_item_by_slug(db)(slug_context, route_slug)
+            route_item = await _route_item_by_slug(db, row.tid, route_slug)
             if route_item is None:
                 raise _not_found()
             kind = "p"
         page = (await db.execute(text(
-            "SELECT slug, COALESCE(published_titles, titles) AS titles, published_tree FROM site_pages"
-            " WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
-        ), {"p": page_path})).first()
+            "SELECT slug, COALESCE(published_titles, titles) AS titles, published_tree,"
+            " (SELECT h.slug FROM site_pages h WHERE h.tenant_id = :t AND h.is_home"
+            "  AND h.status = 'published' AND h.published_tree IS NOT NULL LIMIT 1) AS home_slug"
+            " FROM site_pages WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
+        ), {"p": page_path, "t": row.tid})).first()
         if page is None:
             raise _not_found()
+        if route_slug is None and kind == "p" and page_path == "product":
+            # The canonical product address is /product/<slug> (owner decision). The
+            # page-scoped /product/p/<id> shape stays reachable so old links and a
+            # changed slug keep working, and answers here with a permanent redirect to
+            # the canonical address. The page row is read first, so a workspace whose
+            # product page is unpublished still gets the plain 404 rather than a
+            # redirect into one.
+            canonical_slug = await _public_slug_for_item(db, row.tid, route_item)
+            if canonical_slug:
+                return RedirectResponse(f"/site/{slug}/product/{canonical_slug}", status_code=301)
+        # The header's brand links to the site root only when the workspace has a home
+        # page that address can serve. The home lookup rides along with the page read, so
+        # a page view costs no extra round trip.
+        site_root = f"/site/{slug}" if getattr(page, "home_slug", None) else None
         if row.allow_data:
             # Connected scope: same activation-snapshot theme as synthetic. The
             # approval time snapshot is the public theme; the tenant's shared
@@ -676,7 +818,12 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # selection, so it reads in connected scope only (a synthetic activation has
         # no connected data by definition) and needs no session.
         if _has_services_block(page.published_tree) and row.allow_data:
-            services_data = await _services_items(db, row.tid, with_keys=_has_request_block(page.published_tree))
+            # The offerings follow the page's own language, so an English page never shows
+            # Arabic service names.
+            services_data = await _services_items(db, row.tid,
+                                                  with_keys=_has_request_block(page.published_tree),
+                                                  language=_page_language(page.titles,
+                                                                          request.query_params.get("lang")))
             service_q = request.query_params.get("service")
             if isinstance(services_data, dict) and isinstance(service_q, str) and _SERVICE_KEY.fullmatch(service_q):
                 # Matched against the published options at render time; a key that is not
@@ -691,9 +838,18 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 services_data = {**services_data, "sent_ref": sent_ref}
         try:
             suffix = "" if route_item is None else f"/{kind}/{route_item}"
+            # The canonical is the address the owner named for the record: the slug
+            # address when the visitor arrived through it, never the id shape the
+            # page-scoped route uses internally.
+            if at_root:
+                canonical = f"https://{host}/site/{slug}"
+            elif route_slug is not None:
+                canonical = f"https://{host}/site/{slug}/product/{route_slug}"
+            else:
+                canonical = f"https://{host}/site/{slug}/{page_path}{suffix}"
             html = await _render_public(
                 db, page, theme, row.tid,
-                f"https://{host}/site/{slug}/{page_path}{suffix}",
+                canonical,
                 link_base=f"/site/{slug}",
                 query=request.query_params.get("q"),
                 lang_override=request.query_params.get("lang"),
@@ -704,6 +860,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 cart_cookie=(getattr(request, "cookies", None) or {}).get("mizan_cart"),
                 cart_set_base=f"/cart/{slug}/{page_path}/set",
                 cart_allow_data=bool(row.allow_data),
+                cart_error=request.query_params.get("cart_error"),
                 cart_add_base=f"/cart/{slug}/{page_path}/add",
                 checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
                           "ordered": request.query_params.get("ordered"),
@@ -711,6 +868,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 track=track,
                 account=account,
                 services=services_data,
+                site_root=site_root,
+                listing_page=_listing_page(request),
+                pagination_base=f"/site/{slug}/{page_path}",
             )
         except RouteRecordUnavailable:
             return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),

@@ -6,6 +6,10 @@
 # {slug} marks the workspace label in the pattern. The block goes to stdout so
 # the image can append it to the nginx config; build notes go to stderr. A
 # pattern with no {slug} emits nothing, so per-workspace hosts keep the ERP shell.
+#
+# The storefront host is rendered by the API, so this proxies to `api:8000` - the name the edge
+# carries (deploy/server/compose.yaml). It names no slot on purpose: the edge holds whichever
+# slot is serving, so a release moves traffic without this block changing.
 set -eu
 pattern="${1:-}"
 if ! printf '%s' "$pattern" | grep -q '{slug}'; then

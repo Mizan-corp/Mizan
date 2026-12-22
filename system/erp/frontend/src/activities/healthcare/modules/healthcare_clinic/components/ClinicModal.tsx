@@ -59,7 +59,7 @@ export function ClinicModal({
 export function ModalActions({
   onCancel,
   submitLabel,
-  submitClassName = "bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-xs",
+  submitClassName = "bg-primary hover:bg-primary-hover text-primary-foreground font-semibold shadow-xs",
   busy = false,
 }: {
   onCancel: () => void;

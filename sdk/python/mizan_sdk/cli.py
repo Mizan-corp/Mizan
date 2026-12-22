@@ -114,8 +114,13 @@ def activity_starter(activity_id: str) -> dict[str, dict]:
     dev, name = activity_id.split(".", 1)
     orders = f"{dev}.{name}_orders"[:80]
     theme_id = f"{dev}.{name}_fresh"
+    # The starter recolors the surfaces it names, so it must bring the matching foregrounds:
+    # the platform checks contrast, and Mizan's own palette is a light rail with dark text.
     light = {**MIZAN_COLORS["light"], "primary": "oklch(0.48 0.09 200)", "ring": "oklch(0.48 0.09 200)",
-             "sidebar": "oklch(0.24 0.05 200)", "sidebar-primary": "oklch(0.7 0.1 195)", "sidebar-accent": "oklch(0.3 0.05 200)",
+             "primary-foreground": "oklch(0.99 0.005 200)",
+             "sidebar": "oklch(0.24 0.05 200)", "sidebar-foreground": "oklch(0.97 0.01 200)",
+             "sidebar-primary": "oklch(0.7 0.1 195)", "sidebar-accent": "oklch(0.3 0.05 200)",
+             "sidebar-accent-foreground": "oklch(0.97 0.01 200)",
              "accent": "oklch(0.94 0.03 195)", "accent-foreground": "oklch(0.3 0.06 200)"}
     menu = [{"id": "orders", "label": "الطلبات", "items": [{"screen": f"{orders}/order", "label": "طلبات العملاء"},
                                                            {"screen": "pos.pos", "label": "الكاشير"},

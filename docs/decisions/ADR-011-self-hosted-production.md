@@ -12,6 +12,19 @@ fallback; how to use it is in the operations notes. A UPS and off-site backups a
 safeguards. Replaces the hosting parts of ADR-003 and ADR-008 (the domains
 and the four products stay as they were).
 
+Amended 2026-12-10: the public path is not the tunnel. `allmizan.live` and `*.allmizan.live` are
+proxied A records to the box's public IP, and requests land on `stack-traefik-1`, whose file
+provider (`/srv/stack/traefik/routes.yaml`) holds `mizan-web` -> `http://web:8080` and `mizan-api`
+-> `http://api:8000` on `mizan_default` (recorded the same day in `deploy/server/compose.yaml` and
+the cutover notes). The tunnel is connected and healthy and its public hostnames still list api and
+web, so it stays documented as the fallback, but it carries no public traffic. The line in Decision
+below that says the tunnel "stays the way in" is the 2026-11-14 record, not the current path.
+
+Also recorded here because it is a cost of the same layer: the api's stop waited for the proxy's
+pooled keep-alive connections to it (uvicorn `--timeout-keep-alive 30` s against docker's
+ten-second stop grace), which cost eleven seconds of outage on every release until
+`deploy/server/Dockerfile.api` bounded the graceful shutdown.
+
 ## Context
 Production ran on Vercel (8 projects: 4 apps, 4 serverless APIs) with Neon for the database.
 The free plan is for non-commercial use, allows 100 deployments a day (8 per release), runs

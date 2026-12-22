@@ -53,6 +53,8 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
             StoreSetting.tenant_id == tenant.id,
             StoreSetting.key.in_([
                 "store_name",
+                "company_name_ar",
+                "company_name_en",
                 "logo_url",
                 "login_title",
                 "login_subtitle",
@@ -67,7 +69,11 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
     s_map = {row.key: row.value for row in s_rows}
 
     login_config = {
+        # The business name as the owner wrote it, per language. company_name stays the
+        # fallback so a workspace that has only ever set one name reads exactly as before.
         "company_name": s_map.get("store_name") or tenant.name,
+        "company_name_ar": s_map.get("company_name_ar") or "",
+        "company_name_en": s_map.get("company_name_en") or "",
         "logo_url": s_map.get("logo_url") or (tenant.palette or {}).get("logo_url"),
         "login_title": s_map.get("login_title") or (tenant.palette or {}).get("login_title"),
         "login_subtitle": s_map.get("login_subtitle") or (tenant.palette or {}).get("login_subtitle"),
@@ -80,6 +86,10 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
     return {
         "id": str(tenant.id),
         "name": tenant.name,
+        # The workspace's own logo, the same value the settings page uploads and the shell draws.
+        # Empty when the owner has not set one: the surfaces then show the workspace's name or
+        # initial, never the platform's mark.
+        "logo_url": login_config["logo_url"] or None,
         "slug": tenant.slug,
         "custom_domain": tenant.custom_domain,
         "business_type": tenant.business_type,

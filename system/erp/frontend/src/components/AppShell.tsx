@@ -28,9 +28,10 @@ import { cn } from "@/lib/utils";
 import { type RoleRef, useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { useI18nStore } from "@/i18n";
+import { businessName } from "@/lib/businessName";
 import { AutomationWorkerModal } from "@app/platform/automation_worker/AutomationWorkerModal";
 import { MizanAppLauncher } from "@app/components/MizanAppLauncher";
-import { MizanLogo } from "@/components/MizanLogo";
+import { WorkspaceMark } from "@/components/WorkspaceMark";
 import { Avatar, AvatarFallback } from "@/components/kit/avatar";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
@@ -104,6 +105,9 @@ export function useBranch() {
 /* ── 1. Classic Full Sidebar (Tree View) ── */
 function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { can, tenant } = useAuth();
+  const locale = useI18nStore((s) => s.locale);
+  // The name the owner wrote, in this shell's language, ahead of the tenant record.
+  const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
   const { activePreset, presets } = useModulesStore();
   const { tenantTo, isPathActive } = useTenantNav();
   const currentPreset = presets.find((p) => p.id === activePreset);
@@ -127,18 +131,16 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         onClick={onNavigate}
         className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5 transition hover:bg-sidebar-accent/50"
       >
-        <span className="flex size-9 items-center justify-center rounded-lg bg-sidebar-primary/20 p-1 border border-sidebar-border/30">
-          <MizanLogo size="sm" variant="icon" theme="dark" />
-        </span>
+        <WorkspaceMark name={brand} logoUrl={tenant?.logo_url} size="md" tone="dark" />
         <div className="flex flex-col leading-tight min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="font-bold truncate max-w-[125px]">{tenant?.name ?? "ميزان"}</span>
+            <span className="font-bold truncate max-w-[125px]">{brand || "مساحة العمل"}</span>
             {sectorBadge ? (
-              <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[9px] font-bold text-primary shrink-0 border border-primary/30">
+              <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {sectorBadge.split(" ")[0]}
               </span>
             ) : currentPreset ? (
-              <span className="rounded bg-sidebar-primary/20 px-1.5 py-0.5 text-[9px] font-bold text-sidebar-primary shrink-0">
+              <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {currentPreset.name.split(" ")[0]}
               </span>
             ) : null}
@@ -160,7 +162,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                 <span className="text-[10px] font-bold text-primary flex items-center gap-1">
                   <span>منظومة النشاط التخصصية</span>
                 </span>
-                <span className="rounded-full bg-primary/20 px-1.5 py-0.2 text-[9px] font-bold text-primary">
+                <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground">
                   {sectorBadge ? sectorBadge.split(" ")[0] : "مخصصة"} ✓
                 </span>
               </div>
@@ -183,6 +185,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           {groups.map((group) => (
             <div key={group.id} className="flex flex-col gap-1">
               <p className="px-3 pb-1 text-[11px] font-medium text-sidebar-foreground/50">{group.label}</p>
+              <div className="flex flex-col gap-4">
               {group.items.map((item) => {
                 const active = isPathActive(item.path);
                 const Icon = iconFor(item.icon);
@@ -193,7 +196,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+                      "flex h-[35px] items-center gap-3 rounded-[8px] px-3 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
                       active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
                     )}
                   >
@@ -202,6 +205,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                   </Link>
                 );
               })}
+              </div>
             </div>
           ))}
         </div>
@@ -274,6 +278,9 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
 /* ── 2. Compact Icon Rail (High-Density Screen Real Estate) ── */
 function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const { tenantTo, isPathActive } = useTenantNav();
+  const { tenant } = useAuth();
+  const locale = useI18nStore((s) => s.locale);
+  const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
   const setAppearanceModalOpen = useUiStore((s) => s.setAppearanceModalOpen);
 
   const groups = useRoleScreens().data?.menu ?? [];
@@ -284,10 +291,10 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
       {/* Brand Icon */}
       <Link
         to={tenantTo("/")}
-        className="mb-4 flex size-10 items-center justify-center rounded-lg bg-sidebar-primary/20 p-1 border border-sidebar-border/30 shadow-xs transition hover:scale-105"
-        title="ميزان ERP"
+        className="mb-4 transition hover:scale-105"
+        title={brand || "مساحة العمل"}
       >
-        <MizanLogo size="sm" variant="icon" theme="dark" />
+        <WorkspaceMark name={brand} logoUrl={tenant?.logo_url} size="md" tone="dark" />
       </Link>
 
       {/* Nav Icons */}
@@ -440,7 +447,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
         <MizanAppLauncher />
 
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 font-medium border-border/80 hover:bg-muted/50" />}>
+          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 font-medium border-border bg-white hover:bg-muted/50" />}>
             <Building2 className="size-3.5 text-primary" data-icon="inline-start" />
             <span className="max-w-32 truncate text-xs font-semibold">{branchName}</span>
             <ChevronDown className="size-3 opacity-50" />
@@ -469,10 +476,10 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
         {/* Active Shift Indicator */}
         <Link to={tenantTo("/shifts")} className="hidden sm:block">
           {shift.data ? (
-            <Badge variant="success" className="h-7 gap-1.5 px-2.5 text-[11px] font-semibold">
-              <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground">
+              <span className="size-1.5 animate-pulse rounded-full bg-chip-foreground/70" aria-hidden />
               وردية نشطة · <span className="num">{dateTime(shift.data.started_at)}</span>
-            </Badge>
+            </span>
           ) : (
             <Badge variant="secondary" className="h-7 gap-1.5 px-2.5 text-[11px] text-muted-foreground hover:text-foreground">
               <Clock className="size-3" aria-hidden />
@@ -647,7 +654,7 @@ export default function Shell() {
         <OnPremLicenceBanner />
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
         <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />
-        <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">
+        <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
           <PageTransition routeKey={pathname}>
             <Outlet />
           </PageTransition>

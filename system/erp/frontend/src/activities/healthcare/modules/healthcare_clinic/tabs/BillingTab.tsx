@@ -56,7 +56,7 @@ export default function BillingTab() {
                 <td className="py-2.5 px-3">
                   <div className="flex items-center gap-1.5">
                     {inv.status !== "paid" && (
-                      <Button size="sm" onClick={() => c.actions.payInvoice(inv)} className="text-xs h-7 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold">
+                      <Button size="sm" onClick={() => c.actions.payInvoice(inv)} className="text-xs h-7 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold">
                         تسجيل دفع
                       </Button>
                     )}

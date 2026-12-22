@@ -506,7 +506,7 @@ export function PharmacyPrescriptionReceiptModal({
           <Button
             type="button"
             onClick={handlePrint}
-            className="flex-1 h-9 font-bold text-xs gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
+            className="flex-1 h-9 font-bold text-xs gap-1.5 bg-primary hover:bg-primary-hover text-primary-foreground"
           >
             <Printer className="size-3.5" />
             طباعة إيصال الصرف (A5 / 80mm)
@@ -687,7 +687,7 @@ export function ClinicInvoiceReceiptModal({
           <Button
             type="button"
             onClick={handlePrint}
-            className="flex-1 h-9 font-bold text-xs gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
+            className="flex-1 h-9 font-bold text-xs gap-1.5 bg-primary hover:bg-primary-hover text-primary-foreground"
           >
             <Printer className="size-3.5" />
             طباعة الفاتورة (A5 / 80mm)

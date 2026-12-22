@@ -1,8 +1,9 @@
 import {it,expect} from 'vitest';
-import {chromeCatalog,chromePreset,chromeProblems} from './sharedChrome';
+import {chromeCatalog,chromePreset,chromeProblems,logoAltNotice,pruneBlankLinks} from './sharedChrome';
 import type {SiteSettingsValue} from './sitePages';
 const value:SiteSettingsValue={colors:{light:{primary:'#123456'}},typography:{family:'serif'},shape:{radius:12},header:{brand:'Brand',links:[{label:'About',href:'/about'}],actions:[]},footer:{lines:['A real footer'],links:[]}};
-it('all four shared variants preserve content, links and unrelated theme without body nodes',()=>{for(const c of chromeCatalog){const next=chromePreset(value,c.id);expect(chromeProblems(next)).toEqual([]);expect(next.colors).toEqual(value.colors);expect(next.typography).toEqual(value.typography);expect(next.shape).toEqual(value.shape);expect(next.header?.brand).toBe('Brand');expect(next.footer?.lines).toEqual(value.footer?.lines);expect(next.header?.links).toEqual(value.header?.links);expect(next).not.toHaveProperty('children')}expect(value.header).not.toHaveProperty('layout')});
+it('every shared variant preserves content, links and unrelated theme without body nodes',()=>{for(const c of chromeCatalog){const next=chromePreset(value,c.id);expect(chromeProblems(next)).toEqual([]);expect(next.colors).toEqual(value.colors);expect(next.typography).toEqual(value.typography);expect(next.shape).toEqual(value.shape);expect(next.header?.brand).toBe('Brand');expect(next.footer?.lines).toEqual(value.footer?.lines);expect(next.header?.links).toEqual(value.header?.links);expect(next).not.toHaveProperty('children')}expect(value.header).not.toHaveProperty('layout')});
+it('the navigation band shape sets the band layout and keeps every link',()=>{const next=chromePreset(value,'header_band');expect(next.header?.layout).toBe('band');expect(next.header?.links).toEqual(value.header?.links);expect(next.header?.actions).toEqual(value.header?.actions);expect(chromeProblems(next)).toEqual([]);const bad=structuredClone(value);(bad.header as any).layout='wide';expect(chromeProblems(bad).some(e=>e.includes('layout'))).toBe(true)});
 it('refuses lossy nested metadata, normalization and unsafe shared links',()=>{for(const mutate of [(v:any)=>v.colors.dark={},(v:any)=>v.colors.light.other='#123456',(v:any)=>v.typography.other=1,(v:any)=>v.shape.other=1,(v:any)=>v.header.other=1,(v:any)=>v.header.links[0].other=1,(v:any)=>v.header.links[0].label=' About ',(v:any)=>v.header.links[0].href='//evil.test',(v:any)=>v.footer.lines=Array(5).fill('Line')]){const next=structuredClone(value);mutate(next);expect(chromeProblems(next).length).toBeGreaterThan(0)}});
 it('fresh empty settings get complete lossless chrome with variants',()=>{for(const c of chromeCatalog)expect(chromeProblems(chromePreset({},c.id))).toEqual([])});
 
@@ -19,3 +20,58 @@ it('accepts header appearance variants losslessly and rejects unsupported values
 it('accepts a sticky header and refuses a non-boolean value',()=>{const next=structuredClone(value);next.header!.sticky=true;expect(chromeProblems(next)).toEqual([]);const bad=structuredClone(next);(bad.header as any).sticky='yes';expect(chromeProblems(bad).length).toBeGreaterThan(0)});
 it('accepts the self-hosted text and heading families and refuses unknown ones',()=>{const both=structuredClone(value);both.typography={family:'plex-arabic',display:'cairo'};expect(chromeProblems(both)).toEqual([]);const textOnly=structuredClone(value);textOnly.typography={family:'plex-arabic'};expect(chromeProblems(textOnly)).toEqual([]);const badFamily=structuredClone(value);badFamily.typography={family:'comic'};expect(chromeProblems(badFamily).length).toBeGreaterThan(0);const badDisplay=structuredClone(value);badDisplay.typography={family:'serif',display:'comic'};expect(chromeProblems(badDisplay).length).toBeGreaterThan(0)});
 it('preserves the server-owned follow_workspace flag without blocking saves',()=>{const next:SiteSettingsValue={...structuredClone(value),follow_workspace:true};expect(chromeProblems(next)).toEqual([]);const bad=structuredClone(next);(bad as Record<string,unknown>).follow_workspace='yes';expect(chromeProblems(bad).some(e=>e.includes('follow_workspace'))).toBe(true)});
+
+it('warns while a logo has no alt text and no site name to stand in for it',()=>{
+ const logoOnly=structuredClone(value);
+ logoOnly.header!.logo='https://cdn.example.com/logo.svg';
+ delete logoOnly.header!.brand;
+ expect(logoAltNotice(logoOnly)).toMatch(/نص بديل/);
+ expect(logoAltNotice({...logoOnly,header:{...logoOnly.header!,logo_alt:'Allwirya'}})).toBe(null);
+ expect(logoAltNotice({...logoOnly,header:{...logoOnly.header!,brand:'Allwirya'}})).toBe(null);
+ expect(logoAltNotice(value)).toBe(null);
+});
+
+it('accepts the show-brand-with-logo switch losslessly and refuses a non-boolean',()=>{
+ const next=structuredClone(value);
+ next.header!.logo='https://cdn.example.com/logo.svg';
+ next.header!.show_brand_with_logo=true;
+ expect(chromeProblems(next)).toEqual([]);
+ const bad=structuredClone(next);
+ (bad.header as any).show_brand_with_logo='yes';
+ expect(chromeProblems(bad)).not.toEqual([]);
+});
+
+it('refuses a nav link that has no name of its own',()=>{
+ // The add buttons used to prefill "New link", so an untouched link shipped to the
+ // public header labelled "New link" pointing at the site root. The label starts
+ // empty now and this guard is what stops it reaching a save.
+ const next=structuredClone(value);
+ next.header!.links=[{label:'',href:'/'}];
+ expect(chromeProblems(next)).not.toEqual([]);
+ const named=structuredClone(value);
+ named.header!.links=[{label:'Store',href:'/'}];
+ expect(chromeProblems(named)).toEqual([]);
+});
+
+const withLinks = (links: unknown[]) => ({ header: { brand: "Shop", links, actions: [] } }) as never;
+
+it('drops a row the owner added and has not filled in, instead of blocking the save',()=>{
+  const typed = withLinks([{label:'About',href:'/about'},{label:'',href:'/'}]);
+  // As typed, the blank row is a problem the panel would report...
+  expect(chromeProblems(typed).length).toBeGreaterThan(0);
+  // ...but it carries nothing, so it is dropped before checking and saving.
+  const pruned = pruneBlankLinks(typed);
+  expect(pruned.header!.links).toEqual([{label:'About',href:'/about'}]);
+  expect(chromeProblems(pruned)).toEqual([]);
+});
+
+it('keeps a row that has a label, and still refuses it while its link is wrong',()=>{
+  const pruned = pruneBlankLinks(withLinks([{label:'Careers',href:'javascript:alert(1)'}]));
+  expect(pruned.header!.links).toHaveLength(1);
+  expect(chromeProblems(pruned).some((p) => p.includes('navigation row 1'))).toBe(true);
+});
+
+it('names the row that needs attention',()=>{
+  const problems = chromeProblems(withLinks([{label:'About',href:'/about'},{label:'',href:'/'}]));
+  expect(problems.some((p) => p.includes('navigation row 2'))).toBe(true);
+});

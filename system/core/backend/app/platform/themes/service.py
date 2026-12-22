@@ -239,20 +239,18 @@ def check_palette_choice(pid) -> str | None:
     return pid if isinstance(pid, str) and pid in palette_registry() else None
 
 
-async def choose(db: AsyncSession, tenant, theme_id: str, fonts: dict | None = None,
-                 palette_id: str | None = None) -> dict:
-    """Make `theme_id` the workspace's theme; optionally its own body/display faces and its
-    own palette (each independent: a theme, then recolor/refont it without another theme).
-    An actual edit also syncs the workspace's automatic branding profile (the owner's rule:
-    modifying the pack keeps a private profile of the modifications; the pack is untouched)."""
+def palette_after(before: dict, theme_id: str, palette_id: str | None = None,
+                  fonts: dict | None = None) -> dict:
+    """The workspace's stored palette record after a theme choice.
+
+    Picking a theme sets its palette with it. An independent recolor (`palette`) belongs to the
+    theme it was chosen for: keeping it would leave the shell in the old theme's colours under
+    the new theme's name, which is exactly the trap a workspace on Ruby hit when it switched to
+    Mizan. A caller that wants a specific recolor passes `palette_id`; an empty string means the
+    theme's own palette."""
     from app.catalog.sectors import PALETTE_HUES
 
-    if not any(t["id"] == theme_id for t in await available(db, tenant)):
-        raise HTTPException(404, "المظهر غير متاح لهذه المنشأة")
-    if palette_id is not None and palette_id != "" and check_palette_choice(palette_id) is None:
-        raise HTTPException(404, "لوحة الألوان غير متاحة")
-    before = dict(tenant.palette or {})
-    palette = dict(tenant.palette or {})
+    palette = dict(before or {})
     palette["name"] = theme_id
     palette["hue"] = PALETTE_HUES.get(theme_id, palette.get("hue") or PALETTE_HUES[DEFAULT])
     if fonts is not None:
@@ -266,7 +264,23 @@ async def choose(db: AsyncSession, tenant, theme_id: str, fonts: dict | None = N
             palette.pop("palette", None)  # back to the theme's own palette
         else:
             palette["palette"] = palette_id
-    tenant.palette = palette
+    elif (before or {}).get("name") != theme_id:
+        palette.pop("palette", None)  # a different theme brings its own palette
+    return palette
+
+
+async def choose(db: AsyncSession, tenant, theme_id: str, fonts: dict | None = None,
+                 palette_id: str | None = None) -> dict:
+    """Make `theme_id` the workspace's theme; optionally its own body/display faces and its
+    own palette (each independent: a theme, then recolor/refont it without another theme).
+    An actual edit also syncs the workspace's automatic branding profile (the owner's rule:
+    modifying the pack keeps a private profile of the modifications; the pack is untouched)."""
+    if not any(t["id"] == theme_id for t in await available(db, tenant)):
+        raise HTTPException(404, "المظهر غير متاح لهذه المنشأة")
+    if palette_id is not None and palette_id != "" and check_palette_choice(palette_id) is None:
+        raise HTTPException(404, "لوحة الألوان غير متاحة")
+    before = dict(tenant.palette or {})
+    tenant.palette = palette_after(before, theme_id, palette_id, fonts)
     await _sync_auto_profile(db, tenant, before)
     await db.commit()
     try:

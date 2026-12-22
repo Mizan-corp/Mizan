@@ -55,6 +55,15 @@ class AddToCartBlockTests(unittest.TestCase):
         self.assertIn("disabled", html)
         self.assertIn("Add to cart", html)
 
+    def test_product_survives_a_translated_label(self):
+        tree = add_tree()
+        tree["children"][0]["children"][0]["children"][0]["content"]["ar"] = {"label": "أضف للسلة"}
+        html = render_page(tree, lang="ar", cart_add_base=ADD_BASE)
+        self.assertIn(f'<input type="hidden" name="product" value="{PRODUCT}">', html)
+        self.assertIn(f'action="{ADD_BASE}?lang=ar"', html)
+        self.assertIn('type="submit">أضف للسلة</button>', html)
+        self.assertNotIn("disabled", html)
+
     def test_inert_without_product_even_with_base(self):
         tree = add_tree(content={"label": "Add to cart"})
         html = render_page(tree, lang="en", cart_add_base=ADD_BASE)
@@ -94,3 +103,22 @@ class AddToCartBlockTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_a_refused_add_is_explained_next_to_the_button(self):
+        # The add happens on a product page, which has no cart block: the notice
+        # has to travel with the button the visitor pressed.
+        html = render_page(add_tree(content={"label": "Add to cart", "product": PRODUCT}),
+                           lang="en", cart_add_base=ADD_BASE,
+                           cart={"error": "stock"})
+        self.assertIn("The requested quantity is more than we have in stock.", html)
+        self.assertIn('role="alert"', html)
+
+    def test_the_refused_add_notice_is_arabic_on_an_arabic_page(self):
+        html = render_page(add_tree(content={"label": "أضف للسلة", "product": PRODUCT}),
+                           lang="ar", cart_add_base=ADD_BASE, cart={"error": "stock"})
+        self.assertIn("الكمية المطلوبة أكتر من المتاح في المخزن.", html)
+
+    def test_a_plain_page_has_no_notice(self):
+        html = render_page(add_tree(content={"label": "Add to cart", "product": PRODUCT}),
+                           lang="en", cart_add_base=ADD_BASE)
+        self.assertNotIn('role="alert"', html)

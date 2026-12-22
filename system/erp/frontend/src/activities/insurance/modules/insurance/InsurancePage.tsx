@@ -388,7 +388,7 @@ export default function InsurancePage() {
                 sound.click();
                 setIsPolicyModalOpen(true);
               }}
-              className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
+              className="gap-2 bg-primary hover:bg-primary-hover text-primary-foreground"
             >
               <Plus className="h-4 w-4" />
               إصدار وثيقة تأمين
@@ -1039,7 +1039,7 @@ export default function InsurancePage() {
                 <Button type="button" variant="outline" onClick={() => setIsPolicyModalOpen(false)}>
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground">
+                <Button type="submit" className="bg-primary hover:bg-primary-hover text-primary-foreground">
                   حفظ وإصدار الوثيقة
                 </Button>
               </div>

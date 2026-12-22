@@ -493,7 +493,7 @@ export default function OilGasPage() {
                 sound.click();
                 setIsTankModalOpen(true);
               }}
-              className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
+              className="gap-2 bg-primary hover:bg-primary-hover text-primary-foreground"
             >
               <Plus className="h-4 w-4" />
               إضافة خزان تخزين
@@ -1530,7 +1530,7 @@ export default function OilGasPage() {
                 <Button type="button" variant="outline" onClick={() => setIsTankModalOpen(false)}>
                   إلغاء
                 </Button>
-                <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground">
+                <Button type="submit" className="bg-primary hover:bg-primary-hover text-primary-foreground">
                   حفظ الخزان
                 </Button>
               </div>

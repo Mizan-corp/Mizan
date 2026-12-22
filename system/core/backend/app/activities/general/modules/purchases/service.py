@@ -714,6 +714,7 @@ async def quick_add_product(
         wholesale_price=data.wholesale_price,
         company=data.company or "",
         subcategory_id=sub.id,
+        category_id=sub.category_id,
     )
     db.add(p)
     await db.commit()

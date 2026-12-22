@@ -13,7 +13,6 @@ import {setUILang} from './uiStrings';
 
 const publication={value:{offerings:['o1']},edit_token:'tok1'};
 const choices={offerings:{items:[{id:'o1',name:'صيانة تكييف'},{id:'o2',name:'دعم أجهزة'}],truncated:false}};
-let confirmText='';
 let puts:Array<{path:string;body:unknown}>=[];
 let failWith=0;
 
@@ -28,9 +27,8 @@ function fetchMock(input:RequestInfo|URL,init?:RequestInit){
 
 beforeEach(()=>{
  setUILang('ar');
- puts=[];confirmText='';failWith=0;
+ puts=[];failWith=0;
  vi.stubGlobal('fetch',fetchMock);
- vi.stubGlobal('confirm',(text:string)=>{confirmText=text;return true});
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals()});
 
@@ -41,6 +39,11 @@ it('selects service names and saves with the pinned consent wording',async()=>{
  expect((getByLabelText('Service صيانة تكييف') as HTMLInputElement).checked).toBe(true);
  fireEvent.click(getByLabelText('Service دعم أجهزة'));
  fireEvent.click(getByRole('button',{name:'احفظ اختيار خدمات الموقع'}));
+ // The consent question renders inside the page now, not in a native dialog:
+ // read it, then accept it.
+ const dialog=await waitFor(()=>getByRole('dialog'));
+ const confirmText=dialog.textContent??'';
+ fireEvent.click(getByRole('button',{name:'تأكيد'}));
  await waitFor(()=>expect(puts).toHaveLength(1));
  expect(confirmText).toContain('أسماء الخدمات المختارة هتكون متاحة');
  expect(confirmText).toContain('معاينات الموقع المقفولة بحسابك');

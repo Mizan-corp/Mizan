@@ -258,3 +258,96 @@ footer socials).
   in `system/core/backend/tests/test_public_access.py`.
 - Open usability gaps: the row cannot be picked from Layers, and the refusal
   message for editing a repeat column does not say to detach the repeat first.
+
+## Header shapes: the navigation band and per-language search text (2026-12-09)
+
+- The reference storefront keeps the brand, the search and the account icons in
+  the first row and the site navigation in a second band next to the call to
+  action, which is what lets the search take most of the row. `layout` now has a
+  third shape, `band`: the renderer moves the links and the actions into
+  `.mz-header-bar`, leaves the main row without a nav, keeps the CTA on the far
+  side, and still lists every link behind the mobile hamburger. The Studio's
+  header shapes offer it as "Navigation band". Inline and centered are untouched,
+  and a site that never set a shape keeps the markup it had.
+- The search placeholder is now per language: `search_placeholder_labels.ar` and
+  `.en` win over the single `search_placeholder`, which stays the fallback so no
+  site loses its placeholder. The header panel writes the selected label language
+  into `search_placeholder_labels` and shows the shared value as the placeholder
+  hint.
+- Evidence: `system/core/backend/tests/test_header_band_layout.py` pins the band
+  markup and CSS, and the Studio panel's per-language field is covered by the
+  shared-chrome tests. The test host was flipped to the band shape through the
+  panel and re-shot in both languages.
+
+## Header icons: per-language labels and a badge the block can draw (2026-12-09)
+
+- An icon label is per language now: `icons[].labels.ar` / `.en` win on the page's
+  language and the plain `label` stays the fallback, the same order the nav links and
+  the search placeholder use. The Studio's header panel writes the selected label
+  language into `labels` and shows the plain label as the placeholder hint, so an icon
+  that already exists keeps working without a second edit.
+- An icon can carry a badge: `icons[].badge: true` makes the block draw
+  `<span class="mz-header-icon-count">` inside the icon link, but only when the code
+  that renders the page supplies a count for that icon name
+  (`_theme_chrome(..., icon_counts={"cart": 3})`). Nothing supplies a count yet: the
+  storefront passes the live cart count when the cart exists. A zero count draws
+  nothing, a count over 99 draws `99+`, and the badge takes its background and ink
+  from the palette's primary pair rather than one token for both.
+- The editor preview draws a sample count of 2 for a flagged icon, so the owner sees
+  the shape before any count is real.
+- Evidence: `system/core/backend/tests/test_header_icon_labels.py` and
+  `system/erp/frontend/src/platform/site/studio/headerIcons.test.ts`.
+- Still open, and storefront rather than header: on the allwirya test tenant
+  `/allwirya-cart`, `/allwirya-wishlist` and `/allwirya-account` are static copy with no
+  cart, wishlist or sign-in block, and no product page carries an add-to-cart form, so
+  there is no state for a badge to count yet.
+
+## Product-card consent could not be saved from the panel at all (fixed)
+
+A normal owner could not consent a single product, so the whole storefront was
+unreachable from the UI. The panel's save body carried the availability display field
+it shows as an owner checkbox, and `CardPublicationIn` refused unknown keys
+(`extra='forbid'`) without listing it, so FastAPI answered 422 with a validation error
+before `put_cards` ran. Nothing about the owner's selection was wrong, and the reader
+had always accepted the field: `cards.card_policy` treats `show_availability` as an
+optional v4 key.
+
+- `CardPublicationIn` now accepts `show_availability` (default off, so a client that
+  never sends it saves as before), and `publication_value()` writes it into the
+  recorded policy. Before this, even a save that got past the model would have dropped
+  the owner's availability choice while reporting success.
+- The panel no longer locks itself after a refused save. It used to clear the edit
+  token, which disables the whole fieldset, so an owner who hit one failure could not
+  retry without closing the Data tab, and their ticks stayed on screen as if a save
+  were pending. A refused save writes nothing, so the panel now re-reads the stored
+  policy: the ticks go back to what the server holds, the token comes back, and the
+  error stays visible.
+- Evidence: `system/core/backend/tests/test_website_card_publication_save.py` and the
+  "refused save restores the stored policy" case in
+  `system/erp/frontend/src/platform/site/studio/WebsiteCardSettings.render.test.ts`.
+- Not a defect, checked and left alone: the Data tab shows one card-policy panel. The
+  outer and inner `section.website-module-settings` elements in the DOM are the
+  `WebsiteModuleSettings` wrapper and its card and helpdesk children, which share that
+  class name.
+
+## A deactivated product made the card-consent panel unsavable (fixed)
+
+The panel held stored selections it could not show. Deactivating a product the owner had
+already consented leaves its id in the stored policy, the choices list only returns active
+products, so that id had no checkbox anywhere in the panel, and every save re-submitted it.
+The writer refuses any id that is not active in the workspace, so the whole policy was
+refused with `Selected website products are unavailable.` and the owner had no way to clear
+what they could not see. On the rebuild tenant this blocked the panel completely: six
+deactivated products sat in the policy and no card policy could be saved at all.
+
+- `GET /site/module-settings/inventory/choices` now returns `products.unavailable`: the
+  stored selections the catalogue no longer offers, each with its name and a reason
+  (`inactive`, `unlisted` or `missing`), computed by `stale_selections()` in `cards.py`.
+- The panel renders them as checked rows marked unavailable, with a note saying the save
+  stays refused until they are cleared. Unticking one removes it from the submitted set,
+  which is the only way an owner could ever get out of that state.
+- The writer is unchanged. A consent record must never name a product the workspace cannot
+  serve; the defect was the panel's, not the rule's.
+- Evidence: `system/core/backend/tests/test_website_card_stale_selections.py` and the
+  "stored selection the catalogue no longer offers" case in
+  `system/erp/frontend/src/platform/site/studio/WebsiteCardSettings.render.test.ts`.

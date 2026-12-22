@@ -57,6 +57,7 @@ async def get_roles(_=Depends(get_current_user)):
 
 @router.get("/me")
 async def me(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.platform.settings import branding
     from app.platform.tenancy.models import Tenant
     from app.platform.themes.service import resolved as workspace_theme
     user = await db.merge(current_user)
@@ -72,6 +73,8 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
             tenant_info = {
                 "id": str(t.id),
                 "name": t.name,
+                # The workspace's logo, so the shell can draw it after sign-in (empty when unset).
+                "logo_url": await branding.get_workspace_logo(db) or None,
                 "slug": t.slug,
                 "custom_domain": t.custom_domain,
                 "sector": t.sector,

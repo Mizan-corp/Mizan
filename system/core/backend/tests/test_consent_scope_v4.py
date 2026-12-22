@@ -41,8 +41,8 @@ def policy(schema, products, show_description=None, **kw):
     return json.dumps(value)
 
 
-def publication(categories):
-    return json.dumps({'schema': p.SCHEMA, 'products': [],
+def publication(categories, products=()):
+    return json.dumps({'schema': p.SCHEMA, 'products': [str(x) for x in products],
                        'categories': [str(x) for x in categories]})
 
 
@@ -58,41 +58,59 @@ def all_rows(*rows_):
     return r
 
 
+def settings_rows(db):
+    """Every product read takes two settings rows: the card policy (presentation)
+    then the catalogue selection, which is the site's one product gate."""
+    state = {'n': 0}
+
+    async def read(*_):
+        state['n'] += 1
+        if state['n'] % 2 == 1:
+            return db.scalar.return_value
+        return publication([], [P1])
+
+    db.scalar = AsyncMock(side_effect=read)
+
+
 class DescriptionScopeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.t = current_tenant_id.set(A)
         self.ctx = SourceContext(A, 'en', frozenset({'inventory'}))
         self.db = AsyncMock()
+        settings_rows(self.db)
 
     async def asyncTearDown(self):
         current_tenant_id.reset(self.t)
 
     async def test_v3_row_never_unlocks_description(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V3, [P1])
-        self.db.execute.return_value = first_row(P1, 'Widget')
+        # The name's other language is part of the name consent, so the row
+        # carries it. Contract widened deliberately (v4 name-languages note),
+        # not relaxed: optional fields stay out until they are opted in.
+        self.db.execute.return_value = first_row(P1, 'Widget', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], None)
         # The description column was not even selected.
         stmt = self.db.execute.call_args.args[0]
-        self.assertEqual(len(stmt.selected_columns), 2)
+        self.assertEqual(len(stmt.selected_columns), 3)  # id, name, name_en
 
     async def test_v4_without_show_description_selects_no_description(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=False)
-        self.db.execute.return_value = first_row(P1, 'Widget')
+        self.db.execute.return_value = first_row(P1, 'Widget', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], None)
         stmt = self.db.execute.call_args.args[0]
-        self.assertEqual(len(stmt.selected_columns), 2)
+        self.assertEqual(len(stmt.selected_columns), 3)  # id, name, name_en
 
     async def test_v4_with_show_description_returns_bounded_text(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', 'A plain description.')
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'A plain description.')
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], 'A plain description.')
 
     async def test_over_bound_description_fails_closed(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', 'x' * 2001)
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'x' * 2001)
         with self.assertRaises(SourceUnavailable):
             await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
 
@@ -112,7 +130,7 @@ class DescriptionScopeTests(unittest.IsolatedAsyncioTestCase):
     async def test_public_audience_accepts_v4_for_elements(self):
         ctx = SourceContext(A, 'en', frozenset({'inventory'}), audience='public')
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', 'Public-safe text.')
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'Public-safe text.')
         item = await c.read_scoped_item(self.db, ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], 'Public-safe text.')
 
@@ -143,14 +161,15 @@ class CategoryLinkageTests(unittest.IsolatedAsyncioTestCase):
     async def test_published_category_returns_consented_members_only(self):
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
-            publication([CAT]),
+            publication([CAT], [P1]),
         ])
-        self.db.execute.return_value = all_rows((P1, 'In category'))
+        self.db.execute.return_value = all_rows((P1, 'In category', None, None))
         rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
         self.assertEqual(rows, [{'item_key': str(P1), 'name': 'In category', 'price': None, 'image': None}])
+        # Membership is the product's own category column (v145): a plain-category catalogue has no
+        # subcategory to join through, so the predicate is on the product row itself.
         stmt = self.db.execute.call_args.args[0]
-        from sqlalchemy.sql import Join
-        self.assertTrue(any(isinstance(f, Join) for f in stmt.get_final_froms()))
+        self.assertIn('products.category_id', str(stmt.whereclause))
 
     async def test_malformed_category_identity_fails_closed(self):
         for bad in ('not-a-uuid', str(CAT).upper(), '', 42):
@@ -186,6 +205,7 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.t = current_tenant_id.set(A)
         self.ctx = SourceContext(A, 'en', frozenset({'inventory'}), audience='public')
         self.db = AsyncMock()
+        settings_rows(self.db)
 
     async def asyncTearDown(self):
         current_tenant_id.reset(self.t)
@@ -200,12 +220,31 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.db.scalar.assert_not_called()
         self.db.execute.assert_not_called()
 
+    async def test_category_membership_follows_the_catalogue_selection_only(self):
+        # One gate: a product the owner put in the site catalogue selection appears
+        # even when the older card policy allowlist never listed it.
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [], show_description=False),
+            publication([CAT], [P1]),
+        ])
+        self.db.execute.return_value = all_rows((P1, 'Selected in catalogue', None, None))
+        rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
+        self.assertEqual([r['item_key'] for r in rows], [str(P1)])
+
+    async def test_category_membership_still_needs_a_catalogue_selection(self):
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [P1], show_description=False),
+            publication([CAT], []),
+        ])
+        self.db.execute.return_value = all_rows((P1, 'In category', None, None))
+        self.assertEqual(await c.read_category_products(self.db, self.ctx, str(CAT), 24), [])
+
     async def test_category_read_queries_are_tenant_scoped(self):
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
-            publication([CAT]),
+            publication([CAT], [P1]),
         ])
-        self.db.execute.return_value = all_rows((P1, 'In category'))
+        self.db.execute.return_value = all_rows((P1, 'In category', None, None))
         rows = await c.read_category_products(self.db, self.ctx, str(CAT), 24)
         self.assertEqual(len(rows), 1)
         # Consent policy and publication allowlist come only from this tenant's rows.
@@ -224,21 +263,23 @@ class CrossTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
         # own-tenant records), so the visitor read returns empty.
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
-            publication([CAT]),  # own allowlist; FOREIGN_CAT is not in it
+            publication([CAT], [P1]),  # own allowlist; FOREIGN_CAT is not in it
         ])
         self.assertEqual(await c.read_category_products(self.db, self.ctx, str(FOREIGN_CAT), 24), [])
         self.db.execute.assert_not_called()
 
     async def test_foreign_tenant_product_returns_none(self):
         # URL-selected detail read with another tenant's product id: never in
-        # this tenant's consent list, so no record row is even queried.
-        self.db.scalar = AsyncMock(return_value=policy(c.SCHEMA_V4, [P1], show_description=False))
+        # this tenant's catalogue selection, so no record row is even queried.
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [P1], show_description=False), publication([], [P1])])
         self.assertIsNone(await c.read_route_item(self.db, self.ctx, str(FOREIGN_PROD), ('name',)))
         self.db.execute.assert_not_called()
 
     async def test_item_row_query_is_tenant_scoped(self):
-        self.db.scalar = AsyncMock(return_value=policy(c.SCHEMA_V4, [P1], show_description=False))
-        self.db.execute.return_value = first_row(P1, 'Widget')
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [P1], show_description=False), publication([], [P1])])
+        self.db.execute.return_value = first_row(P1, 'Widget', None)
         item = await c.read_route_item(self.db, self.ctx, str(P1), ('name',))
         self.assertEqual(item['name'], 'Widget')
         sql = where_sql(self.db.execute.call_args.args[0])
@@ -263,7 +304,7 @@ class RouteCategoryAvailabilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_allowlisted_category_is_available(self):
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
-            publication([CAT]),
+            publication([CAT], [P1]),
         ])
         self.assertTrue(await c.route_category_available(self.db, self.ctx, str(CAT)))
 

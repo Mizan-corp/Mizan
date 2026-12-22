@@ -11,7 +11,10 @@ const definition: ModuleDefinition = {
   status: "active",
   screens: {},
   widgets: {},
-  routes: [{ path: "website", perm: "site.manage", component: lazy(() => import("./WebsitePage")) }],
+  // Gated twice on purpose: the role needs site.manage, and the workspace needs the
+  // website module active. Without the module the shell shows the "not enabled" panel
+  // instead of a page whose every request would 404.
+  routes: [{ path: "website", perm: "site.manage", module: "website", component: lazy(() => import("./WebsitePage")) }],
 };
 
 export default definition;

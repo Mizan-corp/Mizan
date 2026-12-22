@@ -11,6 +11,8 @@ def row(key='one',price=True,image=True):return {'item_key':key,'name':'Chosen <
 class CardProjectionTests(unittest.TestCase):
  def test_ordinary_native_projection_preserves_source_static_languages_and_settings(self):
   t=source();before=copy.deepcopy(t);out=m.project_cards(t,PLAN,[row(),row('two')],r.SourceContext(A,'en',frozenset({'inventory'})));self.assertEqual(t,before);self.assertEqual(manifest.page_problems(out),[]);cards=out['children'][0]['children'];self.assertEqual(len(cards),2);self.assertEqual(cards[0]['children'][0]['content']['en']['text'],'Chosen <product>');self.assertEqual(cards[0]['children'][0]['content']['ar']['text'],'ثابت');self.assertEqual(cards[0]['children'][1]['content']['en']['html'],'<p>12.50 EGP</p>');self.assertEqual(cards[0]['children'][0]['settings'],t['children'][0]['children'][0]['children'][0]['settings']);self.assertNotEqual(cards[0]['id'],cards[1]['id'])
+ def test_an_arabic_card_prices_in_the_page_language(self):
+  out=m.project_cards(source(),PLAN,[row()],r.SourceContext(A,'ar',frozenset({'inventory'})));self.assertEqual(out['children'][0]['children'][0]['children'][1]['content']['ar']['html'],'<p>12.50 ج.م</p>')
  def test_missing_optional_fields_hidden_not_static_fallback(self):
   out=m.project_cards(source(),PLAN,[row(price=False,image=False)],r.SourceContext(A,'en',frozenset({'inventory'})))
   # name + add to cart + save for later: the two generated entries always ride along.
@@ -49,4 +51,24 @@ class CardProjectionTests(unittest.TestCase):
    self.assertTrue(node['id'].startswith('n_'));self.assertEqual(node['content']['en']['product'],key);self.assertEqual(node['content']['ar']['product'],key)
    self.assertEqual(node['content']['en']['label'],'Save for later');self.assertTrue(node['content']['ar']['label'])
    self.assertNotEqual(node['id'],[n for n in card['children'] if n['type']=='add_to_cart'][0]['id'])
+STUDIO_TREE=ROOT.parents[1]/'erp/frontend/src/platform/site/studio/nativeTree.ts'
+class ProjectionStudioAgreementTests(unittest.TestCase):
+ def test_projection_types_are_known_to_the_studio(self):
+  # The live preview validates and renders the projected tree in the studio, so a type the
+  # projection appends and the studio does not list makes the canvas refuse the page with an
+  # "unsupported node" message and the owner sees nothing. This failed for real: the
+  # save-for-later entry shipped on 2026-12-05 and every card page's preview went blank.
+  # The check reads the studio's own node map, so the next type the storefront grows fails
+  # here instead of in front of an owner.
+  out=m.project_cards(source(),PLAN,[row()],r.SourceContext(A,'en',frozenset({'inventory'})))
+  card=out['children'][0]['children'][0]
+  authored={n['type'] for n in source()['children'][0]['children'][0]['children']}
+  appended={n['type'] for n in card['children'] if n['type'] not in authored}
+  self.assertEqual(appended,{'add_to_cart','wishlist_toggle'})
+  studio=STUDIO_TREE.read_text()
+  settings=studio.split('const settings:')[1].split('const fields:')[0]
+  fields=studio.split('const fields:')[1].split('// Free-text URL settings')[0]
+  for node_type in sorted(appended):
+   self.assertIn(node_type+':{',settings,'studio node map is missing the projection type '+node_type)
+   self.assertIn(node_type+':{',fields,'studio content fields are missing the projection type '+node_type)
 if __name__=='__main__':unittest.main()

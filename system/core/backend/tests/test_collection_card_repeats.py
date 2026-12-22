@@ -171,8 +171,9 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c['id'] for c in again], [c['id'] for c in cards])  # stable across renders
 
     async def test_more_than_six_cards_split_into_valid_rows(self):
-        """A columns row holds 1..6 columns; 8 items must render as two valid
-        sibling rows (6+2), never one over-full invalid row (live Phase 3 503)."""
+        """A columns row holds 1..6 columns; 8 items must render as valid sibling
+        rows on the product grid (3+3+2), never one over-full invalid row (live
+        Phase 3 503) and never one card per row (the template row's own shape)."""
         runtime = rows(*[item('p%d' % i, 'Item %d' % i) for i in range(8)])
         ctx = r.SourceContext(A, 'en', frozenset({'inventory'}))
         tree = card_tree()
@@ -180,11 +181,31 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         out = await p.resolve_repeat(tree, runtime, ctx)
         self.assertEqual(manifest.page_problems(out), [])
         rows_out = out['children']
-        self.assertEqual([len(row['children']) for row in rows_out], [6, 2])
+        self.assertEqual([len(row['children']) for row in rows_out], [3, 3, 2])
+        self.assertEqual([row['settings']['desktop']['columns'] for row in rows_out], [3, 3, 3])
         names = [c['children'][0]['content']['en']['text'] for row in rows_out for c in row['children']]
         self.assertEqual(names, ['Item %d' % i for i in range(8)])
         ids = [row['id'] for row in rows_out] + [n['id'] for row in rows_out for c in row['children'] for n in [c, *c['children']]]
         self.assertEqual(len(ids), len(set(ids)))
+
+    async def test_an_image_first_template_fills_each_slot_by_kind(self):
+        """A card that leads with its picture is the preset's default order now, so
+        the fills must follow the child's kind, never its position: image src, then
+        the name heading, then the price text."""
+        runtime = rows(item('p1', 'Widget', '10.00'))
+        ctx = r.SourceContext(A, 'en', frozenset({'inventory'}))
+        tree = card_tree()
+        column = tree['children'][0]['children'][0]
+        column['children'] = [column['children'][2], column['children'][0], column['children'][1]]
+        self.assertEqual([c['type'] for c in column['children']], ['image', 'heading', 'text'])
+        out = await p.resolve_repeat(tree, runtime, ctx)
+        self.assertEqual(manifest.page_problems(out), [])
+        card = columns_of(out)[0]
+        self.assertEqual([c['type'] for c in card['children']], ['image', 'heading', 'text'])
+        self.assertEqual(card['children'][0]['content']['en']['src'], IMG)
+        self.assertEqual(card['children'][0]['content']['en']['alt'], 'Widget')
+        self.assertEqual(card['children'][1]['content']['en']['text'], 'Widget')
+        self.assertEqual(card['children'][2]['content']['en']['html'], '<p>10.00 EGP</p>')
 
     async def test_split_rows_honor_declared_track_count(self):
         """A row declaring 4 tracks splits 8 items 4+4 (uniform rows whose own
