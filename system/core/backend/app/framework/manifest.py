@@ -705,7 +705,7 @@ PAGE_BLOCKS = {
                              "tone": _choices("primary", "muted", "on_dark"),
                              "icon": _choices(*PAGE_ICONS),
                              "width": _choices("auto", "full", "half", "third", "two_thirds", "three_fifths", "fit"), "width_pct": _count(10, 100)},
-                "content": {"text": ("text", 200)}},
+                "content": {"text": ("text", 200), "href": "href"}},
     "text": {"version": 1, "category": "basic",
              "settings": {"visible": "bool", "align": _choices("start", "center", "end"),
                           "variant": _choices("body", "eyebrow", "note", "check_list", "bullet_list", "number_list"),
@@ -720,7 +720,7 @@ PAGE_BLOCKS = {
                        "shadow": _choices("s", "m", "l"), "hover": _choices("lift", "glow"),
                        "frame": _choices("none", "square"),
                        "art": _choices("none", "sculpture", "sculpture_alt")},
-              "content": {"src": "url", "alt": ("text", 300)}},
+              "content": {"src": "url", "alt": ("text", 300), "href": "href"}},
     "gallery": {"version": 1, "category": "basic",
                 "settings": {"visible": "bool", "mode": _choices("grid", "slider"), "gap": _choices(*PAGE_SPACING), "width_pct": _count(10, 100)},
                 "content": {"images": "images"}},
@@ -1192,13 +1192,20 @@ def page_card_problems(value, node_type, languages=None):
     for language, plan in content.items():
         if language not in ("en","ar") or (languages is not None and language not in languages):errors.append("card: unsupported language")
         listing = isinstance(plan, dict) and plan.get('mode') == 'list'
+        # A route card reads one product from the page link (/p/<id>): the storefront's product
+        # detail page. Exact declaration, one card, no bound of its own.
+        route = isinstance(plan, dict) and plan.get('mode') == 'route'
         if listing:
             accepted = ({"module","source","mode","per_page","targets"},{"module","source","mode","per_page","targets","empty"})
+        elif route:
+            accepted = ({"module","source","mode","targets"},)
         else:
             accepted = ({"module","source","limit","targets"},{"module","source","limit","targets","products"})
         if not isinstance(plan, dict) or set(plan) not in accepted:
             errors.append("card: exact source and targets required");continue
-        if listing:
+        if route:
+            if plan['module'] != 'inventory' or plan['source'] != 'website_cards':errors.append("card: unsupported route source")
+        elif listing:
             if plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['per_page']) is not int or plan['per_page'] not in PAGE_CARD_LIST_PER_PAGE:errors.append("card: unsupported listing source or page size")
             if 'empty' in plan:
                 empty=plan['empty']

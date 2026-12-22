@@ -201,7 +201,11 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       const level = typeof s.level === 'number' && s.level >= 1 && s.level <= 6 ? s.level : 2;
       const Tag = `h${level}` as 'h1';
       const iconName = typeof s.icon === 'string' && (ICON_MARKUP as Record<string, string>)[s.icon] ? s.icon : '';
-      inner = <Tag className="mz-heading">{iconName && <span className="mz-heading-icon" aria-hidden="true"><IconGlyph name={iconName} /></span>}<span dangerouslySetInnerHTML={{ __html: accentHtml(String(c.text ?? '')) }} /></Tag>; break;
+      const headingBody = <>{iconName && <span className="mz-heading-icon" aria-hidden="true"><IconGlyph name={iconName} /></span>}<span dangerouslySetInnerHTML={{ __html: accentHtml(String(c.text ?? '')) }} /></>;
+      // A product card's name is the way to that product's own page: the preview draws the
+      // same anchor the storefront writes, and a click selects the block instead of leaving.
+      const headingHref = safeUrl(contentRef(node, lang, 'href'), 'href');
+      inner = <Tag className="mz-heading">{headingHref ? <a className="mz-link-plain" href={headingHref} onClick={e => e.preventDefault()}>{headingBody}</a> : headingBody}</Tag>; break;
     }
     case 'text': {
       const variant = s.variant === 'eyebrow' || s.variant === 'note' || s.variant === 'check_list'
@@ -218,9 +222,11 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         inner = <div className={`mz-art mz-art-${art}`} role="img" aria-label={String(c.alt ?? '')}><div className="mz-art-orb" /><div className="mz-art-plinth" /></div>; break;
       }
       const picture = <img className="mz-image" src={src} alt={String(c.alt ?? '')} loading="lazy" />;
+      const pictureHref = safeUrl(contentRef(node, lang, 'href'), 'href');
+      const linkedPicture = pictureHref ? <a className="mz-link-plain" href={pictureHref} onClick={e => e.preventDefault()}>{picture}</a> : picture;
       // Same box as render.py: a square tile the picture is contained inside, so a row of
       // cards lines up whatever shape each product photo is.
-      inner = s.frame === 'square' ? <div className="mz-frame mz-frame-square">{picture}</div> : picture; break;
+      inner = s.frame === 'square' ? <div className="mz-frame mz-frame-square">{linkedPicture}</div> : linkedPicture; break;
     }
     case 'gallery': {
       const mode = s.mode === 'slider' ? 'slider' : 'grid';

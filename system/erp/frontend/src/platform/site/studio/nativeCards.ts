@@ -6,12 +6,15 @@ export type CardPlan={module:'inventory';source:'website_cards';limit:number;pro
     size is an allowlist the platform enforces too (manifest.PAGE_CARD_LIST_PER_PAGE), and
     `empty` is the author's own sentence for a catalogue with nothing to show. */
 export type CardListPlan={module:'inventory';source:'website_cards';mode:'list';per_page:number;empty?:string;targets:{name:string;price:string;image:string}};
-export type CardConnection=CardPlan|CardListPlan;
+export type CardRoutePlan={module:'inventory';source:'website_cards';mode:'route';targets:{name:string;price:string;image:string}};
+export type CardConnection=CardPlan|CardListPlan|CardRoutePlan;
 export type NativeCard={schema:typeof cardSchema;content:Partial<Record<'en'|'ar',CardConnection>>};
 export const listPerPage=(v:unknown):v is number=>v===6||v===12||v===24;
 export const isListPlan=(p:unknown):p is CardListPlan=>!!p&&typeof p==='object'&&(p as {mode?:unknown}).mode==='list';
+/** The card reads the product the visitor's address names (/product/<slug>), not a list. */
+export const isRoutePlan=(p:unknown):p is CardRoutePlan=>!!p&&typeof p==='object'&&(p as {mode?:unknown}).mode==='route';
 /** How many cards one render of this connection may lay out. */
-export const planBound=(p:CardConnection):number=>isListPlan(p)?p.per_page:p.limit;
+export const planBound=(p:CardConnection):number=>isListPlan(p)?p.per_page:isRoutePlan(p)?1:(p as CardPlan).limit;
 /** The sentence a listing shows when the catalogue has nothing to offer. Mirrors
     card_projection.empty_listing, so the studio and the storefront agree on the copy. */
 export function emptyListingText(plan:CardListPlan,lang:'en'|'ar'):string{
@@ -108,6 +111,15 @@ export function validCardMedia(src:unknown):src is string{
  try{const u=new URL(src);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.hostname.endsWith('.public.blob.vercel-storage.com')&&/^\/t\/[a-f0-9-]{36}\/product_image\/[A-Za-z0-9._/-]+\.(png|jpe?g|gif|webp)$/i.test(u.pathname)}catch{return false}
 }
 /** Exact native render-copy verification, with bounded mapped fields only. */
+/** The product address the storefront writes on a card's name and picture when the workspace
+    publishes a product page: one bounded segment, never an off-site or query-shaped link. */
+const productHref=/^\/product\/[0-9a-z\u0621-\u064a]+(?:-[0-9a-z\u0621-\u064a]+)*$/;
+function linkedContent(block:Record<string,unknown>|undefined,rest:Record<string,unknown>):Record<string,unknown>{
+ const href=block?.href;
+ if(href===undefined)return rest;
+ if(typeof href!=='string'||href.length>2000||!productHref.test(href))throw Error('Invalid product link.');
+ return {...rest,href};
+}
 export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'ar',scalars:(a:PageNode,b:PageNode,l:'en'|'ar')=>boolean):boolean{
  try{
   assertCardScope(source);const next=structuredClone(source),all=nodes(next),templates=all.filter(n=>n.card);if(!templates.length)return scalars(source,resolved,lang);
@@ -139,9 +151,9 @@ export function validResolvedCards(source:PageNode,resolved:PageNode,lang:'en'|'
    const visit=(n:PageNode):boolean=>{
     const g=generatedNodes[index++];if(!g||!/^n_[a-f0-9]{16}$/.test(g.id)||g.type!==n.type)return false;
     const old=n.id;n.id=g.id;n.content[lang]={...n.content[lang]};
-    if(old===plan.targets.name){const value=g.content[lang]?.text;if(typeof value!=='string'||!value.trim()||value.length>200)return false;n.content[lang]={...n.content[lang],text:value}}
+    if(old===plan.targets.name){const value=g.content[lang]?.text;if(typeof value!=='string'||!value.trim()||value.length>200)return false;n.content[lang]=linkedContent(g.content[lang],{...n.content[lang],text:value})}
     if(old===plan.targets.price){const value=g.content[lang]?.html;if(typeof value!=='string'||!/^<p>(0|[1-9]\d{0,9})\.\d{2} (EGP|USD|EUR|GBP|SAR|AED)<\/p>$/.test(value))return false;n.content[lang]={...n.content[lang],html:value}}
-    if(old===plan.targets.image){const value=g.content[lang];if(!value||!validCardMedia(value.src)||typeof value.alt!=='string'||value.alt.length>200)return false;n.content[lang]={...n.content[lang],src:value.src,alt:value.alt}}
+    if(old===plan.targets.image){const value=g.content[lang];if(!value||!validCardMedia(value.src)||typeof value.alt!=='string'||value.alt.length>200)return false;n.content[lang]=linkedContent(value,{...n.content[lang],src:value.src,alt:value.alt})}
     if(n.children){const kept:PageNode[]=[];for(const child of n.children){const optional=child.id===plan.targets.price||child.id===plan.targets.image;if(optional&&generatedNodes[index]?.type!==child.type)continue;if(!visit(child))return false;kept.push(child)}n.children=kept;}
     return true;
    };

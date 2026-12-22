@@ -3,10 +3,11 @@ from copy import deepcopy
 import json
 from app.framework.manifest import page_problems, page_card_problems
 from app.framework.storefront_runtime import SourceUnavailable
-from .card_projection import checked_card_template, project_cards, empty_listing, is_list_plan, plan_bound
+from .card_projection import (checked_card_template, project_cards, empty_listing, is_list_plan,
+                              is_route_plan, plan_bound)
 from .bindings import validate_tree_bindings, resolve_tree
 from .registry import scalar_registry, item_resolver
-from app.activities.general.modules.inventory.storefront.cards import read_cards, read_catalogue_page
+from app.activities.general.modules.inventory.storefront.cards import read_cards, read_catalogue_page, read_route_item
 
 
 def len_nodes(tree):
@@ -70,6 +71,22 @@ def card_plan(tree, registry, context, items=None):
     return static, declarations, scalars
 
 
+async def product_page_published(db, context):
+    """Whether this workspace publishes a product route page (/product/<slug>).
+
+    A card links its product's own page only when that page exists and is public, so a
+    card never sends a visitor to a 404. One read per render covers every card on the page,
+    and the signed-in canvas asks the same question, so the owner sees what a visitor gets.
+    """
+    if db is None:
+        return False
+    from sqlalchemy import text
+    return (await db.scalar(text(
+        "SELECT 1 FROM site_pages WHERE tenant_id = :t AND slug = 'product'"
+        " AND status = 'published' AND published_tree IS NOT NULL LIMIT 1"),
+        {'t': context.tenant_id})) == 1
+
+
 def plan_for_language(content, language):
     """The plan a card section carries for the visitor's language, or the one it does carry.
 
@@ -101,16 +118,26 @@ async def resolve_cards(db, tree, context, page=None):
     if any(plan is None for _,plan in plans):
         raise SourceUnavailable('Every card section language must be explicitly configured.')
     listing=None
+    links = await product_page_published(db, context)
     for node_id,plan in plans:
         if is_list_plan(plan):
-            rows, number, pages = await read_catalogue_page(db, context, plan['per_page'], page)
+            rows, number, pages = await read_catalogue_page(db, context, plan['per_page'], page, link_page=links)
             listing={'page':number,'pages':pages}
             if not rows:
                 static = empty_listing(static, {'template_id':node_id,**plan}, context)
             else:
                 static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
             continue
-        rows = await read_cards(db, context, plan['limit'], **({'products':plan['products']} if 'products' in plan else {}))
+        if is_route_plan(plan):
+            # The product the visitor's URL names (/p/<id>), read through the same consent gate the
+            # element-level route binding uses. No URL item means no card; the route's own
+            # availability check has already decided whether the page may render at all.
+            item = await read_route_item(db, context, context.route_item, ('name','price','image')) if getattr(context, 'route_item', None) else None
+            rows = [{'item_key':context.route_item,'name':item.get('name'),'price':item.get('price'),'image':item.get('image')}] if item else []
+            static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
+            continue
+        rows = await read_cards(db, context, plan['limit'],
+                                **({'products':plan['products']} if 'products' in plan else {}), link_page=links)
         static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
 
     def restore(node):
