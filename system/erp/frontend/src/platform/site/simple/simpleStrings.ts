@@ -69,6 +69,51 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'الاستوديو البسيط شغّال لمساحة العمل دي من إعدادات السيرفر، فهيفضل ظاهر.':'The simple Studio is on for this workspace in the server settings, so it stays on.',
  'رجعنا للاستوديو العادي. صفحاتك زي ما هي.':'Back to the usual Studio. Your pages are as they were.',
  'مقدرناش نغيّر الإعداد ده. جرّب تاني.':'We could not change this setting. Try again.',
+ // usability round 1
+ 'أقل':'Less',
+ 'ألوان موقعك الحالية':'Your site’s current colours',
+ 'إتمام الطلب':'Checkout',
+ 'اتحدّثت':'Updated',
+ 'اختار المنتجات بنفسك':'Choose the products yourself',
+ 'ارجع للاستوديو العادي':'Back to the usual Studio',
+ 'ارفع شعار جديد':'Upload a new logo',
+ 'اسم المحل بس، من غير صورة':'Just the shop name, no picture',
+ 'اسم محلك مكتوب بخط واضح مكان الشعار، وتقدر ترفع شعار بعدين':'Your shop name in a clear typeface where the logo goes; you can upload a logo later',
+ 'اعرف أكتر':'Learn more',
+ 'الاسم جاي من موقعك الحالي، والرقم من بيانات المحل في ميزان. غيّرهم لو محتاج.':'The name comes from your current site and the number from your shop details in Mizan. Change them if you need to.',
+ 'السلة':'Cart',
+ 'الشعار اللي ظاهر في موقعك دلوقتي':'The logo your site shows now',
+ 'العلامات':'Marks',
+ 'اللون الأول للزراير، والتاني للخلفيات الغامقة، والتالت لخلفية الكروت.':'The first colour is for buttons, the second for dark backgrounds, the third for card backgrounds.',
+ 'المتقدّم…':'Advanced…',
+ 'المزيد: الوضع المتقدّم…':'More: advanced mode…',
+ 'المنتجات اللي العميل اختارها':'The products the customer picked',
+ 'المنتجات بتظهر في القوايم وصفحات الفئات وصفحة كل منتج، باسمها ووصفها ولو متوفرة. تقفل أي منتج من صفحته في المخزن.':'Products show in lists, on category pages and on each product’s own page, with their name, description and whether they are in stock. Turn any product off from its page in stock.',
+ 'بنجهّز…':'Getting ready…',
+ 'بنراجع صفحاتك الحالية…':'Checking your current pages…',
+ 'بنعمل الصفحات وبنحفظها كمسودات…':'Making the pages and saving them as drafts…',
+ 'بنعمل الموقع…':'Building your site…',
+ 'بنكتب كلام الموقع (البانر، وليه تشتري مننا، والسياسات) على حسب نشاطك. ده مش بيغيّر حاجة في ميزان.':'We write the site’s words (the banner, why buy from us, the policies) for your activity. This changes nothing in Mizan.',
+ 'بيقفل الاستوديو البسيط لمساحة العمل دي. صفحاتك زي ما هي.':'Turns the simple Studio off for this workspace. Your pages stay as they are.',
+ 'جديدة':'New',
+ 'خلّي الشعار الحالي':'Keep my current logo',
+ 'ده بياخد دقيقة تقريبًا. متقفلش الصفحة.':'This takes about a minute. Don’t close the page.',
+ 'ده بياخد دقيقة تقريبًا. متقفلش الصفحة. ({n} ثانية)':'This takes about a minute. Don’t close the page. ({n} s)',
+ 'زي ما هي في موقعك دلوقتي':'As your site has them now',
+ 'سبناها زي ما هي، ما اتغيّرتش':'Left as it is, not changed',
+ 'صفحة جديدة':'New page',
+ 'صفحتك، ما اتلمستش':'Your page, not touched',
+ 'عملها المعالج':'Made by the wizard',
+ 'عملها المعالج، وإنت عدّلت فيها':'Made by the wizard, edited by you',
+ 'مسودة، لسه مش منشورة':'Draft, not published yet',
+ 'مش مطلوبة في إجاباتك دلوقتي':'Not in your answers now',
+ 'معاينة الصفحة':'Page preview',
+ 'منشورة: ده اللي الناس شايفاه':'Published: this is what people see',
+ 'منشورة، وده التعديل اللي لسه مش منشور':'Published, showing the change that is not published yet',
+ 'منشورة، وفيها تعديلات لسه مش منشورة':'Published, with changes not published yet',
+ 'هتتبدّل بالجديدة':'Will be replaced with the new ones',
+ 'هتتبدّل بصفحة جديدة':'Will be replaced with a new page',
+ 'هتفضل زي ما هي':'Stays as it is',
  // pages that already exist
  'صفحاتك الحالية':'Your pages','قبل ما نعمل الموقع':'Before we build the site','عندك صفحات عملتها بنفسك':'You already have pages you made yourself',
  'الصفحات دي ليها نفس العناوين. هنسيبها زي ما هي، إلا لو اخترت تبدّلها بالجديدة. النسخة القديمة بتتحفظ، والموقع اللي الناس شايفاه مش بيتغيّر لحد ما تنشر.':'These pages have the same addresses. We leave them as they are unless you choose to replace them with the new ones. The old version is kept, and the site people see does not change until you publish.',
@@ -119,6 +164,29 @@ Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS);
 addStrings(SIMPLE_STRINGS);
 
 export {t};
+
+/** The Simple Studio's own remembered language (set only by its AR/EN switch). */
+export const SIMPLE_LANG_KEY='mizan.simple.ui-lang';
+function stored(key:string):string|null{try{return typeof localStorage==='undefined'?null:localStorage.getItem(key)}catch{return null}}
+
+/**
+ * The language the Simple Studio (and its opt-in card) opens in: the owner's own choice in it,
+ * else Arabic when the site or the workspace is Arabic-first or the browser prefers Arabic, else
+ * English. The ERP's own language counts as the workspace's (it is Arabic unless set to English).
+ */
+export function simpleDefaultLang(siteArabicFirst=false,env:{erp?:string|null;browser?:readonly string[]}={}):'ar'|'en'{
+ const mine=stored(SIMPLE_LANG_KEY);
+ if(mine==='ar'||mine==='en')return mine;
+ const erp=env.erp!==undefined?env.erp:stored('mizan.locale');
+ const browser=env.browser??(typeof navigator==='undefined'?[]:(navigator.languages?.length?navigator.languages:[navigator.language]));
+ const browserArabic=(browser[0]??'').toLowerCase().startsWith('ar');
+ return siteArabicFirst||browserArabic||erp!=='en'?'ar':'en';
+}
+
+export function rememberSimpleLang(lang:'ar'|'en'){try{localStorage.setItem(SIMPLE_LANG_KEY,lang)}catch{/* private mode */}}
+
+/** A lookup in one language without touching the Studio's current one (the opt-in card). */
+export function tIn(lang:'ar'|'en',key:string):string{return lang==='ar'?key:(SIMPLE_STRINGS[key]||t(key))}
 /** t() with {name} placeholders, filled after the lookup so both languages keep their order. */
 export function tf(key:string,vars:Record<string,string|number>):string{
  let out=t(key);

@@ -5,10 +5,11 @@ import {
   type BuildBody, type Colors, type Lang, type ProductSwitches, type Sells, type SimpleState,
 } from './simpleApi';
 
-export type LogoKind = 'upload' | 'name' | 'none';
+/** keep: the site's current logo · upload: a new picture · name: the shop's name in a clear typeface. */
+export type LogoKind = 'keep' | 'upload' | 'name' | 'none';
 export type NameStyle = 'cairo' | 'plex-arabic' | 'exo';
 export type LangChoice = 'both' | 'ar' | 'en';
-export type PaletteId = 'logo' | 'brick' | 'olive' | 'orange' | 'navy' | 'teal' | 'ink';
+export type PaletteId = 'site' | 'logo' | 'brick' | 'olive' | 'orange' | 'navy' | 'teal' | 'ink';
 
 export type Answers = {
   nameAr: string;
@@ -16,9 +17,13 @@ export type Answers = {
   whatsapp: string;
   logo: LogoKind;
   logoUrl: string;
+  /** The logo the site shows today (its header), offered first as «خلّي الشعار الحالي». */
+  currentLogo: string;
   logoStyle: NameStyle;
   palette: PaletteId;
   logoColors: Colors | null;
+  /** The colours the site has today, offered first as «ألوان موقعك الحالية». */
+  siteColors: Colors | null;
   activity: string;
   sells: Sells;
   languages: LangChoice;
@@ -27,7 +32,7 @@ export type Answers = {
 };
 
 /** The mockup's six ready palettes (studio-simple/data.js): primary, dark, soft surface. */
-export const PALETTES: { id: Exclude<PaletteId, 'logo'>; ar: string; p: string; d: string; s: string }[] = [
+export const PALETTES: { id: Exclude<PaletteId, 'logo' | 'site'>; ar: string; p: string; d: string; s: string }[] = [
   { id: 'brick', ar: 'طوبي', p: '#B3412A', d: '#2B1712', s: '#FBEDE8' },
   { id: 'olive', ar: 'زيتوني', p: '#5C6B1F', d: '#1F2410', s: '#F1F3E4' },
   { id: 'orange', ar: 'برتقالي', p: '#D2600A', d: '#2A1A0C', s: '#FDEFE2' },
@@ -53,8 +58,9 @@ export const STEPS = 5;
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const ARABIC = /[\u0600-\u06FF]/;
 
-export function paletteColors(id: PaletteId, logoColors: Colors | null): Colors {
+export function paletteColors(id: PaletteId, logoColors: Colors | null, siteColors: Colors | null = null): Colors {
   if (id === 'logo' && logoColors) return logoColors;
+  if (id === 'site' && siteColors) return siteColors;
   const p = PALETTES.find(x => x.id === id) ?? PALETTES[0];
   return { primary: p.p, dark: p.d, background: '#FFFFFF', card: p.s, foreground: p.d };
 }
@@ -114,10 +120,17 @@ export function sellsFor(activity: string, can: { products: boolean; services: b
  * First answers: the saved ones when the kit already ran (the owner is changing them), otherwise
  * the shop's own records (`prefill`) and the products record's current display switches.
  */
-export function initialAnswers(state: SimpleState, switches: ProductSwitches | null): Answers {
+export function initialAnswers(state: SimpleState, switches: ProductSwitches | null, site: SiteLook | null = null): Answers {
   const pre = state.prefill ?? {};
   const saved = state.answers ?? null;
-  const name = saved?.name ? { ar: saved.name.ar ?? '', en: saved.name.en ?? '' } : prefillName(pre.name);
+  const brand = typeof site?.header?.brand === 'string' ? site.header.brand.trim().slice(0, 80) : '';
+  const fromStore = prefillName(pre.name);
+  // The header brand is one string the site shows in every language: it fills the field of its
+  // own script, and the other field too unless the shop's records name it in that language.
+  const fromBrand = brand ? (ARABIC.test(brand)
+    ? { ar: brand, en: fromStore.en && !ARABIC.test(fromStore.en) ? fromStore.en : brand }
+    : { ar: ARABIC.test(fromStore.ar) ? fromStore.ar : brand, en: brand }) : null;
+  const name = saved?.name ? { ar: saved.name.ar ?? '', en: saved.name.en ?? '' } : fromBrand ?? fromStore;
   const known = ACTIVITIES.some(a => a.id === pre.activity) ? String(pre.activity) : 'general';
   const activity = saved?.activity && ACTIVITIES.some(a => a.id === saved.activity) ? saved.activity : known;
   const can = { products: pre.has_inventory !== false && (pre.product_count ?? 0) > 0, services: !!pre.has_helpdesk && (pre.service_count ?? 0) > 0 };
@@ -129,14 +142,17 @@ export function initialAnswers(state: SimpleState, switches: ProductSwitches | n
       ? { products: !!kitSells.products && can.products, services: (!!kitSells.services || (pre.service_count ?? 0) > 0) && can.services, track: !!kitSells.track, accounts: !!kitSells.accounts }
       : sellsFor(activity, can);
   const savedLogo = saved?.logo;
-  const logoUrl = savedLogo?.kind === 'upload' && typeof savedLogo.url === 'string' ? savedLogo.url : (pre.logo ?? '');
-  const logo: LogoKind = savedLogo?.kind === 'none' ? 'none' : savedLogo?.kind === 'name' ? 'name' : logoUrl ? 'upload' : 'name';
+  const headerLogo = typeof site?.header?.logo === 'string' && /^(\/|https:\/\/)/.test(site.header.logo) ? site.header.logo : '';
+  const savedUrl = savedLogo?.kind === 'upload' && typeof savedLogo.url === 'string' ? savedLogo.url : '';
+  // The logo the site shows today: its header's, else the one recorded last time, else the workspace's.
+  const currentLogo = headerLogo || savedUrl || (pre.logo ?? '');
+  const logo: LogoKind = savedLogo?.kind === 'name' || savedLogo?.kind === 'none' ? 'name' : currentLogo ? 'keep' : 'name';
   const style = savedLogo?.style === 'plex-arabic' || savedLogo?.style === 'exo' ? savedLogo.style : 'cairo';
+  const siteColors = colorsOf(site?.colors?.light) ?? colorsOf(saved?.colors);
   const savedColors = saved?.colors;
-  const palette = savedColors?.primary ? (PALETTES.find(p => p.p.toLowerCase() === String(savedColors.primary).toLowerCase())?.id ?? 'logo') : 'brick';
-  const logoColors = palette === 'logo' && savedColors && HEX.test(savedColors.primary ?? '') && HEX.test(savedColors.dark ?? '')
-    ? { primary: savedColors.primary!, dark: savedColors.dark!, background: savedColors.background ?? '#FFFFFF', card: savedColors.card ?? '#F4F4F4', foreground: savedColors.foreground ?? savedColors.dark! }
-    : null;
+  const named = savedColors?.primary ? PALETTES.find(p => p.p.toLowerCase() === String(savedColors.primary).toLowerCase())?.id : undefined;
+  const palette: PaletteId = named ?? (siteColors ? 'site' : 'brick');
+  const logoColors: Colors | null = null;
   const langs = saved?.languages;
   const languages: LangChoice = langs && langs.length === 1 ? langs[0] : 'both';
   const showPrices = switches?.recorded_schema ? switches.show_prices : true;
@@ -147,12 +163,23 @@ export function initialAnswers(state: SimpleState, switches: ProductSwitches | n
   return {
     nameAr: name.ar, nameEn: name.en,
     whatsapp: saved?.whatsapp ?? pre.phone ?? '',
-    logo, logoUrl, logoStyle: style,
-    palette: palette === 'logo' && !logoColors ? 'brick' : palette, logoColors,
+    logo, logoUrl: '', currentLogo, logoStyle: style,
+    palette, logoColors, siteColors,
     activity, sells, languages,
     products: { selection, showPrices, showImages, currency: switches?.currency || 'EGP' },
     replace: [],
   };
+}
+
+/** The parts of the site settings the wizard starts from (GET /site/settings). */
+export type SiteLook = { header?: { brand?: unknown; logo?: unknown }; colors?: { light?: Record<string, string> } };
+
+function colorsOf(light: Partial<Record<string, unknown>> | undefined | null): Colors | null {
+  if (!light) return null;
+  const hex = (k: string) => (typeof light[k] === 'string' && HEX.test(light[k] as string) ? (light[k] as string).toUpperCase() : '');
+  const primary = hex('primary'), dark = hex('dark');
+  if (!primary || !dark) return null;
+  return { primary, dark, background: hex('background') || '#FFFFFF', card: hex('card') || '#F4F4F4', foreground: hex('foreground') || dark };
 }
 
 export type StepProblem = '' | 'name' | 'whatsapp' | 'logo' | 'too_many';
@@ -182,8 +209,10 @@ export function buildBody(a: Answers, stateToken: string, consentVersion: string
     state_token: stateToken,
     name: namesFor(a),
     whatsapp: normalizeWhatsapp(a.whatsapp).value,
-    logo: a.logo === 'upload' && a.logoUrl ? { kind: 'upload', url: a.logoUrl } : a.logo === 'name' ? { kind: 'name', style: a.logoStyle } : { kind: 'none' },
-    colors: paletteColors(a.palette, a.logoColors),
+    logo: a.logo === 'keep' && a.currentLogo ? { kind: 'upload', url: a.currentLogo }
+      : a.logo === 'upload' && a.logoUrl ? { kind: 'upload', url: a.logoUrl }
+      : a.logo === 'name' ? { kind: 'name', style: a.logoStyle } : { kind: 'none' },
+    colors: paletteColors(a.palette, a.logoColors, a.siteColors),
     languages: langList(a.languages),
     activity: a.activity,
     sells: { ...a.sells },

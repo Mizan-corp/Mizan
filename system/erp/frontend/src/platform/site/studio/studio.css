@@ -636,3 +636,4 @@
 .native-card-connect{margin:10px 0;padding:10px;border:1px dashed #b5a1ca;border-radius:7px;background:#faf7fd}
 .native-card-connect button{width:100%}
 .native-card-connect p{margin:6px 0 0;font-size:11px}
+.preview-frame .mz-order-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:10px 0;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}.preview-frame .mz-order-number{font-weight:700;direction:ltr;unicode-bidi:isolate}.preview-frame .mz-order-total{margin-inline-start:auto}

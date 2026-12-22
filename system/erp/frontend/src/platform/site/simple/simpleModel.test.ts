@@ -1,11 +1,11 @@
-import {describe,it,expect,afterEach} from 'vitest';
+import {describe,it,expect,afterEach,vi} from 'vitest';
 import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {advancedForced,chooseMode,modeUrl} from './studioMode';
 import {buildBody,initialAnswers,namesFor,normalizeWhatsapp,paletteColors,readableOn,sellsFor,stepProblem} from './wizardModel';
 import {colorsFromPixels} from './logoColors';
-import {planStatus,rows,wantedRoles} from './plan';
-import {SIMPLE_STRINGS,tf} from './simpleStrings';
+import {pageName,pageRows,pendingFromPlan,planRows,planStatus,wantedRoles} from './plan';
+import {SIMPLE_LANG_KEY,SIMPLE_STRINGS,simpleDefaultLang,tf} from './simpleStrings';
 import {setUILang,t} from '../studio/uiStrings';
 import type {ProductSwitches,SimpleState} from './simpleApi';
 
@@ -29,9 +29,12 @@ describe('which Studio opens',()=>{
   expect(chooseMode('?mode=simple','advanced',true)).toBe('simple');
   // The flag still decides: asking for simple in a workspace without it opens the advanced one.
   expect(chooseMode('?mode=simple',null,false)).toBe('advanced');
-  // ?simple=1 shows today's Studio home with the opt-in card, even where the flag is on.
-  expect(chooseMode('?simple=1',null,true)).toBe('advanced');
-  expect(chooseMode('?simple=1&mode=simple',null,true)).toBe('simple');
+  // ?simple=1 is the opt-in address: an opted-in workspace opens the Simple Studio there, even
+  // over a stored advanced choice; one that is not on gets today's Studio with the card.
+  expect(chooseMode('?simple=1',null,true)).toBe('simple');
+  expect(chooseMode('?simple=1','advanced',true)).toBe('simple');
+  expect(chooseMode('?simple=1',null,false)).toBe('advanced');
+  expect(chooseMode('?simple=1&mode=advanced',null,true)).toBe('advanced');
  });
  it('builds the switch address and drops the page deep link for simple',()=>{
   expect(modeUrl('https://erp.example/studio-preview.html?page=p1','advanced')).toBe('/studio-preview.html?page=p1&mode=advanced');
@@ -68,11 +71,43 @@ describe('the wizard answers',()=>{
  it('reads the saved answers when the kit already ran',()=>{
   const a=initialAnswers({...wirya,built:true,answers:{name:{ar:'وريا',en:'Wirya'},whatsapp:'+201067790350',logo:{kind:'upload',url:'/uploads/x.png'},colors:{primary:'#1D3A6E',dark:'#0E1A30',background:'#FFFFFF',card:'#F6EFD9',foreground:'#0E1A30'},languages:['ar'],activity:'maintenance',sells:{products:false,services:true,track:true,accounts:false}}},null);
   expect(a.nameEn).toBe('Wirya');
-  expect(a.logo).toBe('upload');
-  expect(a.logoUrl).toBe('/uploads/x.png');
+  expect(a.logo).toBe('keep');
+  expect(a.currentLogo).toBe('/uploads/x.png');
   expect(a.palette).toBe('navy');
   expect(a.languages).toBe('ar');
   expect(a.sells).toEqual({products:false,services:true,track:true,accounts:false});
+ });
+ it('starts from what the site already has: its brand, its logo and its colours',()=>{
+  const site={header:{brand:'Wirya',logo:'/uploads/t/w/logo.png'},colors:{light:{primary:'#0b6cf0',dark:'#0A2540',background:'#FFFFFF',card:'#EAF2FE'}}};
+  const a=initialAnswers({...wirya,prefill:{...wirya.prefill,name:null}},freshSwitches,site);
+  expect([a.nameAr,a.nameEn]).toEqual(['Wirya','Wirya']);
+  expect(a.logo).toBe('keep');
+  expect(a.currentLogo).toBe('/uploads/t/w/logo.png');
+  expect(a.palette).toBe('site');
+  expect(a.siteColors).toEqual({primary:'#0B6CF0',dark:'#0A2540',background:'#FFFFFF',card:'#EAF2FE',foreground:'#0A2540'});
+  const body=buildBody(a,'x');
+  expect(body.logo).toEqual({kind:'upload',url:'/uploads/t/w/logo.png'});
+  expect(body.colors.primary).toBe('#0B6CF0');
+  expect(body.name).toEqual({ar:'Wirya',en:'Wirya'});
+  // An Arabic brand fills the Arabic name and keeps the shop's English one.
+  const b=initialAnswers({...wirya,prefill:{...wirya.prefill,name:'Wirya'}},null,{header:{brand:'وريا'}});
+  expect([b.nameAr,b.nameEn]).toEqual(['وريا','Wirya']);
+  // No logo anywhere: the name stands in for it; a site without colours starts on a palette.
+  const c=initialAnswers(wirya,null,{});
+  expect([c.logo,c.palette]).toEqual(['name','brick']);
+  // A logo address the renderer would refuse is not offered.
+  expect(initialAnswers(wirya,null,{header:{logo:'javascript:x'}}).logo).toBe('name');
+ });
+ it('opens in Arabic for an Arabic shop, an Arabic browser or an Arabic ERP, unless the owner chose',()=>{
+  const store=new Map<string,string>();
+  vi.stubGlobal('localStorage',{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>{store.set(k,v)},removeItem:(k:string)=>{store.delete(k)}});
+  expect(simpleDefaultLang(true,{erp:'en',browser:['en-US']})).toBe('ar');
+  expect(simpleDefaultLang(false,{erp:'en',browser:['ar-EG','en']})).toBe('ar');
+  expect(simpleDefaultLang(false,{erp:null,browser:['en-US']})).toBe('ar');
+  expect(simpleDefaultLang(false,{erp:'en',browser:['en-US']})).toBe('en');
+  localStorage.setItem(SIMPLE_LANG_KEY,'en');
+  expect(simpleDefaultLang(true,{erp:'ar',browser:['ar']})).toBe('en');
+  vi.unstubAllGlobals();
  });
  it('follows the activity the way the mockup does',()=>{
   expect(sellsFor('healthcare',{products:true,services:true})).toEqual({products:false,services:true,track:false,accounts:false});
@@ -142,19 +177,55 @@ describe('the built site list',()=>{
   expect(wantedRoles({sells:{products:true,services:true,track:false,accounts:false}},6)).toEqual(['home','shop','category','product','cart','checkout','services','contact','policies']);
   expect(wantedRoles({sells:{products:true,services:false,track:true,accounts:true}},0)).toEqual(['home','shop','product','cart','checkout','track','account','contact','policies']);
  });
- it('says what the build did in plain words',()=>{
+ it('says what the build did in plain words, with a kind that is not only a colour',()=>{
   setUILang('en');
-  expect(planStatus({action:'create'}).status).toBe('Made');
-  expect(planStatus({action:'keep',reason:'owner_edited'})).toEqual({status:'Left as it is: you edited it',tone:'info'});
-  expect(planStatus({action:'keep',reason:'owner_page'}).tone).toBe('info');
-  expect(planStatus({action:'skipped',skipped:'no_permission'}).tone).toBe('warn');
-  expect(planStatus({action:'something_new'}).status).toBe('Left as it is');
+  expect(planStatus({action:'create'})).toEqual({status:'New page',kind:'new'});
+  expect(planStatus({action:'unchanged'}).kind).toBe('same');
+  expect(planStatus({action:'refresh'}).kind).toBe('updated');
+  expect(planStatus({action:'keep',reason:'owner_edited'})).toEqual({status:'Left as it is, not changed',kind:'kept'});
+  expect(planStatus({action:'skipped',skipped:'no_permission'}).kind).toBe('warn');
+  expect(planStatus({action:'something_new'}).kind).toBe('kept');
  });
- it('shows cart and checkout as one line with the worse status',()=>{
+ it('lists one row per page by its own name and address; a kept page never shows what would have been built',()=>{
   setUILang('ar');
-  const r=rows(['home','cart','checkout'],role=>role==='checkout'?planStatus({action:'keep',reason:'owner_page'}):planStatus({action:'create'}),{products:12,categories:[],activity:'retail'});
-  expect(r.map(x=>x.title)).toEqual(['الرئيسية','السلة وإتمام الطلب']);
-  expect(r[1].tone).toBe('info');
+  const names=new Map([['cart',{ar:'السلة',en:'Cart'}],['checkout',{ar:'إتمام الطلب',en:'Checkout'}],['home',{ar:'وريا',en:'Wirya'}]]);
+  const plan=[{role:'checkout' as const,slug:'checkout',action:'keep',reason:'owner_page'},{role:'home' as const,slug:'home',action:'create'},{role:'cart' as const,slug:'cart',action:'keep',reason:'owner_page'}];
+  const r=planRows(plan,names,{products:12,categories:[],activity:'retail'});
+  expect(r.map(x=>[x.title,x.address,x.kind])).toEqual([['وريا','/home','new'],['السلة','/cart','kept'],['إتمام الطلب','/checkout','kept']]);
+  expect(r[1].detail).toBe('صفحة عملتها بنفسك');
+  expect(r[1].detail).not.toContain('الدفع عند الاستلام');
+  setUILang('en');
+  expect(planRows(plan,names,{products:12,categories:[],activity:'retail'})[1].title).toBe('Cart');
+ });
+ it('while building, names the owner\'s kept pages as theirs and shows kit content only for pages it makes',()=>{
+  setUILang('ar');
+  const names=new Map([['home',{ar:'وريا للكمبيوتر'}],['cart',{ar:'سلة المشتريات'}]]);
+  const plan=[{role:'home' as const,slug:'home',action:'keep',reason:'owner_page'},{role:'cart' as const,slug:'cart',action:'keep',reason:'owner_page'},{role:'product' as const,slug:'product',action:'create'}];
+  const r=pendingFromPlan(plan,names,{products:6,categories:[],activity:'retail'},['cart']);
+  expect(r.map(x=>[x.title,x.detail,x.kind])).toEqual([
+   ['وريا للكمبيوتر','صفحة عملتها بنفسك','pending'],
+   ['صفحة لكل منتج','بالصورة والسعر وزرار «أضف إلى السلة»','pending'],
+   ['سلة المشتريات','المنتجات اللي العميل اختارها','pending'],
+  ]);
+ });
+ it('names the pages on return, with who made them and whether they are live',()=>{
+  setUILang('ar');
+  const names=new Map([['about',{ar:'عن المحل'}],['shop',{ar:'المتجر'}]]);
+  const r=pageRows([
+   {id:'a',slug:'about',role:null,kit_state:'owner',status:'published',is_home:false,has_draft:false},
+   {id:'s',slug:'shop',role:'shop',kit_state:'untouched',status:'published',is_home:false,has_draft:true},
+   {id:'x',slug:'old',role:null,kit_state:'owner',status:'archived',is_home:false,has_draft:false},
+  ],names,{products:3,categories:[],activity:''});
+  expect(r.map(x=>[x.title,x.address,x.status])).toEqual([
+   ['المتجر','/shop','عملها المعالج · منشورة، وفيها تعديلات لسه مش منشورة'],
+   ['عن المحل','/about','صفحة عملتها بنفسك · منشورة'],
+  ]);
+  expect(r[1].kind).toBe('kept');
+ });
+ it('picks the page title in the screen language, then the other one',()=>{
+  expect(pageName({ar:'السلة',en:'Cart'},'en')).toBe('Cart');
+  expect(pageName({ar:'السلة'},'en')).toBe('السلة');
+  expect(pageName(undefined,'ar')).toBe('');
  });
 });
 

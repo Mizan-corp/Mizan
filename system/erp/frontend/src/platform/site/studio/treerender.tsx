@@ -287,7 +287,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       // Studio always renders the inert sample (mirrors render.py without
       // cart data): sample lines that can never post.
       const cartTitle = typeof c.title === 'string' ? c.title : '';
-      const cartSample: [string, string, number, string][] = [['Sample product', '0.00', 1, '0.00'], ['Another sample', '0.00', 2, '0.00']];
+      const cartSample: [string, string, number, string][] = [[sampleCopy(lang, 'product'), '0.00', 1, '0.00'], [sampleCopy(lang, 'product2'), '0.00', 2, '0.00']];
       inner = (
         <div className="mz-cart mz-cart-inert">
           {cartTitle && <p className="mz-cart-title">{cartTitle}</p>}
@@ -383,7 +383,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
           {addrTitle && <p className="mz-form-title">{addrTitle}</p>}
           <div className="mz-address-row">
             <span className="mz-address-badge">{String(c.default_badge ?? 'Default')}</span>
-            <p className="mz-address-line">Sample recipient &middot; Sample address</p>
+            <p className="mz-address-line">{sampleCopy(lang, 'recipient')}</p>
           </div>
           <div className="mz-address-row">
             <div className="mz-form-field">
@@ -430,7 +430,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
         <div className="mz-form mz-form-inert mz-wishlist">
           {wlTitle && <p className="mz-form-title">{wlTitle}</p>}
           <div className="mz-wish-row">
-            <span className="mz-wish-name">Sample product</span>
+            <span className="mz-wish-name">{sampleCopy(lang, 'product')}</span>
             <button className="mz-button mz-button-ghost" type="button" disabled>
               {String(c.remove_label ?? 'Remove')}
             </button>
@@ -449,8 +449,8 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       inner = (
         <div className="mz-services mz-services-inert">
           {svTitle && <p className="mz-form-title">{svTitle}</p>}
-          {[['Sample service', 'One line about this service.', '100 EGP'],
-            ['Another service', 'What it covers, in your own words.', '250 EGP']].map(([name, desc, price]) => (
+          {[[sampleCopy(lang, 'service'), sampleCopy(lang, 'service_desc'), sampleCopy(lang, 'price')],
+            [sampleCopy(lang, 'service2'), sampleCopy(lang, 'service2_desc'), sampleCopy(lang, 'price2')]].map(([name, desc, price]) => (
             <div className="mz-service" key={name}>
               <p className="mz-service-name">{name}</p>
               <p className="mz-service-desc">{desc}</p>
@@ -813,6 +813,17 @@ export default function TreePreview({ tree, lang, device, theme }: { tree: PageN
 
 // A list variant turns the block's own lines into real list markup, mirroring render.py's
 // _text_list_html: an existing list is kept, otherwise each top-level paragraph is one item.
+// Inert sample copy in the page's language (mirrors render.py's _SAMPLE_COPY).
+const SAMPLE_COPY = {
+  ar: { recipient: 'اسم المستلم · العنوان', product: 'منتج للتجربة', product2: 'منتج تاني للتجربة', service: 'خدمة للتجربة', service2: 'خدمة تانية',
+        service_desc: 'سطر عن الخدمة دي.', service2_desc: 'اللي بتشمله، بكلامك.', price: '100 ج.م', price2: '250 ج.م' },
+  en: { recipient: 'Sample recipient · Sample address', product: 'Sample product', product2: 'Another sample', service: 'Sample service', service2: 'Another service',
+        service_desc: 'One line about this service.', service2_desc: 'What it covers, in your own words.', price: '100 EGP', price2: '250 EGP' },
+};
+export function sampleCopy(lang: string, key: keyof typeof SAMPLE_COPY['en']): string {
+  return SAMPLE_COPY[lang.split('-')[0] === 'ar' ? 'ar' : 'en'][key];
+}
+
 export function textListHtml(html: string, tag: 'ul' | 'ol'): string {
   const clean = sanitizeHtml(html);
   if (/<(ul|ol)[\s>]/i.test(clean)) return clean;

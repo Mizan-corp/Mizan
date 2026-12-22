@@ -4,13 +4,14 @@
 export const MODE_KEY = 'mizan.studio.mode';
 
 /** The advanced Studio is forced by `?mode=advanced`, by a page deep link (`?page=<id>`, until
-    the on-page editor ships), by `?simple=1` (today's Studio home carries the opt-in card there)
-    or by the mode the owner chose last time. `?mode=simple` wins. */
+    the on-page editor ships) or by the mode the owner chose last time. `?mode=simple` and
+    `?simple=1` (the opt-in address) win: an opted-in workspace opens the Simple Studio there. */
 export function advancedForced(search: string, stored: string | null): boolean {
   const q = new URLSearchParams(search);
   if (q.get('mode') === 'simple') return false;
   if (q.get('mode') === 'advanced') return true;
-  if (q.get('page') || q.get('simple') === '1') return true;
+  if (q.get('page')) return true;
+  if (q.get('simple') === '1') return false;
   return stored === 'advanced';
 }
 

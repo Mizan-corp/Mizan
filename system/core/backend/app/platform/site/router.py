@@ -247,6 +247,8 @@ router.include_router(simple_router)
 # A workspace's own opt-in to the Simple Studio (ADR-017 D6).
 from .simple_opt_in import router as simple_opt_in_router
 router.include_router(simple_opt_in_router)
+from .simple.preview import router as simple_preview_router
+router.include_router(simple_preview_router)
 
 # Site media library (studio image upload/list/delete).
 from .media import media_router

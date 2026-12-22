@@ -13,3 +13,8 @@
 .mz-simple-optin-t b{font-family:var(--font-display);font-size:16px;font-weight:800}
 .mz-simple-optin-t small{color:var(--ink-2);font-size:13px;line-height:1.6}
 .mz-simple-optin-t small.is-err{color:#8E3434}
+.sm-seg{display:inline-flex;background:var(--sand-2);border-radius:999px;padding:3px;gap:2px}
+.sm-seg button{padding:7px 14px;border-radius:999px;font-size:13.5px;color:var(--ink-2);background:none;border:0;min-height:36px}
+.sm-seg button.on{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(31,42,38,.12)}
+.sm-lang button{font-family:'IBM Plex Sans Arabic','IBM Plex Sans',system-ui,sans-serif}
+.mz-optin-lang{margin-top:6px;justify-self:start}

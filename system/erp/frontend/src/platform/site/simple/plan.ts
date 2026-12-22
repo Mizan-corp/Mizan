@@ -1,11 +1,18 @@
-// What the "your site is ready" list says about each page the kit makes: a plain name, what is
-// on it, and what the build did with it (ADR-017 D2.4) in the owner's words.
-import type { ChromePlan, KitState, PlanItem, RecordPlan, Role, SimplePage } from './simpleApi';
+// What the site lists say about each page: its real name and address, what is on it, and what
+// the build did with it (ADR-017 D2.4) in the owner's words. One row per page. A page the build
+// left alone says so in words and with its own mark, never only with a colour.
+import type { ChromePlan, PlanItem, RecordPlan, Role, SimplePage } from './simpleApi';
 import type { Answers } from './wizardModel';
 import { t, tf } from './simpleStrings';
 import { getUILang } from '../studio/uiStrings';
 
-export type Row = { key: string; roles: Role[]; title: string; detail: string; status: string; tone: 'ok' | 'info' | 'warn' };
+/** new: the build made it · updated: it rewrote it · same: nothing to change · kept: the owner's
+    page or edit, left alone · warn: needs someone else · pending: not built yet. */
+export type Kind = 'new' | 'updated' | 'same' | 'kept' | 'warn' | 'pending';
+export type Row = { key: string; title: string; address?: string; detail: string; status: string; kind: Kind };
+export type PageNames = Map<string, Record<string, string>>;
+
+export const ORDER: Role[] = ['home', 'shop', 'category', 'product', 'cart', 'checkout', 'services', 'track', 'account', 'contact', 'policies'];
 
 /** The roles the kit makes for these answers, in the order the list shows them (D2.1). */
 export function wantedRoles(a: Pick<Answers, 'sells'>, categoryCount: number): Role[] {
@@ -28,7 +35,8 @@ export function roleTitle(role: Role, activity = ''): string {
     case 'shop': return t('المتجر');
     case 'category': return t('صفحة لكل فئة');
     case 'product': return t('صفحة لكل منتج');
-    case 'cart': case 'checkout': return t('السلة وإتمام الطلب');
+    case 'cart': return t('السلة');
+    case 'checkout': return t('إتمام الطلب');
     case 'services': return activity === 'healthcare' ? t('الخدمات وطلب ميعاد') : t('الخدمات وطلب خدمة');
     case 'track': return t('تتبع الصيانة بالكود');
     case 'account': return t('حساب للعميل');
@@ -43,7 +51,8 @@ export function roleDetail(role: Role, info: { products: number | null; categori
     case 'shop': return info.products === null ? t('كل منتجاتك اللي في الموقع') : tf('كل الـ {n} منتج اللي في الموقع', { n: info.products });
     case 'category': return info.categories.length ? tf('{n} فئات: {names}', { n: info.categories.length, names: info.categories.slice(0, 8).join(getUILang() === 'ar' ? '، ' : ', ') }) : t('من فئات المخزن');
     case 'product': return t('بالصورة والسعر وزرار «أضف إلى السلة»');
-    case 'cart': case 'checkout': return t('الدفع عند الاستلام');
+    case 'cart': return t('المنتجات اللي العميل اختارها');
+    case 'checkout': return t('الدفع عند الاستلام');
     case 'services': return t('من الدعم الفني');
     case 'track': return t('العميل يكتب الكود ورقمه ويعرف جهازه وصل لفين');
     case 'account': return t('طلباتي وعناويني ومحفوظاتي');
@@ -52,49 +61,80 @@ export function roleDetail(role: Role, info: { products: number | null; categori
   }
 }
 
+/** A page's own title in the screen's language, then the other one. */
+export function pageName(titles: Record<string, string> | undefined, lang = getUILang()): string {
+  if (!titles) return '';
+  const pick = (l: string) => (typeof titles[l] === 'string' ? titles[l].trim() : '');
+  return pick(lang) || pick(lang === 'ar' ? 'en' : 'ar') || Object.values(titles).find(v => typeof v === 'string' && v.trim())?.trim() || '';
+}
+
+const keptWhy = (reason: string | undefined): string =>
+  reason === 'owner_page' ? t('صفحة عملتها بنفسك') : reason === 'owner_edited' ? t('إنت عدّلت فيها') : reason === 'archived' ? t('مؤرشفة') : reason === 'not_wanted' ? t('مش مطلوبة في إجاباتك دلوقتي') : '';
+
 /** One plan entry in plain words. Unknown actions read as "left as it is", never as an error. */
-export function planStatus(item: Pick<PlanItem, 'action' | 'reason'> & { skipped?: string }): { status: string; tone: Row['tone'] } {
+export function planStatus(item: Pick<PlanItem, 'action' | 'reason'> & { skipped?: string }): { status: string; kind: Kind } {
   const reason = item.reason ?? '';
-  if (item.action === 'skipped' || item.skipped === 'no_permission' || reason === 'no_permission') return { status: t('محتاجة صلاحية: اطلب من صاحب المحل'), tone: 'warn' };
-  if (item.action === 'create') return { status: t('اتعملت'), tone: 'ok' };
-  if (item.action === 'replace' || reason === 'replace' || reason === 'replaced') return { status: t('اتبدّلت بالجديدة، والقديمة محفوظة'), tone: 'ok' };
-  if (item.action === 'refresh') return { status: t('اتحدّثت من بياناتك'), tone: 'ok' };
-  if (item.action === 'unchanged') return { status: t('جاهزة، زي ما هي'), tone: 'ok' };
-  if (reason === 'owner_edited') return { status: t('سبناها زي ما هي: إنت عدّلت فيها'), tone: 'info' };
-  if (reason === 'owner_page') return { status: t('صفحة عملتها بنفسك، سبناها زي ما هي'), tone: 'info' };
-  if (reason === 'archived') return { status: t('مؤرشفة، سبناها زي ما هي'), tone: 'info' };
-  if (reason === 'not_wanted') return { status: t('مش مطلوبة دلوقتي، سبناها زي ما هي'), tone: 'info' };
-  return { status: t('سبناها زي ما هي'), tone: 'info' };
+  if (item.action === 'skipped' || item.skipped === 'no_permission' || reason === 'no_permission') return { status: t('محتاجة صلاحية: اطلب من صاحب المحل'), kind: 'warn' };
+  if (item.action === 'create') return { status: t('صفحة جديدة'), kind: 'new' };
+  if (item.action === 'replace' || reason === 'replace' || reason === 'replaced') return { status: t('اتبدّلت بالجديدة، والقديمة محفوظة'), kind: 'updated' };
+  if (item.action === 'refresh') return { status: t('اتحدّثت من بياناتك'), kind: 'updated' };
+  if (item.action === 'unchanged') return { status: t('جاهزة، زي ما هي'), kind: 'same' };
+  return { status: t('سبناها زي ما هي، ما اتغيّرتش'), kind: 'kept' };
 }
 
-export function pageStatus(p: Pick<SimplePage, 'kit_state' | 'status'>): { status: string; tone: Row['tone'] } {
-  const state: Record<KitState, string> = {
-    untouched: p.status === 'published' ? t('منشورة') : t('مسودة جاهزة'),
-    edited: t('إنت عدّلت فيها'),
-    owner: t('صفحة عملتها بنفسك'),
-    archived: t('مؤرشفة'),
-  };
-  return { status: state[p.kit_state] ?? state.untouched, tone: p.kit_state === 'untouched' ? 'ok' : 'info' };
+/** Rows for what a build did: one per page, in the site's order. A page the build kept shows its
+    own name and address and why it was kept, never what the kit would have put there. */
+export function planRows(plan: PlanItem[], names: PageNames, info: { products: number | null; categories: string[]; activity: string }): Row[] {
+  const rank = (r: Role) => { const i = ORDER.indexOf(r); return i < 0 ? ORDER.length : i; };
+  return [...plan].sort((a, b) => rank(a.role) - rank(b.role)).map(item => {
+    const s = planStatus(item);
+    const own = pageName(names.get(item.slug));
+    if (s.kind === 'kept') {
+      return { key: item.slug, title: own || roleTitle(item.role, info.activity), address: '/' + item.slug, detail: keptWhy(item.reason), ...s };
+    }
+    return { key: item.slug, title: own || roleTitle(item.role, info.activity), address: '/' + item.slug, detail: roleDetail(item.role, info), ...s };
+  });
 }
 
-/** Rows for the list: cart and checkout share a line; the line's status is its worst page's. */
-export function rows(roles: Role[], statusOf: (role: Role) => { status: string; tone: Row['tone'] } | null, info: { products: number | null; categories: string[]; activity: string }): Row[] {
-  const out: Row[] = [];
-  for (const role of roles) {
-    if (role === 'checkout' && roles.includes('cart')) continue;
-    const group: Role[] = role === 'cart' && roles.includes('checkout') ? ['cart', 'checkout'] : [role];
-    const states = group.map(statusOf).filter((s): s is { status: string; tone: Row['tone'] } => !!s);
-    const worst = states.find(s => s.tone === 'warn') ?? states.find(s => s.tone === 'info') ?? states[0] ?? { status: '', tone: 'ok' as const };
-    out.push({ key: group.join('+'), roles: group, title: roleTitle(role, info.activity), detail: roleDetail(role, info), status: worst.status, tone: worst.tone });
-  }
-  return out;
+/** Rows for the pages the wizard is about to make (the build list while it runs). */
+export function pendingRows(roles: Role[], info: { products: number | null; categories: string[]; activity: string }, names: PageNames = new Map()): Row[] {
+  // A page that already exists at the kit's address keeps its own name here too.
+  return roles.map(role => ({ key: role, title: pageName(names.get(role)) || roleTitle(role, info.activity), address: '/' + role, detail: roleDetail(role, info), status: '', kind: 'pending' as const }));
+}
+
+/** The build list while it runs, once the preview said what will happen: the owner's pages that
+    stay are named as theirs, never described with what the kit would have put there. */
+export function pendingFromPlan(plan: PlanItem[], names: PageNames, info: { products: number | null; categories: string[]; activity: string }, replace: string[] = []): Row[] {
+  return planRows(plan.map(x => (x.action === 'keep' && x.reason === 'owner_page' && replace.includes(x.role) ? { ...x, action: 'replace' } : x)), names, info)
+    .map(r => ({ ...r, status: '', kind: 'pending' as const }));
+}
+
+/** Rows for the site as it is (coming back later): every page by its own name and address. */
+/** A page's place in the site's order: its kit role, or the role its address names (an owner's
+    own /home or /cart sits where the kit's would). */
+export function pageRank(p: Pick<SimplePage, 'role' | 'slug'>): number {
+  const i = ORDER.indexOf((p.role ?? p.slug) as Role);
+  return i < 0 ? ORDER.length : i;
+}
+
+export function pageRows(pages: SimplePage[], names: PageNames, info: { products: number | null; categories: string[]; activity: string }): Row[] {
+  return pages.filter(p => p.status !== 'archived').sort((a, b) => pageRank(a) - pageRank(b)).map(p => {
+    const own = pageName(names.get(p.slug));
+    const state = p.status === 'published' ? (p.has_draft ? t('منشورة، وفيها تعديلات لسه مش منشورة') : t('منشورة')) : t('مسودة، لسه مش منشورة');
+    const origin = p.kit_state === 'owner' ? t('صفحة عملتها بنفسك') : p.kit_state === 'edited' ? t('عملها المعالج، وإنت عدّلت فيها') : t('عملها المعالج');
+    const kind: Kind = p.kit_state === 'owner' || p.kit_state === 'edited' ? 'kept' : 'same';
+    return { key: p.id, title: own || (p.role ? roleTitle(p.role, info.activity) : '/' + p.slug), address: '/' + p.slug,
+             detail: p.role && p.kit_state !== 'owner' ? roleDetail(p.role, info) : '', status: origin + ' · ' + state, kind };
+  });
 }
 
 /** The header, footer and colours line (D2.2, D2.4): the kit never touches them on a live site. */
 export function chromeRow(c: ChromePlan): Row {
   const live = c.reason === 'kept_live_site', own = c.reason === 'owner_settings';
-  const base = c.action === 'keep' ? { status: live ? t('زي ما هي، عشان موقعك شغّال دلوقتي') : own ? t('سبناها زي ما هي: إنت عملتها') : t('سبناها زي ما هي'), tone: 'info' as const } : planStatus(c);
-  return { key: 'chrome', roles: [], title: t('الألوان والشعار والقائمة'), detail: t('فوق كل صفحة وتحتها'), ...base };
+  const base = c.action === 'keep'
+    ? { status: live ? t('زي ما هي، عشان موقعك شغّال دلوقتي') : own ? t('سبناها زي ما هي: إنت عملتها') : t('سبناها زي ما هي، ما اتغيّرتش'), kind: 'kept' as const }
+    : c.action === 'create' ? { status: t('اتعملت'), kind: 'new' as const } : planStatus(c);
+  return { key: 'chrome', title: t('الألوان والشعار والقائمة'), detail: t('فوق كل صفحة وتحتها'), ...base };
 }
 
 /** The products record line: how many products the build left on the site. */
@@ -102,8 +142,9 @@ export function productsRow(p: RecordPlan): Row {
   const n = typeof p.on_site === 'number' ? p.on_site : null;
   const detail = n === null ? t('اللي شغّلت «يظهر في الموقع» بتاعها') : tf('{n} منتج في الموقع', { n });
   if (p.action === 'skipped') {
-    const status = p.reason === 'no_permission' ? t('محتاجة صلاحية: اطلب من صاحب المحل') : t('سبناها زي ما هي');
-    return { key: 'products', roles: [], title: t('المنتجات في الموقع'), detail, status, tone: p.reason === 'no_permission' ? 'warn' : 'info' };
+    return { key: 'products', title: t('المنتجات في الموقع'), detail,
+             status: p.reason === 'no_permission' ? t('محتاجة صلاحية: اطلب من صاحب المحل') : t('سبناها زي ما هي، ما اتغيّرتش'),
+             kind: p.reason === 'no_permission' ? 'warn' : 'kept' };
   }
-  return { key: 'products', roles: [], title: t('المنتجات في الموقع'), detail, status: p.action === 'write' ? t('اتسجّلت') : t('جاهزة، زي ما هي'), tone: 'ok' };
+  return { key: 'products', title: t('المنتجات في الموقع'), detail, status: p.action === 'write' ? t('اتسجّلت') : t('جاهزة، زي ما هي'), kind: p.action === 'write' ? 'updated' : 'same' };
 }

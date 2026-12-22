@@ -8,13 +8,21 @@ import ProductPicker from './ProductPicker';
 import {t,tf} from './simpleStrings';
 import {peekTheme,peekTree} from './peek';
 import {colorsFromImage} from './logoColors';
-import {roleTitle,rows,wantedRoles,type Row} from './plan';
-import {ACTIVITIES,PALETTES,STEPS,buildBody,initialAnswers,paletteColors,sellsFor,stepProblem,type Answers,type LangChoice,type NameStyle,type StepProblem} from './wizardModel';
+import {pageName,pendingFromPlan,pendingRows,roleTitle,wantedRoles,type Kind,type PageNames,type Row} from './plan';
+import {ACTIVITIES,PALETTES,STEPS,buildBody,initialAnswers,sellsFor,stepProblem,type Answers,type LangChoice,type SiteLook,type StepProblem} from './wizardModel';
 import type {BuildBody,BuildResult,ChoiceProduct,PlanItem,ProductSwitches,Role,SimpleClient,SimpleState} from './simpleApi';
 
-const CHECK=<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5"/></svg>;
-const NAME_FONTS:Record<NameStyle,string>={cairo:"'Cairo','IBM Plex Sans Arabic',sans-serif",'plex-arabic':"'IBM Plex Sans Arabic','IBM Plex Sans',sans-serif",exo:"'Exo','IBM Plex Sans Arabic',sans-serif"};
-const NAME_LABELS:Record<NameStyle,string>={cairo:'تقيل','plex-arabic':'هادي',exo:'حديث'};
+const svg=(d:ReactNode)=><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>;
+const CHECK=svg(<path d="M20 6 9 17l-5-5"/>);
+/** One mark per kind, so "new" and "kept" differ in shape and words, not only in colour. */
+export const MARKS:Record<Kind,ReactNode>={
+ new:svg(<path d="M12 5v14M5 12h14"/>),
+ updated:svg(<><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></>),
+ same:CHECK,
+ kept:svg(<><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></>),
+ warn:svg(<><path d="M12 8v5"/><path d="M12 16.5v.5"/></>),
+ pending:CHECK,
+};
 const LOGO_TYPES=['image/png','image/jpeg','image/gif','image/webp'];
 const REPLACE_STEP=6,BUILD_STEP=7;
 
@@ -27,6 +35,9 @@ export type WizardProps={
  blocked:Blocked;
  products:ChoiceProduct[];
  categories:{id:string;name:string}[];
+ /** The site as it is today (GET /site/settings) and its pages' own names, by address. */
+ site?:SiteLook|null;
+ names?:PageNames;
  rebuild?:boolean;
  onState:(next:SimpleState)=>void;
  onSwitches:()=>void;
@@ -34,16 +45,20 @@ export type WizardProps={
  onCancel?:()=>void;
 };
 
-function Opt({on,title,desc,onClick,extra}:{on:boolean;title:string;desc?:string;onClick:()=>void;extra?:ReactNode}){
- return <button type="button" className={'sm-opt'+(on?' on':'')} aria-pressed={on} onClick={onClick}><span className="sm-dot" aria-hidden/><span className="sm-opt-t"><b>{title}</b>{desc&&<small>{desc}</small>}</span>{extra}</button>;
+function Opt({on,title,desc,onClick,extra,disabled}:{on:boolean;title:string;desc?:string;onClick:()=>void;extra?:ReactNode;disabled?:boolean}){
+ return <button type="button" className={'sm-opt'+(on?' on':'')} aria-pressed={on} onClick={onClick} disabled={disabled}><span className="sm-dot" aria-hidden/><span className="sm-opt-t"><b>{title}</b>{desc&&<small>{desc}</small>}</span>{extra}</button>;
 }
 function Toggle({id,on,title,desc,onChange,disabled,note}:{id:string;on:boolean;title:string;desc:ReactNode;onChange:(v:boolean)=>void;disabled?:boolean;note?:string}){
  return <div className={'sm-setrow'+(disabled?' is-off':'')}><label className="sm-setrow-t" htmlFor={id}><b>{title}</b><small>{desc}</small>{note&&<small className="sm-ask">{note}</small>}</label><span className="sm-tgl"><input type="checkbox" role="switch" id={id} checked={on} disabled={disabled} onChange={e=>onChange(e.target.checked)}/><span aria-hidden/></span></div>;
 }
 export function Known({children}:{children:ReactNode}){return <div className="sm-known">{CHECK}<span>{children}</span></div>}
 
+/** The site's pages, one row each: name, address, what is on it, and what happened to it. */
 export function PlanList({items,ticked}:{items:Row[];ticked:number}){
- return <ul className="sm-build">{items.map((r,i)=><li key={r.key} className={(i<ticked?'on':'')+' tone-'+r.tone}><i aria-hidden>{CHECK}</i><span><b>{r.title}</b><small>{r.detail}</small>{i<ticked&&r.status&&<em>{r.status}</em>}</span></li>)}</ul>;
+ return <ul className="sm-build">{items.map((r,i)=>{const done=i<ticked;return <li key={r.key} className={(done?'on':'')+' kind-'+r.kind}>
+  <i aria-hidden>{done?MARKS[r.kind]:null}</i>
+  <span><b>{r.title}{r.address&&<bdi className="sm-addr" dir="ltr">{r.address}</bdi>}</b>{r.detail&&<small>{r.detail}</small>}{done&&r.status&&<em>{r.status}</em>}</span>
+ </li>})}</ul>;
 }
 
 export function Peek({answers,products}:{answers:Answers;products:ChoiceProduct[]}){
@@ -61,34 +76,40 @@ function problemText(p:StepProblem,limit:number):string{
  return '';
 }
 
+export function reducedMotion():boolean{return typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches}
+
 export default function Wizard(p:WizardProps){
  useUILang();
  const {client,state,switches}=p;
+ const names=p.names??new Map();
  // «حدّث من بياناتي» re-runs the saved answers and never changes which products are on the site:
  // that is the per-product switch's job once the site exists.
- const [a,setA]=useState<Answers>(()=>{const init=initialAnswers(state,switches);return p.rebuild?{...init,products:{...init.products,selection:'none'}}:init});
+ const [a,setA]=useState<Answers>(()=>{const init=initialAnswers(state,switches,p.site??null);return p.rebuild?{...init,products:{...init.products,selection:'none'}}:init});
  const [step,setStep]=useState(p.rebuild?BUILD_STEP:1);
  const [problem,setProblem]=useState<StepProblem>('');
  const [logoBusy,setLogoBusy]=useState(false),[logoError,setLogoError]=useState('');
- const [picker,setPicker]=useState(false);
- const [owner,setOwner]=useState<PlanItem[]>([]),[ownerChrome,setOwnerChrome]=useState(false);
+ const [picker,setPicker]=useState(false),[more,setMore]=useState(false);
+ const [owner,setOwner]=useState<PlanItem[]>([]),[ownerChrome,setOwnerChrome]=useState(false),[planned,setPlanned]=useState<PlanItem[]|null>(null);
  const [phase,setPhase]=useState<'idle'|'checking'|'building'|'failed'>('idle');
  const [error,setError]=useState(''),[conflict,setConflict]=useState(false);
- const [ticked,setTicked]=useState(0);
+ const [ticked,setTicked]=useState(0),[seconds,setSeconds]=useState(0);
  const tickedRef=useRef(0);tickedRef.current=ticked;
  const fileRef=useRef<HTMLInputElement|null>(null);
  const started=useRef(false);
+ // One build at a time: a second click (or Enter) while one is on its way does nothing.
+ const inFlight=useRef(false);
+ const busy=phase==='checking'||phase==='building';
  const set=(patch:Partial<Answers>)=>{setA(prev=>({...prev,...patch}));setProblem('')};
  const limit=switches?.limit??200;
  const active=switches?.counts.active??state.prefill?.product_count??null;
  const productCount=active??0,categoryCount=state.prefill?.category_count??p.categories.length,serviceCount=state.prefill?.service_count??0;
  // Answers read once the switches arrive: the products record decides what is on the site now.
  const switchesSeen=useRef(!!switches);
- useEffect(()=>{if(switches&&!switchesSeen.current&&!p.rebuild){switchesSeen.current=true;setA(prev=>{const init=initialAnswers(state,switches);return {...prev,products:init.products}})}},[switches,state]);
+ useEffect(()=>{if(switches&&!switchesSeen.current&&!p.rebuild){switchesSeen.current=true;setA(prev=>{const init=initialAnswers(state,switches,p.site??null);return {...prev,products:init.products}})}},[switches,state]);
 
  const roles=useMemo<Role[]>(()=>wantedRoles(a,categoryCount),[a,categoryCount]);
  const info={products:a.sells.products?(a.products.selection==='all_active'?productCount:(switches?.counts.on_site??null)):0,categories:p.categories.filter(c=>!/›/.test(c.name)).map(c=>c.name),activity:a.activity};
- const listRows=rows(roles,()=>null,info);
+ const listRows=planned?pendingFromPlan(planned,names,info,a.replace):pendingRows(roles,info,names);
  const canProducts=!p.blocked.products,canServices=!p.blocked.services;
  const productsNote=p.blocked.products==='permission'?t('محتاج صلاحية المخزن: اطلب من صاحب المحل.'):p.blocked.products==='module'?t('المخزن مش مفعّل في مساحة العمل دي.'):undefined;
  const servicesNote=p.blocked.services==='permission'?t('محتاج صلاحية الدعم الفني: اطلب من صاحب المحل.'):p.blocked.services==='module'?t('الدعم الفني مش مفعّل في مساحة العمل دي.'):undefined;
@@ -98,9 +119,15 @@ export default function Wizard(p:WizardProps){
   if(phase!=='building')return;
   const cap=Math.max(0,listRows.length-1);
   if(ticked>=cap)return;
-  const timer=setTimeout(()=>setTicked(n=>Math.min(cap,n+1)),reducedMotion()?0:320);
+  const timer=setTimeout(()=>setTicked(n=>Math.min(cap,n+1)),reducedMotion()?0:900);
   return()=>clearTimeout(timer);
  },[phase,ticked,listRows.length]);
+ // A clock while the server works, so a long build never looks frozen.
+ useEffect(()=>{
+  if(!busy){setSeconds(0);return}
+  const timer=setInterval(()=>setSeconds(s=>s+1),1000);
+  return()=>clearInterval(timer);
+ },[busy]);
 
  useEffect(()=>{if(p.rebuild&&!started.current){started.current=true;void start()}},[]);
 
@@ -129,27 +156,37 @@ export default function Wizard(p:WizardProps){
  }
 
  async function start(){
+  if(inFlight.current)return;
+  inFlight.current=true;
   setError('');setConflict(false);setPhase('checking');setTicked(0);
-  setStep(BUILD_STEP);
+  setStep(BUILD_STEP);scrollTo?.(0,0);
   try{
    const preview=await client.preview(body());
+   setPlanned(preview.plan);
    const mine=preview.plan.filter(x=>x.action==='keep'&&x.reason==='owner_page');
    const ownChrome=preview.chrome?.action==='keep'&&preview.chrome.reason==='owner_settings';
-   if((mine.length||ownChrome)&&!p.rebuild){setOwner(mine);setOwnerChrome(ownChrome);setPhase('idle');setStep(REPLACE_STEP);return}
-   await run(body());
+   if((mine.length||ownChrome)&&!p.rebuild){setOwner(mine);setOwnerChrome(ownChrome);setPhase('idle');setStep(REPLACE_STEP);inFlight.current=false;return}
+   await build(body());
   }catch(e){fail(e)}
  }
- async function run(b:BuildBody){
-  setPhase('building');setTicked(0);
-  try{
-   const result=await client.build(b);
-   const next=await client.state().catch(()=>null);
-   if(next)p.onState(next);
-   p.onSwitches();
-   p.onBuilt(result,tickedRef.current);
-  }catch(e){fail(e)}
+ async function run(){
+  if(inFlight.current)return;
+  inFlight.current=true;
+  setError('');setConflict(false);setTicked(0);
+  setStep(BUILD_STEP);scrollTo?.(0,0);
+  try{await build(body())}catch(e){fail(e)}
+ }
+ async function build(b:BuildBody){
+  setPhase('building');
+  const result=await client.build(b);
+  const next=await client.state().catch(()=>null);
+  if(next)p.onState(next);
+  p.onSwitches();
+  inFlight.current=false;
+  p.onBuilt(result,tickedRef.current);
  }
  function fail(e:unknown){
+  inFlight.current=false;
   setPhase('failed');
   if(e instanceof SiteApiError&&e.status===409){setConflict(true);setError(t('الموقع اتغيّر من مكان تاني. افتح تاني عشان تشوف آخر نسخة.'));return}
   if(e instanceof SiteApiError&&e.status===422&&a.sells.products&&a.products.selection==='all_active'&&productCount>limit){setError(problemText('too_many',limit));return}
@@ -162,49 +199,50 @@ export default function Wizard(p:WizardProps){
 
  function flipReplace(key:string,on:boolean){set({replace:on?[...a.replace.filter(k=>k!==key),key]:a.replace.filter(k=>k!==key)})}
  function next(){
+  if(busy)return;
   const issue=stepProblem(step,a,active,limit);
   if(issue){setProblem(issue);return}
   if(step<STEPS){setStep(step+1);scrollTo?.(0,0);return}
   void start();
  }
- function back(){setProblem('');if(step===REPLACE_STEP){setStep(STEPS);return}if(step>1)setStep(step-1)}
+ function back(){if(busy)return;setProblem('');if(step===REPLACE_STEP){setStep(STEPS);return}if(step>1)setStep(step-1)}
 
- const nameAr=a.nameAr.trim()||a.nameEn.trim();
- const colors=paletteColors(a.palette,a.logoColors);
  const titles=['',t('اسم المحل'),t('الشعار'),t('الألوان'),t('بتبيع إيه؟'),t('اللغات')];
  const peekNote=<><div className="sm-peek"><Peek answers={a} products={p.products}/></div><p className="sm-peek-cap">{t('كده هيبان أول الموقع على الموبايل.')}</p></>;
+ const swatch=(c:{primary:string;dark:string;card:string})=><span className="sm-pal-sw" aria-hidden><i style={{background:c.primary}}/><i style={{background:c.dark}}/><i style={{background:c.card}}/></span>;
  let main:ReactNode=null;
 
  if(step===1){
-  const prefilled=!!(state.prefill?.name||state.prefill?.phone)&&!state.built;
+  const prefilled=!!(state.prefill?.name||state.prefill?.phone||p.site?.header?.brand)&&!state.built;
   main=<>
    <h1>{t('اسم محلك إيه؟')}</h1>
    <p className="sm-lead">{t('الاسم ده هيظهر فوق كل صفحة. تقدر تغيّره بعدين.')}</p>
    <label className="sm-field"><span>{t('بالعربي')}</span><input className="sm-inp" dir="rtl" lang="ar" value={a.nameAr} maxLength={80} onChange={e=>set({nameAr:e.target.value})} autoComplete="organization"/></label>
    <label className="sm-field"><span>{t('بالإنجليزي')} <small>{t('لو هتعمل الموقع بالإنجليزي كمان')}</small></span><input className="sm-inp" dir="ltr" lang="en" value={a.nameEn} maxLength={80} onChange={e=>set({nameEn:e.target.value})}/></label>
    <label className="sm-field"><span>{t('رقم الواتساب اللي العملاء يكلموك عليه')}</span><input className="sm-inp" dir="ltr" inputMode="tel" value={a.whatsapp} maxLength={24} onChange={e=>set({whatsapp:e.target.value})} autoComplete="tel"/></label>
-   {prefilled&&<Known>{t('الرقم والاسم جايين من بيانات المحل في ميزان. مش محتاج تكتبهم تاني.')}</Known>}
+   {prefilled&&<Known>{p.site?.header?.brand?t('الاسم جاي من موقعك الحالي، والرقم من بيانات المحل في ميزان. غيّرهم لو محتاج.'):t('الرقم والاسم جايين من بيانات المحل في ميزان. مش محتاج تكتبهم تاني.')}</Known>}
   </>;
  }else if(step===2){
   main=<>
    <h1>{t('عندك شعار؟')}</h1>
    <div className="sm-opts">
-    <Opt on={a.logo==='upload'} title={t('عندي شعار: ارفعه')} desc={logoBusy?t('بنرفع الصورة…'):t('صورة من موبايلك أو من فيسبوك')} onClick={()=>{if(a.logoUrl)set({logo:'upload',palette:a.logoColors?'logo':a.palette});else fileRef.current?.click()}} extra={a.logo==='upload'&&a.logoUrl?<img className="sm-logo-thumb" src={a.logoUrl} alt=""/>:null}/>
+    {a.currentLogo&&<Opt on={a.logo==='keep'} title={t('خلّي الشعار الحالي')} desc={t('الشعار اللي ظاهر في موقعك دلوقتي')} onClick={()=>set({logo:'keep'})} extra={<img className="sm-logo-thumb" src={a.currentLogo} alt=""/>}/>}
+    <Opt on={a.logo==='upload'} title={a.currentLogo?t('ارفع شعار جديد'):t('عندي شعار: ارفعه')} desc={logoBusy?t('بنرفع الصورة…'):t('صورة من موبايلك أو من فيسبوك')} disabled={logoBusy} onClick={()=>{if(a.logoUrl)set({logo:'upload',palette:a.logoColors?'logo':a.palette});else fileRef.current?.click()}} extra={a.logo==='upload'&&a.logoUrl?<img className="sm-logo-thumb" src={a.logoUrl} alt=""/>:null}/>
     {a.logo==='upload'&&<button type="button" className="sm-textbtn" onClick={()=>fileRef.current?.click()} disabled={logoBusy}>{a.logoUrl?t('غيّر الصورة'):t('اختار صورة')}</button>}
     <input ref={fileRef} type="file" accept={LOGO_TYPES.join(',')} hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f){set({logo:'upload'});void uploadLogo(f)}}}/>
     {logoError&&<p className="sm-err" role="alert">{logoError}</p>}
-    <Opt on={a.logo==='name'} title={t('اعمل لي واحد من اسم المحل')} desc={t('3 أشكال بسيطة، تختار منهم')} onClick={()=>set({logo:'name',palette:a.palette==='logo'?'brick':a.palette})}/>
-    {a.logo==='name'&&<div className="sm-words" role="group" aria-label={t('شكل الاسم')}>{(['cairo','plex-arabic','exo'] as NameStyle[]).map(s=><button key={s} type="button" aria-pressed={a.logoStyle===s} className={a.logoStyle===s?'on':''} onClick={()=>set({logoStyle:s})}><span style={{fontFamily:NAME_FONTS[s],color:colors.primary}}>{nameAr||t('اسم المحل')}</span>{a.nameEn.trim()&&a.languages!=='ar'&&<span className="sm-word-en" style={{fontFamily:NAME_FONTS[s],color:colors.dark}} dir="ltr">{a.nameEn.trim()}</span>}<small>{t(NAME_LABELS[s])}</small></button>)}</div>}
-    <Opt on={a.logo==='none'} title={t('من غير شعار دلوقتي')} desc={t('الاسم مكتوب بخط واضح مكانه')} onClick={()=>set({logo:'none',palette:a.palette==='logo'?'brick':a.palette})}/>
+    <Opt on={a.logo==='name'} title={t('اسم المحل بس، من غير صورة')} desc={t('اسم محلك مكتوب بخط واضح مكان الشعار، وتقدر ترفع شعار بعدين')} onClick={()=>set({logo:'name',logoStyle:'cairo',palette:a.palette==='logo'?(a.siteColors?'site':'brick'):a.palette})}
+     extra={<span className="sm-name-logo" aria-hidden>{a.nameAr.trim()||a.nameEn.trim()||t('اسم المحل')}</span>}/>
    </div>
    {peekNote}
   </>;
  }else if(step===3){
   main=<>
    <h1>{t('اختار ألوان موقعك')}</h1>
-   <p className="sm-lead">{t('اللون الأول للزراير، والتاني للخلفيات الغامقة.')}</p>
-   {a.logo==='upload'&&a.logoColors&&<Opt on={a.palette==='logo'} title={t('من ألوان شعارك')} desc={t('أخدناها من الشعار اللي رفعته')} onClick={()=>set({palette:'logo'})} extra={<span className="sm-pal-sw" aria-hidden><i style={{background:a.logoColors.primary}}/><i style={{background:a.logoColors.dark}}/><i style={{background:a.logoColors.card}}/></span>}/>}
-   <div className="sm-field"><span>{a.logo==='upload'&&a.logoColors?t('أو واحدة من دول'):t('اختار واحدة من دول')}</span>
+   <p className="sm-lead">{t('اللون الأول للزراير، والتاني للخلفيات الغامقة، والتالت لخلفية الكروت.')}</p>
+   {a.siteColors&&<Opt on={a.palette==='site'} title={t('ألوان موقعك الحالية')} desc={t('زي ما هي في موقعك دلوقتي')} onClick={()=>set({palette:'site'})} extra={swatch(a.siteColors)}/>}
+   {a.logo==='upload'&&a.logoColors&&<Opt on={a.palette==='logo'} title={t('من ألوان شعارك')} desc={t('أخدناها من الشعار اللي رفعته')} onClick={()=>set({palette:'logo'})} extra={swatch(a.logoColors)}/>}
+   <div className="sm-field"><span>{a.siteColors||(a.logo==='upload'&&a.logoColors)?t('أو واحدة من دول'):t('اختار واحدة من دول')}</span>
     <div className="sm-pals">{PALETTES.map(x=><button key={x.id} type="button" aria-pressed={a.palette===x.id} className={'sm-pal'+(a.palette===x.id?' on':'')} onClick={()=>set({palette:x.id})}><span aria-hidden><i style={{background:x.p}}/><i style={{background:x.d}}/><i style={{background:x.s}}/></span><small>{t(x.ar)}</small></button>)}</div>
    </div>
    {peekNote}
@@ -216,6 +254,7 @@ export default function Wizard(p:WizardProps){
    <h1>{t('هتعرض إيه على الموقع؟')}</h1>
    <label className="sm-field"><span>{t('نشاطك في ميزان')}</span>
     <select className="sm-inp" value={a.activity} onChange={e=>{const act=e.target.value;set({activity:act,sells:sellsFor(act,{products:canProducts&&productCount>0,services:canServices&&serviceCount>0})})}}>{ACTIVITIES.map(x=><option key={x.id} value={x.id}>{t(x.ar)}</option>)}</select>
+    <small className="sm-field-hint">{t('بنكتب كلام الموقع (البانر، وليه تشتري مننا، والسياسات) على حسب نشاطك. ده مش بيغيّر حاجة في ميزان.')}</small>
    </label>
    <div className="sm-panel">
     <Toggle id="sm-products" on={a.sells.products} title={t('المنتجات')} disabled={!canProducts} note={productsNote}
@@ -228,8 +267,11 @@ export default function Wizard(p:WizardProps){
      </div>}
      <Toggle id="sm-prices" on={a.products.showPrices} title={t('اعرض الأسعار')} desc={t('سعر البيع من المخزن، وبيتحدّث لوحده')} onChange={v=>set({products:{...a.products,showPrices:v}})}/>
      <Toggle id="sm-images" on={a.products.showImages} title={t('اعرض الصور')} desc={noPhoto?tf('صور المنتجات اللي رفعتها في المخزن. {n} منتج لسه من غير صورة.',{n:noPhoto}):t('صور المنتجات اللي رفعتها في المخزن')} onChange={v=>set({products:{...a.products,showImages:v}})}/>
-     <p className="sm-consent"><b>{t('يظهر في الموقع.')}</b> {t('المنتج بيظهر في صفحات موقعك: في قوايم المنتجات، وفي صفحة فئته، وفي صفحته على عنوانه، باسمه ووصفه ولو متوفر ولا لأ. السعر والصورة بيظهروا لو «اعرض الأسعار» و«اعرض الصور» شغالين. اقفله والمنتج يختفي من الموقع ويفضل يتباع عادي في الكاشير.')}</p>
-     <p className="sm-hint">{t('المنتجات اللي هتضيفها بعدين بتظهر لما تشغّل «يظهر في الموقع» في صفحتها في المخزن.')} <button type="button" className="sm-textbtn" onClick={()=>setPicker(true)} disabled={!switches}>{t('اختار بنفسك')}</button></p>
+     <div className="sm-consent">
+      <p><b>{t('يظهر في الموقع.')}</b> {t('المنتجات بتظهر في القوايم وصفحات الفئات وصفحة كل منتج، باسمها ووصفها ولو متوفرة. تقفل أي منتج من صفحته في المخزن.')} <button type="button" className="sm-textbtn" aria-expanded={more} onClick={()=>setMore(!more)}>{more?t('أقل'):t('اعرف أكتر')}</button></p>
+      {more&&<p>{t('المنتج بيظهر في صفحات موقعك: في قوايم المنتجات، وفي صفحة فئته، وفي صفحته على عنوانه، باسمه ووصفه ولو متوفر ولا لأ. السعر والصورة بيظهروا لو «اعرض الأسعار» و«اعرض الصور» شغالين. اقفله والمنتج يختفي من الموقع ويفضل يتباع عادي في الكاشير.')} {t('المنتجات اللي هتضيفها بعدين بتظهر لما تشغّل «يظهر في الموقع» في صفحتها في المخزن.')}</p>}
+     </div>
+     <p className="sm-hint"><button type="button" className="sm-textbtn" onClick={()=>setPicker(true)} disabled={!switches}>{t('اختار المنتجات بنفسك')}</button></p>
     </div>}
     <Toggle id="sm-services" on={a.sells.services} disabled={!canServices} note={servicesNote}
      title={a.activity==='healthcare'?t('الخدمات وطلب ميعاد'):t('الخدمات وطلب خدمة')}
@@ -257,24 +299,30 @@ export default function Wizard(p:WizardProps){
    <h1>{t('عندك صفحات عملتها بنفسك')}</h1>
    <p className="sm-lead">{t('الصفحات دي ليها نفس العناوين. هنسيبها زي ما هي، إلا لو اخترت تبدّلها بالجديدة. النسخة القديمة بتتحفظ، والموقع اللي الناس شايفاه مش بيتغيّر لحد ما تنشر.')}</p>
    <div className="sm-panel">
-    {owner.map(x=><Toggle key={x.role} id={'sm-rep-'+x.role} on={a.replace.includes(x.role)} title={roleTitle(x.role,a.activity)} desc={<><span dir="ltr">/{x.slug}</span> · {t('استبدلها بالجديدة')}</>} onChange={v=>flipReplace(x.role,v)}/>)}
-    {ownerChrome&&<Toggle id="sm-rep-chrome" on={a.replace.includes('chrome')} title={t('الألوان والشعار والقائمة')} desc={<>{t('إنت عاملها بنفسك')} · {t('استبدلها بالجديدة')}</>} onChange={v=>flipReplace('chrome',v)}/>}
+    {owner.map(x=><Toggle key={x.slug} id={'sm-rep-'+x.slug} on={a.replace.includes(x.role)} title={pageName(names.get(x.slug))||roleTitle(x.role,a.activity)}
+     desc={<><bdi dir="ltr">/{x.slug}</bdi> · {a.replace.includes(x.role)?t('هتتبدّل بصفحة جديدة'):t('هتفضل زي ما هي')}</>} onChange={v=>flipReplace(x.role,v)}/>)}
+    {ownerChrome&&<Toggle id="sm-rep-chrome" on={a.replace.includes('chrome')} title={t('الألوان والشعار والقائمة')} desc={<>{t('إنت عاملها بنفسك')} · {a.replace.includes('chrome')?t('هتتبدّل بالجديدة'):t('هتفضل زي ما هي')}</>} onChange={v=>flipReplace('chrome',v)}/>}
    </div>
    <p className="sm-hint">{t('شغّل «استبدلها بالجديدة» جنب أي صفحة عايز الموقع الجديد ياخد مكانها.')}</p>
   </>;
  }else{
   main=<>
    <h1>{phase==='failed'?t('موقعك لسه ما اتعملش'):t('بنجهّز موقعك…')}</h1>
+   {busy&&<div className="sm-working" role="status" aria-live="polite">
+    <span className="sm-spin" aria-hidden/>
+    <span><b>{phase==='checking'?t('بنراجع صفحاتك الحالية…'):t('بنعمل الصفحات وبنحفظها كمسودات…')}</b><small>{seconds>4?tf('ده بياخد دقيقة تقريبًا. متقفلش الصفحة. ({n} ثانية)',{n:seconds}):t('ده بياخد دقيقة تقريبًا. متقفلش الصفحة.')}</small></span>
+   </div>}
    {error&&<div className="sm-err-box" role="alert"><p>{error}</p><div className="sm-row-btns">{conflict?<button type="button" className="mz-btn primary" onClick={reopen}>{t('افتح تاني')}</button>:<button type="button" className="mz-btn primary" onClick={()=>void start()}>{t('جرّب تاني')}</button>}{!p.rebuild&&<button type="button" className="mz-btn ghost" onClick={()=>{setPhase('idle');setError('');setStep(5)}}>{t('رجوع')}</button>}{p.rebuild&&p.onCancel&&<button type="button" className="mz-btn ghost" onClick={p.onCancel}>{t('رجوع')}</button>}</div></div>}
    {phase!=='failed'&&<PlanList items={listRows} ticked={ticked}/>}
   </>;
  }
 
  const wizardStep=step<=STEPS;
+ const primaryLabel=busy?t('بنعمل الموقع…'):step<STEPS?t('التالي'):t('اعمل الموقع');
  const footer=wizardStep||step===REPLACE_STEP?<>
-  {step>1&&<button type="button" className="mz-btn ghost big" onClick={back}>{t('رجوع')}</button>}
+  {step>1&&<button type="button" className="mz-btn ghost big" onClick={back} disabled={busy}>{t('رجوع')}</button>}
   {step===1&&state.built&&p.onCancel&&<button type="button" className="mz-btn ghost big" onClick={p.onCancel}>{t('رجوع')}</button>}
-  <button type="button" className="mz-btn primary big sm-pri" onClick={()=>step===REPLACE_STEP?void run(body()):next()} disabled={logoBusy}>{step<STEPS?t('التالي'):t('اعمل الموقع')}</button>
+  <button type="button" className="mz-btn primary big sm-pri" aria-busy={busy} onClick={()=>step===REPLACE_STEP?void run():next()} disabled={logoBusy||busy}>{busy&&<span className="sm-spin" aria-hidden/>}{primaryLabel}</button>
  </>:undefined;
  const title=wizardStep?titles[step]:step===REPLACE_STEP?t('صفحاتك الحالية'):t('موقعك');
  const sub=wizardStep?tf('خطوة {n} من {m} · حوالي دقيقتين',{n:step,m:STEPS}):step===REPLACE_STEP?t('قبل ما نعمل الموقع'):t('بنجهّز الصفحات');
@@ -286,8 +334,6 @@ export default function Wizard(p:WizardProps){
   {picker&&switches&&<ProductPicker client={client} switches={switches} onClose={()=>{setPicker(false);set({products:{...a.products,selection:'none'}});p.onSwitches()}}/>}
  </Shell>;
 }
-
-export function reducedMotion():boolean{return typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches}
 
 export function ReadyBox({live}:{live:boolean}){
  return <div className="sm-ready" role="status"><b>{live?t('صفحاتك الجديدة جاهزة كمسودات'):t('موقعك جاهز، ولسه مش منشور')}</b><span>{live?t('موقعك الشغّال زي ما هو لحد ما تنشر الصفحات الجديدة.'):t('محدش يشوفه غيرك لحد ما تنشره.')}</span></div>;

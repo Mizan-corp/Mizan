@@ -648,16 +648,20 @@ button, [role="button"], a, input, select, textarea {
   touch-action: manipulation;
 }
 
-.num {
-  font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: "tnum" 1, "lnum" 1;
-  direction: ltr;
-  unicode-bidi: isolate;
-  display: inline-block;
-}
+/* In the base layer, so a utility (a responsive `hidden`, `sm:table-cell`) still decides whether
+   a number cell shows: unlayered, these beat Tailwind and showed cells whose header was hidden. */
+@layer base {
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    direction: ltr;
+    unicode-bidi: isolate;
+    display: inline-block;
+  }
 
-td.num, th.num {
-  display: table-cell;
+  td.num, th.num {
+    display: table-cell;
+  }
 }
 
 /* ── Density variables (default: compact terminal) ── */

@@ -67,12 +67,12 @@ describe('the canvas prints the published price label',()=>{
 
  it('reads «يبدأ من» on an Arabic canvas with no Arabic label written',()=>{
   const html=render(page({en:{starting_price_label:'Starting from'}}),'ar');
-  expect(html).toContain('يبدأ من: 100 EGP');
+  expect(html).toContain('يبدأ من: 100 ج.م');
   expect(html).not.toContain('Starting from');
  });
  it('keeps the English default and the author label',()=>{
   expect(render(page({}),'en')).toContain('Starting from: 100 EGP');
-  expect(render(page({ar:{starting_price_label:'ابتداءً من'}}),'ar')).toContain('ابتداءً من: 100 EGP');
+  expect(render(page({ar:{starting_price_label:'ابتداءً من'}}),'ar')).toContain('ابتداءً من: 100 ج.م');
  });
 });
 

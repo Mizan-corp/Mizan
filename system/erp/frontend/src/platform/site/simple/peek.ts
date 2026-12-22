@@ -10,7 +10,8 @@ import { langList, namesFor, paletteColors, readableOn, type Answers } from './w
 const L = (ar: string, en: string) => ({ ar, en });
 
 export function peekTheme(a: Answers): ThemeSpec {
-  const c = paletteColors(a.palette, a.logoColors);
+  const c = paletteColors(a.palette, a.logoColors, a.siteColors);
+  const logoUrl = a.logo === 'keep' ? a.currentLogo : a.logo === 'upload' ? a.logoUrl : '';
   const langs = langList(a.languages);
   const names = namesFor(a);
   const brand = (names[langs[0]] ?? '').slice(0, 80);
@@ -25,9 +26,10 @@ export function peekTheme(a: Answers): ThemeSpec {
     typography: { family: langs.includes('ar') ? 'plex-arabic' : 'sans-serif', ...(a.logo === 'name' ? { display: a.logoStyle } : {}) },
     header: {
       brand,
-      ...(a.logo === 'upload' && a.logoUrl ? { logo: a.logoUrl, logo_alt: brand } : {}),
+      ...(logoUrl ? { logo: logoUrl, logo_alt: brand } : {}),
       links,
-      icons: [{ icon: 'cart', label: 'السلة', labels: L('السلة', 'Cart'), badge: true, href: '/cart' }],
+      // No badge: a sketch has no cart, and a made-up count reads as real.
+      icons: [{ icon: 'cart', label: 'السلة', labels: L('السلة', 'Cart'), badge: false, href: '/cart' }],
       layout: 'inline',
     },
   };

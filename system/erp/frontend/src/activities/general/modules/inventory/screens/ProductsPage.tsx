@@ -29,7 +29,7 @@ import { BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inv
 import { ProductPictureField, uploadProductImage } from "@activities/general/modules/inventory/components/ProductPicture";
 import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/modules/inventory/components/ProductAddress";
 import {
-  OnSiteMark, ProductSiteSwitch, SITE_SWITCHES_KEY, SiteDisplayPanel, putSiteDisplay, putSiteProducts, useSiteSwitches, useSiteText,
+  ProductSiteSwitch, RowSiteSwitch, SITE_SWITCHES_KEY, SiteDisplayPanel, SiteSummary, putSiteDisplay, putSiteProducts, useSiteSwitches, useSiteText,
 } from "@activities/general/modules/inventory/components/ProductSite";
 
 interface Product extends ProductRow {
@@ -58,6 +58,7 @@ export default function ProductsPage() {
   const onSiteIds = new Set(siteState?.on_site ?? []);
   const [onSite, setOnSite] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [siteSettings, setSiteSettings] = useState(false);
   const { L } = useSiteText();
   const layout = useRecordForm("product");
   const vat = useVat();
@@ -175,6 +176,16 @@ export default function ProductsPage() {
       qc.invalidateQueries({ queryKey: SITE_SWITCHES_KEY });
     },
   });
+  // One product's own switch, right on its row.
+  const rowSite = useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) => putSiteProducts([{ product_id: id, on_site: on }]),
+    onSuccess: (out, { id, on }) => {
+      if (out.dropped_inactive.includes(id)) toast("error", L("الصنف موقوف ومش هيظهر في الموقع", "This product is inactive and cannot show on the site"));
+      else toast("success", on ? L("بقى ظاهر في الموقع", "Now on the site") : L("اتشال من الموقع", "Taken off the site"));
+      qc.invalidateQueries({ queryKey: SITE_SWITCHES_KEY });
+    },
+    onError: (e) => toast("error", (e as Error).message),
+  });
   // Ticks only make sense where the switches apply, and only for active products.
   const ticks = !!siteState && status === "active";
   const pageIds = (list.data?.items ?? []).map((p) => p.id);
@@ -191,9 +202,12 @@ export default function ProductsPage() {
         actions={<Button onClick={openNew}><Plus size={16} /> صنف جديد</Button>}
       />
 
+      {siteState && <SiteSummary state={siteState} onOpen={() => setSiteSettings(true)} />}
       {siteState && (
-        <SiteDisplayPanel state={siteState} busy={display.isPending}
-                          onDisplay={(prices, images) => display.mutate({ prices, images })} />
+        <Modal open={siteSettings} onClose={() => setSiteSettings(false)} title={L("إعدادات الموقع", "Site settings")}>
+          <SiteDisplayPanel state={siteState} busy={display.isPending}
+                            onDisplay={(prices, images) => display.mutate({ prices, images })} />
+        </Modal>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -264,6 +278,7 @@ export default function ProductsPage() {
                 <TableHead className="hidden sm:table-cell text-end">جملة</TableHead>
                 <TableHead className="hidden lg:table-cell text-end">الرصيد</TableHead>
                 <TableHead>الحالة</TableHead>
+                {siteState && <TableHead className="whitespace-nowrap">{L("يظهر في الموقع", "On the site")}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -285,9 +300,17 @@ export default function ProductsPage() {
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-1">
                       <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? "نشط" : "موقوف"}</KitBadge>
-                      {siteState && p.is_active && onSiteIds.has(p.id) && <OnSiteMark />}
                     </div>
                   </TableCell>
+                  {siteState && (
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      {p.is_active
+                        ? <RowSiteSwitch id={`site-row-${p.id}`} name={p.name} checked={onSiteIds.has(p.id)}
+                                         disabled={rowSite.isPending && rowSite.variables?.id === p.id}
+                                         onChange={(on) => rowSite.mutate({ id: p.id, on })} />
+                        : <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
