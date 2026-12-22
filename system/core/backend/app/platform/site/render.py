@@ -143,7 +143,9 @@ def _content(node: dict, lang: str) -> dict:
     An element with no variant in the page's language hides rather than printing
     the other language: a served page never shows copy in the wrong language, and
     never the block's authoring prompt. Chrome labels stay strict for the same
-    reason: they are site furniture, not the author's copy.
+    reason: they are site furniture, not the author's copy. The one exception is an
+    interactive block's own title line, which falls back (_block_copy) because the
+    block itself still renders.
     """
     return (node.get("content") or {}).get(lang) or {}
 
@@ -238,8 +240,8 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "empty_text": ("", "You have not saved anything yet."),  # gap: no Arabic source yet
     },
     "services_catalog": {
-        "starting_price_label": ("", "Starting from"),  # gap: no Arabic source yet
-        "empty_message": ("", "No services are listed yet."),  # gap: no Arabic source yet
+        "starting_price_label": ("يبدأ من", "Starting from"),  # HelpdeskPage.tsx, the same services' screen: «يبدأ من»
+        "empty_message": ("لا توجد خدمات متاحة حاليًا.", "No services are listed yet."),  # service_request empty_message: «لا توجد خدمات متاحة للطلب حاليًا.»
     },
     "cart": {
         "total_label": ("الإجمالي", "Total"),  # printing/routes/sale.py: الإجمالي
@@ -267,6 +269,24 @@ def _label(lang: str, value, block: str, key: str) -> str:
         return value
     ar, en = _DEFAULT_LABELS.get(block, {}).get(key, ("", ""))
     return ar if lang.split("-")[0] == "ar" and ar else en
+
+
+def _block_copy(node: dict, lang: str, key: str, cls: str) -> str:
+    """An interactive block's own heading line (its title, a request form's intro).
+
+    It is the author's copy, and the Studio's presets seed it in English only, so an
+    Arabic page used to drop "Our services" and leave the block headless while its labels
+    read Arabic. Like a card section's plan (card_runtime.plan_for_language), the copy
+    falls back to the language the block does have - the requested one first, then the
+    other - rather than inventing a translation. A fallback line carries its own lang so
+    it lays out in its own direction."""
+    langs = node.get("content") or {}
+    for code in (lang, "en", "ar"):
+        value = (langs.get(code) or {}).get(key)
+        if isinstance(value, str) and value.strip():
+            tag = "" if code == lang else f' lang="{code}" dir="auto"'
+            return f'<p class="{cls}"{tag}>{_esc(value)}</p>'
+    return ""
 
 
 # Language-neutral references that may fall back across languages: an image's
@@ -555,9 +575,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if inline:
             align_cls += " mz-form-inline"
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
-        parts = []
-        if c.get("title"):
-            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
+        parts = [_block_copy(node, lang, "title", "mz-form-title")]
         if form_sent and form_sent == node_id:
             parts.append(f'<p class="mz-form-success" role="status">{_esc(_label(lang, c.get("success_message"), "form", "success_message"))}</p>')
         controls = []
@@ -598,9 +616,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # previews and exports it is absent, so the block renders a signed-out
         # sample that can never post, the same rule as the form and cart blocks.
         # No phone number rides in a URL: the code-entry state asks for it again.
-        parts = []
-        if c.get("title"):
-            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
+        parts = [_block_copy(node, lang, "title", "mz-form-title")]
         honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                     '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
@@ -658,8 +674,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
         honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                     '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
-        title_html = (f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>'
-                      if c.get("title") else "")
+        title_html = _block_copy(node, lang, "title", "mz-form-title")
 
         def labelled(name: str, label: object, value: str, kind: str, maxlength: int) -> str:
             ident = f"mz-addr-{_esc(node_id)}-{name}"
@@ -755,8 +770,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # here - the row carries the total it was placed with. Previews, exports
         # and the Studio canvas get an inert sample.
         info = account if isinstance(account, dict) else None
-        title_html = (f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>'
-                      if c.get("title") else "")
+        title_html = _block_copy(node, lang, "title", "mz-form-title")
 
         def status_label(status: object) -> str:
             key = str(status or "pending")
@@ -821,8 +835,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # D9: the signed-in visitor's saved products. The rows were already
         # filtered for exposability before they reached this block.
         info = account if isinstance(account, dict) else None
-        title_html = (f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>'
-                      if c.get("title") else "")
+        title_html = _block_copy(node, lang, "title", "mz-form-title")
         honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                     '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
         base = str((info or {}).get("post_base") or "").rstrip("/")
@@ -856,8 +869,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # that consent, and only consented fields ever reach here). No form and no
         # price commitment: the starting amount is a presentation floor, never a
         # payable total. Previews and exports get a static sample of two rows.
-        title_html = (f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>'
-                      if c.get("title") else "")
+        title_html = _block_copy(node, lang, "title", "mz-form-title")
         price_label = _label(lang, c.get("starting_price_label"), "services_catalog", "starting_price_label")
         info = services if isinstance(services, dict) else None
         if info is None:
@@ -919,11 +931,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         def text(key):
             value = c.get(key)
             return value if isinstance(value, str) and value else copy[key][0 if ar else 1]
-        parts = []
-        if c.get("title"):
-            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
-        if c.get("intro"):
-            parts.append(f'<p class="mz-form-note">{_esc(c.get("intro", ""))}</p>')
+        parts = [_block_copy(node, lang, "title", "mz-form-title"),
+                 _block_copy(node, lang, "intro", "mz-form-note")]
         info = services if isinstance(services, dict) else None
         if form_sent and form_sent == node_id:
             parts.append(f'<p class="mz-form-success" role="status">'
@@ -994,9 +1003,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                   f'disabled>{submit}</button></div>')
 
     if ntype == "cart":
-        parts = []
-        if c.get("title"):
-            parts.append(f'<p class="mz-cart-title">{_esc(c.get("title", ""))}</p>')
+        parts = [_block_copy(node, lang, "title", "mz-cart-title")]
         honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                     '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
         if not isinstance(cart, dict):
@@ -1084,9 +1091,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # and exports the block renders its fields inert so it can never post
         # anywhere - the same rule as the contact form block.
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
-        parts = []
-        if c.get("title"):
-            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
+        parts = [_block_copy(node, lang, "title", "mz-form-title")]
         ordered = checkout.get("ordered") if isinstance(checkout, dict) else None
         if isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered):
             success = _label(lang, c.get("success_message"), "checkout", "success_message")
@@ -1142,9 +1147,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
         labels = TRACK_STEP_LABELS.get(lang) or TRACK_STEP_LABELS["en"]
         ar = lang == "ar"
-        parts = []
-        if c.get("title"):
-            parts.append(f'<p class="mz-form-title">{_esc(c.get("title", ""))}</p>')
+        parts = [_block_copy(node, lang, "title", "mz-form-title")]
         result = track.get("result") if isinstance(track, dict) else None
         if isinstance(result, dict) and result.get("step_key") in labels and isinstance(result.get("device_label"), str):
             key = result["step_key"]

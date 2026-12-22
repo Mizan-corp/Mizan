@@ -9,7 +9,8 @@ import json
 from uuid import UUID
 from sqlalchemy import select
 from app.framework.storefront_collections import CollectionProvider
-from app.framework.storefront_runtime import SourceContext, SourceUnavailable
+from app.framework.storefront_runtime import ProjectionInvalid, SourceContext, SourceUnavailable
+from app.framework.storefront_values import money_display, money_value
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.models import StoreSetting
 from app.activities.general.modules.helpdesk.models import HelpdeskOffering
@@ -72,6 +73,19 @@ CONTRACT_V1 = {'schema': 'mizan.collection.experimental.v0', 'module': 'helpdesk
                'max_items': 24}
 
 
+def price_text(amount, currency, language):
+    """A starting price the way the page writes money: "50 ج.م" on an Arabic page, the
+    amount and ISO code on an English one. An amount or currency outside the reviewed money
+    bound keeps the plain text rather than failing the page."""
+    plain = f'{amount} {currency.upper()}'
+    if str(language or '').split('-')[0] != 'ar':
+        return plain
+    try:
+        return money_display(money_value(amount, currency.upper()), 'ar')
+    except ProjectionInvalid:
+        return plain
+
+
 def helpdesk_providers(db):
     async def read(context: SourceContext, limit: int):
         if current_tenant_id.get() != context.tenant_id or 'helpdesk' not in context.active_modules:
@@ -116,7 +130,7 @@ def helpdesk_providers(db):
                 amount, currency = row[pos], row[pos + 1]
                 if amount is None or not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha():
                     raise SourceUnavailable('Selected service price exceeds reviewed bound.')
-                item['starting_price'] = f'{amount} {currency.upper()}'
+                item['starting_price'] = price_text(amount, currency, context.language)
             result.append(item)
         return result
     return (CollectionProvider(CONTRACT_V1, read),)

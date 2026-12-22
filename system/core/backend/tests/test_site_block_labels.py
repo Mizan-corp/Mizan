@@ -27,8 +27,6 @@ GAPS = {
     ("wishlist_toggle", "label"),
     ("account_wishlist", "signin_text"),
     ("account_wishlist", "empty_text"),
-    ("services_catalog", "starting_price_label"),
-    ("services_catalog", "empty_message"),
 }
 
 

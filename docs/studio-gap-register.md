@@ -357,15 +357,19 @@ per-language copy is not yet authorable (see above).
     `maintenance_track`'s labels, `translations.ts`, the printing routes, and the older
     storefront page (`PublicStorefrontPage.tsx`). The author's own copy still wins in both
     languages, and the English render is byte-for-byte what it was.
-    - Still open, 16 labels with no Arabic source in the product. They stay English on
+    - 2026-12-22 (rebuild proof, defect 6): the services catalogue's `starting_price_label`
+      now reads «يبدأ من» (the Help Desk services screen, `HelpdeskPage.tsx`) and its
+      `empty_message` «لا توجد خدمات متاحة حاليًا.» (`service_request`'s empty message), and
+      the starting price itself is written the page's way («50 ج.م», `money_display`). The
+      form keeps the Arabic defaults it already shipped in #390/#392.
+    - Still open, 14 labels with no Arabic source in the product. They stay English on
       purpose rather than being invented, and need copy from the owner: account
       `signed_in_message`, `error_text`, `send_label`; address book `label_label`,
       `signin_text`, `full_text`, `error_text`, `default_label`, `empty_text`; orders
       `signin_text`, `empty_text`; wishlist toggle `label`; wishlist `signin_text`,
-      `empty_text`; services catalogue `starting_price_label`, `empty_message`. These are
-      mostly the empty states and the sign-in prompts, so an Arabic visitor still meets
-      English there. `tests/test_site_block_labels.py` pins the list so it cannot drift
-      silently.
+      `empty_text`. These are mostly the empty states and the sign-in prompts, so an Arabic
+      visitor still meets English there. `tests/test_site_block_labels.py` pins the list so
+      it cannot drift silently.
 
 27. **A category card's price is typed, not read** — OPEN, deferred 2026-12-10. The Arabic
     home page's category cards carry "From EGP 37,495" as a text node and "Browse category"
@@ -376,6 +380,17 @@ per-language copy is not yet authorable (see above).
     the way a product card binds to a product, so the fix is a new block (a category card
     that reads the category's own cheapest price and link label), not a string. Deferred by
     the coordinator; nothing started.
+
+28. **An interactive block's own title vanished on the other language** — RESOLVED
+    2026-12-22 (rebuild proof, defect 6). The services catalogue's "Our services", the request
+    form's "Request a service", the cart's "Shopping cart" are the block's `title` (and the
+    request form's `intro`): author copy, which the Studio presets seed in English only. The
+    renderer read the page language strictly, so the Arabic page dropped the title and left a
+    headless block whose labels read Arabic. The title now falls back to the language the block
+    does have, the requested one first, the same rule a card section's plan follows since #395,
+    and a fallback line carries its own `lang`. Nothing is translated or invented; a standalone
+    heading or text block still hides per entry 25. Pinned by
+    `tests/test_arabic_storefront_pages.py`.
 
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
