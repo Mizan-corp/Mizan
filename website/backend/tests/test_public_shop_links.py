@@ -210,7 +210,8 @@ class AnOldProductAddressMoves(_Base):
     async def visit(self, address, moved, lang=None):
         db = db_scripted(script({"id": "n_r", "type": "section"}, slug="product"))
         with patch.object(pp, "_route_item_by_slug", new=AsyncMock(return_value=None)), \
-                patch.object(pp, "_moved_product_slug", new=AsyncMock(return_value=moved)) as lookup:
+                patch.object(pp, "_moved_product_slug", new=AsyncMock(return_value=moved)) as lookup, \
+                patch.object(pp, "_product_notice_links", new=AsyncMock(return_value=[])):
             res = await pp.public_product("site", address, make_request({"lang": lang} if lang else {}), db)
         return res, lookup
 
@@ -231,7 +232,7 @@ class AnOldProductAddressMoves(_Base):
     async def test_an_address_nothing_ever_answered_on_is_still_the_notice(self):
         res, _ = await self.visit("nope", None)
         self.assertEqual(res.status_code, 404)
-        self.assertIn("هذا العنصر غير متاح", res.body.decode())
+        self.assertIn("المنتج ده مش متاح دلوقتي", res.body.decode())
 
 
 if __name__ == "__main__":

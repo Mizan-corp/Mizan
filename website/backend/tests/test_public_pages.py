@@ -97,6 +97,11 @@ SETTINGS = MagicMock(value={"colors": {"light": {"background": "#FFFFFF"}}})
 SYNTH_THEME = {"colors": {"light": {"primary": "#123456"}}, "header": {"brand": "Synthetic Demo"}}
 
 
+# The site lookup a missing page falls back on (bypass on, enabled activations, bypass off),
+# finding none: a site that is not live here keeps the generic 404.
+NO_SITE = [None, None, None]
+
+
 def page_with(tree, home_slug=None):
     return MagicMock(slug="home", titles={"en": "Home"}, published_tree=tree, home_slug=home_slug)
 
@@ -163,14 +168,14 @@ class Tests(unittest.IsolatedAsyncioTestCase):
 
     async def test_spoofed_host_cannot_reach_another_tenants_activation(self):
         settings.PUBLIC_SITE_HOST = "evil.example"  # deployment configured for the spoofed name
-        db = db_scripted([None, None, None])  # no row for (evil.example, site, home)
+        db = db_scripted([None, None, None] + NO_SITE)  # no row for (evil.example, site, home)
         with self.assertRaises(HTTPException) as cm:
             await pp.public_page("site", "home", make_request(host="evil.example"), db)
         self.assertEqual(cm.exception.status_code, 404)
-        self.assertEqual(db.execute.await_count, 3)
+        self.assertEqual(db.execute.await_count, 6)
 
     async def test_activation_is_bound_to_the_exact_page_path(self):
-        db = db_scripted([None, None, None])
+        db = db_scripted([None, None, None] + NO_SITE)
         with self.assertRaises(HTTPException):
             await pp.public_page("site", "other-page", make_request(), db)
         self.assertEqual(db._recorded_params[1], {"h": HOST, "s": "site", "p": "other-page"})
@@ -178,26 +183,27 @@ class Tests(unittest.IsolatedAsyncioTestCase):
     async def test_malformed_slug_or_path_is_generic_404(self):
         for slug, path in (("a/b", "home"), ("home", "a.b"), ("ho_me", "home"), ("home", "x" * 81)):
             with self.assertRaises(HTTPException) as cm:
-                await pp.public_page(slug, path, make_request(), db_scripted([]))
+                await pp.public_page(slug, path, make_request(), db_scripted(NO_SITE))
             self.assertEqual(cm.exception.status_code, 404)
 
     async def test_default_disabled_is_404_and_never_binds_tenant(self):
-        db = db_scripted([None, None, None])
+        db = db_scripted([None, None, None] + NO_SITE)
         with self.assertRaises(HTTPException) as cm:
             await pp.public_page("site", "home", make_request(), db)
         self.assertEqual(cm.exception.status_code, 404)
-        self.assertEqual(db.execute.await_count, 3)  # bypass on, select, bypass off - then stop
+        # bypass on, select, bypass off; then the same three for "is this site live here at all"
+        self.assertEqual(db.execute.await_count, 6)
         self.assertIsNone(current_tenant_id.get())
 
     async def test_suspended_workspace_is_404(self):
-        db = db_scripted([None, activation_row(tstatus="suspended"), None])
+        db = db_scripted([None, activation_row(tstatus="suspended"), None] + NO_SITE)
         with self.assertRaises(HTTPException) as cm:
             await pp.public_page("site", "home", make_request(), db)
         self.assertEqual(cm.exception.status_code, 404)
         self.assertIsNone(current_tenant_id.get())
 
     async def test_draft_or_unknown_page_is_the_same_404(self):
-        db = db_scripted([None, activation_row(), None, None, None])
+        db = db_scripted([None, activation_row(), None, None, None] + NO_SITE)
         with self.assertRaises(HTTPException) as cm:
             await pp.public_page("site", "home", make_request(), db)
         self.assertEqual(cm.exception.status_code, 404)
@@ -248,7 +254,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cm.exception.status_code, 404)
 
         pp._rate_hits.clear()
-        db = db_scripted([None, None, None])
+        db = db_scripted([None, None, None] + NO_SITE)
         with self.assertRaises(HTTPException) as cm:
             await pp.public_page("site", "home", req, db)
         self.assertEqual(cm.exception.status_code, 404)

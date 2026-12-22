@@ -66,7 +66,7 @@ class WorkspaceHostTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_literal_host_lookup_is_unchanged(self):
         settings.PUBLIC_SITE_HOST = "c.example.test"
-        db = db_recording([None, None, None])
+        db = db_recording([None, None, None, None, None, None])
         with self.assertRaises(HTTPException) as cm:
             await pp.public_page("studio", "home", request("c.example.test"), db)
         self.assertEqual(cm.exception.status_code, 404)
@@ -80,7 +80,8 @@ class WorkspaceHostTests(unittest.IsolatedAsyncioTestCase):
         for configured, host in SHAPES:
             settings.PUBLIC_SITE_HOST = configured
             pp._rate_hits.clear()
-            db = db_recording([None, row(), None, None, None])  # page missing: stops after the lookup
+            # page missing: the site lookup runs next, finds no live site, and stops
+            db = db_recording([None, row(), None, None, None, None, None, None])
             with self.assertRaises(HTTPException):
                 await pp.public_page("shop-one", "home", request(host), db)
             sql, params = db.seen[1]
@@ -111,10 +112,30 @@ class WorkspaceHostTests(unittest.IsolatedAsyncioTestCase):
                 db.execute.assert_not_awaited()
         settings.PUBLIC_SITE_HOST = SHAPES[0][0]
         pp._rate_hits.clear()
-        db = db_recording([None, None, None])  # no tenant, or no enabled activation row
+        db = db_recording([None, None, None, None, None, None])  # no tenant, or no enabled activation row
         with self.assertRaises(HTTPException) as cm:
             await pp.public_page("shop-one", "home", request("shop-one.c.example.test"), db)
         self.assertEqual(cm.exception.status_code, 404)
+        self.assertIsNone(current_tenant_id.get())
+
+    async def test_the_site_not_found_lookup_is_keyed_like_the_activation_lookup(self):
+        # The "is this site live here" read behind the site's not-found page names the
+        # workspace exactly as the page lookup does: by host and slug, and on a
+        # per-workspace host also by the tenant's own slug.
+        for configured, host, keyed in (("{slug}.c.example.test", "shop-one.c.example.test", True),
+                                        ("shop-one.c.example.test", "shop-one.c.example.test", False)):
+            settings.PUBLIC_SITE_HOST = configured
+            pp._rate_hits.clear()
+            db = db_recording([None, None, None, None, None, None])
+            with self.assertRaises(HTTPException):
+                await pp.public_page("shop-one", "about", request(host), db)
+            sql, params = db.seen[4]
+            self.assertIn("FROM site_activation", sql)
+            self.assertIn("a.enabled IS TRUE", sql)
+            self.assertIn("t.status = 'active'", sql)
+            self.assertEqual(params, {"h": host, "s": "shop-one"})
+            self.assertEqual("t.slug = :s" in sql, keyed, configured)
+            self.assertEqual(db.seen[3][0], db.seen[5][0].replace("'off'", "'on'"))
         self.assertIsNone(current_tenant_id.get())
 
 

@@ -701,6 +701,60 @@ async def moved_route_item_slug(db, context, slug):
     return current if current and current != wanted else None
 
 
+async def hidden_route_item_category(db, context, slug):
+    """A product address that answers nothing -> the published category to lead on to.
+
+    When the owner switches «يظهر في الموقع» off, the product leaves the site and its
+    address answers the not-available notice. That notice may offer the product's category
+    page, and only that: the answer is the id of a category (the subcategory first) that the
+    catalogue selection still publishes under a recorded v4 policy, the same two records a
+    category page itself requires (route_category_available). The address is matched with
+    the forward resolver's rules over the workspace's active products, a stored slug first
+    and a name only for a product without one; an address two products could mean, or a
+    product filed under no published category, answers None. Nothing else about the product
+    is read or returned."""
+    if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        raise SourceUnavailable('Website element source unavailable.')
+    wanted = _public_slug_key(slug)
+    if not wanted:
+        return None
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError, AttributeError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded != SCHEMA_V4:
+        return None
+    from app.activities.general.modules.inventory.storefront import provider as _provider
+    publication_raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == _provider.SETTING_KEY))
+    published = set(_provider.publication_ids(publication_raw)['categories'])
+    if not published:
+        return None
+    from sqlalchemy import and_, or_
+    # Narrow in SQL, decide in Python with the same key the resolver uses: every word of the
+    # address appears in the slug or name in order (the key keeps only letters, digits and
+    # dashes, so no LIKE wildcard can come from the visitor).
+    pattern = '%' + '%'.join(wanted.split('-')) + '%'
+    rows = (await db.execute(select(Product.id, Product.name, Product.slug, Product.category_id,
+                                    Product.subcategory_id).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        or_(Product.slug.ilike(pattern), and_(or_(Product.slug.is_(None), Product.slug == ''), Product.name.ilike(pattern))))
+        .limit(200))).all()
+    by_slug = [r for r in rows if r.slug and _public_slug_key(r.slug) == wanted]
+    if by_slug:
+        matches = by_slug
+    else:
+        matches = [r for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
+    if len(matches) != 1:
+        return None
+    for category in (matches[0].subcategory_id, matches[0].category_id):
+        if category is not None and category in published:
+            return str(category)
+    return None
+
+
 async def _with_public_slugs(db, context, rows):
     """Attach each row's public address segment, for a card that links its own page.
 

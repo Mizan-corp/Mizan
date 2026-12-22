@@ -34,10 +34,34 @@ names. Under it the form shows (`components/ProductAddress.tsx`):
 
 ## An address nothing answers on
 
-`/site/<site>/product/<unknown>` answers 404 with the same visitor notice as `/product/p/<id>` for a
-missing record («هذا العنصر غير متاح» / "This item is not available"), in the visitor's language
-(`?lang=`), with «العودة إلى المتجر» / "Back to the shop" linking to the site root when the site has a
-home page. A workspace whose product page is not published still gets the plain 404.
+`/site/<site>/product/<unknown>` (an address that never existed, or a product the owner took off
+the site with «يظهر في الموقع») answers **404**, noindex, inside the site's header and footer, in
+the visitor's language (`?lang=` kept on every link): «المنتج ده مش متاح دلوقتي» / "This product is
+not available right now", with
+
+- «تصفّح المتجر» / "Browse the shop" to the site's shop page (its page at `/shop`, else the first
+  public page laying out product cards that is not a template), or to the home page when there is
+  no shop page; and
+- «منتجات من نفس الفئة» / "More from this category" to `/<category page>/c/<id>` when the address
+  names exactly one active product and the category (the subcategory first) it is filed under is
+  still in the catalogue selection under a recorded v4 policy, and the site has a public category
+  page (`storefront/cards.hidden_route_item_category`).
+
+Nothing else about the product is read or shown. A workspace whose product page is not published
+answers like any other unknown address of the site (below). `/product/p/<id>` for a missing record
+keeps the generic notice («هذا العنصر غير متاح» / "This item is not available").
+
+`/site/<site>/product` with no address is the template on its own: it redirects (**302**) to the
+shop page, or to the site root when there is none, keeping `?lang=`. A bare category template
+address does the same.
+
+## An address no page answers on
+
+Any other address of a live site (`/site/<site>/about`, `/site/<site>/en/about`, a draft or archived
+page) answers the site's own not-found page: **404**, noindex, inside the home page's header and
+footer, in the visitor's language, «الصفحة دي مش موجودة» / "This page doesn't exist" with «الرجوع
+للصفحة الرئيسية» / "Go to the home page" when the site has one. A site that is not live on this
+host (no enabled page for it) keeps the generic `{"detail":"Not found"}`.
 
 ## An address the product used to answer on
 

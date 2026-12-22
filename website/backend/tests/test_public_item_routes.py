@@ -73,16 +73,23 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         pp.settings.PUBLIC_SITE_HOST = self._saved_host
 
-    async def test_unknown_kind_and_bad_uuid_are_generic_404_without_db(self):
+    async def test_unknown_kind_and_bad_uuid_are_the_site_not_found_without_a_record_read(self):
+        # An address no route serves gets the site's own not-found page (or the generic
+        # 404 for a site that is not live); the malformed segment never reaches a reader.
         db = AsyncMock()
         for kind, item in (("x", str(PID)), ("p", "not-a-uuid"), ("c", "../../etc"), ("p", "")):
-            with self.assertRaises(pp.HTTPException) as cm:
-                await pp.public_page_item("site", "product", kind, item, make_request(), db)
-            self.assertEqual(cm.exception.status_code, 404)
+            pp._rate_hits.clear()
+            site_404 = AsyncMock(return_value=pp.HTMLResponse("site 404", status_code=404))
+            with patch.object(pp, "_site_not_found", new=site_404), \
+                    patch.object(pp, "_activation", new=AsyncMock(side_effect=AssertionError)):
+                resp = await pp.public_page_item("site", "product", kind, item, make_request(), db)
+            self.assertEqual(resp.status_code, 404)
+            self.assertEqual(site_404.await_args.args[1:3], (HOST, "site"))
         db.execute.assert_not_called()
 
     async def test_activation_row_governs_item_urls(self):
-        db = db_scripted([None, None, None])  # bypass on, no activation row, bypass off
+        # bypass on, no activation row, bypass off; then no live site either
+        db = db_scripted([None, None, None, None, None, None])
         with self.assertRaises(pp.HTTPException) as cm:
             await pp.public_page_item("site", "product", "p", str(PID), make_request(), db)
         self.assertEqual(cm.exception.status_code, 404)
@@ -209,20 +216,23 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_product_address_gets_the_styled_notice_not_json(self):
         # Acceptance run, 22 Dec 2026: /product/<unknown> answered {"detail":"Not found"}.
-        # It now answers like the id address: the visitor notice, 404, in the visitor's
-        # language, with the way back to the shop.
+        # It now answers with the product notice, 404, in the visitor's language, with the
+        # way on to the shop page.
         async def resolve(db_, tid, item_slug):
             return None
 
-        for lang, heading, back, href in ((None, "هذا العنصر غير متاح", "العودة إلى المتجر", "/site/site/"),
-                                          ("en", "This item is not available", "Back to the shop", "/site/site/?lang=en")):
+        for lang, heading, back, href in ((None, "المنتج ده مش متاح دلوقتي", "تصفّح المتجر", "/site/site/shop"),
+                                          ("en", "This product is not available right now", "Browse the shop",
+                                           "/site/site/shop?lang=en")):
             page = MagicMock(slug="product", titles={"ar": "صفحة المنتج", "en": "Product"},
                              published_tree={"id": "n_r", "type": "section"}, home_slug="home")
             db = db_scripted([None, pp_row(), None, None, page])
             request = make_request()
             request.query_params = {"lang": lang} if lang else {}
             with patch.object(pp, "_route_item_by_slug", new=resolve), \
-                    patch.object(pp, "_moved_product_slug", new=AsyncMock(return_value=None)):
+                    patch.object(pp, "_moved_product_slug", new=AsyncMock(return_value=None)), \
+                    patch.object(pp, "_shop_page_path", new=AsyncMock(return_value="/shop")), \
+                    patch.object(pp, "_hidden_product_category", new=AsyncMock(return_value=None)):
                 resp = await pp.public_product("site", "nope-xyz", request, db)
             self.assertEqual(resp.status_code, 404)
             self.assertIn("text/html", resp.media_type)
@@ -234,11 +244,13 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(resp.headers.get("x-content-type-options"), "nosniff")
             self.assertIsNone(current_tenant_id.get())
 
-    async def test_unknown_product_address_without_a_product_page_stays_a_plain_404(self):
+    async def test_unknown_product_address_without_a_product_page_reads_no_product(self):
+        # No published product page: the address is an unknown page of the site (here a
+        # site the lookup does not find live, so the generic 404), never a product read.
         async def resolve(db_, tid, item_slug):
             raise AssertionError("no product page, nothing to resolve")
 
-        db = db_scripted([None, pp_row(), None, None, None])
+        db = db_scripted([None, pp_row(), None, None, None, None, None, None])
         with patch.object(pp, "_route_item_by_slug", new=resolve):
             with self.assertRaises(pp.HTTPException) as cm:
                 await pp.public_product("site", "nope-xyz", make_request(), db)
