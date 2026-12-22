@@ -3,10 +3,11 @@ from copy import deepcopy
 import json
 from app.framework.manifest import page_problems, page_card_problems
 from app.framework.storefront_runtime import SourceUnavailable
-from .card_projection import checked_card_template, project_cards, empty_listing, is_list_plan, plan_bound
+from .card_projection import (checked_card_template, project_cards, empty_listing, is_list_plan,
+                              is_route_plan, plan_bound)
 from .bindings import validate_tree_bindings, resolve_tree
 from .registry import scalar_registry, item_resolver
-from app.activities.general.modules.inventory.storefront.cards import read_cards, read_catalogue_page
+from app.activities.general.modules.inventory.storefront.cards import read_cards, read_catalogue_page, read_route_item
 
 
 def len_nodes(tree):
@@ -91,6 +92,14 @@ async def resolve_cards(db, tree, context, page=None):
                 static = empty_listing(static, {'template_id':node_id,**plan}, context)
             else:
                 static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
+            continue
+        if is_route_plan(plan):
+            # The product the visitor's URL names (/p/<id>), read through the same consent gate the
+            # element-level route binding uses. No URL item means no card; the route's own
+            # availability check has already decided whether the page may render at all.
+            item = await read_route_item(db, context, context.route_item, ('name','price','image')) if getattr(context, 'route_item', None) else None
+            rows = [{'item_key':context.route_item,'name':item.get('name'),'price':item.get('price'),'image':item.get('image')}] if item else []
+            static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
             continue
         rows = await read_cards(db, context, plan['limit'], **({'products':plan['products']} if 'products' in plan else {}))
         static = project_cards(static, {'template_id':node_id,**plan}, rows, context)

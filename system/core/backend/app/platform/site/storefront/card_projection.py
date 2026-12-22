@@ -17,13 +17,22 @@ from app.framework.storefront_values import check_money, money_display, check_me
 # the page size; the page number is a request parameter, never stored, so the page the
 # visitor asks for is the only thing that changes between renders.
 LIST_MODE = 'list'
+# A card whose product comes from the page link: one card, the record the visitor URL names, read
+# through the same consent gate the element-level route binding uses. Without it a storefront could
+# not have a product detail page at all - a listing cannot read /p/<id>.
+ROUTE_MODE = 'route'
 
 def is_list_plan(plan) -> bool:
     return isinstance(plan, dict) and plan.get('mode') == LIST_MODE
 
+def is_route_plan(plan) -> bool:
+    return isinstance(plan, dict) and plan.get('mode') == ROUTE_MODE
+
 def plan_bound(plan) -> int:
     """The most cards one render of this plan may lay out."""
-    return plan['per_page'] if is_list_plan(plan) else plan['limit']
+    if is_list_plan(plan):
+        return plan['per_page']
+    return 1 if is_route_plan(plan) else plan['limit']
 
 
 def checked_card_template(tree, plan):
@@ -40,9 +49,14 @@ def checked_card_template(tree, plan):
             empty = plan['empty']
             if not isinstance(empty, str) or not empty.strip() or len(empty) > PAGE_CARD_LIST_EMPTY_MAX:
                 raise SourceUnavailable('Bounded listing empty text required.')
+    elif is_route_plan(plan):
+        if set(plan) != {'template_id', 'module', 'source', 'mode', 'targets'}:
+            raise SourceUnavailable('Exact reviewed card plan required.')
+        if plan['module'] != 'inventory' or plan['source'] != 'website_cards':
+            raise SourceUnavailable('Unsupported card source or bound.')
     elif set(plan) not in ({'template_id', 'module', 'source', 'limit', 'targets'}, {'template_id', 'module', 'source', 'limit', 'targets', 'products'}):
         raise SourceUnavailable('Exact reviewed card plan required.')
-    if not is_list_plan(plan) and (plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['limit']) is not int or not 1 <= plan['limit'] <= 6):
+    if not is_list_plan(plan) and not is_route_plan(plan) and (plan['module'] != 'inventory' or plan['source'] != 'website_cards' or type(plan['limit']) is not int or not 1 <= plan['limit'] <= 6):
         raise SourceUnavailable('Unsupported card source or bound.')
     bound = plan_bound(plan)
     if 'products' in plan:
