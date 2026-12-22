@@ -66,3 +66,39 @@ describe('missingCopyElements names what a language is missing', () => {
     expect(missingCopyElements({ content: { ar: { text: 'س' }, en: { text: 'E' } } }, 'ar', 'en')).toEqual([]);
   });
 });
+
+// The false «ناقصه النسخة العربية» on the publish dialog: a checkout inserted before the presets
+// were bilingual carries only `en: {title: 'Checkout', …}`. The public page prints its Arabic
+// title (render.py _PRESET_COPY) and its Arabic default labels, so nothing is missing there.
+describe('an interactive block whose title is the untouched preset default', () => {
+  const page = (block: Record<string, unknown>) => ({
+    id: 'n_root', type: 'section', content: {}, children: [{ id: 'n_b', ...block }],
+  });
+
+  it('counts as translated in both directions', () => {
+    const legacy = page({ type: 'checkout', content: { en: { title: 'Checkout', name_label: 'Name', submit_label: 'Place order' } } });
+    expect(missingCopyCounts(legacy)).toEqual({ ar: 0, en: 0 });
+    expect(missingCopyElements(legacy, 'ar', 'en')).toEqual([]);
+    const arabicOnly = page({ type: 'cart', content: { ar: { title: 'سلة التسوق', total_label: 'الإجمالي' } } });
+    expect(missingCopyCounts(arabicOnly)).toEqual({ ar: 0, en: 0 });
+  });
+
+  it('covers the request form intro as well as its title', () => {
+    const request = page({ type: 'service_request', content: { en: {
+      title: 'Request a service', intro: 'Tell us what you need and we will call you.', submit_label: 'Send request' } } });
+    expect(missingCopyCounts(request)).toEqual({ ar: 0, en: 0 });
+  });
+
+  it('still names a title the owner wrote in one language only', () => {
+    const owned = page({ type: 'checkout', content: { en: { title: 'Complete your order', name_label: 'Name' } } });
+    expect(missingCopyCounts(owned)).toEqual({ ar: 1, en: 0 });
+    expect(missingCopyElements(owned, 'ar', 'en')).toEqual([
+      { id: 'n_b', type: 'checkout', label: 'checkout «Complete your order»' },
+    ]);
+  });
+
+  it('is never extended to ordinary copy that happens to read the same', () => {
+    const heading = page({ type: 'heading', content: { en: { text: 'Checkout' } } });
+    expect(missingCopyCounts(heading)).toEqual({ ar: 1, en: 0 });
+  });
+});

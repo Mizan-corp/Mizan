@@ -30,11 +30,16 @@ function mount(props: Partial<Parameters<typeof ProductAddressField>[0]> = {}) {
 }
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+/** The address line as the owner reads it (the product's own segment is isolated inside it). */
+async function shownAddress(expected: string) {
+  await waitFor(() => expect(screen.getByTestId("product-address-url").textContent).toBe(expected));
+}
+
 describe("the product page address field", () => {
   it("shows the full public address the typed address will have", async () => {
     h.get.mockResolvedValue({ base: BASE, slug: "logitech-b100", from_name: false, error: null });
     mount({ value: "Logitech B100" });
-    await screen.findByText(BASE + "logitech-b100");
+    await shownAddress(BASE + "logitech-b100");
     expect(h.get).toHaveBeenCalledWith("/products/public-address", expect.objectContaining({ slug: "Logitech B100" }));
     // The server normalized it: the form says how it will be saved.
     expect(screen.getByText(/يُحفظ بهذا الشكل/)).toBeTruthy();
@@ -43,7 +48,7 @@ describe("the product page address field", () => {
   it("shows the name's address, and that it follows the name, when none is typed", async () => {
     h.get.mockResolvedValue({ base: BASE, slug: "ماوس-لوجيتك-b100", from_name: true, error: null });
     mount();
-    await screen.findByText(BASE + "ماوس-لوجيتك-b100");
+    await shownAddress(BASE + "ماوس-لوجيتك-b100");
     expect(screen.getByText(/يتغيّر إذا تغيّر الاسم/)).toBeTruthy();
     expect(h.get).toHaveBeenCalledWith("/products/public-address", expect.objectContaining({ name: "ماوس لوجيتك B100", slug: undefined }));
   });
@@ -68,14 +73,37 @@ describe("the product page address field", () => {
   it("does not offer it once the product has an address of its own", async () => {
     h.get.mockResolvedValue({ base: BASE, slug: "logitech-b100", from_name: false, error: null });
     mount({ productId: "p1", savedName: "ماوس", savedSlug: "logitech-b100", value: "logitech-b100", name: "ماوس جديد" });
-    await screen.findByText(BASE + "logitech-b100");
+    await shownAddress(BASE + "logitech-b100");
     expect(screen.queryByRole("button", { name: "الاحتفاظ بالعنوان الحالي" })).toBeNull();
   });
 
   it("names the page's segment when the deployment has no public site", async () => {
     h.get.mockResolvedValue({ base: null, slug: "logitech-b100", from_name: false, error: null });
     mount({ value: "logitech-b100" });
-    await waitFor(() => expect(screen.getByText("/product/logitech-b100")).toBeTruthy());
+    await shownAddress("/product/logitech-b100");
+  });
+});
+
+describe("how the field reads in an Arabic form", () => {
+  it("shows its placeholder as an example, not as a value", () => {
+    h.get.mockResolvedValue({ base: BASE, slug: "x", from_name: true, error: null });
+    mount();
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe("مثال: dell-latitude-5490");
+  });
+
+  it("isolates the address left to right on its own line, and the Arabic segment inside it", async () => {
+    h.get.mockResolvedValue({ base: BASE, slug: "ماوس-لوجيتك-b100-سلك", from_name: true, error: null });
+    mount();
+    await shownAddress(BASE + "ماوس-لوجيتك-b100-سلك");
+    const url = screen.getByTestId("product-address-url");
+    expect(url.tagName).toBe("BDI");
+    expect(url.getAttribute("dir")).toBe("ltr");
+    expect(url.className).toContain("block");
+    // The sentence before it is its own line, not part of the URL's run.
+    expect(url.previousElementSibling?.textContent).toBe("عنوان الصفحة على الموقع:");
+    const segment = url.querySelector("bdi");
+    expect(segment?.textContent).toBe("ماوس-لوجيتك-b100-سلك");
+    expect(segment?.hasAttribute("dir")).toBe(false);  // its own direction, from its own text
   });
 });
 

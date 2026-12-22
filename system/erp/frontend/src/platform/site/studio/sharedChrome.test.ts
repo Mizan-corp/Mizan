@@ -1,5 +1,6 @@
 import {it,expect} from 'vitest';
-import {chromeCatalog,chromePreset,chromeProblems,logoAltNotice,pruneBlankLinks} from './sharedChrome';
+import {appearanceSaveQuestion,chromeCatalog,chromePreset,chromeProblems,logoAltNotice,pruneBlankLinks} from './sharedChrome';
+import {setUILang,t} from './uiStrings';
 import type {SiteSettingsValue} from './sitePages';
 const value:SiteSettingsValue={colors:{light:{primary:'#123456'}},typography:{family:'serif'},shape:{radius:12},header:{brand:'Brand',links:[{label:'About',href:'/about'}],actions:[]},footer:{lines:['A real footer'],links:[]}};
 it('every shared variant preserves content, links and unrelated theme without body nodes',()=>{for(const c of chromeCatalog){const next=chromePreset(value,c.id);expect(chromeProblems(next)).toEqual([]);expect(next.colors).toEqual(value.colors);expect(next.typography).toEqual(value.typography);expect(next.shape).toEqual(value.shape);expect(next.header?.brand).toBe('Brand');expect(next.footer?.lines).toEqual(value.footer?.lines);expect(next.header?.links).toEqual(value.header?.links);expect(next).not.toHaveProperty('children')}expect(value.header).not.toHaveProperty('layout')});
@@ -110,4 +111,19 @@ it('saves per-language labels trimmed, with a cleared language dropped',()=>{
   expect(tidy.header!.icons).toEqual([{icon:'cart',label:'',labels:{en:'Cart'},href:'/cart'}]);
   expect(tidy.header!.bar_cta_labels).toEqual({en:'Book'});
   expect(chromeProblems(tidy)).toEqual([]);
+});
+
+// The appearance save used to ask about "the test workspace" and say "No public production site
+// is connected here" on a live shop. It now says what the save does on this site.
+it('the appearance save question says when public pages change, in both interface languages',()=>{
+ const follows=appearanceSaveQuestion({follow_workspace:true});
+ const own=appearanceSaveQuestion({});
+ expect(follows).toContain('على طول');
+ expect(own).toContain('لما تنشرها تاني');
+ setUILang('en');
+ try{
+  expect(t(follows)).toBe("Save the site appearance for every page? It is shared by all pages and is not saved in this page's draft. Pages that are already public show it right away.");
+  expect(t(own)).toBe("Save the site appearance for every page? It is shared by all pages and is not saved in this page's draft. Each public page shows it the next time you publish that page.");
+  for(const text of [t(follows),t(own),follows,own]){expect(text).not.toMatch(/test workspace|production site/i);expect(text).not.toContain('التجريبية')}
+ }finally{setUILang('en')}
 });

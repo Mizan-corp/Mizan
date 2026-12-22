@@ -5,6 +5,8 @@
 // are not the gate: a page with an English-only title still holds Arabic
 // content, so availability is judged by titles only when picking the
 // default on the very first load. After that the selection always stays.
+import { PRESET_COPY, isPresetDefault } from './presetCopy';
+
 export type ContentLang = 'en' | 'ar';
 
 export function pickContentLanguage(available: string[], previous: ContentLang, firstLoad: boolean): ContentLang {
@@ -41,8 +43,26 @@ function hasCopy(node: ContentNode, lang: string): boolean {
   return Object.values(fields).some(v => typeof v === 'string' && v.trim() !== '');
 }
 
+// An interactive block (cart, checkout, contact form, services, account…) is never hidden
+// for a missing language: its labels have built-in defaults in both languages, and its
+// title or intro that is still the preset's untouched line renders as the preset's line
+// in the page's language (render.py _block_copy and _PRESET_COPY). What can still be
+// missing is a title or intro the owner wrote in one language only, so only that counts.
+function presetCovered(node: ContentNode & { type?: string }, lang: string): boolean {
+  const keys = node.type ? PRESET_COPY[node.type] : undefined;
+  if (!keys || (lang !== 'ar' && lang !== 'en')) return false;
+  for (const [other, fields] of Object.entries(node.content ?? {})) {
+    if (other === lang || !fields || typeof fields !== 'object') continue;
+    for (const key of Object.keys(keys)) {
+      const value = fields[key];
+      if (typeof value === 'string' && value.trim() !== '' && !isPresetDefault(node.type, key, other, value)) return false;
+    }
+  }
+  return true;
+}
+
 // Walks the tree with, for every node, the languages its copy is supplied in:
-// written copy, or data filling it in that language.
+// written copy, data filling it in that language, or an interactive block's defaults.
 function walkSupplied(tree: ContentNode | null | undefined, languages: readonly string[],
                       visit: (node: ContentNode, supplied: (lang: string) => boolean) => void) {
   const walk = (node: ContentNode | null | undefined, fromParent: readonly string[]) => {
@@ -52,7 +72,7 @@ function walkSupplied(tree: ContentNode | null | undefined, languages: readonly 
       if (declared(node.bindings?.content, lang)) data.add(lang);
       if (!node.repeat?.slots && declared(node.repeat?.content, lang)) data.add(lang);
     }
-    visit(node, lang => hasCopy(node, lang) || data.has(lang));
+    visit(node, lang => hasCopy(node, lang) || data.has(lang) || presetCovered(node, lang));
     const plans = Object.values(node.card?.content ?? {}).filter(Boolean);
     const targets = new Set(plans.flatMap(plan => Object.values(plan?.targets ?? {})));
     const repeated = node.repeat?.slots ? languages.filter(lang => declared(node.repeat?.content, lang)) : [];

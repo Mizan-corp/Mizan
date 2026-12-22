@@ -105,7 +105,20 @@ export function cardRowIsSolo(tree:PageNode,columnId:string):boolean{
 }
 export function changeCard(tree:PageNode,nodeId:string,language:'en'|'ar',plan:CardConnection|null):PageNode{
  const next=structuredClone(tree),n=nodes(next).find(n=>n.id===nodeId);if(!n||n.type!=='column')throw Error('Select a native product column.');
- const content={...n.card?.content};if(plan)content[language]=structuredClone(plan);else delete content[language];if(Object.keys(content).length)n.card={schema:cardSchema,content};else delete n.card;assertCardScope(next);return next;
+ const content={...n.card?.content};if(plan)content[language]=structuredClone(plan);else delete content[language];if(Object.keys(content).length)n.card={schema:cardSchema,content};else delete n.card;
+ if(plan&&isRoutePlan(plan))routeNameIsPageHeading(n,plan);
+ assertCardScope(next);return next;
+}
+/** On the product page the product's name is what the page is about, so it is the page's
+    main heading (h1) rather than a card title (h3). Set once, when the card takes the
+    product from the page link, so the canvas shows exactly what visitors get and the
+    owner can still change the level afterwards. A heading with no size of its own takes
+    the medium size, so a long product name does not jump to the hero size h1 has. */
+function routeNameIsPageHeading(column:PageNode,plan:CardRoutePlan){
+ const heading=column.children?.find(c=>c.id===plan.targets.name&&c.type==='heading');
+ if(!heading)return;
+ const desktop=heading.settings.desktop??{};
+ heading.settings={...heading.settings,desktop:{...desktop,level:1,...(desktop.size===undefined?{size:'m'}:{})}};
 }
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 export function validCardMedia(src:unknown):src is string{

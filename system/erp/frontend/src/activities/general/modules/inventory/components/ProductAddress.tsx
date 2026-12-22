@@ -64,17 +64,26 @@ export function ProductAddressField({ id, value, onChange, name, productId, save
 
   return (
     <div>
-      <Input id={id} className="num" dir="ltr" placeholder="dell-latitude-5490" value={value}
+      {/* The placeholder is an example, said so in Arabic and laid out right to left while it
+          shows; what the owner types is an address and reads left to right. */}
+      <Input id={id} className="num placeholder-shown:[direction:rtl]" dir="ltr" placeholder="مثال: dell-latitude-5490" value={value}
              aria-invalid={!!d?.error} aria-describedby={`${id}-hint`}
              onChange={(e) => onChange(e.target.value)} />
       <div id={`${id}-hint`} className="mt-1.5 flex flex-col gap-1 text-xs text-muted-foreground">
         {d?.error ? (
           <p role="alert" className="text-destructive">{d.error}</p>
         ) : d?.slug ? (
-          <p>
-            {d.base ? "عنوان الصفحة على الموقع: " : "آخر عنوان الصفحة على الموقع: "}
-            <bdi dir="ltr" className="num break-all text-foreground">{(d.base ?? "/product/") + d.slug}</bdi>
-          </p>
+          <div>
+            <p>{d.base ? "عنوان الصفحة على الموقع:" : "آخر عنوان الصفحة على الموقع:"}</p>
+            {/* The address is a URL: it reads left to right on its own line, isolated from
+                the Arabic sentence around it. The product's own segment is isolated again,
+                so an Arabic address reads in its own order instead of being shuffled into
+                the Latin part of the URL. */}
+            <bdi dir="ltr" data-testid="product-address-url"
+                 className="num block break-all text-left text-foreground">
+              {d.base ?? "/product/"}<bdi>{d.slug}</bdi>
+            </bdi>
+          </div>
         ) : null}
         {d && !d.error && !d.from_name && d.slug && d.slug !== value.trim() && (
           <p>يُحفظ بهذا الشكل: <bdi dir="ltr" className="num">{d.slug}</bdi></p>

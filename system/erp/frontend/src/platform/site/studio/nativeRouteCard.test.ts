@@ -100,3 +100,22 @@ describe('missing-translation warning before publish',()=>{
   expect(missingCopyCounts(tree)).toEqual({ar:3,en:0});
  });
 });
+
+// Product pages had no h1: the product name sat in the card template's h3. When the card takes
+// the product from the page link, its name heading becomes the page's h1 (medium size unless the
+// owner sized it), in the tree, so the canvas shows what visitors get.
+describe('the product name is the product page heading',()=>{
+ const name=(tree:PageNode)=>column(tree).children!.find(c=>c.id==='n_name0001')!;
+ it('becomes level 1 when the card reads the product from the page link',()=>{
+  const tree=changeCard(f.seed,'n_card0001','ar',f.plan);
+  expect(name(tree).settings.desktop).toEqual({level:1,size:'m'});
+ });
+ it('keeps a size the owner chose',()=>{
+  const sized=structuredClone(f.seed);name(sized).settings={desktop:{level:3,size:'l'}};
+  expect(name(changeCard(sized,'n_card0001','ar',f.plan)).settings.desktop).toEqual({level:1,size:'l'});
+ });
+ it('leaves a repeating card alone',()=>{
+  const tree=changeCard(f.seed,'n_card0001','ar',{module:'inventory',source:'website_cards',limit:3,targets:f.plan.targets});
+  expect(name(tree).settings).toEqual({});
+ });
+});

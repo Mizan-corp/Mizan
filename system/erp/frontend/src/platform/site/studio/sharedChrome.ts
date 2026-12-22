@@ -141,6 +141,17 @@ export function chromeProblems(value:SiteSettingsValue):string[]{
  * was published, so the author has to hear this while editing and at save time rather
  * than from an audit afterwards.
  */
+/** The question before the site's appearance is saved. It is shared by every page and is
+    not part of a page draft. A site that follows the workspace's look shows the change on
+    its public pages right away (the server re-snapshots them on save); a site with its own
+    look shows it on each public page the next time that page is published. The sentence
+    used to say "test workspace… no public production site is connected here", which was
+    false on a live shop. */
+export function appearanceSaveQuestion(value:SiteSettingsValue):string{
+ return value.follow_workspace===true
+  ?'تحفظ شكل الموقع لكل الصفحات؟ الشكل ده مشترك بين كل الصفحات ومش بيتحفظ جوه مسودة الصفحة. الصفحات المنشورة للناس هتظهر بيه على طول.'
+  :'تحفظ شكل الموقع لكل الصفحات؟ الشكل ده مشترك بين كل الصفحات ومش بيتحفظ جوه مسودة الصفحة. كل صفحة منشورة للناس هتظهر بيه لما تنشرها تاني.';
+}
 export function logoAltNotice(value:SiteSettingsValue):string|null{
  const logo=(value.header?.logo??'').trim();
  if(!logo)return null;
