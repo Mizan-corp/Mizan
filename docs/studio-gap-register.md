@@ -397,6 +397,11 @@ per-language copy is not yet authorable (see above).
       before. Pages already saved are not rewritten. The decorative presets (hero, story, FAQ,
       pricing, ...) still seed English placeholder copy only. Pinned by
       `nativePresetsBilingual.test.tsx`.
+    - 2026-12-22, after the deploy: pages saved before that still showed the preset's own
+      English title under an Arabic page heading ("Checkout" under «إتمام الطلب»). A fallback
+      that is exactly the preset's untouched line now renders the preset's line in the page
+      language (`_PRESET_COPY` in `render.py`, kept in sync with `nativePresets.ts` by
+      `tests/test_preset_default_titles.py`). Text the owner wrote still falls back as before.
 
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
