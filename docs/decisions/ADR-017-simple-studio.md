@@ -403,7 +403,16 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
   workspace slugs, or `*` for all, read like `PAYMOB_TEST_OWNERS` (`core/config.py:56`).
   `GET /site/simple/state.enabled` reports it, and the frontend falls back to the advanced Studio
   when it is off.
-- **Rollback.** There is no migration, so rollback means turning the flag off. Everything written
+- **Per-workspace opt-in.** Production's environment cannot be edited, so a workspace can also
+  turn the Simple Studio on for itself. `simple_flag.simple_studio_enabled()` is true when the
+  environment list names the workspace (unchanged) **or** the workspace's `StoreSetting`
+  `site.simple_studio` is exactly `{"enabled": true}`. `PUT /site/simple/opt-in {"enabled": bool}`
+  (`site.manage`, audited as `site_simple_studio_opt_in`) records it and answers
+  `{opted_in, env, enabled}`. Today's Studio shows a small card «جرّب الاستوديو البسيط (تجريبي)»
+  with a switch, only when the address has `?simple=1` (that address opens today's Studio home): on records the opt-in and opens the Simple
+  Studio; off records it and the workspace is back on today's Studio (unless the environment list
+  names it). «وضع متقدّم» and «الوضع البسيط» keep switching both ways.
+- **Rollback.** There is no migration, so rollback means turning the flag (or the opt-in) off. Everything written
   stays valid for the advanced Studio.
 - **Order.**
   1. A local fresh tenant.
