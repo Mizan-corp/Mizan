@@ -71,6 +71,22 @@ def card_plan(tree, registry, context, items=None):
     return static, declarations, scalars
 
 
+async def product_page_published(db, context):
+    """Whether this workspace publishes a product route page (/product/<slug>).
+
+    A card links its product's own page only when that page exists and is public, so a
+    card never sends a visitor to a 404. One read per render covers every card on the page,
+    and the signed-in canvas asks the same question, so the owner sees what a visitor gets.
+    """
+    if db is None:
+        return False
+    from sqlalchemy import text
+    return (await db.scalar(text(
+        "SELECT 1 FROM site_pages WHERE tenant_id = :t AND slug = 'product'"
+        " AND status = 'published' AND published_tree IS NOT NULL LIMIT 1"),
+        {'t': context.tenant_id})) == 1
+
+
 def plan_for_language(content, language):
     """The plan a card section carries for the visitor's language, or the one it does carry.
 
@@ -102,9 +118,10 @@ async def resolve_cards(db, tree, context, page=None):
     if any(plan is None for _,plan in plans):
         raise SourceUnavailable('Every card section language must be explicitly configured.')
     listing=None
+    links = await product_page_published(db, context)
     for node_id,plan in plans:
         if is_list_plan(plan):
-            rows, number, pages = await read_catalogue_page(db, context, plan['per_page'], page)
+            rows, number, pages = await read_catalogue_page(db, context, plan['per_page'], page, link_page=links)
             listing={'page':number,'pages':pages}
             if not rows:
                 static = empty_listing(static, {'template_id':node_id,**plan}, context)
@@ -119,7 +136,8 @@ async def resolve_cards(db, tree, context, page=None):
             rows = [{'item_key':context.route_item,'name':item.get('name'),'price':item.get('price'),'image':item.get('image')}] if item else []
             static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
             continue
-        rows = await read_cards(db, context, plan['limit'], **({'products':plan['products']} if 'products' in plan else {}))
+        rows = await read_cards(db, context, plan['limit'],
+                                **({'products':plan['products']} if 'products' in plan else {}), link_page=links)
         static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
 
     def restore(node):

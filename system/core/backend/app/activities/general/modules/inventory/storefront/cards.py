@@ -165,7 +165,7 @@ async def element_consent(db, context):
     return card_policy(raw, schema=value['schema'])
 
 
-async def read_cards(db, context, limit, products=None):
+async def read_cards(db, context, limit, products=None, link_page=False):
     if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules or type(limit) is not int or not 1 <= limit <= 6:
         raise SourceUnavailable('Website card source unavailable.')
     raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
@@ -210,7 +210,8 @@ async def read_cards(db, context, limit, products=None):
     if policy['show_image']:
         columns.append(Product.image_url)
     rows = (await db.execute(select(*columns).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(selected)).order_by(Product.id).limit(limit))).all()
-    return await _row_cards(db, context, rows, policy)
+    out = await _row_cards(db, context, rows, policy)
+    return await _with_public_slugs(db, context, out) if link_page else out
 
 
 async def _row_cards(db, context, rows, policy):
@@ -267,7 +268,7 @@ def listing_page_bounds(total: int, per_page: int, page) -> tuple[int, int]:
     return min(number, pages), pages
 
 
-async def read_catalogue_page(db, context, per_page, page=None):
+async def read_catalogue_page(db, context, per_page, page=None, link_page=False):
     """One page of the whole consented catalogue, for a listing-mode card column.
 
     A listing is not a pinned selection: the catalogue selection stays the single
@@ -301,7 +302,10 @@ async def read_catalogue_page(db, context, per_page, page=None):
     rows = (await db.execute(select(*columns).where(
         Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)
     ).order_by(Product.id).limit(per_page).offset((number - 1) * per_page))).all()
-    return await _row_cards(db, context, rows, policy), number, pages
+    out = await _row_cards(db, context, rows, policy)
+    if link_page:
+        out = await _with_public_slugs(db, context, out)
+    return out, number, pages
 
 
 async def read_category_products(db, context, category_id, limit):
@@ -651,6 +655,68 @@ async def public_slug_for_item(db, context, item_key):
         return wanted if by_slug == [item_key] else None
     by_name = [str(r.id) for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
     return wanted if by_name == [item_key] else None
+
+
+async def _with_public_slugs(db, context, rows):
+    """Attach each row's public address segment, for a card that links its own page.
+
+    Cards are read a page at a time, so the address is resolved once for the whole row of
+    them instead of once per card. A row whose address would not resolve back to itself is
+    left without one: a card never links to a 404 or to the wrong product.
+    """
+    slugs = await _public_slugs(db, context, [row['item_key'] for row in rows])
+    for row in rows:
+        slug = slugs.get(row['item_key'])
+        if slug:
+            row['slug'] = slug
+    return rows
+
+
+async def _public_slugs(db, context, item_keys):
+    """Consented product ids -> their public address segments, in one read.
+
+    The same rules as public_slug_for_item, applied to a whole page of cards: a stored slug
+    answers for its own key, a name only for a product that has no slug at all, and an
+    ambiguous key resolves to nothing rather than picking one.
+    """
+    keys = [key for key in item_keys if isinstance(key, str)]
+    if not keys or current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        return {}
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded != SCHEMA_V4:
+        return {}
+    consent = card_policy(raw, schema=SCHEMA_V4)
+    if not consent['products']:
+        return {}
+    rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.id.in_(consent['products'])))).all()
+    holders = {}
+    for row in rows:
+        key = _public_slug_key(row.slug or row.name)
+        if key:
+            holders.setdefault(key, []).append(row)
+    wanted = set(keys)
+    out = {}
+    for row in rows:
+        if str(row.id) not in wanted:
+            continue
+        key = _public_slug_key(row.slug or row.name)
+        same = holders.get(key) or []
+        with_slug = [other for other in same if other.slug]
+        if row.slug:
+            if len(with_slug) == 1 and with_slug[0].id == row.id:
+                out[str(row.id)] = key
+        else:
+            without = [other for other in same if not other.slug]
+            if not with_slug and len(without) == 1 and without[0].id == row.id:
+                out[str(row.id)] = key
+    return out
 
 
 async def probe_route_items(db, context, limit=24):

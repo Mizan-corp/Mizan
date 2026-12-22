@@ -7,6 +7,7 @@ from copy import deepcopy
 import hashlib
 import html
 import json
+import re
 from app.framework.manifest import (page_problems, page_card_grid_columns, PAGE_MAX_NODES, PAGE_NODE_ID,
                                     PAGE_CARD_LIST_PER_PAGE, PAGE_CARD_LIST_EMPTY_MAX)
 from app.framework.storefront_runtime import SourceUnavailable, ProjectionInvalid
@@ -21,6 +22,9 @@ LIST_MODE = 'list'
 # through the same consent gate the element-level route binding uses. Without it a storefront could
 # not have a product detail page at all - a listing cannot read /p/<id>.
 ROUTE_MODE = 'route'
+# A product's public address segment (/product/<slug>): lowercase letters and digits, one
+# dash between words, Arabic kept - the same key the inventory address resolver matches.
+PRODUCT_SLUG = re.compile(r'^[0-9a-z\u0621-\u064a]+(?:-[0-9a-z\u0621-\u064a]+)*$')
 
 def is_list_plan(plan) -> bool:
     return isinstance(plan, dict) and plan.get('mode') == LIST_MODE
@@ -143,7 +147,8 @@ def project_cards(tree, plan, rows, context):
         raise ProjectionInvalid('Card result exceeds reviewed bound.')
     seen = set(); result = []
     for row in rows:
-        if not isinstance(row, dict) or set(row) != {'item_key', 'name', 'price', 'image'}:
+        if not isinstance(row, dict) or set(row) not in ({'item_key', 'name', 'price', 'image'},
+                                                        {'item_key', 'name', 'price', 'image', 'slug'}):
             raise ProjectionInvalid('Exact card fields required.')
         key = row['item_key']
         if not isinstance(key, str) or not 1 <= len(key) <= 80 or key in seen:
@@ -155,6 +160,13 @@ def project_cards(tree, plan, rows, context):
             check_money(row['price'])
         if row['image'] is not None:
             check_media(row['image'], context.tenant_id)
+        # A card whose product has a public address links its own name and picture to it, so
+        # the storefront is navigable without a control nobody asked for. The reader supplies
+        # the address only for a record that resolves back to itself, and only when the
+        # workspace publishes that page, so a card never links into a 404.
+        slug = row.get('slug')
+        if slug is not None and (not isinstance(slug, str) or len(slug) > 120 or not PRODUCT_SLUG.fullmatch(slug)):
+            raise ProjectionInvalid('Invalid product address.')
         clone = deepcopy(template)
         target_ids = plan['targets']; hidden = set()
 
@@ -165,6 +177,8 @@ def project_cards(tree, plan, rows, context):
             content = node.setdefault('content', {}).setdefault(context.language, {})
             if original_id == target_ids['name']:
                 content['text'] = row['name']
+                if slug is not None:
+                    content['href'] = '/product/' + slug
             elif original_id == target_ids['price']:
                 if row['price'] is None:
                     hidden.add(node['id'])
@@ -175,6 +189,8 @@ def project_cards(tree, plan, rows, context):
                     hidden.add(node['id'])
                 else:
                     content['src'] = row['image']['src']; content['alt'] = row['image']['alt']
+                    if slug is not None:
+                        content['href'] = '/product/' + slug
             for child in node.get('children', []):
                 fill(child)
             if 'children' in node:
