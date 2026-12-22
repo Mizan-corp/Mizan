@@ -484,8 +484,8 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
         })).filter(row => row.count > 0);
         if (!rows.length) return null;
         return <div className="mz-publish-missing">
-          {rows.map(row => <p key={row.lang}>{`قبل النشر: ${row.count} عنصر ناقصه النسخة ${row.lang === 'ar' ? 'العربية' : 'الإنجليزية'}. مش هيظهر في النسخة دي: ${row.items.map(item => item.label).join('، ')}.`}</p>)}
-          <p>{t('الصفحة بتنشر عادي، وكل عنصر ناقص بيختفي من النسخة اللي مفيهاش لغته.')}</p>
+          {rows.map(row => <p key={row.lang}>{`قبل النشر: ${row.count} عنصر ناقصه النسخة ${row.lang === 'ar' ? 'العربية' : 'الإنجليزية'}. ${row.lang === 'ar' ? 'مش هيظهر في النسخة دي' : 'هيظهر بالعربي في النسخة دي'}: ${row.items.map(item => item.label).join('، ')}.`}</p>)}
+          <p>{t('الصفحة بتنشر عادي. الناقص في الإنجليزي بيظهر بالعربي في الصفحة الإنجليزي، والناقص في العربي بيختفي من الصفحة العربي.')}</p>
         </div>;
       })()}
       <CardLanguageGaps tree={page.draft_tree} gaps={page.card_language_gaps}/>

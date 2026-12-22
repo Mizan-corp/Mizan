@@ -139,12 +139,11 @@ def _settings(node: dict, device: str) -> dict:
 def _content(node: dict, lang: str) -> dict:
     """A node's content in the active language only.
 
-    An element with no variant in the page's language hides rather than printing
-    the other language: a served page never shows copy in the wrong language, and
-    never the block's authoring prompt. Chrome labels stay strict for the same
-    reason: they are site furniture, not the author's copy. The one exception is an
-    interactive block's own title line, which falls back (_block_copy) because the
-    block itself still renders.
+    An element with no variant in the page's language hides on the Arabic page rather
+    than printing English, and never prints the block's authoring prompt. The English
+    page is the exception the owner chose (ADR-017 Phase 2): copy written only in Arabic
+    shows in Arabic there, marked lang="ar" (_render_node_inner, _in_language), the same
+    way an interactive block's own title line falls back (_block_copy).
     """
     return (node.get("content") or {}).get(lang) or {}
 
@@ -294,6 +293,20 @@ _PRESET_COPY: dict[str, dict[str, tuple[str, str]]] = {
 }
 
 
+_FIRST_TAG = re.compile(r"^(\s*<[a-zA-Z][a-zA-Z0-9]*)([^>]*)>")
+
+
+def _in_language(html: str, code: str) -> str:
+    """Mark an element rendered in another language than the page's: its own lang, and its
+    own direction unless the element already takes it from its text (dir="auto")."""
+    match = _FIRST_TAG.match(html)
+    if not match:
+        return html
+    attrs = match.group(2)
+    extra = f' lang="{code}"' + ("" if " dir=" in attrs else f' dir="{"rtl" if code == "ar" else "ltr"}"')
+    return match.group(1) + extra + attrs + ">" + html[match.end():]
+
+
 def _block_copy(node: dict, lang: str, key: str, cls: str) -> str:
     """An interactive block's own heading line (its title, a request form's intro).
 
@@ -323,8 +336,9 @@ def _block_copy(node: dict, lang: str, key: str, cls: str) -> str:
 # Language-neutral references that may fall back across languages: an image's
 # src and a button's href. Fallback applies only when the active language never
 # set the key; an explicit empty value is respected, so a deliberately blank
-# link or image stays blank. Body copy does not fall back: _content returns only the
-# active language, and a copy-carrying block that has none hides (_COPY_BLOCKS).
+# link or image stays blank. Body copy falls back only on the English page, and only to
+# Arabic (_render_node_inner); on the Arabic page a copy-carrying block with no Arabic
+# hides (_COPY_BLOCKS).
 def _content_ref(node: dict, lang: str, key: str):
     langs = node.get("content") or {}
     active = langs.get(lang) or {}
@@ -442,7 +456,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
     # translated page reads as a shorter page instead of bands of empty elements.
     copy_key = _COPY_BLOCKS.get(ntype)
     if copy_key is not None and not _copy_renders(ntype, c.get(copy_key)):
-        return ""
+        # The owner's decision (ADR-017 Phase 2): on the English page, text written only in
+        # Arabic shows in Arabic instead of hiding, so a half-translated shop never loses its
+        # words. The Arabic page keeps hiding English-only copy.
+        if lang.split("-")[0] != "en" or not _copy_renders(ntype, _content(node, "ar").get(copy_key)):
+            return ""
+        return _in_language(_render_node_inner(node, "ar", device, link_base, form_action_base, form_sent, cart,
+                                               cart_add_base, checkout, track, account, services, link_lang), "ar")
     kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track, account, services,
                                 link_lang)
                    for k in node.get("children") or [] if isinstance(k, dict))
@@ -598,8 +618,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 f'<iframe src="{_esc(url)}" loading="lazy" allowfullscreen '
                 f'referrerpolicy="strict-origin-when-cross-origin"></iframe></div>')
     if ntype == "button":
-        # A link with no visible label in the active language is unusable; labels never
-        # fall back, so the copy guard above already hid an untranslated button.
+        # A link with no visible label in the active language is unusable: the copy guard
+        # above hid an untranslated button, or on the English page drew it in Arabic.
         href = _safe_href(_content_ref(node, lang, "href"))
         if href is None:
             return ""
