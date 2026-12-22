@@ -225,7 +225,10 @@ async def expand_card_collection(tree:dict, plan:dict, slots:dict, runtime:Colle
                 value=runtime.typed_value(context,item,module=plan['module'],source=plan['source'],field=field)
                 if value is None and plan['on_missing']=='hide':
                     continue
-                display='' if value is None else f"{value['amount']} {value['currency']}"
+                # Written the page's way, like the cards and the bound price on the same site.
+                # Imported here: the integration checks load this file standalone.
+                from app.framework.storefront_values import money_display
+                display='' if value is None else money_display(value,context.language)
                 child.setdefault('content',{}).setdefault(context.language,{})['html']=f'<p>{html.escape(display)}</p>'
             else:
                 value=runtime.text(context,item,module=plan['module'],source=plan['source'],field=field,on_missing=plan['on_missing'])

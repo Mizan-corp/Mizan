@@ -169,6 +169,20 @@ class RouteBindingResolveTests(unittest.IsolatedAsyncioTestCase):
         value = await ScopedItems(db).resolve(ctx, route_binding('name'), 'text')
         self.assertEqual(value, 'Screen')
 
+    async def test_route_bound_price_reads_like_the_cards_in_each_language(self):
+        # Acceptance run, 22 Dec 2026: the Arabic product page read "37495.00 EGP" while the
+        # cards on the same site read "265 ج.م". The bound price uses the cards' formatting.
+        from unittest.mock import patch
+        price = {'schema': 'mizan.money.experimental.v0', 'amount': '37495.00', 'currency': 'EGP'}
+        read = AsyncMock(return_value={'price': price})
+        with patch.object(c, 'read_route_item', new=read):
+            ar = SourceContext(A, 'ar', frozenset({'inventory'}), route_item=str(P1))
+            self.assertEqual(await ScopedItems(AsyncMock()).resolve(ar, route_binding('price'), 'html'),
+                             '<p><bdi dir="auto">37,495 ج.م</bdi></p>')
+            en = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(P1))
+            self.assertEqual(await ScopedItems(AsyncMock()).resolve(en, route_binding('price'), 'html'),
+                             '<p><bdi dir="auto">37495.00 EGP</bdi></p>')
+
     async def test_route_binding_hides_without_a_route_item(self):
         ctx = SourceContext(A, 'en', frozenset({'inventory'}))
         db = AsyncMock()
