@@ -1,0 +1,654 @@
+"""The Simple Studio's one-button publish and its plain checklist (ADR-017 D5, Phase 2).
+
+`GET /site/simple/publish` says what one press of «انشر» would do: the pages with changes that
+are not public yet, the home page it would mark, and a short checklist computed here from the
+records the site reads. `POST /site/simple/publish` does it.
+
+One press, one transaction. Every page with unpublished changes is published, in an order that
+puts the product and category pages before the pages that link to them, and is made public: a
+page that reads business data through the connected-data approval (the button carries that
+audience wording, so pressing it is the approval), a static page through ordinary public access.
+The existing per-page steps do the work (`site_service.publish`, `set_connected_data_access`,
+`set_public_access`, `set_home_page`) with `commit=False`, so their validation, dry runs and route
+probes run unchanged, and the first refusal rolls back every page before anything is committed.
+The visitor never sees half a site: either every page goes out, or none does and the live site
+stays exactly as it was. (The ADR sketched one commit per page; one transaction is the
+"no half-published site" rule made literal, and the work per page is the same.)
+
+Never touched: archived pages, pages the owner made private (an activation row switched off),
+and kit pages for something the owner no longer sells that were never published.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+
+from fastapi import HTTPException
+from sqlalchemy import String, cast, exists, func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.platform.site import service as site_service
+from app.platform.site.data_reads import data_read_sources, has_data_reads
+from app.platform.tenancy.context import current_tenant_id
+
+from . import kit
+from .service import MSG_STALE, Snapshot, _marks, load_snapshot, state_token
+
+log = logging.getLogger(__name__)
+
+MSG_WORDING = "صيغة النشر اتغيّرت. افتح الصفحة تاني قبل ما تنشر."
+MSG_BLOCKED = "لسه فيه حاجة لازم تتصلّح قبل النشر: {items}."
+MSG_FAILED_PAGE = "مقدرناش ننشر صفحة «{page}»، فما نشرناش أي صفحة والموقع زي ما هو. {hint}"
+MSG_FAILED = "مقدرناش ننشر الموقع، فما نشرناش أي صفحة والموقع زي ما هو. جرّب تاني أو كلّم الدعم."
+HINT_DATA = "البيانات اللي الصفحة بتعرضها (منتجات أو خدمات) مش متاحة للموقع دلوقتي. راجع «يظهر في الموقع» في المنتجات."
+HINT_LINK = "فيها لينك لمكان برّه موقعك. شيله أو غيّره من الوضع المتقدّم."
+HINT_OTHER = "افتح الصفحة في الوضع المتقدّم وشوف إيه اللي فيها."
+
+# The labels the blocking message names, in the owner's words.
+MUST_NAMES = {"products": "المنتجات", "pages": "الصفحات", "services": "الخدمات", "offsite": "لينك لبرّه موقعك"}
+
+# Pages a site links to by role: the product page first (cards link to /product/<slug> only
+# once it is published), then the category page, then everything else, the home page last.
+FIRST = ("product", "category")
+
+
+@dataclass
+class Entry:
+    page: object
+    role: str | None
+    reason: str              # new | changed | not_public | needs_approval
+    private: bool = False    # an activation row the owner switched off: publish, stay private
+
+
+@dataclass
+class Survey:
+    host: str
+    slug: str | None
+    activations: dict
+    pending: list = field(default_factory=list)
+    skipped: list = field(default_factory=list)
+    live_pages: list = field(default_factory=list)   # pages visitors get after a publish
+    home: object | None = None                       # the page a publish marks as home
+    has_home: bool = False
+
+
+# --- What a press would do ------------------------------------------------------------
+
+async def _activations(db: AsyncSession, host: str, slug: str | None) -> dict:
+    if not host or not slug:
+        return {}
+    rows = (await db.execute(text(
+        "SELECT page_path, enabled, allow_connected_data, approved_sources FROM site_activation"
+        " WHERE host = :h AND slug = :s"), {"h": host, "s": slug})).all()
+    return {row.page_path: row for row in rows}
+
+
+async def _host_and_slug(db: AsyncSession) -> tuple[str, str | None]:
+    try:
+        slug = await site_service._site_slug(db)
+    except HTTPException:
+        return "", None
+    return site_service._public_host_for(slug) or "", slug
+
+
+def _tree(page):
+    return page.draft_tree if page.draft_tree is not None else page.published_tree
+
+
+def _changed(page) -> bool:
+    return (page.published_tree is None or page.status != "published"
+            or page.draft_tree != page.published_tree
+            or dict(page.titles or {}) != dict(page.published_titles or page.titles or {}))
+
+
+def _not_wanted(snap: Snapshot) -> set[str]:
+    """Kit roles the current answers no longer build (services switched off, say)."""
+    answers = (snap.record or {}).get("answers")
+    if not isinstance(answers, dict) or not isinstance(answers.get("sells"), dict):
+        return set()
+    try:
+        facts = {"has_inventory": snap.has_inventory, "has_helpdesk": snap.has_helpdesk,
+                 "categories": [1] if snap.category_count else []}
+        wanted, _ = kit.wanted_roles(answers, facts)
+    except (KeyError, TypeError):
+        return set()
+    return set(kit.ROLES) - set(wanted)
+
+
+def survey(snap: Snapshot, host: str, slug: str | None, activations: dict) -> Survey:
+    marks = _marks(snap)
+    unwanted = _not_wanted(snap)
+    out = Survey(host=host, slug=slug, activations=activations)
+    for page in snap.pages:
+        mark = marks.get(str(page.id))
+        role = mark.get("role") if isinstance(mark, dict) else None
+        if page.status == "archived":
+            out.skipped.append({"page": page, "role": role, "reason": "archived"})
+            continue
+        if _tree(page) is None:
+            out.skipped.append({"page": page, "role": role, "reason": "empty"})
+            continue
+        if role in unwanted and page.published_tree is None:
+            out.skipped.append({"page": page, "role": role, "reason": "not_wanted"})
+            continue
+        row = activations.get(page.slug)
+        private = row is not None and not row.enabled
+        if _changed(page):
+            out.pending.append(Entry(page, role, "new" if page.published_tree is None else "changed", private))
+        elif host and row is None:
+            out.pending.append(Entry(page, role, "not_public"))
+        elif (host and row is not None and row.enabled and has_data_reads(page.published_tree)
+              and (not row.allow_connected_data
+                   or not set(data_read_sources(page.published_tree)) <= set(row.approved_sources or []))):
+            out.pending.append(Entry(page, role, "needs_approval"))
+        if not private:
+            out.live_pages.append((page, role))
+    out.has_home = any(p.is_home and p.status == "published" and p.published_tree is not None for p in snap.pages)
+    if not out.has_home:
+        live = [p for p, _ in out.live_pages]
+        by_role = {role: p for p, role in out.live_pages if role}
+        out.home = by_role.get("home") or next((p for p in live if p.slug == "home"), None) \
+            or next((p for p in live if p.is_home), None)
+    return out
+
+
+def _path(href: str) -> str:
+    cut = href.split("#")[0].split("?")[0]
+    if len(cut) > 1:
+        cut = cut.rstrip("/")
+    return cut or "/"
+
+
+def internal_targets(tree, settings: dict | None) -> list[str]:
+    """Every site-relative link a page and the header and footer carry (deadLinks.ts)."""
+    out: list[str] = []
+
+    def walk(node):
+        if not isinstance(node, dict):
+            return
+        here = set()
+        for fields in (node.get("content") or {}).values():
+            if isinstance(fields, dict) and isinstance(fields.get("href"), str):
+                here.add(fields["href"])
+        out.extend(sorted(here))
+        for child in node.get("children") or []:
+            walk(child)
+
+    def hrefs(value):
+        for item in value if isinstance(value, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("href"), str):
+                out.append(item["href"])
+
+    walk(tree)
+    header = (settings or {}).get("header") or {}
+    footer = (settings or {}).get("footer") or {}
+    if isinstance(header, dict):
+        for key in ("links", "actions", "bar_links"):
+            hrefs(header.get(key))
+    if isinstance(footer, dict):
+        hrefs(footer.get("links"))
+        for group in footer.get("groups") or []:
+            if isinstance(group, dict):
+                hrefs(group.get("links"))
+    return [h for h in out if h.startswith("/") and not h.startswith("//")]
+
+
+def dead_links(targets, slugs: set[str], has_home: bool) -> int:
+    """Links with no page behind them after the publish. A route address (/product/<slug>,
+    /category/c/<id>) is served by the page its first segment names."""
+    dead = 0
+    for href in targets:
+        path = _path(href)
+        if path == "/":
+            dead += 0 if has_home else 1
+            continue
+        if path.strip("/").split("/")[0] not in slugs:
+            dead += 1
+    return dead
+
+
+def link_order(entries: list[Entry], pages=None) -> list[Entry]:
+    """Pages other pages link to go first, the home page last; otherwise the build's order.
+    `pages`: every page visitors get after the publish, whose links count (default: entries)."""
+    linked_by = {e.page.slug: 0 for e in entries}
+    for page in (pages if pages is not None else [e.page for e in entries]):
+        for href in internal_targets(_tree(page), None):
+            target = _path(href).strip("/").split("/")[0]
+            if target in linked_by and target != page.slug:
+                linked_by[target] += 1
+
+    def key(pair):
+        index, e = pair
+        role = e.role or (e.page.slug if e.page.slug in FIRST + ("home",) else None)
+        if role in FIRST:
+            return (0, FIRST.index(role), index)
+        if role == "home" or e.page.is_home:
+            return (3, 0, index)
+        return (1 if linked_by.get(e.page.slug) else 2, -linked_by.get(e.page.slug, 0), index)
+
+    return [e for _, e in sorted(enumerate(entries), key=key)]
+
+
+# --- Untranslated text --------------------------------------------------------------
+
+def _declared(content, lang: str) -> bool:
+    return isinstance(content, dict) and content.get(lang) is not None
+
+
+def _has_copy(node: dict, lang: str) -> bool:
+    fields = (node.get("content") or {}).get(lang)
+    return isinstance(fields, dict) and any(isinstance(v, str) and v.strip() for v in fields.values())
+
+
+def _preset_covered(node: dict, lang: str) -> bool:
+    from app.platform.site.render import _PRESET_COPY
+    keys = _PRESET_COPY.get(str(node.get("type")))
+    if not keys or lang not in ("ar", "en"):
+        return False
+    for other, fields in (node.get("content") or {}).items():
+        if other == lang or not isinstance(fields, dict):
+            continue
+        for key, pair in keys.items():
+            value = fields.get(key)
+            if isinstance(value, str) and value.strip():
+                default = pair[0] if other == "ar" else pair[1] if other == "en" else None
+                if value != default:
+                    return False
+    return True
+
+
+def missing_copy_counts(tree, languages=("ar", "en")) -> dict:
+    """Elements whose copy exists in one site language and not in another: the same count as
+    the Studio's contentLang.missingCopyCounts (copy filled from data and an interactive
+    block's untouched preset line are not gaps)."""
+    counts = {lang: 0 for lang in languages}
+    seen = [0]
+
+    def walk(node, from_parent):
+        seen[0] += 1
+        if not isinstance(node, dict) or seen[0] > 2000:
+            return
+        data = set(from_parent)
+        bindings, repeat, card = node.get("bindings"), node.get("repeat"), node.get("card")
+        for lang in languages:
+            if isinstance(bindings, dict) and _declared(bindings.get("content"), lang):
+                data.add(lang)
+            if isinstance(repeat, dict) and not repeat.get("slots") and _declared(repeat.get("content"), lang):
+                data.add(lang)
+        present = [lang for lang in languages
+                   if _has_copy(node, lang) or lang in data or _preset_covered(node, lang)]
+        if present:
+            for lang in languages:
+                if lang not in present:
+                    counts[lang] += 1
+        targets = set()
+        if isinstance(card, dict) and isinstance(card.get("content"), dict):
+            for plan in card["content"].values():
+                if isinstance(plan, dict) and isinstance(plan.get("targets"), dict):
+                    targets.update(v for v in plan["targets"].values() if isinstance(v, str))
+        repeated = ([lang for lang in languages if _declared(repeat.get("content"), lang)]
+                    if isinstance(repeat, dict) and repeat.get("slots") else [])
+        for child in node.get("children") or []:
+            walk(child, languages if isinstance(child, dict) and child.get("id") in targets else repeated)
+
+    walk(tree, [])
+    return counts
+
+
+def _chrome_gaps(settings: dict, languages) -> dict:
+    """Header and footer labels written in one site language only."""
+    counts = {lang: 0 for lang in languages}
+
+    def check(labels):
+        if not isinstance(labels, dict):
+            return
+        have = [lang for lang in languages if isinstance(labels.get(lang), str) and labels[lang].strip()]
+        if have:
+            for lang in languages:
+                if lang not in have:
+                    counts[lang] += 1
+
+    header, footer = settings.get("header") or {}, settings.get("footer") or {}
+    for key in ("links", "bar_links", "actions"):
+        for item in header.get(key) or [] if isinstance(header, dict) else []:
+            if isinstance(item, dict):
+                check(item.get("labels"))
+    if isinstance(footer, dict):
+        for item in footer.get("links") or []:
+            if isinstance(item, dict):
+                check(item.get("labels"))
+        for line in footer.get("lines") or []:
+            check(line)
+        for group in footer.get("groups") or []:
+            if isinstance(group, dict):
+                check(group.get("title_labels"))
+                for item in group.get("links") or []:
+                    if isinstance(item, dict):
+                        check(item.get("labels"))
+    return counts
+
+
+def site_languages(snap: Snapshot, pages) -> list[str]:
+    answers = (snap.record or {}).get("answers")
+    if isinstance(answers, dict) and isinstance(answers.get("languages"), list):
+        langs = [lang for lang in ("ar", "en") if lang in answers["languages"]]
+        if langs:
+            return langs
+    found = {lang for page in pages for lang in (page.titles or {}) if lang in ("ar", "en")}
+    return [lang for lang in ("ar", "en") if lang in found] or ["ar"]
+
+
+# --- The checklist --------------------------------------------------------------------
+
+def _item(id_, level, ok, *, count=None, fix=None, **extra) -> dict:
+    return {"id": id_, "level": level, "ok": bool(ok), "count": count, "fix": fix, **extra}
+
+
+SIMPLE_ANSWERS = {"kind": "simple", "screen": "answers"}
+SIMPLE_REBUILD = {"kind": "simple", "screen": "rebuild"}
+ERP_PRODUCTS = {"kind": "erp", "path": "/products"}
+ERP_HELPDESK = {"kind": "erp", "path": "/helpdesk"}
+
+
+def _advanced(page=None) -> dict:
+    return {"kind": "advanced", "page_id": str(page.id) if page is not None else None}
+
+
+async def _products_item(db: AsyncSession, snap: Snapshot) -> list[dict]:
+    from app.activities.general.modules.inventory.models.product import Product
+    from app.activities.general.modules.inventory.storefront import cards
+    from app.activities.general.modules.inventory.storefront import simple as switches
+    tid = current_tenant_id.get()
+    try:
+        records = await switches.load_records(db, tid)
+    except HTTPException:
+        return [_item("products", "must", False, count=0, reason="stored_invalid", fix=_advanced())]
+    active = await switches.active_filing(db, tid, [*records.publication["products"], *records.policy["products"]])
+    on_site = [x for x in records.publication["products"] if x in active]
+    categories = {active[x][0] for x in on_site if active[x][0] is not None}
+    v4 = records.recorded_schema == cards.SCHEMA_V4
+    reason = None if v4 and on_site else ("consent" if not v4 else "none_on_site")
+    items = [_item("products", "must", reason is None, count=len(on_site), categories=len(categories),
+                   reason=reason, fix=SIMPLE_ANSWERS if reason == "consent" else ERP_PRODUCTS)]
+    if not v4:
+        return items
+    policy = records.policy
+    items.append(_item("prices", "can_wait", policy["show_price"], value=policy.get("currency"), fix=SIMPLE_ANSWERS))
+    no_photo = 0
+    if on_site:
+        from app.framework.files import WorkspaceFile
+        has_image = exists().where(
+            WorkspaceFile.tenant_id == Product.tenant_id, WorkspaceFile.kind == "product_image",
+            WorkspaceFile.owner_id == cast(Product.id, String), WorkspaceFile.url == Product.image_url,
+            WorkspaceFile.content_type.in_(switches.IMAGE_TYPES))
+        no_photo = int(await db.scalar(select(func.count()).select_from(Product).where(
+            Product.tenant_id == tid, Product.id.in_(on_site), ~has_image)) or 0)
+    if not policy["show_image"]:
+        items.append(_item("photos", "can_wait", False, count=no_photo, reason="off", fix=SIMPLE_ANSWERS))
+    else:
+        items.append(_item("photos", "can_wait", no_photo == 0, count=no_photo, fix=ERP_PRODUCTS))
+    return items
+
+
+def _phone(snap: Snapshot) -> str:
+    answers = (snap.record or {}).get("answers") or {}
+    number = answers.get("whatsapp") if isinstance(answers, dict) else None
+    return (number or snap.store_phone or "").strip()
+
+
+async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
+    live = [page for page, _ in sv.live_pages]
+    sources = {source for page in live for source in data_read_sources(_tree(page))}
+    reads_inventory = any(s.startswith("inventory.") for s in sources)
+    reads_helpdesk = any(s.startswith("helpdesk.") for s in sources)
+    items: list[dict] = []
+    if snap.has_inventory and reads_inventory:
+        items += await _products_item(db, snap)
+
+    languages = site_languages(snap, live)
+    if len(languages) > 1:
+        missing = {lang: 0 for lang in languages}
+        worst, worst_count = None, 0
+        for page in live:
+            counts = missing_copy_counts(_tree(page), languages)
+            for lang in languages:
+                if lang not in (page.titles or {}):
+                    counts[lang] += 1
+            for lang in languages:
+                missing[lang] += counts[lang]
+            if sum(counts.values()) > worst_count:
+                worst, worst_count = page, sum(counts.values())
+        chrome = _chrome_gaps(snap.settings_value, languages)
+        for lang in languages:
+            missing[lang] += chrome[lang]
+        total = sum(missing.values())
+        items.append(_item("translation", "can_wait", total == 0, count=missing.get("en", 0),
+                           count_ar=missing.get("ar", 0), fix=_advanced(worst)))
+
+    phone = _phone(snap)
+    items.append(_item("phone", "can_wait", bool(kit.whatsapp_digits(phone)), value=phone or None,
+                       wa=kit.whatsapp_digits(phone), fix=SIMPLE_ANSWERS))
+
+    slugs = {page.slug for page in live}
+    has_home = sv.has_home or sv.home is not None
+    product_page = "product" in slugs or not reads_inventory or not snap.has_inventory
+    linked = [h for page in live for h in internal_targets(_tree(page), None)]
+    linked += internal_targets(None, snap.settings_value)
+    category_page = "category" in slugs or not any(_path(h).startswith("/category/") for h in linked)
+    missing_pages = [slug for slug, ok in (("product", product_page), ("category", category_page)) if not ok]
+    items.append(_item("pages", "must" if missing_pages else "can_wait", not missing_pages and has_home,
+                       count=len(live), pending=len(sv.pending), missing=missing_pages, home=has_home,
+                       fix=SIMPLE_REBUILD))
+
+    worst, worst_dead, total = None, 0, 0
+    for page in live:
+        dead = dead_links(internal_targets(_tree(page), None), slugs, has_home)
+        total += dead
+        if dead > worst_dead:
+            worst, worst_dead = page, dead
+    total += dead_links(internal_targets(None, snap.settings_value), slugs, has_home)
+    items.append(_item("links", "can_wait", total == 0, count=total, fix=_advanced(worst)))
+
+    # A page about to go out with a link off the site is refused by publish (the visitor
+    # contract allows only this site's own addresses): say so before the press, by name.
+    if sv.host:
+        offsite = [e.page for e in sv.pending if e.reason in ("new", "changed")
+                   and site_service.synthetic_scope_violations(e.page.draft_tree, sv.host, include_bound=False)]
+        if offsite:
+            first = offsite[0]
+            items.append(_item("offsite", "must", False, count=len(offsite), fix=_advanced(first),
+                               page=(first.titles or {}).get("ar") or (first.titles or {}).get("en") or first.slug))
+
+    if reads_helpdesk:
+        offered = 0
+        if snap.has_helpdesk:
+            from app.activities.general.modules.helpdesk.storefront import provider
+            from app.framework.storefront_runtime import SourceUnavailable
+            try:
+                policy = provider.service_policy(snap.h_row.value if snap.h_row else None)
+                active = {str(x) for x in snap.offerings}
+                offered = len([x for x in (policy or {}).get("offerings", ()) if str(x) in active])
+            except SourceUnavailable:
+                offered = 0
+        ok = snap.has_helpdesk and offered > 0 and snap.helpdesk_catalog_on
+        items.append(_item("services", "must", ok, count=offered, catalog=snap.helpdesk_catalog_on,
+                           fix=ERP_HELPDESK))
+    return items
+
+
+def _title(page) -> dict:
+    return {k: v for k, v in (page.titles or {}).items() if k in ("ar", "en")}
+
+
+def _page_view(entry: Entry) -> dict:
+    return {"id": str(entry.page.id), "slug": entry.page.slug, "role": entry.role, "titles": _title(entry.page),
+            "reason": entry.reason, "private": entry.private}
+
+
+def public_url(host: str, slug: str | None) -> str | None:
+    return f"https://{host}/site/{slug}/" if host and slug else None
+
+
+async def publish_view(db: AsyncSession) -> dict:
+    snap = await load_snapshot(db)
+    host, slug = await _host_and_slug(db)
+    sv = survey(snap, host, slug, await _activations(db, host, slug))
+    items = await checklist(db, snap, sv)
+    return _view(snap, sv, items)
+
+
+def _view(snap: Snapshot, sv: Survey, items: list[dict]) -> dict:
+    from app.platform.site.service import AUDIENCE_POLICY_CONNECTED
+    published = any(p.published_tree is not None and p.status == "published" for p in snap.pages)
+    return {
+        "live": snap.live,
+        "public_url": public_url(sv.host, sv.slug),
+        "published": published,
+        "pending": [_page_view(e) for e in sv.pending],
+        "skipped": [{"id": str(s["page"].id), "slug": s["page"].slug, "role": s["role"], "reason": s["reason"]}
+                    for s in sv.skipped],
+        "home": ({"id": str(sv.home.id), "slug": sv.home.slug} if sv.home is not None else None),
+        "checklist": items,
+        "blocking": [i["id"] for i in items if i["level"] == "must" and not i["ok"]],
+        "audience_version": AUDIENCE_POLICY_CONNECTED,
+        "state_token": state_token(snap),
+    }
+
+
+# --- The press ------------------------------------------------------------------------
+
+class PublishFailed(Exception):
+    """A refusal after the rollback: the owner's message plus what support needs."""
+
+    def __init__(self, status: int, detail: str, *, page: dict | None = None, reason: str = ""):
+        super().__init__(detail)
+        self.status, self.detail, self.page, self.reason = status, detail, page, reason
+
+    def body(self) -> dict:
+        out = {"detail": self.detail}
+        if self.page is not None:
+            out["page"] = {"id": self.page["id"], "slug": self.page["slug"]}
+        if self.reason:
+            out["reason"] = self.reason
+        return out
+
+
+def _hint(reason: str) -> str:
+    low = reason.lower()
+    if "exposable" in low or "consent" in low or "data source" in low or "unavailable" in low:
+        return HINT_DATA
+    if "references" in low or "addresses on" in low or "links" in low:
+        return HINT_LINK
+    return HINT_OTHER
+
+
+async def _publish_one(db: AsyncSession, sv: Survey, entry: Entry, uid) -> dict:
+    from app.platform.site.service import AUDIENCE_POLICY_CONNECTED
+    page = entry.page
+    row = sv.activations.get(page.slug)
+    tree = page.draft_tree if entry.reason in ("new", "changed") else page.published_tree
+    bound = has_data_reads(tree)
+    steps = []
+    if entry.reason in ("new", "changed"):
+        if (sv.host and bound and row is not None and row.enabled
+                and (not row.allow_connected_data
+                     or not set(data_read_sources(tree)) <= set(row.approved_sources or []))):
+            # A live page that is about to read data it was not approved for: approve first
+            # (the approval covers the draft's sources), so the publish below is not refused.
+            await site_service.set_connected_data_access(db, page.id, enabled=True, user_id=uid,
+                                                         audience_version=AUDIENCE_POLICY_CONNECTED, commit=False)
+            steps.append("approved")
+        await site_service.publish(db, page.id, uid, commit=False)
+        steps.append("published")
+    if not sv.host:
+        return {"public": False, "steps": steps}
+    if entry.private:
+        steps.append("kept_private")
+        return {"public": False, "steps": steps}
+    if bound:
+        await site_service.set_connected_data_access(db, page.id, enabled=True, user_id=uid,
+                                                     audience_version=AUDIENCE_POLICY_CONNECTED, commit=False)
+        steps.append("connected")
+    elif row is not None and row.allow_connected_data and row.enabled:
+        steps.append("connected_kept")
+    else:
+        await site_service.set_public_access(db, page.id, enabled=True, user_id=uid, commit=False)
+        steps.append("public")
+    return {"public": True, "steps": steps}
+
+
+async def publish_all(db: AsyncSession, body, user) -> dict:
+    from app.platform.audit import service as audit
+    from app.platform.site.service import AUDIENCE_POLICY_CONNECTED
+    if body.audience_version != AUDIENCE_POLICY_CONNECTED:
+        raise PublishFailed(409, MSG_WORDING)
+    # Plain values: a rollback expires every ORM object in the session, and the error path
+    # below still has to name the user and the page.
+    uid, user_name = user.id, getattr(user, "full_name", None)
+    snap = await load_snapshot(db, lock=True)
+    host, slug = await _host_and_slug(db)
+    sv = survey(snap, host, slug, await _activations(db, host, slug))
+    if not sv.pending and sv.home is None:
+        # Nothing to do: a second press (or a double tap) gets the same answer as the first.
+        await db.rollback()
+        return {"result": "nothing_to_publish", "pages": [], "home": None,
+                **(await publish_view(db))}
+    if body.state_token != state_token(snap):
+        await db.rollback()
+        raise PublishFailed(409, MSG_STALE)
+    items = await checklist(db, snap, sv)
+    blocking = [i for i in items if i["level"] == "must" and not i["ok"]]
+    if blocking:
+        await db.rollback()
+        raise PublishFailed(409, MSG_BLOCKED.format(items="، ".join(MUST_NAMES.get(i["id"], i["id"]) for i in blocking)),
+                            reason="checklist:" + ",".join(i["id"] for i in blocking))
+    ordered = link_order(sv.pending, [p for p, _ in sv.live_pages]) if sv.pending else []
+    results: list[dict] = []
+    current = None
+    try:
+        for entry in ordered:
+            current = {"id": str(entry.page.id), "slug": entry.page.slug,
+                       "name": (entry.page.titles or {}).get("ar") or (entry.page.titles or {}).get("en") or entry.page.slug}
+            done = await _publish_one(db, sv, entry, uid)
+            results.append({"id": str(entry.page.id), "slug": entry.page.slug, "role": entry.role,
+                            "reason": entry.reason, **done})
+        current = None
+        home = {"id": str(sv.home.id), "slug": sv.home.slug} if sv.home is not None else None
+        if home is not None:
+            await site_service.set_home_page(db, sv.home.id, commit=False)
+        await audit.log(db, "site_simple_publish", "publish", uid, user_name, changes={
+            "audience_version": AUDIENCE_POLICY_CONNECTED, "pages": results, "home": home,
+            "skipped": [{"id": str(s["page"].id), "slug": s["page"].slug, "reason": s["reason"]} for s in sv.skipped],
+            "warnings": [i["id"] for i in items if not i["ok"]]})
+        await db.commit()
+    except HTTPException as exc:
+        await db.rollback()
+        reason = str(exc.detail)
+        log.warning("simple publish refused on %s: %s", (current or {}).get("slug"), reason)
+        await _audit_failure(db, uid, user_name, current, reason)
+        status = exc.status_code if exc.status_code in (409, 422) else 422
+        if current is None:
+            raise PublishFailed(status, MSG_FAILED, reason=reason) from None
+        raise PublishFailed(status, MSG_FAILED_PAGE.format(page=current["name"], hint=_hint(reason)),
+                            page=current, reason=reason) from None
+    except Exception:
+        await db.rollback()
+        log.exception("simple publish failed on %s", (current or {}).get("slug"))
+        await _audit_failure(db, uid, user_name, current, "internal error")
+        raise PublishFailed(500, MSG_FAILED, page=current) from None
+    view = await publish_view(db)
+    return {"result": "published", "pages": results, "home": home, **view}
+
+
+async def _audit_failure(db: AsyncSession, uid, user_name, page: dict | None, reason: str) -> None:
+    """The refusal is recorded on its own, after the rollback that undid the attempt."""
+    from app.platform.audit import service as audit
+    try:
+        await audit.log(db, "site_simple_publish", "publish_refused", uid, user_name, changes={
+            "page": {"id": page["id"], "slug": page["slug"]} if page is not None else None,
+            "reason": re.sub(r"\s+", " ", reason)[:500]})
+        await db.commit()
+    except Exception:  # the audit of a failure must never hide the failure itself
+        await db.rollback()
+        log.exception("could not audit a refused simple publish")

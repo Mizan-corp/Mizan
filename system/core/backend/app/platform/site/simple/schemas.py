@@ -88,3 +88,11 @@ class BuildIn(_In):
         if len(set(value)) != len(value):
             raise ValueError("each entry once")
         return value
+
+
+class PublishIn(_In):
+    """One press of «انشر» (ADR-017 D5). `audience_version` is the connected-data audience
+    wording the button showed: publishing is the approval. `state_token` is the one the
+    checklist was computed from."""
+    audience_version: str = Field(max_length=120)
+    state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
