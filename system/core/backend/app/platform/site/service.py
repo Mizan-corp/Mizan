@@ -149,11 +149,15 @@ async def save_draft(db: AsyncSession, page_id: uuid.UUID, *, tree: dict, titles
     return page
 
 
-async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | None = None) -> SitePage:
+async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | None = None, *,
+                  commit: bool = True) -> SitePage:
     """Copy the draft to the published tree and write an immutable revision.
 
     Edge-cache purge (Cloudflare, ADR-015 D6) lands with the site service that serves the
     public pages; it is not part of this storage step.
+
+    commit=False flushes instead of committing, so a caller (the Simple Studio's site-wide
+    publish) can run several pages in its own transaction and roll all of them back together.
     """
     page = await get_page(db, page_id, locked=True)
     if page.draft_tree is None:
@@ -207,6 +211,10 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
     page.published_tree = page.draft_tree
     page.published_titles = dict(page.titles or {})
     page.status = "published"
+    if not commit:
+        await db.flush()
+        await _refresh_activation_theme(db, page, commit=False)
+        return page
     await db.commit()
     # If this page is publicly activated, its activation theme is a snapshot of
     # the workspace settings; refresh it on publish so the ordinary
@@ -320,7 +328,7 @@ async def discard_draft(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID
     return page
 
 
-async def set_home_page(db: AsyncSession, page_id: uuid.UUID) -> SitePage:
+async def set_home_page(db: AsyncSession, page_id: uuid.UUID, *, commit: bool = True) -> SitePage:
     """Mark this page as the workspace's home. The previous home is unmarked in the
     same transaction and keeps its own address; a page that was never published
     cannot be the home, because the root would have nothing to serve."""
@@ -333,6 +341,9 @@ async def set_home_page(db: AsyncSession, page_id: uuid.UUID) -> SitePage:
     # reach the database before the new home is written.
     await db.flush()
     page.is_home = True
+    if not commit:
+        await db.flush()
+        return page
     await db.commit()
     await db.refresh(page)
     return page
@@ -942,7 +953,7 @@ def bound_sources(tree) -> list[str]:
 
 async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bool,
                                     user_id: uuid.UUID | None = None,
-                                    audience_version: str) -> dict:
+                                    audience_version: str, commit: bool = True) -> dict:
     """The separately approved operation: anonymous access WITH connected data.
 
     Enabling requires a published page that actually reads business data and
@@ -1056,18 +1067,20 @@ async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, ena
         """), {"tid": current_tenant_id.get(), "h": host, "s": slug,
                "p": page.slug, "theme": json.dumps(theme, ensure_ascii=False),
                "apv": AUDIENCE_POLICY_CONNECTED, "src": json.dumps(sources), "uid": user_id})
-        await db.commit()
+        if commit:
+            await db.commit()
     else:
         await db.execute(text(
             "UPDATE site_activation SET enabled = false, updated_at = now()"
             " WHERE host = :h AND slug = :s AND page_path = :p AND allow_connected_data IS TRUE"
         ), {"h": host, "s": slug, "p": page.slug})
-        await db.commit()
+        if commit:
+            await db.commit()
     return await get_public_access(db, page_id)
 
 
 async def set_public_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bool,
-                            user_id: uuid.UUID | None = None) -> dict:
+                            user_id: uuid.UUID | None = None, commit: bool = True) -> dict:
     """Enable or disable anonymous access to one published page, synthetic scope.
 
     Only published pages can be made reachable; disabling is always allowed.
@@ -1127,11 +1140,12 @@ async def set_public_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bo
     """), {"tid": current_tenant_id.get(), "h": host, "s": slug,
            "p": page.slug, "en": enabled, "theme": json.dumps(theme, ensure_ascii=False),
            "apv": effective_apv, "uid": user_id})
-    await db.commit()
+    if commit:
+        await db.commit()
     return await get_public_access(db, page_id)
 
 
-async def _refresh_activation_theme(db: AsyncSession, page) -> None:
+async def _refresh_activation_theme(db: AsyncSession, page, *, commit: bool = True) -> None:
     """Re-snapshot the workspace settings into this page's activation row, if
     one exists on this deployment's host. No-op without a configured host."""
     from app.core.config import settings
@@ -1146,7 +1160,8 @@ async def _refresh_activation_theme(db: AsyncSession, page) -> None:
         " WHERE host = :h AND slug = :s AND page_path = :p"
     ), {"theme": json.dumps(theme, ensure_ascii=False), "h": host,
         "s": slug, "p": page.slug})
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def refresh_activation_themes(db: AsyncSession) -> None:

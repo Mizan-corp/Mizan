@@ -1,18 +1,20 @@
-"""The Simple Studio's site endpoints (ADR-017 D4): state, build preview and build.
+"""The Simple Studio's site endpoints (ADR-017 D4, D5): state, build preview, build and publish.
 
 `GET /site/simple/state` always answers (it carries `enabled`, which the Studio entry uses to
 pick its mode). While the workspace is not in SIMPLE_STUDIO_WORKSPACES every other endpoint
 answers 404.
 """
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 
+from . import publish as publisher
 from . import service
-from .schemas import BuildIn
+from .schemas import BuildIn, PublishIn
 
 router = APIRouter(prefix="/site/simple", tags=["Site Simple Studio"])
 
@@ -41,3 +43,19 @@ async def build(data: BuildIn, db: AsyncSession = Depends(get_db), user: User = 
     """Every page as a draft, the header, footer and colours, and the product and service
     records, in one transaction. Nothing becomes public: publishing stays the owner's step."""
     return await service.build(db, data, user)
+
+
+@router.get("/publish")
+async def publish_state(db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    """What one press of «انشر» would publish, and the plain checklist before it."""
+    return await publisher.publish_view(db)
+
+
+@router.post("/publish")
+async def publish(data: PublishIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    """Every page with unpublished changes, published and made public in one transaction:
+    all of them, or none and the live site unchanged."""
+    try:
+        return await publisher.publish_all(db, data, user)
+    except publisher.PublishFailed as exc:
+        return JSONResponse(status_code=exc.status, content=exc.body())

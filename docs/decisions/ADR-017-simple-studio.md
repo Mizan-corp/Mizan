@@ -367,8 +367,17 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
     - the kit home is marked as home if the workspace has none.
   - The button text is the connected-data audience wording (`AUDIENCE_POLICY_CONNECTED`,
     `service.py:884`), so publishing is the approval. That removes proof defect 2.
-  - Each page commits on its own (the services commit). The response lists a result per page and
-    stops at the first failure. Pages already published stay published.
+  - ~~Each page commits on its own (the services commit). The response lists a result per page and
+    stops at the first failure. Pages already published stay published.~~ **As built (Phase 2):**
+    the whole press is **one transaction**. The per-page services run with `commit=False`, so their
+    validation, dry runs and route probes are unchanged, and the first refusal rolls back every page
+    already done in the same press: the visitor never sees half a site. The refusal names the page
+    (`{detail, page:{id, slug}, reason}`) and is audited on its own (`site_simple_publish` /
+    `publish_refused`); a successful press writes one `site_simple_publish` / `publish` row.
+  - **As built:** archived pages and pages whose activation the owner switched off are never made
+    public (a switched-off page's content is still published, privately). A kit page for a role the
+    answers no longer want is skipped until it was published once. Order: `product`, `category`,
+    then pages other pages link to, the home page last. A second press is `nothing_to_publish`.
   - A header and footer draft from Phase 3 is applied here, followed by a re-snapshot of all
     activation rows. Today's refresh only touches sites that follow the workspace
     (`service.py:1161`).
@@ -494,7 +503,9 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
 2. **v5** (still pending). If granted, it also needs P with "all except", and the cap lifted
    (D3.5).
 3. **English page, untranslated text.** Today it hides (`render.py:139-149`). The mockup says it
-   "shows in Arabic". Which one? This is needed for Phase 2.
+   "shows in Arabic". Which one? This is needed for Phase 2. **Decided (owner, Phase 1 notes):** it
+   shows in Arabic, marked `lang="ar"`; the Arabic page still hides English-only copy. Built in
+   Phase 2 (`render._render_node_inner`, `_in_language`).
 
 ## Alternatives considered
 - **Build the kit in the browser from the TS presets.** The validation is server-side anyway.
