@@ -323,6 +323,23 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Widget', page)
 
 
+class PageLanguageMoneyTests(unittest.IsolatedAsyncioTestCase):
+    """A category page's repeated cards write money the way the site's product cards do:
+    "37,495 ج.م" on an Arabic page, never "37495.00 EGP" (acceptance run, 22 Dec 2026)."""
+
+    async def test_arabic_page_prints_the_cards_money(self):
+        runtime = rows(item('p1', 'لابتوب', price='37495.00'), item('p2', 'ماوس', price='265.50'))
+        ctx = r.SourceContext(A, 'ar', frozenset({'inventory'}))
+        tree = card_tree()
+        column = tree['children'][0]['children'][0]
+        column['repeat']['content'] = {'ar': column['repeat']['content']['en']}
+        for child in column['children']:
+            child['content'] = {'ar': child['content']['en']}
+        cards = columns_of(await p.resolve_repeat(tree, runtime, ctx))
+        self.assertEqual(cards[0]['children'][1]['content']['ar']['html'], '<p>37,495 ج.م</p>')
+        self.assertEqual(cards[1]['children'][1]['content']['ar']['html'], '<p>265.50 ج.م</p>')
+
+
 class TypedValueScopeTests(unittest.IsolatedAsyncioTestCase):
     async def test_typed_value_scope_and_text_refusal(self):
         runtime = rows(item('p1', 'Widget'))

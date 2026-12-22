@@ -70,7 +70,11 @@ class ScopedItems:
                 raise SourceUnavailable('Item binding value is unavailable.')
             text = value
         elif binding['field'] == 'price':
-            text = f"{value['amount']} {value['currency']}"
+            # The page's own way of writing money, exactly as the cards on the same site
+            # print it ("37,495 ج.م" on an Arabic page), never the raw "37495.00 EGP".
+            # Imported here: the integration checks load this file standalone.
+            from app.framework.storefront_values import money_display
+            text = money_display(value, context.language)
         elif isinstance(value, str):
             text = value
         else:

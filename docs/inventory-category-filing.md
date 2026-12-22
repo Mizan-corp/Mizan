@@ -55,6 +55,22 @@ Every read that means "the products in this category" is keyed on `products.cate
 `GET /subcategories?category_id=` still lists a category's children; the categories page groups
 children under their parent exactly as before.
 
+### Category pages on the website
+
+A category page (`/site/<site>/category/c/<id>`) for a main category lists the products filed under
+it, which includes its subcategories' products (a child's products carry the parent as their
+category). A subcategory can be published on its own: the website's catalogue selection
+(`PUT /site/module-settings/inventory`) accepts subcategory ids in `categories`, and
+`GET /site/module-settings/inventory/choices` lists each subcategory right under its parent as
+"Parent › Child" (with `parent_id`), so the Studio Data panel and the category picker offer it. Its
+page lists only the products filed under that subcategory. The page is chosen by id: category and
+subcategory ids are distinct UUIDs, so one predicate (`category_id = id OR subcategory_id = id`)
+serves both. The `categories` name collection still lists main categories only.
+
+Category pages are addressed by id. Readable category addresses (`/category/<slug>`) would need a
+slug column on both tables (subcategory names are unique per parent only), a form field, a resolver
+and canonical redirect like the product one, and link building in the renderer; not done yet.
+
 ## Deleting
 
 `DELETE /categories/{id}` is refused while an active product is filed under the category **or** under

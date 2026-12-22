@@ -39,7 +39,7 @@ def _stored(products=(), categories=()):
                        'categories': [str(x) for x in categories]})
 
 
-def _db(stored_raw, product_ids=(), category_ids=()):
+def _db(stored_raw, product_ids=(), category_ids=(), subcategory_ids=()):
     """AsyncMock db: scalar() returns the settings row; execute() answers the
     tenant lock, the product-id lookup and the category-id lookup by the table
     the query names, so the order the endpoint skips empty kinds in does not
@@ -53,6 +53,8 @@ def _db(stored_raw, product_ids=(), category_ids=()):
         result = MagicMock()
         if 'products' in sql:
             result.scalars.return_value = list(product_ids)
+        elif 'subcategories' in sql:
+            result.scalars.return_value = list(subcategory_ids)
         elif 'categories' in sql:
             result.scalars.return_value = list(category_ids)
         else:
@@ -112,6 +114,15 @@ class CatalogSelectionSaveTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(out['dropped'], {})
         self.assertEqual(out['value']['products'], [str(LIVE_PRODUCT)])
 
+    async def test_a_subcategory_can_be_published_like_a_category(self):
+        """A subcategory has its own category page, so the selection keeps it."""
+        sub = UUID('55555555-5555-4555-8555-555555555555')
+        db, row = _db(_stored(), category_ids=[LIVE_CATEGORY], subcategory_ids=[sub])
+        out = await self._save(db, [], [LIVE_CATEGORY, sub, GONE_CATEGORY])
+        self.assertEqual(out['value']['categories'], [str(LIVE_CATEGORY), str(sub)])
+        self.assertEqual(out['dropped'], {'categories': [str(GONE_CATEGORY)]})
+        self.assertEqual(json.loads(row.value)['categories'], [str(LIVE_CATEGORY), str(sub)])
+
     async def test_stale_token_still_refused_without_writing(self):
         stored = _stored()
         db, row = _db(stored, product_ids=[LIVE_PRODUCT])
@@ -132,3 +143,25 @@ class CatalogSelectionSaveTests(unittest.IsolatedAsyncioTestCase):
         finally:
             _r.get_active_modules = original
             current_tenant_id.reset(token)
+
+
+class CategoryChoicesTests(unittest.IsolatedAsyncioTestCase):
+    """The Data panel and the category picker list subcategories too, each right under its
+    parent and named after it, since two parents may share a child's name."""
+
+    async def test_subcategories_follow_their_parent(self):
+        tools, mice = UUID('66666666-6666-4666-8666-666666666666'), UUID('77777777-7777-4777-8777-777777777777')
+        wired, pads = UUID('88888888-8888-4888-8888-888888888888'), UUID('99999999-9999-4999-8999-999999999999')
+        db = AsyncMock()
+        result = MagicMock()
+        result.all.return_value = [(wired, 'سلكي', mice), (pads, 'لوحات', mice)]
+        db.execute.return_value = result
+        items, truncated = await rtr.category_choices(db, uuid4(), [(mice, 'ماوس'), (tools, 'أدوات')])
+        self.assertFalse(truncated)
+        self.assertEqual(items, [
+            {'id': str(mice), 'name': 'ماوس'},
+            {'id': str(wired), 'name': 'ماوس › سلكي', 'parent_id': str(mice)},
+            {'id': str(pads), 'name': 'ماوس › لوحات', 'parent_id': str(mice)},
+            {'id': str(tools), 'name': 'أدوات'},
+        ])
+        self.assertIn('subcategories.tenant_id', str(db.execute.call_args.args[0]))

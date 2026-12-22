@@ -27,6 +27,7 @@ import { InventoryHeader } from "@activities/general/modules/inventory/component
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import { BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inventory/components/ProductSwitches";
 import { ProductPictureField, uploadProductImage } from "@activities/general/modules/inventory/components/ProductPicture";
+import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/modules/inventory/components/ProductAddress";
 
 interface Product extends ProductRow {
   size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
@@ -84,7 +85,9 @@ export default function ProductsPage() {
   const save = useMutation({
     mutationFn: async () => {
       const body: Record<string, unknown> = {
-        name: form.name, name_en: form.name_en.trim() || null, slug: form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
+        name: form.name, name_en: form.name_en.trim() || null,
+        // An edit always sends the address: "" clears it (the page goes back to the name's address).
+        slug: editing?.id ? form.slug.trim() : form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
         description: form.description.trim() || null,
         retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0", stock_status: form.stock_status,
         allow_backorder: form.allow_backorder,
@@ -107,6 +110,8 @@ export default function ProductsPage() {
       }
       return { id, pictureError };
     },
+    // A refused address is shown under the field: ask again so the hint has the server's reason.
+    onError: () => qc.invalidateQueries({ queryKey: [PUBLIC_ADDRESS_KEY] }),
     onSuccess: ({ id, pictureError }) => {
       if (pictureError) toast("error", `حُفظ الصنف، لكن الصورة لم تُرفع: ${pictureError}`);
       else toast("success", editing?.id ? "حُفظ الصنف" : "أُضيف الصنف");
@@ -208,14 +213,17 @@ export default function ProductsPage() {
           <RecordFormFields
             record="product"
             required={["name", "retail_price"]}
-            wide={["image"]}
+            wide={["image", "slug"]}
             extra={extra}
             onExtra={setExtra}
             builtin={{
               name: <Input id="f-product-name" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />,
               name_en: <Input id="f-product-name_en" dir="ltr" value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />,
               barcode: <Input id="f-product-barcode" className="num" dir="ltr" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />,
-              slug: <Input id="f-product-slug" className="num" dir="ltr" placeholder="dell-latitude-5490" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />,
+              slug: (
+                <ProductAddressField id="f-product-slug" value={form.slug} onChange={(v) => setForm({ ...form, slug: v })}
+                                     name={form.name} productId={editing?.id} savedName={editing?.name} savedSlug={editing?.slug} />
+              ),
               unit: <Input id="f-product-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />,
               description: <Input id="f-product-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />,
               retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,

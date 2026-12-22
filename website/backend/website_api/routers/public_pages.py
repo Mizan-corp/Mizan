@@ -308,9 +308,10 @@ _ROUTE_NOTICE = {
     "en": ("This item is not available", "It may have been removed or is no longer shared."),
     "ar": ("هذا العنصر غير متاح", "ربما أُزيل أو لم يعد مشاركاً."),
 }
+_ROUTE_NOTICE_BACK = {"en": "Back to the shop", "ar": "العودة إلى المتجر"}
 
 
-def _route_notice_html(titles, lang_override: str | None) -> str:
+def _route_notice_html(titles, lang_override: str | None, back_href: str | None = None) -> str:
     titles = titles if isinstance(titles, dict) else {}
     languages = [k for k in titles.keys() if isinstance(k, str) and k] or ["en"]
     default_lang = "ar" if "ar" in languages else languages[0]
@@ -326,17 +327,27 @@ def _route_notice_html(titles, lang_override: str | None) -> str:
     if not isinstance(title, str):
         title = heading
     direction = "rtl" if lang == "ar" else "ltr"
+    back = ""
+    if back_href:
+        # The visitor keeps the language they were reading in, by the same rule as every
+        # other internal link on the site (render._site_link).
+        from app.platform.site.render import _site_link
+        href = _site_link(back_href, None, lang if lang != default_lang else None)
+        back = ("<p style=\"margin:1.5rem 0 0;\"><a href=\"%s\" style=\"display:inline-block;padding:.6rem 1.25rem;"
+                "border-radius:.5rem;background:#1e293b;color:#fff;text-decoration:none;font-weight:600;\">%s</a></p>"
+                ) % (html_escape(href), html_escape(_ROUTE_NOTICE_BACK[lang]))
     return (
         "<!DOCTYPE html><html lang=\"%s\" dir=\"%s\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        "<meta name=\"robots\" content=\"noindex\">"
         "<title>%s</title></head>"
         "<body style=\"margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
         "font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#f8fafc;color:#1e293b;\">"
         "<main style=\"text-align:center;padding:2rem;max-width:28rem;\">"
         "<h1 style=\"font-size:1.5rem;margin:0 0 .75rem;\">%s</h1>"
-        "<p style=\"margin:0;color:#64748b;\">%s</p>"
+        "<p style=\"margin:0;color:#64748b;\">%s</p>%s"
         "</main></body></html>"
-    ) % (html_escape(lang), direction, html_escape(title), html_escape(heading), html_escape(subtext))
+    ) % (html_escape(lang), direction, html_escape(title), html_escape(heading), html_escape(subtext), back)
 
 
 def _find_cart(node):
@@ -714,14 +725,6 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
 
     try:
         await bind_tenant(db, row.tid)
-        if route_slug is not None:
-            # Public product address: the URL segment selects the record, and the
-            # resolver only ever matches records the recorded consent already
-            # names, so an unconsented product answers like a missing one.
-            route_item = await _route_item_by_slug(db, row.tid, route_slug)
-            if route_item is None:
-                raise _not_found()
-            kind = "p"
         page = (await db.execute(text(
             "SELECT slug, COALESCE(published_titles, titles) AS titles, published_tree,"
             " (SELECT h.slug FROM site_pages h WHERE h.tenant_id = :t AND h.is_home"
@@ -730,6 +733,22 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         ), {"p": page_path, "t": row.tid})).first()
         if page is None:
             raise _not_found()
+        # The header's brand links to the site root only when the workspace has a home
+        # page that address can serve. The home lookup rides along with the page read, so
+        # a page view costs no extra round trip.
+        site_root = f"/site/{slug}" if getattr(page, "home_slug", None) else None
+        if route_slug is not None:
+            # Public product address: the URL segment selects the record, and the
+            # resolver only ever matches records the recorded consent already
+            # names, so an unconsented product answers like a missing one: the same
+            # visitor notice the id address gives, in the visitor's language, with
+            # the way back to the shop. The page row is read first, so a workspace
+            # whose product page is unpublished still gets the plain 404.
+            route_item = await _route_item_by_slug(db, row.tid, route_slug)
+            if route_item is None:
+                return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang"), site_root),
+                                    status_code=404, headers=_HEADERS)
+            kind = "p"
         if route_slug is None and kind == "p" and page_path == "product":
             # The canonical product address is /product/<slug> (owner decision). The
             # page-scoped /product/p/<id> shape stays reachable so old links and a
@@ -742,10 +761,6 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 lang_q = request.query_params.get("lang")
                 lang_suffix = f"?lang={lang_q}" if isinstance(lang_q, str) and PAGE_LANGUAGE.fullmatch(lang_q) else ""
                 return RedirectResponse(f"/site/{slug}/product/{canonical_slug}{lang_suffix}", status_code=301)
-        # The header's brand links to the site root only when the workspace has a home
-        # page that address can serve. The home lookup rides along with the page read, so
-        # a page view costs no extra round trip.
-        site_root = f"/site/{slug}" if getattr(page, "home_slug", None) else None
         if row.allow_data:
             # Connected scope: same activation-snapshot theme as synthetic. The
             # approval time snapshot is the public theme; the tenant's shared
@@ -877,7 +892,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 pagination_base=f"/site/{slug}/{page_path}",
             )
         except RouteRecordUnavailable:
-            return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang")),
+            return HTMLResponse(_route_notice_html(page.titles, request.query_params.get("lang"), site_root),
                                 status_code=404, headers=_HEADERS)
         except (SourceUnavailable, ProjectionInvalid, ValueError) as exc:
             # The client response stays opaque on purpose; the operator needs the reason.

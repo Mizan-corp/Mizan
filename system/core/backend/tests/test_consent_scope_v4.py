@@ -171,6 +171,26 @@ class CategoryLinkageTests(unittest.IsolatedAsyncioTestCase):
         stmt = self.db.execute.call_args.args[0]
         self.assertIn('products.category_id', str(stmt.whereclause))
 
+    async def test_published_subcategory_lists_its_own_products(self):
+        # Acceptance run, 22 Dec 2026: a subcategory's page answered «هذا العنصر غير متاح»
+        # because membership was read on the main category only. A published subcategory id
+        # now matches the products filed under it; a main category keeps matching its own
+        # column, which also carries its subcategories' products (v145 filing invariant).
+        sub = uuid.UUID('9a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b')
+        self.db.scalar = AsyncMock(side_effect=[
+            policy(c.SCHEMA_V4, [P1], show_description=False),
+            publication([sub], [P1]),
+        ])
+        self.db.execute.return_value = all_rows((P1, 'Wired mouse', None, None))
+        rows = await c.read_category_products(self.db, self.ctx, str(sub), 24)
+        self.assertEqual([r['item_key'] for r in rows], [str(P1)])
+        where = str(self.db.execute.call_args.args[0].whereclause)
+        self.assertIn('products.subcategory_id', where)
+        self.assertIn('products.category_id', where)
+        # Still only consented, active products of this tenant.
+        self.assertIn('products.is_active', where)
+        self.assertIn('products.tenant_id', where)
+
     async def test_malformed_category_identity_fails_closed(self):
         for bad in ('not-a-uuid', str(CAT).upper(), '', 42):
             with self.assertRaises(SourceUnavailable):

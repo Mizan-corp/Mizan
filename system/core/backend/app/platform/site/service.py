@@ -771,6 +771,18 @@ def _public_host_for(slug: str | None) -> str:
     return f"{before}{slug}{after}"
 
 
+async def public_product_base(db: AsyncSession) -> str | None:
+    """The address this workspace's product pages answer on, up to the product's own
+    segment (https://<host>/site/<slug>/product/), for the product form's hint. None
+    when this deployment has no public site host or the workspace no site slug."""
+    try:
+        slug = await _site_slug(db)
+    except HTTPException:
+        return None
+    host = _public_host_for(slug)
+    return f"https://{host}/site/{slug}/product/" if host else None
+
+
 def _require_public_host(slug: str | None) -> str:
     host = _public_host_for(slug)
     if not host:

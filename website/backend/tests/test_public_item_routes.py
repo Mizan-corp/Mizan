@@ -207,6 +207,56 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen["canonical"], f"https://{HOST}/site/site/product/acme-widget")
         self.assertEqual(seen["route_item"], str(PID))
 
+    async def test_unknown_product_address_gets_the_styled_notice_not_json(self):
+        # Acceptance run, 22 Dec 2026: /product/<unknown> answered {"detail":"Not found"}.
+        # It now answers like the id address: the visitor notice, 404, in the visitor's
+        # language, with the way back to the shop.
+        async def resolve(db_, tid, item_slug):
+            return None
+
+        for lang, heading, back, href in ((None, "هذا العنصر غير متاح", "العودة إلى المتجر", "/site/site"),
+                                          ("en", "This item is not available", "Back to the shop", "/site/site?lang=en")):
+            page = MagicMock(slug="product", titles={"ar": "صفحة المنتج", "en": "Product"},
+                             published_tree={"id": "n_r", "type": "section"}, home_slug="home")
+            db = db_scripted([None, pp_row(), None, None, page])
+            request = make_request()
+            request.query_params = {"lang": lang} if lang else {}
+            with patch.object(pp, "_route_item_by_slug", new=resolve):
+                resp = await pp.public_product("site", "nope-xyz", request, db)
+            self.assertEqual(resp.status_code, 404)
+            self.assertIn("text/html", resp.media_type)
+            body = resp.body.decode()
+            self.assertIn(heading, body)
+            self.assertIn(f'href="{href}"', body)
+            self.assertIn(back, body)
+            self.assertIn('name="robots" content="noindex"', body)
+            self.assertEqual(resp.headers.get("x-content-type-options"), "nosniff")
+            self.assertIsNone(current_tenant_id.get())
+
+    async def test_unknown_product_address_without_a_product_page_stays_a_plain_404(self):
+        async def resolve(db_, tid, item_slug):
+            raise AssertionError("no product page, nothing to resolve")
+
+        db = db_scripted([None, pp_row(), None, None, None])
+        with patch.object(pp, "_route_item_by_slug", new=resolve):
+            with self.assertRaises(pp.HTTPException) as cm:
+                await pp.public_product("site", "nope-xyz", make_request(), db)
+        self.assertEqual(cm.exception.status_code, 404)
+
+    async def test_notice_has_no_back_link_without_a_home_page(self):
+        self.assertNotIn("<a ", pp._route_notice_html({"ar": "منتج"}, None))
+        self.assertIn('href="/site/s"', pp._route_notice_html({"ar": "منتج"}, None, "/site/s"))
+
+    async def test_back_link_keeps_the_language_like_every_site_link(self):
+        # Same rule as render._site_link: the default language stays at the bare address, any
+        # other travels as ?lang=, and a language the page does not offer is never added.
+        from app.platform.site.render import _site_link
+        titles = {"ar": "منتج", "en": "Product"}
+        self.assertIn(f'href="{_site_link("/site/s", None, "en")}"', pp._route_notice_html(titles, "en", "/site/s"))
+        self.assertIn('href="/site/s?lang=en"', pp._route_notice_html(titles, "en", "/site/s"))
+        self.assertIn('href="/site/s"', pp._route_notice_html(titles, "ar", "/site/s"))
+        self.assertIn('href="/site/s"', pp._route_notice_html(titles, "fr", "/site/s"))
+
     async def test_missing_route_record_gets_generic_notice(self):
         # A route URL whose record does not resolve renders one generic
         # visitor notice with 404 - never a holed page, never which cause.

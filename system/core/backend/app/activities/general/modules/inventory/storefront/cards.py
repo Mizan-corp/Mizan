@@ -362,10 +362,15 @@ async def read_category_products(db, context, category_id, limit):
         columns.append(Product.image_url)
     # The product's own category (v145), so a catalogue filed under plain categories - the shape a
     # fresh workspace starts with - populates a category page exactly as a subcategory tree does.
+    # A category's page therefore also lists the products filed under its subcategories (a child's
+    # products carry its parent as their category). A subcategory the owner published on its own
+    # has a page of just its products. Category and subcategory ids are distinct random UUIDs, so
+    # one predicate serves both without a lookup of which kind the published id is.
+    filed = (Product.category_id == category_uuid) | (Product.subcategory_id == category_uuid)
     rows = (await db.execute(
         select(*columns)
         .where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
-               Product.id.in_(consented), Product.category_id == category_uuid)
+               Product.id.in_(consented), filed)
         .order_by(Product.id).limit(limit))).all()
     out = []
     for row in rows:

@@ -10,7 +10,7 @@ from app.framework.activation import get_active_modules
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 from app.platform.settings.models import StoreSetting
-from app.activities.general.modules.inventory.models.product import Product,Category
+from app.activities.general.modules.inventory.models.product import Product,Category,Subcategory
 from .provider import SETTING_KEY,SCHEMA,publication_ids,SourceUnavailable
 router=APIRouter(prefix='/site/module-settings/inventory',tags=['Website module settings'])
 class PublicationIn(BaseModel):
@@ -50,6 +50,10 @@ async def put_publication(data:PublicationIn,db=Depends(get_db),_=Depends(requir
         query=select(model.id).where(model.tenant_id==tid,model.id.in_(selected))
         if kind=='products':query=query.where(Product.is_active.is_(True))
         found=set((await db.execute(query)).scalars())
+        if kind=='categories':
+            # A subcategory is published like a category: its own page lists its products.
+            found|=set((await db.execute(select(Subcategory.id).where(
+                Subcategory.tenant_id==tid,Subcategory.id.in_(selected)))).scalars())
         keep=[str(x) for x in selected if x in found]
         gone=[str(x) for x in selected if x not in found]
         value[kind]=keep
@@ -80,15 +84,31 @@ async def choices(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=D
             items=[{'id':str(r[0]),'name':r[1],'name_en':r[2] or None,
                     'price':format(r[3],'f') if r[3] is not None else None,
                     'image_url':r[4] or None,'stock_status':r[5] or None} for r in rows[:200]]
+            truncated=len(rows)>200
         else:
-            items=[{'id':str(r[0]),'name':r[1]} for r in rows[:200]]
-        out[kind]={'items':items,'truncated':len(rows)>200}
+            items,truncated=await category_choices(db,tid,rows)
+        out[kind]={'items':items,'truncated':truncated}
     # A stored selection the catalogue no longer offers is still part of the policy, and
     # the writer refuses it. The panel can only clear what it can show, so the stored but
     # unavailable selections come back with the choices, named, instead of silently
     # riding along in every save and failing it.
     out['products']['unavailable']=await unavailable_products(db,tid,raw,out['products']['items'])
     return out
+
+async def category_choices(db,tid,categories):
+    """Categories with their subcategories right under them: a subcategory can be
+    published on its own, so the panels that choose categories list it too, named
+    after its parent ("Parent › Child") because two parents may share a child's name.
+    At most 200 entries, like every other choice list."""
+    subs=(await db.execute(select(Subcategory.id,Subcategory.name,Subcategory.category_id).where(
+        Subcategory.tenant_id==tid).order_by(Subcategory.name,Subcategory.id).limit(401))).all()
+    children={}
+    for s in subs:children.setdefault(s[2],[]).append(s)
+    items=[]
+    for c in categories[:200]:
+        items.append({'id':str(c[0]),'name':c[1]})
+        items+=[{'id':str(s[0]),'name':f'{c[1]} › {s[1]}','parent_id':str(c[0])} for s in children.get(c[0],[])]
+    return items[:200],len(categories)>200 or len(subs)>400 or len(items)>200
 
 async def unavailable_products(db,tid,raw,items):
     from .cards import stale_selections,stored_policy
