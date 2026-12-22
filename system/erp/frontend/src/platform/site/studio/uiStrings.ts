@@ -822,6 +822,10 @@ const en:Record<string,string>={
   "الصفحة وصلت حد ٥٠٠ عنصر. القائمة بتتوسّع ١٢ كارت في الصفحة، فشيل كروت أو أقسام قبل ما تحوّل الكارت لقائمة.":"This page has reached its 500-element limit. A catalogue list expands to 12 cards per page, so take cards or sections off this page before switching the card to a list.",
   "القسم ده هياخد أكتر من ١٢ كارت منتج. قلّل العدد أو قسّمه قبل الحفظ.":"This section would hold more than 12 product cards. Lower the number or split the section before saving.",
   "التوفر":"Availability",
+  "قسم كروت المنتجات رقم ":"Product-card section ",
+  " متظبط بالعربية بس. زوار النسخة الإنجليزية هيشوفوا إعداده العربي بداله. لو عايز إعداد إنجليزي، حوّل لغة المحتوى للإنجليزية واختار الكارت وظبّطه هناك.":" is set up in Arabic only. Visitors to the English version will get its Arabic setup instead. For an English setup, switch the content language to English, select the card and set it up there.",
+  " متظبط بالإنجليزية بس. زوار النسخة العربية هيشوفوا إعداده الإنجليزي بداله. لو عايز إعداد عربي، حوّل لغة المحتوى للعربية واختار الكارت وظبّطه هناك.":" is set up in English only. Visitors to the Arabic version will get its English setup instead. For an Arabic setup, switch the content language to Arabic, select the card and set it up there.",
+  "الصفحة بتنشر عادي.":"The page still publishes.",
 };
 export function t(ar:string):string{if(current==='ar')return ar;const v=en[ar];return v&&v.length>0?v:ar;}
 

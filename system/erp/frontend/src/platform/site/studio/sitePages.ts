@@ -24,6 +24,8 @@ export type PageDetail = PageSummary & {
   edit_token?: string;
   draft_tree: PageNode | null;
   published_tree: PageNode | null;
+  // Card sections of the saved draft with no plan for one of the page's languages (publish notice).
+  card_language_gaps?: import('./CardLanguageGaps').CardLanguageGap[];
 };
 
 export type PublicAccess = { enabled: boolean; host: string | null; url: string | null; connected_data?: boolean; sources?: string[] };

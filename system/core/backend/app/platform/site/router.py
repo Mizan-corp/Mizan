@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.framework.manifest import page_card_language_gaps
 from app.platform.auth.models.user import User
 from app.platform.site import service
 
@@ -48,7 +49,10 @@ def _summary(page) -> dict:
 
 
 def _detail(page) -> dict:
-    return {**_summary(page), "draft_tree": page.draft_tree, "published_tree": page.published_tree, "edit_token": service.page_token(page)}
+    # card_language_gaps: what the studio's publish dialog warns about before the saved draft
+    # goes live. Publish copies the draft titles, so they are the languages the page will offer.
+    return {**_summary(page), "draft_tree": page.draft_tree, "published_tree": page.published_tree, "edit_token": service.page_token(page),
+            "card_language_gaps": page_card_language_gaps(page.draft_tree, tuple(page.titles or {}))}
 
 
 def _draft_snapshot(snapshot) -> dict:
