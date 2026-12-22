@@ -202,3 +202,7 @@ async def put_cards(data:CardPublicationIn,db=Depends(get_db),_=Depends(require_
     else:row.value=encoded
     await db.commit()
     return {'value':card_value(policy),'edit_token':token(encoded)}
+
+# The Simple Studio's product switches (ADR-017 D3): the same two records, written together.
+from .simple import router as simple_router
+router.include_router(simple_router)
