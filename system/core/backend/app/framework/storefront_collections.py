@@ -71,9 +71,14 @@ class ItemContext:
 
 
 class CollectionRuntime:
-    def __init__(self,providers:tuple[CollectionProvider,...]):
+    def __init__(self,providers:tuple[CollectionProvider,...],item_links=None):
         self._providers={}
         self._issuer=object()
+        # Optional trusted resolver (context, module, source, item keys) -> {item key: public
+        # address segment}, registered by the platform, never from page or client metadata.
+        if item_links is not None and not callable(item_links):
+            raise ValueError('Invalid trusted item address resolver.')
+        self._item_links=item_links
         for provider in providers:
             c=provider.contract
             if collection_problems(c) or not callable(provider.read) or type(provider.platform_core) is not bool:
@@ -123,6 +128,15 @@ class CollectionRuntime:
                     raise ProjectionInvalid('Collection field has wrong type or exceeds bound.')
             result.append(ItemContext(module,source,key,MappingProxyType({k:deepcopy(row[k]) for k in c['fields']}),context.tenant_id,context.language,self._issuer))
         return tuple(result)
+
+    async def item_links(self,context:SourceContext,module:str,source:str,items:tuple[ItemContext,...]) -> dict:
+        """Public address segments for checked items of one source; {} without a resolver."""
+        if self._item_links is None or not items:
+            return {}
+        if any(not isinstance(i,ItemContext) or i._issuer is not self._issuer or (i.module,i.source)!=(module,source) for i in items):
+            raise SourceUnavailable('Item scope mismatch.')
+        links=await self._item_links(context,module,source,[i.key for i in items])
+        return links if isinstance(links,dict) else {}
 
     def text(self,context:SourceContext,item:ItemContext,*,module:str,source:str,field:str,on_missing:str)->str|None:
         # No parent/global/other collection lookup and no client supplied row indexes.
