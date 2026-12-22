@@ -42,7 +42,7 @@ async def seed_catalog(db, ctx) -> None:
                 cost = Decimal(rng.randrange(15, 900))
                 retail = (cost * Decimal("1.35")).quantize(Decimal("0.25"))
             products.append(Product(
-                id=ctx.new_id(), subcategory_id=sub.id, name=base_name + variant,
+                id=ctx.new_id(), subcategory_id=sub.id, category_id=sub.category_id, name=base_name + variant,
                 code=f"P{len(products)+1:04d}", barcode=f"62{rng.randrange(10**11, 10**12)}",
                 unit=rng.choice(["عدد", "عدد", "عدد", "متر", "كجم"]),
                 retail_price=retail, wholesale_price=(retail * Decimal("0.88")).quantize(Decimal("0.25")),

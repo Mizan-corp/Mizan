@@ -34,6 +34,20 @@ def test_v4_policy_carrying_availability_resolves():
     assert off['show_availability'] is False
 
 
+def test_the_empty_policy_carries_every_field_the_settings_panel_reads():
+    """A workspace that has never saved a card policy gets the empty one. It must have the same
+    shape as a saved v4 policy: the panel refuses a response missing any of its four display
+    fields, so an incomplete default left the panel showing "unverified", every box off, and no
+    edit token to save with."""
+    empty = card_policy(None)
+    assert set(empty) == {'products', 'show_price', 'show_image', 'show_description',
+                          'show_availability', 'currency'}
+    assert empty['show_availability'] is False
+    assert empty['show_description'] is False
+    assert empty['currency'] is None
+    assert list(empty['products']) == []
+
+
 def test_v4_policy_without_availability_still_resolves():
     """Older v4 rows never named availability: they stay readable and read as refused."""
     assert card_policy(_raw(), schema=SCHEMA_V4)['show_availability'] is False

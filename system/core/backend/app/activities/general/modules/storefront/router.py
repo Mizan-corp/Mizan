@@ -168,10 +168,11 @@ async def get_public_store_config(tenant_slug: str, db: AsyncSession = Depends(g
 
     # Categories count
     await bind_tenant(db, tenant.id)
+    # The product's own category (v145): a catalogue filed under plain categories counts too, not
+    # only one filed through subcategories.
     cat_stmt = (
         select(Category.name, func.count(Product.id))
-        .join(Subcategory, Subcategory.category_id == Category.id)
-        .join(Product, Product.subcategory_id == Subcategory.id)
+        .join(Product, Product.category_id == Category.id)
         .where(Product.is_active == True)
         .group_by(Category.name)
     )
@@ -216,8 +217,7 @@ async def get_public_store_categories(tenant_slug: str, db: AsyncSession = Depen
         count = (
             await db.execute(
                 select(func.count(Product.id))
-                .join(Subcategory, Subcategory.category_id == c.id)
-                .where(Product.subcategory_id == Subcategory.id, Product.is_active == True)
+                .where(Product.category_id == c.id, Product.is_active == True)
             )
         ).scalar() or 0
         if count > 0:
@@ -252,8 +252,14 @@ async def get_public_store_products(
         count_stmt = count_stmt.where(search_filter)
 
     if category_id:
-        stmt = stmt.join(Subcategory).where(Subcategory.category_id == category_id)
-        count_stmt = count_stmt.join(Subcategory).where(Subcategory.category_id == category_id)
+        # The product's own category, with its subcategory as a fallback for a row written before
+        # that column existed (v145) - the same rule the ERP catalogue uses.
+        in_category = or_(
+            Product.category_id == category_id,
+            Product.subcategory_id.in_(select(Subcategory.id).where(Subcategory.category_id == category_id)),
+        )
+        stmt = stmt.where(in_category)
+        count_stmt = count_stmt.where(in_category)
 
     total = (await db.execute(count_stmt)).scalar() or 0
     pages = max(1, (total + page_size - 1) // page_size)

@@ -48,6 +48,9 @@ class SubcategoryOut(BaseModel):
 class ProductCreate(BaseModel):
     model_config = _TRIM
     # Optional (INV-9): a workspace that hasn't made categories yet can still add products.
+    # The category is the filing; the subcategory, when given, refines it and must belong to it
+    # (v145 - a plain-category catalogue files products with category_id alone).
+    category_id: uuid.UUID | None = None
     subcategory_id: uuid.UUID | None = None
     name: str = Field(..., min_length=1, max_length=256)
     name_en: str | None = Field(None, max_length=256)
@@ -87,9 +90,13 @@ class ProductUpdate(BaseModel):
     retail_price: Decimal | None = Field(None, ge=0, le=PRICE_MAX)
     wholesale_price: Decimal | None = Field(None, ge=0, le=PRICE_MAX)
     cost_price: Decimal | None = Field(None, ge=0, le=PRICE_MAX)
+    category_id: uuid.UUID | None = None
     subcategory_id: uuid.UUID | None = None
     # subcategory_id null keeps it; this takes the product out of its category.
     clear_subcategory: bool = False
+    # category_id null keeps it; this unfiles the product (and its subcategory, which cannot
+    # outlive the category it belongs to).
+    clear_category: bool = False
     company: str | None = Field(None, max_length=128)
     size: str | None = Field(None, max_length=64)
     product_type: str | None = Field(None, max_length=64)
@@ -111,6 +118,7 @@ class ProductUpdate(BaseModel):
 
 class ProductOut(BaseModel):
     id: uuid.UUID
+    category_id: uuid.UUID | None = None
     subcategory_id: uuid.UUID | None = None
     name: str
     name_en: str | None = None

@@ -36,7 +36,12 @@ _DESCRIPTION_MAX = 2000
 
 def card_policy(raw, *, schema=SCHEMA):
     if raw is None:
-        return {'products': (), 'show_price': False, 'show_image': False, 'show_description': False, 'currency': None}
+        # The empty policy carries every field the settings panel reads, availability included:
+        # the panel refuses a response that is missing one, and a workspace that has never saved a
+        # policy is exactly the case where it used to get an incomplete one - so the panel showed
+        # "Card policy response unverified", every box off, and no way to save (no edit token).
+        return {'products': (), 'show_price': False, 'show_image': False, 'show_description': False,
+                'show_availability': False, 'currency': None}
     try:
         value = json.loads(raw)
     except (TypeError, ValueError):
@@ -346,17 +351,17 @@ async def read_category_products(db, context, category_id, limit):
     consented = publication['products']
     if not consented:
         return []
-    from app.activities.general.modules.inventory.models.product import Subcategory
     columns = [Product.id, Product.name, Product.name_en]
     if policy['show_price']:
         columns.append(Product.retail_price)
     if policy['show_image']:
         columns.append(Product.image_url)
+    # The product's own category (v145), so a catalogue filed under plain categories - the shape a
+    # fresh workspace starts with - populates a category page exactly as a subcategory tree does.
     rows = (await db.execute(
         select(*columns)
-        .join(Subcategory, Product.subcategory_id == Subcategory.id)
         .where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
-               Product.id.in_(consented), Subcategory.category_id == category_uuid)
+               Product.id.in_(consented), Product.category_id == category_uuid)
         .order_by(Product.id).limit(limit))).all()
     out = []
     for row in rows:

@@ -78,9 +78,10 @@ async def migrate(db: AsyncSession) -> None:
             }.items() if v not in (None, "")}
             if product is None:
                 product = await db.scalar(text("""
-                    INSERT INTO products (id, tenant_id, subcategory_id, name, code, barcode, unit, retail_price,
-                                          wholesale_price, cost_price, is_active, extra)
-                    VALUES (gen_random_uuid(), :t, :s, :n, NULL, NULLIF(:b, ''), 'عدد', :price, :price, 0, true, CAST(:x AS jsonb))
+                    INSERT INTO products (id, tenant_id, category_id, subcategory_id, name, code, barcode, unit,
+                                          retail_price, wholesale_price, cost_price, is_active, extra)
+                    VALUES (gen_random_uuid(), :t, (SELECT category_id FROM subcategories WHERE id = :s), :s, :n,
+                            NULL, NULLIF(:b, ''), 'عدد', :price, :price, 0, true, CAST(:x AS jsonb))
                     RETURNING id
                 """), {"t": tid, "s": await _drug_subcategory(db, tid), "n": d["trade_name"], "b": d["barcode"] or "",
                        "price": d["unit_price"] or 0, "x": json.dumps(extra, ensure_ascii=False)})

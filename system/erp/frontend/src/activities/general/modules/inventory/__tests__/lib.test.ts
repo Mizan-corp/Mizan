@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   componentsCost, groupSubcategories, handMovementIssues, imageSrc, movementLabel, parseNumber, signedQty,
+  subcategoriesOf,
 } from "../lib";
 
 describe("parseNumber", () => {
@@ -50,6 +51,19 @@ describe("groupSubcategories", () => {
       { id: "3", name: "ع", code: null, category_id: "a" }];
     expect(groupSubcategories(cats, subs).map((g) => [g.category.id, g.subcategories.map((s) => s.id)]))
       .toEqual([["b", ["2"]], ["a", ["1", "3"]]]);
+  });
+});
+
+describe("subcategoriesOf", () => {
+  const subs = [{ id: "1", name: "شاشات مكتبية", code: null, category_id: "mon" },
+    { id: "2", name: "شاشات ألعاب", code: null, category_id: "mon" },
+    { id: "3", name: "لابتوبات", code: null, category_id: "lap" }];
+  it("offers only the chosen category's children", () => {
+    expect(subcategoriesOf(subs, "mon").map((s) => s.id)).toEqual(["1", "2"]);
+  });
+  it("offers nothing before a category is chosen, or for a category with no children", () => {
+    expect(subcategoriesOf(subs, "")).toEqual([]);
+    expect(subcategoriesOf(subs, "plain")).toEqual([]);
   });
 });
 
