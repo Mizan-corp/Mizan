@@ -6,7 +6,8 @@ block's copy in English only. On the Arabic page that meant: the catalogue's pri
 Name / Phone / Address / Notes / Place order, and the blocks' own titles ("Our services",
 "Request a service") were dropped. The labels now take the product's Arabic default; a title the
 author wrote in one language only falls back to that language, the way a card section's plan
-does, rather than being invented or dropped.
+does, rather than being invented or dropped. A title that is still the preset's own English line
+renders as the preset's Arabic line.
 """
 import json
 import unittest
@@ -60,11 +61,17 @@ class TheArabicServicesPage(unittest.TestCase):
         self.assertIn('<p class="mz-service-price">يبدأ من: 50 ج.م</p>', self.html)
         self.assertNotIn("Starting from", self.html)
 
-    def test_an_english_only_block_title_still_renders(self):
-        self.assertIn('<p class="mz-form-title" lang="en" dir="auto">Our services</p>', self.html)
-        self.assertIn('<p class="mz-form-title" lang="en" dir="auto">Request a service</p>', self.html)
-        self.assertIn('<p class="mz-form-note" lang="en" dir="auto">Tell us what you need and we will call you.</p>',
-                      self.html)
+    def test_an_untouched_preset_title_renders_the_presets_arabic(self):
+        # The English line is the Studio preset's own default (test_preset_default_titles.py).
+        self.assertIn('<p class="mz-form-title">خدماتنا</p>', self.html)
+        self.assertIn('<p class="mz-form-title">اطلب خدمة</p>', self.html)
+        self.assertIn('<p class="mz-form-note">أخبرنا بما تحتاجه وسنتصل بك.</p>', self.html)
+        self.assertNotIn("Our services", self.html)
+
+    def test_an_english_only_title_the_owner_wrote_still_falls_back(self):
+        html = render_page(page(("services_catalog", {"en": {**SERVICES_CATALOG, "title": "Repairs we do"}})),
+                           lang="ar", services=services("50 ج.م"))
+        self.assertIn('<p class="mz-form-title" lang="en" dir="auto">Repairs we do</p>', html)
 
     def test_the_request_form_keeps_its_arabic_labels(self):
         for label in ("الاسم", "رقم الهاتف", "إرسال الطلب"):
@@ -101,7 +108,7 @@ class TheArabicCartAndCheckout(unittest.TestCase):
             self.assertIn(label, html)
         for english in ("Quantity", ">Update<", ">Remove<", ">Total<"):
             self.assertNotIn(english, html)
-        self.assertIn('<p class="mz-cart-title" lang="en" dir="auto">Shopping cart</p>', html)
+        self.assertIn('<p class="mz-cart-title">سلة التسوق</p>', html)
 
     def test_the_checkout_form_is_arabic(self):
         html = render_page(page(("checkout", {"en": CHECKOUT})), lang="ar",

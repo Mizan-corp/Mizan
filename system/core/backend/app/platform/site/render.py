@@ -271,6 +271,25 @@ def _label(lang: str, value, block: str, key: str) -> str:
     return ar if lang.split("-")[0] == "ar" and ar else en
 
 
+# The Studio presets' own title and intro for each interactive block, (ar, en), exactly as
+# nativePresets.ts writes them (both(...)); tests/test_preset_default_titles.py keeps the two
+# in sync. Blocks inserted before the presets were bilingual carry only the English line, and
+# that line is the Studio's default, not copy the owner wrote.
+_PRESET_COPY: dict[str, dict[str, tuple[str, str]]] = {
+    "cart": {"title": ("سلة التسوق", "Shopping cart")},
+    "checkout": {"title": ("إتمام الطلب", "Checkout")},
+    "maintenance_track": {"title": ("تتبع الصيانة", "Track your repair")},
+    "account": {"title": ("حسابك", "Your account")},
+    "service_request": {"title": ("اطلب خدمة", "Request a service"),
+                        "intro": ("أخبرنا بما تحتاجه وسنتصل بك.", "Tell us what you need and we will call you.")},
+    "services_catalog": {"title": ("خدماتنا", "Our services")},
+    "account_wishlist": {"title": ("محفوظاتي", "Saved items")},
+    "account_orders": {"title": ("طلباتي", "Your orders")},
+    "account_addresses": {"title": ("دفتر العناوين", "Your addresses")},
+    "form": {"title": ("تواصل معنا", "Contact us")},
+}
+
+
 def _block_copy(node: dict, lang: str, key: str, cls: str) -> str:
     """An interactive block's own heading line (its title, a request form's intro).
 
@@ -279,13 +298,21 @@ def _block_copy(node: dict, lang: str, key: str, cls: str) -> str:
     read Arabic. Like a card section's plan (card_runtime.plan_for_language), the copy
     falls back to the language the block does have - the requested one first, then the
     other - rather than inventing a translation. A fallback line carries its own lang so
-    it lays out in its own direction."""
+    it lays out in its own direction.
+
+    A fallback that is the Studio preset's own untouched line (_PRESET_COPY) is not the
+    author's copy: it renders as the preset's line in the page language instead."""
     langs = node.get("content") or {}
+    preset = _PRESET_COPY.get(str(node.get("type")), {}).get(key)
+    base = lang.split("-")[0]
     for code in (lang, "en", "ar"):
         value = (langs.get(code) or {}).get(key)
         if isinstance(value, str) and value.strip():
-            tag = "" if code == lang else f' lang="{code}" dir="auto"'
-            return f'<p class="{cls}"{tag}>{_esc(value)}</p>'
+            if code == lang:
+                return f'<p class="{cls}">{_esc(value)}</p>'
+            if preset and base in ("ar", "en") and value == preset[0 if code == "ar" else 1]:
+                return f'<p class="{cls}">{_esc(preset[0 if base == "ar" else 1])}</p>'
+            return f'<p class="{cls}" lang="{code}" dir="auto">{_esc(value)}</p>'
     return ""
 
 
