@@ -391,6 +391,12 @@ per-language copy is not yet authorable (see above).
     and a fallback line carries its own `lang`. Nothing is translated or invented; a standalone
     heading or text block still hides per entry 25. Pinned by
     `tests/test_arabic_storefront_pages.py`.
+    - At the source: the function presets (services, request, cart, checkout, repair tracking,
+      account, addresses, orders, saved items, contact form) now write every line in both
+      languages, so a newly inserted block is bilingual and the fallback only serves pages saved
+      before. Pages already saved are not rewritten. The decorative presets (hero, story, FAQ,
+      pricing, ...) still seed English placeholder copy only. Pinned by
+      `nativePresetsBilingual.test.tsx`.
 
 Reconciled from the same closeout (no gap item needed): the reviewer left
 the Home "كل الصفحات ←" / library link click paths inconclusive. Verified
