@@ -5099,3 +5099,11 @@ MIGRATIONS.append(("v145_products_category_id", """
      WHERE s.id = p.subcategory_id AND p.category_id IS NULL;
     CREATE INDEX IF NOT EXISTS ix_products_category_id ON products (category_id);
 """))
+
+
+# The addresses a product's website page used to answer on (/product/<old>), newest first, so a
+# link already out there redirects to the product's current address instead of answering 404
+# once the owner sets or changes its address. Additive and idempotent; existing rows start empty.
+MIGRATIONS.append(("v146_products_previous_slugs", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS previous_slugs jsonb NOT NULL DEFAULT '[]'::jsonb;
+"""))

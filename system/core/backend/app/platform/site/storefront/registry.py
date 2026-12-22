@@ -50,6 +50,16 @@ def public_slug_for_item(db):
     return resolve
 
 
+def moved_product_slug(db):
+    """An address a consented product used to answer on -> the address it answers on
+    now (/product/<old> -> /product/<new>). Explicit trusted registration, never client
+    metadata."""
+    from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+    async def resolve(context, slug):
+        return await inventory_cards.moved_route_item_slug(db, context, slug)
+    return resolve
+
+
 def route_availability(db):
     """Visitor-notice gate for dynamic template routes (/site/.../{p|c}/<id>).
 

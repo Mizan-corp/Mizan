@@ -177,7 +177,7 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
         with p1, p2, p3:
             res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/shop")
+        self.assertEqual(res.headers["location"], f"/site/site/shop?cart_added={PRODUCT}")
         self.assertIn("set-cookie", res.headers)
         db.commit.assert_awaited()
 
@@ -214,7 +214,7 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
         p1, p2, p3 = self.patches(available=0, backorder=True)
         with p1, p2, p3:
             res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
-        self.assertEqual(res.headers["location"], "/site/site/shop")
+        self.assertEqual(res.headers["location"], f"/site/site/shop?cart_added={PRODUCT}")
         db.commit.assert_awaited()
 
     async def test_an_untracked_product_is_never_refused(self):
@@ -222,7 +222,7 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
         p1, p2, p3 = self.patches(available=None)
         with p1, p2, p3:
             res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
-        self.assertEqual(res.headers["location"], "/site/site/shop")
+        self.assertEqual(res.headers["location"], f"/site/site/shop?cart_added={PRODUCT}")
         db.commit.assert_awaited()
 
     async def test_an_unexposable_product_still_gets_the_plain_redirect(self):

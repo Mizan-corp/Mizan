@@ -407,14 +407,21 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             seen["b_render"] = current_tenant_id.get()
             raise SourceUnavailable("boom")
 
-        async def run(tid, render, ip):
-            db = db_scripted(ok_script(tid=tid))
-            with patch.object(pp, "_render_public", new=render):
-                return await pp.public_page("site", "home", make_request(ip=ip), db)
+        async def render(db, page, theme, tenant_id, canonical, link_base="", **kwargs):
+            chosen = render_a if tenant_id == TID else render_b
+            return await chosen(db, page, theme, tenant_id, canonical, link_base, **kwargs)
 
-        a, b = await asyncio.gather(run(TID, render_a, "203.0.113.1"),
-                                    run(TID2, render_b, "203.0.113.2"),
-                                    return_exceptions=True)
+        async def run(tid, ip):
+            db = db_scripted(ok_script(tid=tid))
+            return await pp.public_page("site", "home", make_request(ip=ip), db)
+
+        # One patch around both requests: a patch per request, entered and left while the
+        # other is mid-flight, restored the wrong function and leaked render_a into every
+        # later test that renders a real page.
+        with patch.object(pp, "_render_public", new=render):
+            a, b = await asyncio.gather(run(TID, "203.0.113.1"),
+                                        run(TID2, "203.0.113.2"),
+                                        return_exceptions=True)
         self.assertEqual(a.status_code, 200)
         self.assertIsInstance(b, HTTPException)
         self.assertEqual(b.status_code, 503)

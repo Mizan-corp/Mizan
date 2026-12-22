@@ -335,6 +335,28 @@ def _slug_taken(slug: str, name: str) -> str:
     return f"عنوان الصفحة «{slug}» مستخدم للصنف «{name}»"
 
 
+PREVIOUS_ADDRESSES_KEPT = 5
+
+
+def previous_addresses(slug: str | None, name: str | None, kept: list | None,
+                       new_slug: str | None, new_name: str | None) -> list[str] | None:
+    """The addresses a product's page used to answer on, newest first, after a save that
+    moves it; None when the save leaves the address where it is.
+
+    The page answers on the product's own address, or on its name's address while it has
+    none, so setting a first address, changing it, clearing it, or renaming a product
+    that has none all move the page. The address it leaves is kept so links already out
+    there (shared, bookmarked, indexed) redirect to the new one instead of answering 404
+    (website storefront: moved_route_item_slug). Kept addresses never block another
+    product from taking one: an address a product answers on now always wins."""
+    before = clean_slug(slug or name or "")
+    after = clean_slug(new_slug or new_name or "")
+    if not before or before == after:
+        return None
+    older = [s for s in (kept or []) if isinstance(s, str) and s and s not in (before, after)]
+    return [before, *older][:PREVIOUS_ADDRESSES_KEPT]
+
+
 def typed_slug(value: str | None) -> str | None:
     """The address the owner typed, normalized; None when nothing was typed.
 
@@ -507,6 +529,10 @@ async def update_product(
         await ensure_barcode_free(db, barcode, p.id)
     if "extra" in payload:
         payload["extra"] = await _clean_extra(db, payload["extra"], current=p.extra)
+    previous = previous_addresses(p.slug, p.name, getattr(p, "previous_slugs", None),
+                                  payload.get("slug", p.slug), payload.get("name", p.name))
+    if previous is not None:
+        payload["previous_slugs"] = previous
     for k, v in payload.items():
         setattr(p, k, v)
     await audit_log(db, "product", "update", current_user.id, current_user.full_name, product_id, data.model_dump(mode="json", exclude_none=True), "تعديل المنتج")

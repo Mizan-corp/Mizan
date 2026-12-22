@@ -248,6 +248,11 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "qty_label": ("الكمية", "Quantity"),  # printing/routes/sale.py: الكمية
         "update_label": ("تحديث", "Update"),  # ErrorBoundary.tsx: «تحديث الصفحة»
         "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
+        "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),  # PublicStorefrontPage.tsx: «متابعة إتمام الطلب (Checkout)»
+    },
+    "add_to_cart": {
+        "added_message": ("تمت الإضافة إلى السلة.", "Added to your cart."),  # EntityPage.tsx «تمت الإضافة» + السلة (the header's cart label)
+        "view_cart": ("عرض السلة", "View cart"),  # «عرض الفروع» (branches) pattern + السلة
     },
     "checkout": {
         "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),  # PublicStorefrontPage.tsx: «تم استلام طلبك بنجاح!»
@@ -398,6 +403,26 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"
                else "The requested quantity is more than we have in stock.")
     return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
+
+
+def _added_notice(cart, product, lang: str, link_base: str | None, link_lang: str | None) -> str:
+    """The confirmation an accepted add leaves beside the button that was pressed.
+
+    The cart router redirects back with the product id it just added; the visitor route
+    passes it on as cart["added"] only after checking it is a canonical uuid, and only
+    the add block for that same product answers, so a listing of many add buttons says
+    it once, in the right place. The copy is fixed, never request text. The link to the
+    cart page is the site's own published cart page, chosen by the server.
+    """
+    if not isinstance(cart, dict) or not isinstance(product, str) or cart.get("added") != product:
+        return ""
+    message = _esc(_label(lang, None, "add_to_cart", "added_message"))
+    href = cart.get("cart_href")
+    link = ""
+    if isinstance(href, str) and href.startswith("/") and not href.startswith("//"):
+        link = (f' <a class="mz-addcart-viewcart" href="{_esc(_site_link(href, link_base, link_lang))}">'
+                f'{_esc(_label(lang, None, "add_to_cart", "view_cart"))}</a>')
+    return f'<p class="mz-form-success mz-addcart-added" role="status">{message}{link}</p>'
 
 
 def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None = None,
@@ -1047,7 +1072,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     ("Sample product", "0.00", 1, "0.00"), ("Another sample", "0.00", 2, "0.00")))
             grand = (f'<div class="mz-cart-totalrow"><span>{_esc(_label(lang, c.get("total_label"), "cart", "total_label"))}</span>'
                      '<span class="mz-cart-grand">0.00</span></div>')
-            return '<div class="mz-cart mz-cart-inert">' + "".join(parts) + rows + grand + '</div>'
+            # The way on to checkout, as a sample: on the live site it is a link to the
+            # site's published checkout page whenever the cart has something in it.
+            onward = (f'<span class="mz-button mz-button-primary mz-cart-checkout" aria-disabled="true">'
+                      f'{_esc(_label(lang, None, "cart", "checkout_link"))}</span>')
+            return '<div class="mz-cart mz-cart-inert">' + "".join(parts) + rows + grand + onward + '</div>'
         lines = cart.get("lines") if isinstance(cart.get("lines"), list) else []
         # A refused add or checkout comes back as a redirect with a reason code,
         # never as a silent no-op: the visitor has to know why the button did
@@ -1086,7 +1115,17 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 + remove_form + '</div>')
         grand = (f'<div class="mz-cart-totalrow"><span>{_esc(_label(lang, c.get("total_label"), "cart", "total_label"))}</span>'
                  f'<span class="mz-cart-grand">{_esc(str(cart.get("total") or ""))}</span></div>')
-        return '<div class="mz-cart">' + "".join(parts) + "".join(rows) + grand + '</div>'
+        # A cart with something in it leads on to checkout: the visitor route passes the
+        # address of the site's published checkout page (root-relative, chosen by the
+        # server, never from the request), and it goes through _site_link like every
+        # other internal link so the site prefix and the visitor's ?lang= ride along.
+        onward = ""
+        checkout_href = cart.get("checkout_href")
+        if isinstance(checkout_href, str) and checkout_href.startswith("/") and not checkout_href.startswith("//"):
+            onward = (f'<a class="mz-button mz-button-primary mz-cart-checkout" '
+                      f'href="{_esc(_site_link(checkout_href, link_base, link_lang))}">'
+                      f'{_esc(_label(lang, None, "cart", "checkout_link"))}</a>')
+        return '<div class="mz-cart">' + "".join(parts) + "".join(rows) + grand + onward + '</div>'
     if ntype == "add_to_cart":
         # Projection-generated product purchase entry (card sections). Live only
         # when a hosting runtime passes the cart add-action base (the public
@@ -1106,7 +1145,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             action = f"{cart_add_base.rstrip('/')}?lang={lang}"
             honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                         '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
-            return (_cart_notice(cart, lang, "stock")
+            return (_cart_notice(cart, lang, "stock") + _added_notice(cart, product, lang, link_base, link_lang)
                     + f'<form class="mz-addcart{align_cls}" method="post" action="{_esc(action)}">'
                     f'<input type="hidden" name="product" value="{_esc(product)}">' + honeypot
                     + f'<button class="mz-button mz-button-{style} mz-addcart-submit" type="submit">{label}</button></form>')
@@ -1507,6 +1546,10 @@ _BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:64
 _BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-addcart{display:inline-block;margin:0 0 24px;margin-inline-end:12px}.mz-addcart .mz-button{margin:0}.mz-addcart-inert .mz-addcart-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-checkout{max-width:520px}.mz-checkout-orderno{font-weight:650;margin:10px 0 0}"
+_BASE_CSS += (".mz-cart .mz-cart-checkout{align-self:flex-start;margin:8px 0 0}"
+              ".mz-cart-inert .mz-cart-checkout{opacity:.6;cursor:default}"
+              ".mz-addcart-added{margin:0 0 12px;max-width:520px}"
+              ".mz-addcart-viewcart{font-weight:650;color:inherit}")
 _BASE_CSS += (".mz-services{display:flex;flex-direction:column;gap:14px;max-width:720px;margin:0 0 24px}"
               ".mz-service{padding:16px 0;border-top:1px solid color-mix(in srgb,var(--foreground,#262321) 14%,transparent)}"
               ".mz-service-name{font-size:18px;font-weight:700;margin:0 0 4px}"
@@ -2118,6 +2161,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     head = [f'<meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
             f"<title>{_esc(title)}</title>"]
+    if meta.get("noindex") is True:
+        head.append('<meta name="robots" content="noindex">')
     if description:
         head.append(f'<meta name="description" content="{_esc(description)}">')
     if canonical:

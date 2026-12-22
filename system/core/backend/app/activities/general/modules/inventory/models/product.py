@@ -57,6 +57,10 @@ class Product(TenantScoped, Base):
     # Public product address segment (/product/<slug>). Optional: a product without one
     # simply has no public page. Unique per workspace, case-insensitively (v113).
     slug: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    # Addresses the product's page answered on before (newest first, at most five), so an
+    # old link redirects to the current address instead of answering 404 (v146).
+    previous_slugs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list,
+                                                 server_default=text("'[]'::jsonb"))
     barcode: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     unit: Mapped[str] = mapped_column(String(32), nullable=False, default="عدد")
     retail_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
