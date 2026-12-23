@@ -3,6 +3,7 @@
 // /site/simple/sections/{kind}) and checks it again; this only says before the tap what fits.
 import type {PageNode} from '../../studio/pagetree';
 import {walk,type Lang} from './editModel';
+import {googleMapsLink} from '../../studio/outsideLinks';
 
 export type SectionKind='products'|'category'|'categories'|'services'|'banner'|'why'|'reviews'|'faq'|'hours'|'whatsapp';
 export type GalleryGroup='yours'|'about'|'reach';
@@ -17,7 +18,7 @@ export type Gallery={
 };
 export type SectionOptions={
  count?:number;pick?:string[];category_id?:string;ids?:string[];button?:boolean;
- background?:'photo'|'brand'|'dark';photo?:string;link?:string;address?:string;hours?:string;number?:string;
+ background?:'photo'|'brand'|'dark';photo?:string;link?:string;address?:string;hours?:string;map?:string;number?:string;
 };
 export type Added={rows:PageNode[];kind:SectionKind};
 
@@ -31,8 +32,8 @@ export const KINDS:{kind:SectionKind;group:GalleryGroup;name:string;line:string}
  {kind:'why',group:'about',name:'ليه تشتري مننا',line:'3 أسباب بكلامك'},
  {kind:'reviews',group:'about',name:'آراء العملاء',line:'آراء حقيقية تنقلها بنفسك'},
  {kind:'faq',group:'about',name:'أسئلة متكررة',line:'الأسئلة اللي بتتسأل كل يوم'},
- {kind:'hours',group:'reach',name:'العنوان والمواعيد',line:'مكان المحل ومواعيده بالكلام'},
- {kind:'whatsapp',group:'reach',name:'واتساب',line:'الرقم وزرار واتساب فوق كل صفحة'},
+ {kind:'hours',group:'reach',name:'العنوان والمواعيد',line:'مكان المحل ومواعيده وزرار الخريطة'},
+ {kind:'whatsapp',group:'reach',name:'واتساب',line:'زرار يفتح المحادثة على رقمك'},
 ];
 export const GROUP_NAMES:Record<GalleryGroup,string>={yours:'من منتجاتك وخدماتك',about:'يعرّف بيك',reach:'يوصّل العميل ليك'};
 export const LINK_NAMES:Record<string,string>={'/':'الرئيسية','/home':'الرئيسية','/shop':'المتجر','/services':'الخدمات','/contact':'تواصل معنا','/policies':'السياسات','/track':'تتبع الصيانة','/account':'حسابي'};
@@ -76,7 +77,7 @@ export function defaults(kind:SectionKind,g:Gallery,tree?:PageNode|null):Section
   case 'banner':return {background:'brand',link:d.pages.includes('/shop')?'/shop':'/contact'};
   case 'reviews':return {count:2};
   case 'faq':return {count:3};
-  case 'hours':return {address:'',hours:''};
+  case 'hours':return {address:'',hours:'',map:''};
   case 'whatsapp':return {number:d.whatsapp??''};
   default:return {};
  }
@@ -91,7 +92,7 @@ export function optionsBody(kind:SectionKind,o:SectionOptions):Record<string,unk
   case 'services':return {button:!!o.button};
   case 'banner':return {background:o.background??'brand',...(o.background==='photo'&&o.photo?{photo:o.photo}:{}),link:o.link??'/shop'};
   case 'reviews':case 'faq':return {count:o.count};
-  case 'hours':return {address:o.address??'',hours:o.hours??''};
+  case 'hours':return {address:o.address??'',hours:o.hours??'',...(o.map?.trim()?{map:o.map.trim()}:{})};
   case 'whatsapp':return {number:o.number??''};
   default:return {};
  }
@@ -102,6 +103,7 @@ export function optionsProblem(kind:SectionKind,o:SectionOptions):string|null{
  if(kind==='banner'&&o.background==='photo'&&!o.photo)return 'اختار صورة للبانر، أو خلي الخلفية لون المحل.';
  if(kind==='categories'&&!(o.ids??[]).length)return 'اختار فئة واحدة على الأقل.';
  if(kind==='whatsapp'&&(o.number??'').replace(/\D/g,'').length<8)return 'اكتب رقم الواتساب زي 01012345678.';
+ if(kind==='hours'&&o.map?.trim()&&!googleMapsLink(o.map.trim()))return 'حط لينك المحل من خرايط جوجل، زي https://maps.app.goo.gl/…';
  if(kind==='products'&&(o.pick?.length??0)>6)return 'اختار لحد 6 منتجات.';
  return null;
 }

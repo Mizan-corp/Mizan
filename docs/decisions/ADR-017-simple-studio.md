@@ -48,7 +48,7 @@ Facts from the code that shape the decision (master `f6741b1b`):
   re-snapshotted into the activation rows on save (`service.py:1254-1286`).
 - Publish refuses any absolute `https://`, `mailto:` or `tel:` value in a page tree that points
   off the site's host (`service.py:196-201`, `service.py:803-828`). Header and footer links may use
-  `https://` (`service.py:436`).
+  `https://` (`service.py:436`). *Changed 23 Dec 2026, see Phase 4: trusted outside links.*
 
 ## Decision
 
@@ -438,6 +438,24 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
     header and footer, or an allow-list for `wa.me` and map embeds added to both
     `service._off_host_urls` and `public_pages._urls_stay_on_host`. That is a decision for that
     phase.
+  - **Trusted outside links (owner decision, 23 Dec 2026).** A page may link (an `href`) to WhatsApp (`wa.me`, `api.whatsapp.com`), Google Maps (`maps.google.com`,
+    `maps.app.goo.gl`, `google.com/maps…` and `www.google.com/maps…`, `goo.gl/maps…`), Facebook
+    (`facebook.com`, `www.facebook.com`, `m.facebook.com`, `fb.com`) and Instagram
+    (`instagram.com`, `www.instagram.com`), over `https` on the default port with no credentials,
+    and to `tel:` and `mailto:`. Every other address off the site is still refused, and pictures,
+    backgrounds and embeds still have to be on the site. The list lives in one place,
+    `app/platform/site/outside_links.py`, read by publish and make-public
+    (`service._off_host_urls`), by the public site at request time
+    (`public_pages._urls_stay_on_host`) and by the Simple Studio's publish checklist (`offsite`,
+    which calls the publish check). The Studio's copy is `studio/outsideLinks.ts`. On the public
+    site and in the Studio preview, the https ones (in a button, card, heading or picture link, or
+    a link inside rich text) open in a new tab with `target="_blank" rel="noopener noreferrer"`;
+    `tel:`, `mailto:` and the site's own links do not. (Links inside rich text are not walked by
+    the scope check at all, before or after this change: the check reads values that start with
+    an address, and rich text starts with markup.)
+    In the «أضف قسم» gallery, the WhatsApp section now has a «كلّمنا على واتساب» button
+    (`https://wa.me/<digits>?text=<a ready message in the page's language>`), and the address &
+    hours section takes an optional Google Maps link and then shows «افتح الخريطة».
   - Editing a kit page in the editor makes it "owner_edited", and the kit never overwrites it.
 
 ### D6. Rollout

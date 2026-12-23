@@ -73,7 +73,7 @@ class BuildTests(unittest.TestCase):
     def test_every_kind_is_a_valid_bounded_section_on_the_kit_home(self):
         home = kit_pages()['home']
         options = {'banner': {'background': 'photo', 'photo': '/uploads/t/x/site_image/a.webp', 'link': '/shop'},
-                   'hours': {'address': 'شارع الجيش، السويس', 'hours': ''}}
+                   'hours': {'address': 'شارع الجيش، السويس', 'hours': '', 'map': 'https://maps.app.goo.gl/AbC123'}}
         for kind in sections.KINDS:
             with self.subTest(kind=kind):
                 rows = build(kind, options.get(kind))
@@ -83,7 +83,7 @@ class BuildTests(unittest.TestCase):
                 every = list(ids(tree))
                 self.assertEqual(len(every), len(set(every)), 'fresh ids only')
                 self.assertEqual(site_service.synthetic_scope_violations(tree, 'shop.example', include_bound=False), [],
-                                 'no address off the site inside a page')
+                                 'no address off the site inside a page, except the trusted outside links')
 
     def test_two_builds_never_share_an_id(self):
         a, b = build('why'), build('why')
@@ -116,14 +116,41 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(address['content']['ar']['html'], '<p>شارع الجيش</p>')
         self.assertEqual(address['content']['en']['html'], '', 'English shows the Arabic until written')
 
-    def test_whatsapp_and_hours_stay_on_the_site(self):
+    def test_the_whatsapp_section_has_a_real_chat_button(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        from app.platform.site.outside_links import trusted_web_link
         rows = build('whatsapp', {'number': '+20 101 234 5678'})
-        text = str(rows)
-        self.assertNotIn('wa.me', text)
-        self.assertIn('+20 101 234 5678', text)
-        self.assertNotIn('زرار واتساب فوق', text, 'no promise of a header button the site does not have')
-        with_button = str(build('whatsapp', {}, facts(header_whatsapp=True)))
-        self.assertIn('زرار واتساب فوق', with_button)
+        self.assertIn('+20 101 234 5678', str(rows))
+        button = [n for n in kit_walk(rows[0]) if n['type'] == 'button']
+        self.assertEqual(len(button), 1)
+        for lang, label, message in (('ar', 'كلّمنا على واتساب', 'أهلاً، شفت موقعكم وعندي سؤال.'),
+                                     ('en', 'Chat with us on WhatsApp', 'Hello, I saw your website and I have a question.')):
+            content = button[0]['content'][lang]
+            self.assertEqual(content['label'], label)
+            url = urlsplit(content['href'])
+            self.assertEqual((url.scheme, url.hostname, url.path), ('https', 'wa.me', '/201012345678'))
+            self.assertEqual(parse_qs(url.query)['text'], [message])
+            self.assertTrue(trusted_web_link(content['href']))
+        # A local Egyptian mobile (the shop's own number by default) gets its country code.
+        self.assertIn('https://wa.me/201012345678?text=', str(build('whatsapp', {})))
+        self.assertNotIn('زرار واتساب فوق', str(build('whatsapp', {}, facts(header_whatsapp=True))))
+
+    def test_the_hours_section_opens_the_map_only_with_a_google_maps_link(self):
+        self.assertFalse([n for n in kit_walk(build('hours', {'address': 'x'})[0]) if n['type'] == 'button'])
+        for link in ('https://maps.app.goo.gl/AbC123', 'https://www.google.com/maps/place/Suez',
+                     'https://maps.google.com/?q=30.0,32.5', 'https://goo.gl/maps/xyz'):
+            with self.subTest(link=link):
+                rows = build('hours', {'address': 'شارع الجيش', 'map': link})
+                button = [n for n in kit_walk(rows[0]) if n['type'] == 'button']
+                self.assertEqual([button[0]['content'][lang] for lang in ('ar', 'en')],
+                                 [{'label': 'افتح الخريطة', 'href': link}, {'label': 'Open the map', 'href': link}])
+        for link in ('https://evil.test/maps', 'http://maps.app.goo.gl/x', 'https://www.google.com/search?q=x',
+                     'https://wa.me/2010', 'javascript:alert(1)', 5):
+            with self.subTest(link=link):
+                with self.assertRaises(HTTPException) as ctx:
+                    sections.options_for('hours', {'map': link}, facts(), 12)
+                self.assertEqual(ctx.exception.status_code, 422)
 
 
 def kit_walk(node):

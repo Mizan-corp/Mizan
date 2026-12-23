@@ -85,9 +85,9 @@ BINDINGS_TREE = plain_tree(children=[node("n_c000", "columns", children=[
 OFFHOST_IMG_TREE = plain_tree(children=[node("n_c000", "columns", children=[
     node("n_c100", "column", children=[
         node("n_i100", "image", {"en": {"src": "https://cdn.other.com/a.png", "alt": "a"}})])])])
-MAILTO_TREE = plain_tree(children=[node("n_c000", "columns", children=[
+OFFSITE_LINK_TREE = plain_tree(children=[node("n_c000", "columns", children=[
     node("n_c100", "column", children=[
-        node("n_b100", "button", {"en": {"label": "x", "href": "mailto:a@b.c"}})])])])
+        node("n_b100", "button", {"en": {"label": "x", "href": "https://example.com/x"}})])])])
 ONHOST_TREE = plain_tree(children=[node("n_c000", "columns", children=[
     node("n_c100", "column", children=[
         node("n_b100", "button", {"en": {"label": "x", "href": f"https://{HOST}/site/site/home"}}),
@@ -323,8 +323,10 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("الصفحة الرئيسية", body)
         self.assertNotIn('"detail"', body)
 
-    async def test_synthetic_refuses_offhost_destinations_and_mailto(self):
-        for tree in (OFFHOST_IMG_TREE, MAILTO_TREE):
+    async def test_synthetic_refuses_offhost_destinations(self):
+        # tel:/mailto: links are allowed since 23 Dec 2026 (outside_links.py); an off-host
+        # picture or an untrusted off-site link is still refused.
+        for tree in (OFFHOST_IMG_TREE, OFFSITE_LINK_TREE):
             pp._rate_hits.clear()
             db = db_scripted(ok_script(tree))
             with self.assertRaises(HTTPException) as cm:

@@ -5,6 +5,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { PageNode } from './pagetree';
 import { IconGlyph, ICON_MARKUP } from './nativeIcons';
+import { newTabProps, trustedWebLink } from './outsideLinks';
 
 export type Device = 'desktop' | 'tablet' | 'mobile';
 
@@ -101,7 +102,9 @@ export function sanitizeHtml(markup: unknown): string {
     if (tag === 'a') {
       const href = safeUrl((el as Element).getAttribute('href'), 'href');
       const title = (el as Element).getAttribute('title');
-      const attrs = (href ? ` href="${esc(href)}"` : '') + (title ? ` title="${esc(title)}"` : '');
+      // A trusted outside link (WhatsApp, Google Maps, Facebook, Instagram) opens in a new tab, as on the site.
+      const attrs = (href ? ` href="${esc(href)}"` : '') + (title ? ` title="${esc(title)}"` : '')
+        + (href && trustedWebLink(href) ? ' rel="noopener noreferrer" target="_blank"' : '');
       return `<a${attrs}>${kids}</a>`;
     }
     return `<${tag}>${kids}</${tag}>`;
@@ -192,7 +195,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       const href = safeUrl(contentRef(node, lang, 'href'), 'href');
       const className = cardClasses.join(' ');
       inner = href
-        ? <a className={className} href={href} onClick={e => e.preventDefault()}>{kids}</a>
+        ? <a className={className} href={href} {...newTabProps(href)} onClick={e => e.preventDefault()}>{kids}</a>
         : <div className={className}>{kids}</div>;
       break;
     }
@@ -205,7 +208,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       // A product card's name is the way to that product's own page: the preview draws the
       // same anchor the storefront writes, and a click selects the block instead of leaving.
       const headingHref = safeUrl(contentRef(node, lang, 'href'), 'href');
-      inner = <Tag className="mz-heading">{headingHref ? <a className="mz-link-plain" href={headingHref} onClick={e => e.preventDefault()}>{headingBody}</a> : headingBody}</Tag>; break;
+      inner = <Tag className="mz-heading">{headingHref ? <a className="mz-link-plain" href={headingHref} {...newTabProps(headingHref)} onClick={e => e.preventDefault()}>{headingBody}</a> : headingBody}</Tag>; break;
     }
     case 'text': {
       const variant = s.variant === 'eyebrow' || s.variant === 'note' || s.variant === 'check_list'
@@ -223,7 +226,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       }
       const picture = <img className="mz-image" src={src} alt={String(c.alt ?? '')} loading="lazy" />;
       const pictureHref = safeUrl(contentRef(node, lang, 'href'), 'href');
-      const linkedPicture = pictureHref ? <a className="mz-link-plain" href={pictureHref} onClick={e => e.preventDefault()}>{picture}</a> : picture;
+      const linkedPicture = pictureHref ? <a className="mz-link-plain" href={pictureHref} {...newTabProps(pictureHref)} onClick={e => e.preventDefault()}>{picture}</a> : picture;
       // Same box as render.py: a square tile the picture is contained inside, so a row of
       // cards lines up whatever shape each product photo is.
       inner = s.frame === 'square' ? <div className="mz-frame mz-frame-square">{linkedPicture}</div> : linkedPicture; break;
@@ -245,7 +248,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       const href = safeUrl(contentRef(node, lang, 'href'), 'href');
       if (!href) return null;
       const style = ['primary', 'secondary', 'ghost', 'soft'].includes(String(s.style)) ? String(s.style) : 'primary';
-      inner = <a className={`mz-button mz-button-${style}`} href={href} onClick={e => e.preventDefault()}>{String(c.label ?? '')}</a>; break;
+      inner = <a className={`mz-button mz-button-${style}`} href={href} {...newTabProps(href)} onClick={e => e.preventDefault()}>{String(c.label ?? '')}</a>; break;
     }
     case 'icon_list': {
       const items = (Array.isArray(c.items) ? c.items : [])

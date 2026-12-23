@@ -22,6 +22,7 @@ from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
 from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
+from app.platform.site.outside_links import trusted_web_link
 
 # Order numbers the checkout block echoes on its confirmation state.
 ORDER_NUMBER = re.compile(r"^ORD-\d{6}-\d{4}$")
@@ -59,6 +60,31 @@ def _safe_href(value) -> str | None:
     return value if page_url(value, "href") else None
 
 
+_NEW_TAB = ' target="_blank" rel="noopener noreferrer"'
+
+
+def _new_tab(href) -> str:
+    """The attributes a trusted outside link (WhatsApp, Google Maps, Facebook, Instagram;
+    outside_links.py) carries: it opens in a new tab and tells the other site nothing."""
+    return _NEW_TAB if trusted_web_link(href) else ""
+
+
+_ANCHOR_OPEN = re.compile(r"<a\s([^>]*)>")
+_ANCHOR_HREF = re.compile(r'href="([^"]*)"')
+
+
+def _rich_text_new_tabs(markup: str) -> str:
+    """Rich text from the sanitizer: its trusted outside links open in a new tab. The sanitizer
+    already adds rel="noopener noreferrer" to every link."""
+    def one(m):
+        attrs = m.group(1)
+        href = _ANCHOR_HREF.search(attrs)
+        if not href or "target=" in attrs or not trusted_web_link(_html.unescape(href.group(1))):
+            return m.group(0)
+        return f'<a {attrs} target="_blank">'
+    return _ANCHOR_OPEN.sub(one, markup)
+
+
 def _safe_src(value) -> str | None:
     return value if page_url(value, "url") else None
 
@@ -75,12 +101,12 @@ def sanitize_html(markup: str, extra: tuple[str, ...] = ()) -> str:
             return None
         return value
 
-    return nh3.clean(markup, tags=set(SAFE_TAGS) | set(extra),
+    return _rich_text_new_tabs(nh3.clean(markup, tags=set(SAFE_TAGS) | set(extra),
                      clean_content_tags=set(DROP_CONTENT),
                      attributes={"a": {"href", "title"}, "img": {"src", "alt"},
                                  "td": {"colspan", "rowspan"}, "th": {"colspan", "rowspan"}},
                      attribute_filter=attribute, url_schemes={"https", "http", "mailto", "tel"},
-                     strip_comments=True)
+                     strip_comments=True))
 
 
 def _esc(value) -> str:
@@ -575,7 +601,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # dropped the site prefix and left the site (the button branch already did this).
         link = _site_link(_safe_href(href), link_base, link_lang) if isinstance(href, str) and _safe_href(href) else None
         if link:
-            return f'<a class="{card_class}" href="{_esc(link)}">{kids}</a>'
+            return f'<a class="{card_class}" href="{_esc(link)}"{_new_tab(link)}>{kids}</a>'
         return f'<div class="{card_class}">{kids}</div>'
     if ntype == "canvas":
         return f'<div class="mz-canvas">{kids}</div>'
@@ -596,7 +622,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # page, so the anchor sits inside the heading and the heading keeps its own box.
         href = _content_ref(node, lang, "href")
         if isinstance(href, str) and page_url(href, "href"):
-            body = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base, link_lang))}">{body}</a>'
+            body = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base, link_lang))}"{_new_tab(href)}>{body}</a>'
         return f'<h{level} class="mz-heading" dir="auto">{body}</h{level}>'
     if ntype == "text":
         variant = s.get("variant") if s.get("variant") in ("eyebrow", "note", "check_list",
@@ -629,7 +655,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # picture's box, so a linked picture lines up exactly like an unlinked one.
         href = _content_ref(node, lang, "href")
         if isinstance(href, str) and page_url(href, "href"):
-            img = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base, link_lang))}">{img}</a>'
+            img = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base, link_lang))}"{_new_tab(href)}>{img}</a>'
         # The frame is the picture's box: a square tile with the picture contained inside
         # it, so pictures of different shapes still line up across a row of cards.
         if s.get("frame") == "square":
@@ -660,7 +686,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ""
         href = _site_link(href, link_base, link_lang)
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
-        return f'<a class="mz-button mz-button-{style}" href="{_esc(href)}">{_esc(c.get("label", ""))}</a>'
+        return f'<a class="mz-button mz-button-{style}" href="{_esc(href)}"{_new_tab(href)}>{_esc(c.get("label", ""))}</a>'
     if ntype == "icon_list":
         items = []
         for entry in c.get("items") or []:

@@ -8,7 +8,7 @@ import {syncUILang} from './uiStrings';
 syncUILang('en');
 
 const REFUSAL = 'This page cannot be published for the public test host: it references '
-  + 'https://wa.me/201067790350. Public pages in synthetic scope only allow addresses on '
+  + 'https://example.com/promo. Public pages in synthetic scope only allow addresses on '
   + 'allwirya-rebuild-test-c.allmizan.live or relative links.';
 
 function render(refusal: string, done = false, publishedBefore = true) {
@@ -29,7 +29,7 @@ describe('a refused publish', () => {
     // The refusal title and the reason both come before the dialog's body, and the page is
     // never reported as published in the same breath.
     expect(html.slice(0, alertAt)).toContain(publishHeaderTitle(false, REFUSAL));
-    expect(html).toContain('https://wa.me/201067790350');
+    expect(html).toContain('https://example.com/promo');
     expect(html).toContain('allwirya-rebuild-test-c.allmizan.live');
   });
 

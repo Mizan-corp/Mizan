@@ -489,16 +489,24 @@ class SyntheticScopePreflightTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(HOST, str(ctx.exception.detail))
         self.assertFalse(any("INSERT INTO site_activation" in sql for sql, _ in db._calls))
 
-    async def test_enable_refuses_mailto_links(self):
+    async def test_enable_allows_mailto_tel_and_trusted_outside_links(self):
+        # Owner decision (23 Dec 2026): tel:/mailto: and WhatsApp, Google Maps, Facebook and
+        # Instagram links are allowed in public pages (outside_links.py).
         pg = page()
         pg.published_tree = {"type": "section", "children": [
-            {"type": "button", "settings": {}, "content": {"en": {"label": "mail", "href": "mailto:a@b.c"}}}]}
+            {"type": "button", "settings": {}, "content": {"en": {"label": "mail", "href": "mailto:a@b.c"}}},
+            {"type": "button", "settings": {}, "content": {"en": {"label": "call", "href": "tel:+201012345678"}}},
+            {"type": "button", "settings": {}, "content": {"en": {"label": "chat", "href": "https://wa.me/201012345678"}}}]}
         db = db_with(activation_enabled=False)
-        with patched_page(pg), patch.object(settings, "PUBLIC_SITE_HOST", HOST):
-            with self.assertRaises(HTTPException) as ctx:
+        token = service.current_tenant_id.set(TID)
+        try:
+            with patched_page(pg), \
+                 patch.object(settings, "PUBLIC_SITE_HOST", HOST), \
+                 patch.object(service, "get_settings", new=AsyncMock(return_value={})):
                 await service.set_public_access(db, PAGE_ID, enabled=True, user_id=UID)
-        self.assertEqual(ctx.exception.status_code, 422)
-        self.assertIn("mailto:", str(ctx.exception.detail))
+        finally:
+            service.current_tenant_id.reset(token)
+        self.assertTrue(any("INSERT INTO site_activation" in sql for sql, _ in db._calls))
 
     async def test_enable_allows_same_host_urls(self):
         pg = page()

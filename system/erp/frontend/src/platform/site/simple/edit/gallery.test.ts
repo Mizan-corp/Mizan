@@ -75,4 +75,14 @@ describe('what fits on a page',()=>{
   expect(optionsProblem('categories',{ids:[]})).toContain('فئة');
   expect(optionsProblem('why',{})).toBe(null);
  });
+ it('sends the Google Maps link of the address & hours section only when there is one',()=>{
+  expect(defaults('hours',gallery())).toEqual({address:'',hours:'',map:''});
+  expect(optionsBody('hours',{address:'x',hours:'',map:''})).toEqual({address:'x',hours:''});
+  expect(optionsBody('hours',{address:'x',hours:'',map:' https://maps.app.goo.gl/AbC '})).toEqual({address:'x',hours:'',map:'https://maps.app.goo.gl/AbC'});
+  expect(optionsProblem('hours',{map:'https://maps.app.goo.gl/AbC'})).toBe(null);
+  expect(optionsProblem('hours',{map:'https://www.google.com/maps/place/Suez'})).toBe(null);
+  expect(optionsProblem('hours',{map:''})).toBe(null);
+  for(const map of ['https://evil.test/maps','https://wa.me/2010','http://maps.app.goo.gl/x','maps'])
+   expect(optionsProblem('hours',{map})).toContain('خرايط جوجل');
+ });
 });
