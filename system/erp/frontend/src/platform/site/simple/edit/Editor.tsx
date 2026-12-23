@@ -22,6 +22,7 @@ import {PhotoSheet,ProductSheet,Sheet,StarterSheet,TextSheet} from './Sheets';
 import {photoForSample,removeNode,sampleArt,starterNodes,type StarterKind} from './starter';
 import {markStarter} from './frameDoc';
 import GallerySheet from './Gallery';
+import ProductsScreen from './Products';
 import {optionsBody,type Gallery,type SectionKind,type SectionOptions} from './gallery';
 import {t,tf} from './editStrings';
 import '../toggle.css';
@@ -30,6 +31,7 @@ import './edit.css';
 
 const COACH_KEY='mizan.simple.edit.coach';
 const I={
+ box:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>,
  plus:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>,
  pages:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>,
  undo:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>,
@@ -95,6 +97,8 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  const [wide,setWide]=useState(wideScreen);
  const [device,setDevice]=useState<'mobile'|'desktop'>(wideScreen()?'desktop':'mobile');
  const [customer,setCustomer]=useState(false);
+ // «المنتجات» opens over the page; the page comes back drawn again with what changed.
+ const [screen,setScreen]=useState<'page'|'products'>('page');
  const [sel,setSel]=useState<number|null>(null);
  const [sheet,setSheetState]=useState<SheetState|null>(null);
  // A sheet covers the note at the bottom, so opening one puts the note away.
@@ -525,6 +529,10 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  const slot=selRows.length===1?backgroundSlot(selRows[0]):null;
  const locked=sel!==null&&hist?groupLocked(hist.tree,sel):false;
 
+ if(screen==='products')return <div dir={uiDir(uiLang)} lang={uiLang} className="mz-home mz-simple ed ed-products">
+  <ProductsScreen simple={simple} edit={edit} uiLang={uiLang} onClose={()=>{setScreen('page');setFrames([]);setRedraw(n=>n+1);loadGallery();scrollTo?.(0,0)}} onChanged={()=>{}}/>
+ </div>;
+
  return <div dir={uiDir(uiLang)} lang={uiLang} className={'mz-home mz-simple ed'+(wide?' is-wide':'')+(customer?' is-customer':'')+(sheet&&wide?' has-panel':'')}>
   <header className="ed-top">
    <button type="button" className="mz-logo-mark sm-mark ed-mark" aria-label={t('موقعك')} onClick={()=>void leave(onBack)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M12 4v13M8 20h8M4 8h16"/><circle cx="7" cy="12.5" r="2.6"/><circle cx="17" cy="12.5" r="2.6"/></svg></button>
@@ -578,10 +586,10 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
 
   {!customer&&<nav className="ed-bar" aria-label={t('عدّل موقعك')}>
    <button type="button" className="ed-plus" onClick={()=>openGallery(sel)}>{I.plus}<span>{t('أضف قسم')}</span></button>
+   <button type="button" onClick={()=>{setSheet(null);setSel(null);setScreen('products');scrollTo?.(0,0)}}>{I.box}<span>{t('المنتجات')}</span></button>
    <button type="button" onClick={()=>setSheet({kind:'pages'})}>{I.pages}<span>{t('الصفحات')}</span></button>
    <button type="button" disabled={!canUndo} onClick={()=>setHist(h=>h?undo(h):h)}>{I.undo}<span>{t('تراجع')}</span></button>
    {wide&&<button type="button" disabled={!canRedo} onClick={()=>setHist(h=>h?redo(h):h)}>{I.redo}<span>{t('إعادة')}</span></button>}
-   {!wide&&<button type="button" onClick={()=>{setCustomer(true);setSel(null)}}>{I.eye}<span>{t('شوفه زي العميل')}</span></button>}
    {onToday&&<button type="button" className="ed-today" aria-label={todayNew?tf('النهارده: {n} جديد',{n:todayNew}):t('النهارده')} onClick={()=>void leave(onToday)}>{I.inbox}{todayNew>0&&<i className="ed-badge" aria-hidden>{todayNew>99?'99+':todayNew}</i>}<span>{t('النهارده')}</span></button>}
    <button type="button" onClick={()=>setSheet({kind:'more'})}>{I.more}<span>{t('المزيد')}</span></button>
   </nav>}

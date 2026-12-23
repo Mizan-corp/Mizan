@@ -307,6 +307,20 @@ describe('the on-page editor',()=>{
   expect(await screen.findByText('بالعربي')).toBeTruthy();
  },12000);
 
+ it('opens «المنتجات» from the tools and draws the page again on the way back',async()=>{
+  routes['GET /site/module-settings/inventory/simple/products']=()=>({json:{items:[],total:0,page:1,pages:1}});
+  routes['GET /categories']=()=>({json:[]});
+  mount();
+  await loadFrame();
+  const draws=calls.filter(c=>c.path==='/site/simple/preview').length;
+  fireEvent.click(screen.getByRole('button',{name:'المنتجات'}));
+  expect(await screen.findByRole('heading',{name:'المنتجات'})).toBeTruthy();
+  expect(document.querySelector('iframe')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'رجوع لموقعك'}));
+  await waitFor(()=>expect(calls.filter(c=>c.path==='/site/simple/preview').length).toBeGreaterThan(draws));
+  expect(document.querySelector('.ed-bar')).toBeTruthy();
+ });
+
  it('says a tap on the header belongs to every page and offers to open the linked page',async()=>{
   mount();
   const doc=await loadFrame();

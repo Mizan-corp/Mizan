@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import {describe,it,expect,beforeEach,afterEach,vi} from 'vitest';
+import {createElement as h} from 'react';
+import {render,fireEvent,cleanup,waitFor,screen} from '@testing-library/react';
+import {setUILang} from '../../studio/uiStrings';
+import {createSimpleClient} from '../simpleApi';
+import {createEditClient} from './editApi';
+import ProductsScreen from './Products';
+import {createBody,formProblem,updateBody} from './productsModel';
+
+type Call={method:string;path:string;body:unknown};
+let calls:Call[]=[];
+let routes:Record<string,(body:unknown)=>{status?:number;json:unknown}>={};
+const json=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
+const switches={consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'w',recorded_schema:4,show_prices:true,show_images:true,currency:'EGP',on_site:['p1'],
+ counts:{active:2,on_site:1,no_photo:1},limit:200,needs_align:[],public_ready:true};
+const rows=[{id:'p1',name:'ماوس لوجيتك M90',name_en:'Logitech M90',price:'295.00',image_url:'/uploads/m90.webp',has_image_record:true,on_site:true,category_id:'c1',subcategory_id:null},
+ {id:'p2',name:'فلاشة كينجستون',name_en:null,price:'875.00',image_url:null,has_image_record:false,on_site:false,category_id:null,subcategory_id:null}];
+function base(){
+ routes={
+  'GET /site/module-settings/inventory/simple':()=>({json:switches}),
+  'GET /site/module-settings/inventory/simple/products':()=>({json:{items:rows,total:2,page:1,pages:1}}),
+  'GET /categories':()=>({json:[{id:'c1',name:'إكسسوارات'},{id:'c2',name:'لابتوبات'}]}),
+  'POST /products':()=>({json:{id:'p9',name:'ماوس B100',retail_price:'265',image_url:null}}),
+  'PUT /products/p1':b=>({json:{id:'p1',name:'ماوس لوجيتك M90',retail_price:(b as {retail_price?:string}).retail_price??'295',image_url:null}}),
+  'POST /products/p9/image':()=>({json:{image_url:'/uploads/b100.webp'}}),
+  'POST /products/p2/image':()=>({json:{image_url:'/uploads/duo.webp'}}),
+  'PUT /site/module-settings/inventory/simple/products':()=>({json:{on_site_count:2,changed:1,unchanged:0,dropped_inactive:[],categories_added:0}}),
+  'PUT /site/module-settings/inventory/simple/display':b=>({json:{...switches,...(b as object)}}),
+ };
+}
+beforeEach(()=>{
+ calls=[];base();
+ vi.stubGlobal('fetch',vi.fn(async(input:string|URL|Request,init?:RequestInit)=>{
+  const url=String(input).replace(/^\/api/,'');
+  const method=init?.method??'GET';
+  const body=init?.body&&typeof init.body==='string'?JSON.parse(init.body):init?.body instanceof FormData?'form':undefined;
+  calls.push({method,path:url,body});
+  const r=routes[method+' '+url.split('?')[0]];
+  if(!r)return json(404,{detail:'not mocked'});
+  const out=r(body);return json(out.status??200,out.json);
+ }));
+ setUILang('ar');
+});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();setUILang('en')});
+
+function mount(onChanged=()=>{}){
+ return render(h(ProductsScreen,{simple:createSimpleClient({baseUrl:'/api'}),edit:createEditClient({baseUrl:'/api'}),uiLang:'ar',onClose:()=>{},onChanged}));
+}
+const put=(path:string)=>calls.filter(c=>c.method==='PUT'&&c.path.startsWith(path));
+
+describe('«المنتجات»',()=>{
+ it('lists the products with photo, name, price, category and «في الموقع»',async()=>{
+  mount();
+  expect(await screen.findByText('ماوس لوجيتك M90')).toBeTruthy();
+  expect(screen.getByText('295 ج.م · إكسسوارات')).toBeTruthy();
+  expect((screen.getByRole('switch',{name:'ماوس لوجيتك M90 في الموقع'}) as HTMLInputElement).checked).toBe(true);
+  expect(screen.getByText('1 من 2 منتج ظاهرين')).toBeTruthy();
+  // a product with no photo takes one right from the list
+  const input=document.querySelector('.pr-img.is-empty input[type=file]') as HTMLInputElement;
+  fireEvent.change(input,{target:{files:[new File(['x'],'duo.webp',{type:'image/webp'})]}});
+  await waitFor(()=>expect(calls.some(c=>c.method==='POST'&&c.path==='/products/p2/image')).toBe(true));
+ });
+
+ it('adds a product with a photo, its names, price and category, on the site',async()=>{
+  const changed=vi.fn();
+  mount(changed);
+  await screen.findByText('ماوس لوجيتك M90');
+  fireEvent.click(screen.getByRole('button',{name:'+ ضيف منتج'}));
+  const sheet=await screen.findByRole('dialog');
+  expect(sheet.querySelector('input[data-camera]')!.getAttribute('capture')).toBe('environment');
+  fireEvent.change(sheet.querySelector('input[data-gallery]')!,{target:{files:[new File(['x'],'b100.webp',{type:'image/webp'})]}});
+  const [ar,en,price]=[...sheet.querySelectorAll('input.sm-inp')] as HTMLInputElement[];
+  fireEvent.click(screen.getByRole('button',{name:'احفظ'}));
+  expect(screen.getByRole('alert').textContent).toBe('اكتب اسم المنتج بالعربي.');
+  fireEvent.change(ar,{target:{value:'ماوس B100'}});
+  fireEvent.change(en,{target:{value:'Logitech B100'}});
+  fireEvent.change(price,{target:{value:'٢٦٥'}});
+  fireEvent.change(sheet.querySelector('select')!,{target:{value:'c1'}});
+  fireEvent.click(screen.getByRole('switch',{name:'يظهر في الموقع'}));
+  fireEvent.click(screen.getByRole('button',{name:'احفظ'}));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls.find(c=>c.method==='POST'&&c.path==='/products')!.body).toEqual({name:'ماوس B100',name_en:'Logitech B100',retail_price:'265',category_id:'c1'});
+  expect(calls.some(c=>c.method==='POST'&&c.path==='/products/p9/image')).toBe(true);
+  expect(put('/site/module-settings/inventory/simple/products')[0].body).toMatchObject({changes:[{product_id:'p9',on_site:true}]});
+  expect(changed).toHaveBeenCalled();
+ });
+
+ it('changes many prices, each saved by itself, and edits only what changed',async()=>{
+  mount();
+  await screen.findByText('ماوس لوجيتك M90');
+  fireEvent.click(screen.getByRole('button',{name:'غيّر أسعار كتير'}));
+  const price=screen.getByRole('textbox',{name:'سعر ماوس لوجيتك M90'});
+  fireEvent.change(price,{target:{value:'310'}});
+  fireEvent.keyDown(price,{key:'Enter'});
+  await waitFor(()=>expect(put('/products/p1')[0]?.body).toEqual({retail_price:'310'}));
+  await waitFor(()=>expect(document.querySelector('.pr-mark.is-ok')).toBeTruthy());
+  fireEvent.click(screen.getByRole('button',{name:'خلصت الأسعار'}));
+  fireEvent.click(screen.getByText('ماوس لوجيتك M90'));
+  const sheet=await screen.findByRole('dialog');
+  const en=sheet.querySelectorAll('input.sm-inp')[1] as HTMLInputElement;
+  fireEvent.change(en,{target:{value:'Logitech M90 mouse'}});
+  fireEvent.click(screen.getByRole('button',{name:'احفظ'}));
+  await waitFor(()=>expect(put('/products/p1').length).toBe(2));
+  expect(put('/products/p1')[1].body).toEqual({name_en:'Logitech M90 mouse'});
+ });
+
+ it('shows prices and photos on the site from one place',async()=>{
+  mount();
+  await screen.findByText('ماوس لوجيتك M90');
+  fireEvent.click(screen.getByRole('switch',{name:'اعرض الأسعار'}));
+  await waitFor(()=>expect(put('/site/module-settings/inventory/simple/display')[0]?.body).toMatchObject({show_prices:false,show_images:true,currency:null}));
+ });
+
+ it('tells a helper without the stock permission to ask the owner',async()=>{
+  routes['GET /site/module-settings/inventory/simple']=()=>({status:403,json:{detail:'no'}});
+  routes['GET /site/module-settings/inventory/simple/products']=()=>({status:403,json:{detail:'no'}});
+  mount();
+  expect((await screen.findByRole('status')).textContent).toBe('محتاج صلاحية المخزن: اطلب من صاحب المحل.');
+  expect(screen.queryByRole('button',{name:'+ ضيف منتج'})).toBeNull();
+ });
+});
+
+describe('the product form\'s rules',()=>{
+ const f={name:'ماوس',name_en:'Mouse',price:'265',category_id:'c1',on_site:true};
+ it('needs an Arabic name and a price in numbers',()=>{
+  expect(formProblem({...f,name:' '})).toBe('اكتب اسم المنتج بالعربي.');
+  expect(formProblem({...f,price:'غالي'})).toContain('بالأرقام');
+  expect(formProblem(f)).toBe(null);
+  expect(createBody({...f,name_en:' ',category_id:''})).toEqual({name:'ماوس',name_en:null,retail_price:'265'});
+ });
+ it('sends only what changed, and clears with the ERP\'s own words',()=>{
+  expect(updateBody(f,f)).toEqual({});
+  expect(updateBody({...f,price:'265.00'},f)).toEqual({});
+  expect(updateBody({...f,name_en:'',category_id:''},f)).toEqual({name_en:'',clear_category:true});
+  expect(updateBody({...f,price:'٣٠٠',category_id:'c2'},f)).toEqual({retail_price:'300',category_id:'c2'});
+ });
+});

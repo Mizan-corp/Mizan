@@ -8,7 +8,11 @@ import type {Added,Gallery,SectionKind} from './gallery';
 
 export type Drawn={html:string;status:'draft'|'published'|'archived';draft:boolean;products:Record<string,string>};
 /** The fields of GET /products/{id} the product sheet uses. */
-export type StockProduct={id:string;name:string;name_en?:string|null;retail_price:string|number|null;image_url:string|null;is_active?:boolean};
+export type StockProduct={id:string;name:string;name_en?:string|null;retail_price:string|number|null;image_url:string|null;is_active?:boolean;category_id?:string|null};
+
+/** What the Simple Studio's product form writes: the name in both languages, the till's price and
+    the category. Everything else stays as the ERP form left it. */
+export type ProductBody={name:string;name_en?:string|null;retail_price:string;category_id?:string|null;clear_category?:boolean};
 
 type FetchLike=(input:string,init?:RequestInit)=>Promise<Response>;
 
@@ -42,6 +46,11 @@ export function createEditClient(options:{baseUrl:string;fetchImpl?:FetchLike}){
   product:(id:string)=>call<StockProduct>('GET',`/products/${encodeURIComponent(id)}`),
   /** The selling price: the same one the till uses. */
   setPrice:(id:string,price:string)=>call<StockProduct>('PUT',`/products/${encodeURIComponent(id)}`,{retail_price:price}),
+  /** The shop's categories (Inventory's own list). */
+  categories:()=>call<{id:string;name:string}[]>('GET','/categories'),
+  /** A new product in stock, the ERP's own endpoint and checks (`inventory`). */
+  createProduct:(body:ProductBody)=>call<StockProduct>('POST','/products',body),
+  updateProduct:(id:string,body:Partial<ProductBody>)=>call<StockProduct>('PUT',`/products/${encodeURIComponent(id)}`,body),
   async setProductImage(id:string,file:File):Promise<{image_url:string}>{
    const body=new FormData();
    body.append('file',file);
