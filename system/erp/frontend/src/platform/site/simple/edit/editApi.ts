@@ -4,6 +4,7 @@
 import {SiteApiError,siteRequestHeaders} from '../../studio/sitePages';
 import type {PageNode} from '../../studio/pagetree';
 import type {Lang} from './editModel';
+import type {Added,Gallery,SectionKind} from './gallery';
 
 export type Drawn={html:string;status:'draft'|'published'|'archived';draft:boolean;products:Record<string,string>};
 /** The fields of GET /products/{id} the product sheet uses. */
@@ -33,6 +34,11 @@ export function createEditClient(options:{baseUrl:string;fetchImpl?:FetchLike}){
   /** The page as a visitor gets it, drawn from the tree being edited (written nowhere). */
   draw:(pageId:string,language:Lang,device:'desktop'|'mobile',tree:PageNode)=>
    call<Drawn>('POST','/site/simple/preview',{page_id:pageId,language,device,tree}),
+  /** «+ أضف قسم»: the kinds this workspace can add and the shop's data their previews draw. */
+  gallery:()=>call<Gallery>('GET','/site/simple/sections'),
+  /** One ready section's rows, built by the server and checked inside the page (written nowhere). */
+  addSection:(kind:SectionKind,body:{page_id:string;tree:PageNode;at:number;lang:Lang;options:Record<string,unknown>})=>
+   call<Added>('POST',`/site/simple/sections/${kind}`,body),
   product:(id:string)=>call<StockProduct>('GET',`/products/${encodeURIComponent(id)}`),
   /** The selling price: the same one the till uses. */
   setPrice:(id:string,price:string)=>call<StockProduct>('PUT',`/products/${encodeURIComponent(id)}`,{retail_price:price}),

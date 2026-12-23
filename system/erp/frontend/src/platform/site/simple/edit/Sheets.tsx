@@ -75,26 +75,36 @@ function pictureError(e:unknown):string{
  return t('مقدرناش نرفع الصورة. جرّب تاني.');
 }
 
-/** A picture on the page: a new one from the phone or from the site's photos, and what it shows
-    in plain words (its alt text) per language. */
-export function PhotoSheet({where,src,background,langs,current,alts,media,onPick,onAlt,onRemove,onClose}:{
- where:string;src:string;background:boolean;langs:Lang[];current:Lang;alts:Record<Lang,string>;media:MediaClient;
- onPick:(url:string)=>void;onAlt:(lang:Lang,value:string)=>void;onRemove?:()=>void;onClose:()=>void}){
+/** The site's photos once each: the same picture uploaded twice is one choice. */
+export function uniquePhotos(items:MediaItem[]):MediaItem[]{
+ const seen=new Set<string>(),out:MediaItem[]=[];
+ for(const i of items){
+  if(!(i.content_type??'').startsWith('image/'))continue;
+  const key=`${i.size}|${i.content_type}|${(i.name??'').trim().toLowerCase()}`;
+  if(seen.has(key)||seen.has(i.url))continue;
+  seen.add(key);seen.add(i.url);out.push(i);
+ }
+ return out;
+}
+
+export type PhotoChoice={url:string;label:string};
+
+/** Where a picture comes from: the phone, the site's photos, or the products' own photos. */
+export function PicturePicker({media,src,onPick,productPhotos=[]}:{media:MediaClient;src:string;onPick:(url:string)=>void;productPhotos?:PhotoChoice[]}){
  const [items,setItems]=useState<MediaItem[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const file=useRef<HTMLInputElement|null>(null);
- useEffect(()=>{media.list().then(r=>setItems(r.items.filter(i=>(i.content_type??'').startsWith('image/')))).catch(()=>setItems([]))},[media]);
+ useEffect(()=>{media.list().then(r=>setItems(uniquePhotos(r.items))).catch(()=>setItems([]))},[media]);
  async function upload(f:File|undefined){
   if(!f)return;
   const problem=pictureProblem(f);
   if(problem){setError(pictureError(problem));return}
   setBusy(true);setError('');
-  try{const item=await media.upload(f);setItems(list=>[item,...(list??[])]);onPick(item.url)}
+  try{const item=await media.upload(f);setItems(list=>uniquePhotos([item,...(list??[])]));onPick(item.url)}
   catch(e){setError(pictureError(e))}
   finally{setBusy(false);if(file.current)file.current.value=''}
  }
- const order=[current,...langs.filter(l=>l!==current)];
- return <Sheet title={background?t('صورة الخلفية'):t('الصورة')} where={where} onClose={onClose} foot={<button type="button" className="mz-btn primary big ed-done" onClick={onClose}>{t('تمام')}</button>}>
-  <div className="ed-photo-now">{src?<img src={src} alt=""/>:<span>{CAMERA}</span>}</div>
+ const products=productPhotos.filter((p,i,a)=>p.url&&a.findIndex(x=>x.url===p.url)===i).slice(0,12);
+ return <>
   <input ref={file} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={e=>void upload(e.target.files?.[0])}/>
   <button type="button" className="mz-btn big ed-wide ed-upload" disabled={busy} aria-busy={busy} onClick={()=>file.current?.click()}>{busy?<span className="sm-spin" aria-hidden/>:CAMERA}{busy?t('بنرفع الصورة…'):t('ارفع صورة من موبايلك')}</button>
   {error&&<p className="sm-err" role="alert">{error}</p>}
@@ -102,7 +112,29 @@ export function PhotoSheet({where,src,background,langs,current,alts,media,onPick
    {items===null?<p className="ed-hint">…</p>:items.length?<div className="ed-roll">{items.slice(0,24).map(i=><button key={i.id} type="button" aria-pressed={i.url===src} className={i.url===src?'on':''} aria-label={i.name??t('صورة')} onClick={()=>onPick(i.url)}><img src={i.url} alt="" loading="lazy"/></button>)}</div>
     :<p className="ed-hint">{t('لسه مفيش صور مرفوعة.')}</p>}
   </div>
+  {products.length>0&&<div className="ed-field"><span className="ed-field-top"><b>{t('من صور منتجاتك')}</b></span>
+   <div className="ed-roll is-products">{products.map(p=><button key={p.url} type="button" aria-pressed={p.url===src} className={p.url===src?'on':''} aria-label={p.label} onClick={()=>onPick(p.url)}><img src={p.url} alt="" loading="lazy"/></button>)}</div>
+  </div>}
   <p className="ed-hint">{t('أي صورة من موبايلك، لحد 5 ميجا.')}</p>
+ </>;
+}
+
+/** The picture as it is now. Decorative art (the Studio's sample sculpture) is not a photo, so it
+    is never shown as an empty black box. */
+export function PhotoNow({src,decorative=false}:{src:string;decorative?:boolean}){
+ if(src)return <div className="ed-photo-now"><img src={src} alt=""/></div>;
+ return <div className="ed-photo-now is-empty">{CAMERA}<span>{decorative?t('ده رسم زينة مثال، مش صورة من عندك.'):t('مفيش صورة لسه.')}</span></div>;
+}
+
+/** A picture on the page: a new one from the phone, the site's photos or the products' photos,
+    and what it shows in plain words (its alt text) per language. */
+export function PhotoSheet({where,src,background,decorative=false,langs,current,alts,media,productPhotos,onPick,onAlt,onRemove,onClose}:{
+ where:string;src:string;background:boolean;decorative?:boolean;langs:Lang[];current:Lang;alts:Record<Lang,string>;media:MediaClient;productPhotos?:PhotoChoice[];
+ onPick:(url:string)=>void;onAlt:(lang:Lang,value:string)=>void;onRemove?:()=>void;onClose:()=>void}){
+ const order=[current,...langs.filter(l=>l!==current)];
+ return <Sheet title={background?t('صورة الخلفية'):t('الصورة')} where={where} onClose={onClose} foot={<button type="button" className="mz-btn primary big ed-done" onClick={onClose}>{t('تمام')}</button>}>
+  <PhotoNow src={src} decorative={decorative}/>
+  <PicturePicker media={media} src={src} onPick={onPick} productPhotos={productPhotos}/>
   {background?<>
    <p className="ed-hint">{t('الصورة بتظهر ورا كلام القسم، وبنغمّقها شوية عشان الكلام يفضل واضح.')}</p>
    {src&&onRemove&&<button type="button" className="mz-btn ghost" onClick={onRemove}>{t('شيل الصورة')}</button>}

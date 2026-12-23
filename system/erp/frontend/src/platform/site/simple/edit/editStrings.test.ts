@@ -26,6 +26,10 @@ describe('the editor speaks Arabic and English',()=>{
   const editor=existsSync(dir+'Editor.tsx')?readFileSync(dir+'Editor.tsx','utf8'):'';
   const labels=editor.match(/KIND_LABEL:Record<string,string>=\{([^}]*)\}/)?.[1]??'';
   for(const m of labels.matchAll(/:'([^']+)'/g))if(!known(m[1]))missing.push('KIND_LABEL: '+m[1]);
+  // the gallery's names, groups, links and reasons go through t() from tables
+  const gallery=readFileSync(dir+'gallery.ts','utf8');
+  for(const m of gallery.matchAll(/(?:name|line):'([^']+)'|:'([^']*[\u0600-\u06FF][^']*)'/g)){const k=m[1]??m[2];if(k&&!known(k))missing.push('gallery: '+k)}
+  for(const m of gallery.matchAll(/return '([^']+)'/g))if(!known(m[1]))missing.push('gallery: '+m[1]);
   expect(missing).toEqual([]);
  });
 });

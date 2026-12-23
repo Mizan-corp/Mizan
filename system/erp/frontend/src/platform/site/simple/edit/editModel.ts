@@ -272,6 +272,83 @@ export function sectionHeading(row:PageNode,lang:Lang):string{
  return '';
 }
 
+// ---- sections as the owner sees them ----
+// A heading band right above the cards or tiles it names is one section: they move, go and come
+// back together («من منتجاتنا» + its cards, «الأقسام» + its tiles, a gallery section's two rows).
+
+export type Group={start:number;end:number};
+
+/** A band that only names what follows it: one column holding headings and short text. */
+export function titleBand(row:PageNode):boolean{
+ if(row.type!=='columns'||(row.children?.length??0)!==1)return false;
+ const col=row.children![0];
+ if(col.card||col.repeat||backgroundOf(col))return false;
+ const kids=col.children??[];
+ return kids.length>0&&kids.length<=2&&kids.some(n=>n.type==='heading')&&kids.every(n=>(n.type==='heading'||n.type==='text')&&!n.bindings);
+}
+function named(row:PageNode):boolean{
+ return walk(row).some(n=>!!n.card)||(row.type==='columns'&&(row.children?.length??0)>=2);
+}
+export function groups(tree:PageNode|null|undefined):Group[]{
+ const rows=sections(tree),out:Group[]=[];
+ for(let i=0;i<rows.length;i++){
+  if(titleBand(rows[i])&&rows[i+1]&&named(rows[i+1])){out.push({start:i,end:i+1});i++}
+  else out.push({start:i,end:i});
+ }
+ return out;
+}
+export function groupRows(tree:PageNode,g:number):PageNode[]{
+ const span=groups(tree)[g];
+ return span?sections(tree).slice(span.start,span.end+1):[];
+}
+export function groupIndexOf(tree:PageNode,chain:string[]):number|null{
+ const row=sectionIndexOf(tree,chain);
+ if(row===null)return null;
+ const i=groups(tree).findIndex(s=>s.start<=row&&row<=s.end);
+ return i<0?null:i;
+}
+/** The rows of a group, as one node the section helpers can read. */
+export function groupNode(rows:PageNode[]):PageNode{
+ return rows.length===1?rows[0]:{id:rows[0]?.id??'',type:'columns',settings:{},content:{},children:rows};
+}
+export function groupLocked(tree:PageNode,g:number):boolean{
+ return groupRows(tree,g).some(sectionLocked);
+}
+export function moveGroup(tree:PageNode,from:number,to:number):PageNode{
+ const spans=groups(tree);
+ if(from===to||from<0||to<0||from>=spans.length||to>=spans.length)return tree;
+ const rows=sections(tree);
+ const blocks=spans.map(s=>rows.slice(s.start,s.end+1));
+ const [moved]=blocks.splice(from,1);
+ blocks.splice(to,0,moved);
+ const next=clone(tree);
+ next.children=structuredClone(blocks.flat());
+ return next;
+}
+export function removeGroup(tree:PageNode,g:number):PageNode{
+ const spans=groups(tree),span=spans[g];
+ if(!span||spans.length<=1||groupLocked(tree,g))return tree;
+ const next=clone(tree);
+ next.children!.splice(span.start,span.end-span.start+1);
+ return next;
+}
+/** Where new rows go after a group (or at the end of the page). */
+export function rowAfter(tree:PageNode,g:number|null):number{
+ const spans=groups(tree);
+ if(g===null||!spans[g])return sections(tree).length;
+ return spans[g].end+1;
+}
+export function insertRows(tree:PageNode,at:number,rows:PageNode[]):PageNode{
+ const next=clone(tree);
+ next.children=[...(next.children??[]).slice(0,at),...structuredClone(rows),...(next.children??[]).slice(at)];
+ return next;
+}
+/** The group that starts at a row. */
+export function groupAt(tree:PageNode,row:number):number|null{
+ const i=groups(tree).findIndex(s=>s.start===row);
+ return i<0?null:i;
+}
+
 // ---- undo and redo ----
 
 export type History={tree:PageNode;past:PageNode[];future:PageNode[];group:string|null};

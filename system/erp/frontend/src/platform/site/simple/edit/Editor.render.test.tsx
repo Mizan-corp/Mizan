@@ -46,6 +46,11 @@ function baseRoutes(){
   'PUT /products/p1':b=>({json:{id:'p1',name:'ماوس لوجيتك',name_en:'Logitech mouse',retail_price:(b as {retail_price:string}).retail_price,image_url:null}}),
   'GET /site/module-settings/inventory/simple':()=>({json:{consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'w',recorded_schema:4,show_prices:true,show_images:true,currency:'EGP',on_site:['p1'],counts:{active:1,on_site:1,no_photo:1},limit:200,needs_align:[],public_ready:true}}),
   'PUT /site/module-settings/inventory/simple/products':()=>({json:{on_site_count:0,changed:1,unchanged:0,dropped_inactive:0,categories_added:0}}),
+  'GET /site/simple/sections':()=>({json:{kinds:['products','category','categories','services','banner','why','reviews','faq','hours','whatsapp'].map(kind=>({kind,group:'yours',reason:kind==='services'?'الدعم الفني مش مفعّل في مساحة العمل دي.':null})),
+   data:{languages:['ar','en'],products:[{id:'p1',name:'ماوس',name_en:'Mouse',price:'295',image_url:null,category_id:'c1'}],categories:[{id:'c1',name:'ماوسات',count:1}],services:[],whatsapp:'01012345678',pages:['/','/shop','/contact']},
+   limits:{card_sections:4,fixed_cards:12,counts:[2,4,6]},starter:[]}}),
+  'POST /site/simple/sections/why':()=>({json:{kind:'why',rows:[{id:'n_newwhyrow000001',type:'columns',settings:{},content:{},children:[{id:'n_newwhycol000001',type:'column',settings:{},content:{},children:[
+   {id:'n_newwhyhead00001',type:'heading',settings:{desktop:{level:2}},content:{ar:{text:'ليه تشتري مننا'},en:{text:'Why buy from us'}}}]}]}]}}),
   'GET /site/media':()=>({json:{items:[{id:'m1',url:'/uploads/hero.jpg',size:10,content_type:'image/jpeg',name:'hero',created_at:null}],total_bytes:10}}),
  };
 }
@@ -208,6 +213,47 @@ describe('the on-page editor',()=>{
   await waitFor(()=>expect(saves().length).toBeGreaterThanOrEqual(1),{timeout:3000});
   await waitFor(()=>expect(findNode((saves().at(-1)!.body as {tree:PageNode}).tree,img.id)!.content).toEqual({
    ar:{src:'/uploads/hero.jpg',alt:'فني بيصلّح لابتوب'},en:{src:'/uploads/hero.jpg',alt:'A technician repairing a laptop'}}),{timeout:3000});
+ },8000);
+
+ it('adds a ready section from the gallery after the chosen one, and saves it',async()=>{
+  mount();
+  const doc=await loadFrame();
+  const banner=sections(home)[0];
+  fireEvent.click(doc.getElementById(banner.id)!);
+  // «+ أضف قسم هنا» sits right under the chosen section, inside the page
+  await waitFor(()=>expect(doc.querySelector('[data-mzx-add] button')?.textContent).toBe('+ أضف قسم هنا'));
+  fireEvent.click(doc.querySelector('[data-mzx-add] button')!);
+  await screen.findByText('من منتجاتك وخدماتك');
+  // a kind this workspace cannot add says why, and stays out
+  fireEvent.click(screen.getByText('الخدمات',{selector:'.gl-item > b'}));
+  expect(screen.getByRole('alert').textContent).toContain('الدعم الفني مش مفعّل');
+  fireEvent.click(screen.getByText('ليه تشتري مننا',{selector:'.gl-item > b'}));
+  fireEvent.click(await screen.findByRole('button',{name:'أضف القسم'}));
+  await screen.findByText('اتضاف القسم');
+  const post=calls.find(c=>c.path==='/site/simple/sections/why')!;
+  expect(post.body).toMatchObject({page_id:'pg-home',at:1,lang:'ar',options:{}});
+  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  const saved=(saves()[0].body as {tree:PageNode}).tree;
+  expect(sections(saved)[1].id).toBe('n_newwhyrow000001');
+  expect(sections(saved).length).toBe(sections(home).length+1);
+  // «رجّعه» takes it out again
+  fireEvent.click(screen.getByRole('button',{name:'رجّعه'}));
+  await waitFor(()=>expect(saves().length).toBe(2),{timeout:3000});
+  expect(sections((saves()[1].body as {tree:PageNode}).tree).length).toBe(sections(home).length);
+ },10000);
+
+ it('moves a title band and its cards as one section',async()=>{
+  mount();
+  const doc=await loadFrame();
+  const rows=sections(home);
+  fireEvent.click(doc.getElementById(cardsRow.id)!);
+  await screen.findByRole('toolbar');
+  fireEvent.click(screen.getByRole('button',{name:'لفوق'}));
+  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  const saved=sections((saves()[0].body as {tree:PageNode}).tree).map(r=>r.id);
+  const at=saved.indexOf(cardsRow.id);
+  expect(saved[at-1]).toBe(rows[3].id);
+  expect(saved.length).toBe(rows.length);
  },8000);
 
  it('says a tap on the header belongs to every page and offers to open the linked page',async()=>{

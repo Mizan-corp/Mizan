@@ -82,6 +82,8 @@ textarea.ed-inp{padding:10px 14px;line-height:1.7;resize:vertical;min-height:96p
 .ed-wide{width:100%;justify-content:center;gap:8px;min-height:48px}
 .ed-photo-now{border-radius:12px;overflow:hidden;background:#1D1A1B;height:clamp(150px,48vw,240px);flex:none;display:flex;align-items:center;justify-content:center;color:#fff}
 .ed-photo-now img{width:100%;height:100%;object-fit:cover}
+.ed-photo-now.is-empty{background:var(--sand);color:var(--ink-2);flex-direction:column;gap:8px;font-size:14px;text-align:center;padding:12px}
+.ed-roll.is-products button{background:#fff}.ed-roll.is-products img{object-fit:contain}
 .ed-roll{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .ed-roll button{padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;aspect-ratio:1;background:var(--sand);min-height:44px}
 .ed-roll button.on{border-color:var(--teal)}
@@ -115,3 +117,39 @@ textarea.ed-inp{padding:10px 14px;line-height:1.7;resize:vertical;min-height:96p
 .mz-btn.ed-upload{background:var(--teal-tint);color:var(--teal-dark);border:0;font-weight:700}
 .ed-upload svg{flex:none}
 .mz-simple .mz-btn.ed-entry{border-color:var(--teal);color:var(--teal-dark);font-weight:800}
+/* «+ أضف قسم»: the gallery (edit.html state 4) */
+.ed-bar .ed-plus svg{color:var(--teal)}
+.ed-foot-row{display:flex;gap:10px}.ed-foot-row .ed-done{flex:1}
+.ed-seg{display:flex;flex-wrap:wrap}.ed-seg button{flex:1;min-height:44px}
+.gl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gl-item{display:grid;gap:4px;align-content:start;text-align:start;background:var(--surface);border:1.5px solid var(--hairline);border-radius:14px;padding:8px 8px 12px;color:var(--ink);min-height:44px}
+.gl-item:hover{border-color:var(--teal)}
+.gl-item>b{font-size:15px;padding:0 4px}.gl-item>small{font-size:12.5px;color:var(--ink-2);padding:0 4px;line-height:1.5}
+.gl-item.is-off{opacity:.55}.gl-item.is-off>small{color:#8a5c0e}
+.gl-frame{display:block;height:118px;overflow:hidden;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px var(--hairline);pointer-events:none}
+.gl-frame.gl-big{height:auto;min-height:150px}
+.gl-mini{display:grid;gap:6px;padding:10px;font-size:11px;line-height:1.4;color:#222;height:100%;align-content:start}
+.gl-h{font-size:12.5px;font-weight:800}
+.gl-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.gl-card{display:grid;gap:2px;background:#F5F6F8;border-radius:8px;padding:5px;min-width:0}
+.gl-card i{display:block;aspect-ratio:1.4;background:#E8EAEE;border-radius:6px;overflow:hidden}
+.gl-card img{width:100%;height:100%;object-fit:contain;background:#fff}
+.gl-card b{font-size:10px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl-card small{font-size:10px;font-weight:700}
+.gl-quote{font-size:20px;color:var(--teal);line-height:1}.gl-quote i{aspect-ratio:auto;height:6px;margin-top:4px;background:#E2E4E8}
+.gl-chips{display:flex;flex-wrap:wrap;gap:5px}.gl-chips span{background:#F5F6F8;border-radius:8px;padding:6px 8px;font-weight:700;display:inline-flex;gap:6px}.gl-chips small{color:#777;font-weight:400}
+.gl-soft{background:#EEF4FB}
+.gl-row{display:flex;justify-content:space-between;gap:6px;border-top:1px solid #E6E8EC;padding-top:5px}
+.gl-check{justify-content:flex-start;align-items:center;color:var(--teal)}.gl-check i,.gl-q i{flex:1;height:6px;background:#E2E4E8;border-radius:3px}
+.gl-q{justify-content:flex-start;align-items:center}.gl-q b{color:var(--teal);font-size:13px}
+.gl-banner{background:var(--teal-dark,#0F5B55);color:#fff;background-size:cover;background-position:center}
+.gl-banner.is-dark{background-color:#1D1A1B}
+.gl-btn{justify-self:start;background:#fff;color:#111;border-radius:6px;padding:4px 8px;font-style:normal;font-weight:700}
+.gl-wa{background:#1E9E5A;color:#fff}
+.gl-picks{display:grid;gap:6px;max-height:280px;overflow:auto}
+.gl-pick{display:flex;align-items:center;gap:10px;border:1.5px solid var(--hairline);border-radius:12px;padding:6px 10px;min-height:48px;cursor:pointer}
+.gl-pick.on{border-color:var(--teal);background:var(--teal-tint)}
+.gl-pick input{width:20px;height:20px;accent-color:var(--teal);flex:none}
+.gl-pick i{width:36px;height:36px;flex:none;border-radius:6px;background:#F5F6F8;overflow:hidden}.gl-pick img{width:100%;height:100%;object-fit:contain}
+.gl-pick span{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (min-width:1024px){.gl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
