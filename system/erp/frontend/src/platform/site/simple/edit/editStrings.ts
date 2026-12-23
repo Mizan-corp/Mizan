@@ -96,6 +96,14 @@ export const EDIT_STRINGS:Record<string,string>={
  'موقعك لسه مفيهوش صفحة الفئة. «حدّث من بياناتي» بيعملها.':'Your site has no category page yet. “Update from my data” makes it.',
  'الدعم الفني مش مفعّل في مساحة العمل دي.':'Help Desk is not turned on in this workspace.','مفيش خدمات في الدعم الفني لسه.':'There are no services in Help Desk yet.',
  'القسم ده مينفعش يتحط في الصفحة دي.':'This section cannot go on this page.',
+ // starter content
+ 'ده كلام مثال':'Example text','ده صورة مثال':'Example picture','فيه {n} حاجة مثال في الصفحة':'{n} example items on this page',
+ 'الصورة دي جت مع التصميم، ومش من محلك. حط صورة من منتجاتك أو من موبايلك، أو شيلها.':'This picture came with the design; it is not from your shop. Put in a photo of your products or one from your phone, or remove it.',
+ 'ده اسم الصفحة مكتوب عنوان. العميل عارف إنه في الرئيسية، فالأحسن تكتب جملة عن محلك أو تشيله.':'This is the page’s name written as a heading. Customers know they are on the home page, so write a line about your shop instead, or remove it.',
+ 'الكلام ده جه مع التصميم، ومش بكلامك. اكتب كلامك مكانه، أو شيله.':'These words came with the design; they are not yours. Write your own instead, or remove them.',
+ 'سيبه دلوقتي':'Leave it for now','حط صورة من منتجاتك':'Use a photo of your products','مفيش صور منتجات في الموقع لسه.':'No product photos on the site yet.',
+ 'ارفع صورة أو اختار من صورك':'Upload a photo or choose one of yours','اكتب كلامك':'Write your own','شيل':'Remove',
+ 'ده آخر حاجة في الصفحة، فمينفعش يتشال.':'This is the last thing on the page, so it cannot be removed.','اتشالت':'Removed','اتحطت صورة المنتج':'Product photo added',
  // pages and more
  'وضع متقدّم للصفحة دي':'Advanced mode for this page','الاستوديو الكامل على الصفحة دي بالظبط':'The full Studio, on exactly this page',
  'ارجع لصفحة موقعك':'Back to your site','الصفحات والنشر والإعدادات':'Pages, publishing and settings',
