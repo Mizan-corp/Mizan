@@ -118,6 +118,14 @@ export const EDIT_STRINGS:Record<string,string>={
  'اكتب السعر الجديد وكمّل على اللي بعده. كل سعر بيتحفظ لوحده ويظهر في الكاشير والموقع.':'Type the new price and go on to the next. Each price saves by itself and shows at the till and on the site.',
  'صورة {name}':'Photo of {name}','سعر {name}':'Price of {name}','{name} في الموقع':'{name} on the site','في الموقع':'On the site',
  'اكتب اسم المنتج بالعربي.':'Write the product’s name in Arabic.','الاسم أطول من اللازم.':'The name is too long.',
+ // round 6: «غيّر أسعار كتير» waits for «احفظ الأسعار»; «الأحدث» is what the preview shows
+ 'بنحط أحدث منتجاتك اللي في الموقع، هي نفسها اللي فوق. منتج جديد بيظهر في المتجر لوحده، وتقدر تحطه هنا من «أختار بنفسي».':'We put in your newest products on the site, the same ones shown above. A new product shows in the shop by itself, and you can put it here with “I pick them”.',
+ 'في سعر مش مكتوب بالأرقام. صلّحه أو امسحه، وبعدين احفظ.':'A price is not written in numbers. Fix it or clear it, then save.',
+ '{n} سعر ما اتحفظش. جرّب تاني.':'{n} prices were not saved. Try again.','{n} سعر ما رجعش. جرّب تاني.':'{n} prices did not go back. Try again.',
+ 'اكتب الأسعار الجديدة. مفيش حاجة بتتغيّر في الكاشير والموقع غير لما تدوس «احفظ الأسعار».':'Type the new prices. Nothing changes at the till or on the site until you press “Save the prices”.',
+ 'عندك {n} سعر لسه ما اتحفظش.':'You have {n} prices not saved yet.','احفظ الأسعار':'Save the prices','احفظ الأسعار ({n})':'Save the prices ({n})','اخرج من غير حفظ':'Leave without saving',
+ 'اتحفظت {n} أسعار في المخزن والكاشير والموقع.':'{n} prices saved in stock, at the till and on the site.','اتحفظ سعر واحد في المخزن والكاشير والموقع.':'One price saved in stock, at the till and on the site.','رجّع الأسعار اللي قبلها':'Put the old prices back',
+ 'كان {price}':'Was {price}','اكتب رقم':'Write a number','اتحفظ ✓':'Saved ✓','ما اتحفظش':'Not saved',
  // pages and more
  'وضع متقدّم للصفحة دي':'Advanced mode for this page','الاستوديو الكامل على الصفحة دي بالظبط':'The full Studio, on exactly this page',
  'ارجع لصفحة موقعك':'Back to your site','الصفحات والنشر والإعدادات':'Pages, publishing and settings',

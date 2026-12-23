@@ -24,6 +24,12 @@ export function BrandRow({shop,langs}:{shop?:ShopView;langs:('ar'|'en')[]}){
  return <>{langs.map(l=><span key={l} className="sm-brand-lang"><small>{l==='ar'?t('الصفحة العربي'):t('الصفحة الإنجليزي')}</small><BrandPreview shop={shop} lang={l}/></span>)}</>;
 }
 
+/** Whether the card's answer is what the header already says, in every site language. */
+export function sameShop(next:{name:Labels;logo:string|null;show_name:boolean},was:ShopView|undefined,langs:('ar'|'en')[]):boolean{
+ if(!was)return false;
+ return langs.every(l=>(next.name[l]??'')===(was.name[l]?.trim()??''))&&(next.logo??null)===(was.logo??null)&&next.show_name===!!was.show_name;
+}
+
 /** «المحل»: the shop's name in each language, its logo, and whether the name shows next to the
     logo, with the header as it will read. On a live site it waits for «انشر» like the menu. */
 export function ShopSheet({client,view,media,theme,onSaved,onClose}:{client:MenuClient;view:MenuView;media:MediaClient;theme?:ThemeSpec;onSaved:(v:MenuView)=>void;onClose:()=>void}){
@@ -49,6 +55,8 @@ export function ShopSheet({client,view,media,theme,onSaved,onClose}:{client:Menu
   const clean:Labels={};
   for(const l of langs){const v=name[l]?.trim();if(v)clean[l]=v}
   const body={name:clean,logo,show_name:!!logo&&showName};
+  // Nothing changed: nothing to write, and no change waiting for «انشر» (round 6).
+  if(sameShop(body,view.shop,langs)){setBusy(false);onClose();return}
   try{
    // The name and logo touch nothing else, so a menu saved meanwhile only needs the fresh token.
    try{onSaved(await client.shop({...body,token:view.token}))}
@@ -84,16 +92,19 @@ export function ShopSheet({client,view,media,theme,onSaved,onClose}:{client:Menu
 
 /** The ready screen's «المحل» card: the header's name and logo as visitors read them, and the
     way to change them. */
-export function ShopSummary({client,media,theme}:{client:MenuClient;media:MediaClient;theme?:ThemeSpec}){
+export function ShopSummary({client,media,theme,openSignal=0,onSaved}:{client:MenuClient;media:MediaClient;theme?:ThemeSpec;openSignal?:number;onSaved?:()=>void}){
  const [view,setView]=useState<MenuView|null>(null),[open,setOpen]=useState(false),[saved,setSaved]=useState(false);
  useEffect(()=>{client.get().then(setView).catch(()=>setView(null))},[client]);
+ // «اعمل جولة» opens the card's sheet (the name or the logo step).
+ const box=useRef<HTMLElement>(null);
+ useEffect(()=>{if(openSignal>0){setSaved(false);setOpen(true);box.current?.scrollIntoView?.({block:'center'})}},[openSignal]);
  if(!view)return null;
  const langs=view.languages.length?view.languages:(['ar'] as ('ar'|'en')[]);
- return <section className="sm-panel sm-shopsum" aria-labelledby="sm-shopsum-title">
+ return <section ref={box} className="sm-panel sm-shopsum" aria-labelledby="sm-shopsum-title">
   <h2 id="sm-shopsum-title">{t('المحل')}</h2>
   <div className="sm-shop-pv" style={themeStyle(theme)}><BrandRow shop={view.shop} langs={langs}/></div>
   <div className="sm-row-btns"><button type="button" className="mz-btn ghost" onClick={()=>{setSaved(false);setOpen(true)}}>{t('غيّر الاسم أو الشعار')}</button>
    {saved&&<small className="sm-hint" role="status">{view.live?t('اتحفظت، وهتظهر للناس لما تنشر'):t('اتحفظت')}</small>}</div>
-  {open&&<ShopSheet client={client} view={view} media={media} theme={theme} onClose={()=>setOpen(false)} onSaved={v=>{setView(v);setOpen(false);setSaved(true)}}/>}
+  {open&&<ShopSheet client={client} view={view} media={media} theme={theme} onClose={()=>setOpen(false)} onSaved={v=>{setView(v);setOpen(false);setSaved(true);onSaved?.()}}/>}
  </section>;
 }

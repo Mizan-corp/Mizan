@@ -223,16 +223,16 @@ export function ProductSheet({productId,uiLang,edit,simple,onChanged,onClose}:{p
 
 /** Starter content (a sample picture, a placeholder line, the home page printing its own title):
     one tap to put the shop's own in, or to take it off. */
-export function StarterSheet({kind,where,said,productPhotos,onWrite,onPhoto,onPickPhoto,onRemove,canRemove,onClose}:{
+export function StarterSheet({kind,where,said,productPhotos,onWrite,onPhoto,onPickPhoto,onRemove,canRemove,onKeep,onClose}:{
  kind:'image'|'text'|'title';where:string;said:string;productPhotos:PhotoChoice[];
- onWrite:()=>void;onPhoto:()=>void;onPickPhoto:(p:PhotoChoice)=>void;onRemove:()=>void;canRemove:boolean;onClose:()=>void}){
+ onWrite:()=>void;onPhoto:()=>void;onPickPhoto:(p:PhotoChoice)=>void;onRemove:()=>void;canRemove:boolean;onKeep:()=>void;onClose:()=>void}){
  const [picking,setPicking]=useState(false);
  const title=kind==='image'?t('ده صورة مثال'):t('ده كلام مثال');
  const note=kind==='image'?t('الصورة دي جت مع التصميم، ومش من محلك. حط صورة من منتجاتك أو من موبايلك، أو شيلها.')
   :kind==='title'?t('ده اسم الصفحة مكتوب عنوان. العميل عارف إنه في الرئيسية، فالأحسن تكتب جملة عن محلك أو تشيله.')
   :t('الكلام ده جه مع التصميم، ومش بكلامك. اكتب كلامك مكانه، أو شيله.');
  const photos=productPhotos.filter((p,i,a)=>p.url&&a.findIndex(x=>x.url===p.url)===i).slice(0,12);
- return <Sheet title={title} where={where} onClose={onClose} foot={<button type="button" className="mz-btn ghost big ed-done" onClick={onClose}>{t('سيبه دلوقتي')}</button>}>
+ return <Sheet title={title} where={where} onClose={onClose} foot={<button type="button" className="mz-btn ghost big ed-done" onClick={onKeep}>{t('سيبه دلوقتي')}</button>}>
   <p className="ed-hint">{note}</p>
   {kind==='image'?<PhotoNow src="" decorative/>:said&&<blockquote className="ed-said" dir="auto">{said}</blockquote>}
   {kind==='image'?<>

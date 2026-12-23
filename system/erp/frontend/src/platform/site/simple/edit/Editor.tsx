@@ -30,6 +30,8 @@ import '../simple.css';
 import './edit.css';
 
 const COACH_KEY='mizan.simple.edit.coach';
+export const TOAST_UNDO_MS=10000,TOAST_MS=3500;
+const KEPT_KEY='mizan.simple.edit.kept.';
 const I={
  box:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>,
  plus:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>,
@@ -75,7 +77,7 @@ function seenCoach(){try{return localStorage.getItem(COACH_KEY)==='seen'}catch{r
  * sheet, and a section can move or go. Every change is the page's draft (autosaved through
  * PUT /site/pages/{id}/draft with the page's edit token); nothing is public until «انشر».
  */
-export default function Editor({apiBase,state,names,initialPageId,onBack,onPublish,onToday,todayNew=0}:{apiBase:string;state:SimpleState;names:PageNames;initialPageId?:string|null;onBack:()=>void;onPublish:()=>void;onToday?:()=>void;todayNew?:number}){
+export default function Editor({apiBase,state,names,initialPageId,initialScreen='page',onBack,onPublish,onToday,todayNew=0}:{apiBase:string;state:SimpleState;names:PageNames;initialPageId?:string|null;initialScreen?:'page'|'products';onBack:()=>void;onPublish:()=>void;onToday?:()=>void;todayNew?:number}){
  const uiLang=useUILang();
  const pagesApi=useMemo(()=>createSitePagesClient({baseUrl:apiBase}),[apiBase]);
  const media=useMemo(()=>createMediaClient({baseUrl:apiBase}),[apiBase]);
@@ -98,7 +100,7 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  const [device,setDevice]=useState<'mobile'|'desktop'>(wideScreen()?'desktop':'mobile');
  const [customer,setCustomer]=useState(false);
  // «المنتجات» opens over the page; the page comes back drawn again with what changed.
- const [screen,setScreen]=useState<'page'|'products'>('page');
+ const [screen,setScreen]=useState<'page'|'products'>(initialScreen);
  const [sel,setSel]=useState<number|null>(null);
  const [sheet,setSheetState]=useState<SheetState|null>(null);
  // A sheet covers the note at the bottom, so opening one puts the note away.
@@ -222,6 +224,8 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  },[]);
 
  function apply(tree:PageNode,group:string|null=null){
+  // The next change puts the last note («… · رجّعه») away; «تراجع» in the bar still undoes it.
+  setToast(null);
   setHist(h=>h?change(h,tree,group):h);
   if(coach)dismissCoach();
  }
@@ -229,7 +233,9 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  function say(msg:string,action?:Toast['action']){setToast({msg,action})}
  useEffect(()=>{
   if(!toast)return;
-  const timer=setTimeout(()=>setToast(null),toast.action?5000:2800);
+  // A note with «رجّعه» stays long enough to read and reach on a phone (round 6: ~3 s was too
+  // short); it goes with the next change, or after 10 s.
+  const timer=setTimeout(()=>setToast(null),toast.action?TOAST_UNDO_MS:TOAST_MS);
   return()=>clearTimeout(timer);
  },[toast]);
 
@@ -244,12 +250,26 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  const isHome=!!page&&(page.is_home||page.role==='home'||page.slug==='home');
  const starters=useMemo(()=>starterNodes(hist?.tree,{home:isHome,titles:(page?names.get(page.slug):undefined)??{},lines:gallery?.starter??[]}),[hist?.tree,isHome,page,gallery]);
  const productPhotos=(gallery?.data.products??[]).filter(p=>p.image_url).map(p=>({url:p.image_url!,label:(uiLang==='en'&&p.name_en)||p.name,name:p.name,name_en:p.name_en}));
+ // «سيبه دلوقتي» keeps an example for now: the pill skips it (for this page, this session).
+ const [kept,setKept]=useState<Set<string>>(new Set());
+ const lastStarter=useRef<string|null>(null);
+ useEffect(()=>{
+  lastStarter.current=null;
+  try{const raw=pageId?sessionStorage.getItem(KEPT_KEY+pageId):null;setKept(new Set(raw?JSON.parse(raw) as string[]:[]))}catch{setKept(new Set())}
+ },[pageId]);
+ function keep(id:string){
+  setKept(k=>{const next=new Set(k).add(id);try{if(pageId)sessionStorage.setItem(KEPT_KEY+pageId,JSON.stringify([...next]))}catch{/* private mode */}return next});
+ }
+ const waiting=[...starters.keys()].filter(id=>!kept.has(id));
  function nextStarter(){
   const ids=[...starters.keys()];
-  if(!ids.length||!hist)return;
+  if(!waiting.length||!hist)return;
   const doc=visibleDoc(),frame=frameEls.current.get(shownRef.current);
-  // the first one below what is on the screen now, else the first on the page
-  const below=ids.find(id=>{const el=doc?.getElementById(id);return el&&frame?frame.getBoundingClientRect().top+el.getBoundingClientRect().top>140:false})??ids[0];
+  // The next one after the last the pill opened, in page order, skipping the ones kept for now;
+  // after the last, the first again.
+  const from=lastStarter.current?ids.indexOf(lastStarter.current):-1;
+  const below=waiting.find(id=>ids.indexOf(id)>from)??waiting[0];
+  lastStarter.current=below;
   const el=doc?.getElementById(below);
   if(el&&frame)scrollBy?.({top:frame.getBoundingClientRect().top+el.getBoundingClientRect().top-120,behavior:'smooth'});
   setSel(groupIndexOf(hist.tree,[below]));
@@ -508,7 +528,7 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
     onWrite={()=>{if(target.kind==='text')setSheet({kind:'text',target})}}
     onPhoto={()=>setSheet({kind:'image',id})}
     onPickPhoto={p=>{const prod=productPhotos.find(x=>x.url===p.url);apply(photoForSample(setImage(treeRef.current!,id,p.url,langs),id,p.url,{ar:prod?.name,en:prod?.name_en??prod?.name}));setSheet(null);say(t('اتحطت صورة المنتج'))}}
-    onRemove={()=>takeOff(id)} onClose={()=>setSheet(null)}/>;
+    onRemove={()=>takeOff(id)} onKeep={()=>{keep(id);setSheet(null)}} onClose={()=>setSheet(null)}/>;
   }
   if(sheet.kind==='gallery'&&gallery){const after=sheet.after;return <GallerySheet gallery={gallery} tree={tree} lang={lang} uiLang={uiLang} media={media}
    onAdd={(kind,o)=>addSection(kind,o,after)} onClose={()=>setSheet(null)}/>}
@@ -551,12 +571,12 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
     <button type="button" className="mz-btn ghost" onClick={()=>{const id=pageId;setPageId(null);setTimeout(()=>setPageId(id),0)}}>{t('افتحها تاني')}</button></div>}
    {coach&&!customer&&<div className="ed-coach" role="note"><p>{t('ده موقعك زي ما العميل هيشوفه. دوس على أي كلام أو صورة أو منتج عشان تغيّره. العلامات والزراير الخضرا دي ليك انت بس، والعميل مش بيشوفها. كل حاجة بتتحفظ لوحدها.')}</p>
     <button type="button" className="mz-btn" onClick={dismissCoach}>{t('فهمت')}</button></div>}
-   {!customer&&(langs.length>1||wide||starters.size>0)&&<div className="ed-strip">
+   {!customer&&(langs.length>1||wide||waiting.length>0)&&<div className="ed-strip">
     {langs.length>1&&<><span className="ed-strip-lbl">{t('بتعدّل النسخة')}</span>
      <span className="sm-seg" role="group" aria-label={t('بتعدّل النسخة')}>
       {langs.map(l=><button key={l} type="button" lang={l} aria-pressed={lang===l} className={lang===l?'on':''} onClick={()=>{setLang(l);setSel(null)}}>{l==='ar'?'عربي':'English'}{l==='en'&&missingEn>0&&<span className="ed-cnt">{tf('{n} ناقص',{n:missingEn})}</span>}</button>)}
      </span></>}
-    {starters.size>0&&<button type="button" className="ed-starters" onClick={nextStarter}>{tf('فيه {n} حاجة مثال في الصفحة',{n:starters.size})}</button>}
+    {waiting.length>0&&<button type="button" className="ed-starters" onClick={nextStarter}>{tf('فيه {n} حاجة مثال في الصفحة',{n:waiting.length})}</button>}
     {wide&&<span className="sm-seg ed-devices" role="group" aria-label={t('موبايل')+' / '+t('كمبيوتر')}>
      <button type="button" aria-pressed={device==='mobile'} className={device==='mobile'?'on':''} onClick={()=>setDevice('mobile')}>{t('موبايل')}</button>
      <button type="button" aria-pressed={device==='desktop'} className={device==='desktop'?'on':''} onClick={()=>setDevice('desktop')}>{t('كمبيوتر')}</button>
@@ -588,7 +608,7 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
    <button type="button" className="ed-plus" onClick={()=>openGallery(sel)}>{I.plus}<span>{t('أضف قسم')}</span></button>
    <button type="button" onClick={()=>{setSheet(null);setSel(null);setScreen('products');scrollTo?.(0,0)}}>{I.box}<span>{t('المنتجات')}</span></button>
    <button type="button" onClick={()=>setSheet({kind:'pages'})}>{I.pages}<span>{t('الصفحات')}</span></button>
-   <button type="button" disabled={!canUndo} onClick={()=>setHist(h=>h?undo(h):h)}>{I.undo}<span>{t('تراجع')}</span></button>
+   <button type="button" disabled={!canUndo} onClick={()=>{setToast(null);setHist(h=>h?undo(h):h)}}>{I.undo}<span>{t('تراجع')}</span></button>
    {wide&&<button type="button" disabled={!canRedo} onClick={()=>setHist(h=>h?redo(h):h)}>{I.redo}<span>{t('إعادة')}</span></button>}
    {onToday&&<button type="button" className="ed-today" aria-label={todayNew?tf('اللي وصلك: {n} جديد',{n:todayNew}):t('اللي وصلك')} onClick={()=>void leave(onToday)}>{I.inbox}{todayNew>0&&<i className="ed-badge" aria-hidden>{todayNew>99?'99+':todayNew}</i>}<span>{t('اللي وصلك')}</span></button>}
    <button type="button" onClick={()=>setSheet({kind:'more'})}>{I.more}<span>{t('المزيد')}</span></button>

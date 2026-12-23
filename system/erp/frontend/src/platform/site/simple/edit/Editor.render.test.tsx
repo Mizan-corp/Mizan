@@ -5,7 +5,7 @@ import {render,fireEvent,cleanup,waitFor,screen,act,within} from '@testing-libra
 import type {PageNode} from '../../studio/pagetree';
 import {setUILang} from '../../studio/uiStrings';
 import type {SimpleState} from '../simpleApi';
-import Editor from './Editor';
+import Editor,{TOAST_UNDO_MS} from './Editor';
 import {findNode,readText,sections} from './editModel';
 import kit from './kitPages.fixture.json';
 
@@ -67,7 +67,7 @@ beforeEach(()=>{
  }));
  vi.stubGlobal('matchMedia',(q:string)=>({matches:q.includes('reduce'),media:q,addEventListener(){},removeEventListener(){}}));
  vi.stubGlobal('scrollTo',()=>{});vi.stubGlobal('scrollBy',()=>{});
- try{localStorage.clear()}catch{/* jsdom */}
+ try{localStorage.clear();sessionStorage.clear()}catch{/* jsdom */}
  setUILang('ar');
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals();setUILang('en')});
@@ -267,6 +267,58 @@ describe('the on-page editor',()=>{
   expect(saved[at-1]).toBe(rows[3].id);
   expect(saved.length).toBe(rows.length);
  },8000);
+
+ it('keeps «رجّعه» on the screen long enough, and «تراجع» in the bar does the same',async()=>{
+  mount();
+  const doc=await loadFrame();
+  const why=sections(home)[6];
+  fireEvent.click(doc.getElementById(why.id)!);
+  await screen.findByRole('toolbar');
+  fireEvent.click(screen.getByRole('button',{name:/امسح/}));
+  expect(screen.getByText('اتمسح القسم')).toBeTruthy();
+  // still there after the old 3–5 s
+  await act(async()=>{await new Promise(r=>setTimeout(r,3600))});
+  expect(screen.getByText('اتمسح القسم')).toBeTruthy();
+  expect(TOAST_UNDO_MS).toBeGreaterThanOrEqual(10000);
+  // «تراجع» in the bar undoes it too, and puts the note away
+  fireEvent.click(screen.getByRole('button',{name:'تراجع'}));
+  expect(screen.queryByText('اتمسح القسم')).toBeNull();
+  await waitFor(()=>expect(saves().length).toBe(2),{timeout:3000});
+  expect(sections((saves()[0].body as {tree:PageNode}).tree).some(r=>r.id===why.id)).toBe(false);
+  expect(sections((saves()[1].body as {tree:PageNode}).tree).some(r=>r.id===why.id)).toBe(true);
+ },12000);
+
+ it('goes through the examples in turn, skipping the ones kept for now',async()=>{
+  const n=(id:string,type:string,content:PageNode['content']={},settings:PageNode['settings']={},children?:PageNode[]):PageNode=>({id,type,settings,content,...(children?{children}:{})});
+  const leftovers=n('n_root00000000009','section',{},{},[
+   n('n_titlerow0000001','columns',{},{desktop:{columns:1}},[n('n_titlecol0000001','column',{},{desktop:{background:'card'}},[n('n_titlehead000001','heading',{ar:{text:'الرئيسية'}},{desktop:{level:1}})])]),
+   n('n_herorow00000001','columns',{},{desktop:{columns:2}},[
+    n('n_herotext0000001','column',{},{},[n('n_herop0000000001','text',{en:{html:'<p>Your own words go here. Select any element to make this section yours.</p>'}})]),
+    n('n_heroart00000001','column',{},{},[n('n_heroimage000001','image',{en:{alt:'Sculpture'}},{desktop:{art:'sculpture'}})])]),
+   n('n_ownrow000000001','columns',{},{desktop:{columns:1}},[n('n_owncol000000001','column',{},{},[n('n_ownline00000001','text',{ar:{html:'<p>فحص مجاني.</p>'}})])])]);
+  routes['GET /site/pages/pg-home']=()=>({json:{id:'pg-home',slug:'home',titles:{ar:'الرئيسية',en:'Home'},status:'draft',has_draft:true,published:false,draft_tree:leftovers,published_tree:null,edit_token:'t0'}});
+  mount();
+  const doc=await loadFrame();
+  await waitFor(()=>expect(doc.querySelectorAll('.mzx-starter').length).toBe(3));
+  const pill=()=>screen.getByRole('button',{name:/حاجة مثال في الصفحة/});
+  const opened=()=>(document.querySelector('.ed-sheet-head small')?.textContent??'')+'|'+(document.querySelector('.ed-sheet .ed-said')?.textContent??'image');
+  fireEvent.click(pill());
+  const first=opened();
+  // «سيبه دلوقتي» keeps it: the pill counts and visits the others only
+  fireEvent.click(screen.getByRole('button',{name:'سيبه دلوقتي'}));
+  expect(pill().textContent).toBe('فيه 2 حاجة مثال في الصفحة');
+  fireEvent.click(pill());
+  const second=opened();
+  expect(second).not.toBe(first);
+  fireEvent.click(screen.getByRole('button',{name:'اقفل'}));
+  fireEvent.click(pill());
+  const third=opened();
+  expect([first,second]).not.toContain(third);
+  fireEvent.click(screen.getByRole('button',{name:'اقفل'}));
+  // after the last, back to the first one not kept
+  fireEvent.click(pill());
+  expect(opened()).toBe(second);
+ },12000);
 
  it('marks starter content and replaces or removes it in one tap',async()=>{
   const n=(id:string,type:string,content:PageNode['content']={},settings:PageNode['settings']={},children?:PageNode[]):PageNode=>({id,type,settings,content,...(children?{children}:{})});

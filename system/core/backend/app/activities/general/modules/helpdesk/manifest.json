@@ -80,7 +80,7 @@
       "label": "كتالوج الخدمات",
       "type": "boolean",
       "default": false,
-      "description": "Independent module feature, available in every variation. Disabling preserves service records."
+      "description": "يعرض خدماتك وأسعار البداية هنا وفي موقعك. إيقافه لا يحذف الخدمات ولا طلباتها، وترجع كما هي عند تفعيله مرة أخرى."
     },
     {
       "key": "work_completion",

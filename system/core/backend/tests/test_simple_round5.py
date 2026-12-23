@@ -130,6 +130,35 @@ class ShopWrite(Base):
         self.assertEqual(stored['answers']['name'], {'ar': 'وريا', 'en': 'Wirya'})
         self.assertEqual(audit.await_args.args[1:3], ('site_simple_shop', 'draft'))
 
+    async def test_saving_with_no_change_leaves_no_draft(self):
+        """Round 6: «احفظ» on the card with nothing changed made a pending change, because the save
+        rewrote the header (an alt that was the name dropped, a name moved into per-language
+        labels) although visitors read the same. Now it writes nothing."""
+        live = site_service.check_settings({**LIVE, 'header': {**LIVE['header'], 'brand': 'وريا', 'logo': LOGO, 'logo_alt': 'وريا'}})
+        for record in ({}, {menu.DRAFT: None}):
+            s = snap(settings=live, record={k: v for k, v in record.items() if v is not None})
+            db = MagicMock()
+            db.commit, db.rollback = AsyncMock(), AsyncMock()
+            view = menu.shop_view(live['header'])
+            same = shop(token=menu.token(s), name=view['name'], logo=view['logo'], show_name=view['show_name'])
+            with patch.object(simple, 'load_snapshot', AsyncMock(return_value=s)), \
+                    patch('app.platform.audit.service.log', AsyncMock()):
+                out = await menu.put_shop(db, same, SimpleNamespace(id=None, full_name='Owner'))
+            self.assertEqual(out['outcome'], 'unchanged')
+            self.assertNotIn(menu.DRAFT, json.loads(s.record_row.value))
+            self.assertFalse(menu.pending(s))
+
+    def test_what_visitors_read_is_compared_not_how_it_is_written(self):
+        plain = {**LIVE, 'header': {**LIVE['header'], 'links': [{'label': 'الرئيسية', 'href': '/'}]}}
+        labelled = {**LIVE, 'header': {**LIVE['header'], 'links': [{'label': 'الرئيسية', 'labels': {'ar': 'الرئيسية', 'en': 'الرئيسية'}, 'href': '/'}]}}
+        self.assertEqual(menu.visible(plain), menu.visible(labelled))
+        self.assertIs(menu.unless_same(labelled, plain), plain)
+        renamed = {**LIVE, 'header': {**LIVE['header'], 'links': [{'label': 'البيت', 'href': '/'}]}}
+        self.assertIs(menu.unless_same(renamed, plain), renamed)
+        no_bar = {**LIVE, 'header': {k: v for k, v in LIVE['header'].items() if k != 'bar_links'}}
+        self.assertEqual(menu.visible({**no_bar, 'header': {**no_bar['header'], 'bar_links': []}}), menu.visible(no_bar))
+        self.assertNotEqual(menu.visible({**LIVE, 'colors': {'light': {'primary': '#000000'}}}), menu.visible(LIVE))
+
     async def test_a_stale_token_is_refused(self):
         s = snap()
         db = MagicMock()

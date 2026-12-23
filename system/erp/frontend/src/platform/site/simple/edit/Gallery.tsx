@@ -3,7 +3,7 @@
 import {useState} from 'react';
 import type {PageNode} from '../../studio/pagetree';
 import type {MediaClient} from '../../studio/mediaLibrary';
-import {GROUP_NAMES,KINDS,LINK_NAMES,blocked,defaults,money,optionsProblem,type Gallery,type GalleryGroup,type SectionKind,type SectionOptions} from './gallery';
+import {GROUP_NAMES,KINDS,LINK_NAMES,blocked,defaults,money,optionsProblem,productRoom,type Gallery,type GalleryGroup,type SectionKind,type SectionOptions} from './gallery';
 import {PicturePicker,Sheet} from './Sheets';
 import {t,tf} from './editStrings';
 import type {Lang} from './editModel';
@@ -16,7 +16,7 @@ function Seg<T extends string|number>({label,value,items,onPick}:{label:string;v
 const ICON=<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5"/></svg>;
 
 /** A section drawn small, with the shop's own products, categories, services and number. */
-export function Mini({kind,o,g,lang}:{kind:SectionKind;o:SectionOptions;g:Gallery;lang:Lang}){
+export function Mini({kind,o,g,lang,room=12}:{kind:SectionKind;o:SectionOptions;g:Gallery;lang:Lang;room?:number}){
  const d=g.data;
  const name=(p:{name:string;name_en:string|null})=>(lang==='en'&&p.name_en)||p.name;
  const L=(ar:string,en:string)=>lang==='ar'?ar:en;
@@ -24,12 +24,13 @@ export function Mini({kind,o,g,lang}:{kind:SectionKind;o:SectionOptions;g:Galler
   <i>{p.image_url?<img src={p.image_url} alt="" loading="lazy"/>:null}</i><b>{name(p)}</b><small>{money(p.price,lang)}</small></span>)}</div>;
  switch(kind){
   case 'products':{
-   const list=o.pick?.length?d.products.filter(p=>o.pick!.includes(p.id)):d.products.slice(0,o.count??4);
+   // The same rule as the server's: the picked ones, else the newest on the site, as many as fit.
+   const list=o.pick?.length?d.products.filter(p=>o.pick!.includes(p.id)):d.products.slice(0,Math.min(o.count??4,room));
    return <div className="gl-mini"><b className="gl-h">{L('منتجات مختارة','Featured products')}</b>{tiles(list)}</div>;
   }
   case 'category':{
    const cat=d.categories.find(c=>c.id===o.category_id)??d.categories[0];
-   return <div className="gl-mini"><b className="gl-h">{cat?.name??''}</b>{tiles(d.products.filter(p=>p.category_id===cat?.id).slice(0,o.count??4))}</div>;
+   return <div className="gl-mini"><b className="gl-h">{cat?.name??''}</b>{tiles(d.products.filter(p=>p.category_id===cat?.id).slice(0,Math.min(o.count??4,room)))}</div>;
   }
   case 'categories':return <div className="gl-mini"><b className="gl-h">{L('تسوّق بالفئة','Shop by category')}</b>
    <div className="gl-chips">{d.categories.filter(c=>!o.ids||o.ids.includes(c.id)).slice(0,6).map(c=><span key={c.id}>{c.name}<small>{c.count}</small></span>)}</div></div>;
@@ -83,22 +84,26 @@ export default function GallerySheet({gallery,tree,lang,uiLang,media,onAdd,onClo
  const count=(items:number[])=>items.map(n=>[n,String(n)] as [number,string]);
  const productName=(p:{name:string;name_en:string|null})=>(uiLang==='en'&&p.name_en)||p.name;
  const links=d.pages.filter(p=>p in LINK_NAMES&&p!=='/home').map(p=>[p,t(LINK_NAMES[p])] as [string,string]);
+ // Only the counts that fit on this page: the server takes no more, so the preview shows no more.
+ const room=productRoom(tree,gallery.limits).cards;
+ const fitting=gallery.limits.counts.filter(n=>n<=room).length?gallery.limits.counts.filter(n=>n<=room):[Math.max(1,room)];
  return <Sheet title={t(meta.name)} where={t('اختار وبعدين «أضف القسم». الكلام والصور بتغيّرهم بعدين من على الصفحة.')} onClose={onClose}
   foot={<div className="ed-foot-row"><button type="button" className="mz-btn ghost big" onClick={()=>{setKind(null);setError('')}}>{t('رجوع')}</button>
    <button type="button" className="mz-btn primary big ed-done" disabled={busy} aria-busy={busy} onClick={()=>void add()}>{busy&&<span className="sm-spin" aria-hidden/>}{t('أضف القسم')}</button></div>}>
-  <span className="gl-frame gl-big" aria-hidden><Mini kind={kind} o={o} g={gallery} lang={lang}/></span>
+  <span className="gl-frame gl-big" aria-hidden><Mini kind={kind} o={o} g={gallery} lang={lang} room={room}/></span>
   {kind==='products'&&<>
    <Seg label={t('أي منتجات')} value={o.pick?.length?'pick':'new'} items={[['new',t('الأحدث')],['pick',t('أختار بنفسي')]]} onPick={v=>set({pick:v==='pick'?d.products.slice(0,Math.min(4,o.count??4)).map(p=>p.id):[]})}/>
    {o.pick?.length?<div className="ed-field"><span className="ed-field-top"><b>{tf('اختار لحد {n} منتجات',{n:6})}</b></span>
     <div className="gl-picks">{d.products.slice(0,24).map(p=>{const on=!!o.pick?.includes(p.id);return <label key={p.id} className={'gl-pick'+(on?' on':'')}>
      <input type="checkbox" checked={on} disabled={!on&&(o.pick?.length??0)>=6} onChange={e=>set({pick:e.target.checked?[...(o.pick??[]),p.id]:(o.pick??[]).filter(x=>x!==p.id)})}/>
      <i>{p.image_url?<img src={p.image_url} alt="" loading="lazy"/>:null}</i><span>{productName(p)}</span></label>})}</div></div>
-   :<Seg label={t('عدد المنتجات')} value={o.count} items={count(gallery.limits.counts)} onPick={v=>set({count:v})}/>}
+   :<><Seg label={t('عدد المنتجات')} value={o.count} items={count(fitting)} onPick={v=>set({count:v})}/>
+    <p className="ed-hint">{t('بنحط أحدث منتجاتك اللي في الموقع، هي نفسها اللي فوق. منتج جديد بيظهر في المتجر لوحده، وتقدر تحطه هنا من «أختار بنفسي».')}</p></>}
   </>}
   {kind==='category'&&<>
    <label className="ed-field"><span className="ed-field-top"><b>{t('أي فئة')}</b></span>
     <select className="sm-inp" value={o.category_id} onChange={e=>set({category_id:e.target.value})}>{d.categories.map(c=><option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}</select></label>
-   <Seg label={t('عدد المنتجات')} value={o.count} items={count(gallery.limits.counts)} onPick={v=>set({count:v})}/>
+   <Seg label={t('عدد المنتجات')} value={o.count} items={count(fitting)} onPick={v=>set({count:v})}/>
    <p className="ed-hint">{t('القسم بياخد منتجات الفئة اللي في الموقع دلوقتي.')}</p>
   </>}
   {kind==='categories'&&<div className="ed-field"><span className="ed-field-top"><b>{t('الفئات اللي تظهر')}</b></span>

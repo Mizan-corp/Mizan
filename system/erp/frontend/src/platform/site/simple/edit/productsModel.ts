@@ -46,3 +46,20 @@ export function priceInput(price:string|number|null):string{
  if(price===null||price===''||!Number.isFinite(n))return '';
  return String(Math.round(n*100)/100);
 }
+
+/** «غيّر أسعار كتير»: a price typed in one row, with the price it had. Nothing is written while
+    typing; «احفظ الأسعار» writes them together (see Products.tsx for why). */
+export type PriceEdit={id:string;was:string;typed:string;name:string};
+export type PriceChange={id:string;was:string;value:string;name:string};
+
+/** The rows «احفظ الأسعار» would write, and the rows whose typing is not a price. A row typed back
+    to its old price is no change. */
+export function priceChanges(edits:Record<string,PriceEdit>):{ready:PriceChange[];bad:string[]}{
+ const ready:PriceChange[]=[],bad:string[]=[];
+ for(const e of Object.values(edits)){
+  const value=parsePrice(e.typed);
+  if(value===null){if(e.typed.trim()!==e.was.trim())bad.push(e.id);continue}
+  if(Number(value)!==Number(parsePrice(e.was)??NaN))ready.push({id:e.id,was:e.was,value,name:e.name});
+ }
+ return {ready,bad};
+}

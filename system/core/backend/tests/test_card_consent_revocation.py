@@ -53,6 +53,17 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                      if getattr(getattr(c, 'left', None), 'name', None) == 'id' and isinstance(getattr(c, 'right', None), BindParameter)]
         assert in_values == [[P1]], in_values
 
+    async def test_picked_products_keep_the_order_they_were_picked_in(self):
+        # Round 6: the Simple Studio's gallery previews the newest first; the section showed
+        # them by id. The database answers by id, the section shows them as picked.
+        self.settings(policy([P1, P2]), [P1, P2])
+        r = MagicMock(); r.all.return_value = [(P1, 'One', None), (P2, 'Two', None)]; self.db.execute.return_value = r
+        rows = await c.read_cards(self.db, self.ctx, 6, products=[str(P2), str(P1)])
+        self.assertEqual([x['name'] for x in rows], ['Two', 'One'])
+        self.settings(policy([P1, P2]), [P1, P2])
+        rows = await c.read_cards(self.db, self.ctx, 1, products=[str(P2), str(P1)])
+        self.assertEqual([x['name'] for x in rows], ['Two'])
+
     async def test_fully_revoked_selection_returns_no_rows_without_query(self):
         self.settings(policy([P2]), [P2])
         self.assertEqual(await c.read_cards(self.db, self.ctx, 6, products=[str(P1)]), [])

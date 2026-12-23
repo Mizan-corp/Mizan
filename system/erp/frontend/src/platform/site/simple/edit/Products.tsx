@@ -7,7 +7,7 @@ import {SiteApiError} from '../../studio/sitePages';
 import type {ProductFilter,ProductRow,ProductSwitches,SimpleClient} from '../simpleApi';
 import {PRODUCTS_CONSENT_VERSION} from '../simpleApi';
 import {pictureProblem,type EditClient} from './editApi';
-import {createBody,formProblem,priceInput,priceLabel,updateBody,type ProductForm} from './productsModel';
+import {createBody,formProblem,priceChanges,priceInput,priceLabel,updateBody,type PriceChange,type PriceEdit,type ProductForm} from './productsModel';
 import {parsePrice,type Lang} from './editModel';
 import {CAMERA,Sheet} from './Sheets';
 import {t,tf} from './editStrings';
@@ -102,7 +102,13 @@ export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged}:{s
  const [items,setItems]=useState<ProductRow[]>([]),[pages,setPages]=useState(1),[total,setTotal]=useState(0),[loading,setLoading]=useState(true);
  const [categories,setCategories]=useState<{id:string;name:string}[]>([]);
  const [form,setForm]=useState<ProductRow|'new'|null>(null);
- const [quick,setQuick]=useState(false),[prices,setPrices]=useState<Record<string,string>>({}),[saved,setSaved]=useState<Record<string,'ok'|'bad'|'busy'>>({});
+ // «غيّر أسعار كتير» writes nothing while typing: «احفظ الأسعار» writes the typed prices together,
+ // «إلغاء» drops them, and the last batch saved can be put back. A mistyped price (2650 for 265)
+ // never reaches the till or the live site just because the finger left the box, the owner sees
+ // every change beside its old price before it counts, and one tap takes a wrong batch back.
+ const [quick,setQuick]=useState(false),[edits,setEdits]=useState<Record<string,PriceEdit>>({});
+ const [rowState,setRowState]=useState<Record<string,'saved'|'failed'>>({}),[lastBatch,setLastBatch]=useState<PriceChange[]|null>(null);
+ const [saving,setSaving]=useState(false),[leaving,setLeaving]=useState(false),[badRows,setBadRows]=useState<string[]>([]);
  const [error,setError]=useState(''),[busy,setBusy]=useState<string|null>(null),[reload,setReload]=useState(0);
  const seq=useRef(0);
  const loadSwitches=()=>simple.switches().then(r=>{setSw(r);setDenied(false)}).catch(e=>{if(e instanceof SiteApiError&&e.status===403)setDenied(true)});
@@ -147,15 +153,45 @@ export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged}:{s
   catch(e){setError(problem(e,t('مقدرناش نرفع الصورة. جرّب تاني.')))}
   finally{setBusy(null)}
  }
- async function savePrice(r:ProductRow){
-  const typed=prices[r.id];
-  if(typed===undefined||typed===priceInput(r.price))return;
-  const value=parsePrice(typed);
-  if(value===null){setSaved(s=>({...s,[r.id]:'bad'}));return}
-  setSaved(s=>({...s,[r.id]:'busy'}));
-  try{await edit.setPrice(r.id,value);setItems(list=>list.map(x=>x.id===r.id?{...x,price:value}:x));setSaved(s=>({...s,[r.id]:'ok'}));onChanged()}
-  catch(e){setSaved(s=>({...s,[r.id]:'bad'}));setError(problem(e,t('مقدرناش نسجّل السعر. جرّب تاني.')))}
+ const pending=priceChanges(edits);
+ async function writePrices(list:PriceChange[],to:'value'|'was'):Promise<{ok:PriceChange[];failed:PriceChange[]}>{
+  const ok:PriceChange[]=[],failed:PriceChange[]=[];
+  for(const c of list){
+   const value=to==='value'?c.value:(parsePrice(c.was)??c.was);
+   try{await edit.setPrice(c.id,value);ok.push(c);setItems(rows=>rows.map(x=>x.id===c.id?{...x,price:value}:x))}
+   catch{failed.push(c)}
+  }
+  return {ok,failed};
  }
+ async function savePrices(){
+  const {ready,bad}=priceChanges(edits);
+  setBadRows(bad);setError('');
+  if(bad.length){setError(t('في سعر مش مكتوب بالأرقام. صلّحه أو امسحه، وبعدين احفظ.'));return false}
+  if(!ready.length){closeQuick();return true}
+  setSaving(true);
+  const {ok,failed}=await writePrices(ready,'value');
+  setSaving(false);
+  setRowState(Object.fromEntries([...ok.map(c=>[c.id,'saved']),...failed.map(c=>[c.id,'failed'])]));
+  setLastBatch(ok.length?ok:null);
+  if(ok.length)onChanged();
+  if(failed.length){
+   setError(tf('{n} سعر ما اتحفظش. جرّب تاني.',{n:failed.length}));
+   setEdits(e=>Object.fromEntries(Object.entries(e).filter(([id])=>failed.some(c=>c.id===id))));
+   return false;
+  }
+  closeQuick();
+  return true;
+ }
+ async function undoBatch(){
+  if(!lastBatch)return;
+  setSaving(true);setError('');
+  const {failed}=await writePrices(lastBatch,'was');
+  setSaving(false);
+  setRowState({});setLastBatch(null);onChanged();
+  if(failed.length)setError(tf('{n} سعر ما رجعش. جرّب تاني.',{n:failed.length}));
+ }
+ function closeQuick(){setQuick(false);setEdits({});setBadRows([]);setLeaving(false)}
+ function back(){if(quick&&(pending.ready.length||pending.bad.length)){setLeaving(true);return}onClose()}
  const counts=sw?.counts;
  if(denied)return <div className="pr-screen">
   <header className="pr-head"><h1>{t('المنتجات')}</h1><button type="button" className="mz-btn ghost" onClick={onClose}>{t('رجوع لموقعك')}</button></header>
@@ -165,8 +201,8 @@ export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged}:{s
   <header className="pr-head">
    <h1>{t('المنتجات')}</h1>
    <span className="pr-head-btns">
-    <button type="button" className={'mz-btn '+(quick?'primary':'soft pr-soft')} onClick={()=>{setQuick(!quick);setPrices({});setSaved({})}}>{quick?t('خلصت الأسعار'):t('غيّر أسعار كتير')}</button>
-    <button type="button" className="mz-btn ghost" onClick={onClose}>{t('رجوع لموقعك')}</button>
+    {!quick&&<button type="button" className="mz-btn soft pr-soft" onClick={()=>{setQuick(true);setEdits({});setRowState({});setError('')}}>{t('غيّر أسعار كتير')}</button>}
+    <button type="button" className="mz-btn ghost" onClick={back}>{t('رجوع لموقعك')}</button>
    </span>
   </header>
   <section className="pr-card" aria-label={t('على الموقع')}>
@@ -181,20 +217,32 @@ export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged}:{s
   <input className="sm-inp" type="search" value={q} placeholder={t('دوّر على منتج')} aria-label={t('دوّر على منتج')} onChange={e=>{setQ(e.target.value);setPage(1)}}/>
   <div className="sm-chips pr-chips" role="group" aria-label={t('اعرض')}>{([['all',t('الكل'),counts?.active],['no_photo',t('من غير صورة'),counts?.no_photo],['off',t('مش في الموقع'),counts?counts.active-counts.on_site:undefined]] as [ProductFilter,string,number|undefined][]).map(([k,label,n])=>
    <button key={k} type="button" aria-pressed={filter===k} className={filter===k?'on':''} onClick={()=>{setFilter(k);setPage(1)}}>{label}{n!==undefined&&<b> {n}</b>}</button>)}</div>
-  {quick&&<p className="ed-hint">{t('اكتب السعر الجديد وكمّل على اللي بعده. كل سعر بيتحفظ لوحده ويظهر في الكاشير والموقع.')}</p>}
+  {quick&&<p className="ed-hint">{t('اكتب الأسعار الجديدة. مفيش حاجة بتتغيّر في الكاشير والموقع غير لما تدوس «احفظ الأسعار».')}</p>}
+  {leaving&&<div className="sm-err-box pr-leaving" role="alert"><p>{tf('عندك {n} سعر لسه ما اتحفظش.',{n:pending.ready.length+pending.bad.length})}</p>
+   <div className="sm-row-btns"><button type="button" className="mz-btn primary" disabled={saving} onClick={()=>void savePrices().then(ok=>{if(ok)onClose()})}>{t('احفظ الأسعار')}</button>
+    <button type="button" className="mz-btn ghost" onClick={()=>{closeQuick();onClose()}}>{t('اخرج من غير حفظ')}</button></div></div>}
+  {lastBatch&&!quick&&<div className="sm-known pr-batch" role="status"><span>{lastBatch.length===1?t('اتحفظ سعر واحد في المخزن والكاشير والموقع.'):tf('اتحفظت {n} أسعار في المخزن والكاشير والموقع.',{n:lastBatch.length})}</span>
+   <button type="button" className="mz-btn ghost" disabled={saving} onClick={()=>void undoBatch()}>{t('رجّع الأسعار اللي قبلها')}</button></div>}
   {error&&<p className="sm-err" role="alert">{error}</p>}
   <ul className="pr-list" aria-busy={loading}>
    {items.map(r=><li key={r.id} className={busy===r.id?'is-busy':''}>
     {r.image_url&&r.has_image_record?<button type="button" className="pr-img" aria-label={tf('صورة {name}',{name:name(r)})} onClick={()=>setForm(r)}><img src={r.image_url} alt="" loading="lazy"/></button>
      :<label className="pr-img is-empty"><input type="file" accept="image/*" hidden onChange={e=>void photo(r,e.target.files?.[0])}/>{CAMERA}<b>{t('صورة')}</b></label>}
-    <button type="button" className="pr-t" onClick={()=>setForm(r)}><b>{name(r)}</b><small>{[priceLabel(r.price,uiLang),category(r)].filter(Boolean).join(' · ')}</small></button>
-    {quick?<span className="pr-quick"><input className="sm-inp" inputMode="decimal" dir="ltr" aria-label={tf('سعر {name}',{name:name(r)})} value={prices[r.id]??priceInput(r.price)}
-      onChange={e=>{const v=e.target.value;setPrices(p=>({...p,[r.id]:v}));setSaved(s=>{const n={...s};delete n[r.id];return n})}} onBlur={()=>void savePrice(r)} onKeyDown={e=>{if(e.key==='Enter')void savePrice(r)}}/>
-      <i className={'pr-mark is-'+(saved[r.id]??'')} aria-live="polite">{saved[r.id]==='ok'?'✓':saved[r.id]==='bad'?'!':''}</i></span>
+    <button type="button" className="pr-t" onClick={()=>setForm(r)}><b>{name(r)}</b><small>{[priceLabel(r.price,uiLang),category(r)].filter(Boolean).join(' · ')}</small>
+     {rowState[r.id]&&<span className={'pr-rowstate is-'+rowState[r.id]} aria-live="polite">{rowState[r.id]==='saved'?t('اتحفظ ✓'):t('ما اتحفظش')}</span>}</button>
+    {quick?<span className={'pr-quick'+(pending.ready.some(c=>c.id===r.id)?' is-changed':'')+(badRows.includes(r.id)?' is-bad':'')}>
+      <input className="sm-inp" inputMode="decimal" dir="ltr" aria-label={tf('سعر {name}',{name:name(r)})} value={edits[r.id]?.typed??priceInput(r.price)}
+       onChange={e=>{const typed=e.target.value;setEdits(x=>({...x,[r.id]:{id:r.id,was:x[r.id]?.was??priceInput(r.price),typed,name:name(r)}}));setBadRows(b=>b.filter(id=>id!==r.id))}}/>
+      {pending.ready.some(c=>c.id===r.id)&&<small>{tf('كان {price}',{price:priceLabel(edits[r.id].was,uiLang)})}</small>}
+      {badRows.includes(r.id)&&<small className="pr-bad">{t('اكتب رقم')}</small>}</span>
      :<span className="pr-on"><Toggle id={'pr-on-'+r.id} on={r.on_site} disabled={busy===r.id} label={tf('{name} في الموقع',{name:name(r)})} onChange={on=>void flip(r,on)}/><small>{t('في الموقع')}</small></span>}
    </li>)}
    {!loading&&!items.length&&<li className="pr-empty">{t('مفيش منتجات هنا.')}</li>}
   </ul>
+  {quick&&<div className="pr-savebar" role="group" aria-label={t('غيّر أسعار كتير')}>
+   <button type="button" className="mz-btn primary big" disabled={saving} aria-busy={saving} onClick={()=>void savePrices()}>{saving&&<span className="sm-spin" aria-hidden/>}{pending.ready.length?tf('احفظ الأسعار ({n})',{n:pending.ready.length}):t('احفظ الأسعار')}</button>
+   <button type="button" className="mz-btn ghost big" disabled={saving} onClick={closeQuick}>{t('إلغاء')}</button>
+  </div>}
   {pages>1&&<div className="sm-row-btns pr-pages"><button type="button" className="mz-btn ghost" disabled={page<=1} onClick={()=>setPage(page-1)}>{t('السابق')}</button>
    <span className="sm-hint">{tf('صفحة {n} من {m} · {total} منتج',{n:page,m:pages,total})}</span>
    <button type="button" className="mz-btn ghost" disabled={page>=pages} onClick={()=>setPage(page+1)}>{t('اللي بعده')}</button></div>}

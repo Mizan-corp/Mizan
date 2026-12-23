@@ -269,7 +269,7 @@ async def put_translations(db, body: TranslationsIn, user) -> dict:
             value = copy.deepcopy(menu.effective(snap))
             for item, text in chrome_changes:
                 _set_chrome(value, item, text)
-            value = site_service.check_settings(value)
+            value = menu.unless_same(site_service.check_settings(value), menu.effective(snap))
             if snap.record is None:
                 raise HTTPException(409, menu.MSG_NOT_BUILT)
             await menu.write_chrome(db, snap, dict(snap.record), value)
