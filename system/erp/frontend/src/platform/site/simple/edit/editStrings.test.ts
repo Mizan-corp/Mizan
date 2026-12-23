@@ -30,6 +30,8 @@ describe('the editor speaks Arabic and English',()=>{
   const gallery=readFileSync(dir+'gallery.ts','utf8');
   for(const m of gallery.matchAll(/(?:name|line):'([^']+)'|:'([^']*[\u0600-\u06FF][^']*)'/g)){const k=m[1]??m[2];if(k&&!known(k))missing.push('gallery: '+k)}
   for(const m of gallery.matchAll(/return '([^']+)'/g))if(!known(m[1]))missing.push('gallery: '+m[1]);
+  const products=readFileSync(dir+'productsModel.ts','utf8');
+  for(const m of products.matchAll(/return '([^']+)'/g))if(!known(m[1]))missing.push('productsModel: '+m[1]);
   expect(missing).toEqual([]);
  });
 });

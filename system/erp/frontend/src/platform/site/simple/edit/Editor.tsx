@@ -18,8 +18,11 @@ import {backgroundOf,backgroundSlot,change,findNode,groupAt,groupIndexOf,groupLo
  setImage,setText,textIsPlain,undo,
  type History,type Lang,type Target,type TextField} from './editModel';
 import {dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
-import {PhotoSheet,ProductSheet,Sheet,TextSheet} from './Sheets';
+import {PhotoSheet,ProductSheet,Sheet,StarterSheet,TextSheet} from './Sheets';
+import {photoForSample,removeNode,sampleArt,starterNodes,type StarterKind} from './starter';
+import {markStarter} from './frameDoc';
 import GallerySheet from './Gallery';
+import ProductsScreen from './Products';
 import {optionsBody,type Gallery,type SectionKind,type SectionOptions} from './gallery';
 import {t,tf} from './editStrings';
 import '../toggle.css';
@@ -28,6 +31,7 @@ import './edit.css';
 
 const COACH_KEY='mizan.simple.edit.coach';
 const I={
+ box:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>,
  plus:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>,
  pages:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>,
  undo:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>,
@@ -50,6 +54,7 @@ type SheetState=
  | {kind:'image'|'background';id:string}
  | {kind:'product';productId:string}
  | {kind:'gallery';after:number|null}
+ | {kind:'starter';id:string;what:StarterKind}
  | {kind:'pages'}|{kind:'more'};
 type Toast={msg:string;action?:{label:string;run:()=>void}};
 type Save='idle'|'saving'|'saved'|'error'|'conflict';
@@ -57,6 +62,8 @@ type Save='idle'|'saving'|'saved'|'error'|'conflict';
 const KIND_LABEL:Record<string,string>={products:'منتجات',category:'منتجات الفئة',cart:'السلة',checkout:'إتمام الطلب',services_catalog:'الخدمات',
  service_request:'طلب خدمة',form:'رسالة',maintenance_track:'تتبع الصيانة',account:'حسابي',list:'قائمة',banner:'بانر',image:'صورة',text:'قسم'};
 
+// A frame's page is listened to once, however often it reports loading.
+const wiredDocs=new WeakSet<Document>();
 function wideScreen(){return typeof innerWidth==='number'&&innerWidth>=1024}
 /** The drawn page's own height (not the frame's), so the frame can shrink when the page does. */
 function docHeight(doc:Document){return Math.max(320,doc.documentElement.offsetHeight||doc.documentElement.scrollHeight)}
@@ -90,6 +97,8 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  const [wide,setWide]=useState(wideScreen);
  const [device,setDevice]=useState<'mobile'|'desktop'>(wideScreen()?'desktop':'mobile');
  const [customer,setCustomer]=useState(false);
+ // «المنتجات» opens over the page; the page comes back drawn again with what changed.
+ const [screen,setScreen]=useState<'page'|'products'>('page');
  const [sel,setSel]=useState<number|null>(null);
  const [sheet,setSheetState]=useState<SheetState|null>(null);
  // A sheet covers the note at the bottom, so opening one puts the note away.
@@ -113,6 +122,8 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  // the drawn page, double-buffered so a redraw never blanks the screen
  const [frames,setFrames]=useState<{key:number;html:string}[]>([]),[shown,setShown]=useState(0),[height,setHeight]=useState(600);
  const [drawError,setDrawError]=useState(''),[redraw,setRedraw]=useState(0);
+ // Bumped on every load of a frame, so the marks are put on the page that is really there.
+ const [wired,setWired]=useState(0);
  const frameEls=useRef(new Map<number,HTMLIFrameElement>());
  const productsRef=useRef<Record<string,string>>({});
  const drawSeq=useRef(0),typing=useRef(false);
@@ -229,6 +240,30 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  }
  async function leave(then:()=>void){await flush();then()}
 
+ // ---- starter content: the gentle «ده كلام مثال» marks ----
+ const isHome=!!page&&(page.is_home||page.role==='home'||page.slug==='home');
+ const starters=useMemo(()=>starterNodes(hist?.tree,{home:isHome,titles:(page?names.get(page.slug):undefined)??{},lines:gallery?.starter??[]}),[hist?.tree,isHome,page,gallery]);
+ const productPhotos=(gallery?.data.products??[]).filter(p=>p.image_url).map(p=>({url:p.image_url!,label:(uiLang==='en'&&p.name_en)||p.name,name:p.name,name_en:p.name_en}));
+ function nextStarter(){
+  const ids=[...starters.keys()];
+  if(!ids.length||!hist)return;
+  const doc=visibleDoc(),frame=frameEls.current.get(shownRef.current);
+  // the first one below what is on the screen now, else the first on the page
+  const below=ids.find(id=>{const el=doc?.getElementById(id);return el&&frame?frame.getBoundingClientRect().top+el.getBoundingClientRect().top>140:false})??ids[0];
+  const el=doc?.getElementById(below);
+  if(el&&frame)scrollBy?.({top:frame.getBoundingClientRect().top+el.getBoundingClientRect().top-120,behavior:'smooth'});
+  setSel(groupIndexOf(hist.tree,[below]));
+  setSheet({kind:'starter',id:below,what:starters.get(below)!});
+ }
+ function takeOff(id:string){
+  const tree=treeRef.current;
+  if(!tree)return;
+  const next=removeNode(tree,id);
+  if(next===tree)return;
+  apply(next);setSheet(null);setSel(null);
+  say(t('اتشالت'),{label:t('رجّعه'),run:()=>setHist(h=>h?undo(h):h)});
+ }
+
  // ---- sections ----
  // `sel` is a section as the owner sees it: a group of rows (a title band goes with its cards).
  const rows=sections(hist?.tree);
@@ -297,6 +332,8 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
   if(el.closest?.('[data-mzx-add]')){openGallery(sel);return}
   const index=groupIndexOf(tree,chain);
   setSel(index);
+  const sample=chain.find(id=>starters.has(id));
+  if(sample){setSheet({kind:'starter',id:sample,what:starters.get(sample)!});return}
   const target=resolveTap(tree,chain,productsRef.current,iconRow(el));
   switch(target.kind){
    case 'text':setSheet({kind:'text',target});break;
@@ -316,11 +353,14 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
   const doc=frame?.contentDocument;
   if(!doc)return;
   injectStyle(doc);
-  doc.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();onTap.current(e.target as Element,e)},true);
-  doc.addEventListener('submit',e=>e.preventDefault(),true);
+  if(!wiredDocs.has(doc)){
+   wiredDocs.add(doc);
+   doc.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();onTap.current(e.target as Element,e)},true);
+   doc.addEventListener('submit',e=>e.preventDefault(),true);
+  }
   const measure=()=>{if(shownRef.current===key)setHeight(docHeight(doc))};
   doc.querySelectorAll('img').forEach(img=>img.addEventListener('load',measure));
-  setShown(key);shownRef.current=key;
+  setShown(key);shownRef.current=key;setWired(n=>n+1);
   setHeight(docHeight(doc));
   setFrames(f=>f.filter(x=>x.key>=key));
   for(const k of [...frameEls.current.keys()])if(k<key)frameEls.current.delete(k);
@@ -331,8 +371,9 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  useEffect(()=>{
   const doc=visibleDoc(),tree=hist?.tree;
   if(!doc||!tree)return;
-  if(customer){markEditable(doc,()=>null);markSection(doc,null,'');return}
+  if(customer){markEditable(doc,()=>null);markSection(doc,null,'');markStarter(doc,[]);markAddHere(doc,null,'');return}
   markEditable(doc,id=>resolveTap(tree,[id],productsRef.current).kind);
+  markStarter(doc,[...starters].map(([id,what])=>[id,what==='image'?t('ده صورة مثال'):t('ده كلام مثال')]));
   const el=markSection(doc,selRows.map(r=>r.id),selRow?sectionLabel(selRow):'',reveal.current);
   markAddHere(doc,selRows.length&&!sheet?selRows[selRows.length-1].id:null,t('+ أضف قسم هنا'));
   const frame=frameEls.current.get(shownRef.current);
@@ -343,7 +384,7 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
    const top=frame.getBoundingClientRect().top+el.getBoundingClientRect().top;
    if(top<80||top>innerHeight*0.6)scrollBy?.({top:top-90,behavior:'smooth'});
   }
- },[shown,sel,customer,hist?.tree,lang,sheet]);
+ },[shown,wired,sel,customer,hist?.tree,lang,sheet,starters]);
 
  // keep what is being edited in sight, above the sheet
  useEffect(()=>{
@@ -443,9 +484,9 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
    const n=findNode(tree,id);
    if(!n)return null;
    const bg=sheet.kind==='background';
-   return <PhotoSheet where={where(rowOf(id))} background={bg} src={bg?backgroundOf(n):imageSrc(n,lang)} langs={langs} current={lang}
+   return <PhotoSheet where={where(rowOf(id))} background={bg} decorative={sampleArt(n)} productPhotos={productPhotos} src={bg?backgroundOf(n):imageSrc(n,lang)} langs={langs} current={lang}
     alts={{ar:imageAlt(n,'ar'),en:imageAlt(n,'en')}} media={media}
-    onPick={url=>apply(bg?setBackground(treeRef.current!,id,url):setImage(treeRef.current!,id,url,langs))}
+    onPick={url=>{const cur=treeRef.current!;const was=findNode(cur,id);const next=bg?setBackground(cur,id,url):setImage(cur,id,url,langs);apply(was&&sampleArt(was)?photoForSample(next,id,url,{}):next)}}
     onAlt={(l,v)=>apply(setAlt(treeRef.current!,id,l,v),`alt:${id}:${l}`)}
     onRemove={bg?()=>{apply(setBackground(treeRef.current!,id,null));setSheet(null)}:undefined}
     onClose={()=>setSheet(null)}/>;
@@ -457,6 +498,18 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
      <i className="sm-dot" aria-hidden/><span className="sm-opt-t"><b>{titleOf(p)}</b><small dir="ltr" className="ed-addr">/{p.is_home?'':p.slug}</small></span></button>)}
    </div>
   </Sheet>;
+  if(sheet.kind==='starter'){
+   const {id,what}=sheet;
+   const n=findNode(tree,id);
+   if(!n)return null;
+   const target=resolveTap(tree,[id],{});
+   const said=n.type==='heading'?readText(n,'text',lang)||readText(n,'text',lang==='ar'?'en':'ar'):n.type==='text'?readText(n,'html',lang)||readText(n,'html',lang==='ar'?'en':'ar'):'';
+   return <StarterSheet kind={what} where={where(rowOf(id))} said={said} productPhotos={productPhotos} canRemove={removeNode(tree,id)!==tree}
+    onWrite={()=>{if(target.kind==='text')setSheet({kind:'text',target})}}
+    onPhoto={()=>setSheet({kind:'image',id})}
+    onPickPhoto={p=>{const prod=productPhotos.find(x=>x.url===p.url);apply(photoForSample(setImage(treeRef.current!,id,p.url,langs),id,p.url,{ar:prod?.name,en:prod?.name_en??prod?.name}));setSheet(null);say(t('اتحطت صورة المنتج'))}}
+    onRemove={()=>takeOff(id)} onClose={()=>setSheet(null)}/>;
+  }
   if(sheet.kind==='gallery'&&gallery){const after=sheet.after;return <GallerySheet gallery={gallery} tree={tree} lang={lang} uiLang={uiLang} media={media}
    onAdd={(kind,o)=>addSection(kind,o,after)} onClose={()=>setSheet(null)}/>}
   if(sheet.kind==='more')return <Sheet title={t('المزيد')} onClose={()=>setSheet(null)}>
@@ -476,6 +529,10 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  const slot=selRows.length===1?backgroundSlot(selRows[0]):null;
  const locked=sel!==null&&hist?groupLocked(hist.tree,sel):false;
 
+ if(screen==='products')return <div dir={uiDir(uiLang)} lang={uiLang} className="mz-home mz-simple ed ed-products">
+  <ProductsScreen simple={simple} edit={edit} uiLang={uiLang} onClose={()=>{setScreen('page');setFrames([]);setRedraw(n=>n+1);loadGallery();scrollTo?.(0,0)}} onChanged={()=>{}}/>
+ </div>;
+
  return <div dir={uiDir(uiLang)} lang={uiLang} className={'mz-home mz-simple ed'+(wide?' is-wide':'')+(customer?' is-customer':'')+(sheet&&wide?' has-panel':'')}>
   <header className="ed-top">
    <button type="button" className="mz-logo-mark sm-mark ed-mark" aria-label={t('موقعك')} onClick={()=>void leave(onBack)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M12 4v13M8 20h8M4 8h16"/><circle cx="7" cy="12.5" r="2.6"/><circle cx="17" cy="12.5" r="2.6"/></svg></button>
@@ -494,11 +551,12 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
     <button type="button" className="mz-btn ghost" onClick={()=>{const id=pageId;setPageId(null);setTimeout(()=>setPageId(id),0)}}>{t('افتحها تاني')}</button></div>}
    {coach&&!customer&&<div className="ed-coach" role="note"><p>{t('ده موقعك زي ما العميل هيشوفه. دوس على أي كلام أو صورة أو منتج عشان تغيّره. العلامات والزراير الخضرا دي ليك انت بس، والعميل مش بيشوفها. كل حاجة بتتحفظ لوحدها.')}</p>
     <button type="button" className="mz-btn" onClick={dismissCoach}>{t('فهمت')}</button></div>}
-   {!customer&&(langs.length>1||wide)&&<div className="ed-strip">
+   {!customer&&(langs.length>1||wide||starters.size>0)&&<div className="ed-strip">
     {langs.length>1&&<><span className="ed-strip-lbl">{t('بتعدّل النسخة')}</span>
      <span className="sm-seg" role="group" aria-label={t('بتعدّل النسخة')}>
       {langs.map(l=><button key={l} type="button" lang={l} aria-pressed={lang===l} className={lang===l?'on':''} onClick={()=>{setLang(l);setSel(null)}}>{l==='ar'?'عربي':'English'}{l==='en'&&missingEn>0&&<span className="ed-cnt">{tf('{n} ناقص',{n:missingEn})}</span>}</button>)}
      </span></>}
+    {starters.size>0&&<button type="button" className="ed-starters" onClick={nextStarter}>{tf('فيه {n} حاجة مثال في الصفحة',{n:starters.size})}</button>}
     {wide&&<span className="sm-seg ed-devices" role="group" aria-label={t('موبايل')+' / '+t('كمبيوتر')}>
      <button type="button" aria-pressed={device==='mobile'} className={device==='mobile'?'on':''} onClick={()=>setDevice('mobile')}>{t('موبايل')}</button>
      <button type="button" aria-pressed={device==='desktop'} className={device==='desktop'?'on':''} onClick={()=>setDevice('desktop')}>{t('كمبيوتر')}</button>
@@ -528,10 +586,10 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
 
   {!customer&&<nav className="ed-bar" aria-label={t('عدّل موقعك')}>
    <button type="button" className="ed-plus" onClick={()=>openGallery(sel)}>{I.plus}<span>{t('أضف قسم')}</span></button>
+   <button type="button" onClick={()=>{setSheet(null);setSel(null);setScreen('products');scrollTo?.(0,0)}}>{I.box}<span>{t('المنتجات')}</span></button>
    <button type="button" onClick={()=>setSheet({kind:'pages'})}>{I.pages}<span>{t('الصفحات')}</span></button>
    <button type="button" disabled={!canUndo} onClick={()=>setHist(h=>h?undo(h):h)}>{I.undo}<span>{t('تراجع')}</span></button>
    {wide&&<button type="button" disabled={!canRedo} onClick={()=>setHist(h=>h?redo(h):h)}>{I.redo}<span>{t('إعادة')}</span></button>}
-   {!wide&&<button type="button" onClick={()=>{setCustomer(true);setSel(null)}}>{I.eye}<span>{t('شوفه زي العميل')}</span></button>}
    {onToday&&<button type="button" className="ed-today" aria-label={todayNew?tf('النهارده: {n} جديد',{n:todayNew}):t('النهارده')} onClick={()=>void leave(onToday)}>{I.inbox}{todayNew>0&&<i className="ed-badge" aria-hidden>{todayNew>99?'99+':todayNew}</i>}<span>{t('النهارده')}</span></button>}
    <button type="button" onClick={()=>setSheet({kind:'more'})}>{I.more}<span>{t('المزيد')}</span></button>
   </nav>}

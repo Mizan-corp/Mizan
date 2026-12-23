@@ -89,6 +89,21 @@ export function markSection(doc:Document,ids:string|string[]|null,label:string,f
  return els[0];
 }
 
+/** The gentle «ده كلام مثال» mark on starter content (the editor's own, never published). */
+export function markStarter(doc:Document,marks:[string,string][]){
+ doc.querySelectorAll('.mzx-starter').forEach(e=>e.classList.remove('mzx-starter'));
+ doc.querySelectorAll('.mzx-starter-tag').forEach(e=>e.remove());
+ for(const [id,label] of marks){
+  const el=doc.getElementById(id);
+  if(!el)continue;
+  el.classList.add('mzx-starter');
+  const tag=doc.createElement('span');
+  tag.className='mzx-starter-tag';
+  tag.textContent=label;
+  el.appendChild(tag);
+ }
+}
+
 /** «+ أضف قسم هنا» after one section, inside the page (the editor's own mark, never published). */
 export function markAddHere(doc:Document,afterId:string|null,label:string){
  doc.querySelectorAll('.mzx-add').forEach(e=>e.remove());

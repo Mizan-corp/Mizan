@@ -47,7 +47,7 @@ function baseRoutes(){
   'GET /site/module-settings/inventory/simple':()=>({json:{consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'w',recorded_schema:4,show_prices:true,show_images:true,currency:'EGP',on_site:['p1'],counts:{active:1,on_site:1,no_photo:1},limit:200,needs_align:[],public_ready:true}}),
   'PUT /site/module-settings/inventory/simple/products':()=>({json:{on_site_count:0,changed:1,unchanged:0,dropped_inactive:0,categories_added:0}}),
   'GET /site/simple/sections':()=>({json:{kinds:['products','category','categories','services','banner','why','reviews','faq','hours','whatsapp'].map(kind=>({kind,group:'yours',reason:kind==='services'?'الدعم الفني مش مفعّل في مساحة العمل دي.':null})),
-   data:{languages:['ar','en'],products:[{id:'p1',name:'ماوس',name_en:'Mouse',price:'295',image_url:null,category_id:'c1'}],categories:[{id:'c1',name:'ماوسات',count:1}],services:[],whatsapp:'01012345678',pages:['/','/shop','/contact']},
+   data:{languages:['ar','en'],products:[{id:'p1',name:'ماوس',name_en:'Mouse',price:'295',image_url:'/uploads/t/x/product_image/m.webp',category_id:'c1'}],categories:[{id:'c1',name:'ماوسات',count:1}],services:[],whatsapp:'01012345678',pages:['/','/shop','/contact']},
    limits:{card_sections:4,fixed_cards:12,counts:[2,4,6]},starter:[]}}),
   'POST /site/simple/sections/why':()=>({json:{kind:'why',rows:[{id:'n_newwhyrow000001',type:'columns',settings:{},content:{},children:[{id:'n_newwhycol000001',type:'column',settings:{},content:{},children:[
    {id:'n_newwhyhead00001',type:'heading',settings:{desktop:{level:2}},content:{ar:{text:'ليه تشتري مننا'},en:{text:'Why buy from us'}}}]}]}]}}),
@@ -77,6 +77,18 @@ async function loadFrame(){
  let frame:HTMLIFrameElement|null=null;
  await waitFor(()=>{frame=document.querySelector('iframe.ed-iframe:not(.on)')??document.querySelector('iframe.ed-iframe');expect(frame).toBeTruthy()});
  const f=frame!;
+ const doc=f.contentDocument!;
+ doc.open();doc.write(f.getAttribute('srcdoc')??'');doc.close();
+ await act(async()=>{fireEvent.load(f)});
+ return doc;
+}
+/** The page drawn again after a change: the newest frame, written and loaded. */
+async function latestFrame(){
+ const before=calls.filter(c=>c.path==='/site/simple/preview').length;
+ await waitFor(()=>expect(document.querySelectorAll('iframe.ed-iframe').length+calls.filter(c=>c.path==='/site/simple/preview').length).toBeGreaterThan(before));
+ await act(async()=>{await new Promise(r=>setTimeout(r,80))});
+ const frames=[...document.querySelectorAll('iframe.ed-iframe')] as HTMLIFrameElement[];
+ const f=frames[frames.length-1];
  const doc=f.contentDocument!;
  doc.open();doc.write(f.getAttribute('srcdoc')??'');doc.close();
  await act(async()=>{fireEvent.load(f)});
@@ -255,6 +267,59 @@ describe('the on-page editor',()=>{
   expect(saved[at-1]).toBe(rows[3].id);
   expect(saved.length).toBe(rows.length);
  },8000);
+
+ it('marks starter content and replaces or removes it in one tap',async()=>{
+  const n=(id:string,type:string,content:PageNode['content']={},settings:PageNode['settings']={},children?:PageNode[]):PageNode=>({id,type,settings,content,...(children?{children}:{})});
+  const leftovers=n('n_root00000000009','section',{},{},[
+   n('n_titlerow0000001','columns',{},{desktop:{columns:1}},[n('n_titlecol0000001','column',{},{desktop:{background:'card'}},[n('n_titlehead000001','heading',{ar:{text:'الرئيسية'}},{desktop:{level:1}})])]),
+   n('n_herorow00000001','columns',{},{desktop:{columns:2}},[
+    n('n_herotext0000001','column',{},{},[n('n_herop0000000001','text',{en:{html:'<p>Your own words go here. Select any element to make this section yours.</p>'}})]),
+    n('n_heroart00000001','column',{},{},[n('n_heroimage000001','image',{en:{alt:'Sculpture'}},{desktop:{art:'sculpture'}})])]),
+   n('n_ownrow000000001','columns',{},{desktop:{columns:1}},[n('n_owncol000000001','column',{},{},[n('n_ownline00000001','text',{ar:{html:'<p>فحص مجاني.</p>'}})])])]);
+  routes['GET /site/pages/pg-home']=()=>({json:{id:'pg-home',slug:'home',titles:{ar:'الرئيسية',en:'Home'},status:'draft',has_draft:true,published:false,draft_tree:leftovers,published_tree:null,edit_token:'t0'}});
+  mount();
+  let doc=await loadFrame();
+  await waitFor(()=>expect(doc.querySelectorAll('.mzx-starter').length).toBe(3));
+  expect([...doc.querySelectorAll('.mzx-starter-tag')].map(e=>e.textContent).sort()).toEqual(['ده صورة مثال','ده كلام مثال','ده كلام مثال']);
+  expect(screen.getByRole('button',{name:'فيه 3 حاجة مثال في الصفحة'})).toBeTruthy();
+  // the sample sculpture: a product photo in its place
+  fireEvent.click(doc.querySelector('#n_heroimage000001')!);
+  expect(await screen.findByText('ده صورة مثال',{selector:'h2'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'حط صورة من منتجاتك'}));
+  fireEvent.click(screen.getByRole('button',{name:'ماوس'}));
+  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  const img=findNode((saves()[0].body as {tree:PageNode}).tree,'n_heroimage000001')!;
+  expect(img.content.ar).toEqual({src:'/uploads/t/x/product_image/m.webp',alt:'ماوس'});
+  expect(img.settings.desktop.art).toBeUndefined();
+  // the home page printing its own title: off, with the card it sat in
+  await waitFor(()=>expect(calls.filter(c=>c.path==='/site/simple/preview').length).toBeGreaterThanOrEqual(2));
+  doc=await latestFrame();
+  await waitFor(()=>expect(doc.querySelectorAll('.mzx-starter').length).toBe(2));
+  fireEvent.click(doc.querySelector('#n_titlehead000001 h2')!);
+  fireEvent.click(await screen.findByRole('button',{name:'شيل'}));
+  await waitFor(()=>expect(saves().length).toBe(2),{timeout:3000});
+  expect(sections((saves()[1].body as {tree:PageNode}).tree).map(r=>r.id)).toEqual(['n_herorow00000001','n_ownrow000000001']);
+  // the placeholder line: «اكتب كلامك» opens the text sheet
+  await waitFor(()=>expect(calls.filter(c=>c.path==='/site/simple/preview').length).toBeGreaterThanOrEqual(3));
+  doc=await latestFrame();
+  fireEvent.click(doc.querySelector('#n_herop0000000001 .mz-text')!);
+  fireEvent.click(await screen.findByRole('button',{name:'اكتب كلامك'}));
+  expect(await screen.findByText('بالعربي')).toBeTruthy();
+ },12000);
+
+ it('opens «المنتجات» from the tools and draws the page again on the way back',async()=>{
+  routes['GET /site/module-settings/inventory/simple/products']=()=>({json:{items:[],total:0,page:1,pages:1}});
+  routes['GET /categories']=()=>({json:[]});
+  mount();
+  await loadFrame();
+  const draws=calls.filter(c=>c.path==='/site/simple/preview').length;
+  fireEvent.click(screen.getByRole('button',{name:'المنتجات'}));
+  expect(await screen.findByRole('heading',{name:'المنتجات'})).toBeTruthy();
+  expect(document.querySelector('iframe')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'رجوع لموقعك'}));
+  await waitFor(()=>expect(calls.filter(c=>c.path==='/site/simple/preview').length).toBeGreaterThan(draws));
+  expect(document.querySelector('.ed-bar')).toBeTruthy();
+ });
 
  it('says a tap on the header belongs to every page and offers to open the linked page',async()=>{
   mount();
