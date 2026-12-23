@@ -1,6 +1,7 @@
 """Accounting: the events it posts journal entries for (app/framework/events.py). Each runs in the
 transaction of the document that raised it, only in workspaces where accounting is active."""
-from app.activities.general.modules.accounting.posting import clinic, finance, imports, inventory, payroll, pos, purchases, receipts, sales
+from app.activities.general.modules.accounting.posting import (clinic, finance, imports, inventory, payroll, pos, purchases, receipts,
+                                                             sales, site_orders)
 
 LISTENERS = {
     "sale.confirmed": sales.on_sale_confirmed,
@@ -33,4 +34,6 @@ LISTENERS = {
     "clinic.invoice_paid": clinic.on_clinic_invoice_paid,
     "import.undo_check": imports.on_import_undo_check,
     "import.undoing": imports.on_import_undoing,
+    "site_order.completed": site_orders.on_site_order_completed,
+    "site_order.reopened": site_orders.on_site_order_reopened,
 }
