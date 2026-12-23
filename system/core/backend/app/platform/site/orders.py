@@ -199,7 +199,16 @@ async def update_order_status(
         await apply_order_stock_effect(
             db, order, payload.status, warehouse_id=warehouse_id, user_id=user.id
         )
+    was = order.status
     apply_order_status_transition(order, payload.status)
+    # The books (ADR-020 P2-D5): a completed order posts its sale; taken back from completed
+    # (cancelled after delivery, or a step back) it posts the reversal. Accounting listens where
+    # it is active, in this transaction, so a refused posting leaves the order where it was.
+    from app.framework.events import notify
+    if payload.status == "completed" and was != "completed":
+        await notify("site_order.completed", db, order=order, user_id=getattr(user, "id", None))
+    elif was == "completed" and payload.status != "completed":
+        await notify("site_order.reopened", db, order=order, user_id=getattr(user, "id", None))
     await db.commit()
     return {"ok": True, "status": order.status, "payment_status": order.payment_status}
 
