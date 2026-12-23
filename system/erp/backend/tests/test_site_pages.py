@@ -68,12 +68,14 @@ def test_the_registry_covers_the_contract_blocks():
     # surface that holds basic blocks, fills its row and can be one link (docs/builder/card-block.md).
     # It brought the "border" setting kind with it, so the block, its renderer branch, the
     # border tokens and the studio's inspector controls land together.
+    # 'page_band' and 'empty_state' joined with ADR-020 Phase 1 (the storefront chrome): the
+    # page title band and the 404/no-results/missing-record state, with their renderer branches.
     assert set(PAGE_BLOCKS) == {"section", "columns", "column", "card", "canvas", "heading", "text", "image",
                                 "gallery", "video_embed", "button", "icon", "icon_list", "spacer",
                                 "divider", "html", "form", "cart", "add_to_cart", "checkout",
                                 "maintenance_track", "account", "account_addresses",
                                 "account_orders", "wishlist_toggle", "account_wishlist",
-                                "services_catalog", "service_request"}
+                                "services_catalog", "service_request", "page_band", "empty_state"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 
