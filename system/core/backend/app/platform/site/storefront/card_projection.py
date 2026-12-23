@@ -111,7 +111,7 @@ def checked_card_template(tree, plan):
     return static, parent, template
 
 
-def empty_listing(tree, plan, context):
+def empty_listing(tree, plan, context, query=None):
     """The author's empty state for a listing whose catalogue has nothing to show.
 
     The row and its column stay (a native row cannot be empty), and the column's own
@@ -121,6 +121,15 @@ def empty_listing(tree, plan, context):
     handed a blank page.
     """
     static, parent, template = checked_card_template(tree, plan)
+    if query:
+        # A search with no match says so, with the search to try another word (ADR-020 D7).
+        from app.platform.site.storefront.collection_projection import no_results_node
+        template['children'] = [no_results_node(['inventory', 'website_cards', template['id'], 'search-empty', query], query)]
+        parent['children'] = [template]
+        parent.setdefault('settings', {}).setdefault('desktop', {})['columns'] = 1
+        if page_problems(static, ('en', 'ar')) or len(json.dumps(static, allow_nan=False).encode()) > 200000:
+            raise ProjectionInvalid('Listing empty state violates bounded native page contract.')
+        return static
     text = plan.get('empty')
     if not isinstance(text, str) or not text.strip():
         text = ('مفيش منتجات معروضة دلوقتي.' if context.language == 'ar'

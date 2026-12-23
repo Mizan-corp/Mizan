@@ -55,6 +55,22 @@ class StorefrontAdoptionTests(base.LiveMenuTests):
         self.assertIn('page_band', _types(shop['draft_tree']))
         self.assertEqual((await self.press()).status_code, 200)
 
+        # The header search narrows the shop listing (either language's name, case-insensitive).
+        from app.activities.general.modules.inventory.storefront import cards
+        from app.framework.storefront_runtime import SourceContext
+        from app.platform.tenancy.context import current_tenant_id
+        token = current_tenant_id.set(self.tid)
+        try:
+            async with self.sm() as s:
+                ctx = SourceContext(self.tid, 'ar', frozenset({'inventory'}), audience='public')
+                found = {}
+                for q in ('TEA', 'شا', 'قهوة', '%', None):
+                    rows, number, pages = await cards.read_catalogue_page(s, ctx, 12, 1, query=q)
+                    found[q] = (len(rows), pages)
+        finally:
+            current_tenant_id.reset(token)
+        self.assertEqual(found, {'TEA': (1, 1), 'شا': (1, 1), 'قهوة': (0, 1), '%': (0, 1), None: (1, 1)})
+
         # A site whose chrome predates the storefront: the owner switches it off, publishes, and
         # the live settings carry no storefront key - what every site built before ADR-020 has.
         menu = await self.ok('GET', '/site/simple/menu')

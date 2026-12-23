@@ -100,13 +100,16 @@ def plan_for_language(content, language):
         (content[lang] for lang in ('en', 'ar') if content.get(lang) is not None), None)
 
 
-async def resolve_cards(db, tree, context, page=None):
+async def resolve_cards(db, tree, context, page=None, query=None):
     """Resolve every card section, and the listing page it asked for.
 
     Returns (tree, listing). `listing` is None unless the page carries a listing-mode
     column, and otherwise is the page that was rendered and how many there are, which
     is what the canvas states and what the public document's paging links follow.
+    `query` (the visitor's ?q=, the header search) narrows a listing to the products whose name
+    holds it, in either language.
     """
+    query = query.strip()[:80] if isinstance(query, str) and query.strip() else None
     registry = scalar_registry(db)
     static, declarations, scalars = card_plan(tree, registry, context, item_resolver(db))
     # A card section keeps one plan per content language. A section the owner authored in one
@@ -121,10 +124,10 @@ async def resolve_cards(db, tree, context, page=None):
     links = await product_page_published(db, context)
     for node_id,plan in plans:
         if is_list_plan(plan):
-            rows, number, pages = await read_catalogue_page(db, context, plan['per_page'], page, link_page=links)
+            rows, number, pages = await read_catalogue_page(db, context, plan['per_page'], page, link_page=links, query=query)
             listing={'page':number,'pages':pages}
             if not rows:
-                static = empty_listing(static, {'template_id':node_id,**plan}, context)
+                static = empty_listing(static, {'template_id':node_id,**plan}, context, query=query)
             else:
                 static = project_cards(static, {'template_id':node_id,**plan}, rows, context)
             continue

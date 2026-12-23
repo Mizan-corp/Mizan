@@ -273,7 +273,7 @@ def listing_page_bounds(total: int, per_page: int, page) -> tuple[int, int]:
     return min(number, pages), pages
 
 
-async def read_catalogue_page(db, context, per_page, page=None, link_page=False):
+async def read_catalogue_page(db, context, per_page, page=None, link_page=False, query=None):
     """One page of the whole consented catalogue, for a listing-mode card column.
 
     A listing is not a pinned selection: the catalogue selection stays the single
@@ -281,6 +281,8 @@ async def read_catalogue_page(db, context, per_page, page=None, link_page=False)
     approval. Returns (rows, page_number, page_count). A page number past the end
     answers the last page, and a catalogue with nothing in it answers page 1 of 1 with
     no rows, so a visitor URL can never fail on its own shape or on an empty shop.
+    `query`: only products whose Arabic or English name holds it (case-insensitive; the
+    header search, ADR-020).
     """
     if (current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules
             or type(per_page) is not int or per_page not in LIST_PER_PAGE):
@@ -297,16 +299,18 @@ async def read_catalogue_page(db, context, per_page, page=None, link_page=False)
         columns.append(Product.retail_price)
     if policy['show_image']:
         columns.append(Product.image_url)
-    from sqlalchemy import func
-    total = await db.scalar(select(func.count()).select_from(Product).where(
-        Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)))
+    from sqlalchemy import func, or_
+    where = [Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)]
+    if isinstance(query, str) and query.strip():
+        needle = '%' + query.strip()[:80].replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+        where.append(or_(Product.name.ilike(needle, escape='\\'), Product.name_en.ilike(needle, escape='\\')))
+    total = await db.scalar(select(func.count()).select_from(Product).where(*where))
     total = int(total or 0)
     number, pages = listing_page_bounds(total, per_page, page)
     if total == 0:
         return [], number, pages
-    rows = (await db.execute(select(*columns).where(
-        Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)
-    ).order_by(Product.id).limit(per_page).offset((number - 1) * per_page))).all()
+    rows = (await db.execute(select(*columns).where(*where)
+                             .order_by(Product.id).limit(per_page).offset((number - 1) * per_page))).all()
     out = await _row_cards(db, context, rows, policy)
     if link_page:
         out = await _with_public_slugs(db, context, out)

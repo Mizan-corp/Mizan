@@ -111,6 +111,24 @@ class ListingPlanTests(unittest.TestCase):
         self.assertTrue(default['children'][0]['children'][0]['children'][0]['content']['en']['text'].strip())
 
 
+    def test_a_search_with_no_match_says_so_with_the_search(self):
+        plan = {'template_id': LIST_PLAN['template_id'], **LIST_PLAN, 'empty': 'مفيش منتجات دلوقتي.'}
+        out = m.empty_listing(source(), plan, ctx('ar'), query='  ماك <b>بوك</b> ')
+        self.assertEqual(page_problems(out, ('en', 'ar')), [])
+        (node,) = out['children'][0]['children'][0]['children']
+        self.assertEqual(node['type'], 'empty_state')
+        self.assertEqual(node['settings']['desktop'], {'icon': 'Search', 'search': True})
+        self.assertEqual(node['content']['ar']['title'], 'لا توجد نتائج عن "ماك <b>بوك</b>"')
+        html = render_document(out, {'canonical': '', 'titles': {'ar': 'المتجر'}, 'languages': ['ar'], 'default_language': 'ar'},
+                               {'header': {'brand': 'S', 'search_enabled': True, 'search_target': '/shop'}},
+                               lang='ar', link_base='/site/s')
+        self.assertIn('ماك &lt;b&gt;بوك&lt;/b&gt;', html)
+        self.assertIn('name="q"', html)
+        # The same search, same node: a stable identity.
+        again = m.empty_listing(source(), plan, ctx('ar'), query='  ماك <b>بوك</b> ')
+        self.assertEqual(again['children'][0]['children'][0]['children'][0]['id'], node['id'])
+
+
 class PagingHeadTests(unittest.TestCase):
     def test_page_one_is_canonical_and_later_pages_are_a_series(self):
         meta = {'canonical': 'https://shop.example/site/allwirya/products',
