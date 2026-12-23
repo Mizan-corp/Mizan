@@ -405,6 +405,22 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
     /site/simple/translations` (`simple/translate.py`) list every element, page title and menu
     label the checklist counts (same rule as `contentLang.missingCopyCounts`) and write the other
     language into the page draft (snapshotted, validated), the titles or the menu draft.
+  - **As built (owner trial, round 5):**
+    - «المحل»: `PUT /site/simple/shop` writes the header's name per language (`brand` is the
+      default language's, `brand_labels` the others), the logo and `show_brand_with_logo`, into
+      the same draft as the menu; the wizard's answers take the name and logo too. The menu view
+      carries `shop` ({name, logo, show_name}) and both screens draw it by render.py's rule (the
+      logo alone unless the name is asked for). Neither the card nor the kit writes `logo_alt` any
+      more, so the logo reads as the name in the page's language.
+    - «زي القائمة»: `footer_follows` in the record. While on, the page bottom's links are the
+      menu's, in its order, then its own (`menu.follow`); the screen sends only its own links with
+      `follows`. The kit turns it on for the header and footer it writes and never for an owner's
+      (offered as the switch); a page that joins the menu joins the page bottom with it. An edit in
+      the advanced Studio that breaks the order shows the switch off.
+    - One main heading on the home page: the kit's pages have at most one level-1 heading. A
+      home page whose first main heading is only its title above another (an advanced-Studio
+      title card, Wirya) gets the checklist item `home_title`; `POST /site/simple/home-title`
+      takes the card out of the draft (snapshotted) and it leaves the site with «انشر».
 - **Phase 4: the on-page editor.**
   - The canvas is the signed-in data preview (`POST /site/data/preview`,
     `storefront/router.py:81`).

@@ -15,6 +15,14 @@ The kit uses `join_pages` so the pages it makes for visitors to reach (services,
 the account, policies) are linked somewhere: added at the end of the menu, never moving or removing
 what the owner has, and offered once per role (`menu_offered`), so a page the owner takes out of
 the menu stays out.
+
+The page bottom can follow the menu (`footer_follows`, the «زي القائمة» switch): its links are
+then the menu's links, in the menu's order, followed by the page bottom's own links (policies,
+WhatsApp, …). A page that joins the menu joins the page bottom with it. The kit turns it on for
+the header and footer it writes; an owner's own footer is offered the switch, never switched.
+
+The shop's name and logo («المحل», `put_shop`) are part of the header, so they wait in the same
+draft and go out with the same «انشر».
 """
 from __future__ import annotations
 
@@ -32,7 +40,8 @@ DRAFT = "chrome_draft"
 BASE = "chrome_base_token"
 PARKED = "menu_parked"
 OFFERED = "menu_offered"
-KEEP_KEYS = (DRAFT, BASE, PARKED, OFFERED)
+FOLLOWS = "footer_follows"
+KEEP_KEYS = (DRAFT, BASE, PARKED, OFFERED, FOLLOWS)
 
 JOIN_ROLES = ("services", "track", "account", "policies")
 HEADER_LIMIT, BAR_LIMIT, FOOTER_LIMIT, GROUP_LIMIT, GROUP_LINKS, LINES = 8, 12, 8, 4, 6, 4
@@ -42,6 +51,8 @@ MSG_STALE = "القائمة اتغيّرت من مكان تاني. افتحها 
 MSG_NOT_BUILT = "اعمل الموقع الأول، وبعدين رتّب القائمة."
 MSG_CONFLICT = ("القائمة اتعدّلت من الوضع المتقدّم بعد ما بدأت تعديلاتك هنا. افتح «القائمة وآخر الصفحة» "
                 "واختار: تكمّل بتعديلاتك، ولا ترجع للي منشور.")
+MSG_FOOTER_FULL = "آخر الصفحة كده فيه أكتر من {n} روابط. شيل رابط من القائمة أو من آخر الصفحة."
+MSG_NO_NAME = "اكتب اسم المحل بالعربي أو بالإنجليزي."
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 
@@ -69,7 +80,7 @@ def conflict(snap) -> bool:
 
 def token(snap) -> str:
     record = snap.record or {}
-    value = {"draft": record.get(DRAFT), "parked": record.get(PARKED),
+    value = {"draft": record.get(DRAFT), "parked": record.get(PARKED), "follows": record.get(FOLLOWS),
              "settings": site_service.settings_token(snap.settings_value)}
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -124,6 +135,47 @@ def linked_paths(value: dict) -> set[str]:
     return out
 
 
+def _links(holder, key) -> list:
+    items = holder.get(key) if isinstance(holder, dict) else None
+    return [x for x in items if isinstance(x, dict) and isinstance(x.get("href"), str)] if isinstance(items, list) else []
+
+
+def footer_own(value: dict) -> list:
+    """The page bottom's own links: the ones the menu does not have."""
+    menu_paths = {_path(x["href"]) for x in _links(value.get("header"), "links")}
+    return [x for x in _links(value.get("footer"), "links") if _path(x["href"]) not in menu_paths]
+
+
+def follow(value: dict, own: list | None = None) -> dict | None:
+    """`value` with the page bottom's links = the menu's links then `own` (default: the page
+    bottom's own links now). None when that is more links than the page bottom takes."""
+    out = copy.deepcopy(value)
+    own = footer_own(out) if own is None else own
+    menu_links = _links(out.get("header"), "links")
+    seen = {_path(x["href"]) for x in menu_links}
+    links = [copy.deepcopy(x) for x in menu_links]
+    for item in own:
+        if _path(item["href"]) not in seen:
+            seen.add(_path(item["href"]))
+            links.append(copy.deepcopy(item))
+    if len(links) > FOOTER_LIMIT:
+        return None
+    footer = out.get("footer") if isinstance(out.get("footer"), dict) else {"lines": []}
+    footer["links"] = links
+    out["footer"] = footer
+    return out
+
+
+def following(value: dict, flag) -> bool:
+    """The switch is on and the page bottom still starts with the menu, in its order (an edit in
+    the advanced Studio can break that; the screen then shows the switch off)."""
+    if flag is not True:
+        return False
+    menu_paths = [_path(x["href"]) for x in _links(value.get("header"), "links")]
+    footer_paths = [_path(x["href"]) for x in _links(value.get("footer"), "links")]
+    return footer_paths[:len(menu_paths)] == menu_paths
+
+
 def _labels_for(page, languages) -> dict:
     titles = page.titles if isinstance(page.titles, dict) else {}
     out = {}
@@ -134,10 +186,12 @@ def _labels_for(page, languages) -> dict:
     return out
 
 
-def join_pages(value: dict, candidates, languages, offered) -> tuple[dict, list, list, list]:
+def join_pages(value: dict, candidates, languages, offered, follows: bool = False) -> tuple[dict, list, list, list]:
     """Link each candidate page nobody links to yet: at the end of the menu, or of the footer
-    when the menu is full. Returns (value, added, full, offered roles now)."""
+    when the menu is full. With `follows`, the page bottom follows the menu afterwards, so a page
+    that joined the menu is in the page bottom too. Returns (value, added, full, offered roles now)."""
     value = copy.deepcopy(value)
+    own = footer_own(value) if follows else None
     linked = linked_paths(value)
     added, full, now = [], [], list(offered)
     for role, page in candidates:
@@ -164,11 +218,17 @@ def join_pages(value: dict, candidates, languages, offered) -> tuple[dict, list,
             footer_links = footer.setdefault("links", [])
             if len(footer_links) < FOOTER_LIMIT:
                 footer_links.append(item)
+                if own is not None:
+                    own.append(item)
                 added.append({"role": role, "slug": page.slug, "where": "footer"})
             else:
                 full.append(role)
                 now.remove(role)
         linked.add(href)
+    if own is not None and added:
+        # Past the page bottom's limit it keeps the links it had (the screen then shows the
+        # switch off and the owner chooses).
+        value = follow(value, own) or value
     return value, added, full, now
 
 
@@ -201,8 +261,11 @@ class HeaderIn(BaseModel):
 class FooterIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     lines: list[LabelsIn] = Field(default_factory=list, max_length=LINES)
+    # With `follows` on, `links` are only the page bottom's own links; the menu's come first.
+    # Left out, the switch stays as it is and `links` are the whole list.
     links: list[LinkIn] = Field(default_factory=list, max_length=FOOTER_LIMIT)
     groups: list[GroupIn] = Field(default_factory=list, max_length=GROUP_LIMIT)
+    follows: bool | None = None
 
 
 class ParkedIn(BaseModel):
@@ -270,6 +333,11 @@ def apply(base: dict, body: MenuIn) -> dict:
     else:
         footer.pop("groups", None)
     value["footer"] = footer
+    if body.footer.follows:
+        followed = follow(value, footer["links"])
+        if followed is None:
+            raise HTTPException(422, MSG_FOOTER_FULL.format(n=FOOTER_LIMIT))
+        value = followed
     return site_service.check_settings(value)
 
 
@@ -303,6 +371,8 @@ def view(snap, languages: list[str]) -> dict:
     groups = [{"title": _labels_view(g.get("title_labels"), g.get("title")), "links": _links_view(g.get("links"))}
               for g in footer.get("groups") or [] if isinstance(g, dict)]
     answers = (snap.record or {}).get("answers") or {}
+    follows = following(value, (snap.record or {}).get(FOLLOWS))
+    footer_links = footer_own(value) if follows else footer.get("links")
     return {
         "live": snap.live,
         "built": snap.record is not None,
@@ -310,8 +380,10 @@ def view(snap, languages: list[str]) -> dict:
         "conflict": conflict(snap),
         "token": token(snap),
         "languages": languages,
+        "shop": shop_view(header),
         "header": {"links": _links_view(header.get("links")), "bar_links": _links_view(header.get("bar_links"))},
-        "footer": {"lines": lines, "links": _links_view(footer.get("links")), "groups": groups},
+        # `follows`: the page bottom shows the menu's links first, and `links` are its own after them.
+        "footer": {"lines": lines, "links": _links_view(footer_links), "groups": groups, "follows": follows},
         "parked": {k: _links_view(parked.get(k)) for k in ("header", "bar", "footer")},
         "pages": [{"id": str(p.id), "slug": p.slug, "titles": p.titles or {}, "status": p.status,
                    "is_home": bool(p.is_home)} for p in snap.pages if p.status != "archived"],
@@ -321,6 +393,134 @@ def view(snap, languages: list[str]) -> dict:
         "limits": {"header": HEADER_LIMIT, "bar": BAR_LIMIT, "footer": FOOTER_LIMIT, "groups": GROUP_LIMIT,
                    "group_links": GROUP_LINKS, "lines": LINES},
     }
+
+
+# --- The shop: name and logo ------------------------------------------------------------
+
+NAME_MAX = 80
+
+
+class ShopNameIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ar: str | None = Field(default=None, max_length=NAME_MAX)
+    en: str | None = Field(default=None, max_length=NAME_MAX)
+
+
+class ShopIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    name: ShopNameIn
+    # A site address (/…) or https://; empty or left out: no logo, the name shows in its place.
+    logo: str | None = Field(default=None, max_length=300)
+    show_name: bool = False
+
+
+def shop_view(header: dict) -> dict:
+    """The name each language's visitors read in the header, the logo, and whether the name
+    shows next to it: the same rule render.py's header follows (`_site_chrome`)."""
+    plain = header.get("brand") if isinstance(header.get("brand"), str) else ""
+    labels = header.get("brand_labels") if isinstance(header.get("brand_labels"), dict) else {}
+    name = {}
+    for lang in ("ar", "en"):
+        text = labels.get(lang) if isinstance(labels.get(lang), str) and labels.get(lang) else plain
+        if text and text.strip():
+            name[lang] = text.strip()
+    logo = header.get("logo") if isinstance(header.get("logo"), str) and header.get("logo") else None
+    return {"name": name, "logo": logo, "show_name": logo is not None and header.get("show_brand_with_logo") is True}
+
+
+def apply_shop(base: dict, body: ShopIn, languages) -> dict:
+    """`base` with the header's name per language, logo and «show the name next to the logo»,
+    through check_settings. The plain name is the default language's; a language whose name
+    differs gets its own (`brand_labels`)."""
+    from . import kit
+    names = {}
+    for lang in ("ar", "en"):
+        text = getattr(body.name, lang)
+        if isinstance(text, str) and text.strip():
+            names[lang] = text.strip()
+    if not names:
+        raise HTTPException(422, MSG_NO_NAME)
+    langs = [lang for lang in languages if lang in ("ar", "en")] or ["ar"]
+    default = kit.default_language(langs)
+    plain = names.get(default) or names.get("ar") or names.get("en")
+    value = copy.deepcopy(base) if isinstance(base, dict) else {}
+    header = value.get("header") if isinstance(value.get("header"), dict) else {"links": [], "actions": []}
+    old_names = {header.get("brand")} | set((header.get("brand_labels") or {}).values())
+    header["brand"] = plain
+    labels = {lang: text for lang, text in names.items() if text != plain}
+    if labels:
+        header["brand_labels"] = labels
+    else:
+        header.pop("brand_labels", None)
+    logo = (body.logo or "").strip()
+    # The logo's alt text is the name in the page's language when none is set (render.py), so an
+    # alt that is only one of the names is dropped; one the owner wrote in the advanced Studio stays.
+    if header.get("logo_alt") in old_names | set(names.values()):
+        header.pop("logo_alt", None)
+    if logo:
+        header["logo"] = logo
+        if body.show_name:
+            header["show_brand_with_logo"] = True
+        else:
+            header.pop("show_brand_with_logo", None)
+    else:
+        for key in ("logo", "logo_alt", "show_brand_with_logo"):
+            header.pop(key, None)
+    value["header"] = header
+    return site_service.check_settings(value)
+
+
+def _answers_with_shop(answers, header: dict) -> dict | None:
+    """The wizard's answers with the name and logo the card saved, so «غيّر إجاباتك» starts from them."""
+    if not isinstance(answers, dict):
+        return None
+    out = copy.deepcopy(answers)
+    labels = header.get("brand_labels") or {}
+    languages = out.get("languages") or ["ar"]
+    name = {lang: text for lang, text in shop_view(header)["name"].items()
+            if lang in languages or lang in labels}
+    if name:
+        out["name"] = name
+    logo = header.get("logo")
+    if logo:
+        out["logo"] = {"kind": "upload", "url": logo}
+    elif isinstance(out.get("logo"), dict) and out["logo"].get("kind") == "upload":
+        out["logo"] = {"kind": "none"}
+    return out
+
+
+async def put_shop(db, body: ShopIn, user) -> dict:
+    """«المحل»: the name per language and the logo. A draft on a live site, like the menu."""
+    from app.platform.audit import service as audit
+    from .publish import site_languages
+    from .service import load_snapshot
+    snap = await load_snapshot(db, lock=True)
+    if snap.record is None:
+        await db.rollback()
+        raise HTTPException(409, MSG_NOT_BUILT)
+    if body.token != token(snap):
+        await db.rollback()
+        raise HTTPException(409, MSG_STALE)
+    languages = site_languages(snap, [p for p in snap.pages if p.status != "archived"])
+    try:
+        value = apply_shop(effective(snap), body, languages)
+    except HTTPException:
+        await db.rollback()
+        raise
+    record = dict(snap.record)
+    answers = _answers_with_shop(record.get("answers"), value["header"])
+    if answers is not None:
+        record["answers"] = answers
+    outcome = await write_chrome(db, snap, record, value)
+    await audit.log(db, "site_simple_shop", outcome, user.id, getattr(user, "full_name", None), changes={
+        "names": sorted(shop_view(value["header"])["name"]), "logo": bool(value["header"].get("logo")),
+        "show_name": value["header"].get("show_brand_with_logo") is True, "live": snap.live})
+    await db.commit()
+    fresh = await load_snapshot(db)
+    out = view(fresh, site_languages(fresh, [p for p in fresh.pages if p.status != "archived"]))
+    out["outcome"] = outcome
+    return out
 
 
 async def get_menu(db) -> dict:
@@ -379,11 +579,13 @@ async def put_menu(db, body: MenuIn, user) -> dict:
         raise
     record = dict(snap.record)
     record[PARKED] = parked
+    if body.footer.follows is not None:
+        record[FOLLOWS] = body.footer.follows
     outcome = await write_chrome(db, snap, record, value)
     await audit.log(db, "site_simple_menu", outcome, user.id, getattr(user, "full_name", None), changes={
         "header_links": len(value["header"]["links"]), "bar_links": len(value["header"].get("bar_links", [])),
         "footer_links": len(value["footer"]["links"]), "footer_groups": len(value["footer"].get("groups", [])),
-        "live": snap.live})
+        "footer_follows": record.get(FOLLOWS), "live": snap.live})
     await db.commit()
     fresh = await load_snapshot(db)
     out = view(fresh, site_languages(fresh, [p for p in fresh.pages if p.status != "archived"]))

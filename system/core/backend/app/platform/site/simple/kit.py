@@ -586,8 +586,8 @@ def build_settings(answers: dict, copy: dict, roles: list[str], facts: dict) -> 
     if brand_labels:
         header["brand_labels"] = brand_labels
     if logo["kind"] == "upload":
+        # No logo_alt: the logo's alt text is then the shop's name in the page's language.
         header["logo"] = logo["url"]
-        header["logo_alt"] = name[:120]
     if "category" in roles and facts["categories"]:
         header["bar_links"] = [{"label": c["name"][:LINK_LABEL_MAX], "href": "/category/c/" + c["id"]}
                                for c in facts["categories"][:BAR_CATEGORY_LINKS]]
