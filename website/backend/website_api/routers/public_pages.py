@@ -671,7 +671,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          services: dict | None = None,
                          track: dict | None = None, account: dict | None = None,
                          site_root: str | None = None, listing_page: int | None = None,
-                         pagination_base: str | None = None) -> str:
+                         pagination_base: str | None = None, form_error: str | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -747,7 +747,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
                            checkout=checkout, track=track, account=account, services=services,
-                           brand_href=site_root, pagination=pagination)
+                           brand_href=site_root, pagination=pagination, form_error=form_error)
 
 
 async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:
@@ -1147,6 +1147,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 route_kind=kind,
                 form_action_base=f"/forms/{slug}/{page_path}",
                 form_sent=request.query_params.get("form_sent"),
+                form_error=request.query_params.get("form_error"),
                 cart_cookie=(getattr(request, "cookies", None) or {}).get("mizan_cart"),
                 cart_set_base=f"/cart/{slug}/{page_path}/set",
                 cart_allow_data=bool(row.allow_data),

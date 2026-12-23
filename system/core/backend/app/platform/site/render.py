@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import html as _html
 import re
+from contextvars import ContextVar
 
 import nh3
 from jinja2 import StrictUndefined
@@ -216,6 +217,8 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "name_label": ("الاسم", "Name"),  # service_request name_label
         "email_label": ("البريد الإلكتروني", "Email"),  # PublicStorefrontPage.tsx: البريد الإلكتروني
         "phone_label": ("رقم الموبايل", "Phone"),  # the form block's Arabic default since #390
+        # A form with a phone field takes either the phone or the email (round-7 trial wording).
+        "contact_needed": ("اكتب رقم موبايلك أو إيميلك", "Enter your phone number or email"),
         "message_label": ("الرسالة", "Message"),  # notifications/emails.py: «هذه الرسالة»
         "submit_label": ("إرسال", "Send"),  # PublicStorefrontPage.tsx: «إرسال نسخة من الطلب»
     },
@@ -281,6 +284,20 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "submit_label": ("تأكيد الطلب", "Place order"),  # PublicStorefrontPage.tsx: «تأكيد الطلب الآن»
     },
 }
+
+
+# Every phone input the public renderer draws: the number keypad on a phone, the browser's
+# saved number, and digits that read left to right inside an Arabic page.
+_TEL_INPUT = ' type="tel" inputmode="tel" autocomplete="tel" dir="ltr"'
+
+
+def _input_type(kind: str) -> str:
+    return _TEL_INPUT if kind == "tel" else f' type="{kind}"'
+
+
+# The node id of a form block whose post was sent back to the visitor (?form_error=), set by
+# render_page for the length of one render. Only the form block reads it.
+_FORM_ERROR: ContextVar[str | None] = ContextVar("mz_form_error", default=None)
 
 
 def _label(lang: str, value, block: str, key: str) -> str:
@@ -669,24 +686,36 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         parts = [_block_copy(node, lang, "title", "mz-form-title")]
         if form_sent and form_sent == node_id:
             parts.append(f'<p class="mz-form-success" role="status">{_esc(_label(lang, c.get("success_message"), "form", "success_message"))}</p>')
+        # With a phone field the visitor gives the phone or the email, at least one
+        # (public_forms.py checks it): neither is required on its own, a line above them
+        # says so, and a post that left both empty comes back with it as the error.
+        either = bool(s.get("field_phone")) and s.get("field_email") is not False
+        hint_id = f"mz-f-{node_id}-contact"
         controls = []
         if s.get("field_name"):
             controls.append(("name", _label(lang, c.get("name_label"), "form", "name_label"), "text", 120, False))
         if s.get("field_email") is not False:
-            controls.append(("email", _label(lang, c.get("email_label"), "form", "email_label"), "email", 254, True))
+            controls.append(("email", _label(lang, c.get("email_label"), "form", "email_label"), "email", 254, not either))
         if s.get("field_phone"):
-            controls.append(("phone", _label(lang, c.get("phone_label"), "form", "phone_label"), "text", 40, False))
+            controls.append(("phone", _label(lang, c.get("phone_label"), "form", "phone_label"), "tel", 40, False))
         controls.append(("message", _label(lang, c.get("message_label"), "form", "message_label"), "text" if inline else "textarea", 2000, True))
         for fname, flabel, fkind, fmax, frequired in controls:
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
+            if either and fname == "email":
+                needed = _esc(_label(lang, None, "form", "contact_needed"))
+                if _FORM_ERROR.get() == node_id and form_sent != node_id:
+                    parts.append(f'<p class="mz-form-error" id="{_esc(hint_id)}" role="alert">{needed}</p>')
+                else:
+                    parts.append(f'<p class="mz-form-note" id="{_esc(hint_id)}">{needed}</p>')
+            described = f' aria-describedby="{_esc(hint_id)}"' if either and fname in ("email", "phone") else ""
             if fkind == "textarea":
                 control = (f'<textarea class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
                            f'maxlength="{fmax}" rows="4" required></textarea>')
             else:
                 req = " required" if frequired else ""
-                control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
-                           f'type="{fkind}" maxlength="{fmax}"{req}>')
+                control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
+                           f'{_input_type(fkind)} maxlength="{fmax}"{req}{described}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(_label(lang, c.get("submit_label"), "form", "submit_label"))
         if form_action_base and PAGE_NODE_ID.fullmatch(node_id):
@@ -718,8 +747,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         phone_field = (
             f'<div class="mz-form-field"><label class="mz-form-label" for="mz-acct-{_esc(node_id)}-phone">'
             f'{_esc(phone_label)}</label>'
-            f'<input class="mz-form-input" id="mz-acct-{_esc(node_id)}-phone" name="phone" type="tel"'
-            f' autocomplete="tel" maxlength="32" required></div>')
+            f'<input class="mz-form-input" id="mz-acct-{_esc(node_id)}-phone" name="phone"{_TEL_INPUT}'
+            f' maxlength="32" required></div>')
         if state == "signed_in":
             who = info.get("name") or info.get("phone") or ""
             greeting = _label(lang, c.get("signed_in_message"), "account", "signed_in_message")
@@ -748,7 +777,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if info is None:
             return ('<div class="mz-form mz-form-inert mz-account">' + "".join(parts)
                     + f'<div class="mz-form-field"><label class="mz-form-label">{_esc(phone_label)}</label>'
-                      '<input class="mz-form-input" type="tel" disabled></div>'
+                      f'<input class="mz-form-input"{_TEL_INPUT} disabled></div>'
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>'
                     + f'{_esc(_label(lang, c.get("send_label"), "account", "send_label"))}</button></div>')
         action = f"{base}/code?lang={lang}"
@@ -773,7 +802,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 control = (f'<textarea class="mz-form-input" id="{ident}" name="{name}"'
                            f' maxlength="{maxlength}" rows="3" required>{_esc(value)}</textarea>')
             else:
-                control = (f'<input class="mz-form-input" id="{ident}" name="{name}" type="{kind}"'
+                control = (f'<input class="mz-form-input" id="{ident}" name="{name}"{_input_type(kind)}'
                            f' value="{_esc(value)}" maxlength="{maxlength}" required>')
             return (f'<div class="mz-form-field"><label class="mz-form-label" for="{ident}">'
                     f'{_esc(label)}</label>{control}</div>')
@@ -1052,7 +1081,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 return (f'<textarea class="mz-form-input" id="{fid}" name="note" maxlength="2000" '
                         'rows="4"></textarea>')
             maxlen = 120 if fname == "name" else 40
-            return (f'<input class="mz-form-input" id="{fid}" name="{fname}" type="{kind}" '
+            return (f'<input class="mz-form-input" id="{fid}" name="{fname}"{_input_type(kind)} '
                     f'maxlength="{maxlen}" required>')
 
         if info is None:
@@ -1226,8 +1255,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                            f'maxlength="{fmax}" rows="3"{req}>{_esc(value)}</textarea>')
             else:
                 filled = f' value="{_esc(value)}"' if value else ""
-                control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
-                           f'type="{fkind}" maxlength="{fmax}"{req}{filled}>')
+                control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
+                           f'{_input_type(fkind)} maxlength="{fmax}"{req}{filled}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(_label(lang, c.get("submit_label"), "checkout", "submit_label"))
         post_base = checkout.get("post_base") if isinstance(checkout, dict) else None
@@ -1280,8 +1309,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             extra = ' autocapitalize="characters" spellcheck="false" autocomplete="off"' if fname == "code" else ""
-            control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
-                       f'type="{fkind}" maxlength="{fmax}" required{extra}>')
+            control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
+                       f'{_input_type(fkind)} maxlength="{fmax}" required{extra}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(c.get("submit_label") or ("تتبع جهازي" if ar else "Track my device"))
         post_base = track.get("post_base") if isinstance(track, dict) else None
@@ -1609,7 +1638,8 @@ def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate:
                 form_sent: str | None = None, cart: dict | None = None,
                 cart_add_base: str | None = None, checkout: dict | None = None,
                 track: dict | None = None, account: dict | None = None,
-                services: dict | None = None, link_lang: str | None = None) -> str:
+                services: dict | None = None, link_lang: str | None = None,
+                form_error: str | None = None) -> str:
     """The page body: every visible block of the published tree, in order.
     `form_action_base`: per-page submission URL prefix (e.g. "/forms/studio/about");
     when set, form blocks render as live POST forms to <base>/<node_id>. `form_sent`:
@@ -1624,15 +1654,21 @@ def render_page(tree: dict, lang: str = "ar", device: str = "desktop", validate:
     exports) it renders inert.
     `track`: {"post_base": "/track/<slug>/<page>", "result": public view of a spent lookup
     token or None, "not_found": bool} for the maintenance_track block; absent (previews,
-    exports) it renders an inert form."""
+    exports) it renders an inert form.
+    `form_error`: the node id of a form block whose post was sent back (?form_error=), so it
+    shows what to fix instead of its hint."""
     if validate and page_problems(tree):
         raise ValueError("render_page() takes a tree that passed page_problems()")
     def unresolved(node):
         return isinstance(node, dict) and ("bindings" in node or "repeat" in node or "card" in node or any(unresolved(c) for c in node.get("children", []) or []))
     if unresolved(tree):
         raise ValueError("Dynamic content requires authorized provider resolution before rendering.")
-    return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout,
-                        track, account, services, link_lang)
+    token = _FORM_ERROR.set(form_error if isinstance(form_error, str) and PAGE_NODE_ID.fullmatch(form_error) else None)
+    try:
+        return _render_node(tree, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
+                            checkout, track, account, services, link_lang)
+    finally:
+        _FORM_ERROR.reset(token)
 
 
 def _with_lang(href: str, link_lang: str | None) -> str:
@@ -2199,7 +2235,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     checkout: dict | None = None, track: dict | None = None,
                     account: dict | None = None, services: dict | None = None,
                     brand_href: str | None = None,
-                    pagination: dict | None = None) -> str:
+                    pagination: dict | None = None, form_error: str | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -2282,7 +2318,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                      form_action_base=form_action_base, form_sent=form_sent,
                                      cart=cart, cart_add_base=cart_add_base,
                                      checkout=checkout, track=track, account=account,
-                                     services=services, link_lang=link_lang) + pager_html(pagination, lang) + footer_html
+                                     services=services, link_lang=link_lang,
+                                     form_error=form_error) + pager_html(pagination, lang) + footer_html
     # The tree's own per-device rules go last so a declared tablet/mobile value wins over the
     # base stylesheet and the theme, and over the desktop token the body carries as a class.
     device_css = _device_override_css(tree)

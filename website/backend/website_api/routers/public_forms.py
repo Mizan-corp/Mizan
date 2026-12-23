@@ -9,6 +9,11 @@ posted keys must be exactly the fields that block had enabled, each length-cappe
 at the renderer's own limits. A hidden honeypot field ("website") answers bots
 with a fake success and stores nothing.
 
+A form that shows both a phone and an email field takes either one: at least one
+must be given (a phone counts when it holds a digit), and a post that leaves both
+empty goes back to the form with ?form_error=<node> so the visitor reads what to
+fix. A form without a phone field keeps the email required.
+
 Anonymous rate limit: a stricter fixed window than the page route, keyed per
 (client IP, host, page, node). In-memory, so per-instance on serverless; it
 blunts abuse, it is not a global quota.
@@ -124,6 +129,8 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
     # no signal back about what was rejected.
     sent_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
+    error_redirect = RedirectResponse(
+        f"/site/{slug}/{page_path}?form_error={node_id}{lang_suffix}", status_code=303)
 
     # The declared Content-Length above is only a fast pre-read rejection; it
     # can be absent (chunked) or understated. The real cap is enforced on the
@@ -163,17 +170,20 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
         keys = [k for k, _ in posted.multi_items() if k != "website"]
         if len(set(keys)) != len(keys) or set(keys) != set(allowed):
             raise HTTPException(400, "Invalid form submission")
+        either = "phone" in allowed and "email" in allowed
         payload = {}
         for key in allowed:
             value = posted.get(key)
             if not isinstance(value, str):
                 raise HTTPException(400, "Invalid form submission")
             value = value.strip()[: _FIELD_CAPS[key]]
-            if key in ("email", "message") and not value:
+            if key == "message" and not value:
                 raise HTTPException(400, "Invalid form submission")
-            if key == "email" and not _EMAIL_RE.fullmatch(value):
+            if key == "email" and (value or not either) and not _EMAIL_RE.fullmatch(value):
                 raise HTTPException(400, "Invalid form submission")
             payload[key] = value
+        if either and not payload["email"] and not any(ch.isdigit() for ch in payload["phone"]):
+            return error_redirect
 
         db.add(SiteFormSubmission(page_id=page.id, block_id=node_id, payload=payload))
         await db.commit()
