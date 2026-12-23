@@ -12,6 +12,8 @@ import {switchMode} from './studioMode';
 import Publish,{LiveBox,usePublishState,type SimpleFix} from './Publish';
 import Menu,{MenuSummary} from './Menu';
 import {ShopSummary} from './Shop';
+import {DeliverySummary} from './Delivery';
+import {createDeliveryClient} from './deliveryModel';
 import Tour from './Tour';
 import Translate from './Translate';
 import Today,{TodayCard,useTodayCounts} from './Today';
@@ -56,6 +58,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  const pagesApi=useMemo(()=>createSitePagesClient({baseUrl:apiBase}),[apiBase]);
  const media=useMemo(()=>createMediaClient({baseUrl:apiBase}),[apiBase]);
  const publishApi=useMemo(()=>createPublishClient({baseUrl:apiBase}),[apiBase]);
+ const deliveryApi=useMemo(()=>createDeliveryClient({baseUrl:apiBase}),[apiBase]);
  const menuApi=useMemo(()=>createMenuClient({baseUrl:apiBase}),[apiBase]);
  const todayApi=useMemo(()=>createTodayClient({baseUrl:apiBase}),[apiBase]);
  const [state,setState]=useState(initialState);
@@ -198,6 +201,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
    <button type="button" className="mz-btn ghost big sm-wide" onClick={()=>{setPreviewId(home?.id??null);setLang(firstLang);setView('preview')}}>{t('اتفرّج على موقعك')}</button>
    <p className="sm-hint">{t('الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
    {state.built&&<ShopSummary client={menuApi} media={media} theme={(site??undefined) as ThemeSpec|undefined} openSignal={shopOpen} onSaved={()=>{setTourKey(k=>k+1);void pub.load()}}/>}
+   {state.built&&state.answers?.sells?.products&&<DeliverySummary client={deliveryApi}/>}
    {state.built&&<MenuSummary client={menuApi} added={(fresh?.result.chrome?.menu_added??[]).map(a=>a.slug)} onOpen={()=>{setBack(null);setView('menu');scrollTo?.(0,0)}}/>}
   </>}
   {done&&<ul className="sm-legend" aria-label={t('العلامات')}>{([['new',t('جديدة')],['updated',t('اتحدّثت')],['same',t('جاهزة، زي ما هي')],['kept',t('صفحتك، ما اتلمستش')]] as const).map(([k,label])=><li key={k} className={'kind-'+k}><i aria-hidden>{MARKS[k]}</i>{label}</li>)}</ul>}

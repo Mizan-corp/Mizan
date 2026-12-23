@@ -259,6 +259,10 @@ router.include_router(media_router)
 from .orders import orders_router
 router.include_router(orders_router)
 
+# Delivery zones, fees and pickup the checkout offers (ADR-020 P2-D4).
+from .delivery import delivery_router
+router.include_router(delivery_router)
+
 from .customers import customers_router
 router.include_router(customers_router)
 

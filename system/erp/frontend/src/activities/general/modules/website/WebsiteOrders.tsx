@@ -53,6 +53,13 @@ export function orderDate(iso: string | null): string {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
 }
 
+/** How the order reaches the customer and its fee (ADR-020 P2-D4); "" for orders placed before zones. */
+export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | "delivery_fee">): string {
+  if (o.delivery_type === "pickup") return "استلام من المحل";
+  if (!o.zone_name) return "";
+  return `توصيل لـ «${o.zone_name}»: ${o.delivery_fee > 0 ? money(o.delivery_fee) : "مجاني"}`;
+}
+
 export function money(amount: number): string {
   return `${amount.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
 }
@@ -220,6 +227,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                     <span className="self-start text-muted-foreground" dir="ltr">{o.customer_phone}</span>
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{money(o.total_amount)}</span>
+                      {deliveryLine(o) && <span className="text-xs text-muted-foreground">{deliveryLine(o)}</span>}
                       <Badge variant={o.payment_status === "paid" ? "default" : "secondary"}>
                         {o.payment_status === "paid" ? "مدفوع" : "غير مدفوع"}
                       </Badge>
@@ -235,7 +243,12 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                     </span>
                   </div>
                 </TableCell>
-                <TableCell className="hidden sm:table-cell">{money(o.total_amount)}</TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  <div className="flex flex-col">
+                    <span>{money(o.total_amount)}</span>
+                    {deliveryLine(o) && <span className="text-muted-foreground text-xs">{deliveryLine(o)}</span>}
+                  </div>
+                </TableCell>
                 <TableCell className="hidden md:table-cell">
                   <div className="flex items-center gap-2">
                     <span>{PAYMENT_LABELS[o.payment_method] ?? o.payment_method}</span>

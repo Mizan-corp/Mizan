@@ -422,3 +422,66 @@ class CheckoutPrefillTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeliveryCheckoutTests(unittest.IsolatedAsyncioTestCase):
+    """ADR-020 P2-D4: the visitor picks a zone or pickup, and the server prices it."""
+    drives_delivery = True
+    setUp = PublicCheckoutTests.setUp
+    tearDown = PublicCheckoutTests.tearDown
+
+    ZONE = "d4e297df-65df-7b46-c867-f75291939f82"
+
+    def options(self, pickup=True, free_above=None):
+        return {"zones": [{"id": self.ZONE, "name": "السويس", "name_en": "Suez", "fee": "50.00",
+                           "free_above": free_above, "active": True, "position": 1}],
+                "pickup": {"enabled": True, "address": "المحل", "address_en": None} if pickup else None}
+
+    async def place(self, form, options, items=None):
+        items = items or [{"p": PRODUCT_A, "q": 2}]
+        db = db_scripted(script(cart=cart_row(items)))
+        p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("100.00")}))
+        with p1, p2, p3, p4, patch("app.platform.site.delivery.checkout_options", new=AsyncMock(return_value=options)):
+            res = await pc.cart_checkout("site", "home", make_request(form=make_form(list(form.items()))), db)
+        return res, db
+
+    async def test_a_zone_adds_its_fee_to_the_total_and_is_kept_on_the_order(self):
+        res, db = await self.place({"name": "منى", "phone": "01001234567", "address": "شارع الجيش",
+                                    "delivery": "zone:" + self.ZONE}, self.options())
+        self.assertEqual(res.status_code, 303)
+        order = db.add.call_args.args[0]
+        self.assertEqual((order.delivery_type, order.zone_name, str(order.zone_id)), ("delivery", "السويس", self.ZONE))
+        self.assertEqual((order.subtotal, order.delivery_fee, order.total_amount), (200.0, 50.0, 250.0))
+
+    async def test_the_zone_is_free_from_its_threshold(self):
+        _res, db = await self.place({"name": "منى", "phone": "01001234567", "address": "شارع الجيش",
+                                     "delivery": "zone:" + self.ZONE}, self.options(free_above="150.00"))
+        order = db.add.call_args.args[0]
+        self.assertEqual((order.delivery_fee, order.total_amount), (0.0, 200.0))
+
+    async def test_pickup_costs_nothing_and_needs_no_address(self):
+        _res, db = await self.place({"name": "منى", "phone": "01001234567", "delivery": "pickup"}, self.options())
+        order = db.add.call_args.args[0]
+        self.assertEqual((order.delivery_type, order.delivery_fee, order.total_amount, order.zone_id), ("pickup", 0.0, 200.0, None))
+
+    async def test_a_zone_the_checkout_does_not_offer_sends_the_visitor_back(self):
+        for choice in ("zone:" + str(uuid.uuid4()), None, "pickup"):
+            options = self.options(pickup=choice != "pickup")
+            form = {"name": "منى", "phone": "01001234567", "address": "x"}
+            if choice:
+                form["delivery"] = choice
+            res, db = await self.place(form, options)
+            with self.subTest(choice=choice):
+                self.assertEqual(res.status_code, 303)
+                self.assertIn("cart_error=zone", res.headers["location"])
+                db.add.assert_not_called()
+
+    async def test_delivery_needs_an_address(self):
+        res, db = await self.place({"name": "منى", "phone": "01001234567", "delivery": "zone:" + self.ZONE}, self.options())
+        self.assertIn("cart_error=address", res.headers["location"])
+        db.add.assert_not_called()
+
+    async def test_no_zones_and_no_pickup_keep_the_checkout_as_it_was(self):
+        _res, db = await self.place({"name": "منى", "phone": "01001234567"}, None)
+        order = db.add.call_args.args[0]
+        self.assertEqual((order.delivery_type, order.delivery_fee, order.total_amount, order.zone_name), ("delivery", 0.0, 200.0, None))

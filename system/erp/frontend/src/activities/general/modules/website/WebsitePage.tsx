@@ -33,6 +33,7 @@ import WebsiteModuleSettings from "@app/platform/site/studio/WebsiteModuleSettin
 import WebsiteCustomers from "./WebsiteCustomers";
 import WebsiteMaintenance from "./WebsiteMaintenance";
 import WebsiteOrders from "./WebsiteOrders";
+import WebsiteDelivery from "./WebsiteDelivery";
 import WebsitePublishedProducts from "./WebsitePublishedProducts";
 import WebsiteSubmissions from "./WebsiteSubmissions";
 import "./website.css";
@@ -134,6 +135,8 @@ export default function WebsitePage() {
       </section>
 
       <WebsiteOrders apiBase={API_BASE} />
+
+      <WebsiteDelivery apiBase={API_BASE} />
 
       <WebsiteCustomers apiBase={API_BASE} />
 

@@ -114,6 +114,8 @@ def _order(o: StorefrontOrder) -> dict:
         "customer_email": o.customer_email,
         "delivery_type": o.delivery_type,
         "delivery_address": o.delivery_address,
+        # The delivery zone chosen at checkout and its name then (ADR-020 P2-D4).
+        "zone_name": getattr(o, "zone_name", None),
         "table_number": o.table_number,
         "notes": o.notes,
         "subtotal": o.subtotal,

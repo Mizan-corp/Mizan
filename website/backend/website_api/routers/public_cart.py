@@ -376,7 +376,7 @@ async def cart_set(slug: str, page_path: str, request: Request,
                    db: AsyncSession = Depends(get_db)):
     """Set a cart line's exact quantity; 0 removes the line."""
     return await _mutate(slug, page_path, "set", request, db)
-_CHECKOUT_KEYS = {"name", "phone", "address", "notes"}
+_CHECKOUT_KEYS = {"name", "phone", "address", "notes", "delivery"}
 _NAME_MAX = 128
 _PHONE_MAX = 32
 _TEXT_MAX = 1000
@@ -568,25 +568,42 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             await db.rollback()
             return back
 
+        # Delivery (ADR-020 P2-D4): the zone or pickup the visitor chose, priced here from the
+        # owner's zones; a posted fee does not exist. A choice the checkout does not offer (an
+        # inactive, deleted or made-up zone) sends the visitor back to choose again.
+        from app.platform.site.delivery import checkout_options, delivery_charge
+        subtotal = sum(l["unit"] * l["qty"] for l in lines)
+        options = await checkout_options(db)
+        charge = delivery_charge(options, values.get("delivery"), subtotal)
+        if charge is None:
+            await db.rollback()
+            return back_to("cart_error=zone")
+        if options is not None and charge["type"] == "delivery" and not address:
+            await db.rollback()
+            return back_to("cart_error=address")
+
         import random
         from datetime import datetime, timezone
         from app.activities.general.modules.storefront.models import (
             StorefrontOrder, StorefrontOrderItem)
         order_number = f"ORD-{datetime.now(timezone.utc):%Y%m}-{random.randint(1000, 9999)}"
-        total = sum(l["unit"] * l["qty"] for l in lines)
+        total = subtotal
+        fee = charge["fee"]
         order = StorefrontOrder(
             tenant_id=row.tid,
             order_number=order_number,
             customer_name=name,
             customer_phone=phone,
             customer_id=visitor["customer_id"] if visitor else None,
-            delivery_type="delivery",
-            delivery_address=address or None,
+            delivery_type=charge["type"],
+            delivery_address=(address or None) if charge["type"] == "delivery" else None,
+            zone_id=charge["zone_id"],
+            zone_name=charge["zone_name"],
             notes=notes or None,
             subtotal=float(total),
-            delivery_fee=0.0,
+            delivery_fee=float(fee),
             discount_amount=0.0,
-            total_amount=float(total),
+            total_amount=float(total + fee),
             status="pending",
             payment_method="cod",
             payment_status="unpaid",

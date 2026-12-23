@@ -1,0 +1,96 @@
+"""Delivery zones and pickup (ADR-020 P2-D4), against the database: the owner's API, its refusals,
+and the zone and fee an order carries into the Website tab and «اللي وصلك»."""
+import uuid
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.platform.tenancy.context import current_tenant_id
+from main import app
+from tests.test_product_image_website_card import pytestmark  # noqa: F401
+from tests.test_ready_finance import _sql
+from tests.test_reporting import _auth
+from tests.test_site_order_warehouse import _shop
+
+
+async def _workspace() -> dict:
+    """A shop whose admin holds site.manage (test_site_order_warehouse._shop)."""
+    env = await _shop()
+    return {**env, "h": _auth(env["admin"], env["tenant_id"])}
+
+
+@pytest.fixture(autouse=True)
+async def cleanup_db_connections():
+    from app.db.base import engine
+    await engine.dispose()
+    yield
+    await engine.dispose()
+    current_tenant_id.set(None)
+
+
+def _client():
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+async def test_zones_and_pickup_as_the_owner_keeps_them():
+    env = await _workspace()
+    h = env["h"]
+    async with _client() as c:
+        empty = (await c.get("/site/delivery", headers=h)).json()
+        assert empty == {"zones": [], "pickup": {"enabled": False, "address": None, "address_en": None}}
+        v = (await c.post("/site/delivery/zones", json={"name": "السويس", "name_en": "Suez", "fee": "50",
+                                                        "free_above": "1000"}, headers=h)).json()
+        v = (await c.post("/site/delivery/zones", json={"name": "الأربعين", "fee": "30", "active": False}, headers=h)).json()
+        assert [(z["name"], z["fee"], z["free_above"], z["active"]) for z in v["zones"]] == [
+            ("السويس", "50.00", "1000.00", True), ("الأربعين", "30.00", None, False)]
+        twice = await c.post("/site/delivery/zones", json={"name": "السويس", "fee": "10"}, headers=h)
+        assert twice.status_code == 409 and "السويس" in twice.json()["detail"]
+        for bad in ({"name": "x", "fee": "-1"}, {"name": "x", "fee": "1.234"}, {"name": "", "fee": "1"},
+                    {"name": "x", "fee": "1", "free_above": "0"}):
+            assert (await c.post("/site/delivery/zones", json=bad, headers=h)).status_code == 422, bad
+        ids = [z["id"] for z in v["zones"]]
+        v = (await c.put("/site/delivery/zones/order", json={"ids": ids[::-1]}, headers=h)).json()
+        assert [z["name"] for z in v["zones"]] == ["الأربعين", "السويس"]
+        v = (await c.put(f"/site/delivery/zones/{ids[1]}", json={"name": "الأربعين", "fee": "35", "active": True}, headers=h)).json()
+        assert v["zones"][0]["fee"] == "35.00" and v["zones"][0]["active"] is True
+        no_address = await c.put("/site/delivery/pickup", json={"enabled": True}, headers=h)
+        assert no_address.status_code == 422
+        v = (await c.put("/site/delivery/pickup", json={"enabled": True, "address": "شارع الجيش"}, headers=h)).json()
+        assert v["pickup"] == {"enabled": True, "address": "شارع الجيش", "address_en": None}
+        v = (await c.delete(f"/site/delivery/zones/{ids[0]}", headers=h)).json()
+        assert [z["name"] for z in v["zones"]] == ["الأربعين"]
+        assert (await c.delete(f"/site/delivery/zones/{uuid.uuid4()}", headers=h)).status_code == 404
+    audits = await _sql(env, "SELECT action_type FROM audit_log WHERE entity_type = 'site_delivery' ORDER BY created_at")
+    assert [a.action_type for a in audits] == ["create", "create", "update", "pickup", "delete"]
+
+
+async def test_checkout_options_offer_only_active_zones_and_pickup_when_on():
+    from app.db.base import AsyncSessionLocal
+    from app.platform.site.delivery import checkout_options
+    from app.platform.tenancy.context import bind_tenant
+    env = await _workspace()
+    h = env["h"]
+    async with _client() as c:
+        await c.post("/site/delivery/zones", json={"name": "مقفولة", "fee": "10", "active": False}, headers=h)
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        assert await checkout_options(s) is None     # an inactive zone alone is no choice
+    async with _client() as c:
+        await c.post("/site/delivery/zones", json={"name": "السويس", "fee": "50"}, headers=h)
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        options = await checkout_options(s)
+    assert [z["name"] for z in options["zones"]] == ["السويس"] and options["pickup"] is None
+
+
+async def test_the_order_carries_its_zone_into_the_website_tab_and_today():
+    env = await _workspace()
+    h = env["h"]
+    oid = uuid.uuid4()
+    await _sql(env, """INSERT INTO storefront_orders (id, tenant_id, order_number, customer_name, customer_phone, delivery_type,
+                       zone_id, zone_name, subtotal, delivery_fee, discount_amount, total_amount, status, payment_method, payment_status)
+                       VALUES (:id, :t, 'ORD-202612-1234', 'منى', '01001234567', 'delivery', :z, 'السويس', 200, 50, 0, 250,
+                               'pending', 'cod', 'unpaid')""", id=oid, t=env["tenant_id"], z=uuid.uuid4())
+    async with _client() as c:
+        orders = (await c.get("/site/orders", headers=h)).json()["items"]
+    assert (orders[0]["zone_name"], orders[0]["delivery_fee"], orders[0]["total_amount"]) == ("السويس", 50.0, 250.0)

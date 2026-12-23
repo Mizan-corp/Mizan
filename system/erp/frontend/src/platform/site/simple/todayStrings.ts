@@ -1,6 +1,8 @@
 // «اللي وصلك من موقعك»'s words (ADR-017 A1; first called «النهارده في موقعك»), Arabic first with English beside it. They join
 // SIMPLE_STRINGS (simpleStrings.ts), so the language switch and the coverage test are the same.
 export const TODAY_STRINGS:Record<string,string>={
+ // delivery zones (ADR-020 P2-D4)
+ 'استلام من المحل':'Pickup at the shop','التوصيل مجاني':'Free delivery','التوصيل لـ «{zone}»: {fee}':'Delivery to “{zone}”: {fee}',
  // the screen and its card
  'اللي وصلك من موقعك':'What came in from your site','آخر {n} أيام، واللي لسه مستنيك':'The last {n} days, and what still waits on you','افتح الطلبات والرسايل':'Open orders and messages','مفيش جديد':'Nothing new',
  'من آخر مرة فتحت':'since you last looked','في آخر {n} أيام':'in the last {n} days',

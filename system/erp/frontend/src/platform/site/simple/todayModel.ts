@@ -13,7 +13,9 @@ export type TodayKind='order'|'request'|'message'|'tracking';
 export type Lang='ar'|'en';
 /** `lang`: the language the customer wrote in (today.customer_lang), null when they wrote no letters. */
 type Base={id:string;ref:string|null;at:string|null;new:boolean;status:string;next:string|null;waiting:boolean;name:string;phone:string;wa:string|null;lang?:Lang|null};
-export type OrderItem=Base&{kind:'order';amount:number;payment:string;paid:boolean;address:string|null;note:string|null;lines:{name:string;qty:number}[];delivery?:string};
+export type OrderItem=Base&{kind:'order';amount:number;payment:string;paid:boolean;address:string|null;note:string|null;lines:{name:string;qty:number}[];delivery?:string;
+ /** ADR-020 P2-D4: the subtotal, the delivery fee and the zone the visitor chose. */
+ subtotal?:number;fee?:number;zone?:string|null};
 export type RequestItem=Base&{kind:'request';service:string;note:string};
 export type MessageItem=Base&{kind:'message';email:string;message:string;page:string|null};
 export type TrackingItem=Base&{kind:'tracking';device:string;times:number;request_id:string};
@@ -135,6 +137,15 @@ export function countsOf(today:Pick<Today,'sections'|'items'>):Pick<Today,'secti
   sections[s]={...sec,new:mine.filter(i=>i.new).length,waiting:mine.filter(needsYou).length};
  }
  return {sections};
+}
+
+/** How the order reaches the customer and what that added (ADR-020 P2-D4): «التوصيل لـ «السويس»: 50 ج.م»,
+    «استلام من المحل», or nothing for an order placed before zones (delivery with no fee). */
+export function deliveryText(i:OrderItem,lang:'ar'|'en'):string{
+ if(i.delivery==='pickup')return t('استلام من المحل');
+ if(!i.zone)return '';
+ const fee=i.fee&&i.fee>0?money(i.fee,lang):t('التوصيل مجاني');
+ return tf('التوصيل لـ «{zone}»: {fee}',{zone:i.zone,fee});
 }
 
 export function money(amount:number,lang:'ar'|'en'):string{

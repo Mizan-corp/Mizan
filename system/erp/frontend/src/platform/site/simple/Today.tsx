@@ -4,7 +4,7 @@ import {useUILang} from '../studio/uiStrings';
 import Shell from './Shell';
 import {t,tf} from './simpleStrings';
 import {needsWarehouse,orderErrorText,warehouseFix,type StockWarehouseChoice,type WarehouseFix} from './orderWarehouse';
-import {ASK_OWNER,ERP_PATH,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,canCancel,countsOf,coverText,defaultReply,linesText,money,newLines,newTotal,nextAction,
+import {deliveryText,ASK_OWNER,ERP_PATH,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,canCancel,countsOf,coverText,defaultReply,linesText,money,newLines,newTotal,nextAction,
  replyIds,replyLang,replyText,sinceText,statusText,statusTone,waLink,waitingLine,waitingLines,whenText,
  type Lang,type ReplyId,type SectionName,type ShopName,type Suggestion,type Today as TodayData,type TodayClient,type TodayItem} from './todayModel';
 import './today.css';
@@ -138,7 +138,7 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
    {item.kind==='order'&&item.payment==='cod'&&<span className="td-pay">{item.paid?t('اتدفع'):t('الدفع عند الاستلام')}</span>}
   </div>
   {(who||item.phone)&&<p className="td-who">{who&&<span dir="auto">{who}</span>}{who&&item.phone?' · ':''}{item.phone&&<bdi dir="ltr">{item.phone}</bdi>}</p>}
-  {item.kind==='order'&&<p className="td-what" dir="auto">{linesText(item.lines)}{item.address?<><br/><small>{item.address}</small></>:null}</p>}
+  {item.kind==='order'&&<p className="td-what" dir="auto">{linesText(item.lines)}{deliveryText(item,lang)?<><br/><small className="td-zone">{deliveryText(item,lang)}</small></>:null}{item.address?<><br/><small>{item.address}</small></>:null}</p>}
   {item.kind==='request'&&<p className="td-what" dir="auto">{item.service&&<b>{item.service}</b>}{item.service&&item.note?<br/>:null}{item.note}</p>}
   {item.kind==='message'&&<p className="td-what td-msg" dir="auto">{item.message}{item.email&&<><br/><small><bdi dir="ltr">{item.email}</bdi></small></>}</p>}
   {item.kind==='tracking'&&<p className="td-what" dir="auto"><b>{item.device}</b><br/><small>{item.times>1?tf('العميل فتح صفحة المتابعة {n} مرات',{n:item.times}):t('العميل فتح صفحة المتابعة')}</small></p>}

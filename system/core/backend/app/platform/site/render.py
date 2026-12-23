@@ -488,6 +488,81 @@ def _visitor_copy(html_in, lang: str):
     return html_in
 
 
+_DELIVERY_ERRORS = {
+    "zone": ("اختار هتستلم إزاي: التوصيل لمنطقتك أو الاستلام من المحل.",
+             "Choose how you get your order: delivery to your area or pickup at the shop."),
+    "address": ("اكتب العنوان اللي هنوصّل عليه.", "Write the address we deliver to."),
+}
+
+
+def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
+    """The checkout's delivery choices (ADR-020 P2-D4): one radio per active zone with what it
+    costs for this cart (free when the cart reaches the zone's free-above), and pickup. The fee is
+    worked out on the server again when the order is placed; this only tells the visitor."""
+    from decimal import Decimal, InvalidOperation
+
+    from app.framework.storefront_runtime import ProjectionInvalid
+    from app.framework.storefront_values import money_display, money_value
+
+    ar = lang == "ar"
+    currency = delivery.get("currency") if isinstance(delivery.get("currency"), str) else "EGP"
+
+    def amount(value) -> str:
+        try:
+            return money_display(money_value(Decimal(str(value)), currency), lang)
+        except (InvalidOperation, TypeError, ValueError, ProjectionInvalid):
+            return str(value)
+
+    options = []
+    zones = [z for z in delivery.get("zones") or [] if isinstance(z, dict) and isinstance(z.get("id"), str)]
+    for z in zones:
+        name = (z.get("name_en") if not ar and z.get("name_en") else z.get("name")) or ""
+        charge = z.get("charge", z.get("fee"))
+        try:
+            free = Decimal(str(charge)) == 0
+        except (InvalidOperation, TypeError, ValueError):
+            free = False
+        cost = ("التوصيل مجاني" if ar else "Free delivery") if free else amount(charge)
+        note = ""
+        if z.get("free_above") and not free:
+            note = (f"مجاني للطلبات من {amount(z['free_above'])}" if ar
+                    else f"Free on orders from {amount(z['free_above'])}")
+        options.append(("zone:" + z["id"], name, cost, note))
+    shop = delivery.get("pickup")
+    if isinstance(shop, dict):
+        where = (shop.get("address_en") if not ar and shop.get("address_en") else shop.get("address")) or ""
+        options.append(("pickup", "استلام من المحل" if ar else "Pickup at the shop",
+                        "من غير مصاريف" if ar else "No fee", where))
+    if not options:
+        return ""
+    legend = "هتستلم إزاي؟" if ar else "How do you get it?"
+    rows = []
+    for i, (value, name, cost, note) in enumerate(options):
+        field_id = f"mz-f-{node_id}-delivery-{i}"
+        checked = " checked" if i == 0 else ""
+        rows.append(f'<label class="mz-delivery-option" for="{_esc(field_id)}">'
+                    f'<input type="radio" id="{_esc(field_id)}" name="delivery" value="{_esc(value)}" required{checked}>'
+                    f'<span class="mz-delivery-name" dir="auto">{_esc(name)}</span>'
+                    f'<span class="mz-delivery-cost">{_esc(cost)}</span>'
+                    + (f'<span class="mz-delivery-note" dir="auto">{_esc(note)}</span>' if note else "")
+                    + '</label>')
+    return (f'<fieldset class="mz-form-field mz-delivery"><legend class="mz-form-label">{_esc(legend)}</legend>'
+            + "".join(rows) + '</fieldset>')
+
+
+# The checkout's delivery choices (ADR-020 P2-D4), added to a page only when its checkout offers them.
+_DELIVERY_CSS = (".mz-delivery{border:0;padding:0;margin:0;display:grid;gap:8px;min-width:0}"
+                 ".mz-delivery legend{padding:0;margin:0 0 6px}"
+                 ".mz-delivery-option{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 10px;"
+                 "min-height:52px;padding:10px 14px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);"
+                 "border-radius:var(--radius,8px);background:var(--card,#fff);cursor:pointer}"
+                 ".mz-delivery-option:has(input:checked){border-color:var(--primary,#651E2C);"
+                 "box-shadow:0 0 0 1px var(--primary,#651E2C) inset}"
+                 ".mz-delivery-option input{width:20px;height:20px;margin:0;accent-color:var(--primary,#651E2C)}"
+                 ".mz-delivery-name{font-weight:600}.mz-delivery-cost{font-weight:700;font-variant-numeric:tabular-nums}"
+                 ".mz-delivery-note{grid-column:2/-1;font-size:14px;color:color-mix(in srgb,var(--foreground,#262321) 70%,transparent)}")
+
+
 def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     """The visitor-facing reason a cart action was refused.
 
@@ -499,7 +574,14 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     one notice: the block that holds the button the visitor pressed says it, and
     the other blocks on the page stay quiet instead of repeating it.
     """
-    if not isinstance(cart, dict) or cart.get("error") != code:
+    if not isinstance(cart, dict):
+        return ""
+    error = cart.get("error")
+    # The checkout's own refusals about delivery (ADR-020 P2-D4) answer on the checkout form.
+    if code == "checkout_stock" and error in _DELIVERY_ERRORS:
+        message = _DELIVERY_ERRORS[error][0 if lang == "ar" else 1]
+        return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
+    if error != code:
         return ""
     message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"
                else "The requested quantity is more than we have in stock.")
@@ -1299,7 +1381,10 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         prefill = checkout.get("prefill") if isinstance(checkout, dict) else None
         if not isinstance(prefill, dict):
             prefill = {}
+        delivery = checkout.get("delivery") if isinstance(checkout, dict) else None
         for fname, flabel, fkind, fmax, frequired in fields:
+            if fname == "address" and isinstance(delivery, dict):
+                parts.append(_delivery_choices(delivery, lang, node_id))
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             req = " required" if frequired else ""
@@ -2807,4 +2892,5 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme)
                                  + (_storefront_style(theme) if sf is not None or uses_storefront_blocks(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
+                                 + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{device_css}</style>" if device_css else ""), body=body)
