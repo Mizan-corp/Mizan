@@ -25,7 +25,10 @@ decision is required before any change.
 4. Public synthetic scope: any absolute off-host URL anywhere in a tree,
    including image sources and including the reviewed tenant blob URLs,
    refuses publish and make-public with a readable 422
-   (`synthetic_scope_violations`). `allow_connected_data` stays false;
+   (`synthetic_scope_violations`). The one exception is a link (`href`) to a
+   trusted outside place (WhatsApp, Google Maps, Facebook, Instagram over
+   https, or tel:/mailto:; `app/platform/site/outside_links.py`); media never
+   is. `allow_connected_data` stays false;
    connected-data public rendering is refused outright.
 5. The synthetic visitor CSP is `img-src 'self' https:`; the scope check in
    (4) is stricter than the CSP and is the enforcing layer.

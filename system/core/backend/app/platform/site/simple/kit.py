@@ -444,7 +444,8 @@ def build_contact(answers, copy, facts, roles):
     head = [p.heading("head/title", lambda lang: _pick(COPY["title_contact"], lang), level=1),
             p.text("head/text", lambda lang: _pick(COPY["contact_intro"], lang))]
     if whatsapp:
-        # A phone number stays text: publish refuses tel: links in page trees (ADR-017 Context).
+        # The number stays text here; tel: and wa.me links are allowed in page trees since
+        # 23 Dec 2026 (outside_links.py), and the «أضف قسم» WhatsApp section carries the button.
         head.append(p.text("head/whatsapp", lambda lang: _pick(COPY["whatsapp_line"], lang).format(number=whatsapp)))
     return p.root([
         p.band("head", head),

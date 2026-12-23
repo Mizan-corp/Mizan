@@ -41,8 +41,8 @@ export function Mini({kind,o,g,lang,room=12}:{kind:SectionKind;o:SectionOptions;
   case 'why':return <div className="gl-mini"><b className="gl-h">{L('ليه تشتري مننا','Why buy from us')}</b>{[1,2,3].map(i=><span key={i} className="gl-row gl-check">{ICON}<i/></span>)}</div>;
   case 'reviews':return <div className="gl-mini"><b className="gl-h">{L('قالوا عننا','What customers say')}</b><div className="gl-cards">{Array.from({length:o.count??2},(_,i)=><span key={i} className="gl-card gl-quote">“<i/><i/></span>)}</div></div>;
   case 'faq':return <div className="gl-mini"><b className="gl-h">{L('أسئلة بتتسأل كتير','Common questions')}</b>{Array.from({length:o.count??3},(_,i)=><span key={i} className="gl-row gl-q"><b>?</b><i/></span>)}</div>;
-  case 'hours':return <div className="gl-mini gl-soft"><b className="gl-h">{L('مواعيدنا ومكاننا','Hours and location')}</b><small>{o.address||L('عنوان المحل','The shop’s address')}</small><small>{o.hours||L('مواعيد الشغل','Opening hours')}</small></div>;
-  case 'whatsapp':return <div className="gl-mini gl-wa"><b className="gl-h">{L('عندك سؤال؟ كلمنا واتساب','A question? Message us on WhatsApp')}</b><small dir="ltr">{o.number||d.whatsapp||''}</small></div>;
+  case 'hours':return <div className="gl-mini gl-soft"><b className="gl-h">{L('مواعيدنا ومكاننا','Hours and location')}</b><small>{o.address||L('عنوان المحل','The shop’s address')}</small><small>{o.hours||L('مواعيد الشغل','Opening hours')}</small>{o.map?.trim()&&<i className="gl-btn">{L('افتح الخريطة','Open the map')}</i>}</div>;
+  case 'whatsapp':return <div className="gl-mini gl-wa"><b className="gl-h">{L('عندك سؤال؟ كلمنا واتساب','A question? Message us on WhatsApp')}</b><small dir="ltr">{o.number||d.whatsapp||''}</small><i className="gl-btn">{L('كلّمنا على واتساب','Chat with us on WhatsApp')}</i></div>;
  }
 }
 
@@ -131,11 +131,12 @@ export default function GallerySheet({gallery,tree,lang,uiLang,media,onAdd,onClo
   {kind==='hours'&&<>
    <label className="ed-field"><span className="ed-field-top"><b>{t('العنوان')}</b></span><input className="sm-inp" value={o.address??''} maxLength={200} placeholder={t('زي: شارع الجيش، السويس')} onChange={e=>set({address:e.target.value})}/></label>
    <label className="ed-field"><span className="ed-field-top"><b>{t('المواعيد')}</b></span><input className="sm-inp" value={o.hours??''} maxLength={200} placeholder={t('زي: كل يوم من 10 الصبح لـ 10 بالليل')} onChange={e=>set({hours:e.target.value})}/></label>
-   <p className="ed-hint">{t('الخريطة محتاجة لينك من جوجل، والموقع لسه مش بيسمح بلينكات لبرّه جوه الصفحات، فبنكتب العنوان بالكلام.')}</p>
+   <label className="ed-field"><span className="ed-field-top"><b>{t('لينك المحل على خرايط جوجل')}</b><small className="ed-hint">{t('اختياري')}</small></span><input className="sm-inp" dir="ltr" inputMode="url" value={o.map??''} maxLength={2000} placeholder="https://maps.app.goo.gl/…" onChange={e=>set({map:e.target.value})}/></label>
+   <p className="ed-hint">{t('افتح محلك على خرايط جوجل، دوس «مشاركة» وانسخ اللينك هنا. القسم هيبقى فيه زرار «افتح الخريطة». من غير لينك بنكتب العنوان بالكلام بس.')}</p>
   </>}
   {kind==='whatsapp'&&<>
    <label className="ed-field"><span className="ed-field-top"><b>{t('رقم الواتساب')}</b></span><input className="sm-inp" dir="ltr" inputMode="tel" value={o.number??''} maxLength={40} onChange={e=>set({number:e.target.value})}/></label>
-   <p className="ed-hint">{t('جوه الصفحة بنكتب الرقم بس، لأن الموقع مش بيسمح بلينكات لبرّه جوه الصفحات. زرار واتساب اللي بيفتح المحادثة بيظهر فوق في كل صفحة، وبتظبطه من «القائمة وآخر الصفحة».')}</p>
+   <p className="ed-hint">{t('القسم فيه زرار «كلّمنا على واتساب» بيفتح المحادثة على الرقم ده، ومعاها رسالة جاهزة إن العميل جاي من موقعك.')}</p>
   </>}
   {error&&<p className="sm-err" role="alert">{error}</p>}
  </Sheet>;

@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.framework.manifest import page_problems, page_url
 from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
+from app.platform.site.outside_links import allowed_outside
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
@@ -202,7 +203,8 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
         if problems:
             raise HTTPException(422, "This page cannot be published for the public test host: it references "
                                 + ", ".join(problems) + f". Public pages in synthetic scope only allow addresses on {_host} "
-                                "or relative links. Replace or remove them and publish again; the previously published page is unchanged.")
+                                "or relative links, plus WhatsApp, Google Maps, Facebook and Instagram links over https and tel:/mailto: links. "
+                                "Replace or remove them and publish again; the previously published page is unchanged.")
     number = await db.scalar(
         select(func.coalesce(func.max(SitePageRevision.number), 0) + 1).where(SitePageRevision.page_id == page.id)
     )
@@ -819,16 +821,18 @@ def _has_bound_node(node) -> bool:
 _ABS_URL_RE = re.compile(r"^(https?://|mailto:|tel:)", re.IGNORECASE)
 
 
-def _off_host_urls(node, host: str, out: list[str], limit: int = 3) -> None:
-    """Collect absolute URLs the synthetic visitor contract refuses: mailto:/tel:
-    outright, and http(s) URLs outside the activation host. Mirrors the request-time
-    enforcement in website_api/routers/public_pages.py so publish/Make-public fail
-    with a readable error instead of a silent public 404."""
+def _off_host_urls(node, host: str, out: list[str], limit: int = 3, key: str | None = None) -> None:
+    """Collect absolute URLs the synthetic visitor contract refuses: http(s) URLs outside
+    the activation host, except a link (an `href`) to one of the trusted outside places
+    (outside_links.py: WhatsApp, Google Maps, Facebook, Instagram over https, and
+    tel:/mailto:). Mirrors the request-time enforcement in
+    website_api/routers/public_pages.py so publish/Make-public fail with a readable error
+    instead of a silent public 404."""
     from urllib.parse import urlsplit
     if len(out) >= limit:
         return
     if isinstance(node, str):
-        if not _ABS_URL_RE.match(node):
+        if not _ABS_URL_RE.match(node) or (key == "href" and allowed_outside(node)):
             return
         if not node.lower().startswith(("http://", "https://")):
             out.append(node.split(":", 1)[0] + ": links")
@@ -840,11 +844,11 @@ def _off_host_urls(node, host: str, out: list[str], limit: int = 3) -> None:
             out.append(node)
         return
     if isinstance(node, dict):
-        for value in node.values():
-            _off_host_urls(value, host, out, limit)
+        for name, value in node.items():
+            _off_host_urls(value, host, out, limit, name)
     elif isinstance(node, list):
         for value in node:
-            _off_host_urls(value, host, out, limit)
+            _off_host_urls(value, host, out, limit, key)
 
 
 def synthetic_scope_violations(tree, host: str, *, include_bound: bool = True) -> list[str]:

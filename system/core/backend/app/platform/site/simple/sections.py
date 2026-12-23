@@ -9,9 +9,10 @@ goes into (at most 4 product sections and 12 fixed product cards, none on a cate
 returns the rows to insert. Nothing is written: the editor inserts them and its autosave writes
 the draft through the same validators as every other edit.
 
-Links inside pages stay on the site (publish refuses any other address), so the WhatsApp and
-hours sections write the number and the address as text; the WhatsApp button lives in the
-site's header (the menu screen), and a map needs a Google address the pages cannot hold yet.
+Links inside pages stay on the site, except the trusted outside links (outside_links.py): the
+WhatsApp section's «كلّمنا على واتساب» button opens a chat on the shop's number with a message
+already written, and the address & hours section gets «افتح الخريطة» when the owner gives a Google
+Maps link. Every other address off the site is still refused.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import json
 import logging
 import secrets
 import uuid
+from urllib.parse import quote
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -72,7 +74,10 @@ COPY = {
     "hours_title": ("مواعيدنا ومكاننا", "Hours and location"),
     "whatsapp_title": ("عندك سؤال؟ كلمنا واتساب", "A question? Message us on WhatsApp"),
     "whatsapp_text": ("واتساب: {number}", "WhatsApp: {number}"),
-    "whatsapp_note": ("زرار واتساب فوق في كل صفحة بيفتح المحادثة على الرقم ده.", "The WhatsApp button at the top of every page opens a chat on this number."),
+    "whatsapp_button": ("كلّمنا على واتساب", "Chat with us on WhatsApp"),
+    # The message the chat opens with, so the owner knows the customer came from the site.
+    "whatsapp_message": ("أهلاً، شفت موقعكم وعندي سؤال.", "Hello, I saw your website and I have a question."),
+    "map_button": ("افتح الخريطة", "Open the map"),
 }
 LINKS = ("/", "/shop", "/services", "/contact", "/policies", "/track", "/account")
 
@@ -250,7 +255,7 @@ def options_for(kind: str, raw: dict, f: dict, cards_left: int) -> dict:
     allowed = {"products": {"count", "pick", "title"}, "category": {"count", "category_id"},
                "categories": {"ids", "title"}, "services": {"button"},
                "banner": {"background", "photo", "link"}, "why": set(), "reviews": {"count"},
-               "faq": {"count"}, "hours": {"address", "hours"}, "whatsapp": {"number"}}[kind]
+               "faq": {"count"}, "hours": {"address", "hours", "map"}, "whatsapp": {"number"}}[kind]
     if not isinstance(raw, dict) or set(raw) - allowed:
         _bad("الاختيارات دي مش متاحة للقسم ده.")
     out: dict = {}
@@ -315,12 +320,21 @@ def options_for(kind: str, raw: dict, f: dict, cards_left: int) -> dict:
     if kind == "hours":
         out["address"] = _text(raw.get("address"))
         out["hours"] = _text(raw.get("hours"))
+        from app.platform.site.outside_links import google_maps_link
+        map_link = raw.get("map")
+        if map_link is not None and not isinstance(map_link, str):
+            _bad("لينك الخريطة مش مظبوط.")
+        map_link = (map_link or "").strip()
+        if map_link and not google_maps_link(map_link):
+            _bad("حط لينك المحل من خرايط جوجل، زي https://maps.app.goo.gl/…")
+        out["map"] = map_link
     if kind == "whatsapp":
         number = _text(raw.get("number"), f["whatsapp"] or "")
         if not number or len(number) > 40 or not all(ch.isdigit() or ch in "+ -()" for ch in number) \
                 or sum(ch.isdigit() for ch in number) < 8:
             _bad("اكتب رقم الواتساب زي 01012345678.")
         out["number"] = number
+        out["digits"] = kit.whatsapp_digits(number)
     return out
 
 
@@ -342,6 +356,11 @@ def _typed(text: str, lang: str, typed_lang: str, fallback):
     if text:
         return text if lang == typed_lang else ""
     return kit._pick(fallback, lang)
+
+
+def whatsapp_chat(digits: str, message: str) -> str:
+    """https://wa.me/<digits> with the first message already written (a trusted outside link)."""
+    return f"https://wa.me/{digits}?text={quote(message, safe='')}"
 
 
 def build(kind: str, o: dict, f: dict, typed_lang: str = "ar") -> list[dict]:
@@ -409,13 +428,16 @@ def build(kind: str, o: dict, f: dict, typed_lang: str = "ar") -> list[dict]:
             p.heading("hours/title", lambda lang: kit._pick(COPY["hours_title"], lang)),
             p.text("hours/address", lambda lang: _typed(o["address"], lang, typed_lang, STARTER["hours_address"])),
             p.text("hours/hours", lambda lang: _typed(o["hours"], lang, typed_lang, STARTER["hours_hours"])),
+            *([p.node("hours/map", "button", p.per_lang(lambda lang: {"label": kit._pick(COPY["map_button"], lang), "href": o["map"]}),
+                      settings={"desktop": {"style": "secondary"}})] if o.get("map") else []),
         ], column_settings={"desktop": {"padding": "m", "background": "card", "rounded": True}, "mobile": {"padding": "s"}})]
     if kind == "whatsapp":
         return [p.band("whatsapp", [
             p.heading("whatsapp/title", lambda lang: kit._pick(COPY["whatsapp_title"], lang), extra_settings={"tone": "on_dark"}),
             p.text("whatsapp/number", lambda lang: kit._pick(COPY["whatsapp_text"], lang).format(number=o["number"]), {"tone": "on_dark"}),
-            *([p.text("whatsapp/note", lambda lang: kit._pick(COPY["whatsapp_note"], lang), {"tone": "on_dark"})]
-              if f.get("header_whatsapp") else []),
+            p.node("whatsapp/button", "button", p.per_lang(lambda lang: {"label": kit._pick(COPY["whatsapp_button"], lang),
+                                                                         "href": whatsapp_chat(o["digits"], kit._pick(COPY["whatsapp_message"], lang))}),
+                   settings={"desktop": {"style": "soft"}}),
         ], settings={"desktop": {"bleed": True, "background": "primary"}},
             column_settings={"desktop": {"padding": "l", "align": "center", "background": "primary"}, "mobile": {"padding": "m"}})]
     raise HTTPException(404, "القسم ده مش موجود")

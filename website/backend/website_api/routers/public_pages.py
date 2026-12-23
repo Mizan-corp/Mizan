@@ -35,6 +35,7 @@ from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
+from app.platform.site.outside_links import allowed_outside
 from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import current_tenant_id, bind_tenant
 
@@ -581,24 +582,26 @@ def _has_bound_node(node) -> bool:
     return False
 
 
-def _urls_stay_on_host(node, host: str) -> bool:
-    """Every absolute URL in content must target the activation host itself;
-    mailto/tel are refused outright. Relative paths and # anchors stay."""
+def _urls_stay_on_host(node, host: str, key: str | None = None) -> bool:
+    """Every absolute URL in content must target the activation host itself, or be a link
+    (an `href`) to one of the trusted outside places (app/platform/site/outside_links.py:
+    WhatsApp, Google Maps, Facebook, Instagram over https, and tel:/mailto:). Relative
+    paths and # anchors stay."""
     from urllib.parse import urlsplit
 
     if isinstance(node, str):
-        if not _ABS_URL_RE.match(node):
+        if not _ABS_URL_RE.match(node) or (key == "href" and allowed_outside(node)):
             return True
         if not node.lower().startswith(("http://", "https://")):
-            return False  # mailto: / tel:
+            return False  # a mailto: / tel: link that is not well formed
         try:
             return urlsplit(node).hostname == host
         except ValueError:
             return False
     if isinstance(node, dict):
-        return all(_urls_stay_on_host(v, host) for v in node.values())
+        return all(_urls_stay_on_host(v, host, k) for k, v in node.items())
     if isinstance(node, list):
-        return all(_urls_stay_on_host(v, host) for v in node)
+        return all(_urls_stay_on_host(v, host, key) for v in node)
     return True
 
 
