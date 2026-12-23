@@ -205,6 +205,57 @@ class PublicFormTests(unittest.IsolatedAsyncioTestCase):
                              {"name": "منى", "email": "mona@example.com", "phone": kept,
                               "message": "عايزة أسأل عن تصليح لابتوب"})
 
+    async def _post_phone_form(self, email, phone, settings=None, lang="ar"):
+        settings = settings or {"visible": True, "field_name": True, "field_phone": True}
+        node = FORM_TREE["children"][0]["children"][0]["children"][0]
+        tree = {**FORM_TREE, "children": [{**FORM_TREE["children"][0], "children": [{
+            **FORM_TREE["children"][0]["children"][0],
+            "children": [{**node, "settings": {"desktop": settings}}]}]}]}
+        pf._form_hits.clear()
+        db = db_scripted(ok_script(tree))
+        pairs = [("name", "منى")]
+        if settings.get("field_email") is not False:
+            pairs.append(("email", email))
+        if settings.get("field_phone"):
+            pairs.append(("phone", phone))
+        pairs += [("message", "عايزة أسأل"), ("website", "")]
+        res = await pf.submit_form("site", "contact", "n_form01",
+                                   make_request(form=make_form(pairs), query={"lang": lang}), db)
+        return res, db
+
+    async def test_a_phone_form_takes_the_phone_alone_or_the_email_alone(self):
+        for email, phone in (("", "0100 123 4567"), ("", "٠١٠٠١٢٣٤٥٦٧"), ("mona@example.com", ""),
+                             ("mona@example.com", "01001234567")):
+            with self.subTest(email=email, phone=phone):
+                res, db = await self._post_phone_form(email, phone)
+                self.assertEqual(res.status_code, 303)
+                self.assertIn("form_sent=n_form01", res.headers["location"])
+                self.assertEqual(db.add.call_args.args[0].payload,
+                                 {"name": "منى", "email": email, "phone": phone, "message": "عايزة أسأل"})
+                db.commit.assert_awaited()
+
+    async def test_a_phone_form_with_neither_goes_back_with_the_error(self):
+        for email, phone, lang in (("", "", "ar"), ("  ", "   ", "en"), ("", "no number", "ar")):
+            with self.subTest(email=email, phone=phone):
+                res, db = await self._post_phone_form(email, phone, lang=lang)
+                self.assertEqual(res.status_code, 303)
+                self.assertEqual(res.headers["location"],
+                                 f"/site/site/contact?form_error=n_form01&lang={lang}")
+                db.add.assert_not_called()
+                db.commit.assert_not_awaited()
+
+    async def test_a_typed_email_still_has_to_be_an_email(self):
+        with self.assertRaises(pf.HTTPException) as cm:
+            await self._post_phone_form("not-an-email", "01001234567")
+        self.assertEqual(cm.exception.status_code, 400)
+
+    async def test_a_form_without_a_phone_keeps_the_email_required(self):
+        for settings in ({"visible": True, "field_name": True, "field_phone": False},
+                         {"visible": True, "field_name": True}):
+            with self.assertRaises(pf.HTTPException) as cm:
+                await self._post_phone_form("", "", settings=settings)
+            self.assertEqual(cm.exception.status_code, 400)
+
     async def test_unknown_node_id_is_404(self):
         db = db_scripted(ok_script())
         with self.assertRaises(pf.HTTPException) as cm:

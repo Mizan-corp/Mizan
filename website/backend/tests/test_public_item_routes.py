@@ -116,6 +116,23 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(seen["form_sent"])
         self.assertIsNone(current_tenant_id.get())
 
+    async def test_a_form_sent_back_reaches_render(self):
+        # public_forms.py sends a phone-or-email form left empty back with ?form_error=<node>;
+        # the page route hands it to the renderer, which shows the form's error line.
+        db = db_scripted(ok_script())
+        seen = {}
+
+        async def render(*args, **kwargs):
+            seen.update(kwargs)
+            return "<html>ok</html>"
+
+        request = make_request()
+        request.query_params = {"form_error": "n_form01", "lang": "ar"}
+        with patch.object(pp, "_render_public", new=render):
+            resp = await pp.public_page_item("site", "shop", "p", str(PID), request, db)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(seen["form_error"], "n_form01")
+
     async def test_category_kind_canonical(self):
         db = db_scripted(ok_script())
         seen = {}

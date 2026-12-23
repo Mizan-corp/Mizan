@@ -44,7 +44,7 @@ class CheckoutBlockTests(unittest.TestCase):
                            checkout={"post_base": POST_BASE, "ordered": None})
         self.assertIn(f'<form class="mz-form mz-checkout" method="post" action="{POST_BASE}?lang=en">', html)
         self.assertIn('name="name" type="text" maxlength="128" required>', html)
-        self.assertIn('name="phone" type="tel" maxlength="32" required>', html)
+        self.assertIn('name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="32" required>', html)
         self.assertIn('name="address" maxlength="1000" rows="3">', html)
         self.assertIn('name="notes" maxlength="1000" rows="3">', html)
         self.assertIn('name="website" tabindex="-1" autocomplete="off"', html)
@@ -97,7 +97,7 @@ class CheckoutBlockTests(unittest.TestCase):
                                      "prefill": {"name": "منى", "phone": "+201012345678",
                                                  "address": "١٢ شارع النيل"}})
         self.assertIn('name="name" type="text" maxlength="128" required value="منى"', html)
-        self.assertIn('name="phone" type="tel" maxlength="32" required value="+201012345678"', html)
+        self.assertIn('name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="32" required value="+201012345678"', html)
         self.assertIn('name="address" maxlength="1000" rows="3">١٢ شارع النيل</textarea>', html)
         # An address says nothing about an order note, so notes stay empty.
         self.assertIn('name="notes" maxlength="1000" rows="3"></textarea>', html)
