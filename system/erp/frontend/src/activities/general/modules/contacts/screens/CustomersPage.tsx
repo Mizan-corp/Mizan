@@ -6,6 +6,7 @@ import {
   FileText,
   HandCoins,
   Pencil,
+  FileSpreadsheet,
   Plus,
   Power,
   Scale,
@@ -26,11 +27,14 @@ import { sound } from "@/lib/sound";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { newClientId } from "@activities/general/modules/finance/api";
+import { ImportDialog } from "@app/components/import/ImportDialog";
 
 interface Customer {
   id: string;
   name: string;
   phone: string | null;
+  email?: string | null;
+  tax_id?: string | null;
   address: string | null;
   balance: string;
   credit_limit: string | null;
@@ -77,7 +81,7 @@ const LEDGER_LABEL: Record<LedgerLine["type"], string> = {
 
 const PAGE_SIZE = 50;
 const LEDGER_PAGE = 50;
-const emptyForm = { name: "", phone: "", credit_limit: "", address: "" };
+const emptyForm = { name: "", phone: "", email: "", tax_id: "", credit_limit: "", address: "" };
 
 export default function CustomersPage() {
   const qc = useQueryClient();
@@ -107,6 +111,7 @@ export default function CustomersPage() {
   const [removing, setRemoving] = useState<Customer | null>(null);
   const [reversing, setReversing] = useState<LedgerLine | null>(null);
   const [reverseReason, setReverseReason] = useState("");
+  const [importing, setImporting] = useState(false);
 
   const filter = { search: search.trim() || undefined, include_inactive: showInactive ? "true" : undefined };
   const list = useQuery({
@@ -133,7 +138,8 @@ export default function CustomersPage() {
       setForm(emptyForm);
       setExtra({});
     } else {
-      setForm({ name: target.name, phone: target.phone ?? "", credit_limit: target.credit_limit ?? "", address: target.address ?? "" });
+      setForm({ name: target.name, phone: target.phone ?? "", email: target.email ?? "", tax_id: target.tax_id ?? "",
+                credit_limit: target.credit_limit ?? "", address: target.address ?? "" });
       setExtra(target.extra ?? {});
     }
   };
@@ -143,6 +149,8 @@ export default function CustomersPage() {
       const body: Record<string, unknown> = {
         name: form.name.trim(),
         phone: form.phone.trim() || null,
+        email: form.email.trim() || null,
+        tax_id: form.tax_id.trim() || null,
         credit_limit: form.credit_limit ? D(form.credit_limit).toFixed(2) : null,
         address: form.address.trim() || null,
         extra: cleanExtra(extra),
@@ -247,11 +255,19 @@ export default function CustomersPage() {
           </p>
         </div>
         {can("customers") && (
-          <Button onClick={() => openForm("new")} className="gap-2 font-semibold">
-            <Plus className="size-4" />
-            عميل جديد
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setImporting(true)} className="gap-2">
+              <FileSpreadsheet className="size-4" />
+              استيراد من Excel
+            </Button>
+            <Button onClick={() => openForm("new")} className="gap-2 font-semibold">
+              <Plus className="size-4" />
+              عميل جديد
+            </Button>
+          </div>
         )}
+        <ImportDialog open={importing} onClose={() => setImporting(false)} path="/customers/import" entity="customers"
+                      noun={["العملاء", "Customers"]} onImported={refreshCustomers} />
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -449,6 +465,14 @@ export default function CustomersPage() {
               credit_limit: (
                 <Input id="f-customer-credit_limit" className="num text-xs" inputMode="decimal" placeholder={formFor === "new" ? "فارغ: الحد الافتراضي للمنشأة" : "فارغ: بلا حد"} value={form.credit_limit}
                        onChange={(e) => setForm({ ...form, credit_limit: e.target.value })} />
+              ),
+              email: (
+                <Input id="f-customer-email" type="email" className="text-xs" dir="ltr" maxLength={254} placeholder="name@example.com" value={form.email}
+                       onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              ),
+              tax_id: (
+                <Input id="f-customer-tax_id" className="num text-xs" dir="ltr" maxLength={64} value={form.tax_id}
+                       onChange={(e) => setForm({ ...form, tax_id: e.target.value })} />
               ),
               address: <Input id="f-customer-address" maxLength={500} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />,
             }}

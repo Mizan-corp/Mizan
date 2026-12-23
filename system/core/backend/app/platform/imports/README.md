@@ -13,5 +13,8 @@ has no routes of its own; each module mounts `routes.import_router(...)` for its
 - `engine.py`: preview (what would happen, row by row) and run (one transaction: all or nothing,
   or the valid rows only, each in its own savepoint).
 - `routes.py`: `GET <prefix>/template`, `POST <prefix>/preview`, `POST <prefix>/run`.
+- `parties.py`: what customer and supplier imports share (contact columns, matching by phone or
+  name, the opening balance rule).
 
-Importers: products (`activities/general/modules/inventory/services/importing.py`).
+Importers: products (`activities/general/modules/inventory/services/importing.py`), customers
+(`contacts/importing.py`), suppliers (`purchases/importing.py`).

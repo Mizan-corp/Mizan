@@ -14,9 +14,14 @@ Limit = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 PaymentMethod = Literal["cash", "bank", "cheque", "card", "wallet"]
 
 
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
 class CustomerCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=128)
     phone: str | None = Field(None, max_length=32)
+    email: str | None = Field(None, max_length=254, pattern=EMAIL_PATTERN)
+    tax_id: str | None = Field(None, max_length=64)
     address: str | None = Field(None, max_length=500)
     is_cash: bool = False
     credit_limit: Limit | None = None
@@ -27,6 +32,8 @@ class CustomerUpdate(BaseModel):
     """Only the fields sent change; the name and the cash flag can't be emptied."""
     name: str | None = Field(None, min_length=1, max_length=128)
     phone: str | None = Field(None, max_length=32)
+    email: str | None = Field(None, max_length=254, pattern=EMAIL_PATTERN)
+    tax_id: str | None = Field(None, max_length=64)
     address: str | None = Field(None, max_length=500)
     is_cash: bool | None = None
     credit_limit: Limit | None = None

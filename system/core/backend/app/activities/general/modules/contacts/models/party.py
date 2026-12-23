@@ -18,6 +18,8 @@ class Customer(TenantScoped, Base):
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    tax_id: Mapped[str | None] = mapped_column(String(64), nullable=True)  # the tax registration number
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_cash: Mapped[bool] = mapped_column(Boolean, default=False)
     balance: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, server_default="0")
@@ -36,6 +38,8 @@ class Supplier(TenantScoped, Base):
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    tax_id: Mapped[str | None] = mapped_column(String(64), nullable=True)  # the tax registration number
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     type: Mapped[str] = mapped_column(String(32), default="supplier")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
