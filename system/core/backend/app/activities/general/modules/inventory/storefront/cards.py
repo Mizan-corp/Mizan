@@ -209,7 +209,12 @@ async def read_cards(db, context, limit, products=None, link_page=False):
         columns.append(Product.retail_price)
     if policy['show_image']:
         columns.append(Product.image_url)
-    rows = (await db.execute(select(*columns).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(selected)).order_by(Product.id).limit(limit))).all()
+    rows = (await db.execute(select(*columns).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(selected)).order_by(Product.id).limit(limit if products is None else len(selected)))).all()
+    if products is not None:
+        # Picked products show in the order they were picked: the order the Simple Studio's
+        # gallery previewed them in (owner trial round 6), not their ids' order.
+        rank = {x: i for i, x in enumerate(selected)}
+        rows = sorted(rows, key=lambda r: rank[r[0]])[:limit]
     out = await _row_cards(db, context, rows, policy)
     return await _with_public_slugs(db, context, out) if link_page else out
 

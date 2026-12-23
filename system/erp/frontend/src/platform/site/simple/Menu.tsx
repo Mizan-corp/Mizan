@@ -302,8 +302,13 @@ export default function Menu({client,media,theme,onBack,backLabel}:{client:MenuC
 export function MenuSummary({client,added,onOpen}:{client:MenuClient;added:string[];onOpen:()=>void}){
  const m=useMenu(client);
  const {view,model}=m;
+ const [declined,setDeclined]=useState(false);
  if(!view||!model)return null;
  const rows=model.top.filter(r=>r.on||(r.derived&&added.includes(r.href.replace(/^\//,''))));
+ // The wizard put new pages in the menu, but the page bottom keeps its own links and lacks them:
+ // offer to make it follow the menu (round 6).
+ const bottom=new Set(footerLinks(model).map(r=>r.href));
+ const missing=model.follows||declined?[]:model.top.filter(r=>r.on&&added.includes(r.href.replace(/^\//,''))&&!bottom.has(r.href));
  const langs=view.languages.length?view.languages:['ar'];
  const name=(r:Row)=>(langs[0]==='en'?r.labels.en||r.labels.ar:r.labels.ar||r.labels.en)||r.href;
  return <section className="sm-panel sm-msum" aria-labelledby="sm-msum-title">
@@ -314,6 +319,11 @@ export function MenuSummary({client,added,onOpen}:{client:MenuClient;added:strin
    {added.includes(r.href.replace(/^\//,''))&&<em>{t('اتضافت للقائمة')}</em>}
   </li>})}</ul>
   {footerLinks(model).length>0&&<p className="sm-hint">{t('آخر الصفحة:')} {footerLinks(model).map(name).join('، ')}</p>}
+  {missing.length>0&&<div className="sm-known sm-follow-offer" role="group" aria-label={t('خلّي آخر الصفحة زي القائمة؟')}>
+   <span><b>{t('خلّي آخر الصفحة زي القائمة؟')}</b><small>{tf('{pages} اتضافت للقائمة فوق، بس مش في آخر الصفحة. لو خلّيتها زي القائمة، أي صفحة في القائمة بتظهر تحت كمان.',{pages:missing.map(name).join('، ')})}</small></span>
+   <span className="sm-row-btns"><button type="button" className="mz-btn primary" onClick={()=>m.setModel({...model,follows:true})}>{t('خلّيها زي القائمة')}</button>
+    <button type="button" className="mz-btn ghost" onClick={()=>setDeclined(true)}>{t('لأ، سيبها')}</button></span>
+  </div>}
   <div className="sm-row-btns"><button type="button" className="mz-btn ghost" onClick={onOpen}>{t('رتّب القائمة وآخر الصفحة')}</button>{m.status==='saving'&&<small className="sm-hint">{t('بنحفظ…')}</small>}{m.status==='saved'&&<small className="sm-hint">{t('اتحفظت')}</small>}</div>
  </section>;
 }

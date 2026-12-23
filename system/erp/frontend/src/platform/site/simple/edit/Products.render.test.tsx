@@ -6,7 +6,7 @@ import {setUILang} from '../../studio/uiStrings';
 import {createSimpleClient} from '../simpleApi';
 import {createEditClient} from './editApi';
 import ProductsScreen from './Products';
-import {createBody,formProblem,updateBody} from './productsModel';
+import {createBody,formProblem,priceChanges,updateBody} from './productsModel';
 
 type Call={method:string;path:string;body:unknown};
 let calls:Call[]=[];
@@ -86,23 +86,69 @@ describe('«المنتجات»',()=>{
   expect(changed).toHaveBeenCalled();
  });
 
- it('changes many prices, each saved by itself, and edits only what changed',async()=>{
+ it('changes many prices only on «احفظ الأسعار», shows each saved, and can put the batch back',async()=>{
+  routes['PUT /products/p2']=b=>({json:{id:'p2',name:'فلاشة',retail_price:(b as {retail_price:string}).retail_price,image_url:null}});
   mount();
   await screen.findByText('ماوس لوجيتك M90');
   fireEvent.click(screen.getByRole('button',{name:'غيّر أسعار كتير'}));
-  const price=screen.getByRole('textbox',{name:'سعر ماوس لوجيتك M90'});
-  fireEvent.change(price,{target:{value:'310'}});
-  fireEvent.keyDown(price,{key:'Enter'});
-  await waitFor(()=>expect(put('/products/p1')[0]?.body).toEqual({retail_price:'310'}));
-  await waitFor(()=>expect(document.querySelector('.pr-mark.is-ok')).toBeTruthy());
-  fireEvent.click(screen.getByRole('button',{name:'خلصت الأسعار'}));
+  const m90=screen.getByRole('textbox',{name:'سعر ماوس لوجيتك M90'});
+  fireEvent.change(m90,{target:{value:'310'}});
+  fireEvent.blur(m90);
+  fireEvent.keyDown(m90,{key:'Enter'});
+  // nothing is written while typing or leaving the box: the old price shows beside the new one
+  expect(put('/products/').length).toBe(0);
+  expect(screen.getByText('كان 295 ج.م')).toBeTruthy();
+  fireEvent.change(screen.getByRole('textbox',{name:'سعر فلاشة كينجستون'}),{target:{value:'٩٩٩'}});
+  expect(screen.getByRole('button',{name:'احفظ الأسعار (2)'})).toBeTruthy();
+  // «إلغاء» drops everything
+  fireEvent.click(screen.getByRole('button',{name:'إلغاء'}));
+  expect(screen.queryByRole('textbox',{name:'سعر ماوس لوجيتك M90'})).toBeNull();
+  expect(put('/products/').length).toBe(0);
+  // again, with a word in one box: refused until fixed
+  fireEvent.click(screen.getByRole('button',{name:'غيّر أسعار كتير'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'سعر ماوس لوجيتك M90'}),{target:{value:'310'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'سعر فلاشة كينجستون'}),{target:{value:'غالي'}});
+  fireEvent.click(screen.getByRole('button',{name:'احفظ الأسعار (1)'}));
+  expect(screen.getByRole('alert').textContent).toContain('مش مكتوب بالأرقام');
+  expect(put('/products/').length).toBe(0);
+  fireEvent.change(screen.getByRole('textbox',{name:'سعر فلاشة كينجستون'}),{target:{value:'٩٩٩'}});
+  fireEvent.click(screen.getByRole('button',{name:'احفظ الأسعار (2)'}));
+  await waitFor(()=>expect(put('/products/').length).toBe(2));
+  expect(put('/products/p1')[0].body).toEqual({retail_price:'310'});
+  expect(put('/products/p2')[0].body).toEqual({retail_price:'999'});
+  // each row says it is saved, and the whole batch can go back
+  expect(await screen.findAllByText('اتحفظ ✓')).toHaveLength(2);
+  expect(screen.getByText('اتحفظت 2 أسعار في المخزن والكاشير والموقع.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'رجّع الأسعار اللي قبلها'}));
+  await waitFor(()=>expect(put('/products/').length).toBe(4));
+  expect(put('/products/p1')[1].body).toEqual({retail_price:'295'});
+  expect(put('/products/p2')[1].body).toEqual({retail_price:'875'});
+ });
+
+ it('asks before leaving with prices not saved',async()=>{
+  const onClose=vi.fn();
+  render(h(ProductsScreen,{simple:createSimpleClient({baseUrl:'/api'}),edit:createEditClient({baseUrl:'/api'}),uiLang:'ar',onClose,onChanged:()=>{}}));
+  await screen.findByText('ماوس لوجيتك M90');
+  fireEvent.click(screen.getByRole('button',{name:'غيّر أسعار كتير'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'سعر ماوس لوجيتك M90'}),{target:{value:'310'}});
+  fireEvent.click(screen.getByRole('button',{name:'رجوع لموقعك'}));
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert').textContent).toContain('عندك 1 سعر لسه ما اتحفظش.');
+  fireEvent.click(screen.getByRole('button',{name:'احفظ الأسعار'}));
+  await waitFor(()=>expect(onClose).toHaveBeenCalled());
+  expect(put('/products/p1')[0].body).toEqual({retail_price:'310'});
+ });
+
+ it('edits only what changed from the product form',async()=>{
+  mount();
+  await screen.findByText('ماوس لوجيتك M90');
   fireEvent.click(screen.getByText('ماوس لوجيتك M90'));
   const sheet=await screen.findByRole('dialog');
   const en=sheet.querySelectorAll('input.sm-inp')[1] as HTMLInputElement;
   fireEvent.change(en,{target:{value:'Logitech M90 mouse'}});
   fireEvent.click(screen.getByRole('button',{name:'احفظ'}));
-  await waitFor(()=>expect(put('/products/p1').length).toBe(2));
-  expect(put('/products/p1')[1].body).toEqual({name_en:'Logitech M90 mouse'});
+  await waitFor(()=>expect(put('/products/p1').length).toBe(1));
+  expect(put('/products/p1')[0].body).toEqual({name_en:'Logitech M90 mouse'});
  });
 
  it('shows prices and photos on the site from one place',async()=>{
@@ -128,6 +174,11 @@ describe('the product form\'s rules',()=>{
   expect(formProblem({...f,price:'غالي'})).toContain('بالأرقام');
   expect(formProblem(f)).toBe(null);
   expect(createBody({...f,name_en:' ',category_id:''})).toEqual({name:'ماوس',name_en:null,retail_price:'265'});
+ });
+ it('writes only real price changes, and names the boxes that are not a price',()=>{
+  const e=(id:string,was:string,typed:string)=>({id,was,typed,name:id});
+  expect(priceChanges({a:e('a','295','310'),b:e('b','875','875.00'),c:e('c','100','غالي'),d:e('d','5','٦')})).toEqual({
+   ready:[{id:'a',was:'295',value:'310',name:'a'},{id:'d',was:'5',value:'6',name:'d'}],bad:['c']});
  });
  it('sends only what changed, and clears with the ERP\'s own words',()=>{
   expect(updateBody(f,f)).toEqual({});

@@ -98,6 +98,50 @@ def with_draft(record: dict, value: dict | None, live_settings: dict) -> dict:
     return out
 
 
+def _canon_labels(labels, plain) -> dict:
+    labels = labels if isinstance(labels, dict) else {}
+    plain = plain if isinstance(plain, str) else ""
+    return {lang: (labels.get(lang) or plain) for lang in ("ar", "en") if (labels.get(lang) or plain)}
+
+
+def _canon_link(item):
+    if not isinstance(item, dict):
+        return item
+    out = {k: v for k, v in item.items() if k not in ("label", "labels")}
+    out["labels"] = _canon_labels(item.get("labels"), item.get("label"))
+    return out
+
+
+def visible(value) -> str:
+    """What visitors read from a settings value, written one way: a link's plain label and its
+    per-language labels, a name and its per-language names, an empty list and a missing one all
+    read the same. Two values with the same `visible` look the same on the site, so saving one
+    over the other changes nothing (round 6: «احفظ» with no change made a pending draft)."""
+    v = copy.deepcopy(value) if isinstance(value, dict) else {}
+    header = v.get("header") if isinstance(v.get("header"), dict) else {}
+    shop = shop_view(header)
+    for key in ("brand", "brand_labels", "logo", "logo_alt", "show_brand_with_logo"):
+        header.pop(key, None)
+    for key in ("links", "bar_links", "icons", "actions"):
+        header[key] = [_canon_link(x) for x in (header.get(key) or [])]
+    header["shop"] = shop
+    footer = v.get("footer") if isinstance(v.get("footer"), dict) else {}
+    for key in ("links", "socials"):
+        footer[key] = [_canon_link(x) for x in (footer.get(key) or [])]
+    footer["lines"] = [_canon_labels(x, x) if isinstance(x, str) else _canon_labels(x, "") for x in (footer.get("lines") or [])]
+    footer["groups"] = [{"title": _canon_labels(g.get("title_labels"), g.get("title")),
+                         "links": [_canon_link(x) for x in (g.get("links") or [])]}
+                        for g in (footer.get("groups") or []) if isinstance(g, dict)]
+    v["header"], v["footer"] = header, footer
+    return json.dumps(v, sort_keys=True, ensure_ascii=False)
+
+
+def unless_same(value: dict, current: dict) -> dict:
+    """`current` itself when `value` reads the same to visitors: a save with no change writes
+    no draft and leaves no pending change."""
+    return current if visible(value) == visible(current) else value
+
+
 def without_draft(record: dict) -> dict:
     out = dict(record)
     out.pop(DRAFT, None)
@@ -504,7 +548,7 @@ async def put_shop(db, body: ShopIn, user) -> dict:
         raise HTTPException(409, MSG_STALE)
     languages = site_languages(snap, [p for p in snap.pages if p.status != "archived"])
     try:
-        value = apply_shop(effective(snap), body, languages)
+        value = unless_same(apply_shop(effective(snap), body, languages), effective(snap))
     except HTTPException:
         await db.rollback()
         raise
@@ -571,7 +615,7 @@ async def put_menu(db, body: MenuIn, user) -> dict:
         await db.rollback()
         raise HTTPException(409, MSG_STALE)
     try:
-        value = apply(effective(snap), body)
+        value = unless_same(apply(effective(snap), body), effective(snap))
         parked = {"header": [_link(x) for x in body.parked.header], "bar": [_link(x) for x in body.parked.bar],
                   "footer": [_link(x) for x in body.parked.footer]}
     except HTTPException:

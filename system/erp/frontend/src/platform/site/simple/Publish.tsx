@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Shell from './Shell';
 import {t} from './simpleStrings';
+import {markShared} from './tourModel';
 import {PublishError,buttonText,canPublish,fixHref,headline,itemView,shareLinks,statusLine,type CheckItem,type Fix,type PublishClient,type PublishResult,type PublishState} from './publishModel';
 import './publish.css';
 
@@ -52,13 +53,13 @@ export function Done({result,name,onBack,onToday}:{result:PublishResult|PublishS
   <div className="sm-done" role="status">
    <h1>{t('موقعك اتنشر')}</h1>
    <p>{t('أي حد معاه اللينك يقدر يطلب. الطلبات بتوصلك في ميزان › الموقع › الطلبات، وطلبات الخدمة في الدعم الفني.')}</p>
-   {url?<div className="sm-url" aria-label={t('عنوان موقعك')}><bdi dir="ltr">{url}</bdi><button type="button" className="mz-btn ghost" onClick={()=>{void navigator.clipboard?.writeText(url).then(()=>setCopied(true),()=>setCopied(false));setCopied(true)}}>{t('انسخ')}</button></div>
+   {url?<div className="sm-url" aria-label={t('عنوان موقعك')}><bdi dir="ltr">{url}</bdi><button type="button" className="mz-btn ghost" onClick={()=>{markShared();void navigator.clipboard?.writeText(url).then(()=>setCopied(true),()=>setCopied(false));setCopied(true)}}>{t('انسخ')}</button></div>
     :<p className="sm-hint">{t('النشر للناس مش متاح على السيرفر ده، فالصفحات اتنشرت بس مش مفتوحة لحد')}</p>}
    {copied&&<small className="sm-copied" role="status">{t('اتنسخ اللينك')}</small>}
   </div>
   {share&&<>
-   <a className="mz-btn primary big sm-wide" href={share.whatsapp} target="_blank" rel="noopener">{t('ابعته لعملائك على واتساب')}</a>
-   <a className="mz-btn ghost big sm-wide" href={share.facebook} target="_blank" rel="noopener">{t('انشره على فيسبوك')}</a>
+   <a className="mz-btn primary big sm-wide" href={share.whatsapp} target="_blank" rel="noopener" onClick={markShared}>{t('ابعته لعملائك على واتساب')}</a>
+   <a className="mz-btn ghost big sm-wide" href={share.facebook} target="_blank" rel="noopener" onClick={markShared}>{t('انشره على فيسبوك')}</a>
    <a className="mz-btn ghost big sm-wide" href={url!} target="_blank" rel="noopener">{t('افتحه زي العميل')}</a>
   </>}
   {onToday&&<button type="button" className="mz-btn ghost big sm-wide" onClick={onToday}>{t('شوف الطلبات والرسايل')}</button>}

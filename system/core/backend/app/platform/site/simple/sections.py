@@ -162,8 +162,11 @@ async def facts(db: AsyncSession) -> dict:
     if snap.has_inventory:
         from app.activities.general.modules.inventory.models.product import Product
         on_site = on_site_ids(snap.c_row.value if snap.c_row is not None else None)
+        # The card reader shows only products in the catalogue selection (P) too, so the gallery's
+        # products are the ones a card can really draw: on the site in both records, and active.
+        catalogue = set(on_site_ids(snap.p_row.value if snap.p_row is not None else None))
         active = {str(pid): (str(cat) if cat else None) for pid, cat, _ in snap.products}
-        ids = [uuid.UUID(x) for x in on_site if x in active]
+        ids = [uuid.UUID(x) for x in on_site if x in active and (not catalogue or x in catalogue)]
         if ids:
             rows = (await db.execute(
                 select(Product.id, Product.name, Product.name_en, Product.retail_price, Product.image_url, Product.category_id)
@@ -261,9 +264,11 @@ def options_for(kind: str, raw: dict, f: dict, cards_left: int) -> dict:
         on_site = {p["id"] for p in f["products"]}
         if not isinstance(pick, list) or len(pick) > 6 or len(set(pick)) != len(pick) or any(x not in on_site for x in pick):
             _bad("اختار لحد 6 منتجات من اللي في الموقع.")
-        out["pick"] = pick[:out["count"]]
-        if pick:
-            out["count"] = len(out["pick"])
+        # «الأحدث» is the newest products on the site now, the same ones the gallery's preview
+        # draws from the same list, pinned in the section: what the owner saw is what goes in.
+        # (Unpinned, a card follows the catalogue in the reader's own order, not the newest.)
+        out["pick"] = pick[:out["count"]] if pick else [p["id"] for p in f["products"][:out["count"]]]
+        out["count"] = len(out["pick"])
         title = raw.get("title")
         if title is not None and (not isinstance(title, dict) or set(title) - {"ar", "en"}):
             _bad("العنوان مش مظبوط.")

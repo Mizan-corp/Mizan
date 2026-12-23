@@ -95,7 +95,8 @@ class BuildTests(unittest.TestCase):
         card = cards['children'][0]['card']
         self.assertEqual(page_card_problems(card, 'column', ('ar', 'en')), [])
         self.assertEqual(card['content']['ar']['limit'], 6)
-        self.assertNotIn('products', card['content']['ar'])
+        # «الأحدث»: the six newest on the site, in the gallery's own order, pinned (round 6)
+        self.assertEqual(card['content']['ar']['products'], P[:6])
         _, cards = build('products', {'count': 4, 'pick': P[:2]})
         self.assertEqual(cards['children'][0]['card']['content']['en']['products'], P[:2])
         self.assertEqual(cards['children'][0]['card']['content']['en']['limit'], 2)
@@ -146,6 +147,7 @@ class OptionsAndLimitsTests(unittest.TestCase):
                 self.assertEqual(ctx.exception.status_code, 422)
                 self.assertRegex(ctx.exception.detail, '[\u0600-\u06FF]')
         self.assertEqual(sections.options_for('products', {'count': 6}, f, 2)['count'], 2, 'capped by the cards left')
+        self.assertEqual(sections.options_for('products', {'count': 4}, f, 12)['pick'], P[:4], 'the preview\'s rule: the newest first')
 
     def test_room_on_a_page_in_the_owners_words(self):
         pages = kit_pages()
