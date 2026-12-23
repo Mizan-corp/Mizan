@@ -24,6 +24,7 @@ import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type Extr
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { useAuth } from "@/stores/auth";
 import { ImportDialog } from "@app/components/import/ImportDialog";
+import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 
 interface Supplier {
   id: string;
@@ -53,6 +54,17 @@ interface LedgerPage {
   pages: number;
 }
 
+/** GET /suppliers/summary: the cards, over every supplier of the search; stopped suppliers'
+ * open balances count in what we owe. */
+interface Summary {
+  total: number;
+  due_count: number;
+  total_payables: string;
+  settled_count: number;
+  inactive_with_balance: number;
+  inactive_balance: string;
+}
+
 const LEDGER_PAGE = 50;
 
 export default function SuppliersPage() {
@@ -75,17 +87,25 @@ export default function SuppliersPage() {
   const [txSource, setTxSource] = useState("");
   const [txNotes, setTxNotes] = useState("");
   const [showInactive, setShowInactive] = useState(false);
+  const [inactiveOwing, setInactiveOwing] = useState(false);
   const [importing, setImporting] = useState(false);
 
   const list = useQuery({
-    queryKey: ["suppliers", search, showInactive],
+    queryKey: ["suppliers", search, showInactive, inactiveOwing],
     queryFn: async () => {
       const res = await api.get<{ items: Supplier[] } | Supplier[]>("/suppliers", {
         search: search.trim() || undefined,
         include_inactive: showInactive ? "true" : undefined,
+        inactive_with_balance: inactiveOwing ? "true" : undefined,
       });
       return Array.isArray(res) ? res : res.items ?? [];
     },
+  });
+  const summary = useQuery({
+    queryKey: ["suppliers", "summary", search, showInactive],
+    queryFn: () => api.get<Summary>("/suppliers/summary", {
+      search: search.trim() || undefined, include_inactive: showInactive ? "true" : undefined,
+    }),
   });
 
   const ledger = useQuery({
@@ -149,14 +169,13 @@ export default function SuppliersPage() {
   });
 
   // Calculate Accounts Payable (AP) KPIs
+  // Over every supplier of the search (not the loaded page), stopped ones' open balances included.
   const suppliers = list.data ?? [];
-  const totalPayables = suppliers.reduce(
-    (acc, s) => acc + Math.max(0, parseFloat(s.balance || "0")),
-    0,
-  );
-  const dueCount = suppliers.filter((s) => parseFloat(s.balance || "0") > 0).length;
-  const settledCount = suppliers.filter((s) => parseFloat(s.balance || "0") <= 0).length;
-  const totalSuppliers = suppliers.length;
+  const sum = summary.data;
+  const totalPayables = sum ? sum.total_payables : "0";
+  const dueCount = sum?.due_count ?? 0;
+  const settledCount = sum?.settled_count ?? 0;
+  const totalSuppliers = sum?.total ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -211,7 +230,7 @@ export default function SuppliersPage() {
               {dueCount}
             </p>
             <span className="text-[11px] text-muted-foreground">
-              من أصل <span className="num font-semibold">{totalSuppliers}</span>
+              من أصل <span className="num font-semibold">{totalSuppliers + (sum && !showInactive ? sum.inactive_with_balance : 0)}</span>
             </span>
           </div>
           <p className="mt-1 text-[10px] text-muted-foreground/80">تتطلب تسوية دفعات نقدية</p>
@@ -265,6 +284,10 @@ export default function SuppliersPage() {
         إظهار الموردين الموقوفين
       </label>
       </div>
+      {sum && (
+        <InactiveBalancesNotice count={sum.inactive_with_balance} total={sum.inactive_balance} noun="مورد" showing={inactiveOwing}
+                                onShow={() => setInactiveOwing(true)} onClear={() => setInactiveOwing(false)} />
+      )}
 
       {/* Suppliers List Table */}
       {list.isLoading ? (

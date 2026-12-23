@@ -697,6 +697,9 @@ async def aging_report(db: AsyncSession, as_of: date, scope: Scope) -> dict[str,
     - Customers: each credit invoice issued by `as_of` and what was still open on it then: its net
       total, less what was paid on it by then (at the sale, and the receipts against it dated by
       `as_of`) and the returns made by then; aged by the invoice's date.
+      In the report of every branch, the part of each balance no open invoice explains (an opening
+      balance, adjustments, receipts not tied to an invoice) is added (_balances_off_invoices), so
+      the customers' total is what they owe, as receivables say.
     - Suppliers: invoices and payments up to `as_of`; payments settle the oldest invoices first, and
       what is left of each invoice is aged by its date. Suppliers have no branch: they appear only in
       the report of every branch.
@@ -725,6 +728,8 @@ async def aging_report(db: AsyncSession, as_of: date, scope: Scope) -> dict[str,
         GROUP BY c.id, c.name, 3
     """), params)).all()
     customers = _parties(cust_rows)
+    if scope.everything:
+        customers = await _balances_off_invoices(db, open_invoices, params, as_of, customers)
     listed = [c["id"] for c in customers[:AGING_LIMIT]]
     if listed:
         inv_rows = (await db.execute(text(f"""
@@ -739,6 +744,12 @@ async def aging_report(db: AsyncSession, as_of: date, scope: Scope) -> dict[str,
             by_id[r.customer_id]["invoices"].append({"invoice": r.invoice_number, "date": r.day.isoformat(),
                                                      "total": money(r.total), "remaining": money(r.remaining),
                                                      "bucket": _bucket(as_of, r.day)})
+    for c in customers:
+        other = c.pop("_other", None)
+        if other and c["id"] in listed:
+            amount, day = other
+            c["invoices"].append({"invoice": OFF_INVOICE, "date": day.isoformat(), "total": money(amount),
+                                  "remaining": money(amount), "bucket": _bucket(as_of, day), "kind": "balance"})
 
     suppliers: list[dict] = []
     if scope.everything:
@@ -771,6 +782,69 @@ async def aging_report(db: AsyncSession, as_of: date, scope: Scope) -> dict[str,
             "customers": {"items": _finish(customers[:AGING_LIMIT]), "totals": _totals(customers), "count": len(customers)},
             "suppliers": {"items": _finish(suppliers[:AGING_LIMIT]), "totals": _totals(suppliers), "count": len(suppliers),
                           "included": scope.everything}}
+
+
+OFF_INVOICE = "رصيد افتتاحي وتسويات"
+# Each customer's balance at the end of a day, from the movements their statement shows (contacts
+# service STATEMENT): credit invoices less their returns, receipts (and reversals), adjustments.
+CUSTOMER_BALANCES = """
+    , mv AS (
+        SELECT s.customer_id AS cid, CASE WHEN s.status = 'returned' THEN -d.amount ELSE d.amount END AS signed
+        FROM sales s
+        LEFT JOIN LATERAL (SELECT SUM(sp.amount) FILTER (WHERE sp.method = 'credit') AS amount, COUNT(*) AS n
+                           FROM sale_payments sp WHERE sp.sale_id = s.id) cr ON true
+        LEFT JOIN LATERAL (SELECT SUM(si.qty * si.unit_price - si.discount) AS lines FROM sale_items si
+                           WHERE si.sale_id = s.id) it ON true
+        CROSS JOIN LATERAL (SELECT COALESCE(cr.amount, CASE WHEN cr.n = 0 AND COALESCE(s.is_credit, false)
+                               THEN COALESCE(it.lines, 0) - COALESCE(s.discount_amount, 0) ELSE 0 END) AS amount) d
+        WHERE s.customer_id IS NOT NULL AND d.amount > 0 AND s.created_at < :end
+          AND ((s.status = 'confirmed' AND s.return_of IS NULL) OR (s.status = 'returned' AND s.return_of IS NOT NULL))
+        UNION ALL SELECT p.customer_id, -p.amount FROM customer_payments p WHERE p.created_at < :end
+        UNION ALL SELECT a.customer_id, a.amount FROM customer_adjustments a WHERE a.created_at < :end
+    ), bal AS (SELECT cid, SUM(signed) AS balance FROM mv GROUP BY cid),
+    inv_open AS (SELECT customer_id AS cid, SUM(remaining) AS open FROM open GROUP BY customer_id),
+    first_adj AS (SELECT customer_id AS cid, MIN(created_at) AS at FROM customer_adjustments
+                  WHERE amount > 0 AND created_at < :end GROUP BY customer_id)
+"""
+
+
+async def _balances_off_invoices(db: AsyncSession, open_invoices: str, params: dict, as_of: date,
+                                 customers: list[dict]) -> list[dict]:
+    """The part of each customer's balance that no open invoice explains: an opening balance (the
+    Excel import, «تسوية الرصيد»), adjustments, receipts not tied to an invoice. Without it a
+    customer whose debt is an opening balance was missing from the report, and its total did not
+    match receivables. What is owed beyond the open invoices is one more line, aged from the
+    customer's first adjustment; a credit beyond them settles the oldest invoices first. A customer
+    who owes nothing in the end is not listed. Stopped customers count like the others."""
+    rows = (await db.execute(text(f"""
+        {open_invoices}{CUSTOMER_BALANCES}
+        SELECT c.id, c.name, b.balance - COALESCE(i.open, 0) AS other,
+               (f.at AT TIME ZONE '{TZ_NAME}')::date AS day
+        FROM bal b JOIN customers c ON c.id = b.cid
+        LEFT JOIN inv_open i ON i.cid = b.cid LEFT JOIN first_adj f ON f.cid = b.cid
+        WHERE abs(b.balance - COALESCE(i.open, 0)) > 0.005
+    """), params)).all()  # noqa: S608
+    by_id = {c["id"]: c for c in customers}
+    for r in rows:
+        other = D(r.other)
+        c = by_id.get(r.id)
+        if other > 0:
+            if c is None:
+                c = by_id[r.id] = {"id": r.id, "name": r.name, "total_debt": ZERO,
+                                   "buckets": dict.fromkeys(BUCKETS, ZERO), "invoices": []}
+            day = r.day or as_of
+            c["buckets"][_bucket(as_of, day)] += other
+            c["total_debt"] += other
+            c["_other"] = (other, day)
+        elif c is not None:
+            credit = -other
+            for b in reversed(BUCKETS):  # the oldest debt is settled first
+                used = min(credit, c["buckets"][b])
+                c["buckets"][b] -= used
+                c["total_debt"] -= used
+                credit -= used
+    out = [c for c in by_id.values() if c["total_debt"] > D("0.005")]
+    return sorted(out, key=lambda p: (-p["total_debt"], p["name"] or ""))
 
 
 def _parties(rows, invoices: bool = True) -> list[dict]:
