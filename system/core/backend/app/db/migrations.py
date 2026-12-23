@@ -5200,3 +5200,29 @@ MIGRATIONS.append(("v149_inventory_brands_specs", """
       END LOOP;
     END $$;
 """))
+
+
+# Delivery zones and their fees (ADR-020 P2-D4): what the checkout offers and charges, and the zone
+# an order was placed for. Additive; a workspace with no zone keeps its checkout as it was.
+MIGRATIONS.append(("v150_site_delivery_zones", """
+    CREATE TABLE IF NOT EXISTS site_delivery_zones (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        name varchar(128) NOT NULL,
+        name_en varchar(128),
+        fee numeric(12,2) NOT NULL DEFAULT 0 CHECK (fee >= 0),
+        free_above numeric(12,2) CHECK (free_above IS NULL OR free_above > 0),
+        active boolean NOT NULL DEFAULT true,
+        position integer NOT NULL DEFAULT 0,
+        created_at timestamptz DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS ix_site_delivery_zones_tenant ON site_delivery_zones (tenant_id, position);
+    ALTER TABLE site_delivery_zones ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_delivery_zones FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_delivery_zones;
+    CREATE POLICY tenant_isolation ON site_delivery_zones
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+    ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS zone_id uuid;
+    ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS zone_name varchar(128);
+"""))

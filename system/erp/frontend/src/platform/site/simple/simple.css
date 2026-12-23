@@ -164,3 +164,16 @@ select.sm-inp{padding-inline-end:10px}
  .sm-sheet-wrap{align-items:center}
  .sm-sheet{border-radius:18px;padding:24px}
 }
+
+/* «التوصيل» (ADR-020 P2-D4) */
+.sm-zones{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sm-zones li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line,#e4e4e4);border-radius:12px;background:var(--card,#fff)}
+.sm-zones li.off{opacity:.6}
+.sm-zone-name{display:grid;gap:2px;min-width:0}
+.sm-zone-name small{color:var(--ink-2);font-size:13px}
+.sm-zone-acts{display:flex;align-items:center;gap:6px;flex:none}
+.sm-zone-form{display:grid;gap:10px;padding:12px;border:1px dashed var(--line,#e4e4e4);border-radius:12px}
+.sm-row-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sm-pickup{border:0;padding:0;margin:8px 0 0;display:grid;gap:10px}
+.sm-pickup legend{font-weight:700;margin-bottom:6px}
+.sm-danger{color:#b42318}

@@ -529,13 +529,13 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
         current_tenant_id.set(None)
 
 
-def _find_cart(node):
-    """The cart block anywhere in the published tree, or None."""
+def _find_cart(node, block: str = "cart"):
+    """The cart block (or another `block`) anywhere in the published tree, or None."""
     if isinstance(node, dict):
-        if node.get("type") == "cart":
+        if node.get("type") == block:
             return node
         for child in node.get("children") or []:
-            found = _find_cart(child)
+            found = _find_cart(child, block)
             if found is not None:
                 return found
     return None
@@ -600,7 +600,9 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
                           "unit": _money(unit, cur, ctx.language),
                           "total": _money(line_total, cur, ctx.language)})
     return {"lines": lines, "total": _money(total, currency, ctx.language) if currency else "",
-            "set_base": set_base, "error": error}
+            "set_base": set_base, "error": error,
+            # The raw subtotal and currency, for the checkout's delivery fees (ADR-020 P2-D4).
+            "subtotal": str(total), "currency": currency}
 
 
 def _has_bound_node(node) -> bool:
@@ -739,6 +741,21 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         # reason travels even when there is no cart to draw. An accepted add is
         # confirmed the same way.
         cart_data = {"error": cart_error}
+    # The checkout's delivery choices (ADR-020 P2-D4): the active zones with the fee each would
+    # cost for this cart, and pickup. None keeps the checkout as it was (no zone, no pickup).
+    if checkout is not None and _find_cart(tree, "checkout") is not None:
+        from app.platform.site.delivery import checkout_options, zone_fee
+        options = await checkout_options(db)
+        if options is not None:
+            from decimal import Decimal
+            basket = cart_data if cart_data and "subtotal" in cart_data else (
+                await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {})
+            subtotal = Decimal(str(basket.get("subtotal") or "0"))
+            currency = basket.get("currency") or "EGP"
+            for zone in options["zones"]:
+                zone["charge"] = str(zone_fee(zone, subtotal))
+            checkout = {**checkout, "delivery": {**options, "subtotal": str(subtotal), "currency": currency,
+                                                 "has_lines": bool(basket.get("lines"))}}
     if cart_added and cart_data is not None:
         cart_data["added"] = cart_added
         if cart_href:

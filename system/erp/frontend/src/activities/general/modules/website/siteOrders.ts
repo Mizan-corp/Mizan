@@ -21,6 +21,8 @@ export type SiteOrder = {
   customer_email: string | null;
   delivery_type: string;
   delivery_address: string | null;
+  /** The delivery zone chosen at checkout, as it was named then (ADR-020 P2-D4). */
+  zone_name?: string | null;
   table_number: string | null;
   notes: string | null;
   subtotal: number;
