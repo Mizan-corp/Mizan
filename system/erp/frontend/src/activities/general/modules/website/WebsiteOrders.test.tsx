@@ -2,7 +2,7 @@
 // Website tab orders section: lists site-origin orders, moves an order along its
 // lifecycle through /site/orders, and keeps empty/error states explicit.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
   listOrders: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock("./siteOrders", () => ({
   }),
 }));
 
-import WebsiteOrders from "./WebsiteOrders";
+import WebsiteOrders, { money } from "./WebsiteOrders";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 
@@ -58,7 +58,7 @@ describe("WebsiteOrders", () => {
     state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
     render(<WebsiteOrders apiBase="/api" />);
     expect(await screen.findByText("WEB-1001")).toBeTruthy();
-    expect(screen.getByText("عميل تجريبي")).toBeTruthy();
+    expect(screen.getAllByText("عميل تجريبي").length).toBeGreaterThan(0);
     const select = screen.getByRole("combobox", { name: "حالة الطلب WEB-1001" }) as HTMLSelectElement;
     expect(select.value).toBe("pending");
     expect(within_options(select)).toEqual(STATUSES);
@@ -72,7 +72,29 @@ describe("WebsiteOrders", () => {
     fireEvent.change(select, { target: { value: "completed" } });
     await waitFor(() => expect(state.updateStatus).toHaveBeenCalledWith("o1", "completed"));
     await waitFor(() => expect(select.value).toBe("completed"));
-    expect(await screen.findByText("مدفوع")).toBeTruthy();
+    expect((await screen.findAllByText("مدفوع")).length).toBeGreaterThan(0);
+  });
+
+  it("reads on a phone: the number, who ordered, the total and the date in one cell beside the status (owner trial round 6)", async () => {
+    state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+    render(<WebsiteOrders apiBase="/api" />);
+    const number = await screen.findByText("WEB-1001");
+    const cell = number.closest("td")!;
+    expect(cell.className).toContain("whitespace-normal");
+    const summary = within(cell).getByTestId("order-phone-summary");
+    expect(summary.className).toContain("sm:hidden");
+    expect(within(summary).getByText("عميل تجريبي")).toBeTruthy();
+    expect(within(summary).getByText("01000000000")).toBeTruthy();
+    expect(within(summary).getByText(money(130))).toBeTruthy();
+    expect(within(summary).getByText("غير مدفوع")).toBeTruthy();
+    // What a 390 px screen shows: the order and its status; the other columns are for wider screens.
+    const cells = Array.from(cell.closest("tr")!.children) as HTMLElement[];
+    const phone = cells.filter((c) => !/(^|\s)hidden(\s|$)/.test(c.className));
+    expect(phone).toHaveLength(2);
+    expect(phone[0]).toBe(cell);
+    expect(within(phone[1]).getByRole("combobox", { name: "حالة الطلب WEB-1001" })).toBeTruthy();
+    const heads = Array.from(document.querySelectorAll("thead th")) as HTMLElement[];
+    expect(heads.filter((c) => !/(^|\s)hidden(\s|$)/.test(c.className)).map((c) => c.textContent)).toEqual(["الطلب", "الحالة"]);
   });
 
   it("says why a change was refused instead of snapping back silently (round 6: 403 CSRF)", async () => {

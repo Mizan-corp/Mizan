@@ -200,20 +200,34 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
           <TableHeader>
             <TableRow>
               <TableHead>الطلب</TableHead>
-              <TableHead>العميل</TableHead>
-              <TableHead>الإجمالي</TableHead>
-              <TableHead>الدفع</TableHead>
-              <TableHead>التاريخ</TableHead>
+              <TableHead className="hidden sm:table-cell">العميل</TableHead>
+              <TableHead className="hidden sm:table-cell">الإجمالي</TableHead>
+              <TableHead className="hidden md:table-cell">الدفع</TableHead>
+              <TableHead className="hidden md:table-cell">التاريخ</TableHead>
               <TableHead className="text-end">الحالة</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {(orders ?? []).map((o) => (
               <TableRow key={o.id}>
-                <TableCell className="font-medium" dir="ltr">
-                  {o.order_number}
+                {/* On a phone the order is one cell (number, customer, total, date) beside its
+                    status, never a sideways scroll that hides who ordered; the columns are for
+                    wider screens (like the products list, #425). */}
+                <TableCell className="w-full whitespace-normal sm:w-auto">
+                  <span className="block font-medium"><bdi dir="ltr">{o.order_number}</bdi></span>
+                  <span className="mt-1 flex flex-col gap-0.5 text-sm sm:hidden" data-testid="order-phone-summary">
+                    <span className="font-medium">{o.customer_name}</span>
+                    <span className="self-start text-muted-foreground" dir="ltr">{o.customer_phone}</span>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold">{money(o.total_amount)}</span>
+                      <Badge variant={o.payment_status === "paid" ? "default" : "secondary"}>
+                        {o.payment_status === "paid" ? "مدفوع" : "غير مدفوع"}
+                      </Badge>
+                    </span>
+                    <span className="text-xs text-muted-foreground">{orderDate(o.created_at)}</span>
+                  </span>
                 </TableCell>
-                <TableCell>
+                <TableCell className="hidden sm:table-cell">
                   <div className="flex flex-col">
                     <span>{o.customer_name}</span>
                     <span className="text-muted-foreground text-sm" dir="ltr">
@@ -221,8 +235,8 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                     </span>
                   </div>
                 </TableCell>
-                <TableCell>{money(o.total_amount)}</TableCell>
-                <TableCell>
+                <TableCell className="hidden sm:table-cell">{money(o.total_amount)}</TableCell>
+                <TableCell className="hidden md:table-cell">
                   <div className="flex items-center gap-2">
                     <span>{PAYMENT_LABELS[o.payment_method] ?? o.payment_method}</span>
                     <Badge variant={o.payment_status === "paid" ? "default" : "secondary"}>
@@ -230,7 +244,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                     </Badge>
                   </div>
                 </TableCell>
-                <TableCell>{orderDate(o.created_at)}</TableCell>
+                <TableCell className="hidden md:table-cell">{orderDate(o.created_at)}</TableCell>
                 <TableCell className="text-end">
                   <select
                     aria-label={`حالة الطلب ${o.order_number}`}
