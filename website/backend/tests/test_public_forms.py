@@ -163,6 +163,48 @@ class PublicFormTests(unittest.IsolatedAsyncioTestCase):
                          {"name": "Ammar", "email": "ammar@example.com", "message": "hello"})
         db.commit.assert_awaited()
 
+    async def test_the_kit_contact_form_asks_for_an_optional_phone_and_stores_it(self):
+        # The Simple Studio kit's own contact page: the form shows «رقم الموبايل», optional,
+        # and the number the visitor leaves is stored with the message (the Website tab
+        # shows it with a WhatsApp link). Leaving it empty is still a valid message.
+        import re
+        from app.platform.site.render import render_page
+        from app.platform.site.simple import kit
+        from app.platform.site.simple.site_kit import site_kit
+
+        answers = {"name": {"ar": "وريا", "en": "Wirya"}, "whatsapp": "01067790350",
+                   "logo": {"kind": "name", "style": "cairo"},
+                   "colors": {"primary": "#B3412A", "dark": "#2B1712", "background": "#FBEDE8",
+                              "card": "#FFFFFF", "foreground": "#1A1A1A"},
+                   "languages": ["ar", "en"], "activity": "retail",
+                   "sells": {"products": False, "services": False, "track": False, "accounts": False}}
+        pages, _ = kit.build_pages(answers, site_kit("retail"), {"has_inventory": False, "has_helpdesk": False,
+                                                                 "categories": []})
+        tree = next(p["tree"] for p in pages if p["role"] == "contact")
+        form = pf._find_form(tree, kit.node_id("contact", "form/form"))
+        self.assertIsNotNone(form)
+        self.assertEqual(pf._enabled_fields(form), ["name", "email", "phone", "message"])
+
+        html = render_page(tree, "ar", form_action_base="/forms/site/contact")
+        phone = re.search(r'<label class="mz-form-label" for="([^"]+)">رقم الموبايل</label>'
+                          r'(<input[^>]*>)', html)
+        self.assertIsNotNone(phone, "the Arabic contact form has a phone field")
+        self.assertIn('name="phone"', phone.group(2))
+        self.assertNotIn("required", phone.group(2))
+        self.assertIn(">Phone<", render_page(tree, "en", form_action_base="/forms/site/contact"))
+
+        for sent, kept in (("0100 123 4567", "0100 123 4567"), ("", "")):
+            pf._form_hits.clear()
+            db = db_scripted(ok_script(tree))
+            posted = make_form([("name", "منى"), ("email", "mona@example.com"), ("phone", sent),
+                                ("message", "عايزة أسأل عن تصليح لابتوب"), ("website", "")])
+            res = await pf.submit_form("site", "contact", form["id"],
+                                       make_request(form=posted, query={"lang": "ar"}), db)
+            self.assertEqual(res.status_code, 303)
+            self.assertEqual(db.add.call_args.args[0].payload,
+                             {"name": "منى", "email": "mona@example.com", "phone": kept,
+                              "message": "عايزة أسأل عن تصليح لابتوب"})
+
     async def test_unknown_node_id_is_404(self):
         db = db_scripted(ok_script())
         with self.assertRaises(pf.HTTPException) as cm:
