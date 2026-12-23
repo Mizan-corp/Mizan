@@ -159,6 +159,11 @@ class SiteMaintenanceRequest(TenantScoped, Base):
 
     __tablename__ = "site_maintenance_requests"
     __table_args__ = (UniqueConstraint("tenant_id", "tracking_code", name="uq_site_maintenance_code"),)
+    # updated_at is set by the database on every UPDATE (onupdate=now()). Without this the
+    # flush expires it, and the Website tab's answer after a step change or a cancel reads it
+    # after the commit: a lazy load an async session refuses (MissingGreenlet, a 500 although
+    # the change was saved). eager_defaults brings it back in the UPDATE's own RETURNING.
+    __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tracking_code: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
