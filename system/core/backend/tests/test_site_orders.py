@@ -1,6 +1,8 @@
 """Offline tests for the Website tab's orders surface (app/platform/site/orders.py):
 the list stays inside the caller's workspace, an unknown status filter is a 422, a
-foreign or missing order is a 404, and completing a COD order marks it paid."""
+foreign or missing order is a 404, completing a COD order marks it paid, and stock moves
+when an order is taken on and comes back when it is cancelled. The same flow against a
+real database: system/erp/backend/tests/test_site_order_warehouse.py."""
 
 import os
 import sys
@@ -38,8 +40,8 @@ def make_order(**over):
         delivery_fee=30.0, discount_amount=0.0, coupon_code=None, total_amount=130.0,
         status="pending", payment_method="cod", payment_status="unpaid",
         created_at=None,
-        items=[SimpleNamespace(product_name="عصير", unit_price=25.0, quantity=2.0,
-                               total_price=50.0, notes=None)],
+        items=[SimpleNamespace(product_id=None, product_name="عصير", unit_price=25.0, quantity=2.0,
+                               total_price=50.0, unit_cost=None, notes=None)],
     )
     for k, v in over.items():
         setattr(o, k, v)
@@ -173,7 +175,7 @@ def db_order_then_warehouses(order, wh_ids):
     r1 = MagicMock()
     r1.scalar_one_or_none.return_value = order
     r2 = MagicMock()
-    r2.scalars.return_value.all.return_value = wh_ids
+    r2.scalars.return_value.all.return_value = [SimpleNamespace(id=w, name="مخزن") for w in wh_ids]
     db.execute.side_effect = [r1, r2]
     return db
 
@@ -215,7 +217,7 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_insufficient_stock_refusal_leaves_the_order_pending(self):
         order = make_order(items=[make_item()])
-        db = db_returning(order, mode="one")
+        db = db_order_then_warehouses(order, [WID])
         user = SimpleNamespace(tenant_id=TID, id=UID, default_warehouse_id=WID)
         with patch(_APPLY_MOVEMENT, new=AsyncMock(
                 side_effect=BusinessError("الرصيد غير كافٍ"))):
@@ -255,7 +257,7 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_merchant_default_warehouse_is_used(self):
         order = make_order(items=[make_item()])
-        db = db_returning(order, mode="one")
+        db = db_order_then_warehouses(order, [uuid.uuid4(), WID])
         user = SimpleNamespace(tenant_id=TID, id=UID, default_warehouse_id=WID)
         with patch(_APPLY_MOVEMENT, new=AsyncMock(
                 return_value=(SimpleNamespace(unit_cost=7.5), []))) as am:
@@ -284,7 +286,76 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException) as ctx:
                 await orders.update_order_status(
                     order.id, OrderStatusIn(status="confirmed"), db=db, user=user)
-        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertEqual(ctx.exception.detail, service.NEEDS_WAREHOUSE)
         self.assertEqual(order.status, "pending")
         am.assert_not_called()
         db.commit.assert_not_called()
+
+
+def db_left_from(warehouse_id):
+    """A session whose lookup of where a line left from answers `warehouse_id`."""
+    db = AsyncMock()
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = warehouse_id
+    db.execute.return_value = result
+    return db
+
+
+class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
+    """Round 6: an order cancelled after «preparing» or «out for delivery» put nothing back,
+    and a new order moved straight to a later step took nothing out."""
+
+    def test_which_changes_move_stock(self):
+        taken = [make_item(unit_cost=7.5)]
+        for old, new, expected in (
+            ("pending", "confirmed", "out"), ("pending", "preparing", "out"),
+            ("pending", "completed", "out"), ("cancelled", "confirmed", "out"),
+            ("confirmed", "preparing", None), ("preparing", "out_for_delivery", None),
+            ("pending", "cancelled", None),
+        ):
+            self.assertEqual(service.order_stock_change(make_order(status=old, items=[make_item()]), new),
+                             expected, (old, new))
+        for old in ("confirmed", "preparing", "out_for_delivery", "completed"):
+            self.assertEqual(service.order_stock_change(make_order(status=old, items=taken), "cancelled"), "back")
+        self.assertIsNone(service.order_stock_change(make_order(status="cancelled", items=taken), "cancelled"))
+        # Lines whose product was deleted need no warehouse at all.
+        self.assertIsNone(service.order_stock_change(make_order(items=[make_item(product_id=None)]), "confirmed"))
+
+    async def test_cancel_after_preparing_puts_back_where_it_left_untracked_stays(self):
+        left = uuid.uuid4()
+        order = make_order(status="out_for_delivery", items=[make_item(unit_cost=7.5)])
+        with patch(_APPLY_MOVEMENT, new=AsyncMock(return_value=(SimpleNamespace(unit_cost=7.5), []))) as am:
+            await service.apply_order_stock_effect(db_left_from(left), order, "cancelled",
+                                                   warehouse_id=WID, user_id=UID)
+        kw = am.call_args.kwargs
+        self.assertEqual(kw["warehouse_id"], left)
+        self.assertTrue(str(kw["movement_type"]).endswith("return_in"))
+        self.assertIs(kw["mark_tracked"], False)
+        self.assertIsNone(order.items[0].unit_cost)
+
+    async def test_cancel_with_no_known_warehouse_is_a_409(self):
+        order = make_order(status="confirmed", items=[make_item(unit_cost=7.5)])
+        with patch(_APPLY_MOVEMENT, new=AsyncMock()) as am:
+            with self.assertRaises(HTTPException) as ctx:
+                await service.apply_order_stock_effect(db_left_from(None), order, "cancelled",
+                                                       warehouse_id=None, user_id=UID)
+        self.assertEqual(ctx.exception.status_code, 409)
+        am.assert_not_called()
+
+    async def test_no_warehouse_is_a_409_that_names_it(self):
+        order = make_order(items=[make_item()])
+        db = db_order_then_warehouses(order, [])
+        user = SimpleNamespace(tenant_id=TID, id=UID, default_warehouse_id=None)
+        with self.assertRaises(HTTPException) as ctx:
+            await orders.update_order_status(order.id, OrderStatusIn(status="confirmed"), db=db, user=user)
+        self.assertEqual((ctx.exception.status_code, ctx.exception.detail), (409, service.NEEDS_WAREHOUSE))
+
+    async def test_a_stopped_default_warehouse_is_not_used(self):
+        order = make_order(items=[make_item()])
+        other = uuid.uuid4()
+        db = db_order_then_warehouses(order, [other])
+        user = SimpleNamespace(tenant_id=TID, id=UID, default_warehouse_id=uuid.uuid4())
+        with patch(_APPLY_MOVEMENT, new=AsyncMock(return_value=(SimpleNamespace(unit_cost=7.5), []))) as am:
+            await orders.update_order_status(order.id, OrderStatusIn(status="confirmed"), db=db, user=user)
+        self.assertEqual(am.call_args.kwargs["warehouse_id"], other)

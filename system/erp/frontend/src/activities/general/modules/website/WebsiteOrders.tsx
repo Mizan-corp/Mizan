@@ -17,6 +17,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/kit/table";
+import { SiteApiError } from "@app/platform/site/studio/sitePages";
+import { t } from "@app/platform/site/simple/simpleStrings";
+import {
+  needsWarehouse,
+  orderErrorText,
+  warehouseFix,
+  type StockWarehouseChoice,
+  type WarehouseFix,
+} from "@app/platform/site/simple/orderWarehouse";
 import { createSiteOrdersClient, type SiteOrder } from "./siteOrders";
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
@@ -73,18 +82,62 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
     void load();
   }, [load]);
 
+  // A refused change says why, next to the order (round 6: it snapped back silently), and an
+  // order that needs a warehouse first offers to make the shop's first one or to pick one.
+  const [problem, setProblem] = useState<{ id: string; text: string } | null>(null);
+  const [fix, setFix] = useState<{ order: SiteOrder; next: string; fix: WarehouseFix } | null>(null);
+  const [picked, setPicked] = useState("");
+
+  const applyStatus = async (order: SiteOrder, next: string) => {
+    const out = await api.updateStatus(order.id, next);
+    setOrders((prev) =>
+      (prev ?? []).map((o) =>
+        o.id === order.id ? { ...o, status: out.status, payment_status: out.payment_status } : o,
+      ),
+    );
+    setFix(null);
+  };
+
   const changeStatus = async (order: SiteOrder, next: string) => {
     if (next === order.status) return;
     setSavingId(order.id);
+    setProblem(null);
+    setFix(null);
     try {
-      const out = await api.updateStatus(order.id, next);
-      setOrders((prev) =>
-        (prev ?? []).map((o) =>
-          o.id === order.id ? { ...o, status: out.status, payment_status: out.payment_status } : o,
-        ),
-      );
-    } catch {
-      // Keep the visible value; the next refresh reconciles.
+      await applyStatus(order, next);
+    } catch (e) {
+      if (needsWarehouse(e)) {
+        try {
+          const options = warehouseFix(await api.stockWarehouse());
+          setPicked(options.kind === "pick" ? options.options[0]?.id ?? "" : "");
+          setFix({ order, next, fix: options });
+        } catch (e2) {
+          setProblem({ id: order.id, text: orderErrorText(e2) });
+        }
+      } else {
+        setProblem({ id: order.id, text: orderErrorText(e) });
+      }
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const chooseWarehouse = async (choice: StockWarehouseChoice) => {
+    if (!fix) return;
+    const { order, next } = fix;
+    setSavingId(order.id);
+    setProblem(null);
+    try {
+      await api.setStockWarehouse(choice);
+    } catch (e) {
+      setProblem({ id: order.id, text: e instanceof SiteApiError && e.status !== 409 ? orderErrorText(e) : t("مقدرناش نجهّز المخزن. جرّب تاني.") });
+      setSavingId(null);
+      return;
+    }
+    try {
+      await applyStatus(order, next);
+    } catch (e) {
+      setProblem({ id: order.id, text: orderErrorText(e) });
     } finally {
       setSavingId(null);
     }
@@ -105,6 +158,37 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
           تحديث
         </Button>
       </div>
+      {fix && (
+        <div role="group" aria-label={t("المخزن")} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-sm">
+          <p className="m-0">
+            <b dir="ltr">{fix.order.order_number}</b> · {fix.fix.text}
+          </p>
+          {fix.fix.kind === "create" && (
+            <Button type="button" className="self-start" disabled={savingId === fix.order.id}
+              onClick={() => fix.fix.kind === "create" && void chooseWarehouse({ create: true, name: fix.fix.name })}>
+              {fix.fix.label}
+            </Button>
+          )}
+          {fix.fix.kind === "pick" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <select aria-label={t("المخزن")} className="website-order-status" value={picked} onChange={(e) => setPicked(e.target.value)}>
+                {fix.fix.options.map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+              <Button type="button" disabled={!picked || savingId === fix.order.id}
+                onClick={() => void chooseWarehouse({ warehouse_id: picked })}>
+                {t("استخدمه وكمّل")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      {problem && (
+        <p role="alert" className="m-0 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+          <b dir="ltr">{orders?.find((o) => o.id === problem.id)?.order_number}</b> · {problem.text}
+        </p>
+      )}
       <ListState
         status={status}
         isEmpty={status === "ready" && !orders?.length}

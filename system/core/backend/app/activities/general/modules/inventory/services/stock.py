@@ -166,11 +166,15 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
 async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement_type, qty, unit_cost=None,
                          unit_price=None, created_by=None, ref_id=None, ref_type=None, sale_id=None,
                          purchase_id=None, note=None, lot: dict | None = None,
-                         allow_negative: bool = False) -> tuple[StockMovement, list]:
+                         allow_negative: bool = False, mark_tracked: bool = True) -> tuple[StockMovement, list]:
     """The one way stock changes: the movement, its balance, and the inventory variant's rules
     (batches: a pharmacy receives stock into a batch and takes it out by first expiry, ADR-006
     phase 4). `lot` carries batch details for stock coming in. Returns the movement and the
     batches it was taken from or put into (empty when the workspace doesn't track batches).
+
+    Stock coming in makes the product tracked, unless the caller passes `mark_tracked=False`:
+    goods put back by undoing an outbound document (a cancelled website order) return the
+    product to the state it was in, so an untracked product does not become tracked at zero.
 
     Stock going out is checked first (_check_available): a tracked product can't go below zero
     unless the workspace allows negative stock or the caller passes `allow_negative`. The balance
@@ -191,7 +195,7 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     db.add(mv)
     inbound = is_inbound(movement_type)
     await _update_stock_balance(db, product_id, warehouse_id, qty if inbound else -qty)
-    if inbound:
+    if inbound and mark_tracked:
         # Mark the product as tracked in this warehouse (and the company view) once stock arrives.
         await db.execute(text("""
             INSERT INTO warehouse_product_status (warehouse_id, product_id, status)

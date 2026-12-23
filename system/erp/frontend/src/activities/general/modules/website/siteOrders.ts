@@ -3,6 +3,7 @@
 // Site-origin orders are managed here while the records stay in the storefront
 // module's tables; the suspended public commerce routes are untouched.
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
+import { stockWarehouseCalls } from "@app/platform/site/simple/orderWarehouse";
 
 export type SiteOrderItem = {
   product_name: string;
@@ -67,5 +68,6 @@ export function createSiteOrdersClient({ baseUrl }: { baseUrl: string }) {
     listOrders: () => siteJsonRequest<SiteOrdersList>(baseUrl, "GET", "/site/orders"),
     updateStatus: (orderId: string, status: string) =>
       siteJsonRequest<{ ok: boolean; status: string; payment_status: string }>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status }),
+    ...stockWarehouseCalls(<T>(method: string, path: string, body?: unknown) => siteJsonRequest<T>(baseUrl, method, path, body)),
   };
 }

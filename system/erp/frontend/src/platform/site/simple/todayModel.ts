@@ -5,6 +5,7 @@ import {SiteApiError,siteRequestHeaders} from '../studio/sitePages';
 import {getUILang} from '../studio/uiStrings';
 import {t,tf} from './simpleStrings';
 import {countForm} from './count';
+import {stockWarehouseCalls} from './orderWarehouse';
 
 export type TodayKind='order'|'request'|'message'|'tracking';
 
@@ -43,6 +44,8 @@ export function createTodayClient(options:{baseUrl:string;fetchImpl?:FetchLike})
   seen:(at:string)=>call<{since:string|null}>('POST','/site/simple/today/seen',{at}),
   /** The Website tab's own order lifecycle (`/site/orders`, site.manage). */
   orderStatus:(id:string,status:string)=>call<{ok:boolean;status:string;payment_status:string}>('POST',`/site/orders/${encodeURIComponent(id)}/status`,{status}),
+  /** Where this account's website orders take stock from; the first warehouse on day one. */
+  ...stockWarehouseCalls(call),
   /** Help Desk's own enquiry status (`helpdesk:manage`). */
   requestStatus:(id:string,status:'contacted'|'closed')=>call<{status:string}>('PATCH',`/helpdesk/enquiries/${encodeURIComponent(id)}/status`,{status}),
   /** The Website tab's messages inbox. */
@@ -60,7 +63,7 @@ const MESSAGE_STATUS:Record<string,string>={unread:'لسه ما اتقرتش',re
 // The visitor's own words on the tracking page (render.TRACK_STEP_LABELS).
 const TRACK_STEP:Record<string,string>={received:'تم الاستلام',diagnosis:'الفحص والتشخيص',waiting_parts:'بانتظار قطع غيار',repairing:'جارٍ الإصلاح',ready:'جاهز للاستلام',delivered:'تم التسليم',cancelled:'ملغي'};
 const ORDER_NEXT:Record<string,string>={confirmed:'أكّد الطلب',preparing:'ابدأ التحضير',out_for_delivery:'خرج للتوصيل',completed:'العميل استلمه'};
-const NEXT_DONE:Record<string,string>={confirmed:'اتأكد الطلب',preparing:'الطلب بيتحضّر',out_for_delivery:'الطلب خرج للتوصيل',completed:'الطلب اتسلّم',contacted:'اتسجّل إنك كلمته',read:'اتعلّمت إنها اتقرت'};
+const NEXT_DONE:Record<string,string>={cancelled:'اتلغى الطلب',confirmed:'اتأكد الطلب',preparing:'الطلب بيتحضّر',out_for_delivery:'الطلب خرج للتوصيل',completed:'الطلب اتسلّم',contacted:'اتسجّل إنك كلمته',read:'اتعلّمت إنها اتقرت'};
 export const KIND_LABEL:Record<TodayKind,string>={order:'طلب',request:'طلب خدمة',message:'رسالة تواصل',tracking:'متابعة جهاز'};
 export const SECTION_LABEL:Record<SectionName,string>={orders:'الطلبات',requests:'طلبات الخدمة',messages:'الرسايل',tracking:'متابعة الصيانة'};
 /** Who to ask when a kind is hidden from this account (never an error). */
@@ -91,6 +94,9 @@ export function nextAction(i:TodayItem):{to:string;label:string;done:string}|nul
  if(i.kind==='message'&&i.next==='read')return {to:'read',label:t('علّمها اتقرت'),done:NEXT_DONE.read};
  return null;
 }
+
+/** An order may still be cancelled until the customer has it. */
+export function canCancel(i:TodayItem):boolean{return i.kind==='order'&&i.status!=='completed'&&i.status!=='cancelled'}
 
 /** The item after its step is done, without waiting for the list to come back. */
 export function afterStep(i:TodayItem,to:string):TodayItem{

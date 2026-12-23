@@ -1,4 +1,4 @@
-"""Warehouses: updating, deactivating and resetting the stock of one. Callers commit."""
+"""Warehouses: adding, updating, deactivating and resetting the stock of one. Callers commit."""
 import uuid
 
 from sqlalchemy import select, text
@@ -9,6 +9,33 @@ from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.audit.service import log as audit_log
 
 RESET_LIMIT = 1000
+
+
+async def create(db: AsyncSession, *, code: str, name: str, warehouse_type: str, user) -> Warehouse:
+    """Add a warehouse (a branch): within the plan's branch limit, with a code no other warehouse
+    of the workspace uses. Recorded in the audit log. The caller checks `settings`."""
+    if user.tenant_id:
+        from app.platform.billing.services.plan_gating import check_branch_creation_limit
+
+        await check_branch_creation_limit(db, user.tenant_id)
+    await ensure_code_free(db, code)
+    w = Warehouse(code=code, name=name, warehouse_type=warehouse_type)
+    db.add(w)
+    await db.flush()
+    await audit_log(db, "warehouse", "create", user.id, user.full_name, w.id,
+                    {"code": code, "name": name, "warehouse_type": warehouse_type}, f"إضافة المخزن {name}")
+    return w
+
+
+async def free_code(db: AsyncSession, base: str) -> str:
+    """`base`, or `base-2`, `base-3`... : the first code no warehouse of the workspace uses yet."""
+    taken = set((await db.execute(select(Warehouse.code).where(Warehouse.code.like(f"{base}%")))).scalars().all())
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base}-{n}" in taken:
+        n += 1
+    return f"{base}-{n}"
 
 
 async def deactivate(db: AsyncSession, warehouse_id: uuid.UUID, user) -> None:

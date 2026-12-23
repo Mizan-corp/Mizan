@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { ssoWorkspace, ssoToken, siteRequestHeaders, SiteApiError, applySettings, createPayload, createSitePagesClient, draftPayload, settingsPayload, slugFromName } from './sitePages';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sessionApis, ssoWorkspace, ssoToken, siteRequestHeaders, SiteApiError, applySettings, createPayload, createSitePagesClient, draftPayload, settingsPayload, slugFromName } from './sitePages';
 import { initialProject } from './model';
 import { toPageTree } from './pagetree';
 
@@ -249,6 +249,30 @@ describe('studio single sign-on token', () => {
   });
   it('is quiet without an ERP session or with a broken one', () => {
     for (const bad of [null, '', 'not json', '{}', '{"token":""}', '{"token":5}', 'null']) expect(ssoToken(HOST, HOST, bad)).toBeNull();
+  });
+  it('lists the Studio API and the ERP API as session destinations, nothing else', () => {
+    expect(sessionApis({ VITE_STUDIO_API: HOST, VITE_API_URL: HOST })).toEqual([HOST, HOST]);
+    expect(sessionApis({ VITE_API_URL: HOST })).toEqual([HOST]);
+    expect(sessionApis({ VITE_STUDIO_API: '', VITE_API_URL: undefined })).toEqual([]);
+  });
+});
+
+describe('the ERP Website tab writes to its own cross-origin API (round 6: 403 CSRF)', () => {
+  const HOST = 'https://api.allmizan.live/api';
+  beforeEach(() => {
+    const store: Record<string, string> = { 'mizan.session': JSON.stringify({ token: 'erp.tok' }) };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  it('sends the ERP session as a bearer token to VITE_API_URL even without VITE_STUDIO_API', () => {
+    vi.stubEnv('VITE_STUDIO_API', '');
+    vi.stubEnv('VITE_API_URL', HOST);
+    expect(siteRequestHeaders(HOST, 'POST', true, '')).toEqual({ 'Content-Type': 'application/json', Authorization: 'Bearer erp.tok' });
+  });
+  it('still sends it nowhere else', () => {
+    vi.stubEnv('VITE_STUDIO_API', '');
+    vi.stubEnv('VITE_API_URL', HOST);
+    expect(siteRequestHeaders('https://evil.test/api', 'POST', true, 'csrf_token=x')).toEqual({ 'Content-Type': 'application/json' });
   });
 });
 
