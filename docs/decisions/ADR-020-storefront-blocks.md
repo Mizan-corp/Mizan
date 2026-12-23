@@ -99,12 +99,12 @@ shared `platform/site/tokens.py`.
 | `--sf-on-primary` | white or near-black, whichever is ≥ 4.5:1 on `primary` (allwirya.live's cyan gets dark text) |
 | `--sf-link` | `primary` darkened in steps until it is ≥ 4.5:1 on `card` and on `background` |
 | `--sf-primary-soft` | `primary` at 12% over `card` |
-| `--sf-on-dark-muted` | `dark-foreground` mixed toward `dark` while it stays ≥ 7:1 |
+| `--sf-on-dark-muted` | `dark-foreground` mixed toward `dark` while it stays ≥ 4.5:1 |
 | `--sf-primary-on-dark` | `primary` lightened until it is ≥ 4.5:1 on `dark` (accent words and icons in dark bands) |
 | `--sf-muted` | `foreground` mixed toward `card` while it stays ≥ 4.5:1 on `card` and `background` |
 | `--sf-line`, `--sf-line-strong` | `foreground` at 14% / 28% over `card` (dividers, field borders ≥ 3:1) |
 | `--sf-primary-hover` | `primary` 8% toward `on-primary`'s opposite, keeping `--sf-on-primary` ≥ 4.5:1 |
-| `--sf-radius`, `--sf-radius-s` | `shape.radius` and `round(radius × 0.7)` |
+| `--sf-radius`, `--sf-radius-s` | `shape.radius` (default 12) and `round(radius × 0.7)` |
 
 `tokens.derive()` is a pure function. A property test runs it over a grid of palettes and asserts
 every pair above meets its ratio. Owner colours are never refused; the derived tokens adapt.
@@ -119,7 +119,7 @@ The storefront chrome reuses the header settings that exist and changes the shap
   the tab bar. The language switch and every link move into the `<details>` menu, so nothing becomes
   unreachable.
 - **Search** shows when `search_enabled`. The kit turns it on with target `/shop`.
-- **Surface** is `dark` or `light` (`header.surface`, which exists). Tokens decide every colour.
+- **Surface** is `dark` or `default` (light) (`header.surface`, which exists). Tokens decide every colour.
 
 The markup is the same `_theme_chrome` output with one extra class (`mz-sf`) and the phone layout
 in CSS, so an owner's existing header settings keep their meaning.
@@ -189,7 +189,9 @@ It renders an icon, the title, the text, an optional search form and up to two l
 - `public_pages._route_notice_document` (unknown page, missing product, missing record) builds an
   `empty_state` tree, so every 404 gets the site's chrome, a search field and the ways back. The
   status stays 404 and `noindex`.
-- The listing's no-results node becomes an `empty_state` with «امسح البحث» back to the listing.
+- The listing's no-results node becomes an `empty_state` with the site search. This is the one state
+  that changes on existing sites: a bare paragraph becomes the boxed empty state. Owner content
+  is untouched.
 - The cart block's empty message gets the empty-state markup.
 
 #### D8. One source for the stylesheet, one contract for the markup
@@ -219,7 +221,7 @@ blocks in a page.
 
 | Site | What happens after deploy | How it adopts |
 |---|---|---|
-| Any published site (owner or kit) | Nothing changes. The activation snapshot has no `storefront` key, and pages contain no new blocks. | See the next rows |
+| Any published site (owner or kit) | Nothing changes, except that a search with no results shows the new empty state. The activation snapshot has no `storefront` key, and pages contain no new blocks. | See the next rows |
 | New Simple Studio site (wizard) | The kit (`KIT_VERSION` 2) writes `storefront`, a search-enabled band header, a dark footer with groups and trust, and `page_band` on every page except home and product. | Automatic, as drafts; public after «انشر» |
 | Existing kit-made site, untouched (hashes match) | Unchanged until the owner presses «حدّث من بياناتي». The kit then rewrites untouched pages and the untouched chrome; on a live site the chrome goes into `chrome_draft`. | Automatic on refresh plus «انشر» |
 | Existing site with owner chrome (Wirya) | Unchanged. The «المحل» card offers a switch, «شكل المتجر الجديد». It writes `storefront: {version: 1}` (plus derived trust and tabs from what the site has) into the chrome draft on a live site, or into the settings on a site that is not live. «انشر» applies it. The advanced Studio's design panel gets the same switch. | Opt-in, one switch plus «انشر» |
