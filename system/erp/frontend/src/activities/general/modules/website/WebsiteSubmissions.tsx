@@ -24,6 +24,23 @@ function submissionDate(iso: string | null): string {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
 }
 
+/**
+ * The wa.me address for the phone a visitor left, the way the kit writes the owner's own number
+ * (simple/kit.py whatsapp_digits): Arabic-Indic digits read as digits, a leading 00 or + dropped,
+ * an Egyptian mobile written locally (01xxxxxxxxx) given its country code. Null when the text
+ * does not hold a usable number, so no link is shown for it.
+ */
+export function whatsappHref(phone: string | undefined): string | null {
+  if (!phone) return null;
+  let digits = phone
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("01")) digits = "20" + digits.slice(1);
+  return digits.length >= 8 && digits.length <= 15 ? `https://wa.me/${digits}` : null;
+}
+
 function senderLabel(s: SiteFormSubmission): string {
   return s.payload.name || s.payload.email || "—";
 }
@@ -119,8 +136,21 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
                       </span>
                     )}
                     {s.payload.phone && (
-                      <span className="text-muted-foreground text-sm" dir="ltr">
-                        {s.payload.phone}
+                      <span className="text-muted-foreground text-sm">
+                        <bdi dir="ltr">{s.payload.phone}</bdi>
+                        {whatsappHref(s.payload.phone) && (
+                          <>
+                            {" · "}
+                            <a
+                              href={whatsappHref(s.payload.phone)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline"
+                            >
+                              واتساب
+                            </a>
+                          </>
+                        )}
                       </span>
                     )}
                   </div>

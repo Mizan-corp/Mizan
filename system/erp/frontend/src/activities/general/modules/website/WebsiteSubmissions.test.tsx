@@ -16,7 +16,7 @@ vi.mock("./siteForms", () => ({
   }),
 }));
 
-import WebsiteSubmissions from "./WebsiteSubmissions";
+import WebsiteSubmissions, { whatsappHref } from "./WebsiteSubmissions";
 
 const unread = {
   id: "s1",
@@ -59,6 +59,28 @@ describe("WebsiteSubmissions", () => {
     fireEvent.click(button);
     await waitFor(() => expect(state.markRead).toHaveBeenCalledWith("s1"));
     expect(await screen.findByText("مقروءة")).toBeTruthy();
+  });
+
+  it("shows the phone a visitor left with a WhatsApp link to write back", async () => {
+    const withPhone = { ...unread, payload: { ...unread.payload, phone: "0100 123 4567" } };
+    state.listSubmissions.mockResolvedValue({ submissions: [withPhone, read] });
+    render(<WebsiteSubmissions apiBase="/api" />);
+    expect(await screen.findByText("0100 123 4567")).toBeTruthy();
+    const links = screen.getAllByRole("link", { name: "واتساب" });
+    expect(links.length).toBe(1);
+    expect(links[0].getAttribute("href")).toBe("https://wa.me/201001234567");
+    expect(links[0].getAttribute("target")).toBe("_blank");
+  });
+
+  it("builds the WhatsApp address the way the kit writes the owner's number", () => {
+    expect(whatsappHref("01001234567")).toBe("https://wa.me/201001234567");
+    expect(whatsappHref("٠١٠٠١٢٣٤٥٦٧")).toBe("https://wa.me/201001234567");
+    expect(whatsappHref("+20 100 123 4567")).toBe("https://wa.me/201001234567");
+    expect(whatsappHref("00971501234567")).toBe("https://wa.me/971501234567");
+    expect(whatsappHref("")).toBeNull();
+    expect(whatsappHref(undefined)).toBeNull();
+    expect(whatsappHref("call me")).toBeNull();
+    expect(whatsappHref("123")).toBeNull();
   });
 
   it("falls back to the email when no name was asked", async () => {

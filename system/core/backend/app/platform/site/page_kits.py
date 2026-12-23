@@ -36,7 +36,7 @@ def make_pages(prefix,kit_id=KIT_ID):
         if key=='products':children.append(row([heading('Your catalog'),text('Add product-card blocks and choose website consent and section products separately. Prices and images are off by default.')]))
         if key=='about':children.append(row([heading('What matters to you'),text('Replace this instruction with information you have chosen to share.')]))
         if key=='contact':children.append(row([heading('Talk to us'),text('Visitors send a message through the form below; you read every message in the Website tab.'),
-            node('form',{'title':'Contact us','name_label':'Name','email_label':'Email','message_label':'Message','submit_label':'Send','success_message':'Thank you! We will get back to you soon.'},settings={'desktop':{'field_name':True,'field_phone':False}})]))
+            node('form',{'title':'Contact us','name_label':'Name','email_label':'Email','message_label':'Message','submit_label':'Send','success_message':'Thank you! We will get back to you soon.'},settings={'desktop':{'field_name':True,'field_phone':True}})]))
         result.append({'slug':prefix+'-'+key,'titles':{'en':title},'tree':node('section',children=children)})
     return result
 
