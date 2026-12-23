@@ -1,6 +1,7 @@
 // One-button publish (ADR-017 Phase 2): the API shapes of GET/POST /site/simple/publish, and the
 // plain words the screen shows for them. Pure, so the wording is tested without a browser.
 import {SiteApiError,siteRequestHeaders} from '../studio/sitePages';
+import {getUILang} from '../studio/uiStrings';
 import {t,tf} from './simpleStrings';
 import {countText} from './count';
 import type {Role} from './simpleApi';
@@ -9,7 +10,9 @@ export type Fix =
  | {kind:'simple';screen:'answers'|'rebuild'|'menu'|'translate'}
  | {kind:'simple';screen:'products';filter:'all'|'off'|'no_photo'}
  | {kind:'erp';path:string}
- | {kind:'advanced';page_id:string|null};
+ | {kind:'advanced';page_id:string|null}
+ /** Done right from the list (round 5: the home page's extra title card). */
+ | {kind:'action';action:'home_title';node_id:string};
 
 export type CheckItem = {
  id:'products'|'prices'|'photos'|'translation'|'phone'|'pages'|'links'|'services'|string;
@@ -30,6 +33,8 @@ export type CheckItem = {
  draft?:boolean;
  conflict?:boolean;
  unlinked?:string[];
+ title?:Partial<Record<'ar'|'en',string>>;
+ hero?:Partial<Record<'ar'|'en',string>>;
 };
 
 export type PendingPage = {id:string;slug:string;role:Role|null;titles:Partial<Record<'ar'|'en',string>>;reason:'new'|'changed'|'not_public'|'needs_approval';private:boolean};
@@ -62,9 +67,9 @@ type FetchLike=(input:string,init?:RequestInit)=>Promise<Response>;
 export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike}){
  const {baseUrl}=options;
  const fetchImpl:FetchLike=options.fetchImpl??((input,init)=>fetch(input,init));
- async function call<T>(method:string,body?:unknown):Promise<T>{
+ async function call<T>(method:string,body?:unknown,path='/site/simple/publish'):Promise<T>{
   const headers=siteRequestHeaders(baseUrl,method,body!==undefined,typeof document==='undefined'?'':document.cookie);
-  const response=await fetchImpl(`${baseUrl}/site/simple/publish`,{method,credentials:'include',cache:'no-store',headers,
+  const response=await fetchImpl(`${baseUrl}${path}`,{method,credentials:'include',cache:'no-store',headers,
    body:body===undefined?undefined:JSON.stringify(body)});
   if(!response.ok){
    let detail='',page:{id:string;slug:string}|null=null;
@@ -80,6 +85,8 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
  return {
   state:()=>call<PublishState>('GET'),
   publish:(s:Pick<PublishState,'audience_version'|'state_token'>)=>call<PublishResult>('POST',{audience_version:s.audience_version,state_token:s.state_token}),
+  /** «احذف العنوان المكرر» on the home page; answers the list again. */
+  homeTitle:(stateToken:string,nodeId:string)=>call<PublishState>('POST',{state_token:stateToken,node_id:nodeId},'/site/simple/home-title'),
  };
 }
 export type PublishClient=ReturnType<typeof createPublishClient>;
@@ -168,6 +175,13 @@ export function itemView(i:CheckItem):ItemView{
    if(unlinked.length===1)return {tone,title:tf('صفحة «{page}» مش في القائمة',{page:unlinked[0]}),detail:t('العميل مش هيلاقيها إلا لو حد بعتله اللينك'),action:fix};
    if(unlinked.length)return {tone,title:countText(unlinked.length,'unlinked'),detail:unlinked.join('، '),action:fix};
    return {tone,title:countText(n,'menu_links'),detail:i.draft?t('فيها تعديلات هتتنشر مع الموقع'):t('كل صفحة مهمة ليها رابط'),action:t('رتّب')};
+  }
+  case 'home_title':{
+   // Quoted in the language the owner reads the list in, the other one when that is missing.
+   const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
+   const say=(l?:Partial<Record<'ar'|'en',string>>)=>l?.[ui]||l?.[other]||'';
+   return {tone,title:tf('الصفحة الرئيسية فيها عنوانين رئيسيين: «{title}» و«{hero}»',{title:say(i.title),hero:say(i.hero)}),
+    detail:tf('عنوان الصفحة «{title}» فوق الواجهة مش محتاجه الزائر. بنشيله من المسودة، ويتشال من الموقع لما تنشر.',{title:say(i.title)}),action:t('احذف العنوان المكرر')};
   }
   default:
    return {tone,title:i.id,detail:'',action:fix};

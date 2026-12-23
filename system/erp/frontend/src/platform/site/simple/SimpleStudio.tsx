@@ -11,6 +11,7 @@ import {chromeRow,pageName,pageRank,pageRows,planRows,productsRow,roleTitle,type
 import {switchMode} from './studioMode';
 import Publish,{LiveBox,usePublishState,type SimpleFix} from './Publish';
 import Menu,{MenuSummary} from './Menu';
+import {ShopSummary} from './Shop';
 import Translate from './Translate';
 import Today,{TodayCard,useTodayCounts} from './Today';
 import {createTodayClient,newTotal} from './todayModel';
@@ -125,7 +126,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
 
  const backTo=()=>{setView(back??'ready');setBack(null)};
  const backLabel=back==='publish'?t('رجوع لقبل ما تنشر'):t('رجوع لموقعك');
- if(view==='menu')return <ShellActions.Provider value={actions}><Menu client={menuApi} theme={(site??undefined) as ThemeSpec|undefined} onBack={backTo} backLabel={backLabel}/></ShellActions.Provider>;
+ if(view==='menu')return <ShellActions.Provider value={actions}><Menu client={menuApi} media={media} theme={(site??undefined) as ThemeSpec|undefined} onBack={backTo} backLabel={backLabel}/></ShellActions.Provider>;
  if(view==='translate')return <ShellActions.Provider value={actions}><Translate client={menuApi} onBack={backTo} backLabel={backLabel}/></ShellActions.Provider>;
 
  if(view==='publish')return <ShellActions.Provider value={actions}><Publish client={publishApi} initial={pub.state} name={shopName(state)}
@@ -179,6 +180,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
    <p className="sm-hint">{t('دوس على أي كلام أو صورة أو منتج في موقعك وغيّره، وكل حاجة بتتحفظ لوحدها.')}</p>
    <button type="button" className="mz-btn ghost big sm-wide" onClick={()=>{setPreviewId(home?.id??null);setLang(firstLang);setView('preview')}}>{t('اتفرّج على موقعك')}</button>
    <p className="sm-hint">{t('الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
+   {state.built&&<ShopSummary client={menuApi} media={media} theme={(site??undefined) as ThemeSpec|undefined}/>}
    {state.built&&<MenuSummary client={menuApi} added={(fresh?.result.chrome?.menu_added??[]).map(a=>a.slug)} onOpen={()=>{setBack(null);setView('menu');scrollTo?.(0,0)}}/>}
   </>}
   {done&&<ul className="sm-legend" aria-label={t('العلامات')}>{([['new',t('جديدة')],['updated',t('اتحدّثت')],['same',t('جاهزة، زي ما هي')],['kept',t('صفحتك، ما اتلمستش')]] as const).map(([k,label])=><li key={k} className={'kind-'+k}><i aria-hidden>{MARKS[k]}</i>{label}</li>)}</ul>}

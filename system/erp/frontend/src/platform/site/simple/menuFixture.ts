@@ -2,6 +2,7 @@
 import type {MenuView} from './menuModel';
 
 export const VIEW:MenuView={live:true,built:true,draft:false,conflict:false,token:'t'.repeat(64),languages:['ar','en'],
+ shop:{name:{ar:'ريم',en:'Reem'},logo:'/uploads/reem-logo.png',show_name:false},
  header:{links:[{href:'/',labels:{ar:'الرئيسية',en:'Home'}},{href:'/shop',labels:{ar:'المتجر',en:'Shop'}},{href:'/contact',labels:{ar:'تواصل معنا',en:'Contact'}}],
          bar_links:[{href:'/category/c/1',labels:{ar:'لابتوبات',en:'لابتوبات'}}]},
  footer:{lines:[{ar:'ريم · السويس',en:'Reem · Suez'}],links:[{href:'/policies',labels:{ar:'السياسات',en:'Policies'}}],groups:[]},

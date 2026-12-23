@@ -26,14 +26,16 @@ export function usePublishState(client:PublishClient,enabled=true){
 function studioPath(){return typeof location==='undefined'?'':location.pathname}
 
 export type SimpleFix=Extract<Fix,{kind:'simple'}>;
+type ActionFix=Extract<Fix,{kind:'action'}>;
 
-function Item({item,onFix}:{item:CheckItem;onFix:(fix:SimpleFix)=>void}){
+function Item({item,onFix,onAction,busy}:{item:CheckItem;onFix:(fix:SimpleFix)=>void;onAction:(fix:ActionFix)=>void;busy:boolean}){
  const v=itemView(item);
  const link=fixHref(item,studioPath());
  const cls='mz-btn '+(item.ok?'ghost':'soft');
  const action=link
   ?<a className={cls} href={link.href} {...(link.newTab?{target:'_blank',rel:'noopener'}:{})}>{v.action}</a>
-  :item.fix?.kind==='simple'?<button type="button" className={cls} onClick={()=>{if(item.fix?.kind==='simple')onFix(item.fix)}}>{v.action}</button>:null;
+  :item.fix?.kind==='simple'?<button type="button" className={cls} onClick={()=>{if(item.fix?.kind==='simple')onFix(item.fix)}}>{v.action}</button>
+  :item.fix?.kind==='action'?<button type="button" className={cls} disabled={busy} aria-busy={busy} onClick={()=>{if(item.fix?.kind==='action')onAction(item.fix)}}>{v.action}</button>:null;
  return <li className={'sm-ck tone-'+v.tone} data-item={item.id}>
   <i aria-hidden>{item.ok?OK:WARN}</i>
   <span><b>{v.title}{v.value?<> <bdi dir="ltr">{v.value}</bdi></>:null}</b>{v.detail&&<small>{v.detail}</small>}</span>
@@ -97,6 +99,19 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
   }finally{setBusy(false)}
  }
 
+ async function act(fix:ActionFix){
+  if(!s||busy)return;
+  setBusy(true);setFailure(null);setNote('');
+  try{
+   setState(await client.homeTitle(s.state_token,fix.node_id));
+   setNote(t('شلنا العنوان المكرر من مسودة الصفحة الرئيسية. بيتشال من الموقع لما تنشر، وتقدر ترجّعه من المسودات المحفوظة في الوضع المتقدّم.'));
+  }catch(e){
+   const err=e instanceof PublishError?e:new PublishError(0,'',null);
+   if(err.status===409&&(await load()))setNote(t('الموقع اتغيّر من مكان تاني. راجعنا القايمة تاني.'));
+   else setFailure(err);
+  }finally{setBusy(false)}
+ }
+
  if(done)return <Shell title={t('موقعك منشور')} sub={statusLine(done)} progress={null}>
   <div className="sm-publish"><Done result={done} name={name} onBack={onBack} onToday={onToday}/></div>
  </Shell>;
@@ -109,7 +124,7 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
    <button type="button" className="mz-btn ghost" onClick={()=>void load()}>{t('جرّب تاني')}</button></div>}
   {s&&<>
    <h1>{headline(s)}</h1>
-   <ul className="sm-panel sm-checks">{s.checklist.map(i=><Item key={i.id} item={i} onFix={onFix}/>)}</ul>
+   <ul className="sm-panel sm-checks">{s.checklist.map(i=><Item key={i.id} item={i} onFix={onFix} onAction={fix=>void act(fix)} busy={busy}/>)}</ul>
    {blocking?<p className="sm-hint">{t('الحاجة اللي عليها علامة حمرا لازم تتصلّح الأول، وبعدين تنشر.')}</p>
     :s.checklist.some(i=>!i.ok&&i.level==='can_wait')&&<p className="sm-hint">{t('الحاجات اللي عليها علامة برتقاني مش بتمنع النشر. تقدر تنشر دلوقتي وتكمّلها وقت ما تحب.')}</p>}
    {s.checklist.some(i=>!i.ok&&i.fix?.kind==='erp')&&<p className="sm-hint">{t('بيفتح في تاب جديدة. ارجع هنا بعد ما تخلّص والقايمة هتتحدّث.')}</p>}

@@ -3,7 +3,10 @@ import {themeStyle,type ThemeSpec} from '../studio/treerender';
 import {SiteApiError} from '../studio/sitePages';
 import Shell from './Shell';
 import {t,tf} from './simpleStrings';
-import {canonical,derivable,fromView,move,nameLabels,problems,toBody,toggle,type Labels,type ListName,type MenuClient,type MenuModel,type MenuView,type Row} from './menuModel';
+import {useUILang} from '../studio/uiStrings';
+import {canonical,derivable,footerLinks,fromView,move,nameLabels,ownRows,problems,stopFollowing,toBody,toggle,type Labels,type ListName,type MenuClient,type MenuModel,type MenuView,type Row} from './menuModel';
+import type {MediaClient} from '../studio/mediaLibrary';
+import {BrandPreview,BrandRow,ShopSheet} from './Shop';
 import './menu.css';
 
 const GRIP=<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>;
@@ -71,20 +74,21 @@ export function RowList({rows,onChange,langs,limit,pages,label,fixed}:{rows:Row[
 
 type Target=ListName|`group:${string}`;
 
+/** A page-bottom line shows whole: as many rows as its words need on a phone (two to five). */
+export function lineRows(text?:string):number{return Math.min(5,Math.max(2,Math.ceil((text??'').length/24)))}
+
 /** The menu or the page bottom as it will read, in the site's colours and in one language: the
     names, the order and what shows, at a glance (the full page is in «اتفرّج على موقعك»). */
-function MenuPreview({model,theme,tab,lang}:{model:MenuModel;theme?:ThemeSpec;tab:'top'|'bottom';lang:'ar'|'en'}){
+function MenuPreview({model,view,theme,tab,lang,onShop}:{model:MenuModel;view:MenuView;theme?:ThemeSpec;tab:'top'|'bottom';lang:'ar'|'en';onShop?:()=>void}){
  const name=(l:Labels)=>l[lang]||l.ar||l.en||'';
- const brand=theme?.header?.brand||'';
- const logo=theme?.header?.logo;
  return <div className="sm-mpv" aria-label={t('معاينة')} dir={lang==='ar'?'rtl':'ltr'} lang={lang} style={themeStyle(theme)}>
   {tab==='top'?<div className="sm-mpv-head">
-   <div className="sm-mpv-brand">{logo?<img src={logo} alt=""/>:null}<b>{brand}</b></div>
+   <button type="button" className="sm-mpv-brand" aria-label={t('غيّر الاسم أو الشعار')} onClick={onShop}><BrandPreview shop={view.shop} lang={lang}/></button>
    <nav>{model.top.filter(r=>r.on).map(r=><span key={r.key}>{name(r.labels)}</span>)}</nav>
    {model.bar.some(r=>r.on)&&<nav className="sm-mpv-bar">{model.bar.filter(r=>r.on).map(r=><span key={r.key}>{name(r.labels)}</span>)}</nav>}
   </div>:<div className="sm-mpv-foot">
    {model.lines.filter(l=>name(l)).map((l,i)=><p key={i}>{name(l)}</p>)}
-   <nav>{model.bottom.filter(r=>r.on).map(r=><span key={r.key}>{name(r.labels)}</span>)}</nav>
+   <nav>{footerLinks(model).map(r=><span key={r.key}>{name(r.labels)}</span>)}</nav>
    {model.groups.length>0&&<div className="sm-mpv-cols">{model.groups.map(g=><div key={g.key}><b>{name(g.title)}</b>{g.rows.filter(r=>r.on).map(r=><span key={r.key}>{name(r.labels)}</span>)}</div>)}</div>}
   </div>}
  </div>;
@@ -167,9 +171,11 @@ function useMenu(client:MenuClient){
 /** «القائمة وآخر الصفحة» (ADR-017 Phase 3, mockup menu.html): the site's pages in order with a tick
     each, names in Arabic and English side by side, «أضف رابط» for anything else, the category bar,
     and the page bottom's lines, links and columns. On a live site the edits wait for «انشر». */
-export default function Menu({client,theme,onBack,backLabel}:{client:MenuClient;theme?:ThemeSpec;onBack:()=>void;backLabel:string}){
+export default function Menu({client,media,theme,onBack,backLabel}:{client:MenuClient;media:MediaClient;theme?:ThemeSpec;onBack:()=>void;backLabel:string}){
  const m=useMenu(client);
  const [tab,setTab]=useState<'top'|'bottom'>('top');
+ const [shop,setShop]=useState(false);
+ const uiEn=useUILang()==='en';
  const [adding,setAdding]=useState<Target|null>(null);
  const [lang,setLang]=useState<'ar'|'en'>('ar');
  const {view,model}=m;
@@ -199,7 +205,8 @@ export default function Menu({client,theme,onBack,backLabel}:{client:MenuClient;
   {back}
   {m.loadError?<div className="sm-alert" role="alert"><p>{m.loadError}</p><button type="button" className="mz-btn ghost" onClick={()=>void m.load()}>{t('جرّب تاني')}</button></div>:<p className="sm-hint" role="status">{t('بنجهّز…')}</p>}
  </Shell>;
- const top=model.top.filter(r=>r.on).length,bottom=model.bottom.filter(r=>r.on).length;
+ const top=model.top.filter(r=>r.on).length,bottom=footerLinks(model).length;
+ const own=ownRows(model);
  return <Shell title={t('القائمة وآخر الصفحة')} sub={sub} progress={null}>
   <div className="sm-menu-screen">
   {back}
@@ -217,13 +224,17 @@ export default function Menu({client,theme,onBack,backLabel}:{client:MenuClient;
    </span>
    {langs.length>1&&<span className="sm-seg" role="group" aria-label={t('لغة المعاينة')}>{langs.map(l=><button key={l} type="button" aria-pressed={shownLang===l} className={shownLang===l?'on':''} onClick={()=>setLang(l)}>{l==='ar'?'عربي':'English'}</button>)}</span>}
   </div>
-  {model&&<MenuPreview model={model} theme={theme} tab={tab} lang={shownLang}/>}
+  {model&&<MenuPreview model={model} view={view} theme={theme} tab={tab} lang={shownLang} onShop={()=>setShop(true)}/>}
   <p className="sm-hint">{tab==='top'?t('على الموبايل القائمة بتفتح لما العميل يدوس ☰.'):t('ده آخر كل صفحة في الموقع.')}</p>
   {issues.includes('unnamed')&&<p className="sm-err" role="alert">{t('كل رابط ظاهر محتاج اسم بالعربي أو بالإنجليزي.')}</p>}
   {issues.includes('untitled')&&<p className="sm-err" role="alert">{t('كل عمود محتاج عنوان.')}</p>}
   {tab==='top'&&<>
+   <section className="sm-panel sm-mshop">
+    <span className="sm-mshop-pv"><BrandRow shop={view.shop} langs={langs}/></span>
+    <button type="button" className="mz-btn ghost" onClick={()=>setShop(true)}>{t('غيّر الاسم أو الشعار')}</button>
+   </section>
    <section className="sm-panel sm-msec">
-    <h2>{t('القائمة')}<small>{tf('{n} من {m}',{n:top,m:view.limits.header})}</small></h2>
+    <h2>{t('القائمة')}<small>{tf('ظاهر في الموقع: {n} من {m}',{n:top,m:view.limits.header})}</small></h2>
     {langs.length>1&&<div className="sm-mhead"><span>{t('عربي')}</span><span>English</span></div>}
     <RowList rows={model.top} onChange={rows=>set('top',rows)} langs={langs} limit={view.limits.header} pages={view.pages} label={t('القائمة')}/>
     {top>=view.limits.header&&<p className="sm-hint">{tf('القائمة فوق بتاخد لحد {n} روابط. شيل علامة واحد عشان تعرض غيره.',{n:view.limits.header})}</p>}
@@ -239,16 +250,22 @@ export default function Menu({client,theme,onBack,backLabel}:{client:MenuClient;
    <section className="sm-panel sm-msec">
     <h2>{t('سطور آخر الصفحة')}</h2>
     {model.lines.map((l,i)=><div key={i} className={'sm-mlabels n'+langs.length+' sm-mline'}>
-     {langs.map(lang=><textarea key={lang} className={'sm-inp'+(lang==='en'&&!l.en&&langs.length>1?' miss':'')} lang={lang} dir={lang==='ar'?'rtl':'ltr'} rows={2} maxLength={120} value={l[lang]??''} aria-label={lang==='ar'?t('السطر بالعربي'):t('السطر بالإنجليزي')}
+     {langs.map(lang=><textarea key={lang} className={'sm-inp'+(lang==='en'&&!l.en&&langs.length>1?' miss':'')} lang={lang} dir={lang==='ar'?'rtl':'ltr'} rows={lineRows(l[lang])} maxLength={120} value={l[lang]??''} aria-label={lang==='ar'?t('السطر بالعربي'):t('السطر بالإنجليزي')}
       onChange={e=>m.setModel({...model,lines:model.lines.map((x,j)=>j===i?{...x,[lang]:e.target.value}:x)})}/>)}
      <button type="button" className="sm-textbtn" onClick={()=>m.setModel({...model,lines:model.lines.filter((_,j)=>j!==i)})}>{t('شيل السطر')}</button>
     </div>)}
     {model.lines.length<view.limits.lines&&<button type="button" className="mz-btn soft sm-madd" onClick={()=>m.setModel({...model,lines:[...model.lines,{}]})}>+ {t('أضف سطر')}</button>}
    </section>
    <section className="sm-panel sm-msec">
-    <h2>{t('روابط آخر الصفحة')}<small>{tf('{n} من {m}',{n:bottom,m:view.limits.footer})}</small></h2>
-    {langs.length>1&&<div className="sm-mhead"><span>{t('عربي')}</span><span>English</span></div>}
-    <RowList rows={model.bottom} onChange={rows=>set('bottom',rows)} langs={langs} limit={view.limits.footer} pages={view.pages} label={t('روابط آخر الصفحة')}/>
+    <h2>{t('روابط آخر الصفحة')}<small>{tf('ظاهر في الموقع: {n} من {m}',{n:bottom,m:view.limits.footer})}</small></h2>
+    <label className="sm-mfollow"><span className="sm-tgl"><input type="checkbox" role="switch" checked={model.follows}
+      onChange={e=>m.setModel(e.target.checked?{...model,follows:true}:stopFollowing(model))}/><span/></span>
+     <span><b>{t('زي القائمة')}</b><small>{model.follows?t('روابط القائمة فوق بتظهر هنا لوحدها وبنفس الترتيب، وأي صفحة تضيفها للقائمة بتنضاف هنا كمان.'):t('شغّلها وروابط آخر الصفحة تبقى نفس روابط القائمة فوق، وتقدر تزوّد عليها.')}</small></span></label>
+    {model.follows&&<p className="sm-mfrom">{t('من القائمة فوق:')} {model.top.some(r=>r.on)?model.top.filter(r=>r.on).map((r,i)=><span key={r.key}>{i>0&&(uiEn?', ':'، ')}<bdi>{(uiEn?r.labels.en||r.labels.ar:r.labels.ar||r.labels.en)||r.href}</bdi></span>):t('لسه مفيش')}</p>}
+    {model.follows&&<h3 className="sm-mown">{t('روابط زيادة في آخر الصفحة بس')}</h3>}
+    {langs.length>1&&own.length>0&&<div className="sm-mhead"><span>{t('عربي')}</span><span>English</span></div>}
+    <RowList rows={own} onChange={rows=>set('bottom',model.follows?[...rows,...model.bottom.filter(r=>!own.includes(r))]:rows)} langs={langs} limit={view.limits.footer-(model.follows?top:0)} pages={view.pages} label={t('روابط آخر الصفحة')}/>
+    {issues.includes('bottom_full')&&<p className="sm-err" role="alert">{tf('آخر الصفحة كده فيه أكتر من {n} روابط. شيل رابط من القائمة أو من آخر الصفحة.',{n:view.limits.footer})}</p>}
     <button type="button" className="mz-btn soft sm-madd" onClick={()=>setAdding('bottom')}>+ {t('أضف رابط')}</button>
    </section>
    {model.groups.map((g,gi)=><section key={g.key} className="sm-panel sm-msec">
@@ -265,14 +282,17 @@ export default function Menu({client,theme,onBack,backLabel}:{client:MenuClient;
    {model.groups.length<view.limits.groups&&<button type="button" className="mz-btn ghost sm-madd" onClick={()=>m.setModel({...model,groups:[...model.groups,{key:'g'+Date.now(),title:{ar:t('روابط'),...(langs.includes('en')?{en:'Links'}:{})},rows:[]}]})}>+ {t('أضف عمود')}</button>}
   </>}
   </div>
+  {shop&&<ShopSheet client={client} view={view} media={media} theme={theme} onClose={()=>setShop(false)} onSaved={v=>{m.adopt(v,false);setShop(false)}}/>}
   {adding&&<AddLink view={view} langs={langs} onClose={()=>setAdding(null)} onAdd={row=>{
-   const list=rowsOf(adding);
+   // While the page bottom follows the menu, a link added there is one of its own.
+   const following=adding==='bottom'&&model.follows;
+   const list=following?own:rowsOf(adding);
    const shownCount=list.filter(r=>r.on).length;
-   const limit=adding==='top'?view.limits.header:adding==='bar'?view.limits.bar:adding==='bottom'?view.limits.footer:view.limits.group_links;
+   const limit=adding==='top'?view.limits.header:adding==='bar'?view.limits.bar:adding==='bottom'?view.limits.footer-(model.follows?top:0):view.limits.group_links;
    const existing=list.findIndex(r=>r.href===row.href);
    let rows=existing>=0?toggle(list,existing,true):[...list.filter(r=>r.on),row,...list.filter(r=>!r.on)];
    if(shownCount>=limit)rows=existing>=0?list:[...list.filter(r=>r.on),{...row,on:false},...list.filter(r=>!r.on)];
-   set(adding,rows);setAdding(null);
+   set(adding,following?[...rows,...model.bottom.filter(r=>!own.includes(r))]:rows);setAdding(null);
   }}/>}
  </Shell>;
 }
@@ -293,7 +313,7 @@ export function MenuSummary({client,added,onOpen}:{client:MenuClient;added:strin
    <label><input type="checkbox" checked={r.on} disabled={!r.on&&model.top.filter(x=>x.on).length>=view.limits.header} onChange={e=>m.setModel({...model,top:toggle(model.top,i,e.target.checked)})}/><span>{name(r)}</span></label>
    {added.includes(r.href.replace(/^\//,''))&&<em>{t('اتضافت للقائمة')}</em>}
   </li>})}</ul>
-  {model.bottom.some(r=>r.on)&&<p className="sm-hint">{t('آخر الصفحة:')} {model.bottom.filter(r=>r.on).map(name).join('، ')}</p>}
+  {footerLinks(model).length>0&&<p className="sm-hint">{t('آخر الصفحة:')} {footerLinks(model).map(name).join('، ')}</p>}
   <div className="sm-row-btns"><button type="button" className="mz-btn ghost" onClick={onOpen}>{t('رتّب القائمة وآخر الصفحة')}</button>{m.status==='saving'&&<small className="sm-hint">{t('بنحفظ…')}</small>}{m.status==='saved'&&<small className="sm-hint">{t('اتحفظت')}</small>}</div>
  </section>;
 }
