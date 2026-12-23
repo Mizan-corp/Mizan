@@ -289,14 +289,14 @@ v3 or v4 row still renders exactly as before: brand, specs, extra photos and the
 are read only under v5. The Simple Studio and the ERP's website switches record v5 from now on.
 
 #### P2-D3. Blocks
-Four new blocks in category `storefront`. Every one is data-bound and resolved on the server
+Four new blocks (manifest category `basic`, like `cart` and `checkout`). Every one is data-bound and resolved on the server
 before rendering, the way `cart` and `checkout` are: `render_document(..., shop=...)` gets the
 records, and the block draws them. A block without data renders its inert sample (Studio) or
 nothing (public).
 
 | Block | Settings | Data | Visitor actions |
 |---|---|---|---|
-| `product_listing` | `per_page` (12/24), `filters` (bool), `sort` default | The catalogue, or the route category on `/category/c/<id>` | One GET form: `q`, `cat`, `brand` (repeatable), `min`, `max`, `stock=1`, `sort` (`new`, `price_asc`, `price_desc`, `name`), `p` |
+| `product_listing` | `per_page` (`"12"`/`"24"`), `filters` (bool), `sort` default, `scope` (`all`, `route`) | The catalogue; with `scope: route`, the category its address names (`/category/c/<id>`), which makes the page a category template | One GET form: `q`, `cat`, `brand` (repeatable), `min`, `max`, `stock=1`, `sort` (`new`, `price_asc`, `price_desc`, `name`), `p` |
 | `product_detail` | `related` (bool), `whatsapp` (bool) | The route product (`/product/<slug>`) | `cart.add` (qty), `wishlist`, WhatsApp order link |
 | `product_rail` | `source` (`new`, `category`), `category?`, `limit` ≤ 12 | The catalogue | `cart.add` |
 | `category_tiles` | `limit` ≤ 12 | Published categories with the count of products a visitor can reach | links |
@@ -336,6 +336,21 @@ The cart and checkout blocks keep their ids and gain the Phase 2 layout when the
   to the browser holding the cart cookie that placed the order (the cart row keeps
   `order_number`), so an order number in a URL reveals nothing.
 
+**The home hero (amended 23 Dec 2026, owner decision).** `shop_hero` moves into Phase 2: a dark
+(or brand) band with a line above the heading, the heading (the home page's H1), a lead, a primary
+and a secondary call to action, and up to four feature cards (`f1..f4`: an icon setting, a title,
+a line and an optional link each). It holds no data. Its link fields (`*_href`) may be a trusted
+outside link (WhatsApp), the same rule as `href` (`outside_links.py`), in publish and in the
+visitor route alike.
+
+**The card, as built.** The heart is a 36 px icon button on the photo (signed in: it adds or removes;
+not signed in: a link to the account page); the card has no «احفظ للاحقاً» button. The grid is two
+columns on phones, three on tablets and four on desktop.
+
+**Styles.** The shop's CSS is its own file (`assets/shop.css`) and is inlined only on a page that
+draws a shop block, or a storefront cart or checkout, so Phase 1's 16 KB storefront budget holds
+and other pages are unchanged. The canvas copy is generated with it (`shop.generated.css`).
+
 #### P2-D4. Delivery zones (Website)
 - `site_delivery_zones(id, name, name_en?, fee numeric(12,2) ≥ 0, free_above numeric?, active, position)`.
 - Store setting `site_pickup`: `{enabled, address?, address_en?}`.
@@ -360,7 +375,8 @@ The orders list, the order detail and «اللي وصلك» show the zone and th
 
 #### P2-D5. Website orders reach the books
 A status change emits `site_order.completed` when an order reaches `completed`, and
-`site_order.cancelled` when it is cancelled after that. Accounting listens (ADR-014 D3); nothing is
+`site_order.reopened` when it leaves `completed` (a step back, or a cancel after delivery), in the
+status change's own transaction. Accounting listens (ADR-014 D3); nothing is
 posted where accounting is not active.
 
 On completed (source `site_order`, event `complete`, idempotent per order), dated the day it
@@ -375,9 +391,11 @@ completes:
 | Dr / Cr | `cogs` / `inventory` | Σ `unit_cost × qty`, the cost the lines left stock at on confirm |
 
 - VAT is computed with `vat.document_taxes`: the lines by each product's tax code, and the fee
-  as `standard`. Totals follow `prices_include_vat`.
-- Cancelling a completed order posts the reversal (`reverse_source`), and its stock comes back as
-  today.
+  as `standard`. A website price is what the visitor pays, so VAT is always inside it
+  (`inclusive=True`), whatever `prices_include_vat` says for the till.
+- Reopening a completed order posts the reversal; completing it again posts a fresh entry (each
+  round has its own source id, so completing twice in a row posts once). A cancel after completion
+  is a reopen, and its stock comes back as today.
 - No `Sale` document is created. A sale belongs to a cashier, a drawer and a shift; a website
   order is its own document with its own number. The ledger uses the same accounts and VAT rules
   as `posting/sales.py`, so revenue, VAT and cost of sales read the same in the reports.
@@ -389,10 +407,13 @@ completes:
   - **Shop:** `page_band` + `product_listing`.
   - **Category:** `page_band` (the category name) + `product_listing` scoped by the route.
   - **Product:** `product_detail`.
-  - **Home:** the card row becomes `product_rail`, and the category tiles become
-    `category_tiles`.
+  - **Home:** `shop_hero` (the shop's name, its line, «تسوّق دلوقتي», WhatsApp, and the
+    first four "why" items as feature cards), then `category_tiles`, then a `product_rail` of the
+    newest products.
 - Published pages that contain no new blocks render byte for byte as before, as in Phase 1. Kit
-  sites get the new pages through «حدّث من بياناتي», as drafts.
+  sites get the new pages through «حدّث من بياناتي», as drafts. A kit page the owner edited is
+  kept, unless the owner lists it in `replace`; then the kit's page takes its place (the edit
+  stays in the page's history).
 - The products consent is recorded at v5 the next time the owner saves the products step, or on
   a rebuild.
 - Delivery zones are off until the owner adds one, so no published checkout changes on deploy.
@@ -409,7 +430,7 @@ Moved to Phase 3:
 - delivery dates from lead days;
 - attribute facets;
 - InstaPay and wallet payments;
-- the hero, need picker and how-it-works blocks.
+- the need picker and how-it-works blocks (the hero moved into Phase 2, see P2-D3).
 
 Phase 2 offers cash on delivery, and cash at the shop for pickup.
 
