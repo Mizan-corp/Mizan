@@ -414,6 +414,13 @@ async def public_address(db: AsyncSession, slug: str | None, name: str | None,
     return out
 
 
+async def _check_brand_exists(db: AsyncSession, brand_id: uuid.UUID | None) -> None:
+    from app.activities.general.modules.inventory.models.product import Brand
+
+    if brand_id is not None and await db.scalar(select(Brand.id).where(Brand.id == brand_id)) is None:
+        raise HTTPException(422, "الماركة دي مش موجودة. اختار ماركة من القايمة أو ضيفها.")
+
+
 async def _check_subcategory_exists(db: AsyncSession, subcategory_id: uuid.UUID | None) -> None:
     if subcategory_id and not await db.scalar(select(Subcategory.id).where(Subcategory.id == subcategory_id)):
         raise NotFoundError(SUBCATEGORY_NOT_FOUND)
@@ -444,6 +451,7 @@ async def create_product(db: AsyncSession, data: ProductCreate, current_user_id:
         if not payload.get(key):
             payload[key] = None
     payload["category_id"] = await _filing_category(db, data.subcategory_id, data.category_id)
+    await _check_brand_exists(db, data.brand_id)
     await ensure_barcode_free(db, payload["barcode"])
     payload["extra"] = await _clean_extra(db, payload.get("extra"))
     payload["slug"] = typed_slug(payload.get("slug"))
@@ -507,6 +515,13 @@ async def update_product(
     for key in ("code", "barcode", "name_en"):
         if key in payload and not payload[key]:
             payload[key] = None  # "" clears it
+    # The brand and the previous price (ADR-020 P2-D1): null keeps them, clear_* takes them off.
+    if payload.pop("clear_brand", False) and "brand_id" not in payload:
+        payload["brand_id"] = None
+    elif "brand_id" in payload:
+        await _check_brand_exists(db, payload["brand_id"])
+    if payload.pop("clear_compare_at", False) and "compare_at_price" not in payload:
+        payload["compare_at_price"] = None
     if payload.get("subcategory_id"):
         # The subcategory decides the category; the two are always consistent.
         payload["category_id"] = await _filing_category(db, payload["subcategory_id"], None)

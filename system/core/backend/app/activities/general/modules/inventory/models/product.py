@@ -81,6 +81,13 @@ class Product(TenantScoped, Base):
     # VAT code (ADR-014 D6): standard (14 %), zero (0 %, still reported) or exempt; the rates are in
     # app/platform/settings/vat.py. Documents copy it onto their lines at the time of the document.
     tax_code: Mapped[str] = mapped_column(String(16), nullable=False, default="standard", server_default=text("'standard'"))
+    # The product's brand (ADR-020 P2-D1): the line above its name on the website card and a
+    # filter of the shop listing. `company` below is the older free-text field, left as it is.
+    brand_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("brands.id", ondelete="SET NULL"),
+                                                       nullable=True, index=True)
+    # The shop's own previous price (ADR-020 P2-D1), shown struck through next to the price only
+    # while it is above it. Never another shop's price.
+    compare_at_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     # Extra descriptive fields from the original system
     company: Mapped[str | None] = mapped_column(String(128), nullable=True)
     size: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -106,6 +113,45 @@ class Product(TenantScoped, Base):
         Index("uq_products_tenant_barcode_active", "tenant_id", "barcode", unique=True,
               postgresql_where=text("is_active AND barcode IS NOT NULL AND barcode <> ''")),
     )
+
+
+class Brand(TenantScoped, Base):
+    """A brand the shop sells (ADR-020 P2-D1). One name per workspace, case-insensitively."""
+    __tablename__ = "brands"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (Index("uq_brands_tenant_name", "tenant_id", text("lower(name)"), unique=True),)
+
+
+class AttributeDef(TenantScoped, Base):
+    """A spec the shop describes its products by (RAM, screen size…), ADR-020 P2-D1. `on_card`:
+    the first three such specs make the website card's specs line."""
+    __tablename__ = "attribute_defs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    key: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    on_card: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_attribute_defs_key"),)
+
+
+class ProductAttribute(TenantScoped, Base):
+    """One product's value of one spec, per language (the Arabic value is the record's own)."""
+    __tablename__ = "product_attributes"
+
+    product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"),
+                                                  primary_key=True)
+    attribute_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("attribute_defs.id", ondelete="CASCADE"),
+                                                    primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(String(120), nullable=False)
+    value_en: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
 
 class ProductImage(TenantScoped, Base):

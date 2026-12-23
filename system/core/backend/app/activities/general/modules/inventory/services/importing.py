@@ -21,7 +21,15 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.inventory.models.product import Category, Product, ProductBarcode, Subcategory
+from app.activities.general.modules.inventory.models.product import (
+    AttributeDef,
+    Brand,
+    Category,
+    Product,
+    ProductAttribute,
+    ProductBarcode,
+    Subcategory,
+)
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.product import PRICE_MAX, QTY_MAX
@@ -98,6 +106,15 @@ def base_columns() -> list[Column]:
         Column("description", "الوصف", "Description", max_length=5000,
                aliases=("وصف", "details", "notes"),
                help="اختياري.", help_en="Optional."),
+        # For selling online (ADR-020 P2-D1).
+        Column("brand", "الماركة", "Brand", max_length=128, example="Lenovo",
+               aliases=("ماركه", "البراند", "براند", "العلامة التجارية", "brand name", "make"),
+               help="اختياري. ماركة مش موجودة بتتعمل، وبتتشال تاني لو رجعت في الاستيراد.",
+               help_en="Optional. A brand that does not exist is made, and removed again if you undo the import."),
+        Column("compare_at_price", "السعر قبل الخصم", "Previous price", kind="money", maximum=PRICE_MAX, example=None,
+               aliases=("السعر القديم", "سعر قبل الخصم", "compare at price", "compare at", "was price", "old price"),
+               help="اختياري: سعرك انت قبل الخصم. بيظهر في الموقع مشطوب لو أعلى من سعر البيع.",
+               help_en="Optional: your own price before the discount. The site shows it struck through when it is above the price."),
     ]
 
 
@@ -126,6 +143,10 @@ class _Ctx:
     tracked_on: list[str] = field(default_factory=list)
     created_categories: list[str] = field(default_factory=list)  # what undo removes again
     created_subcategories: list[str] = field(default_factory=list)  # products the opening stock turned tracking on for
+    brands: dict[str, uuid.UUID] = field(default_factory=dict)  # normalized name → id
+    new_brands: dict[str, str] = field(default_factory=dict)  # normalized → as written
+    created_brands: list[str] = field(default_factory=list)  # what undo removes again
+    specs: dict[str, uuid.UUID] = field(default_factory=dict)  # column key → spec id
 
 
 class ProductImporter:
@@ -180,6 +201,15 @@ class ProductImporter:
                                aliases=OPENING_ALIASES if i == 0 else (),
                                help=f"الكمية الموجودة في «{w.name}» يوم البداية. فاضي أو صفر: مفيش.",
                                help_en=f"The quantity in «{w.name}» on the first day. Empty or zero: none."))
+        # One column per spec the shop describes its products by (ADR-020 P2-D1).
+        self._specs = {}
+        for spec in (await db.execute(select(AttributeDef).order_by(AttributeDef.position, AttributeDef.created_at))).scalars():
+            key = f"attr:{spec.key}"
+            self._specs[key] = spec.id
+            label = spec.name + (f" ({spec.unit})" if spec.unit else "")
+            cols.append(Column(key, label, spec.name_en or spec.name, max_length=120,
+                               aliases=(spec.key, spec.name),
+                               help="مواصفة للموقع. فاضي: بتفضل زي ما هي.", help_en="A spec for the site. Empty: left as it is."))
         self._fields = {}
         for f in await fields_for(db, "product", await workspace_activity(db)):
             if f.get("readonly"):
@@ -216,7 +246,9 @@ class ProductImporter:
             sub_by_name.setdefault(normalize_name(name), []).append((sid, cid))
         moved = {(r[0], r[1]) for r in (await db.execute(text(
             "SELECT DISTINCT product_id, warehouse_id FROM stock_movements"))).all()}
+        brands = {normalize_name(n): i for i, n in (await db.execute(select(Brand.id, Brand.name))).all()}
         return _Ctx(user=user, options=options, file_name=getattr(self, "file_name", ""), warehouses=self._warehouses, fields=self._fields,
+                    brands=brands, specs=getattr(self, "_specs", {}),
                     by_barcode=by_barcode, by_name=by_name, products=info,
                     categories={normalize_name(n): i for i, n in cats},
                     subcategories={(cid, normalize_name(n)): sid for sid, cid, n in subs},
@@ -265,6 +297,12 @@ class ProductImporter:
         if "slug" in v:
             await self._check_slug(db, ctx, row)
         self._check_filing(ctx, row)
+        brand = row.values.get("brand")
+        if brand:
+            key = normalize_name(brand)
+            if key not in ctx.brands:
+                ctx.new_brands.setdefault(key, brand)
+            row.data["brand"] = key
         self._check_fields(ctx, row)
         self._check_opening(ctx, row)
 
@@ -394,6 +432,14 @@ class ProductImporter:
             ctx.subcategories[(cat_id, sub_key)] = sub.id
             ctx.created_subcategories.append(str(sub.id))
         ctx.options["categories_created"] = len(wanted_cats)
+        for key in sorted({r.data["brand"] for r in rows if r.data.get("brand") and not r.errors}):
+            if key in ctx.brands:
+                continue
+            brand = Brand(name=ctx.new_brands[key])
+            db.add(brand)
+            await db.flush()
+            ctx.brands[key] = brand.id
+            ctx.created_brands.append(str(brand.id))
 
     def _filing(self, ctx: _Ctx, row: Row) -> tuple[uuid.UUID | None, uuid.UUID | None]:
         cat_id = row.data.get("category_id")
@@ -418,6 +464,8 @@ class ProductImporter:
                         wholesale_price=v.get("wholesale_price") or Decimal("0"), cost_price=v.get("cost_price") or Decimal("0"),
                         category_id=cat_id, subcategory_id=sub_id, tax_code=v.get("tax_code") or "standard",
                         slug=row.data.get("slug"), description=v.get("description"),
+                        brand_id=ctx.brands.get(row.data.get("brand")) if row.data.get("brand") else None,
+                        compare_at_price=v.get("compare_at_price") or None,
                         extra=await _clean_extra(db, row.data.get("extra") or {}))
             db.add(p)
             await db.flush()
@@ -438,6 +486,10 @@ class ProductImporter:
                     changes["subcategory_id"] = None  # the old refinement belongs to the old category
             if sub_id is not None and sub_id != p.subcategory_id:
                 changes["subcategory_id"] = sub_id
+            if row.data.get("brand") and ctx.brands.get(row.data["brand"]) != p.brand_id:
+                changes["brand_id"] = ctx.brands[row.data["brand"]]
+            if v.get("compare_at_price") and v["compare_at_price"] != p.compare_at_price:
+                changes["compare_at_price"] = v["compare_at_price"]
             if row.data.get("extra"):
                 from app.framework.fields import clean_extra
                 from app.framework.hooks import workspace_activity
@@ -462,6 +514,26 @@ class ProductImporter:
                                                                    "retail_price": str(p.retail_price), "is_active": p.is_active})
             else:
                 row.data["unchanged"] = True
+        # Specs: each filled cell is the product's value of that spec (its old value kept for undo).
+        spec_changes = {}
+        for key, spec_id in ctx.specs.items():
+            value = (v.get(key) or "").strip() if isinstance(v.get(key), str) else v.get(key)
+            if not value:
+                continue
+            value = str(value)[:120]
+            current = await db.get(ProductAttribute, (p.id, spec_id))
+            old = current.value if current is not None else None
+            if old == value:
+                continue
+            if current is None:
+                db.add(ProductAttribute(product_id=p.id, attribute_id=spec_id, value=value))
+            else:
+                current.value = value
+            spec_changes[str(spec_id)] = [old, value]
+        if spec_changes:
+            await db.flush()
+            effects["specs"] = spec_changes
+            row.data.pop("unchanged", None)
         note = f"{OPENING_NOTE} «{ctx.file_name}»"[:1000] if ctx.file_name else OPENING_NOTE
         effects["tracking_was_off"] = p.stock_status == "untracked"
         effects["movements"] = []
@@ -515,7 +587,8 @@ class ProductImporter:
         """What undoing this import needs: each product made or changed (with the fields' old and
         new values), its opening stock movements, and the categories made for it."""
         return {"products": [r.data["effects"] for r in rows if r.data.get("effects")],
-                "categories": ctx.created_categories, "subcategories": ctx.created_subcategories}
+                "categories": ctx.created_categories, "subcategories": ctx.created_subcategories,
+                "brands": ctx.created_brands}
 
     async def undo_blockers(self, db: AsyncSession, user, record: dict, since) -> list[Msg]:
         """Anything that happened to the import's products after it: a stock movement other than its
@@ -609,6 +682,15 @@ class ProductImporter:
                                     f"«{p.name}»: {key} was changed after the import, so it was left as it is"))
             for key, value in back.items():
                 setattr(p, key, value)
+            for spec_id, (old, new) in (e.get("specs") or {}).items():
+                current = await db.get(ProductAttribute, (p.id, uuid.UUID(spec_id)))
+                if (current.value if current is not None else None) != new:
+                    continue
+                if old is None:
+                    await db.delete(current)
+                else:
+                    current.value = old
+                back.setdefault("specs", True)
             if back:
                 restored += 1
                 await db.flush()
@@ -645,6 +727,12 @@ class ProductImporter:
                                       "AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id) "
                                       "AND NOT EXISTS (SELECT 1 FROM subcategories s WHERE s.category_id = c.id)"),
                                  {"id": uuid.UUID(cid)})
+        # 5. Brands the import made, if no product carries them any more.
+        for bid in record.get("brands") or []:
+            async with db.begin_nested():
+                await db.execute(text("DELETE FROM brands b WHERE b.id = :id "
+                                      "AND NOT EXISTS (SELECT 1 FROM products p WHERE p.brand_id = b.id)"),
+                                 {"id": uuid.UUID(bid)})
         return {"removed": removed, "stopped": stopped, "restored": restored, "movements_reversed": len(existing), "kept": kept}
 
     async def finish(self, db: AsyncSession, ctx: _Ctx, rows: list[Row], file_name: str) -> None:
@@ -668,8 +756,8 @@ def _j(value):
     return str(value)
 
 
-_UUID_FIELDS = ("category_id", "subcategory_id")
-_MONEY_FIELDS = ("retail_price", "wholesale_price", "cost_price")
+_UUID_FIELDS = ("category_id", "subcategory_id", "brand_id")
+_MONEY_FIELDS = ("retail_price", "wholesale_price", "cost_price", "compare_at_price")
 
 
 def _from_json(key: str, value):

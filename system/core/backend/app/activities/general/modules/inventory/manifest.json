@@ -161,6 +161,22 @@
         {
           "key": "allow_backorder",
           "label": "السماح بالبيع عند نفاد المخزون"
+        },
+        {
+          "key": "brand_id",
+          "label": "الماركة"
+        },
+        {
+          "key": "compare_at_price",
+          "label": "السعر قبل الخصم"
+        },
+        {
+          "key": "specs",
+          "label": "المواصفات"
+        },
+        {
+          "key": "gallery",
+          "label": "صور زيادة"
         }
       ]
     }

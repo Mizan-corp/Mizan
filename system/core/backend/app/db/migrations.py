@@ -5148,3 +5148,55 @@ MIGRATIONS.append(("v148_import_batches", """
     CREATE POLICY tenant_isolation ON import_batches
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+
+# The shop's catalogue for selling online (ADR-020 P2-D1): brands, the product's brand and its own
+# previous price, the specs the shop describes products by and each product's values. Additive;
+# RLS like every workspace table. product_images already exists and is used from now on.
+MIGRATIONS.append(("v149_inventory_brands_specs", """
+    CREATE TABLE IF NOT EXISTS brands (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        name varchar(128) NOT NULL,
+        name_en varchar(128),
+        created_at timestamptz DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_brands_tenant_name ON brands (tenant_id, lower(name));
+    CREATE TABLE IF NOT EXISTS attribute_defs (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        key varchar(40) NOT NULL,
+        name varchar(64) NOT NULL,
+        name_en varchar(64),
+        unit varchar(16),
+        on_card boolean NOT NULL DEFAULT false,
+        position integer NOT NULL DEFAULT 0,
+        created_at timestamptz DEFAULT now(),
+        CONSTRAINT uq_attribute_defs_key UNIQUE (tenant_id, key)
+    );
+    CREATE TABLE IF NOT EXISTS product_attributes (
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        product_id uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        attribute_id uuid NOT NULL REFERENCES attribute_defs(id) ON DELETE CASCADE,
+        value varchar(120) NOT NULL,
+        value_en varchar(120),
+        PRIMARY KEY (product_id, attribute_id)
+    );
+    CREATE INDEX IF NOT EXISTS ix_product_attributes_attribute_id ON product_attributes (attribute_id);
+    CREATE INDEX IF NOT EXISTS ix_product_attributes_tenant_id ON product_attributes (tenant_id);
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS brand_id uuid REFERENCES brands(id) ON DELETE SET NULL;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS compare_at_price numeric(12,2);
+    CREATE INDEX IF NOT EXISTS ix_products_brand_id ON products (brand_id);
+    DO $$ DECLARE t text; BEGIN
+      FOREACH t IN ARRAY ARRAY['brands', 'attribute_defs', 'product_attributes'] LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', t);
+        EXECUTE format($p$CREATE POLICY tenant_isolation ON %I
+            USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')$p$, t);
+      END LOOP;
+    END $$;
+"""))
