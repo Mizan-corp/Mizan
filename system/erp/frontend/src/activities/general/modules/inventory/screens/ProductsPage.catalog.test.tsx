@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+// What a product sells online with (ADR-020 P2-D1), on the product form: the brand (picked or
+// added right there), the shop's own previous price, a value per spec in two languages, and the
+// extra photos. Specs and photos are written once the product exists, like the main picture; an
+// edit sends the clear flags for a brand or a previous price taken off.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+
+const state = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), postForm: vi.fn(), del: vi.fn(), toast: vi.fn(),
+  row: null as unknown }));
+
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  api: { get: state.get, put: state.put, post: state.post, postForm: state.postForm, del: state.del },
+}));
+vi.mock("@/stores/auth", () => ({
+  useAuth: (sel: any) => sel({ can: (p: string) => p === "inventory", tenant: null, user: { id: "u1" } }),
+}));
+vi.mock("@/components/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui")>()),
+  useToast: () => ({ toast: state.toast }),
+}));
+vi.mock("@activities/general/modules/inventory/components/ProductDetail", () => ({
+  ProductDetailModal: ({ productId, onEdit }: any) => productId ? <button type="button" onClick={() => onEdit(state.row)}>عدّل من الكارت</button> : null,
+}));
+vi.mock("@activities/general/modules/inventory/components/ProductAddress", () => ({
+  PUBLIC_ADDRESS_KEY: "public-address", ProductAddressField: () => null,
+}));
+
+import ProductsPage from "./ProductsPage";
+import { specsBody } from "../components/ProductCatalog";
+
+const P1 = "00000000-0000-4000-8000-000000000001";
+const NEW = "00000000-0000-4000-8000-000000000009";
+const BRAND = "00000000-0000-4000-8000-0000000000b1";
+const RAM = { id: "00000000-0000-4000-8000-0000000000a1", key: "ram", name: "الرامات", name_en: "RAM", unit: "GB", on_card: true, position: 1, products: 3 };
+const SCREEN = { id: "00000000-0000-4000-8000-0000000000a2", key: "screen", name: "الشاشة", name_en: "Screen", unit: null, on_card: false, position: 2, products: 1 };
+const row = { id: P1, name: "لابتوب", code: "C1", barcode: null, unit: "قطعة", retail_price: "21000.00", wholesale_price: "0.00",
+  cost_price: null, company: null, category_id: null, subcategory_id: null, is_active: true, current_qty: null, image_url: null,
+  brand_id: BRAND, compare_at_price: "23000.00" };
+state.row = row;
+
+function serve() {
+  state.get.mockImplementation((url: string) => {
+    if (url === "/products") return Promise.resolve({ items: [row], total: 1, pages: 1 });
+    if (url === "/brands") return Promise.resolve([{ id: BRAND, name: "Lenovo", name_en: null, products: 1 }]);
+    if (url === "/product-specs") return Promise.resolve([RAM, SCREEN]);
+    if (url === `/products/${P1}/specs`) return Promise.resolve([{ attribute_id: RAM.id, key: "ram", name: "الرامات", name_en: "RAM", unit: "GB", value: "16", value_en: null }]);
+    if (url === `/products/${P1}/images`) return Promise.resolve([]);
+    return Promise.reject(new Error("unexpected " + url));
+  });
+}
+
+function mount() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}><MemoryRouter><ProductsPage /></MemoryRouter></QueryClientProvider>);
+}
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+describe("the product form's website part", () => {
+  it("sends the brand, the previous price and the specs of a new product once it exists", async () => {
+    serve();
+    state.post.mockResolvedValue({ id: NEW });
+    state.put.mockResolvedValue([]);
+    mount();
+    fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    await waitFor(() => expect(document.getElementById("f-product-name")).toBeTruthy());
+    fireEvent.change(document.getElementById("f-product-name")!, { target: { value: "لابتوب ديل" } });
+    fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "18500" } });
+    await screen.findByRole("option", { name: "Lenovo" });
+    fireEvent.change(document.getElementById("f-product-brand_id")!, { target: { value: BRAND } });
+    fireEvent.change(document.getElementById("f-product-compare_at_price")!, { target: { value: "20000" } });
+    fireEvent.change(await screen.findByLabelText("الرامات (GB)"), { target: { value: "16" } });
+    fireEvent.change(screen.getByLabelText("RAM (English)"), { target: { value: "16" } });
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith(`/products/${NEW}/specs`, {
+      values: [{ attribute_id: RAM.id, value: "16", value_en: "16" }] }));
+    expect(state.post).toHaveBeenCalledWith("/products", expect.objectContaining({ brand_id: BRAND, compare_at_price: "20000" }));
+  });
+
+  it("adds a new brand from the field itself", async () => {
+    serve();
+    state.post.mockImplementation((url: string) => url === "/brands"
+      ? Promise.resolve({ id: "00000000-0000-4000-8000-0000000000b2", name: "Dell", name_en: null, products: 0 })
+      : Promise.resolve({ id: NEW }));
+    mount();
+    fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    await screen.findByRole("option", { name: "Lenovo" });
+    fireEvent.change(document.getElementById("f-product-brand_id")!, { target: { value: "__new__" } });
+    fireEvent.change(await screen.findByPlaceholderText("اسم الماركة"), { target: { value: "Dell" } });
+    fireEvent.click(screen.getByRole("button", { name: "أضف" }));
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith("/brands", { name: "Dell" }));
+  });
+
+  it("an edit loads the saved specs and clears a brand and a previous price taken off", async () => {
+    serve();
+    state.put.mockResolvedValue({ ...row });
+    mount();
+    fireEvent.click(await screen.findByText("لابتوب"));
+    fireEvent.click(await screen.findByRole("button", { name: "عدّل من الكارت" }));
+    await waitFor(() => expect((screen.getByLabelText("الرامات (GB)") as HTMLInputElement).value).toBe("16"));
+    expect((document.getElementById("f-product-compare_at_price") as HTMLInputElement).value).toBe("23000.00");
+    fireEvent.change(document.getElementById("f-product-brand_id")!, { target: { value: "" } });
+    fireEvent.change(document.getElementById("f-product-compare_at_price")!, { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("الشاشة"), { target: { value: "15.6" } });
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith(`/products/${P1}/specs`, { values: [
+      { attribute_id: RAM.id, value: "16", value_en: null }, { attribute_id: SCREEN.id, value: "15.6", value_en: null }] }));
+    expect(state.put).toHaveBeenCalledWith(`/products/${P1}`, expect.objectContaining({ clear_brand: true, clear_compare_at: true }));
+  });
+
+  it("writes every spec with an Arabic value, in the specs' order, and drops empty ones", () => {
+    expect(specsBody([RAM, SCREEN] as never, {
+      [SCREEN.id]: { value: " 15.6 بوصة ", value_en: "15.6 in" }, [RAM.id]: { value: "  ", value_en: "x" },
+    })).toEqual({ values: [{ attribute_id: SCREEN.id, value: "15.6 بوصة", value_en: "15.6 in" }] });
+  });
+});

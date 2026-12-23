@@ -11,7 +11,7 @@
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileSpreadsheet, ImageOff, Plus } from "lucide-react";
+import { FileSpreadsheet, ImageOff, Plus, Tags } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
 import { Button, Empty, ErrorBox, Modal, Select, Spinner, Input, useToast } from "@/components/ui";
@@ -27,6 +27,10 @@ import { imageSrc, subcategoriesOf } from "@activities/general/modules/inventory
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import { BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inventory/components/ProductSwitches";
+import {
+  BrandField, CatalogSettings, GalleryField, SpecsField, saveProductSpecs, specDraft, uploadExtraImage, useProductSpecs, useSpecs,
+  type SpecDraft,
+} from "@activities/general/modules/inventory/components/ProductCatalog";
 import { ProductPictureField, uploadProductImage } from "@activities/general/modules/inventory/components/ProductPicture";
 import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/modules/inventory/components/ProductAddress";
 import {
@@ -36,10 +40,11 @@ import {
 interface Product extends ProductRow {
   size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
   allow_backorder?: boolean;
+  brand_id?: string | null; compare_at_price?: string | null;
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "" };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", brand_id: "", compare_at_price: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -53,6 +58,18 @@ export default function ProductsPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [extra, setExtra] = useState<ExtraValues>({});
   const [picture, setPicture] = useState<File | null>(null);
+  // What the product sells online with (ADR-020 P2-D1): specs and extra photos are sent once the
+  // product exists, like the main picture.
+  const specs = useSpecs();
+  const [specsDraft, setSpecsDraft] = useState<SpecDraft>({});
+  const [specsLoadedFor, setSpecsLoadedFor] = useState<string | null>(null);
+  const [gallery, setGallery] = useState<File[]>([]);
+  const [catalog, setCatalog] = useState(false);
+  const savedSpecs = useProductSpecs(editing?.id);
+  if (editing?.id && savedSpecs.data && specsLoadedFor !== editing.id) {
+    setSpecsLoadedFor(editing.id);
+    setSpecsDraft(specDraft(savedSpecs.data));
+  }
   // «يظهر في الموقع»: shown only where the Simple Studio is on and the user may change the site.
   const site = useSiteSwitches();
   const siteState = site.data ?? null;
@@ -81,6 +98,9 @@ export default function ProductsPage() {
     setForm(EMPTY_FORM);
     setExtra({});
     setPicture(null);
+    setSpecsDraft({});
+    setSpecsLoadedFor(null);
+    setGallery([]);
     setOnSite(false);
     setEditing({});
   }
@@ -90,9 +110,13 @@ export default function ProductsPage() {
       retail_price: p.retail_price, wholesale_price: p.wholesale_price, stock_status: p.stock_status ?? "untracked",
       allow_backorder: p.allow_backorder === true,
       cost_price: p.cost_price ?? "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
+      brand_id: p.brand_id ?? "", compare_at_price: p.compare_at_price ?? "",
     });
     setExtra(p.extra ?? {});
     setPicture(null);
+    setSpecsDraft({});
+    setSpecsLoadedFor(null);
+    setGallery([]);
     setOnSite(onSiteIds.has(p.id));
     setEditing(p);
   }
@@ -111,6 +135,10 @@ export default function ProductsPage() {
         extra: cleanExtra(extra),
       };
       if (form.cost_price !== "") body.cost_price = form.cost_price;
+      if (form.brand_id) body.brand_id = form.brand_id;
+      else if (editing?.id) body.clear_brand = true;
+      if (form.compare_at_price !== "" && Number(form.compare_at_price) > 0) body.compare_at_price = form.compare_at_price;
+      else if (editing?.id) body.clear_compare_at = true;
       // The pair is always sent whole: clearing one clears the other, so a product can never keep a
       // subcategory that belongs to a category it is no longer filed under.
       if (editing?.id && !form.category_id) body.clear_category = true;
@@ -123,6 +151,13 @@ export default function ProductsPage() {
       if (picture) {
         try { await uploadProductImage(id, picture); } catch (e) { pictureError = (e as Error).message; }
       }
+      // Specs and the extra photos of a new product, the same way: the product is saved either way.
+      try {
+        if ((specs.data ?? []).length && (editing?.id || Object.keys(specsDraft).length)) {
+          await saveProductSpecs(id, specs.data ?? [], specsDraft);
+        }
+        for (const f of gallery) await uploadExtraImage(id, f);
+      } catch (e) { pictureError = pictureError ?? (e as Error).message; }
       // The site switch is written once the product exists, and the same way: a refused switch
       // must not read as a refused product.
       let siteError: string | null = null;
@@ -203,6 +238,7 @@ export default function ProductsPage() {
         subtitle={`${total} صنف ${status === "active" ? "نشط" : "موقوف"}`}
         actions={<>
           <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet size={16} /> {L("استيراد من Excel", "Import from Excel")}</Button>
+          <Button variant="outline" onClick={() => setCatalog(true)}><Tags size={16} /> {L("الماركات والمواصفات", "Brands and specs")}</Button>
           <Button onClick={openNew}><Plus size={16} /> صنف جديد</Button>
         </>}
       />
@@ -343,6 +379,8 @@ export default function ProductsPage() {
 
       <TablePagination page={page} pages={totalPages} onPage={(p) => setPage(p)} pageSize={PAGE} onPageSize={() => setPage(1)} />
 
+      <CatalogSettings open={catalog} onClose={() => setCatalog(false)} />
+
       <ProductDetailModal productId={openId} onClose={() => setOpenId(null)} onEdit={(p) => openEdit(p as Product)} />
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? "تعديل صنف" : "صنف جديد"}>
@@ -356,7 +394,7 @@ export default function ProductsPage() {
           <RecordFormFields
             record="product"
             required={["name", "retail_price"]}
-            wide={["image", "slug"]}
+            wide={["image", "slug", "specs", "gallery"]}
             extra={extra}
             onExtra={setExtra}
             builtin={{
@@ -395,6 +433,13 @@ export default function ProductsPage() {
                 <BackorderSwitch id="f-product-allow_backorder" value={form.allow_backorder}
                                  onChange={(v) => setForm({ ...form, allow_backorder: v })} />
               ),
+              brand_id: <BrandField id="f-product-brand_id" value={form.brand_id} onChange={(v) => setForm({ ...form, brand_id: v })} />,
+              compare_at_price: (
+                <Input id="f-product-compare_at_price" className="num" inputMode="decimal" value={form.compare_at_price}
+                       placeholder="سعرك قبل الخصم" onChange={(e) => setForm({ ...form, compare_at_price: e.target.value })} />
+              ),
+              specs: <SpecsField specs={specs.data ?? []} draft={specsDraft} onChange={setSpecsDraft} onManage={() => setCatalog(true)} />,
+              gallery: <GalleryField productId={editing?.id} pending={gallery} onPending={setGallery} />,
               // The category is the filing, the subcategory refines it. Both lists are real: a
               // workspace whose catalogue is plain categories files products with the first alone.
               category_id: (

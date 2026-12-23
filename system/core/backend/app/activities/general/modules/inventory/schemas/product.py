@@ -75,6 +75,9 @@ class ProductCreate(BaseModel):
     tax_code: TaxCode = "standard"
     # The shop may sell this product past zero on purpose; the storefront guard reads it.
     allow_backorder: bool = False
+    # The brand and the shop's own previous price (ADR-020 P2-D1).
+    brand_id: uuid.UUID | None = None
+    compare_at_price: Decimal | None = Field(None, gt=0, le=PRICE_MAX)
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
     extra: dict = Field(default_factory=dict)
 
@@ -110,6 +113,12 @@ class ProductUpdate(BaseModel):
     stock_status: str | None = Field(default=None, pattern="^(tracked|untracked)$")
     # The shop may sell this product past zero on purpose; the storefront guard reads it.
     allow_backorder: bool | None = None
+    # The brand and the shop's own previous price (ADR-020 P2-D1); null keeps them, the clear_*
+    # flags take them off.
+    brand_id: uuid.UUID | None = None
+    clear_brand: bool = False
+    compare_at_price: Decimal | None = Field(None, gt=0, le=PRICE_MAX)
+    clear_compare_at: bool = False
     description: str | None = Field(None, max_length=5000)
     tax_code: TaxCode | None = None
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
@@ -147,6 +156,8 @@ class ProductOut(BaseModel):
     stock_status: str = "untracked"
     allow_backorder: bool = False
     tax_code: str = "standard"
+    brand_id: uuid.UUID | None = None
+    compare_at_price: Decimal | None = None
     created_at: datetime
     updated_at: datetime
     extra: dict = Field(default_factory=dict)
@@ -186,3 +197,77 @@ class MoveProduct(BaseModel):
 class BulkReorderLevelIn(BaseModel):
     product_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=500)
     reorder_level: int = Field(5, ge=0, le=1_000_000_000)
+
+
+# ── Brands, specs and photos for the website (ADR-020 P2-D1) ─────────────────
+
+class BrandIn(BaseModel):
+    model_config = _TRIM
+    name: str = Field(..., min_length=1, max_length=128)
+    name_en: str | None = Field(None, max_length=128)
+
+
+class BrandOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    name_en: str | None = None
+    products: int = 0
+    model_config = {"from_attributes": True}
+
+
+class AttributeDefIn(BaseModel):
+    model_config = _TRIM
+    name: str = Field(..., min_length=1, max_length=64)
+    name_en: str | None = Field(None, max_length=64)
+    unit: str | None = Field(None, max_length=16)
+    on_card: bool = False
+    # Optional on create (made from the English or Arabic name); never changed after.
+    key: str | None = Field(None, max_length=40)
+
+
+class AttributeDefOut(BaseModel):
+    id: uuid.UUID
+    key: str
+    name: str
+    name_en: str | None = None
+    unit: str | None = None
+    on_card: bool = False
+    position: int = 0
+    products: int = 0
+    model_config = {"from_attributes": True}
+
+
+class AttributeOrderIn(BaseModel):
+    ids: list[uuid.UUID] = Field(..., max_length=200)
+
+
+class SpecValueIn(BaseModel):
+    model_config = _TRIM
+    attribute_id: uuid.UUID
+    value: str = Field("", max_length=120)
+    value_en: str | None = Field(None, max_length=120)
+
+
+class SpecsIn(BaseModel):
+    values: list[SpecValueIn] = Field(default_factory=list, max_length=60)
+
+
+class SpecValueOut(BaseModel):
+    attribute_id: uuid.UUID
+    key: str
+    name: str
+    name_en: str | None = None
+    unit: str | None = None
+    value: str
+    value_en: str | None = None
+
+
+class ProductImageOut(BaseModel):
+    id: uuid.UUID
+    image_url: str
+    position: int
+    model_config = {"from_attributes": True}
+
+
+class ImageOrderIn(BaseModel):
+    ids: list[uuid.UUID] = Field(..., max_length=20)
