@@ -454,12 +454,21 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
   with a switch, only when the address has `?simple=1` (that address opens today's Studio home): on records the opt-in and opens the Simple
   Studio; off records it and the workspace is back on today's Studio (unless the environment list
   names it). «وضع متقدّم» and «الوضع البسيط» keep switching both ways.
+- **On by default for new workspaces (23 Dec 2026, owner decision).** `create_workspace`
+  (`tenancy/service.py`, the one path for website signup, the admin panel and the owner panel)
+  writes the opt-in row `site.simple_studio = {"enabled": true}` with the workspace
+  (`simple_flag.opt_in_new_workspace`); the on-premise setup writes it when it creates the
+  workspace's first admin. There is no migration and no backfill: a workspace created before has
+  no row and stays exactly as it was (on only if the environment list names it or its owner
+  opted in). A new workspace can still turn it off with `PUT /site/simple/opt-in
+  {"enabled": false}`, and «وضع متقدّم» still opens the advanced Studio.
 - **Rollback.** There is no migration, so rollback means turning the flag (or the opt-in) off. Everything written
-  stays valid for the advanced Studio.
+  stays valid for the advanced Studio. Undoing the new-workspace default is removing the one call
+  in `create_workspace`; rows already written are ordinary opt-ins.
 - **Order.**
   1. A local fresh tenant.
   2. The Wirya proof tenant (`existing: "keep"`): product switches, alignment, then Phases 2 and 3.
-  3. New workspaces.
+  3. New workspaces (done 23 Dec 2026: on at creation, above).
   4. Everyone.
 
   Phase 1 alone goes no further than step 2: publishing nine pages one by one in the advanced

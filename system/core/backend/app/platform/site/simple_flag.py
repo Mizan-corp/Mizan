@@ -5,7 +5,9 @@ Two ways in, either is enough:
   workspace, read like PAYMOB_TEST_OWNERS. Empty keeps it off everywhere;
 - the workspace's own opt-in, the StoreSetting `site.simple_studio` = {"enabled": true}, which an
   owner with `site.manage` sets from the Studio (PUT /site/simple/opt-in). It lets a workspace try
-  the Simple Studio on a deployment whose environment cannot be edited.
+  the Simple Studio on a deployment whose environment cannot be edited. Every workspace created
+  from 23 Dec 2026 on gets this row at creation (`opt_in_new_workspace`), so the Simple Studio is
+  on by default for new workspaces; older workspaces without the row stay as they were.
 Every Simple Studio endpoint except GET /site/simple/state answers 404 while it is off, so rolling
 back is turning the setting or the opt-in off: nothing it wrote needs a migration back.
 """
@@ -40,6 +42,14 @@ def opted_in(raw: str | None) -> bool:
     except ValueError:
         return False
     return isinstance(value, dict) and value.get("enabled") is True
+
+
+def opt_in_new_workspace(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """A workspace created from now on starts with the Simple Studio on: its opt-in row is
+    written at creation. Workspaces created before keep whatever they had."""
+    from app.platform.settings.models import StoreSetting
+
+    db.add(StoreSetting(tenant_id=tenant_id, key=OPT_IN_KEY, value=json.dumps({"enabled": True})))
 
 
 async def workspace_opted_in(db: AsyncSession, tenant_id: uuid.UUID) -> bool:
