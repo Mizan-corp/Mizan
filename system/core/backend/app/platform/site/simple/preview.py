@@ -129,5 +129,6 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
     theme = await preview_settings(db)
     out["products"] = card_products(resolved)
     out["html"] = render_document(resolved, meta, theme if isinstance(theme, dict) else None, lang=lang,
-                                  device=data.device)
+                                  device=data.device, page_path=getattr(page, "slug", None),
+                                  is_home=bool(getattr(page, "is_home", False)))
     return out

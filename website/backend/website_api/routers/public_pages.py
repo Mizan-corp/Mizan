@@ -366,6 +366,17 @@ def _route_notice_document(titles, lang_override: str | None, theme: dict | None
         copy.append({"id": "n_notice000back" if index == 0 else f"n_notice000link{index}", "type": "button",
                      "settings": {"desktop": {"style": "primary" if index == 0 else "secondary"}},
                      "content": {lang: {"label": labels[notice_lang], "href": href}}})
+    from app.platform.site.render import storefront_of
+    if storefront_of(theme) is not None:
+        # The storefront notice (ADR-020 D7): one empty state that is the page's main heading,
+        # the site search when the header has one, and the same ways on as buttons.
+        state = {lang: {"title": heading, "text": subtext}}
+        for index, (labels, href) in enumerate(links[:2]):
+            key = "primary" if index == 0 else "secondary"
+            state[lang][f"{key}_label"] = labels[notice_lang]
+            state[lang][f"{key}_href"] = href
+        copy = [{"id": "n_notice000empty", "type": "empty_state",
+                 "settings": {"desktop": {"icon": "Search", "search": True}}, "content": state}]
     tree = {"id": "n_notice000root", "type": "section", "settings": {}, "content": {}, "children": [
         {"id": "n_notice000cols", "type": "columns", "settings": {"desktop": {"columns": 1}}, "content": {},
          "children": [{"id": "n_notice0000col", "type": "column",
@@ -374,7 +385,7 @@ def _route_notice_document(titles, lang_override: str | None, theme: dict | None
     meta = {"canonical": "", "titles": {lang: title}, "descriptions": {}, "languages": languages,
             "default_language": default_lang, "noindex": True}
     return render_document(tree, meta, theme if isinstance(theme, dict) else None, lang=lang,
-                           link_base=link_base, brand_href=link_base if back else None)
+                           link_base=link_base, brand_href=link_base if back else None, notice=True)
 
 
 async def _function_page_path(db: AsyncSession, host: str, slug: str, tenant_id, block_type: str) -> str | None:
@@ -746,11 +757,38 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         pagination = {"page": number, "pages": pages,
                       "prev": _paged(number - 1) if number > 1 else None,
                       "next": _paged(number + 1) if number < pages else None}
+    from app.platform.site.render import storefront_of
+    cart_count = None
+    if storefront_of(settings_value) is not None and cart_allow_data:
+        # The storefront's cart badge (ADR-020 D4): what the cart page draws when it read the
+        # cart, else the quantity stored with the visitor's cart token (one indexed read).
+        if cart_data and isinstance(cart_data.get("lines"), list):
+            cart_count = sum(line.get("qty", 0) for line in cart_data["lines"] if isinstance(line, dict))
+        else:
+            cart_count = await _cart_quantity(db, cart_cookie)
+    home_slug = getattr(page, "home_slug", None)
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
                            checkout=checkout, track=track, account=account, services=services,
-                           brand_href=site_root, pagination=pagination, form_error=form_error)
+                           brand_href=site_root, pagination=pagination, form_error=form_error,
+                           page_path=getattr(page, "slug", None),
+                           is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
+                           cart_count=cart_count)
+
+
+async def _cart_quantity(db, cookie_token) -> int | None:
+    """How many items the visitor's open cart holds, as stored (no re-pricing). The cart page
+    re-validates the lines; the badge only needs the count."""
+    from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
+    if not isinstance(cookie_token, str) or not _CART_TOKEN_RE.fullmatch(cookie_token):
+        return None
+    row = (await db.execute(text(
+        "SELECT items FROM site_carts WHERE token_hash = :h AND status = 'open'"
+    ), {"h": _token_hash(cookie_token)})).first()
+    items = row.items if row is not None and isinstance(row.items, list) else []
+    return sum(max(0, min(i["q"], 999)) for i in items[:50]
+               if isinstance(i, dict) and isinstance(i.get("p"), str) and isinstance(i.get("q"), int))
 
 
 async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:

@@ -620,7 +620,7 @@ PAGE_ICONS = ("Wrench", "Laptop", "Smartphone", "ShieldCheck", "Truck", "Check",
               "Cpu", "BatteryCharging", "Camera", "Home", "Mail", "MapPin", "ArrowRight", "Sparkles",
               "Clock", "CreditCard", "Package", "Heart", "ShoppingBag", "BookOpen", "Stethoscope",
               "HardDriveDownload", "MemoryStick", "MonitorCog", "Network", "Globe", "Building2",
-              "MessageCircle", "Banknote")
+              "MessageCircle", "Banknote", "Search")
 
 
 def _choices(*values):
@@ -833,6 +833,22 @@ PAGE_BLOCKS = {
                                     "service_label": ("text", 40), "note_label": ("text", 40),
                                     "submit_label": ("text", 40), "success_message": ("text", 200),
                                     "empty_message": ("text", 200)}},
+    # The page's title band (ADR-020 D6): breadcrumbs, the level-1 heading and a lead, on a
+    # dark, brand or card surface, with an optional photo on the far side. It replaces the white
+    # card that held the page name. An empty title is the page's own title in that language.
+    "page_band": {"version": 1, "category": "basic",
+                  "settings": {"visible": "bool", "size": _choices("normal", "compact"),
+                               "surface": _choices("dark", "primary", "card"), "crumbs": "bool"},
+                  "content": {"title": ("text", 120), "lead": ("text", 300), "image": "url",
+                              "image_alt": ("text", 120)}},
+    # A state with nothing to show (ADR-020 D7): the not-found page, a missing record, a search
+    # with no results, an empty section. An icon, a title, a line, the site search when the
+    # header has one, and up to two ways on.
+    "empty_state": {"version": 1, "category": "basic",
+                    "settings": {"visible": "bool", "icon": _choices(*PAGE_ICONS), "search": "bool"},
+                    "content": {"title": ("text", 120), "text": ("text", 300),
+                                "primary_label": ("text", 40), "primary_href": "href",
+                                "secondary_label": ("text", 40), "secondary_href": "href"}},
     "spacer": {"version": 1, "category": "basic",
                "settings": {"visible": "bool", "height": _choices(*PAGE_SPACING)},
                "content": {}},

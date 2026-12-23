@@ -90,10 +90,13 @@ def _empty_results_node(plan: dict, query: str) -> dict:
     # pages keep the existing empty/prune behavior.
     identity = json.dumps([plan['module'], plan['source'], 'empty-results', query], separators=(',', ':'))
     nid = 'n_' + hashlib.sha256(identity.encode()).hexdigest()[:16]
-    shown = html.escape(query)
-    return {'id': nid, 'type': 'text', 'content': {
-        'en': {'html': f'<p>No results for "{shown}".</p>'},
-        'ar': {'html': f'<p>لا توجد نتائج عن "{shown}".</p>'}}}
+    # An empty state (ADR-020 D7) with the site search, so the visitor can try another word
+    # where the results would have been. The query is plain text here; the renderer escapes it.
+    shown = query.strip()[:80]
+    return {'id': nid, 'type': 'empty_state', 'settings': {'desktop': {'icon': 'Search', 'search': True}},
+            'content': {
+                'en': {'title': f'No results for "{shown}"'[:120], 'text': 'Try a shorter or different word.'},
+                'ar': {'title': f'لا توجد نتائج عن "{shown}"'[:120], 'text': 'جرّب كلمة أقصر أو كلمة تانية.'}}}
 
 async def expand_heading_collection(tree:dict, plan:dict, runtime:CollectionRuntime, context:SourceContext, query:str|None=None)->dict:
     # All plan/native/source metadata checks precede the first provider read.

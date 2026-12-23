@@ -112,9 +112,11 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         cards = columns_of(out)
         self.assertEqual(len(cards), 1)
         node = cards[0]['children'][0]
-        self.assertEqual(node['type'], 'text')
-        self.assertIn('zzz', node['content']['en']['html'])
-        self.assertIn('zzz', node['content']['ar']['html'])
+        # ADR-020 D7: an empty state with the site search, the query in its title.
+        self.assertEqual(node['type'], 'empty_state')
+        self.assertIn('zzz', node['content']['en']['title'])
+        self.assertIn('zzz', node['content']['ar']['title'])
+        self.assertIs(node['settings']['desktop']['search'], True)
         self.assertEqual(manifest.page_problems(out, ('en', 'ar')), [])
 
     async def test_query_never_matches_text_outside_the_disclosed_heading_field(self):
