@@ -261,8 +261,6 @@ async def run(db: AsyncSession, user, importer: Importer, content: bytes, filena
             except (HTTPException, IntegrityError, DBAPIError) as exc:
                 row.errors.append(_refusal(exc))
     await importer.finish(db, ev.ctx, ev.rows, filename)
-    await db.commit()
-    importer.after_commit(ev.ctx)
     done = [r for r in ev.rows if not r.errors]
     counts = {"rows": len(ev.rows),
               "created": sum(r.action == "create" for r in done),
@@ -270,8 +268,128 @@ async def run(db: AsyncSession, user, importer: Importer, content: bytes, filena
               "skipped": sum(r.action == "skip" for r in done),
               "errors": sum(bool(r.errors) for r in ev.rows),
               "warnings": sum(len(r.warnings) for r in ev.rows)}
+    batch = await _remember(db, user, importer, ev, filename, mode, counts)
+    await db.commit()
+    importer.after_commit(ev.ctx)
     return {**base, "committed": True, "counts": counts, "issues": _issues(ev.rows), "notes": _notes(importer, ev, True),
-            "error_file": _error_file(ev, ev.rows)}
+            "error_file": _error_file(ev, ev.rows), "batch_id": str(batch.id) if batch else None}
+
+
+# ── Import history and undo («تراجع عن الاستيراد») ─────────────────────────────────────────────
+
+ALREADY_UNDONE = Msg("الاستيراد ده اتلغى قبل كده", "This import was already undone")
+NOT_FOUND = "عملية الاستيراد مش موجودة"
+
+
+async def _remember(db: AsyncSession, user, importer: Importer, ev: Evaluation, filename: str, mode: str, counts: dict):
+    """The finished import, with what undoing it needs (the importer's undo_record), in the same
+    transaction as the rows. An importer that can't be undone records nothing."""
+    record_of = getattr(importer, "undo_record", None)
+    if record_of is None:
+        return None
+    from app.platform.imports.models import ImportBatch
+
+    written = [r for r in ev.rows if not r.errors and r.action != "skip"]
+    batch = ImportBatch(entity=importer.entity, file_name=(filename or "")[:255], mode=mode, counts=counts,
+                        record=record_of(ev.ctx, written), created_by=getattr(user, "id", None),
+                        created_by_name=getattr(user, "full_name", None))
+    db.add(batch)
+    await db.flush()
+    return batch
+
+
+async def _batch(db: AsyncSession, importer: Importer, batch_id):
+    from sqlalchemy import select
+
+    from app.platform.imports.models import ImportBatch
+
+    batch = (await db.execute(select(ImportBatch).where(ImportBatch.id == batch_id, ImportBatch.entity == importer.entity)
+                              .with_for_update())).scalar_one_or_none()
+    if batch is None:
+        raise HTTPException(404, NOT_FOUND)
+    return batch
+
+
+async def undo_reasons(db: AsyncSession, user, importer: Importer, batch) -> list[Msg]:
+    """Why the import can't be undone now (nothing: it can): already undone; a record it made or
+    changed has had anything else since (a sale, a purchase, a payment, a stock movement); the user
+    may not reverse what it recorded; the ledger's opening entry, posted after it, holds its
+    balances; the month is closed."""
+    if batch.status != "done":
+        return [ALREADY_UNDONE]
+    reasons = list(await importer.undo_blockers(db, user, batch.record, batch.created_at))
+    from app.framework.events import notify
+
+    try:
+        async with db.begin_nested():
+            await notify("import.undo_check", db, since=batch.created_at, user_id=getattr(user, "id", None))
+    except HTTPException as exc:
+        reasons.append(Msg(str(exc.detail), str(exc.detail)))
+    from app.dependencies import require_open_period
+
+    try:
+        await require_open_period(db, user)
+    except HTTPException as exc:
+        reasons.append(Msg(f"الشهر الحالي مقفول، فالتراجع مش ممكن: {exc.detail}", f"The current month is closed, so it can't be undone: {exc.detail}"))
+    return reasons
+
+
+def _batch_out(batch, reasons: list[Msg] | None) -> dict:
+    return {"id": str(batch.id), "entity": batch.entity, "file_name": batch.file_name, "mode": batch.mode,
+            "counts": batch.counts, "status": batch.status,
+            "created_at": batch.created_at.isoformat() if batch.created_at else None, "created_by_name": batch.created_by_name,
+            "undone_at": batch.undone_at.isoformat() if batch.undone_at else None, "undone_by_name": batch.undone_by_name,
+            "can_undo": reasons == [] if reasons is not None else False,
+            "reasons": [m.as_dict() for m in reasons or []]}
+
+
+async def history(db: AsyncSession, user, importer: Importer, limit: int = 20) -> list[dict]:
+    """The latest imports of this kind, newest first, each with whether it can be undone and why not."""
+    from sqlalchemy import select
+
+    from app.platform.imports.models import ImportBatch
+
+    rows = (await db.execute(select(ImportBatch).where(ImportBatch.entity == importer.entity)
+                             .order_by(ImportBatch.created_at.desc()).limit(limit))).scalars().all()
+    out = []
+    for batch in rows:
+        out.append(_batch_out(batch, await undo_reasons(db, user, importer, batch)))
+    await db.rollback()
+    return out
+
+
+async def batch_state(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
+    batch = await _batch(db, importer, batch_id)
+    out = _batch_out(batch, await undo_reasons(db, user, importer, batch))
+    await db.rollback()
+    return out
+
+
+async def undo(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
+    """Undo a finished import in one transaction, if nothing has happened to its records since:
+    the importer reverses its opening stock and balances (the ledger reverses their entries, never
+    a loss or a write-off), puts back the fields it changed (those not changed again since), and
+    deletes the records it made (one used elsewhere is stopped instead). Audited."""
+    from datetime import UTC, datetime
+
+    from app.platform.audit.service import log as audit_log
+
+    batch = await _batch(db, importer, batch_id)
+    reasons = await undo_reasons(db, user, importer, batch)
+    if reasons:
+        raise HTTPException(409, "، ".join(m.ar for m in reasons))
+    result = await importer.undo(db, user, batch.record)
+    batch.status = "undone"
+    batch.undone_at = datetime.now(UTC)
+    batch.undone_by = getattr(user, "id", None)
+    batch.undone_by_name = getattr(user, "full_name", None)
+    await audit_log(db, "import", "undo", user.id, user.full_name, batch.id,
+                    {"entity": batch.entity, "file": batch.file_name, **{k: v for k, v in result.items() if k != "kept"},
+                     "kept": [m.ar for m in result.get("kept", [])]},
+                    f"تراجع عن استيراد {importer.label} من ملف")
+    await db.commit()
+    return {**_batch_out(batch, None), **{k: v for k, v in result.items() if k != "kept"},
+            "kept": [m.as_dict() for m in result.get("kept", [])]}
 
 
 def summary_of(rows: list[Row]) -> dict:

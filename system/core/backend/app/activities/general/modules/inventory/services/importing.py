@@ -18,6 +18,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models.product import Category, Product, ProductBarcode, Subcategory
@@ -122,7 +123,9 @@ class _Ctx:
     hooks: list = field(default_factory=list)
     movements: int = 0
     file_name: str = ""
-    tracked_on: list[str] = field(default_factory=list)  # products the opening stock turned tracking on for
+    tracked_on: list[str] = field(default_factory=list)
+    created_categories: list[str] = field(default_factory=list)  # what undo removes again
+    created_subcategories: list[str] = field(default_factory=list)  # products the opening stock turned tracking on for
 
 
 class ProductImporter:
@@ -380,6 +383,7 @@ class ProductImporter:
             db.add(cat)
             await db.flush()
             ctx.categories[key] = cat.id
+            ctx.created_categories.append(str(cat.id))
         for cat_key, sub_key in sorted({r.data["new_subcategory"] for r in rows if r.data.get("new_subcategory")}):
             cat_id = ctx.categories[cat_key]
             if (cat_id, sub_key) in ctx.subcategories:
@@ -388,6 +392,7 @@ class ProductImporter:
             db.add(sub)
             await db.flush()
             ctx.subcategories[(cat_id, sub_key)] = sub.id
+            ctx.created_subcategories.append(str(sub.id))
         ctx.options["categories_created"] = len(wanted_cats)
 
     def _filing(self, ctx: _Ctx, row: Row) -> tuple[uuid.UUID | None, uuid.UUID | None]:
@@ -417,6 +422,7 @@ class ProductImporter:
             db.add(p)
             await db.flush()
             row.target = p.id
+            effects: dict = {"created": str(p.id)}
         else:
             p = (await db.execute(select(Product).where(Product.id == row.target))).scalar_one()
             changes: dict = {}
@@ -442,6 +448,7 @@ class ProductImporter:
                                           changes.get("slug", p.slug), changes.get("name", p.name))
             if previous is not None:
                 changes["previous_slugs"] = previous
+            effects = {"product": str(p.id), "changes": {k: [_j(getattr(p, k)), _j(val)] for k, val in changes.items()}}
             for key, value in changes.items():
                 setattr(p, key, value)
             if changes:
@@ -456,17 +463,21 @@ class ProductImporter:
             else:
                 row.data["unchanged"] = True
         note = f"{OPENING_NOTE} «{ctx.file_name}»"[:1000] if ctx.file_name else OPENING_NOTE
+        effects["tracking_was_off"] = p.stock_status == "untracked"
+        effects["movements"] = []
         for warehouse_id, qty in row.data.get("opening") or []:
             cost = v.get("cost_price") if v.get("cost_price") is not None else Decimal("0")
             data = StockMovementCreate(product_id=p.id, warehouse_id=warehouse_id, movement_type=MovementType.opening_stock,
                                        qty=qty, unit_cost=cost, note=note)
             mv = await stock_service.record_movement(db, data, user.id)
+            effects["movements"].append({"id": str(mv.id), "warehouse": str(warehouse_id), "qty": str(qty)})
             await audit_log(db, "stock", "adjustment", user.id, user.full_name, mv.id,
                             {"product_id": str(p.id), "warehouse_id": str(warehouse_id), "qty": str(qty),
                              "type": "opening_stock"}, note)
             ctx.movements += 1
         if row.data.get("opening") and row.data.get("turns_tracking_on"):
             ctx.tracked_on.append(p.name)  # apply_movement turned «يتتبع المخزون» on with the stock
+        row.data["effects"] = effects
 
     def preview_columns(self) -> list[dict]:
         return [{"key": "name", "label": "الاسم", "label_en": "Name"},
@@ -498,6 +509,144 @@ class ProductImporter:
         return [Msg(f"هيتفعّل تتبع المخزون في {len(names)} منتج عشان ليهم رصيد افتتاحي: {shown}",
                     f"Stock tracking will be turned on for {len(names)} products because they have opening stock: {shown_en}")]
 
+    # ── Undo («تراجع عن الاستيراد») ──────────────────────────────────────────────────────────
+
+    def undo_record(self, ctx: _Ctx, rows: list[Row]) -> dict:
+        """What undoing this import needs: each product made or changed (with the fields' old and
+        new values), its opening stock movements, and the categories made for it."""
+        return {"products": [r.data["effects"] for r in rows if r.data.get("effects")],
+                "categories": ctx.created_categories, "subcategories": ctx.created_subcategories}
+
+    async def undo_blockers(self, db: AsyncSession, user, record: dict, since) -> list[Msg]:
+        """Anything that happened to the import's products after it: a stock movement other than its
+        own opening stock, an invoice, a purchase order, a receipt, a return or a website order."""
+        items = record.get("products") or []
+        pids = [uuid.UUID(e.get("created") or e["product"]) for e in items]
+        mids = [uuid.UUID(m["id"]) for e in items for m in e.get("movements") or []]
+        if not pids:
+            return []
+        out: list[Msg] = []
+        moved = (await db.execute(text(
+            "SELECT DISTINCT p.name FROM stock_movements m JOIN products p ON p.id = m.product_id "
+            "WHERE m.product_id = ANY(:pids) AND m.id <> ALL(:mids) AND m.created_at >= :since ORDER BY p.name LIMIT 6"),
+            {"pids": pids, "mids": mids, "since": since})).scalars().all()
+        if moved:
+            out.append(Msg(f"أصناف من الاستيراد ليها حركات بعده (بيع أو شراء أو تسوية أو تحويل): {_names(moved)}",
+                           f"Products from the import have movements since (a sale, purchase, adjustment or transfer): {_names(moved, ', ')}"))
+        used = (await db.execute(text("""
+            SELECT DISTINCT p.name FROM products p WHERE p.id = ANY(:pids) AND (
+                EXISTS (SELECT 1 FROM sale_items x JOIN sales d ON d.id = x.sale_id
+                        WHERE x.product_id = p.id AND d.created_at >= :since)
+                OR EXISTS (SELECT 1 FROM purchase_order_items x JOIN purchase_orders d ON d.id = x.po_id
+                           WHERE x.product_id = p.id AND d.created_at >= :since)
+                OR EXISTS (SELECT 1 FROM purchase_receipt_items x JOIN purchase_receipts d ON d.id = x.receipt_id
+                           WHERE x.product_id = p.id AND d.created_at >= :since)
+                OR EXISTS (SELECT 1 FROM purchase_return_items x JOIN purchase_returns d ON d.id = x.return_id
+                           WHERE x.product_id = p.id AND d.created_at >= :since)
+                OR EXISTS (SELECT 1 FROM storefront_order_items x JOIN storefront_orders d ON d.id = x.order_id
+                           WHERE x.product_id = p.id AND d.created_at >= :since))
+            ORDER BY p.name LIMIT 6"""), {"pids": pids, "since": since})).scalars().all()
+        if used:
+            out.append(Msg(f"أصناف من الاستيراد اتسجلت في فواتير أو أوامر شراء أو طلبات: {_names(used)}",
+                           f"Products from the import are on invoices, purchase orders or orders: {_names(used, ', ')}"))
+        if mids and not can(user, "inventory:opening"):
+            out.append(Msg("الاستيراد فيه رصيد افتتاحي، وإلغاؤه محتاج صلاحية «الرصيد الافتتاحي للمخزون»",
+                           "The import recorded opening stock; undoing it needs the «Opening stock» permission"))
+        return out
+
+    async def undo(self, db: AsyncSession, user, record: dict) -> dict:
+        from app.framework.events import notify
+
+        items = record.get("products") or []
+        kept: list[Msg] = []
+        # 1. Opening stock: the ledger reverses what it posted, then the movements go, with the
+        #    balances they made, and the average cost is rebuilt from what is left.
+        recorded = [m for e in items for m in e.get("movements") or []]
+        existing = (await db.execute(text(
+            "SELECT id, product_id, warehouse_id, qty FROM stock_movements WHERE id = ANY(:ids)"),
+            {"ids": [uuid.UUID(m["id"]) for m in recorded]})).all() if recorded else []
+        if existing:
+            await notify("import.undoing", db, entries=[("stock_movement", r.id, "adjust") for r in existing], user_id=user.id)
+        for r in existing:
+            await db.execute(text("DELETE FROM stock_movements WHERE id = :id"), {"id": r.id})
+            await db.execute(text("UPDATE stock_balances SET qty = qty - :q WHERE product_id = :p AND warehouse_id = :w"),
+                             {"q": r.qty, "p": r.product_id, "w": r.warehouse_id})
+            await audit_log(db, "stock", "undo_opening", user.id, user.full_name, r.id,
+                            {"product_id": str(r.product_id), "warehouse_id": str(r.warehouse_id), "qty": str(r.qty)},
+                            "إلغاء رصيد افتتاحي (تراجع عن استيراد)")
+        touched = sorted({r.product_id for r in existing}, key=str)
+        if touched:
+            await db.execute(text("""
+                DELETE FROM warehouse_product_status s WHERE s.product_id = ANY(:ids)
+                  AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = s.product_id AND m.warehouse_id = s.warehouse_id)
+            """), {"ids": touched})
+            await db.execute(text("""
+                DELETE FROM stock_balances b WHERE b.product_id = ANY(:ids) AND b.qty = 0
+                  AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = b.product_id AND m.warehouse_id = b.warehouse_id)
+            """), {"ids": touched})
+            for pid in touched:
+                await stock_service.recompute_avg_cost(db, pid)
+            off = [uuid.UUID(e.get("created") or e["product"]) for e in items if e.get("tracking_was_off")]
+            if off:
+                await db.execute(text("""
+                    UPDATE products SET stock_status = 'untracked' WHERE id = ANY(:ids)
+                      AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = products.id)
+                """), {"ids": off})
+        # 2. Products the import changed: each field back to what it was, unless it was changed again.
+        restored = 0
+        for e in items:
+            if not e.get("product"):
+                continue
+            p = (await db.execute(select(Product).where(Product.id == uuid.UUID(e["product"])))).scalar_one_or_none()
+            if p is None:
+                continue
+            back = {}
+            for key, (old, new) in (e.get("changes") or {}).items():
+                if _j(getattr(p, key)) == new:
+                    back[key] = _from_json(key, old)
+                else:
+                    kept.append(Msg(f"«{p.name}»: {key} اتعدّل بعد الاستيراد، فسيبناه زي ما هو",
+                                    f"«{p.name}»: {key} was changed after the import, so it was left as it is"))
+            for key, value in back.items():
+                setattr(p, key, value)
+            if back:
+                restored += 1
+                await db.flush()
+                await audit_log(db, "product", "update", user.id, user.full_name, p.id, {k: _j(v) for k, v in back.items()},
+                                "رجوع بيانات الصنف لما كانت عليه (تراجع عن استيراد)")
+        # 3. Products the import made: deleted; one used elsewhere since (a collection, the site) is stopped.
+        removed = stopped = 0
+        for e in items:
+            if not e.get("created"):
+                continue
+            pid = uuid.UUID(e["created"])
+            name = await db.scalar(select(Product.name).where(Product.id == pid))
+            if name is None:
+                continue
+            try:
+                async with db.begin_nested():
+                    await db.execute(text("DELETE FROM stock_balances WHERE product_id = :p"), {"p": pid})
+                    await db.execute(text("DELETE FROM warehouse_product_status WHERE product_id = :p"), {"p": pid})
+                    await db.execute(text("DELETE FROM products WHERE id = :p"), {"p": pid})
+                removed += 1
+            except (IntegrityError, DBAPIError):
+                await db.execute(text("UPDATE products SET is_active = false WHERE id = :p"), {"p": pid})
+                stopped += 1
+                kept.append(Msg(f"«{name}» مستخدم في حتة تانية (مجموعة أو الموقع)، فاتوقف بدل ما يتمسح",
+                                f"«{name}» is used elsewhere (a collection or the site), so it was stopped instead of deleted"))
+        # 4. Categories the import made, if nothing is filed under them any more.
+        for sid in record.get("subcategories") or []:
+            async with db.begin_nested():
+                await db.execute(text("DELETE FROM subcategories s WHERE s.id = :id AND NOT EXISTS "
+                                      "(SELECT 1 FROM products p WHERE p.subcategory_id = s.id)"), {"id": uuid.UUID(sid)})
+        for cid in record.get("categories") or []:
+            async with db.begin_nested():
+                await db.execute(text("DELETE FROM categories c WHERE c.id = :id "
+                                      "AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id) "
+                                      "AND NOT EXISTS (SELECT 1 FROM subcategories s WHERE s.category_id = c.id)"),
+                                 {"id": uuid.UUID(cid)})
+        return {"removed": removed, "stopped": stopped, "restored": restored, "movements_reversed": len(existing), "kept": kept}
+
     async def finish(self, db: AsyncSession, ctx: _Ctx, rows: list[Row], file_name: str) -> None:
         user = ctx.user
         await audit_log(db, "import", "products", user.id, user.full_name, None,
@@ -510,3 +659,29 @@ class ProductImporter:
         from app.platform.community.events import deliver_soon
 
         deliver_soon(ctx.hooks)
+
+
+def _j(value):
+    """A field's value as the import's record keeps it (JSON)."""
+    if value is None or isinstance(value, (bool, int, str, list, dict)):
+        return value
+    return str(value)
+
+
+_UUID_FIELDS = ("category_id", "subcategory_id")
+_MONEY_FIELDS = ("retail_price", "wholesale_price", "cost_price")
+
+
+def _from_json(key: str, value):
+    if value is None:
+        return None
+    if key in _UUID_FIELDS:
+        return uuid.UUID(value)
+    if key in _MONEY_FIELDS:
+        return Decimal(value)
+    return value
+
+
+def _names(names, sep: str = "، ") -> str:
+    shown = list(names)[:5]
+    return sep.join(f"«{n}»" for n in shown) + ("…" if len(names) > 5 else "")

@@ -35,6 +35,17 @@ class CustomerImporter(PartyImporter):
         UNION SELECT customer_id FROM customer_payments WHERE customer_id = ANY(:ids)
         UNION SELECT customer_id FROM customer_adjustments WHERE customer_id = ANY(:ids)
     """
+    balance_table = "customer_adjustments"
+    balance_fk = "customer_id"
+    ledger_entry = ("customer_adjustment", "confirm")
+    money_fields = ("credit_limit",)
+    other_history_sql = """
+        SELECT c.name FROM customers c WHERE c.id = ANY(:ids) AND (
+            EXISTS (SELECT 1 FROM sales s WHERE s.customer_id = c.id AND s.created_at >= :since)
+            OR EXISTS (SELECT 1 FROM customer_payments p WHERE p.customer_id = c.id AND p.created_at >= :since)
+            OR EXISTS (SELECT 1 FROM customer_adjustments a WHERE a.customer_id = c.id AND a.id <> ALL(:mine) AND a.created_at >= :since))
+        ORDER BY c.name
+    """
     notes = (
         ("الرصيد الافتتاحي: موجب = العميل عليه فلوس لينا، سالب = ليه رصيد عندنا. بيتسجل «رصيد افتتاحي» في كشف حسابه ومحتاج صلاحية المالية أو مدير.",
          "Opening balance: positive = the customer owes us, negative = we owe the customer. It is recorded as «Opening balance» on their statement and needs finance or a manager."),
@@ -74,15 +85,23 @@ class CustomerImporter(PartyImporter):
         ctx.hooks += await publish(db, "customer.created", {"id": str(c.id), "name": c.name, "phone": c.phone})
         return c.id
 
-    async def update(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
+    async def update(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> dict:
+        from app.platform.imports.parties import _json
+
         c = (await db.execute(select(Customer).where(Customer.id == row.target))).scalar_one()
+        changes = {}
         for key in FIELDS:
             if key in row.values and row.values[key] != getattr(c, key):
+                changes[key] = [_json(getattr(c, key)), _json(row.values[key])]
                 setattr(c, key, row.values[key])
         if row.data.get("extra"):
-            c.extra = await self.clean_extra(db, row, c.extra or {})
+            old = dict(c.extra or {})
+            c.extra = await self.clean_extra(db, row, old)
+            if c.extra != old:
+                changes["extra"] = [old, c.extra]
         await db.flush()
+        return changes
 
-    async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
-        await contacts_service.adjust_balance(db, row.target, row.data["balance"], opening_note(ctx.file_name), ctx.user)
-
+    async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> dict:
+        out = await contacts_service.adjust_balance(db, row.target, row.data["balance"], opening_note(ctx.file_name), ctx.user)
+        return {"id": out["adjustment_id"], "amount": str(out["amount"])} if out["adjustment_id"] else None

@@ -72,6 +72,8 @@ export interface ImportPreview extends ImportBase {
 /** POST <path>/run: what it did (nothing at all when `committed` is false). */
 export interface ImportResult extends ImportBase {
   committed: boolean;
+  /** The finished import, for «تراجع عن الاستيراد». */
+  batch_id?: string | null;
   mode: ImportMode;
   counts: { rows: number; created?: number; updated?: number; skipped?: number; create?: number; update?: number; skip?: number; errors: number; warnings: number };
 }
@@ -147,3 +149,32 @@ export function allMatched(p: ImportPreview, mapping: ImportMapping): { done: bo
   const unused = p.headers.filter((h, i) => h && !used.has(i));
   return { done: requiredOk && unused.length === 0, unused };
 }
+
+/** One finished import (GET <path>/history): whether it can still be undone, and why not. */
+export interface ImportBatch {
+  id: string;
+  entity: string;
+  file_name: string | null;
+  counts: { created?: number; updated?: number; skipped?: number; errors?: number };
+  status: "done" | "undone";
+  created_at: string | null;
+  created_by_name: string | null;
+  undone_at: string | null;
+  undone_by_name: string | null;
+  can_undo: boolean;
+  reasons: ImportMessage[];
+}
+
+/** POST <path>/history/{id}/undo: what undoing did. */
+export interface ImportUndone extends ImportBatch {
+  removed: number;
+  restored: number;
+  stopped?: number;
+  movements_reversed?: number;
+  balances_reversed?: number;
+  kept: ImportMessage[];
+}
+
+export const importHistory = (path: string) => api.get<ImportBatch[]>(`${path}/history`, { limit: 5 });
+export const importBatch = (path: string, id: string) => api.get<ImportBatch>(`${path}/history/${id}`);
+export const undoImport = (path: string, id: string) => api.post<ImportUndone>(`${path}/history/${id}/undo`);

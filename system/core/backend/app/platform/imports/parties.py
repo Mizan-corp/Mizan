@@ -16,6 +16,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.imports.engine import Row, summary_of
@@ -241,20 +242,123 @@ class PartyImporter:
     async def apply(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
         if row.action == "create":
             row.target = await self.create(db, ctx, row)
+            effects: dict = {"created": str(row.target)}
         else:
-            await self.update(db, ctx, row)
+            effects = {"party": str(row.target), "changes": await self.update(db, ctx, row) or {}}
         if row.data.get("balance"):
-            await self.set_balance(db, ctx, row)
+            recorded = await self.set_balance(db, ctx, row)
+            if recorded:
+                effects["balance"] = recorded
             ctx.balances += 1
+        row.data["effects"] = effects
 
     async def create(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> uuid.UUID:
         raise NotImplementedError
 
-    async def update(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
+    async def update(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> dict:
+        """Change the filled fields; returns {field: [old, new]} (JSON values) for undo."""
         raise NotImplementedError
 
-    async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
+    async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> dict:
+        """Record the opening balance; returns {"id", "amount"} of what was recorded, for undo."""
         raise NotImplementedError
+
+    # ── Undo («تراجع عن الاستيراد») ──────────────────────────────────────────────────────────
+    # A module sets where its balances are recorded and which ledger entry they post, and the
+    # query naming the parties (ids :ids) with anything besides the import's own balances (:mine).
+    balance_table = ""
+    balance_fk = ""
+    ledger_entry: tuple[str, str] = ("", "")
+    other_history_sql = ""
+    money_fields: tuple[str, ...] = ()
+
+    def undo_record(self, ctx: PartyCtx, rows: list[Row]) -> dict:
+        return {"parties": [r.data["effects"] for r in rows if r.data.get("effects")]}
+
+    @staticmethod
+    def _ids(record: dict) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
+        items = record.get("parties") or []
+        parties = [uuid.UUID(e.get("created") or e["party"]) for e in items]
+        balances = [uuid.UUID(e["balance"]["id"]) for e in items if e.get("balance")]
+        return parties, balances
+
+    async def undo_blockers(self, db: AsyncSession, user, record: dict, since) -> list[Msg]:
+        parties, balances = self._ids(record)
+        if not parties:
+            return []
+        out: list[Msg] = []
+        names = (await db.execute(text(self.other_history_sql), {"ids": parties, "mine": balances, "since": since})).scalars().all()
+        if names:
+            shown = "، ".join(f"«{n}»" for n in names[:5]) + ("…" if len(names) > 5 else "")
+            shown_en = ", ".join(f"«{n}»" for n in names[:5]) + ("…" if len(names) > 5 else "")
+            out.append(Msg(f"{self.label} من الاستيراد ليهم حركات بعده (فواتير أو دفعات أو تسويات): {shown}",
+                           f"{self.label_en} from the import have movements since (invoices, payments or adjustments): {shown_en}"))
+        if balances and not self.can_balance(user):
+            out.append(self.balance_problem())
+        return out
+
+    async def undo(self, db: AsyncSession, user, record: dict) -> dict:
+        import json
+
+        from app.framework.events import notify
+        from app.platform.audit.service import log as audit_log
+
+        items = record.get("parties") or []
+        kept: list[Msg] = []
+        # 1. Opening balances: the ledger reverses their entries, then the rows go and the balance
+        #    returns to what it was.
+        recorded = [e["balance"] for e in items if e.get("balance")]
+        existing = (await db.execute(text(
+            f"SELECT id, {self.balance_fk} AS party, amount FROM {self.balance_table} WHERE id = ANY(:ids)"),  # noqa: S608
+            {"ids": [uuid.UUID(b["id"]) for b in recorded]})).all() if recorded else []
+        if existing:
+            await notify("import.undoing", db, entries=[(self.ledger_entry[0], r.id, self.ledger_entry[1]) for r in existing],
+                         user_id=user.id)
+        for r in existing:
+            await db.execute(text(f"DELETE FROM {self.balance_table} WHERE id = :id"), {"id": r.id})  # noqa: S608
+            await db.execute(text(f"UPDATE {self.table} SET balance = balance - :a WHERE id = :p"), {"a": r.amount, "p": r.party})  # noqa: S608
+            await audit_log(db, self.balance_table, "undo_opening", user.id, user.full_name, r.id,
+                            {"party_id": str(r.party), "amount": str(r.amount)}, "إلغاء رصيد افتتاحي (تراجع عن استيراد)")
+        # 2. Parties the import changed: each field back to what it was, unless changed again since.
+        restored = 0
+        for e in items:
+            if not e.get("party") or not e.get("changes"):
+                continue
+            pid = uuid.UUID(e["party"])
+            current = (await db.execute(text(f"SELECT * FROM {self.table} WHERE id = :id"), {"id": pid})).mappings().first()  # noqa: S608
+            if current is None:
+                continue
+            back = {}
+            for key, (old, new) in e["changes"].items():
+                if _json(current[key]) == new:
+                    back[key] = old
+                else:
+                    kept.append(Msg(f"«{current['name']}»: {key} اتعدّل بعد الاستيراد، فسيبناه زي ما هو",
+                                    f"«{current['name']}»: {key} was changed after the import, so it was left as it is"))
+            if back:
+                sets = ", ".join(f"{k} = CAST(:{k} AS jsonb)" if k == "extra" else f"{k} = :{k}" for k in back)
+                params = {k: (json.dumps(v) if k == "extra" else (Decimal(v) if k in self.money_fields and v is not None else v))
+                          for k, v in back.items()}
+                await db.execute(text(f"UPDATE {self.table} SET {sets} WHERE id = :id"), {**params, "id": pid})  # noqa: S608
+                restored += 1
+        # 3. Parties the import made: deleted; one referred to elsewhere since is stopped instead.
+        removed = 0
+        for e in items:
+            if not e.get("created"):
+                continue
+            pid = uuid.UUID(e["created"])
+            name = await db.scalar(text(f"SELECT name FROM {self.table} WHERE id = :id"), {"id": pid})  # noqa: S608
+            if name is None:
+                continue
+            try:
+                async with db.begin_nested():
+                    await db.execute(text(f"DELETE FROM {self.table} WHERE id = :id"), {"id": pid})  # noqa: S608
+                removed += 1
+            except (IntegrityError, DBAPIError):
+                await db.execute(text(f"UPDATE {self.table} SET is_active = false WHERE id = :id"), {"id": pid})  # noqa: S608
+                kept.append(Msg(f"«{name}» مستخدم في حتة تانية، فاتوقف بدل ما يتمسح",
+                                f"«{name}» is referred to elsewhere, so it was stopped instead of deleted"))
+        return {"removed": removed, "restored": restored, "balances_reversed": len(existing), "kept": kept}
 
     async def finish(self, db: AsyncSession, ctx: PartyCtx, rows: list[Row], file_name: str) -> None:
         from app.platform.audit.service import log as audit_log
@@ -269,3 +373,10 @@ class PartyImporter:
         from app.platform.community.events import deliver_soon
 
         deliver_soon(ctx.hooks)
+
+
+def _json(value):
+    """A column's value as the import's record keeps it (JSON)."""
+    if value is None or isinstance(value, (bool, int, str, list, dict)):
+        return value
+    return str(value)

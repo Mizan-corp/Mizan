@@ -3,13 +3,17 @@
     GET  <prefix>/template   the .xlsx template (Arabic and English headers, an example row, a guide)
     POST <prefix>/preview    multipart `file` + `settings` JSON: what the import would do, row by row
     POST <prefix>/run        the same form: do it (all or nothing, or the valid rows only)
+    GET  <prefix>/history    the latest imports, each with whether it can be undone and why not
+    GET  <prefix>/history/{id}           one of them
+    POST <prefix>/history/{id}/undo      «تراجع عن الاستيراد»
 """
 from __future__ import annotations
 
 import io
+import uuid
 from collections.abc import Callable
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,5 +62,22 @@ def import_router(prefix: str, make: Callable[[], engine.Importer], permission: 
         with errors). Returns what was done and a file of the rows that were not imported."""
         content = await _content(file)
         return await engine.run(db, user, make(), content, file.filename or "", engine.parse_settings(settings))
+
+    @router.get("/history")
+    async def history(limit: int = Query(20, ge=1, le=100), db: AsyncSession = Depends(get_db), user=Depends(guard)):
+        """The latest imports of these records, newest first: file, who, when, counts, and whether
+        each can still be undone (with the reasons when it can't)."""
+        return await engine.history(db, user, make(), limit)
+
+    @router.get("/history/{batch_id}")
+    async def batch(batch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(guard)):
+        return await engine.batch_state(db, user, make(), batch_id)
+
+    @router.post("/history/{batch_id}/undo")
+    async def undo(batch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(guard)):
+        """Undo the import: its opening stock and balances reversed (reversing ledger entries), the
+        fields it changed put back, the records it made deleted. 409 with the reason when anything
+        happened to them since."""
+        return await engine.undo(db, user, make(), batch_id)
 
     return router

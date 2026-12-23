@@ -5118,3 +5118,33 @@ MIGRATIONS.append(("v147_parties_email_tax_id", """
     ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS email varchar(254);
     ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS tax_id varchar(64);
 """))
+
+
+# Each finished Excel import, with what undoing it needs (ADR-019, «تراجع عن الاستيراد»). Additive;
+# RLS like every workspace table.
+MIGRATIONS.append(("v148_import_batches", """
+    CREATE TABLE IF NOT EXISTS import_batches (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        entity varchar(32) NOT NULL,
+        file_name varchar(255),
+        mode varchar(8),
+        counts jsonb NOT NULL DEFAULT '{}'::jsonb,
+        record jsonb NOT NULL DEFAULT '{}'::jsonb,
+        status varchar(16) NOT NULL DEFAULT 'done',
+        created_by uuid,
+        created_by_name varchar(128),
+        created_at timestamptz DEFAULT now(),
+        undone_at timestamptz,
+        undone_by uuid,
+        undone_by_name varchar(128)
+    );
+    ALTER TABLE import_batches ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_import_batches_tenant_entity ON import_batches (tenant_id, entity, created_at DESC);
+    ALTER TABLE import_batches ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE import_batches FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON import_batches;
+    CREATE POLICY tenant_isolation ON import_batches
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
