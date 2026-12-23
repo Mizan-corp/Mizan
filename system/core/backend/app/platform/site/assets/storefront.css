@@ -45,7 +45,8 @@
 @media (max-width:768px){
   .mz-sf .mz-header-rich .mz-header-main{min-height:60px;padding:8px 16px;gap:8px}
   .mz-sf .mz-site-logo{height:28px}
-  .mz-sf .mz-site-brand{font-size:18px}
+  /* The name keeps one line; the search gives way (a long name ends in an ellipsis). */
+  .mz-sf .mz-site-brand{font-size:18px;flex:none;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mz-sf .mz-header-search{order:2;flex:1 1 auto;flex-basis:auto;min-width:0;min-height:44px;max-width:none}
   .mz-sf .mz-header-search input{font-size:15px;min-height:42px}
   .mz-sf .mz-header-search button{width:40px;height:40px}
