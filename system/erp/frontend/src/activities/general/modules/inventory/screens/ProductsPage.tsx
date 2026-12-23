@@ -11,7 +11,7 @@
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImageOff, Plus } from "lucide-react";
+import { FileSpreadsheet, ImageOff, Plus } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
 import { Button, Empty, ErrorBox, Modal, Select, Spinner, Input, useToast } from "@/components/ui";
@@ -19,6 +19,7 @@ import { SearchField, TablePagination, TableShell } from "@/components/app/share
 import { Badge as KitBadge } from "@/components/kit/badge";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
+import { ImportDialog } from "@app/components/import/ImportDialog";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
 import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
@@ -59,6 +60,7 @@ export default function ProductsPage() {
   const [onSite, setOnSite] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [siteSettings, setSiteSettings] = useState(false);
+  const [importing, setImporting] = useState(false);
   const { L } = useSiteText();
   const layout = useRecordForm("product");
   const vat = useVat();
@@ -199,8 +201,14 @@ export default function ProductsPage() {
       <InventoryHeader
         title="الأصناف"
         subtitle={`${total} صنف ${status === "active" ? "نشط" : "موقوف"}`}
-        actions={<Button onClick={openNew}><Plus size={16} /> صنف جديد</Button>}
+        actions={<>
+          <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet size={16} /> {L("استيراد من Excel", "Import from Excel")}</Button>
+          <Button onClick={openNew}><Plus size={16} /> صنف جديد</Button>
+        </>}
       />
+      <ImportDialog open={importing} onClose={() => setImporting(false)} path="/products/import" entity="products"
+                    noun={["الأصناف", "Products"]}
+                    onImported={() => { qc.invalidateQueries({ queryKey: ["products"] }); qc.invalidateQueries({ queryKey: ["categories"] }); qc.invalidateQueries({ queryKey: ["subcategories"] }); }} />
 
       {siteState && <SiteSummary state={siteState} onOpen={() => setSiteSettings(true)} />}
       {siteState && (
