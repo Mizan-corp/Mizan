@@ -7,7 +7,7 @@
  */
 import type {PageNode} from './pagetree';
 import {editNativeTree, nativeNodes} from './nativeTree';
-import {PRESET_COPY} from './presetCopy';
+import {PRESET_COPY, isPresetDefault} from './presetCopy';
 
 const CONTAINERS = new Set(['section', 'columns', 'column', 'card']);
 
@@ -17,11 +17,18 @@ function plain(value: unknown): string {
   return typeof value === 'string' ? value.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim() : '';
 }
 
-/** The field in `lang`, else in the language the page falls back to, as a visitor reads it. */
+/** The field in `lang`, else in the language the page falls back to, as a visitor reads it: a
+ * block's untouched preset title from the other language prints in `lang` (render.py _PRESET_COPY),
+ * so an Arabic page quotes «سلة التسوق», never "Shopping cart". */
 function shown(node: PageNode, field: string, lang: string): string {
   for (const code of [lang, 'ar', 'en']) {
     const value = plain(node.content?.[code]?.[field]);
-    if (value) return value;
+    if (!value) continue;
+    const pair = PRESET_COPY[node.type]?.[field];
+    if (code !== lang && pair && isPresetDefault(node.type, field, code, value) && (lang === 'ar' || lang === 'en')) {
+      return lang === 'ar' ? pair[0] : pair[1];
+    }
+    return value;
   }
   return '';
 }
