@@ -4,8 +4,9 @@ import {useUILang} from '../studio/uiStrings';
 import Shell from './Shell';
 import {t,tf} from './simpleStrings';
 import {needsWarehouse,orderErrorText,warehouseFix,type StockWarehouseChoice,type WarehouseFix} from './orderWarehouse';
-import {ASK_OWNER,ERP_PATH,KIND_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,canCancel,linesText,money,newLines,newTotal,nextAction,sinceText,statusText,statusTone,waLink,waitingLine,whenText,
- type SectionName,type Today as TodayData,type TodayClient,type TodayItem} from './todayModel';
+import {ASK_OWNER,ERP_PATH,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,canCancel,countsOf,coverText,defaultReply,linesText,money,newLines,newTotal,nextAction,
+ replyIds,replyLang,replyText,sinceText,statusText,statusTone,waLink,waitingLine,waitingLines,whenText,
+ type Lang,type ReplyId,type SectionName,type ShopName,type Suggestion,type Today as TodayData,type TodayClient,type TodayItem} from './todayModel';
 import './today.css';
 
 const WA=<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.1-1.2-.2-.2-.4-.3Z"/></svg>;
@@ -35,13 +36,41 @@ export function TodayCard({counts,onOpen}:{counts:TodayData|null;onOpen:()=>void
  const lines=newLines(counts),waiting=waitingLine(counts),n=newTotal(counts);
  return <section className={'sm-panel td-card'+(n?' has-new':'')} aria-labelledby="td-card-title">
   <div className="td-card-top">
-   <span className="td-card-t"><b id="td-card-title">{t('النهارده في موقعك')}</b><small>{sinceText(counts)}</small></span>
+   <span className="td-card-t"><b id="td-card-title">{t('اللي وصلك من موقعك')}</b><small>{sinceText(counts)}</small></span>
    {n>0&&<span className="td-badge" aria-hidden>{n}</span>}
   </div>
   {lines.length?<ul className="td-card-lines">{lines.map(l=><li key={l}>{l}</li>)}</ul>:<p className="sm-hint">{t('مفيش جديد')}</p>}
   {waiting&&<p className="td-card-wait">{waiting}</p>}
   <button type="button" className="mz-btn primary big sm-wide" onClick={onOpen}>{t('افتح الطلبات والرسايل')}</button>
  </section>;
+}
+
+/** Pick a ready reply, in the customer's language, then open WhatsApp with it written. */
+function ReplySheet({item,shop,arabic,onClose}:{item:TodayItem;shop:ShopName;arabic:boolean;onClose:()=>void}){
+ const [lang,setLang]=useState<Lang>(()=>replyLang(item,arabic));
+ const [reply,setReply]=useState<ReplyId>(()=>defaultReply(item));
+ const href=waLink(item,shop,lang,reply);
+ useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};document.addEventListener('keydown',esc);return()=>document.removeEventListener('keydown',esc)},[onClose]);
+ return <div className="sm-sheet-wrap" role="presentation" onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
+  <div className="sm-sheet td-reply" role="dialog" aria-modal="true" aria-labelledby="td-reply-title">
+   <div className="sm-sheet-head"><h2 id="td-reply-title">{t('ابعت للعميل على واتساب')}</h2>
+    <button type="button" className="sm-link" onClick={onClose}>{t('اقفل')}</button></div>
+   <div className="td-reply-lang"><span>{t('لغة الرسالة')}</span>
+    <span className="sm-seg" role="group" aria-label={t('لغة الرسالة')}>
+     <button type="button" lang="ar" aria-pressed={lang==='ar'} className={lang==='ar'?'on':''} onClick={()=>setLang('ar')}>عربي</button>
+     <button type="button" lang="en" aria-pressed={lang==='en'} className={lang==='en'?'on':''} onClick={()=>setLang('en')}>English</button>
+    </span>
+    {item.lang&&<small>{item.lang==='en'?t('العميل كتب بالإنجليزي'):t('العميل كتب بالعربي')}</small>}
+   </div>
+   <div className="sm-opts sm-opts-tight" role="radiogroup" aria-label={t('رد جاهز')}>
+    {replyIds(item).map(id=><button key={id} type="button" role="radio" aria-checked={reply===id} className={'sm-opt'+(reply===id?' on':'')} onClick={()=>setReply(id)}>
+     <i className="sm-dot" aria-hidden/><span className="sm-opt-t"><b>{t(REPLY_LABEL[id])}</b></span></button>)}
+   </div>
+   <p className="td-reply-text" dir={lang==='ar'?'rtl':'ltr'} lang={lang} aria-label={t('الرسالة')}>{replyText(item,reply,lang,shop)}</p>
+   <small className="sm-hint">{t('تقدر تعدّلها في واتساب قبل ما تبعت.')}</small>
+   {href&&<a className="mz-btn td-wa big sm-wide" href={href} target="_blank" rel="noopener" onClick={()=>setTimeout(onClose,0)}>{WA}<span>{t('افتح واتساب')}</span></a>}
+  </div>
+ </div>;
 }
 
 /** The order needs a warehouse first: one tap makes the shop's first one, or pick one; then the
@@ -58,13 +87,12 @@ function WarehouseStep({fix,busy,onChoose}:{fix:WarehouseFix;busy:boolean;onChoo
  </div>;
 }
 
-function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;shop:string;arabic:boolean;client:TodayClient;onChange:(next:TodayItem,note:string)=>void}){
+function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;shop:ShopName;arabic:boolean;client:TodayClient;onChange:(next:TodayItem,note:string)=>void}){
  const lang=useUILang();
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[replying,setReplying]=useState(false);
  const [fix,setFix]=useState<{fix:WarehouseFix;to:string;done:string}|null>(null);
  const [asking,setAsking]=useState(false);
  const step=nextAction(item);
- const wa=waLink(item,shop,arabic);
  async function move(to:string,done:string){
   if(item.kind==='order')await client.orderStatus(item.id,to);
   else if(item.kind==='request')await client.requestStatus(item.id,'contacted');
@@ -98,7 +126,7 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
  return <li className={'td-item kind-'+item.kind+(item.new?' is-new':'')} data-kind={item.kind} data-id={item.id}>
   <div className="td-head">
    <span className="td-kind">{t(KIND_LABEL[item.kind])}</span>
-   {item.new&&<span className="td-new">{t('جديد')}</span>}
+   {item.new&&<span className="td-new">{t(NEW_BADGE[item.kind])}</span>}
    <time dateTime={item.at??undefined}>{whenText(item.at,now,lang)}</time>
   </div>
   <div className="td-title">
@@ -116,7 +144,7 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
   {item.kind==='tracking'&&<p className="td-what" dir="auto"><b>{item.device}</b><br/><small>{item.times>1?tf('العميل فتح صفحة المتابعة {n} مرات',{n:item.times}):t('العميل فتح صفحة المتابعة')}</small></p>}
   <div className="td-acts">
    {step&&<button type="button" className="mz-btn primary td-step" disabled={busy} aria-busy={busy} onClick={()=>void act()}>{busy?t('بنسجّل…'):step.label}</button>}
-   {wa?<a className="mz-btn td-wa" href={wa} target="_blank" rel="noopener">{WA}<span>{t('كلّم العميل على واتساب')}</span></a>
+   {item.wa?<button type="button" className="mz-btn td-wa" aria-haspopup="dialog" onClick={()=>setReplying(true)}>{WA}<span>{t('كلّم العميل على واتساب')}</span></button>
     :<span className="td-nowa">{item.phone?t('الرقم مش كامل عشان واتساب'):t('العميل ما سابش رقم')}</span>}
    <a className="sm-textbtn td-erp" href={ERP_PATH[item.kind]} target="_blank" rel="noopener">{t('افتح في ميزان')}</a>
    {canCancel(item)&&!asking&&<button type="button" className="sm-textbtn td-cancel" disabled={busy} onClick={()=>{setAsking(true);setError('')}}>{t('الغِ الطلب')}</button>}
@@ -130,12 +158,36 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
   </div>}
   {fix&&<WarehouseStep fix={fix.fix} busy={busy} onChoose={c=>void choose(c)}/>}
   {error&&<p className="sm-err" role="alert">{error}</p>}
+  {replying&&<ReplySheet item={item} shop={shop} arabic={arabic} onClose={()=>setReplying(false)}/>}
  </li>;
 }
 
-/** «النهارده في موقعك»: what the published site brought in, newest first, with the step to take
-    on each and the customer one tap away on WhatsApp. Opening it marks the visit. */
-export default function Today({client,shop,arabic,onBack,backLabel}:{client:TodayClient;shop:string;arabic:boolean;onBack:()=>void;backLabel?:string}){
+/** «فورم التواصل مفيهوش خانة موبايل: ضيفها؟»: one tap turns it on in the draft; «انشر» puts it out. */
+function PhoneSuggestion({found,client,onPublish,onDone}:{found:Suggestion;client:TodayClient;onPublish?:()=>void;onDone:()=>void}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ if(found.draft)return <div className="sm-panel td-suggest is-done" role="status">
+  <b>{t('خانة الموبايل اتضافت لفورم التواصل في المسودة')}</b>
+  <p className="sm-hint">{t('بتظهر للعملاء لما تنشر، وبعدها رسايلهم بتيجي برقم تكلمهم عليه واتساب.')}</p>
+  {onPublish&&<button type="button" className="mz-btn primary" onClick={onPublish}>{t('انشر')}</button>}
+ </div>;
+ async function add(){
+  setBusy(true);setError('');
+  try{await client.contactPhone();onDone()}
+  catch(e){setError(e instanceof SiteApiError&&e.status===403?t('الحساب ده مش من حقه يغيّر ده. اطلب من صاحب المحل.'):t('مقدرناش نضيف الخانة. جرّب تاني.'))}
+  finally{setBusy(false)}
+ }
+ return <div className="sm-panel td-suggest">
+  <b>{t('فورم التواصل مفيهوش خانة موبايل: ضيفها؟')}</b>
+  <p className="sm-hint">{t('العملاء اللي بيبعتوا رسالة مش بيسيبوا رقم، فمتقدرش ترد عليهم على واتساب. الخانة اختيارية للعميل.')}</p>
+  <button type="button" className="mz-btn primary" disabled={busy} aria-busy={busy} onClick={()=>void add()}>{busy?t('بنسجّل…'):t('ضيف خانة الموبايل')}</button>
+  {error&&<p className="sm-err" role="alert">{error}</p>}
+ </div>;
+}
+
+/** «اللي وصلك من موقعك»: what the published site brought in over the last days, and what still
+    waits on the owner, newest first, with the step to take on each and the customer one tap away
+    on WhatsApp. Opening it marks the visit. */
+export default function Today({client,shop,arabic,onBack,backLabel,onPublish}:{client:TodayClient;shop:ShopName;arabic:boolean;onBack:()=>void;backLabel?:string;onPublish?:()=>void}){
  const [data,setData]=useState<TodayData|null>(null),[failed,setFailed]=useState<number|null>(null);
  const [filter,setFilter]=useState<SectionName|'all'>('all');
  const [note,setNote]=useState('');
@@ -152,22 +204,31 @@ export default function Today({client,shop,arabic,onBack,backLabel}:{client:Toda
  useOnReturn(load);
 
  const items=useMemo(()=>(data?.items??[]).filter(i=>filter==='all'||SECTION_OF[i.kind]===filter),[data,filter]);
+ // The counts as the list stands: they drop as items are dealt with, with no reload.
+ const counts=useMemo(()=>data?countsOf(data):null,[data]);
  const shown=SECTIONS.filter(s=>data?.sections[s]?.allowed);
  const hidden=SECTIONS.filter(s=>data&&!data.sections[s]?.allowed&&(s!=='requests'||data.sections[s]?.module!==false));
- const total=data?newTotal(data):0;
+ const fresh=counts?newLines(counts):[],waiting=counts?waitingLines(counts):[];
+ const phone=data?.suggestions?.find(s=>s.id==='contact_phone');
  const change=(next:TodayItem,msg:string)=>{setData(d=>d&&{...d,items:(d.items??[]).map(i=>i.kind===next.kind&&i.id===next.id?next:i)});setNote(msg)};
+ const waitingIn=(s:SectionName)=>counts?.sections[s]?.waiting??0;
 
- return <Shell title={t('النهارده في موقعك')} sub={data?sinceText(data):undefined} progress={null}>
+ return <Shell title={t('اللي وصلك من موقعك')} sub={data?coverText(data):undefined} progress={null}>
   <div className="td">
-   <h1>{t('النهارده في موقعك')}</h1>
+   <h1>{t('اللي وصلك من موقعك')}</h1>
    {!data&&failed===null&&<p className="sm-hint" role="status">{t('بنجيب اللي وصلك…')}</p>}
    {!data&&failed!==null&&<div className="sm-err-box" role="alert"><p>{failed===403?t('الحساب ده مش من حقه يشوف طلبات الموقع ورسايله. اطلب من صاحب المحل.'):t('مقدرناش نجيب اللي وصلك. جرّب تاني.')}</p>
     <button type="button" className="mz-btn ghost" onClick={load}>{t('جرّب تاني')}</button></div>}
-   {data&&<>
-    <p className="td-sum">{total?newLines(data).join(' · '):t('مفيش جديد')}<small> · {sinceText(data)}</small></p>
+   {data&&counts&&<>
+    <div className="td-sum" aria-live="polite">
+     <p>{fresh.length?fresh.join(' · '):t('مفيش جديد')}<small> · {sinceText(data)}</small></p>
+     {waiting.length>0&&<p className="td-sum-wait">{waiting.join(' · ')}</p>}
+    </div>
+    {phone&&data.sections.messages?.allowed&&<PhoneSuggestion found={phone} client={client} onPublish={onPublish}
+     onDone={()=>{setData(d=>d&&{...d,suggestions:(d.suggestions??[]).map(s=>s.id==='contact_phone'?{...s,draft:true}:s)})}}/>}
     {shown.length>1&&<div className="sm-chips td-chips" role="group" aria-label={t('اعرض')}>
-     <button type="button" aria-pressed={filter==='all'} className={filter==='all'?'on':''} onClick={()=>setFilter('all')}>{t('الكل')} <b>{data.items?.length??0}</b></button>
-     {shown.map(s=>{const n=(data.items??[]).filter(i=>SECTION_OF[i.kind]===s).length;return <button key={s} type="button" aria-pressed={filter===s} className={filter===s?'on':''} onClick={()=>setFilter(s)}>{t(SECTION_LABEL[s])} <b>{n}</b></button>})}
+     <button type="button" aria-pressed={filter==='all'} className={filter==='all'?'on':''} onClick={()=>setFilter('all')}>{t('الكل')}{SECTIONS.some(waitingIn)&&<b>{SECTIONS.reduce((n,s)=>n+waitingIn(s),0)}</b>}</button>
+     {shown.map(s=>{const n=waitingIn(s);return <button key={s} type="button" aria-pressed={filter===s} className={filter===s?'on':''} onClick={()=>setFilter(s)}>{t(SECTION_LABEL[s])}{n>0&&<b>{n}</b>}</button>})}
     </div>}
     {note&&<p className="sm-note td-note" role="status">{t(note)}</p>}
     {items.length?<ul className="td-list" aria-label={t('اللي وصلك من الموقع')}>

@@ -32,6 +32,13 @@ function shopName(s:SimpleState):string{
  return n?.ar||n?.en||(typeof p==='string'?p:p?.ar||p?.en||'')||'';
 }
 
+/** The shop's name in each language, for messages to customers in theirs. */
+function shopNames(s:SimpleState):{ar?:string;en?:string}{
+ const n=s.answers?.name,p=s.prefill?.name;
+ const fallback=typeof p==='string'?p:p?.ar||p?.en||'';
+ return {ar:n?.ar||(ARABIC.test(fallback)?fallback:'')||n?.en||fallback,en:n?.en||n?.ar||fallback};
+}
+
 /** Whether the site (or, before it exists, the shop) speaks Arabic first. */
 export function siteArabicFirst(state:SimpleState):boolean{
  const langs=state.answers?.languages;
@@ -63,7 +70,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   const asked=typeof location!=='undefined'?new URLSearchParams(location.search).get('view'):null;
   return asked==='publish'||asked==='today'?asked:'ready';
  });
- // Where «النهارده في موقعك» goes back to: the editor when it was opened from its bar.
+ // Where «اللي وصلك من موقعك» goes back to: the editor when it was opened from its bar.
  const [todayFrom,setTodayFrom]=useState<'ready'|'edit'>('ready');
  const [editPage,setEditPage]=useState<string|null>(null);
  // A screen opened from the checklist goes back to it; a product list opens over it.
@@ -144,7 +151,8 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   onPublish={()=>{setView('publish');client.state().then(setState).catch(()=>{});scrollTo?.(0,0)}}
   todayNew={newTotal(today.counts)} onToday={today.counts?()=>{setTodayFrom('edit');setView('today');scrollTo?.(0,0)}:undefined}/>;
 
- if(view==='today')return <ShellActions.Provider value={actions}><Today client={todayApi} shop={shopName(state)} arabic={siteArabicFirst(state)}
+ if(view==='today')return <ShellActions.Provider value={actions}><Today client={todayApi} shop={shopNames(state)} arabic={siteArabicFirst(state)}
+  onPublish={()=>{setView('publish');scrollTo?.(0,0)}}
   backLabel={todayFrom==='edit'?t('ارجع للتعديل'):t('ارجع لموقعك')}
   onBack={()=>{setView(todayFrom);today.load();scrollTo?.(0,0)}}/></ShellActions.Provider>;
 

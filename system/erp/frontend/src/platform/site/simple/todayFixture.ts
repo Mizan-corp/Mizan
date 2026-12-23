@@ -1,4 +1,4 @@
-// One of each kind «النهارده في موقعك» lists, shaped like GET /site/simple/today's items
+// One of each kind «اللي وصلك من موقعك» lists, shaped like GET /site/simple/today's items
 // (test_simple_today_pg.py pins the same fields on the server).
 import type {MessageItem,OrderItem,RequestItem,TrackingItem} from './todayModel';
 

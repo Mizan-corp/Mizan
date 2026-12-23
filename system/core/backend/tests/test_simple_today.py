@@ -42,6 +42,15 @@ class TodayRules(unittest.TestCase):
         self.assertTrue(set(NEXT_STEP) | set(NEXT_STEP.values()) <= set(ORDER_STATUSES))
         self.assertTrue(set(ORDER_WAITING) <= set(ORDER_STATUSES))
 
+    def test_the_customers_language_is_the_one_they_wrote_in(self):
+        from app.platform.site.simple.today import customer_lang
+        self.assertEqual(customer_lang('منى علي', 'مدينة نصر', None), 'ar')
+        self.assertEqual(customer_lang('Mizan test (ignore this order)', 'Test address, Suez'), 'en')
+        # More Arabic letters than Latin ones: Arabic (a Latin name, an Arabic address).
+        self.assertEqual(customer_lang('Ammar', 'شارع عباس العقاد، مدينة نصر'), 'ar')
+        self.assertEqual(customer_lang('Ammar Mohamed', 'Nasr City, 10 Abbas St.', 'شكرا'), 'en')
+        self.assertIsNone(customer_lang('', None, '0100 123 4567'))
+
     def test_seen_marker_reading(self):
         from app.platform.site.simple.today import _parse_seen
         at = _parse_seen('{"at": "2026-12-23T08:00:00+00:00"}')

@@ -590,7 +590,7 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
    <button type="button" onClick={()=>setSheet({kind:'pages'})}>{I.pages}<span>{t('الصفحات')}</span></button>
    <button type="button" disabled={!canUndo} onClick={()=>setHist(h=>h?undo(h):h)}>{I.undo}<span>{t('تراجع')}</span></button>
    {wide&&<button type="button" disabled={!canRedo} onClick={()=>setHist(h=>h?redo(h):h)}>{I.redo}<span>{t('إعادة')}</span></button>}
-   {onToday&&<button type="button" className="ed-today" aria-label={todayNew?tf('النهارده: {n} جديد',{n:todayNew}):t('النهارده')} onClick={()=>void leave(onToday)}>{I.inbox}{todayNew>0&&<i className="ed-badge" aria-hidden>{todayNew>99?'99+':todayNew}</i>}<span>{t('النهارده')}</span></button>}
+   {onToday&&<button type="button" className="ed-today" aria-label={todayNew?tf('اللي وصلك: {n} جديد',{n:todayNew}):t('اللي وصلك')} onClick={()=>void leave(onToday)}>{I.inbox}{todayNew>0&&<i className="ed-badge" aria-hidden>{todayNew>99?'99+':todayNew}</i>}<span>{t('اللي وصلك')}</span></button>}
    <button type="button" onClick={()=>setSheet({kind:'more'})}>{I.more}<span>{t('المزيد')}</span></button>
   </nav>}
 
