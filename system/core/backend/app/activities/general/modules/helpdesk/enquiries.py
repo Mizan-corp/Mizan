@@ -54,6 +54,23 @@ def project(row: HelpdeskEnquiry) -> dict:
     }
 
 
+async def offering_names(db, tenant_id, rows) -> dict[str, dict]:
+    """The offerings these enquiries picked, by id: {"name": ..., "name_en": ...}.
+
+    service_name is what the visitor read on the page (Arabic or English, whichever
+    page they were on). The ERP reads the offering's own names next to it so a person
+    sees the service in the ERP's language. An offering that was since removed simply
+    has no entry and the screen keeps the stored name.
+    """
+    from .models import HelpdeskOffering
+    ids = {r.offering_id for r in rows if r.offering_id is not None}
+    if not ids:
+        return {}
+    found = (await db.execute(select(HelpdeskOffering.id, HelpdeskOffering.name, HelpdeskOffering.name_en)
+             .where(HelpdeskOffering.tenant_id == tenant_id, HelpdeskOffering.id.in_(ids)))).all()
+    return {str(oid): {"name": name or "", "name_en": name_en or ""} for oid, name, name_en in found}
+
+
 def reference_for(enquiry_id: uuid.UUID) -> str:
     """A short human reference the merchant can read over the phone."""
     return "ENQ-" + enquiry_id.hex[:10].upper()

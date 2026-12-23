@@ -159,14 +159,21 @@ async def list_enquiries(db: AsyncSession = Depends(get_db), user=Depends(requir
     Status is changed by a person through PATCH /enquiries/{id}/status. The
     module never invents a booking, dispatch or invoicing state for it.
     """
-    from .enquiries import project as project_enquiry
+    from .enquiries import offering_names, project as project_enquiry
     from .models import HelpdeskEnquiry
     rows = (await db.execute(select(HelpdeskEnquiry)
             .where(HelpdeskEnquiry.tenant_id == user.tenant_id)
             .order_by(HelpdeskEnquiry.created_at.desc(), HelpdeskEnquiry.id)
             .limit(201))).scalars().all()
-    return {"items": [project_enquiry(row) for row in rows[:200]], "limit": 200,
-            "truncated": len(rows) > 200, "read_only": True}
+    truncated = len(rows) > 200
+    rows = rows[:200]
+    names = await offering_names(db, user.tenant_id, rows)
+    items = []
+    for row in rows:
+        item = project_enquiry(row)
+        item["service_names"] = names.get(item["service_id"] or "")
+        items.append(item)
+    return {"items": items, "limit": 200, "truncated": truncated, "read_only": True}
 
 
 @router.patch("/enquiries/{enquiry_id}/status")

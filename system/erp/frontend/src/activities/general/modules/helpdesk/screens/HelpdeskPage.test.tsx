@@ -22,7 +22,8 @@ vi.mock('@/stores/auth', () => ({
 }));
 vi.mock('./ExecutionWorksheet', () => ({default: () => null}));
 
-import HelpdeskPage from './HelpdeskPage';
+import HelpdeskPage, {enquiryServiceLabel} from './HelpdeskPage';
+import {useI18nStore} from '@/i18n';
 
 const workRow = {source_module: 'field_service', source_id: 'w1', reference: 'WO-1', description: 'تسريب', source_status: 'dispatched'};
 function workPayload(overrides: Record<string, unknown> = {}) {
@@ -131,6 +132,26 @@ describe('HelpdeskPage website enquiries', () => {
     expect(screen.getByText('عايزة تنظيف يوم الجمعة')).toBeTruthy();
     expect(screen.queryByText(/يبدأ من/)).toBeNull();
     expect(screen.getByText(/لا يوجد سعر ولا فاتورة ولا حجز/)).toBeTruthy();
+  });
+
+  it('shows the service in the ERP language when the visitor picked it on the other-language page', async () => {
+    const fromEnglishPage = {...enquiry, service_name: 'Computer and laptop repair',
+      service_names: {name: 'صيانة الكمبيوتر واللابتوب', name_en: 'Computer and laptop repair'}};
+    withEnquiries({items: [fromEnglishPage], limit: 200, truncated: false, read_only: true});
+    mount();
+    expect(await screen.findByText('الخدمة: صيانة الكمبيوتر واللابتوب')).toBeTruthy();
+    expect(screen.queryByText(/Computer and laptop repair/)).toBeNull();
+  });
+
+  it('keeps the stored name for a removed offering, and reads English names in the English ERP', () => {
+    const base = {...enquiry, service_name: 'صيانة الكمبيوتر'};
+    expect(enquiryServiceLabel({...base, service_names: null}, 'ar')).toBe('صيانة الكمبيوتر');
+    expect(enquiryServiceLabel(base, 'en')).toBe('صيانة الكمبيوتر');
+    const named = {...base, service_names: {name: 'صيانة الكمبيوتر', name_en: 'Computer repair'}};
+    expect(enquiryServiceLabel(named, 'en')).toBe('Computer repair');
+    expect(enquiryServiceLabel(named, 'ar')).toBe('صيانة الكمبيوتر');
+    expect(enquiryServiceLabel({...named, service_names: {name: 'صيانة', name_en: ''}}, 'en')).toBe('صيانة');
+    expect(useI18nStore.getState().locale).toBe('ar');
   });
 
   it('says there are no website enquiries yet instead of showing an empty list', async () => {

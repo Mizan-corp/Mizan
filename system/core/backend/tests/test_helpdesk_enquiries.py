@@ -197,6 +197,43 @@ class ProjectionAndShapeTests(unittest.TestCase):
         for forbidden in ('starting_amount', 'price', 'currency', 'total', 'amount'):
             self.assertNotIn(forbidden, data)
 
+    def test_the_enquiry_list_carries_the_offering_names_for_the_erp_language(self):
+        import asyncio
+        from types import SimpleNamespace
+        from app.activities.general.modules.helpdesk.router import list_enquiries
+
+        picked = HelpdeskEnquiry(id=uuid4(), tenant_id=TENANT, reference='ENQ-1', name='Mona',
+                                 phone='01012345678', phone_tail='1012345678', offering_id=OFFERING,
+                                 service_name='Computer and laptop repair', note='', status='new',
+                                 source='website', created_at=NOW)
+        removed = HelpdeskEnquiry(id=uuid4(), tenant_id=TENANT, reference='ENQ-2', name='منى',
+                                  phone='01012345679', phone_tail='1012345679',
+                                  offering_id=OTHER_OFFERING, service_name='تنظيف', note='',
+                                  status='new', source='website', created_at=NOW)
+
+        class _Db:
+            def __init__(self):
+                self.statements = []
+
+            async def execute(self, statement):
+                self.statements.append(statement)
+                if len(self.statements) == 1:
+                    return _Result([picked, removed])
+                return _Result([(OFFERING, 'صيانة الكمبيوتر واللابتوب', 'Computer and laptop repair')])
+
+        db = _Db()
+        out = asyncio.run(list_enquiries(db=db, user=SimpleNamespace(tenant_id=TENANT)))
+        first, second = out['items']
+        self.assertEqual(first['service_name'], 'Computer and laptop repair')
+        self.assertEqual(first['service_names'], {'name': 'صيانة الكمبيوتر واللابتوب',
+                                                  'name_en': 'Computer and laptop repair'})
+        self.assertIsNone(second['service_names'])
+        self.assertEqual(second['service_name'], 'تنظيف')
+        lookup = str(db.statements[1])
+        self.assertIn('helpdesk_offerings.tenant_id', lookup)
+        self.assertNotIn('starting_amount', lookup)
+        self.assertFalse(out['truncated'])
+
     def test_model_has_no_money_columns(self):
         columns = set(HelpdeskEnquiry.__table__.columns.keys())
         for forbidden in ('starting_amount', 'price', 'currency', 'total', 'amount_paid'):
