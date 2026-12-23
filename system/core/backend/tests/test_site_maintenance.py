@@ -63,6 +63,14 @@ class CodeTests(unittest.TestCase):
         for code in codes:
             self.assertRegex(code, r"^MNT-[0-9A-HJKMNP-TV-Z]{8}$")
 
+    def test_the_database_set_updated_at_comes_back_in_the_update_itself(self):
+        # The step and cancel answers read updated_at after the commit. Without eager_defaults
+        # that read is a lazy load an async session refuses: a 500 after a saved change
+        # (the real-session check is test_site_maintenance_pg.py).
+        from app.platform.site.models import SiteMaintenanceRequest
+
+        self.assertIs(SiteMaintenanceRequest.__mapper__.eager_defaults, True)
+
 
 class ListTests(unittest.IsolatedAsyncioTestCase):
     async def test_list_stays_inside_caller_workspace(self):
