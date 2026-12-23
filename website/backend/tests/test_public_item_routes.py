@@ -394,7 +394,7 @@ class PagerLanguageTests(unittest.IsolatedAsyncioTestCase):
     """The pager's links follow the same rule as every other internal link: the
     language travels only when the page is served in a non-default language."""
 
-    async def pager(self, lang_override):
+    async def pager(self, lang_override, query=None):
         seen = {}
 
         def render_document(tree, meta, theme, **kwargs):
@@ -409,7 +409,7 @@ class PagerLanguageTests(unittest.IsolatedAsyncioTestCase):
                    new=AsyncMock(return_value=({}, {"page": 2, "pages": 3}))), \
              patch("app.platform.site.render.render_document", new=render_document):
             await pp._render_public(AsyncMock(), page, {}, TID, "https://x/site/s/shop",
-                                    lang_override=lang_override, listing_page=2,
+                                    lang_override=lang_override, listing_page=2, query=query,
                                     pagination_base="/site/s/shop")
         return seen["pagination"]
 
@@ -421,3 +421,7 @@ class PagerLanguageTests(unittest.IsolatedAsyncioTestCase):
         for override in (None, "ar", "fr", "en<x"):
             pager = await self.pager(override)
             self.assertEqual((pager["prev"], pager["next"]), ("/site/s/shop?p=1", "/site/s/shop?p=3"))
+
+    async def test_the_pages_of_a_search_stay_that_search(self):
+        pager = await self.pager("en", query="  ماك & co ")
+        self.assertEqual(pager["next"], "/site/s/shop?p=3&q=%D9%85%D8%A7%D9%83%20%26%20co&lang=en")

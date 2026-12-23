@@ -10,6 +10,7 @@ and undoable from the page's saved drafts in the advanced Studio.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 
@@ -122,5 +123,100 @@ async def drop_home_title(db, body: HomeTitleIn, user) -> dict:
     page.draft_tree = json.loads(json.dumps(tree))
     await audit.log(db, "site_simple_home_title", "remove", user.id, getattr(user, "full_name", None),
                     changes={"page": page.slug, "node": body.node_id, "title": found["title"]})
+    await db.commit()
+    return await publish.publish_view(db)
+
+
+# --- Title cards become title bands (ADR-020 D9) --------------------------------------
+
+def _parent_column(tree, node_id):
+    """The column holding node `node_id` as a direct child, or None."""
+    for node in _walk(tree):
+        if node.get("type") == "column" and any(isinstance(k, dict) and k.get("id") == node_id
+                                                for k in node.get("children") or []):
+            return node
+    return None
+
+
+def band_card(tree, titles) -> dict | None:
+    """The white card an advanced-Studio page opens with (newPage.ts before ADR-020): the page's
+    first heading is level 1, says one of the page's titles, and its column holds nothing else.
+    {column_id, node_id, title:{ar?,en?}}; None when the page does not open that way or already
+    opens with a title band."""
+    first = next((n for n in _walk(tree) if n.get("type") in ("heading", "page_band")), None)
+    if first is None or first.get("type") != "heading" or _level(first) != 1:
+        return None
+    names = {_plain(v) for v in (titles or {}).values() if _plain(v)}
+    if not names or not set(_text(first).values()) & names:
+        return None
+    column = _parent_column(tree, first["id"])
+    if column is None or len(column.get("children") or []) != 1:
+        return None
+    return {"column_id": column["id"], "node_id": first["id"], "title": _text(first)}
+
+
+def with_band(tree: dict, found: dict) -> dict:
+    """`tree` with the title card's column holding a title band instead: the band prints the
+    page title in each language, so the heading's text is not copied. The column loses the card
+    surface (the band is its own)."""
+    out = copy.deepcopy(tree)
+    for node in _walk(out):
+        if node.get("id") == found["column_id"]:
+            band_id = "n_" + hashlib.sha256(("title-band|" + found["node_id"]).encode()).hexdigest()[:16]
+            node["children"] = [{"id": band_id, "type": "page_band", "settings": {}, "content": {}}]
+            node["settings"] = {"desktop": {"padding": "none"}}
+            return out
+    raise HTTPException(409, MSG_GONE)
+
+
+def band_pages(sv) -> list:
+    """[(page, found)] for every page visitors get that still opens with a title card. The home
+    page is left out: its title card is the «احذف العنوان المكرر» item above."""
+    from . import publish
+    home = home_page(sv)
+    out = []
+    for page, _role in sv.live_pages:
+        if home is not None and page.id == home.id:
+            continue
+        found = band_card(publish._tree(page), page.titles)
+        if found is not None:
+            out.append((page, found))
+    return out
+
+
+class TitleBandsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+async def title_bands(db, body: TitleBandsIn, user) -> dict:
+    """«حوّل كروت العناوين لشريط العنوان»: every page that opens with a title card gets a title
+    band in its place, in its draft (snapshotted first, like every save). Public after «انشر»."""
+    from app.platform.audit import service as audit
+    from . import publish
+    from .service import MSG_STALE, load_snapshot, state_token
+    snap = await load_snapshot(db, lock=True)
+    if body.state_token != state_token(snap):
+        await db.rollback()
+        raise HTTPException(409, MSG_STALE)
+    host, slug = await publish._host_and_slug(db)
+    sv = publish.survey(snap, host, slug, await publish._activations(db, host, slug))
+    found = band_pages(sv)
+    if not found:
+        await db.rollback()
+        raise HTTPException(409, MSG_GONE)
+    done = []
+    try:
+        for page, card in found:
+            tree = with_band(publish._tree(page), card)
+            await site_service.check_bound_tree(db, tree)
+            await site_service._snapshot_draft(db, page, user.id)
+            page.draft_tree = json.loads(json.dumps(tree))
+            done.append(page.slug)
+    except HTTPException:
+        await db.rollback()
+        raise
+    await audit.log(db, "site_simple_title_bands", "replace", user.id, getattr(user, "full_name", None),
+                    changes={"pages": done})
     await db.commit()
     return await publish.publish_view(db)

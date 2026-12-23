@@ -414,7 +414,7 @@ class StateView(Base):
         self.assertEqual(by_slug['shop']['role'], 'shop')
         self.assertTrue(by_slug['shop']['has_draft'])
         self.assertTrue(view['built'])
-        self.assertEqual(view['kit_version'], 1)
+        self.assertEqual(view['kit_version'], 2)
         self.assertEqual(view['answers']['name'], {'ar': 'وريا', 'en': 'Wirya'})
         self.assertEqual(view['can'], {'products': True, 'services': True})
         self.assertRegex(view['state_token'], r'^[0-9a-f]{64}$')

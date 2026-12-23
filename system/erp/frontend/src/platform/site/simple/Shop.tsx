@@ -25,9 +25,10 @@ export function BrandRow({shop,langs}:{shop?:ShopView;langs:('ar'|'en')[]}){
 }
 
 /** Whether the card's answer is what the header already says, in every site language. */
-export function sameShop(next:{name:Labels;logo:string|null;show_name:boolean},was:ShopView|undefined,langs:('ar'|'en')[]):boolean{
+export function sameShop(next:{name:Labels;logo:string|null;show_name:boolean;storefront?:boolean},was:ShopView|undefined,langs:('ar'|'en')[]):boolean{
  if(!was)return false;
- return langs.every(l=>(next.name[l]??'')===(was.name[l]?.trim()??''))&&(next.logo??null)===(was.logo??null)&&next.show_name===!!was.show_name;
+ return langs.every(l=>(next.name[l]??'')===(was.name[l]?.trim()??''))&&(next.logo??null)===(was.logo??null)&&next.show_name===!!was.show_name
+  &&(next.storefront===undefined||next.storefront===!!was.storefront);
 }
 
 /** «المحل»: the shop's name in each language, its logo, and whether the name shows next to the
@@ -37,6 +38,7 @@ export function ShopSheet({client,view,media,theme,onSaved,onClose}:{client:Menu
  const [name,setName]=useState<Labels>(()=>({...view.shop?.name}));
  const [logo,setLogo]=useState<string|null>(view.shop?.logo??null);
  const [showName,setShowName]=useState(!!view.shop?.show_name);
+ const [storefront,setStorefront]=useState(!!view.shop?.storefront);
  const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState('');
  const file=useRef<HTMLInputElement|null>(null);
  const draft:ShopView={name,logo,show_name:showName};
@@ -54,7 +56,7 @@ export function ShopSheet({client,view,media,theme,onSaved,onClose}:{client:Menu
   setBusy(true);setError('');
   const clean:Labels={};
   for(const l of langs){const v=name[l]?.trim();if(v)clean[l]=v}
-  const body={name:clean,logo,show_name:!!logo&&showName};
+  const body={name:clean,logo,show_name:!!logo&&showName,storefront};
   // Nothing changed: nothing to write, and no change waiting for «انشر» (round 6).
   if(sameShop(body,view.shop,langs)){setBusy(false);onClose();return}
   try{
@@ -82,6 +84,8 @@ export function ShopSheet({client,view,media,theme,onSaved,onClose}:{client:Menu
    </div>
    {logo&&<label className="sm-shop-show"><span className="sm-tgl"><input type="checkbox" role="switch" checked={showName} onChange={e=>setShowName(e.target.checked)}/><span/></span>
     <span><b>{t('اعرض الاسم جنب الشعار')}</b><small>{showName?t('الشعار والاسم جنب بعض.'):t('الشعار لوحده، والاسم بيتقري للي مش شايف الصورة.')}</small></span></label>}
+   <label className="sm-shop-show"><span className="sm-tgl"><input type="checkbox" role="switch" checked={storefront} onChange={e=>setStorefront(e.target.checked)}/><span/></span>
+    <span><b>{t('شكل المتجر الجديد')}</b><small>{storefront?t('هيدر فيه بحث وأقسام، وشريط تنقل تحت على الموبايل، وفوتر بأعمدة.'):t('الهيدر والفوتر زي ما هما دلوقتي.')}</small></span></label>
    {error&&<p className="sm-err" role="alert">{error}</p>}
    {!named&&<p className="sm-err" role="alert">{t('اكتب اسم المحل بالعربي أو بالإنجليزي.')}</p>}
    {view.live&&<p className="sm-hint">{t('التعديل ده بيظهر للناس لما تدوس «انشر».')}</p>}

@@ -252,8 +252,9 @@ class Settings(unittest.TestCase):
         self.assertEqual(header['brand'], 'وريا')
         self.assertEqual([link['href'] for link in header['links']], ['/', '/shop', '/services', '/contact'])
         self.assertEqual(header['links'][1]['labels'], {'ar': 'المتجر', 'en': 'Shop'})
-        self.assertEqual([i['icon'] for i in header['icons']], ['cart', 'user', 'whatsapp'])
-        self.assertEqual(header['icons'][2]['href'], 'https://wa.me/201067790350')
+        # ADR-020: WhatsApp first (the icon the storefront header keeps on a phone).
+        self.assertEqual([i['icon'] for i in header['icons']], ['whatsapp', 'user', 'cart'])
+        self.assertEqual(header['icons'][0]['href'], 'https://wa.me/201067790350')
         self.assertEqual(header['bar_links'], [{'label': 'لابتوبات', 'href': '/category/c/' + CAT_A},
                                                {'label': 'شاشات', 'href': '/category/c/' + CAT_B}])
         self.assertEqual((header['layout'], header['sticky']), ('inline', True))
@@ -261,6 +262,11 @@ class Settings(unittest.TestCase):
         self.assertEqual([link['href'] for link in footer['links']], ['/policies', '/contact', '/track'])
         self.assertEqual(footer['socials'][0]['href'], 'https://wa.me/201067790350')
         self.assertFalse(value['follow_workspace'])
+        # The storefront chrome (ADR-020): opted in, search on /shop, dark header and footer.
+        self.assertEqual(value['storefront']['version'], 1)
+        self.assertEqual((header['search_enabled'], header['search_target']), (True, '/shop'))
+        self.assertEqual(header['search_placeholder_labels'], {'ar': 'ابحث في المتجر', 'en': 'Search the shop'})
+        self.assertEqual((header['surface'], footer['surface']), ('dark', 'dark'))
         self.assertTrue(all(len(text) <= 120 for line in footer['lines'] for text in line.values()))
 
     def test_an_english_only_site_and_no_whatsapp(self):

@@ -5,6 +5,7 @@ import {PUBLISH_STRINGS} from './publishStrings';
 import {PHASE3_STRINGS} from './phase3Strings';
 import {TODAY_STRINGS} from './todayStrings';
 import {ROUND5_STRINGS} from './round5Strings';
+import {STOREFRONT_STRINGS} from './storefrontStrings';
 import {ROUND6_STRINGS} from './round6Strings';
 
 export const SIMPLE_STRINGS:Record<string,string>={
@@ -168,7 +169,7 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'دوس على أي كلام أو صورة أو منتج في موقعك وغيّره، وكل حاجة بتتحفظ لوحدها.':'Tap any text, photo or product on your site to change it. Everything saves by itself.',
  'الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.':'The bigger things (layers, columns and motion) are in advanced mode.',
 };
-Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS,PHASE3_STRINGS,TODAY_STRINGS,ROUND5_STRINGS,ROUND6_STRINGS);
+Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS,PHASE3_STRINGS,TODAY_STRINGS,ROUND5_STRINGS,ROUND6_STRINGS,STOREFRONT_STRINGS);
 addStrings(SIMPLE_STRINGS);
 
 export {t};

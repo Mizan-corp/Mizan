@@ -13,7 +13,9 @@ export type Fix =
  | {kind:'advanced';page_id:string|null}
  /** Done right from the list (round 5: the home page's extra title card). */
  | {kind:'action';action:'home_title';node_id:string}
- | {kind:'action';action:'contact_phone'};
+ | {kind:'action';action:'contact_phone'}
+ /** ADR-020: pages that open with the white card holding their name get the title band. */
+ | {kind:'action';action:'title_bands'};
 
 export type CheckItem = {
  id:'products'|'prices'|'photos'|'translation'|'phone'|'pages'|'links'|'services'|string;
@@ -31,6 +33,7 @@ export type CheckItem = {
  home?:boolean;
  catalog?:boolean;
  page?:string;
+ pages?:Partial<Record<'ar'|'en',string>>[];
  draft?:boolean;
  conflict?:boolean;
  unlinked?:string[];
@@ -87,6 +90,8 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   state:()=>call<PublishState>('GET'),
   publish:(s:Pick<PublishState,'audience_version'|'state_token'>)=>call<PublishResult>('POST',{audience_version:s.audience_version,state_token:s.state_token}),
   /** «احذف العنوان المكرر» on the home page; answers the list again. */
+  /** «حطّ شريط العنوان»: every title card becomes the title band, in the drafts; answers the list again. */
+  titleBands:(stateToken:string)=>call<PublishState>('POST',{state_token:stateToken},'/site/simple/title-bands'),
   homeTitle:(stateToken:string,nodeId:string)=>call<PublishState>('POST',{state_token:stateToken,node_id:nodeId},'/site/simple/home-title'),
   /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
   contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
@@ -185,6 +190,12 @@ export function itemView(i:CheckItem):ItemView{
    const say=(l?:Partial<Record<'ar'|'en',string>>)=>l?.[ui]||l?.[other]||'';
    return {tone,title:tf('الصفحة الرئيسية فيها عنوانين رئيسيين: «{title}» و«{hero}»',{title:say(i.title),hero:say(i.hero)}),
     detail:tf('عنوان الصفحة «{title}» فوق الواجهة مش محتاجه الزائر. بنشيله من المسودة، ويتشال من الموقع لما تنشر.',{title:say(i.title)}),action:t('احذف العنوان المكرر')};
+  }
+  case 'title_bands':{
+   const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
+   const names=(i.pages??[]).map(l=>l?.[ui]||l?.[other]||'').filter(Boolean);
+   return {tone,title:n===1&&names[0]?tf('صفحة «{page}» بتبدأ بكارت أبيض فيه اسمها',{page:names[0]}):countText(n,'title_cards'),
+    detail:t('بنحط مكانه شريط العنوان بألوان موقعك. بيتغيّر في المسودة، ويظهر للناس لما تنشر.'),action:t('حطّ شريط العنوان')};
   }
   case 'contact_phone':
    if(i.ok)return {tone,title:t('فورم التواصل هيطلب رقم الموبايل'),detail:t('الخانة بتظهر للعملاء مع النشر ده'),action:''};

@@ -28,7 +28,8 @@ class RoundFiveTests(base.LiveMenuTests):
         menu = await self.ok('GET', '/site/simple/menu')
         self.assertTrue(menu['footer']['follows'])
         self.assertEqual([x['href'] for x in menu['footer']['links']], ['/policies'])
-        self.assertEqual(menu['shop'], {'name': {'ar': 'شاي وقهوة', 'en': 'Tea and coffee'}, 'logo': None, 'show_name': False})
+        self.assertEqual(menu['shop'], {'name': {'ar': 'شاي وقهوة', 'en': 'Tea and coffee'}, 'logo': None, 'show_name': False,
+                                        'storefront': True})
         settings = await self.settings()
         self.assertEqual([x['href'] for x in settings['footer']['links']], ['/', '/shop', '/contact', '/policies'])
         self.assertEqual((await self.press()).status_code, 200)
@@ -50,7 +51,8 @@ class RoundFiveTests(base.LiveMenuTests):
         shop = await self.ok('PUT', '/site/simple/shop', {'token': menu['token'], 'name': {'ar': 'شاي وقهوة', 'en': 'Tea & Coffee'},
                                                          'logo': logo, 'show_name': True})
         self.assertEqual(shop['outcome'], 'draft')
-        self.assertEqual(shop['shop'], {'name': {'ar': 'شاي وقهوة', 'en': 'Tea & Coffee'}, 'logo': logo, 'show_name': True})
+        self.assertEqual(shop['shop'], {'name': {'ar': 'شاي وقهوة', 'en': 'Tea & Coffee'}, 'logo': logo, 'show_name': True,
+                                        'storefront': True})
         self.assertEqual(await self.settings(), live)
         self.assertEqual(await self.themes(), before)
         stale = await self.call('PUT', '/site/simple/shop', {'token': menu['token'], 'name': {'ar': 'x'}, 'logo': None, 'show_name': False})

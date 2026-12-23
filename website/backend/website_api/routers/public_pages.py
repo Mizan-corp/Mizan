@@ -732,7 +732,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             raise RouteRecordUnavailable()
     listing = None
     if has_card(tree):
-        resolved, listing = await resolve_cards(db, tree, ctx, page=listing_page)
+        resolved, listing = await resolve_cards(db, tree, ctx, page=listing_page, query=query)
     elif has_repeat(tree):
         from app.platform.site.storefront.composition import resolve_composition
         resolved = await resolve_composition(tree, scalar_registry(db), collection_registry(db), ctx,
@@ -745,6 +745,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     # A paged listing: page one is the canonical address and the series is described by
     # rel=prev/next, so the later pages never read as duplicates of it.
     pagination = None
+    listing_query = query.strip()[:80] if isinstance(query, str) and query.strip() else None
     if listing and pagination_base:
         number, pages = listing["page"], listing["pages"]
 
@@ -752,6 +753,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             # Same rule as every other internal link (render._site_link): the language
             # the page is served in travels when it is not the default one.
             url = f"{pagination_base}?p={n}"
+            if listing_query:
+                # The pages of a search stay that search (the header search, ADR-020).
+                url += "&q=" + quote(listing_query, safe="")
             return url + (f"&lang={lang}" if lang != default_lang else "")
 
         pagination = {"page": number, "pages": pages,

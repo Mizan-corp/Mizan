@@ -107,6 +107,9 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
    if(fix.action==='contact_phone'){
     setState(await client.contactPhone(s.state_token));
     setNote(t('ضفنا خانة الموبايل لفورم التواصل في المسودة. بتظهر للعملاء لما تنشر.'));
+   }else if(fix.action==='title_bands'){
+    setState(await client.titleBands(s.state_token));
+    setNote(t('حطّينا شريط العنوان مكان كروت العناوين في المسودات. بيظهر للناس لما تنشر، وتقدر ترجّع أي صفحة من المسودات المحفوظة في الوضع المتقدّم.'));
    }else{
     setState(await client.homeTitle(s.state_token,fix.node_id));
     setNote(t('شلنا العنوان المكرر من مسودة الصفحة الرئيسية. بيتشال من الموقع لما تنشر، وتقدر ترجّعه من المسودات المحفوظة في الوضع المتقدّم.'));

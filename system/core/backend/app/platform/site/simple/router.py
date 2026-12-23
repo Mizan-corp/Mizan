@@ -89,6 +89,13 @@ async def discard_menu(db: AsyncSession = Depends(get_db), user: User = Depends(
     return await menu.discard(db, user)
 
 
+@router.post("/title-bands")
+async def title_bands(data: titles.TitleBandsIn, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(require_enabled)):
+    """ADR-020: pages that open with a title card get the title band in their drafts."""
+    return await titles.title_bands(db, data, user)
+
+
 @router.post("/home-title")
 async def drop_home_title(data: titles.HomeTitleIn, db: AsyncSession = Depends(get_db),
                           user: User = Depends(require_enabled)):
