@@ -14,6 +14,7 @@ from app.platform.auth.models.user import User
 
 from . import menu
 from . import publish as publisher
+from . import sections
 from . import service
 from . import titles
 from . import translate
@@ -105,6 +106,18 @@ async def get_translations(db: AsyncSession = Depends(get_db), user: User = Depe
 async def put_translations(data: translate.TranslationsIn, db: AsyncSession = Depends(get_db),
                            user: User = Depends(require_enabled)):
     return await translate.put_translations(db, data, user)
+
+
+@router.get("/sections")
+async def sections_gallery(db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    """«+ أضف قسم»: the kinds this workspace can add and the shop's data their previews draw."""
+    return await sections.gallery(db)
+
+
+@router.post("/sections/{kind}")
+async def add_section(kind: str, data: sections.SectionIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    """One ready section, built like the kit's and checked inside its page. Writes nothing."""
+    return await sections.add(db, kind, data)
 
 
 # «النهارده في موقعك»: orders, service requests, messages and tracking lookups (ADR-017 A1).

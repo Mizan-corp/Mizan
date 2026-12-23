@@ -13,11 +13,14 @@ import {createPublishClient,statusLine} from '../publishModel';
 import {usePublishState} from '../Publish';
 import {createSimpleClient,type SimplePage,type SimpleState} from '../simpleApi';
 import {createEditClient} from './editApi';
-import {backgroundOf,backgroundSlot,change,findNode,history,iconItems,imageAlt,imageSrc,moveSection,readText,redo,removeSection,resolveTap,
- sectionHeading,sectionIndexOf,sectionKind,sectionLocked,sections,setAlt,setBackground,setIconText,setImage,setText,textIsPlain,undo,
+import {backgroundOf,backgroundSlot,change,findNode,groupAt,groupIndexOf,groupLocked,groupNode,groupRows,groups,history,iconItems,imageAlt,imageSrc,
+ insertRows,moveGroup,readText,redo,removeGroup,resolveTap,rowAfter,sectionHeading,sectionKind,sections,setAlt,setBackground,setIconText,
+ setImage,setText,textIsPlain,undo,
  type History,type Lang,type Target,type TextField} from './editModel';
-import {dropIndex,iconRow,inChrome,injectStyle,linkOf,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
+import {dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
 import {PhotoSheet,ProductSheet,Sheet,TextSheet} from './Sheets';
+import GallerySheet from './Gallery';
+import {optionsBody,type Gallery,type SectionKind,type SectionOptions} from './gallery';
 import {t,tf} from './editStrings';
 import '../toggle.css';
 import '../simple.css';
@@ -25,6 +28,7 @@ import './edit.css';
 
 const COACH_KEY='mizan.simple.edit.coach';
 const I={
+ plus:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>,
  pages:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>,
  undo:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>,
  redo:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>,
@@ -45,6 +49,7 @@ type SheetState=
  | {kind:'icon';target:Extract<Target,{kind:'icon'}>}
  | {kind:'image'|'background';id:string}
  | {kind:'product';productId:string}
+ | {kind:'gallery';after:number|null}
  | {kind:'pages'}|{kind:'more'};
 type Toast={msg:string;action?:{label:string;run:()=>void}};
 type Save='idle'|'saving'|'saved'|'error'|'conflict';
@@ -86,10 +91,16 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  const [device,setDevice]=useState<'mobile'|'desktop'>(wideScreen()?'desktop':'mobile');
  const [customer,setCustomer]=useState(false);
  const [sel,setSel]=useState<number|null>(null);
- const [sheet,setSheet]=useState<SheetState|null>(null);
+ const [sheet,setSheetState]=useState<SheetState|null>(null);
+ // A sheet covers the note at the bottom, so opening one puts the note away.
+ const setSheet=(next:SheetState|null)=>{if(next)setToast(null);setSheetState(next)};
  const [toast,setToast]=useState<Toast|null>(null);
  const [coach,setCoach]=useState(()=>!seenCoach());
  const [save,setSave]=useState<Save>('idle');
+ // «+ أضف قسم»: what this workspace can add, and the shop's data the previews draw
+ const [gallery,setGallery]=useState<Gallery|null>(null);
+ const loadGallery=useCallback(()=>{edit.gallery().then(setGallery).catch(()=>setGallery(null))},[edit]);
+ useEffect(()=>{loadGallery()},[loadGallery]);
  // «اتحفظ» shows for a moment after each save, then the line says what is published
  const [justSaved,setJustSaved]=useState(false);
  useEffect(()=>{
@@ -219,8 +230,11 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  async function leave(then:()=>void){await flush();then()}
 
  // ---- sections ----
+ // `sel` is a section as the owner sees it: a group of rows (a title band goes with its cards).
  const rows=sections(hist?.tree);
- const selRow=sel!==null?rows[sel]??null:null;
+ const spans=groups(hist?.tree);
+ const selRows=sel!==null&&hist?groupRows(hist.tree,sel):[];
+ const selRow=selRows.length?groupNode(selRows):null;
  function sectionLabel(row:PageNode){
   const kind=sectionKind(row);
   const heading=sectionHeading(row,lang);
@@ -229,17 +243,38 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  }
  function move(from:number,to:number){
   if(!hist)return;
-  const next=moveSection(hist.tree,from,to);
+  const next=moveGroup(hist.tree,from,to);
   if(next===hist.tree)return;
   apply(next);setSel(to);reveal.current=true;
   say(t('اتنقل القسم'),{label:t('رجّعه'),run:()=>{setHist(h=>h?undo(h):h);setSel(from)}});
  }
  function remove(i:number){
   if(!hist)return;
-  const next=removeSection(hist.tree,i);
+  const next=removeGroup(hist.tree,i);
   if(next===hist.tree)return;
   apply(next);setSel(null);
   say(t('اتمسح القسم'),{label:t('رجّعه'),run:()=>{setHist(h=>h?undo(h):h);setSel(i)}});
+ }
+
+ function openGallery(after:number|null){
+  if(!gallery){loadGallery();say(t('بنجهّز الأقسام…'));return}
+  setSheet({kind:'gallery',after});
+ }
+ async function addSection(kind:SectionKind,o:SectionOptions,after:number|null):Promise<string|null>{
+  const tree=treeRef.current,id=pageRef.current;
+  if(!tree||!id)return t('الصفحة لسه بتحمّل.');
+  const at=rowAfter(tree,after);
+  try{
+   const r=await edit.addSection(kind,{page_id:id,tree,at,lang,options:optionsBody(kind,o)});
+   const next=insertRows(treeRef.current??tree,at,r.rows);
+   apply(next);setSheet(null);
+   const g=groupAt(next,at);
+   setSel(g);reveal.current=true;
+   say(t('اتضاف القسم'),{label:t('رجّعه'),run:()=>{setHist(h=>h?undo(h):h);setSel(null)}});
+   return null;
+  }catch(e){
+   return e instanceof SiteApiError&&e.detail&&e.status<500?e.detail:t('مقدرناش نضيف القسم. جرّب تاني.');
+  }
  }
 
  // ---- taps on the page ----
@@ -259,7 +294,8 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
    return;
   }
   const chain=tapChain(el);
-  const index=sectionIndexOf(tree,chain);
+  if(el.closest?.('[data-mzx-add]')){openGallery(sel);return}
+  const index=groupIndexOf(tree,chain);
   setSel(index);
   const target=resolveTap(tree,chain,productsRef.current,iconRow(el));
   switch(target.kind){
@@ -297,16 +333,17 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
   if(!doc||!tree)return;
   if(customer){markEditable(doc,()=>null);markSection(doc,null,'');return}
   markEditable(doc,id=>resolveTap(tree,[id],productsRef.current).kind);
-  const el=markSection(doc,selRow?.id??null,selRow?sectionLabel(selRow):'',reveal.current);
+  const el=markSection(doc,selRows.map(r=>r.id),selRow?sectionLabel(selRow):'',reveal.current);
+  markAddHere(doc,selRows.length&&!sheet?selRows[selRows.length-1].id:null,t('+ أضف قسم هنا'));
   const frame=frameEls.current.get(shownRef.current);
   // only once the page is drawn in its new order: the section then sits at its new place
   const drawnAt=el?.parentElement?Array.from(el.parentElement.children).filter(c=>c.classList.contains('mz-node')).indexOf(el):-1;
-  if(reveal.current&&el&&frame&&drawnAt===sel){
+  if(reveal.current&&el&&frame&&sel!==null&&drawnAt===spans[sel]?.start){
    reveal.current=false;
    const top=frame.getBoundingClientRect().top+el.getBoundingClientRect().top;
    if(top<80||top>innerHeight*0.6)scrollBy?.({top:top-90,behavior:'smooth'});
   }
- },[shown,sel,customer,hist?.tree,lang]);
+ },[shown,sel,customer,hist?.tree,lang,sheet]);
 
  // keep what is being edited in sight, above the sheet
  useEffect(()=>{
@@ -328,7 +365,9 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  const [dropAt,setDropAt]=useState<number|null>(null);
  function boxes(){
   const doc=visibleDoc();
-  return doc?sectionBoxes(doc,rows.map(r=>r.id)):[];
+  if(!doc)return [];
+  const each=sectionBoxes(doc,rows.map(r=>r.id));
+  return spans.map(g=>({top:each[g.start]?.top??0,bottom:each[g.end]?.bottom??0}));
  }
  function dragStart(e:ReactPointerEvent<HTMLButtonElement>){
   if(sel===null)return;
@@ -379,7 +418,7 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  function renderSheet(){
   if(!sheet||!hist)return null;
   const tree=hist.tree;
-  const rowOf=(id:string)=>{const i=sectionIndexOf(tree,[id]);return i===null?null:rows[i]??null};
+  const rowOf=(id:string)=>{const g=groupIndexOf(tree,[id]);return g===null?null:groupNode(groupRows(tree,g))};
   if(sheet.kind==='text'){
    const {id,field,type}=sheet.target;
    const n=findNode(tree,id);
@@ -418,9 +457,12 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
      <i className="sm-dot" aria-hidden/><span className="sm-opt-t"><b>{titleOf(p)}</b><small dir="ltr" className="ed-addr">/{p.is_home?'':p.slug}</small></span></button>)}
    </div>
   </Sheet>;
+  if(sheet.kind==='gallery'&&gallery){const after=sheet.after;return <GallerySheet gallery={gallery} tree={tree} lang={lang} uiLang={uiLang} media={media}
+   onAdd={(kind,o)=>addSection(kind,o,after)} onClose={()=>setSheet(null)}/>}
   if(sheet.kind==='more')return <Sheet title={t('المزيد')} onClose={()=>setSheet(null)}>
    <div className="sm-opts sm-opts-tight">
     <button type="button" className="sm-opt" onClick={()=>void leave(onBack)}><span className="sm-opt-t"><b>{t('ارجع لصفحة موقعك')}</b><small>{t('الصفحات والنشر والإعدادات')}</small></span></button>
+    {!wide&&<button type="button" className="sm-opt" disabled={!canRedo} onClick={()=>{setSheet(null);setHist(h=>h?redo(h):h)}}><span className="sm-opt-t"><b>{t('إعادة')}</b><small>{t('ترجّع اللي اتعمل بعد «تراجع»')}</small></span></button>}
     <button type="button" className="sm-opt" onClick={()=>{setSheet(null);setCustomer(true);setSel(null)}}><span className="sm-opt-t"><b>{t('شوفه زي العميل')}</b></span></button>
     <button type="button" className="sm-opt" onClick={()=>void leave(()=>location.assign(advancedHref))}><span className="sm-opt-t"><b>{t('وضع متقدّم للصفحة دي')}</b><small>{t('الاستوديو الكامل على الصفحة دي بالظبط')}</small></span></button>
     <button type="button" className="sm-opt" onClick={()=>{setSheet(null);setCoach(true)}}><span className="sm-opt-t"><b>{t('اعرض الشرح تاني')}</b></span></button>
@@ -431,8 +473,8 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
  }
 
  const canUndo=!!hist?.past.length,canRedo=!!hist?.future.length;
- const slot=selRow?backgroundSlot(selRow):null;
- const locked=selRow?sectionLocked(selRow):false;
+ const slot=selRows.length===1?backgroundSlot(selRows[0]):null;
+ const locked=sel!==null&&hist?groupLocked(hist.tree,sel):false;
 
  return <div dir={uiDir(uiLang)} lang={uiLang} className={'mz-home mz-simple ed'+(wide?' is-wide':'')+(customer?' is-customer':'')+(sheet&&wide?' has-panel':'')}>
   <header className="ed-top">
@@ -475,19 +517,20 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
   {selRow&&!customer&&!sheet&&<div className="ed-seltool" role="toolbar" aria-label={sectionLabel(selRow)}>
    <button type="button" className="ed-handle" aria-label={t('اسحب')} onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}>{I.grip}</button>
    <button type="button" aria-label={t('لفوق')} disabled={sel===0} onClick={()=>sel!==null&&move(sel,sel-1)}>{I.up}</button>
-   <button type="button" aria-label={t('لتحت')} disabled={sel===rows.length-1} onClick={()=>sel!==null&&move(sel,sel+1)}>{I.dn}</button>
+   <button type="button" aria-label={t('لتحت')} disabled={sel===spans.length-1} onClick={()=>sel!==null&&move(sel,sel+1)}>{I.dn}</button>
    {slot&&<button type="button" className="ed-wordbtn" onClick={()=>setSheet({kind:'background',id:slot})}>{I.photo}<span>{t('صورة')}</span></button>}
    {locked?<span className="ed-locked">{t('جزء أساسي من الصفحة')}</span>
-    :<button type="button" className="ed-wordbtn" disabled={rows.length<=1} onClick={()=>sel!==null&&remove(sel)}>{I.trash}<span>{t('امسح')}</span></button>}
+    :<button type="button" className="ed-wordbtn" disabled={spans.length<=1} onClick={()=>sel!==null&&remove(sel)}>{I.trash}<span>{t('امسح')}</span></button>}
    <button type="button" className="ed-x" aria-label={t('اقفل')} onClick={()=>setSel(null)}>{I.x}</button>
   </div>}
 
   {customer&&!wide&&<button type="button" className="mz-btn primary ed-back" onClick={()=>setCustomer(false)}>{t('ارجع للتعديل')}</button>}
 
   {!customer&&<nav className="ed-bar" aria-label={t('عدّل موقعك')}>
+   <button type="button" className="ed-plus" onClick={()=>openGallery(sel)}>{I.plus}<span>{t('أضف قسم')}</span></button>
    <button type="button" onClick={()=>setSheet({kind:'pages'})}>{I.pages}<span>{t('الصفحات')}</span></button>
    <button type="button" disabled={!canUndo} onClick={()=>setHist(h=>h?undo(h):h)}>{I.undo}<span>{t('تراجع')}</span></button>
-   <button type="button" disabled={!canRedo} onClick={()=>setHist(h=>h?redo(h):h)}>{I.redo}<span>{t('إعادة')}</span></button>
+   {wide&&<button type="button" disabled={!canRedo} onClick={()=>setHist(h=>h?redo(h):h)}>{I.redo}<span>{t('إعادة')}</span></button>}
    {!wide&&<button type="button" onClick={()=>{setCustomer(true);setSel(null)}}>{I.eye}<span>{t('شوفه زي العميل')}</span></button>}
    {onToday&&<button type="button" className="ed-today" aria-label={todayNew?tf('النهارده: {n} جديد',{n:todayNew}):t('النهارده')} onClick={()=>void leave(onToday)}>{I.inbox}{todayNew>0&&<i className="ed-badge" aria-hidden>{todayNew>99?'99+':todayNew}</i>}<span>{t('النهارده')}</span></button>}
    <button type="button" onClick={()=>setSheet({kind:'more'})}>{I.more}<span>{t('المزيد')}</span></button>
