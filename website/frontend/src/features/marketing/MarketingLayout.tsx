@@ -25,6 +25,7 @@ import { MizanCursor } from "@/components/motion/MizanCursor";
 import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
 import { pageTransitionVariant } from "@/lib/motion";
 import { appUrl } from "@/lib/urls";
+import { TRIAL_DAYS } from "@/lib/plans";
 import { openWithSession } from "@/lib/handoff";
 import { useOwner } from "@app/lib/ownerSession";
 import { signOutEverywhere } from "@app/features/session/SessionRoutes";
@@ -387,7 +388,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                         to="/signup"
                         className="flex min-h-[44px] items-center justify-center rounded-full bg-[#651E2C] text-xs font-semibold text-[#FAF6F0] hover:bg-[#521723]"
                       >
-                        {isAr ? "ابدأ تجربة مجانية (14 يوماً)" : "Start Free Trial (14 Days)"}
+                        {isAr ? `ابدأ تجربة مجانية (${TRIAL_DAYS} يومًا)` : `Start Free Trial (${TRIAL_DAYS} Days)`}
                       </Link>
                     </>
                   )}

@@ -1,24 +1,11 @@
-"""Business sectors, plans and onboarding defaults shared by every Mizan service.
+"""Business sectors and onboarding defaults shared by every Mizan service (plans and the
+trial are in app/catalog/plans.json).
 
 Used by the website (signup/onboarding), the system (tenant resolution) and the
 admin panel (tenant provisioning).
 """
 
 from app.catalog import GENERAL, activities
-
-TRIAL_DAYS = 14
-
-PLANS = [
-    {"id": "starter", "name": "باقة البداية (Starter)", "price_egp": 450,
-     "tagline": "للمتاجر والمنشآت الناشئة — فرع واحد متكامل",
-     "features": ["فرع واحد · حتى 5 مستخدمين", "نقطة بيع + مخزون + مبيعات", "طباعة إيصالات حرارية 80mm/58mm", "شاشات مطبخ KDS أو ماسح باركود"]},
-    {"id": "pro", "name": "باقة المحترفين (Pro)", "price_egp": 850, "popular": True,
-     "tagline": "الأكثر طلباً — صالات الجيم، المطاعم، والسلاسل",
-     "features": ["حتى 3 فروع · 15 مستخدمًا", "كافة كوليكشنات الأنشطة (نوادي، مطاعم، مدارس)", "بيانات كل منشأة معزولة ومحمية", "رواتب وموظفون HR ونسخ احتياطي يومي"]},
-    {"id": "enterprise", "name": "باقة المؤسسات (Enterprise)", "price_egp": 1950,
-     "tagline": "لسلاسل الأعمال الكبرى والمشاريع متعددة الفروع",
-     "features": ["فروع ومستخدمون بلا حدود", "خادم VPS مخصص مع عزل أمني فائق", "ترخيص نسخة سطح مكتب أوفلاين (.exe)", "دومين مخصص وتخزين سحابي غير محدود"]},
-]
 
 # Activities come from app/catalog/activities.json (ADR-006); these names stay for callers.
 SECTORS = [a for a in activities() if a != GENERAL]

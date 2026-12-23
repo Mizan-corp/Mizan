@@ -53,11 +53,17 @@ async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User) -> Sa
     return sale
 
 
+async def _invoice_limit(db: AsyncSession, user: User) -> None:
+    """The plan's monthly limit of confirmed sales invoices, checked before a sale becomes one
+    (a new sale, a confirmed draft or quotation). Drafts and quotations are never limited."""
+    if user.tenant_id:
+        from app.platform.billing.services.plan_gating import check_sales_volume_limit
+        await check_sales_volume_limit(db, user.tenant_id)
+
+
 @router.post("", response_model=SaleOut)
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
-    if current_user.tenant_id:
-        from app.platform.billing.services.plan_gating import check_sales_volume_limit
-        await check_sales_volume_limit(db, current_user.tenant_id)
+    await _invoice_limit(db, current_user)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     sale = await sale_service.create_sale(db, data, current_user.id, actor=current_user)
 
@@ -97,6 +103,7 @@ async def list_drafts(limit: int = Query(100, ge=1, le=200), offset: int = Query
 async def confirm_draft(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos"))):
     """Confirm a draft sale — deduct stock, assign invoice number."""
     await _sale_in_reach(db, sale_id, current_user)
+    await _invoice_limit(db, current_user)
     return await sale_service.confirm_draft_sale(db, sale_id, current_user.id, actor=current_user)
 
 
@@ -311,6 +318,7 @@ async def confirm_quotation(sale_id: uuid.UUID, data: ConfirmQuotationRequest | 
     """A quotation becomes a confirmed sale; its money goes into the user's own open shift's
     drawer, a safe, a wallet, or the customer's account."""
     await _sale_in_reach(db, sale_id, current_user)
+    await _invoice_limit(db, current_user)
     return await sale_service.confirm_quotation(
         db, sale_id, current_user.id,
         destination=data.destination if data else "drawer",

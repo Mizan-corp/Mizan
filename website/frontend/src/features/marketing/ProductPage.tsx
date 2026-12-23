@@ -17,6 +17,7 @@ const MizanModularArchitectureShowcase = lazy(() =>
 );
 import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
 import { useTranslation } from "@/i18n";
+import { TRIAL_DAYS } from "@/lib/plans";
 
 export default function ProductPage() {
   const { locale } = useTranslation();
@@ -276,8 +277,8 @@ export default function ProductPage() {
             </h2>
             <p className="text-xs sm:text-sm text-[#E7D6C1]/80 max-w-md mx-auto">
               {isAr
-                ? "ابدأ تجربتك المجانية لمدة 14 يوماً بدون الحاجة لبطاقة دفع."
-                : "Start your free 14-day trial: no card, instant cloud setup."}
+                ? `ابدأ تجربتك المجانية لمدة ${TRIAL_DAYS} يومًا بدون الحاجة لبطاقة دفع.`
+                : `Start your free ${TRIAL_DAYS}-day trial: no card, instant cloud setup.`}
             </p>
             <div className="pt-2">
               <MizanMagnetic>

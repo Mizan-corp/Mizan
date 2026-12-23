@@ -105,13 +105,16 @@ one, a workspace can change to it ([ADR-012](docs/decisions/ADR-012-running-acti
 | | Trial | Starter | Pro | Enterprise |
 |---|:---:|:---:|:---:|:---:|
 | **Price / month** | Free · 14 days | 450 EGP | 850 EGP | 1,950 EGP |
-| **Price / year** | — | 4,500 EGP | 8,500 EGP | 19,500 EGP |
+| **Price / year** (10 months) | — | 4,500 EGP | 8,500 EGP | 19,500 EGP |
 | **Users** | 3 | 5 | 15 | Unlimited |
 | **Branches** | 1 | 1 | 3 | Unlimited |
-| **Sales invoices / month** | 100 | 500 | 5,000 | Unlimited |
-| **Industries** | Core | Core + Phase 1 | Phases 1–3 | All 30 |
+| **Confirmed sales invoices / month** | 100 | 500 | 5,000 | Unlimited |
+| **Storage** | 1 GB | 5 GB | 20 GB | 100 GB |
+| **Business activities** | All | All | All | All |
 
-Prices come from `system/core/backend/app/platform/billing/plans.py`, which is the source of truth.
+The monthly invoice limit counts confirmed sales invoices only; quotations, drafts, returns,
+cancelled invoices and the sample data don't count. Everything above comes from one file,
+`system/core/backend/app/catalog/plans.json`: billing enforces it and every screen prints it.
 
 ---
 

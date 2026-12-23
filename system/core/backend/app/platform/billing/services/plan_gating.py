@@ -6,12 +6,14 @@ from datetime import UTC, datetime
 from typing import Any, Dict
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.catalog.plans import invoice_limit_text
 from app.platform.billing.plans import get_plan, get_plan_limits
+from app.platform.tenancy import clock
 from app.activities.general.modules.inventory.models.product import Product
-from app.activities.general.modules.sales.models.sale import Sale
+from app.activities.general.modules.sales.models.sale import Sale, SaleStatus
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
@@ -94,22 +96,40 @@ async def check_branch_creation_limit(db: AsyncSession, tenant_id: uuid.UUID) ->
         )
 
 
+def counted_invoice():
+    """The sales rows the monthly invoice limit counts (plans.json "invoice_limit"): confirmed
+    sales invoices. A return is its own row (status 'returned', return_of set) and never counts;
+    quotations, drafts and cancelled invoices don't either, nor the sample data (is_demo). A sale
+    partly returned stays confirmed and counts."""
+    return and_(Sale.status == SaleStatus.confirmed, Sale.return_of.is_(None), Sale.is_demo.is_(False))
+
+
+def month_start() -> datetime:
+    """The first moment of the workspace's current month (Africa/Cairo, PLAT-8)."""
+    return clock.day_start(clock.today().replace(day=1))
+
+
+async def monthly_invoice_count(db: AsyncSession, tenant_id: uuid.UUID) -> int:
+    """Confirmed sales invoices dated this month (the sale's date: a draft or quotation confirmed
+    later keeps the date it was made)."""
+    stmt = select(func.count(Sale.id)).where(Sale.tenant_id == tenant_id, counted_invoice(),
+                                             Sale.created_at >= month_start())
+    return (await db.execute(stmt)).scalar() or 0
+
+
 async def check_sales_volume_limit(db: AsyncSession, tenant_id: uuid.UUID) -> None:
-    """Check if tenant has reached monthly sales volume quota."""
+    """Refuse a new confirmed sales invoice once the month's limit is reached. Called before a
+    sale is made confirmed (a new sale, or a draft or quotation being confirmed); saving a draft
+    or a quotation, and returns, are never limited."""
     tenant = await check_tenant_active_and_writable(db, tenant_id)
-    limits = get_plan_limits(tenant.plan)
-    max_sales = limits["max_monthly_sales"]
-
-    now = datetime.now(UTC)
-    first_of_month = datetime(now.year, now.month, 1, tzinfo=UTC)
-
-    stmt = select(func.count(Sale.id)).where(Sale.tenant_id == tenant_id, Sale.created_at >= first_of_month)
-    sales_this_month = (await db.execute(stmt)).scalar() or 0
-
-    if sales_this_month >= max_sales:
+    max_sales = get_plan_limits(tenant.plan)["max_monthly_sales"]
+    used = await monthly_invoice_count(db, tenant_id)
+    if used >= max_sales:
+        counts, rule = invoice_limit_text("ar")
         raise HTTPException(
             status_code=403,
-            detail=f"تجاوزت الحد الأقصى للمبيعات الشهرية المسموح بها في باقتك ({sales_this_month}/{max_sales}). يرجى ترقية باقتك للاستمرار في إصدار الفواتير.",
+            detail=f"وصلت إلى حد {counts} الشهري في باقتك ({used}/{max_sales}). {rule} "
+                   "يمكنك حفظ الفاتورة كمسودة، أو ترقية باقتك من لوحة المالك.",
         )
 
 
@@ -144,13 +164,8 @@ async def get_tenant_limits_and_usage(db: AsyncSession, tenant_id: uuid.UUID) ->
         )
     ).scalar() or 0
 
-    # 3. Monthly Sales
-    first_of_month = datetime(now.year, now.month, 1, tzinfo=UTC)
-    monthly_sales_count = (
-        await db.execute(
-            select(func.count(Sale.id)).where(Sale.tenant_id == tenant_id, Sale.created_at >= first_of_month)
-        )
-    ).scalar() or 0
+    # 3. Confirmed sales invoices this month (what the limit counts)
+    monthly_sales_count = await monthly_invoice_count(db, tenant_id)
 
     # 4. Products Count (indicative of storage)
     products_count = (

@@ -34,8 +34,9 @@ self-serve signup with the 3-step onboarding wizard, contact, the legal pages, a
 - **Arabic and English.** Arabic at `/…`, English under `/en/…` for the pages in `EN_PAGES`
   (`src/seo/paths.ts`); the address decides the language. Link with `Link` from
   `@app/seo/LocaleLink` so English pages stay English.
-- **Plans** in the structured data come from `src/seo/plans.snapshot.json`: refresh it from the live
-  API with `npm run seo:plans -w website/frontend`.
+- **Plans** (prices, trial, limits, plan features) everywhere on the site, the structured data
+  included, come from the one plans file billing enforces, `system/core/backend/app/catalog/plans.json`,
+  through `@/lib/plans`.
 - **Fonts and images:** self-hosted fonts (`scripts/build-fonts.py` writes `src/assets/fonts/` and
   `src/fonts.css`); social images and icons (`npm run seo:og`, Python Playwright, writes `public/og/`
   and `public/icons/`). Both are committed; neither runs in the image build.

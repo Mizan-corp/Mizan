@@ -4,11 +4,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 describe("marketing claims", () => {
-  const roots = [join(__dirname, "../../features"), join(__dirname, "../../../../../system/core/frontend/src/lib/plans.ts")];
+  const roots = [
+    join(__dirname, "../../features"),
+    join(__dirname, "../../../../../system/core/frontend/src/lib/plans.ts"),
+    join(__dirname, "../../../../../system/core/backend/app/catalog/plans.json"),
+  ];
   const files: string[] = [];
   const collect = (p: string) => {
     if (statSync(p).isDirectory()) readdirSync(p).forEach((f) => collect(join(p, f)));
-    else if (/\.(ts|tsx)$/.test(p) && !p.includes("__tests__") && !p.includes("/developers/")) files.push(p);
+    else if (/\.(ts|tsx)$|plans\.json$/.test(p) && !p.includes("__tests__") && !p.includes("/developers/")) files.push(p);
   };
   roots.forEach(collect);
   const banned = [/ZATCA/, /متوافق[ةه]? مع (منظومة )?ETA/, /ETA[- ]?(tax-)?compliant/i, /e-Invoice compliance/i,

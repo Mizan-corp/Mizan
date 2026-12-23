@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { actions, useAction, useWorkspaces, type WorkspaceRow } from "@app/lib/data";
 import { ago, date, errorText, money, num, PLANS, planLabel, pulse, SECTOR_OPTIONS, sectorLabel, trialText, MODES } from "@app/lib/format";
+import { TRIAL_DAYS } from "@/lib/plans";
 import {
   Badge,
   Button,
@@ -40,7 +41,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
     sector: "retail",
     scale: "small",
     plan: "trial",
-    trial_days: 14,
+    trial_days: TRIAL_DAYS,
     owner_full_name: "",
     owner_username: "",
     owner_password: "",

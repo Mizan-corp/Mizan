@@ -14,6 +14,7 @@ import { MarketingLayout } from "./MarketingLayout";
 import { Button } from "@/components/kit/button";
 import { useTranslation } from "@/i18n";
 import { assetUrl } from "@/lib/utils";
+import { TRIAL_DAYS } from "@/lib/plans";
 
 interface InventoryItem {
   code: string;
@@ -490,7 +491,7 @@ export default function FeatureDetailPage() {
                   size="lg"
                   className="rounded-xl bg-[#651E2C] px-8 py-3.5 text-xs font-bold text-white shadow-md hover:bg-[#521723]"
                 >
-                  <span>{isAr ? "ابدأ تجربة الـ 14 يوماً مجاناً" : "Start 14-Day Free Trial"}</span>
+                  <span>{isAr ? `ابدأ تجربة الـ ${TRIAL_DAYS} يومًا مجانًا` : `Start ${TRIAL_DAYS}-Day Free Trial`}</span>
                   <ArrowIcon className="size-4 ms-2" />
                 </Button>
                 <Button

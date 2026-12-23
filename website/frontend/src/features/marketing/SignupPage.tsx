@@ -18,6 +18,7 @@ import { sound } from "@/lib/sound";
 import { MizanLogo } from "@/components/MizanLogo";
 import { useTranslation } from "@/i18n";
 import { appUrl } from "@/lib/urls";
+import { ALL_ACTIVITIES, TRIAL_SUMMARY } from "@/lib/plans";
 import { openWithSession } from "@/lib/handoff";
 import { useOwner } from "@app/lib/ownerSession";
 import { track } from "@app/analytics";
@@ -141,9 +142,7 @@ export default function SignupPage() {
           </h2>
 
           <p className="text-xs sm:text-sm text-[#E7D6C1]/80 leading-relaxed font-light">
-            {isAr
-              ? "تجربة سحابية مجانية لمدة 14 يوماً. بدون بطاقة ائتمانية وبجاهزية تشغيل فورية."
-              : "A free 14-day trial. No credit card required. Ready in a minute."}
+            {isAr ? `${TRIAL_SUMMARY.ar} ${ALL_ACTIVITIES.ar}.` : `${TRIAL_SUMMARY.en} ${ALL_ACTIVITIES.en}.`}
           </p>
 
           <div className="pt-4 flex flex-col gap-2 text-start text-xs text-[#E7D6C1]/90 bg-white/5 p-4 rounded-2xl border border-white/10">

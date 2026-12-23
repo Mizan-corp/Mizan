@@ -409,6 +409,11 @@ async def test_only_test_owners_can_pay_while_set(monkeypatch):
         h = await login(c, owner)
         plans = (await c.get("/account/plans", headers=h)).json()
         assert plans["online_payment"] is True and plans["test_mode"] is True
+        # The plans file (app/catalog/plans.json): paid plans, a year at 10 months, its notes.
+        assert [(p["id"], p["price_monthly_egp"], p["price_annual_egp"]) for p in plans["plans"]] == [
+            ("starter", 450, 4500), ("pro", 850, 8500), ("enterprise", 1950, 19500)]
+        assert plans["annual_months_charged"] == 10 and plans["all_activities"] == "كل الأنشطة على كل الباقات"
+        assert "عروض الأسعار" in plans["invoice_limit_rule"]
         r = await c.post(f"/account/workspaces/{tenant.id}/checkout", headers=h, json={"plan": "pro"})
         assert r.status_code == 200, r.text
 

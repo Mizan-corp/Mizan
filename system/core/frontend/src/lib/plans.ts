@@ -1,142 +1,78 @@
+import data from "../../../backend/app/catalog/plans.json";
+
+/* The plans come from the one plans file, app/catalog/plans.json, which billing also enforces.
+   Never type a price, limit or plan feature here or in a screen. */
+
+type Lang = "ar" | "en";
+export type Text = Record<Lang, string>;
+
+export interface PlanLimits {
+  max_users: number;
+  max_branches: number;
+  /** Confirmed sales invoices a month (see INVOICE_LIMIT). */
+  max_monthly_sales: number;
+  max_storage_mb: number;
+}
+
 export interface Plan {
   id: string;
   name: string;
+  /** The plan's short name in badges and lists ("البداية" / "Starter"). */
+  short: Text;
   price_egp: number;
   price_annual_egp: number;
   popular?: boolean;
   tagline: string;
-  maxUsers: number;
-  maxStorageMb: number;
   features: string[];
-  recommendedFor: string;
-  /** English copy for the website's English pricing page (ADR-016); same claims as the Arabic. */
-  en: { name: string; tagline: string; recommendedFor: string; features: string[] };
+  limits: PlanLimits;
+  /** English copy for the English pages (ADR-016); same claims as the Arabic. */
+  en: { name: string; tagline: string; features: string[] };
 }
 
-/* Canonical SaaS plans aligned with Admoon control plane and platform API */
-export const PLANS: Plan[] = [
-  {
-    id: "trial",
-    name: "الباقة التجريبية (Trial)",
-    price_egp: 0,
-    price_annual_egp: 0,
-    tagline: "تجربة سحابية كاملة لمدة 14 يوماً بلا بطاقة دفع",
-    maxUsers: 3,
-    maxStorageMb: 2048,
-    recommendedFor: "استكشاف إمكانيات المنصة وتجربة الكوليكشن التجاري",
-    features: [
-      "نقطة بيع سريعة POS + فواتير فورية",
-      "إدارة المخزون والموردين والعملاء",
-      "تقارير مبيعات وورديات يومية",
-      "دعم فني عبر البريد وتحديثات سحابية",
-    ],
-    en: {
-      name: "Trial",
-      tagline: "The full cloud service for 14 days, no card needed",
-      recommendedFor: "Exploring the platform and trying the retail setup",
-      features: [
-        "Fast point of sale with instant invoices",
-        "Inventory, suppliers and customers",
-        "Daily sales and shift reports",
-        "Support by email, with cloud updates",
-      ],
-    },
-  },
-  {
-    id: "starter",
-    name: "باقة البداية (Starter)",
-    price_egp: 450,
-    price_annual_egp: 4500,
-    tagline: "للمتاجر والمنشآت الناشئة — فرع واحد متكامل",
-    maxUsers: 5,
-    maxStorageMb: 5120,
-    recommendedFor: "المحلات الفردية، الكافيهات الصغيرة، والمكاتب الخدمية",
-    features: [
-      "حتى 5 مستخدمين بصلاحيات دورية محددة",
-      "كافة مزايا نقاط البيع وإدارة المستودع",
-      "محرك طباعة إيصالات حرارية 80mm/58mm",
-      "أرشفة سحابية وتنبيهات نواقص المخزون",
-      "شاشات مطبخ KDS أو ماسح باركود سريع",
-    ],
-    en: {
-      name: "Starter",
-      tagline: "For new shops and small businesses: one complete branch",
-      recommendedFor: "Single shops, small cafés and service offices",
-      features: [
-        "Up to 5 users with role-based permissions",
-        "Everything in point of sale and stock management",
-        "80mm/58mm thermal receipt printing",
-        "Cloud archive and low-stock alerts",
-        "Kitchen display (KDS) or fast barcode scanning",
-      ],
-    },
-  },
-  {
-    id: "pro",
-    name: "باقة المحترفين (Pro)",
-    price_egp: 850,
-    price_annual_egp: 8500,
-    popular: true,
-    tagline: "الأكثر طلباً — صالات الجيم، المطاعم، والمراكز المتقدمة",
-    maxUsers: 15,
-    maxStorageMb: 20480,
-    recommendedFor: "صالات اللياقة، سلاسل المطاعم، والمراكز التعليمية والطبية",
-    features: [
-      "حتى 3 فروع و15 مستخدماً متزامناً",
-      "كافة كوليكشنات الأنشطة (نوادي، مطاعم، مدارس، عيادات)",
-      "بيانات كل منشأة معزولة ومحمية",
-      "إدارة الرواتب والموظفين HR والورديات",
-      "نسخ احتياطي يومي مشفر تلقائي",
-      "دعم فني عبر واتساب والهاتف",
-    ],
-    en: {
-      name: "Pro",
-      tagline: "Most popular: gyms, restaurants and growing centres",
-      recommendedFor: "Gyms, restaurant chains, training and medical centres",
-      features: [
-        "Up to 3 branches and 15 users at a time",
-        "Every activity package (clubs, restaurants, schools, clinics)",
-        "Each business's data isolated and protected",
-        "Payroll, staff and shift management (HR)",
-        "Automatic encrypted daily backup",
-        "Support over WhatsApp and phone",
-      ],
-    },
-  },
-  {
-    id: "enterprise",
-    name: "باقة المؤسسات (Enterprise)",
-    price_egp: 1950,
-    price_annual_egp: 19500,
-    tagline: "لسلاسل الأعمال الكبرى والمشاريع متعددة الفروع والبيئات",
-    maxUsers: 50,
-    maxStorageMb: 102400,
-    recommendedFor: "الشركات الكبرى وسلاسل الفروع ذات المتطلبات الرقابية",
-    features: [
-      "فروع ومستخدمون غير محدودين",
-      "خادم VPS مخصص مع عزل أمني فائق",
-      "ترخيص نسخة سطح مكتب أوفلاين (.exe) بلا إنترنت",
-      "نطاق مخصص وشهادة SSL خاصة (Custom Domain)",
-      "تخزين سحابي غير محدود للأرشفة والوثائق",
-      "مدير حساب تقني ودعم مخصص للأجهزة والعتاد",
-    ],
-    en: {
-      name: "Enterprise",
-      tagline: "For large chains and multi-branch operations",
-      recommendedFor: "Large companies and branch chains with audit requirements",
-      features: [
-        "Unlimited branches and users",
-        "Dedicated VPS with strong security isolation",
-        "Offline desktop licence (.exe), no internet needed",
-        "Custom domain with its own SSL certificate",
-        "Unlimited cloud storage for archives and documents",
-        "Technical account manager and dedicated hardware support",
-      ],
-    },
-  },
-];
+export const ANNUAL_MONTHS: number = data.annual_months_charged;
+export const UNLIMITED_FROM: Record<keyof PlanLimits, number | null> = data.unlimited_from;
+export const TRIAL_DAYS: number = data.trial.days;
+export const TRIAL_SUMMARY: Text = data.trial.summary;
+export const ALL_ACTIVITIES: Text = data.all_activities;
+export const INVOICE_LIMIT: { counts: Text; rule: Text } = data.invoice_limit;
 
-export const TRIAL_DAYS = 14;
+export const PLANS: Plan[] = data.plans.map((p) => ({
+  id: p.id,
+  name: p.name.ar,
+  short: p.short_name,
+  price_egp: p.price_monthly_egp,
+  price_annual_egp: p.price_monthly_egp * ANNUAL_MONTHS,
+  popular: p.popular,
+  tagline: p.tagline.ar,
+  features: p.features.ar,
+  limits: p.limits,
+  en: { name: p.name.en, tagline: p.tagline.en, features: p.features.en },
+}));
+
+export const planById = (id: string): Plan | undefined => PLANS.find((p) => p.id === id);
+
+/** Whether a limit is shown as unlimited (billing still enforces the number). */
+export const isUnlimited = (key: keyof PlanLimits, n: number) => {
+  const from = UNLIMITED_FROM[key];
+  return from != null && n >= from;
+};
+
+/** A limit as the pricing pages print it: "5", "5,000", "5 GB" or unlimited. */
+export function limitText(key: keyof PlanLimits, n: number, lang: Lang): string {
+  if (isUnlimited(key, n)) return lang === "ar" ? "بلا حدود" : "Unlimited";
+  if (key === "max_storage_mb") return `${(n / 1024).toLocaleString("en-US")} ${lang === "ar" ? "جيجابايت" : "GB"}`;
+  return n.toLocaleString("en-US");
+}
+
+export const LIMIT_LABELS: Record<keyof PlanLimits, Text> = {
+  max_users: { ar: "المستخدمون", en: "Users" },
+  max_branches: { ar: "الفروع والمخازن", en: "Branches and warehouses" },
+  max_monthly_sales: { ar: "فواتير البيع المؤكدة شهريًا", en: "Confirmed sales invoices a month" },
+  max_storage_mb: { ar: "مساحة التخزين", en: "Storage" },
+};
+
+export type ComparisonValue = boolean | Text;
+export const COMPARISON: { label: Text; values: Record<string, ComparisonValue> }[] = data.comparison;
 
 export const SECTOR_OPTIONS = [
   // Phase 1: Core Business Systems

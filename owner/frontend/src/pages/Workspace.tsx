@@ -271,7 +271,9 @@ function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="title text-xl text-ink">{w.plan === "trial" ? "اختر باقتك" : "غيّر باقتك أو جدّدها"}</h2>
-          <p className="mt-1 text-sm text-mute">الأسعار بالجنيه المصري. السنوي يوفّر شهرين تقريبًا.</p>
+          <p className="mt-1 text-sm text-mute">
+            الأسعار بالجنيه المصري. السنوي بسعر {q.data.annual_months_charged} أشهر. {q.data.all_activities}.
+          </p>
         </div>
         <div className="inline-flex rounded-lg border border-line bg-card p-1" role="radiogroup" aria-label="مدة الاشتراك">
           {(["monthly", "annual"] as const).map((c) => (
@@ -319,7 +321,7 @@ function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
                 <span className="text-sm text-mute">/ {cycle === "annual" ? "سنة" : "شهر"}</span>
               </div>
               <ul className="mt-4 grid gap-2 text-sm text-ink-2">
-                {p.features.slice(0, 5).map((f) => (
+                {p.features.map((f) => (
                   <li key={f} className="flex items-start gap-2">
                     <Check className="mt-0.5 size-4 shrink-0 text-ok" /> {f}
                   </li>
@@ -811,9 +813,9 @@ export default function Workspace() {
         ) : (
         <Panel title="الاستخدام">
           <div className="grid gap-4">
-            <Meter label="المستخدمون" used={quotas.users.used} max={quotas.users.max} />
-            <Meter label="الفروع" used={quotas.branches.used} max={quotas.branches.max} />
-            <Meter label="فواتير البيع هذا الشهر" used={quotas.monthly_sales.used} max={quotas.monthly_sales.max} />
+            <Meter label="المستخدمون" limit="max_users" used={quotas.users.used} max={quotas.users.max} />
+            <Meter label="الفروع" limit="max_branches" used={quotas.branches.used} max={quotas.branches.max} />
+            <Meter label="فواتير البيع المؤكدة هذا الشهر" limit="max_monthly_sales" used={quotas.monthly_sales.used} max={quotas.monthly_sales.max} />
           </div>
         </Panel>
         )}

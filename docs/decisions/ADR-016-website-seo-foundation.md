@@ -41,8 +41,8 @@ title, description, social image, breadcrumbs and structured data; `src/seo/head
 tags (`data-seo`, replaced by `SiteEffects` on client navigation, which loads the module lazily).
 Structured data (`src/seo/jsonld.ts`, typed with `schema-dts`) uses only facts: Organization from
 `features/legal/business.ts` (no `sameAs` until real profiles exist), WebSite (no SearchAction: the
-docs search has no URL), SoftwareApplication with offers from `src/seo/plans.snapshot.json` (the live
-plans API, refreshed by `npm run seo:plans`; no ratings), BreadcrumbList, BlogPosting (author: the
+docs search has no URL), SoftwareApplication with offers from the plans file
+(`system/core/backend/app/catalog/plans.json`, the one billing enforces; no ratings), BreadcrumbList, BlogPosting (author: the
 organization), FAQPage only for the FAQs shown on the page. Tested in `src/seo/__tests__/`.
 
 ### D3. Addresses

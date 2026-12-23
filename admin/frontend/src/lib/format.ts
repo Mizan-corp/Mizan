@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api";
+import { PLANS as SHARED_PLANS } from "@/lib/plans";
 
 const egp = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const count = new Intl.NumberFormat("en-US");
@@ -41,12 +42,10 @@ export function errorText(e: unknown): string {
 
 // ─── Labels ────────────────────────────────────────────────────────────────
 
-export const PLANS: Record<string, { label: string; price: number }> = {
-  trial: { label: "Trial", price: 0 },
-  starter: { label: "Starter", price: 450 },
-  pro: { label: "Pro", price: 850 },
-  enterprise: { label: "Enterprise", price: 1950 },
-};
+// From the plans file (app/catalog/plans.json): short English name and monthly price.
+export const PLANS: Record<string, { label: string; price: number }> = Object.fromEntries(
+  SHARED_PLANS.map((p) => [p.id, { label: p.short.en, price: p.price_egp }]),
+);
 export const planLabel = (p: string) => PLANS[p]?.label ?? p;
 
 const SECTORS: Record<string, string> = {
