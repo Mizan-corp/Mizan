@@ -55,14 +55,16 @@
           "label": "الرقم الضريبي"
         },
         {
+          "key": "type",
+          "label": "النوع"
+        },
+        {
           "key": "address",
-          "label": "العنوان",
-          "hidden": true
+          "label": "العنوان"
         },
         {
           "key": "notes",
-          "label": "ملاحظات",
-          "hidden": true
+          "label": "ملاحظات"
         }
       ]
     }

@@ -8,6 +8,7 @@ import {
   FileText,
   FileSpreadsheet,
   HandCoins,
+  Pencil,
   Plus,
   Power,
   Search,
@@ -26,13 +27,29 @@ import { useAuth } from "@/stores/auth";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 
+type SupplierType = "supplier" | "manufacturer" | "distributor" | "service";
+
 interface Supplier {
   id: string;
   name: string;
   phone: string | null;
+  email?: string | null;
+  tax_id?: string | null;
+  address?: string | null;
+  type?: SupplierType;
+  notes?: string | null;
+  extra?: ExtraValues;
   balance: string;
   is_active: boolean;
 }
+
+const SUPPLIER_TYPES: { value: SupplierType; label: string }[] = [
+  { value: "supplier", label: "مورد" },
+  { value: "manufacturer", label: "مصنع" },
+  { value: "distributor", label: "موزع" },
+  { value: "service", label: "خدمات" },
+];
+const EMPTY_FORM = { name: "", phone: "", email: "", tax_id: "", address: "", type: "supplier" as SupplierType, notes: "" };
 
 /** A line of GET /suppliers/{id}/ledger: debit = an amount we owe them, credit = a payment to them
  * (or a return); `balance` is what we owe after it. */
@@ -74,8 +91,11 @@ export default function SuppliersPage() {
   const canManage = can("purchases");
   const canPay = can("finance");
   const [search, setSearch] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ name: "", phone: "", email: "", tax_id: "", address: "", notes: "" });
+  // The supplier form: "new", the supplier being edited, or closed.
+  const [formFor, setFormFor] = useState<"new" | Supplier | null>(null);
+  const creating = formFor !== null;
+  const editing = formFor && formFor !== "new" ? formFor : null;
+  const [form, setForm] = useState(EMPTY_FORM);
   const [extra, setExtra] = useState<ExtraValues>({});
   const layout = useRecordForm("supplier");
   const missing = missingRequired(layout.data, extra);
@@ -117,17 +137,33 @@ export default function SuppliersPage() {
 
   const { toast } = useToast();
 
+  const openForm = (target: "new" | Supplier) => {
+    sound.click();
+    setFormFor(target);
+    if (target === "new") {
+      setForm(EMPTY_FORM);
+      setExtra({});
+    } else {
+      setForm({ name: target.name, phone: target.phone ?? "", email: target.email ?? "", tax_id: target.tax_id ?? "",
+                address: target.address ?? "", type: target.type ?? "supplier", notes: target.notes ?? "" });
+      setExtra(target.extra ?? {});
+    }
+  };
+
   const create = useMutation({
-    mutationFn: () => api.post("/suppliers", {
-      name: form.name, phone: form.phone || null, email: form.email.trim() || null, tax_id: form.tax_id.trim() || null, address: form.address.trim() || null, notes: form.notes.trim() || null,
-      extra: cleanExtra(extra),
-    }),
+    mutationFn: () => {
+      const body = {
+        name: form.name, phone: form.phone || null, email: form.email.trim() || null, tax_id: form.tax_id.trim() || null,
+        address: form.address.trim() || null, type: form.type, notes: form.notes.trim() || null, extra: cleanExtra(extra),
+      };
+      return editing ? api.put(`/suppliers/${editing.id}`, body) : api.post("/suppliers", body);
+    },
     onSuccess: () => {
       sound.success();
-      setCreating(false);
-      setForm({ name: "", phone: "", email: "", tax_id: "", address: "", notes: "" });
+      toast("success", editing ? "حُفظت بيانات المورد" : "تمت إضافة المورد بنجاح");
+      setFormFor(null);
+      setForm(EMPTY_FORM);
       setExtra({});
-      toast("success", "تمت إضافة المورد بنجاح");
       qc.invalidateQueries({ queryKey: ["suppliers"] });
     },
     onError: () => sound.error(),
@@ -199,8 +235,7 @@ export default function SuppliersPage() {
             </Button>
             <Button
               onClick={() => {
-                sound.click();
-                setCreating(true);
+                openForm("new");
               }}
               className="gap-2 font-semibold"
             >
@@ -378,6 +413,16 @@ export default function SuppliersPage() {
                           {canManage && <Button
                             variant="ghost"
                             className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                            onClick={() => openForm(s)}
+                            aria-label={`تعديل ${s.name}`}
+                          >
+                            <Pencil className="size-3.5" />
+                            تعديل
+                          </Button>}
+
+                          {canManage && <Button
+                            variant="ghost"
+                            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
                             onClick={() => setActive.mutate(s)}
                             disabled={setActive.isPending}
                             aria-label={s.is_active ? `إيقاف ${s.name}` : `تفعيل ${s.name}`}
@@ -428,7 +473,7 @@ export default function SuppliersPage() {
       )}
 
       {/* Create Supplier Dialog */}
-      <Modal open={creating} onClose={() => setCreating(false)} title="إضافة مورد جديد">
+      <Modal open={creating} onClose={() => setFormFor(null)} title={editing ? "تعديل بيانات المورد" : "إضافة مورد جديد"}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -459,8 +504,13 @@ export default function SuppliersPage() {
                 <Input id="f-supplier-tax_id" className="num text-xs" dir="ltr" maxLength={64} value={form.tax_id}
                        onChange={(e) => setForm({ ...form, tax_id: e.target.value })} />
               ),
-              address: <Input id="f-supplier-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />,
-              notes: <Input id="f-supplier-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />,
+              address: <Input id="f-supplier-address" maxLength={500} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />,
+              type: (
+                <Select id="f-supplier-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as SupplierType })}>
+                  {SUPPLIER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </Select>
+              ),
+              notes: <Input id="f-supplier-notes" maxLength={2000} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />,
             }}
           />
           {missing.length > 0 && <p className="text-xs text-muted-foreground">حقول مطلوبة: {missing.join("، ")}</p>}

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.purchases.service import record_supplier_transaction
 from app.platform.imports.engine import Row
-from app.platform.imports.parties import OPENING_NOTE, PartyCtx, PartyImporter, balance_column
+from app.platform.imports.parties import PartyCtx, PartyImporter, balance_column, opening_note
 from app.platform.imports.spec import Column, Msg
 from app.platform.imports.values import normalize_header
 from app.platform.permissions.access import can
@@ -92,4 +92,4 @@ class SupplierImporter(PartyImporter):
 
     async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
         await record_supplier_transaction(db, row.target, row.data["balance"], "debit", ctx.user,
-                                          reference_doc=OPENING_REF, notes=OPENING_NOTE, opening=True)
+                                          reference_doc=OPENING_REF, notes=opening_note(ctx.file_name), opening=True)

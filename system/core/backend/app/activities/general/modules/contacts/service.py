@@ -241,7 +241,9 @@ async def reverse_drawer_receipt(db: AsyncSession, payment_id: uuid.UUID, user_i
 
 
 # A customer's statement: every line that changed what they owe, oldest first. `signed` is the change
-# (+ owes more, − owes less); `amount` is what the line shows (adjustments keep their sign).
+# (+ owes more, − owes less); `amount` is what the line shows (adjustments keep their sign). `ref` is
+# what a person reads: the invoice number, or the receipt's or adjustment's number on this
+# customer's account (1, 2, …), never an internal id.
 STATEMENT = """
     WITH lines AS (
         SELECT s.id, s.created_at AS at,
@@ -261,12 +263,12 @@ STATEMENT = """
           AND ((s.status = 'confirmed' AND s.return_of IS NULL) OR (s.status = 'returned' AND s.return_of IS NOT NULL))
         UNION ALL
         SELECT p.id, p.created_at, CASE WHEN p.amount < 0 THEN 'payment_reversal' ELSE 'payment' END,
-               left(p.id::text, 8), p.note, p.method, p.sale_id, NULL, ABS(p.amount), -p.amount,
+               (ROW_NUMBER() OVER (ORDER BY p.created_at, p.id))::text, p.note, p.method, p.sale_id, NULL, ABS(p.amount), -p.amount,
                (p.amount > 0 AND p.shift_id IS NULL AND (p.safe_id IS NOT NULL OR p.wallet_id IS NOT NULL)
                 AND NOT EXISTS (SELECT 1 FROM customer_payments r WHERE r.reverses_id = p.id))
         FROM customer_payments p WHERE p.customer_id = :cid
         UNION ALL
-        SELECT a.id, a.created_at, a.kind, left(a.id::text, 8), a.note, NULL, NULL, NULL, a.amount, a.amount, false
+        SELECT a.id, a.created_at, a.kind, (ROW_NUMBER() OVER (ORDER BY a.created_at, a.id))::text, a.note, NULL, NULL, NULL, a.amount, a.amount, false
         FROM customer_adjustments a WHERE a.customer_id = :cid
     )
 """
