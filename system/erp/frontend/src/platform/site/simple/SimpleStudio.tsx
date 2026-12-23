@@ -12,6 +12,8 @@ import {switchMode} from './studioMode';
 import Publish,{LiveBox,usePublishState,type SimpleFix} from './Publish';
 import Menu,{MenuSummary} from './Menu';
 import Translate from './Translate';
+import Today,{TodayCard,useTodayCounts} from './Today';
+import {createTodayClient,newTotal} from './todayModel';
 import ProductPicker from './ProductPicker';
 import {createMenuClient} from './menuModel';
 import type {ThemeSpec} from '../studio/treerender';
@@ -46,20 +48,28 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  const media=useMemo(()=>createMediaClient({baseUrl:apiBase}),[apiBase]);
  const publishApi=useMemo(()=>createPublishClient({baseUrl:apiBase}),[apiBase]);
  const menuApi=useMemo(()=>createMenuClient({baseUrl:apiBase}),[apiBase]);
+ const todayApi=useMemo(()=>createTodayClient({baseUrl:apiBase}),[apiBase]);
  const [state,setState]=useState(initialState);
  const [me,setMe]=useState<Me|null>(null);
  const [switches,setSwitches]=useState<ProductSwitches|null>(null),[switchesDenied,setSwitchesDenied]=useState(false);
  const [products,setProducts]=useState<ChoiceProduct[]>([]),[categories,setCategories]=useState<{id:string;name:string}[]>([]);
  // The site as it is: its settings (name, logo, colours) and every page's own title.
  const [site,setSite]=useState<SiteLook|null|undefined>(undefined),[names,setNames]=useState<PageNames|undefined>(undefined);
- // `?view=publish` comes back from a fix made in the advanced Studio straight to the checklist.
- const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'|'publish'|'edit'|'menu'|'translate'>(()=>!initialState.built?'wizard'
-  :typeof location!=='undefined'&&new URLSearchParams(location.search).get('view')==='publish'?'publish':'ready');
+ // `?view=publish` comes back from a fix made in the advanced Studio straight to the checklist;
+ // `?view=today` opens what the site brought in.
+ const [view,setView]=useState<'wizard'|'rebuild'|'ready'|'preview'|'publish'|'edit'|'menu'|'translate'|'today'>(()=>{
+  if(!initialState.built)return 'wizard';
+  const asked=typeof location!=='undefined'?new URLSearchParams(location.search).get('view'):null;
+  return asked==='publish'||asked==='today'?asked:'ready';
+ });
+ // Where «النهارده في موقعك» goes back to: the editor when it was opened from its bar.
+ const [todayFrom,setTodayFrom]=useState<'ready'|'edit'>('ready');
  const [editPage,setEditPage]=useState<string|null>(null);
  // A screen opened from the checklist goes back to it; a product list opens over it.
  const [back,setBack]=useState<'publish'|null>(null);
  const [picker,setPicker]=useState<'all'|'off'|'no_photo'|null>(null),[pubKey,setPubKey]=useState(0);
  const pub=usePublishState(publishApi,view==='ready'&&!!state.built);
+ const today=useTodayCounts(todayApi,(view==='ready'||view==='edit')&&!!state.built);
  const [fresh,setFresh]=useState<{plan:PlanItem[];result:BuildResult;ticked:number}|null>(null);
  const [previewId,setPreviewId]=useState<string|null>(null);
  const [lang,setLang]=useState<'ar'|'en'>('ar'),[device,setDevice]=useState<'mobile'|'desktop'>(()=>typeof innerWidth==='number'&&innerWidth>=1024?'desktop':'mobile');
@@ -123,13 +133,19 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
    if(fix.screen==='products'){setPicker(fix.filter);return}
    setBack('publish');setFresh(null);setView(fix.screen==='answers'?'wizard':fix.screen);scrollTo?.(0,0);
   }}
-  onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}));client.state().then(setState).catch(()=>{})}}/>
+  onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}));client.state().then(setState).catch(()=>{})}}
+  onToday={()=>{setTodayFrom('ready');setView('today');scrollTo?.(0,0)}}/>
   {picker&&switches&&<ProductPicker client={client} switches={switches} initialFilter={picker} closeLabel={t('رجوع لقبل ما تنشر')} onClose={()=>{setPicker(null);loadSwitches();setPubKey(k=>k+1)}}/>}</ShellActions.Provider>;
 
  // The on-page editor (Phase 4): the site's real pages, tap to change.
  if(view==='edit')return <Editor apiBase={apiBase} state={state} names={nameMap} initialPageId={editPage}
   onBack={()=>{setView('ready');loadNames();client.state().then(setState).catch(()=>{});scrollTo?.(0,0)}}
-  onPublish={()=>{setView('publish');client.state().then(setState).catch(()=>{});scrollTo?.(0,0)}}/>;
+  onPublish={()=>{setView('publish');client.state().then(setState).catch(()=>{});scrollTo?.(0,0)}}
+  todayNew={newTotal(today.counts)} onToday={today.counts?()=>{setTodayFrom('edit');setView('today');scrollTo?.(0,0)}:undefined}/>;
+
+ if(view==='today')return <ShellActions.Provider value={actions}><Today client={todayApi} shop={shopName(state)} arabic={siteArabicFirst(state)}
+  backLabel={todayFrom==='edit'?t('ارجع للتعديل'):t('ارجع لموقعك')}
+  onBack={()=>{setView(todayFrom);today.load();scrollTo?.(0,0)}}/></ShellActions.Provider>;
 
  if(view==='preview'){
   const langs=state.answers?.languages??['ar','en'];
@@ -157,6 +173,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   <h1>{fresh?(done?t('خلصنا'):t('بنجهّز موقعك…')):t('موقعك')}</h1>
   {done&&<>
    {pub.state?.published&&!pub.state.pending.length?<LiveBox state={pub.state}/>:<ReadyBox live={!!state.live}/>}
+   {(state.live||newTotal(today.counts)>0)&&<TodayCard counts={today.counts} onOpen={()=>{setTodayFrom('ready');setView('today');scrollTo?.(0,0)}}/>}
    <button type="button" className="mz-btn primary big sm-wide" onClick={()=>setView('publish')}>{t('انشر')}</button>
    {home&&<button type="button" className="mz-btn ghost big sm-wide ed-entry" onClick={()=>{setEditPage(home.id);setView('edit');scrollTo?.(0,0)}}>{t('عدّل موقعك')}</button>}
    <p className="sm-hint">{t('دوس على أي كلام أو صورة أو منتج في موقعك وغيّره، وكل حاجة بتتحفظ لوحدها.')}</p>

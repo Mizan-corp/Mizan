@@ -41,7 +41,7 @@ function Item({item,onFix}:{item:CheckItem;onFix:(fix:SimpleFix)=>void}){
  </li>;
 }
 
-export function Done({result,name,onBack}:{result:PublishResult|PublishState;name:string;onBack:()=>void}){
+export function Done({result,name,onBack,onToday}:{result:PublishResult|PublishState;name:string;onBack:()=>void;onToday?:()=>void}){
  const [copied,setCopied]=useState(false);
  const url=result.public_url;
  const share=url?shareLinks(url,name):null;
@@ -59,6 +59,7 @@ export function Done({result,name,onBack}:{result:PublishResult|PublishState;nam
    <a className="mz-btn ghost big sm-wide" href={share.facebook} target="_blank" rel="noopener">{t('انشره على فيسبوك')}</a>
    <a className="mz-btn ghost big sm-wide" href={url!} target="_blank" rel="noopener">{t('افتحه زي العميل')}</a>
   </>}
+  {onToday&&<button type="button" className="mz-btn ghost big sm-wide" onClick={onToday}>{t('شوف الطلبات والرسايل')}</button>}
   {kept.length>0&&<p className="sm-hint">{t('الصفحة دي فضلت مقفولة للناس زي ما انت عاملها')}: {kept.map(p=><bdi key={p.id} dir="ltr">/{p.slug} </bdi>)}</p>}
   <section className="sm-panel sm-after"><b>{t('بعد كده')}</b><p className="sm-hint">{t('السعر والصورة والمنتج الجديد بيظهروا في الموقع على طول من المخزن. أي تعديل في الصفحات أو القائمة بيتحفظ مسودة، ويظهر للعملاء لما تدوس «انشر» تاني.')}</p></section>
   <button type="button" className="sm-textbtn sm-center" onClick={onBack}>{t('ارجع لموقعك')}</button>
@@ -73,7 +74,7 @@ export function LiveBox({state}:{state:PublishState}){
 
 /** «انشر»: the plain checklist first (orange never blocks; red does), then one button that
     publishes every page with changes and approves the data it shows, all or nothing. */
-export default function Publish({client,name,onBack,onFix,onPublished,initial}:{client:PublishClient;name:string;onBack:()=>void;onFix:(fix:SimpleFix)=>void;onPublished:(r:PublishResult)=>void;initial?:PublishState|null}){
+export default function Publish({client,name,onBack,onFix,onPublished,onToday,initial}:{client:PublishClient;name:string;onBack:()=>void;onFix:(fix:SimpleFix)=>void;onPublished:(r:PublishResult)=>void;onToday?:()=>void;initial?:PublishState|null}){
  const {state,error,load,setState}=usePublishState(client);
  const [busy,setBusy]=useState(false);
  const [failure,setFailure]=useState<PublishError|null>(null),[note,setNote]=useState('');
@@ -97,7 +98,7 @@ export default function Publish({client,name,onBack,onFix,onPublished,initial}:{
  }
 
  if(done)return <Shell title={t('موقعك منشور')} sub={statusLine(done)} progress={null}>
-  <div className="sm-publish"><Done result={done} name={name} onBack={onBack}/></div>
+  <div className="sm-publish"><Done result={done} name={name} onBack={onBack} onToday={onToday}/></div>
  </Shell>;
 
  const blocking=!!s&&s.blocking.length>0;
