@@ -250,3 +250,11 @@ def test_parity_fixture_is_current():
     if os.environ.get("MZ_REGEN_FIXTURES"):
         path.write_text(built, encoding="utf-8")
     assert path.read_text(encoding="utf-8") == built, "MZ_REGEN_FIXTURES=1 pytest tests/test_storefront_chrome.py"
+
+
+def test_a_site_that_follows_the_workspace_keeps_its_storefront_opt_in():
+    from app.platform.site.service import _merge_site_settings
+    merged = _merge_site_settings({"colors": {"light": {"primary": "#123456"}}, "header": {"brand": "W"}},
+                                  {"follow_workspace": True, "storefront": {"version": 1}})
+    assert merged["storefront"] == {"version": 1}
+    assert "storefront" not in _merge_site_settings({"header": {"brand": "W"}}, {"follow_workspace": True})

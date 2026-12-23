@@ -1316,6 +1316,9 @@ def _merge_site_settings(base: dict, explicit: dict) -> dict:
         out["header"] = {**(base.get("header") or {}), **explicit["header"]}
     if "footer" in explicit:
         out["footer"] = explicit["footer"]
+    # The storefront opt-in (ADR-020) belongs to the site, never to the workspace base.
+    if "storefront" in explicit:
+        out["storefront"] = explicit["storefront"]
     return out
 
 
