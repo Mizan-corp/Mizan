@@ -207,6 +207,36 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
         db.commit.assert_awaited()
         self.assertIsNone(current_tenant_id.get())
 
+    async def test_the_service_name_is_stored_in_the_language_the_visitor_read(self):
+        # A bilingual page: Arabic by default, English at ?lang=en. The provider answers in
+        # the language it is asked for, as the real one does (name vs name_en).
+        names = {"ar": "صيانة الكمبيوتر واللابتوب", "en": "Computer and laptop repair"}
+        asked = []
+
+        async def _read(context, limit):
+            asked.append(context.language)
+            return [{"item_key": str(SERVICE), "name": names[context.language],
+                     "description": None, "starting_price": None}]
+
+        for query, lang in (({"lang": "ar"}, "ar"), ({}, "ar"), ({"lang": "en"}, "en"),
+                            ({"lang": "fr"}, "ar")):
+            act = MagicMock(tid=TID, tstatus="active", allow_data=True, activation_theme={})
+            page = MagicMock(id=PAGE_ID, titles={"ar": "الرئيسية", "en": "Home"},
+                             published_tree=tree())
+            db = db_scripted([None, act, None, None, page])
+            create = AsyncMock(return_value=(types.SimpleNamespace(reference=REF), False))
+            pr._hits.clear()
+            with patch(_PROVIDERS, lambda db: (types.SimpleNamespace(read=_read),)), \
+                    patch(_MODULES, AsyncMock(return_value=[])), patch(_CREATE, create):
+                res = await pr.submit_request("site", "home", "n_req001",
+                                              make_request(form=good_form(), query=query), db)
+            self.assertEqual(res.status_code, 303)
+            self.assertEqual(asked[-1], lang, query)
+            kwargs = create.await_args.kwargs
+            self.assertEqual(kwargs["service_name"], names[lang], query)
+            self.assertEqual(kwargs["offering_id"], SERVICE)
+        self.assertIn("titles", str(db.execute.await_args_list[-1].args[0]))
+
     async def test_a_replayed_enquiry_gets_the_same_success_page(self):
         create = AsyncMock(return_value=(MagicMock(), True))
         res, _, _ = await post(good_form(), create=create)

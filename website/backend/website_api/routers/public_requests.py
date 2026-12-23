@@ -39,7 +39,8 @@ from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
-from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
+from .public_pages import (_SLUG_RE, _activation, _not_found, _page_language, _public_host,
+                           _workspace_gate)
 
 router = APIRouter(tags=["Public site service requests"])
 
@@ -152,7 +153,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
     try:
         await bind_tenant(db, row.tid)
         page = (await db.execute(text(
-            "SELECT id, published_tree FROM site_pages"
+            "SELECT id, titles, published_tree FROM site_pages"
             " WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
         ), {"p": page_path})).first()
         if page is None:
@@ -207,8 +208,12 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         from app.activities.general.modules.helpdesk.storefront.provider import helpdesk_providers
         from app.framework.activation import get_active_modules
         from app.framework.storefront_runtime import SourceContext, SourceUnavailable
+        # The service is read in the language the visitor was reading the page in, so the
+        # enquiry keeps the name they actually picked. offering_id stays on the row, so
+        # the ERP can still show the offering in its own language.
         try:
-            ctx = SourceContext(row.tid, "en", frozenset(await get_active_modules(db)),
+            ctx = SourceContext(row.tid, _page_language(page.titles, lang),
+                                frozenset(await get_active_modules(db)),
                                 audience="public")
             published = await helpdesk_providers(db)[0].read(ctx, 24)
         except (SourceUnavailable, ValueError):
