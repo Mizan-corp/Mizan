@@ -12,7 +12,7 @@ type Call={method:string;path:string;body:unknown};
 let calls:Call[]=[];
 let routes:Record<string,(body:unknown)=>{status?:number;json:unknown}>={};
 const json=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
-const switches={consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'w',recorded_schema:4,show_prices:true,show_images:true,currency:'EGP',on_site:['p1'],
+const switches={consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'w',recorded_schema:4,show_prices:true,show_images:true,currency:'EGP',on_site:['p1'],
  counts:{active:2,on_site:1,no_photo:1},limit:200,needs_align:[],public_ready:true};
 const rows=[{id:'p1',name:'ماوس لوجيتك M90',name_en:'Logitech M90',price:'295.00',image_url:'/uploads/m90.webp',has_image_record:true,on_site:true,category_id:'c1',subcategory_id:null},
  {id:'p2',name:'فلاشة كينجستون',name_en:null,price:'875.00',image_url:null,has_image_record:false,on_site:false,category_id:null,subcategory_id:null}];

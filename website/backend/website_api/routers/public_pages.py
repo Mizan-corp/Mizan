@@ -469,7 +469,8 @@ async def _shop_page_path(db: AsyncSession, host: str, slug: str, tenant_id) -> 
     has none a visitor can open."""
     return await _template_free_page(
         db, host, slug, tenant_id,
-        "NOT is_home AND (slug = 'shop' OR jsonb_path_exists(published_tree, '$.**.card'))",
+        "NOT is_home AND (slug = 'shop' OR jsonb_path_exists(published_tree, '$.**.card')"
+        " OR jsonb_path_exists(published_tree, '$.** ? (@.type == \"product_listing\")'))",
         "shop", None)
 
 
@@ -477,7 +478,8 @@ async def _category_page_path(db: AsyncSession, host: str, slug: str, tenant_id)
     """The site's category page (the template /<page>/c/<id> renders), or None."""
     return await _template_free_page(
         db, host, slug, tenant_id,
-        "jsonb_path_exists(published_tree, '$.** ? (@.category == \"route\")')",
+        "(jsonb_path_exists(published_tree, '$.** ? (@.category == \"route\")')"
+        " OR jsonb_path_exists(published_tree, '$.** ? (@.scope == \"route\")'))",
         "category", "c")
 
 
@@ -574,13 +576,17 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
             qty = max(0, min(i["q"], 999))
             if qty == 0:
                 continue
+            line_ctx = SourceContext(ctx.tenant_id, ctx.language, ctx.active_modules,
+                                     audience="public", route_item=i["p"])
             try:
-                item = await inventory_cards.read_route_item(
-                    db, SourceContext(ctx.tenant_id, ctx.language, ctx.active_modules,
-                                      audience="public", route_item=i["p"]),
-                    i["p"], ("name", "price"))
-            except SourceUnavailable:
-                item = None
+                # The line's photo when photos are on (the storefront cart shows it); a photo
+                # that cannot be shown never costs the line.
+                item = await inventory_cards.read_route_item(db, line_ctx, i["p"], ("name", "price", "image"))
+            except (SourceUnavailable, ProjectionInvalid):
+                try:
+                    item = await inventory_cards.read_route_item(db, line_ctx, i["p"], ("name", "price"))
+                except SourceUnavailable:
+                    item = None
             if item is None or not isinstance(item.get("price"), dict):
                 continue
             try:
@@ -598,7 +604,8 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
             total += line_total
             lines.append({"id": i["p"], "name": item.get("name") or "", "qty": qty,
                           "unit": _money(unit, cur, ctx.language),
-                          "total": _money(line_total, cur, ctx.language)})
+                          "total": _money(line_total, cur, ctx.language),
+                          "image": (item.get("image") or {}).get("src") if isinstance(item.get("image"), dict) else None})
     return {"lines": lines, "total": _money(total, currency, ctx.language) if currency else "",
             "set_base": set_base, "error": error,
             # The raw subtotal and currency, for the checkout's delivery fees (ADR-020 P2-D4).
@@ -624,7 +631,7 @@ def _urls_stay_on_host(node, host: str, key: str | None = None) -> bool:
     from urllib.parse import urlsplit
 
     if isinstance(node, str):
-        if not _ABS_URL_RE.match(node) or (key == "href" and allowed_outside(node)):
+        if not _ABS_URL_RE.match(node) or (isinstance(key, str) and (key == "href" or key.endswith("_href")) and allowed_outside(node)):
             return True
         if not node.lower().startswith(("http://", "https://")):
             return False  # a mailto: / tel: link that is not well formed
@@ -709,7 +716,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          track: dict | None = None, account: dict | None = None,
                          site_root: str | None = None, listing_page: int | None = None,
                          pagination_base: str | None = None, form_error: str | None = None,
-                         categories: list | None = None) -> str:
+                         categories: list | None = None, shop_params=None, shop_extra: dict | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -756,6 +763,24 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                 zone["charge"] = str(zone_fee(zone, subtotal))
             checkout = {**checkout, "delivery": {**options, "subtotal": str(subtotal), "currency": currency,
                                                  "has_lines": bool(basket.get("lines"))}}
+    from app.platform.site.render import storefront_of as _storefront_of
+    if checkout is not None and _find_cart(tree, "checkout") is not None and _storefront_of(settings_value) is not None:
+        # The storefront checkout's summary aside and, after the order, its confirmation
+        # (ADR-020 P2-D3): only for the browser whose cart placed that order.
+        basket = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {}
+        checkout = {**checkout, "summary": {"lines": basket.get("lines") or [], "total": basket.get("total") or ""}}
+        ordered = checkout.get("ordered")
+        if isinstance(ordered, str) and cart_allow_data:
+            checkout["confirmation"] = await _order_confirmation(db, cart_cookie, ordered, ctx.language)
+    if cart_data is not None and cart_data.get("lines") and _storefront_of(settings_value) is not None:
+        from app.platform.site.delivery import checkout_options
+        options = await checkout_options(db)
+        if options is not None:
+            from decimal import Decimal
+            fees = [Decimal(z["fee"]) for z in options["zones"]]
+            if fees and cart_data.get("currency"):
+                cart_data["delivery_from"] = _money(min(fees), cart_data["currency"], ctx.language)
+            cart_data["delivery_choice"] = True
     if cart_added and cart_data is not None:
         cart_data["added"] = cart_added
         if cart_href:
@@ -779,6 +804,18 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     else:
         resolved = await resolve_tree(tree, scalar_registry(db), ctx, lambda t: page_problems(t, ("en", "ar")),
                                       item_resolver(db))
+    # The shop's blocks (ADR-020 P2-D3) read their records here; a synthetic activation has no
+    # connected data, so its shop blocks get none and draw nothing.
+    shop = None
+    from app.platform.site.storefront.shop import has_shop_block, resolve_shop
+    if has_shop_block(resolved):
+        if cart_allow_data:
+            extra = shop_extra or {}
+            shop = await resolve_shop(db, resolved, ctx, shop_params, route_kind=route_kind,
+                                      wished=extra.get("wished") or (), account_href=extra.get("account_href"),
+                                      shop_path=extra.get("shop_path"), category_path=extra.get("category_path"))
+        else:
+            shop = {"blocks": {}}
     meta = {"canonical": canonical, "titles": titles, "descriptions": {}, "languages": languages,
             "default_language": default_lang}
     # A paged listing: page one is the canonical address and the series is described by
@@ -818,7 +855,35 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                            page_path=getattr(page, "slug", None),
                            is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
                            cart_count=cart_count, categories=categories,
-                           route_kind=route_kind if route_item is not None else None)
+                           route_kind=route_kind if route_item is not None else None, shop=shop)
+
+
+async def _order_confirmation(db, cookie_token, ordered: str, language: str) -> dict | None:
+    """The order the visitor's own cart placed, as the checkout confirmation shows it: its number,
+    lines, zone, fee and total. None unless the cart cookie's row carries that order number, so a
+    number in an address reveals nothing."""
+    from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
+    if not isinstance(cookie_token, str) or not _CART_TOKEN_RE.fullmatch(cookie_token):
+        return None
+    number = await db.scalar(text("SELECT order_number FROM site_carts WHERE token_hash = :h"),
+                             {"h": _token_hash(cookie_token)})
+    if not number or number != ordered:
+        return None
+    order = (await db.execute(text(
+        "SELECT id, order_number, subtotal, delivery_fee, total_amount, delivery_type, zone_name"
+        " FROM storefront_orders WHERE order_number = :n ORDER BY created_at DESC LIMIT 1"), {"n": number})).first()
+    if order is None:
+        return None
+    from decimal import Decimal
+    items = (await db.execute(text(
+        "SELECT product_name, quantity, total_price FROM storefront_order_items WHERE order_id = :o"
+        " ORDER BY product_name"), {"o": order.id})).all()
+    currency = "EGP"
+    money = (lambda v: _money(Decimal(str(v or 0)), currency, language))
+    fee = Decimal(str(order.delivery_fee or 0))
+    return {"number": order.order_number, "delivery_type": order.delivery_type, "zone_name": order.zone_name,
+            "lines": [{"name": i.product_name, "qty": int(i.quantity), "total": money(i.total_price)} for i in items],
+            "subtotal": money(order.subtotal), "fee": money(fee) if fee else None, "total": money(order.total_amount)}
 
 
 async def _cart_quantity(db, cookie_token) -> int | None:
@@ -1141,8 +1206,11 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         needs_wishlist = _has_wishlist_block(page.published_tree)
         needs_cards = _has_card_block(page.published_tree)
         needs_checkout = _has_checkout_block(page.published_tree)
+        from app.platform.site.storefront.shop import has_shop_block
+        needs_shop = has_shop_block(page.published_tree)
+        shop_extra = None
         if (needs_account or needs_addresses or needs_orders or needs_wishlist
-                or needs_cards or needs_checkout):
+                or needs_cards or needs_checkout or needs_shop):
             token = (getattr(request, "cookies", None) or {}).get(f"mizan_acct_{slug}")
             visitor, wrote = await read_visitor(db, token)
             if wrote:
@@ -1175,6 +1243,18 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 account["wishlist"] = await read_wishlist(db, row.tid, visitor["customer_id"])
             if needs_checkout and visitor:
                 checkout_prefill = await _checkout_prefill(db, visitor["customer_id"])
+            if needs_shop and row.allow_data:
+                # The cards' hearts: a signed-in visitor's saved products are pressed, and a
+                # visitor who is not signed in is sent to the account page to sign in.
+                wished = []
+                if visitor:
+                    from app.platform.site.wishlist import read_wishlist
+                    wished = [w.get("product_id") for w in await read_wishlist(db, row.tid, visitor["customer_id"])
+                              if isinstance(w, dict)]
+                shop_extra = {"wished": wished,
+                              "account_href": await _function_page_path(db, host, slug, row.tid, "account"),
+                              "shop_path": await _shop_page_path(db, host, slug, row.tid),
+                              "category_path": await _category_page_path(db, host, slug, row.tid)}
         # The services catalogue is not account data: it is the merchant's published
         # selection, so it reads in connected scope only (a synthetic activation has
         # no connected data by definition) and needs no session.
@@ -1252,6 +1332,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 pagination_base=f"/site/{slug}/{page_path}",
                 # Site chrome, like the menu: every page of the site shows the same category bar.
                 categories=await _shop_categories(db, host, slug, row.tid, theme),
+                shop_params=request.query_params,
+                shop_extra=shop_extra,
             )
         except RouteRecordUnavailable:
             return notice()

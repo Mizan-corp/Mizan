@@ -48,10 +48,10 @@ def p_row(products=(), categories=()):
          'categories': [str(x) for x in categories]}))
 
 
-def c_row(schema=cards.SCHEMA_V4, products=(), show_price=False, show_image=False, currency=None, **v4):
+def c_row(schema=cards.SCHEMA_V5, products=(), show_price=False, show_image=False, currency=None, **v4):
     value = {'schema': schema, 'products': [str(x) for x in products], 'show_price': show_price,
              'show_image': show_image, 'currency': currency}
-    if schema == cards.SCHEMA_V4:
+    if schema == cards.SCHEMA_V5:
         value['show_description'] = v4.get('show_description', False)
         value['show_availability'] = v4.get('show_availability', False)
     return StoreSetting(tenant_id=T, key=cards.SETTING_KEY, value=json.dumps(value))
@@ -81,7 +81,7 @@ def plan(rec, active=(A, B, C, Z), **kw):
 def readers_accept(result):
     """Both payloads parse with the readers the site runs."""
     provider.publication_ids(json.dumps(result.p_value))
-    cards.card_policy(json.dumps(result.c_value), schema=cards.SCHEMA_V4)
+    cards.card_policy(json.dumps(result.c_value), schema=cards.SCHEMA_V5)
 
 
 class LockstepTests(unittest.TestCase):
@@ -144,7 +144,7 @@ class DisplayTests(unittest.TestCase):
         c = result.c_value
         self.assertEqual((c['show_price'], c['show_image'], c['currency']), (False, False, None))
         self.assertEqual((c['show_description'], c['show_availability']), (True, True))
-        self.assertEqual(c['schema'], cards.SCHEMA_V4)
+        self.assertEqual(c['schema'], cards.SCHEMA_V5)
 
     def test_prices_on_default_to_egp(self):
         result = plan(records(), show_prices=True, show_images=True)
@@ -172,13 +172,13 @@ class DisplayTests(unittest.TestCase):
         rec = records(p_row([A]), c_row(cards.SCHEMA_V3, [A], show_price=True, show_image=True, currency='EGP'))
         result = plan(rec, changes=[(B, True)])
         c = result.c_value
-        self.assertEqual(c['schema'], cards.SCHEMA_V4)
+        self.assertEqual(c['schema'], cards.SCHEMA_V5)
         self.assertEqual((c['show_price'], c['show_image'], c['currency']), (True, True, 'EGP'))
         self.assertEqual((c['show_description'], c['show_availability']), (True, True))
         details = s.audit_details(rec, result)
         self.assertEqual(details['previous_schema'], cards.SCHEMA_V3)
         self.assertEqual(details['wording'], s.WORDING)
-        self.assertEqual(details['consent_version'], cards.SCHEMA_V4)
+        self.assertEqual(details['consent_version'], cards.SCHEMA_V5)
 
 
 class AlignmentTests(unittest.TestCase):
@@ -276,9 +276,9 @@ class FlagTests(unittest.TestCase):
 
 # ── Routes ───────────────────────────────────────────────────────────────────────────────────
 
-BODY = {'consent_version': cards.SCHEMA_V4, 'wording': s.WORDING,
+BODY = {'consent_version': cards.SCHEMA_V5, 'wording': s.WORDING,
         'changes': [{'product_id': str(A), 'on_site': True}]}
-DISPLAY = {'consent_version': cards.SCHEMA_V4, 'wording': s.WORDING, 'show_prices': True, 'show_images': True}
+DISPLAY = {'consent_version': cards.SCHEMA_V5, 'wording': s.WORDING, 'show_prices': True, 'show_images': True}
 PATH = '/site/module-settings/inventory/simple'
 
 
@@ -378,7 +378,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(json.loads(self.rec.p_row.value)['products'], [str(B), str(A)])
         recorded = json.loads(self.rec.c_row.value)
         self.assertEqual(recorded['products'], [str(B), str(A)])
-        self.assertEqual(recorded['schema'], cards.SCHEMA_V4)
+        self.assertEqual(recorded['schema'], cards.SCHEMA_V5)
         self.db.commit.assert_awaited_once()
         args = self.audit.await_args.args
         self.assertEqual(args[1:3], ('site_product_visibility', 'update'))
@@ -390,14 +390,14 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.text)
         out = res.json()
         self.assertEqual((out['show_prices'], out['show_images'], out['currency']), (True, True, 'USD'))
-        self.assertEqual(out['recorded_schema'], cards.SCHEMA_V4)
+        self.assertEqual(out['recorded_schema'], cards.SCHEMA_V5)
         self.assertEqual(self.audit.await_args.args[1], 'site_product_display')
 
     def test_get_shape(self):
         out = self.client.get(PATH).json()
         self.assertEqual(set(out), {'consent_version', 'wording', 'recorded_schema', 'show_prices', 'show_images',
                                     'currency', 'on_site', 'counts', 'limit', 'needs_align', 'public_ready'})
-        self.assertEqual(out['consent_version'], cards.SCHEMA_V4)
+        self.assertEqual(out['consent_version'], cards.SCHEMA_V5)
         self.assertEqual(out['wording'], s.WORDING)
 
     def test_list_filter_is_bounded(self):

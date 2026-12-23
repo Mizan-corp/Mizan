@@ -139,7 +139,7 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
             'languages': ['ar', 'en'], 'activity': 'retail',
             'sells': sells or {'products': True, 'services': False, 'track': False, 'accounts': False},
             'products': {'selection': 'all_active', 'show_prices': True, 'show_images': False, 'currency': 'EGP',
-                         'consent_version': cards.SCHEMA_V4, 'wording': 'mizan.simple-studio.products.v1'}})
+                         'consent_version': cards.SCHEMA_V5, 'wording': 'mizan.simple-studio.products.v2'}})
 
     async def press(self):
         view = await self.ok('GET', '/site/simple/publish')

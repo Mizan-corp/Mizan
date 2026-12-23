@@ -51,7 +51,7 @@ def body(**over):
              'languages': ['ar', 'en'], 'activity': 'retail',
              'sells': {'products': True, 'services': True, 'track': False, 'accounts': False},
              'products': {'selection': 'all_active', 'show_prices': True, 'show_images': True, 'currency': 'EGP',
-                          'consent_version': cards.SCHEMA_V4, 'wording': simple.PRODUCTS_WORDING},
+                          'consent_version': cards.SCHEMA_V5, 'wording': simple.PRODUCTS_WORDING},
              'services': {'selection': 'all_active', 'show_description': True, 'show_starting_price': True,
                           'consent_version': hd.SCHEMA_V1},
              'existing': 'keep', 'replace': []}
@@ -162,6 +162,8 @@ class PageRules(Base):
         mark = snap.record['pages'][str(home.id)]
         self.assertEqual(p.record['pages'][str(home.id)], mark)
         self.assertEqual(simple.kit_state(home, p.record['pages']), 'edited')
+        # Asked for by name, the kit's page takes the edited one's place (ADR-020 P2-D6).
+        self.assertEqual(actions(plan(snap, name={'ar': 'اسم جديد'}, replace=['home']))['home'], ('replace', None))
 
     def test_an_owner_page_is_kept_unless_it_is_listed_in_replace(self):
         mine = page('shop', published={'id': 'n_owner1', 'type': 'section', 'children': []}, status='published')
@@ -237,11 +239,11 @@ class ProductRecords(Base):
         self.assertEqual(p.p_value['products'], sorted(str(x) for x in (P1, P2, P3)))
         self.assertEqual(set(p.p_value['categories']), {str(CAT_A), str(SUB_A), str(CAT_B)})
         self.assertEqual(p.c_value['products'], p.p_value['products'])
-        self.assertEqual(p.c_value, {'schema': cards.SCHEMA_V4, 'products': p.p_value['products'],
+        self.assertEqual(p.c_value, {'schema': cards.SCHEMA_V5, 'products': p.p_value['products'],
                                      'show_price': True, 'show_image': True, 'show_description': True,
                                      'show_availability': True, 'currency': 'EGP'})
         provider.publication_ids(json.dumps(p.p_value))
-        cards.card_policy(json.dumps(p.c_value), schema=cards.SCHEMA_V4)
+        cards.card_policy(json.dumps(p.c_value), schema=cards.SCHEMA_V5)
         self.assertEqual(p.products, {'action': 'write', 'on_site': 3, 'categories': 3, 'dropped_inactive': [],
                                       'previous_schema': None})
 
@@ -251,7 +253,7 @@ class ProductRecords(Base):
         snap = snapshot(settings={}, p={'schema': provider.SCHEMA, 'products': [str(P1), str(GONE)],
                                         'categories': [str(CAT_A)]}, c=old_c)
         p = plan(snap, products={'selection': 'none', 'show_prices': False, 'show_images': True,
-                                 'consent_version': cards.SCHEMA_V4, 'wording': simple.PRODUCTS_WORDING})
+                                 'consent_version': cards.SCHEMA_V5, 'wording': simple.PRODUCTS_WORDING})
         self.assertEqual(p.p_value['products'], [str(P1)])
         self.assertEqual(p.c_value['products'], [str(P1)])
         self.assertIsNone(p.c_value['currency'])
@@ -267,7 +269,7 @@ class ProductRecords(Base):
     def test_a_stale_consent_or_wording_is_refused(self):
         for over in ({'consent_version': cards.SCHEMA_V3}, {'wording': 'mizan.simple-studio.products.v0'}):
             products = {'selection': 'all_active', 'show_prices': True, 'show_images': True,
-                        'consent_version': cards.SCHEMA_V4, 'wording': simple.PRODUCTS_WORDING, **over}
+                        'consent_version': cards.SCHEMA_V5, 'wording': simple.PRODUCTS_WORDING, **over}
             with self.assertRaises(HTTPException) as caught:
                 plan(snapshot(settings={}), products=products)
             self.assertEqual(caught.exception.status_code, 409)
@@ -278,11 +280,11 @@ class ProductRecords(Base):
 
     def test_currency_rules(self):
         default = plan(snapshot(settings={}), products={'selection': 'all_active', 'show_prices': True, 'show_images': False,
-                                                        'consent_version': cards.SCHEMA_V4, 'wording': simple.PRODUCTS_WORDING})
+                                                        'consent_version': cards.SCHEMA_V5, 'wording': simple.PRODUCTS_WORDING})
         self.assertEqual(default.c_value['currency'], 'EGP')
         with self.assertRaises(HTTPException) as caught:
             plan(snapshot(settings={}), products={'selection': 'all_active', 'show_prices': True, 'show_images': False,
-                                                  'currency': 'XYZ', 'consent_version': cards.SCHEMA_V4,
+                                                  'currency': 'XYZ', 'consent_version': cards.SCHEMA_V5,
                                                   'wording': simple.PRODUCTS_WORDING})
         self.assertEqual(caught.exception.status_code, 422)
 
@@ -352,7 +354,7 @@ class OneTransaction(Base):
                          ['site_product_display', 'site_product_visibility', 'site_simple_build'])
         display = next(c for c in audit.await_args_list if c.args[1] == 'site_product_display').kwargs['changes']
         self.assertEqual(display['wording'], simple.PRODUCTS_WORDING)
-        self.assertEqual(display['consent_version'], cards.SCHEMA_V4)
+        self.assertEqual(display['consent_version'], cards.SCHEMA_V5)
         self.assertTrue(all(e['page_id'] for e in out['plan']))
         self.assertEqual(out['settings']['edit_token'], simple.site_service.settings_token(snap.settings_row.value))
         record = json.loads(next(a for a in added if getattr(a, 'key', None) == simple.RECORD_KEY).value)
@@ -414,7 +416,7 @@ class StateView(Base):
         self.assertEqual(by_slug['shop']['role'], 'shop')
         self.assertTrue(by_slug['shop']['has_draft'])
         self.assertTrue(view['built'])
-        self.assertEqual(view['kit_version'], 2)
+        self.assertEqual(view['kit_version'], 3)
         self.assertEqual(view['answers']['name'], {'ar': 'وريا', 'en': 'Wirya'})
         self.assertEqual(view['can'], {'products': True, 'services': True})
         self.assertRegex(view['state_token'], r'^[0-9a-f]{64}$')

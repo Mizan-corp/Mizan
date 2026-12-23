@@ -1,0 +1,980 @@
+"""The shop's blocks drawn (ADR-020 P2-D3): the product card, the listing, the product page, the
+rail, the category tiles and the home hero.
+
+render._render_node_inner hands each of these block types here. The records come from the page
+context (render_document(shop=...), filled by platform/site/storefront/shop.py); without them, in
+the Studio, a preview or an export, a block draws an inert sample, and on the public site a block
+whose records could not be read draws nothing.
+
+Everything is plain HTML: the filters are one GET form, the gallery is a scroll-snap track with
+anchors, the phone filter sheet is a <details>, and the sticky buy bar's button submits the page's
+buy form through the `form` attribute. No script.
+"""
+from __future__ import annotations
+
+import json
+import re
+from decimal import Decimal, InvalidOperation
+from urllib.parse import quote, urlencode
+
+from app.framework.storefront_values import money_display
+from app.platform.site import render as R
+
+SHOP_TYPES = ("product_listing", "product_detail", "product_rail", "category_tiles", "shop_hero")
+MONEY = "mizan.money.experimental.v0"
+
+_COPY = {
+    "in_stock": ("متوفر", "In stock"),
+    "on_order": ("متاح بالطلب", "Available to order"),
+    "out_of_stock": ("غير متوفر حاليًا", "Out of stock"),
+    "add": ("أضف", "Add"),
+    "add_to_cart": ("أضف للسلة", "Add to cart"),
+    "add_named": ("أضف للسلة: ", "Add to cart: "),
+    "ask": ("اسأل", "Ask"),
+    "ask_back": ("عايز أعرف إمتى يتوفر: ", "When will this be back: "),
+    "ask_back_label": ("اسأل عن التوفر على واتساب", "Ask on WhatsApp when it is back"),
+    "unavailable": ("غير متوفر", "Unavailable"),
+    "save": ("احفظ في المفضلة", "Save to wishlist"),
+    "saved": ("محفوظ في المفضلة", "Saved to your wishlist"),
+    "order_wa": ("اطلب على واتساب", "Order on WhatsApp"),
+    "order_wa_text": ("عايز أطلب: {name} - السعر {price}\n{url}", "I would like to order: {name} ({price})\n{url}"),
+    "qty": ("الكمية", "Quantity"),
+    "filters": ("الفلاتر", "Filters"),
+    "filter_sort": ("فلترة وترتيب", "Filter & sort"),
+    "price": ("السعر", "Price"),
+    "from": ("من", "From"),
+    "to": ("إلى", "To"),
+    "brand": ("الماركة", "Brand"),
+    "categories": ("الأقسام", "Categories"),
+    "all": ("الكل", "All"),
+    "availability": ("التوفر", "Availability"),
+    "in_stock_only": ("المتوفر بس", "In stock only"),
+    "apply": ("تطبيق", "Apply"),
+    "reset": ("إعادة ضبط", "Reset"),
+    "clear_all": ("مسح الكل", "Clear all"),
+    "remove": ("إزالة", "Remove"),
+    "search_results": ("ابحث في المنتجات", "Search products"),
+    "search": ("ابحث", "Search"),
+    "sort": ("الترتيب", "Sort"),
+    "sort_new": ("الأحدث", "Newest"),
+    "sort_price_asc": ("السعر: من الأقل", "Price: low to high"),
+    "sort_price_desc": ("السعر: من الأعلى", "Price: high to low"),
+    "sort_name": ("الاسم", "Name"),
+    "count_one": ("منتج واحد", "1 product"),
+    "count_two": ("منتجين", "2 products"),
+    "count_few": ("{n} منتجات", "{n} products"),
+    "count_many": ("{n} منتج", "{n} products"),
+    "page_of": ("صفحة {p} من {n}", "page {p} of {n}"),
+    "pages": ("الصفحات", "Pages"),
+    "prev": ("الصفحة السابقة", "Previous page"),
+    "next": ("الصفحة التالية", "Next page"),
+    "no_results": ("مفيش نتايج لـ «{q}»", "No results for “{q}”"),
+    "no_results_line": ("جرّب كلمة تانية، أو ابعتلنا اللي بتدور عليه وهنشوفهولك.",
+                        "Try another word, or send us what you are looking for and we will find it."),
+    "no_match": ("مفيش منتجات بالاختيارات دي", "No products match these choices"),
+    "no_match_line": ("شيل فلتر أو أكتر وجرّب تاني.", "Remove a filter or two and try again."),
+    "clear_search": ("امسح البحث", "Clear the search"),
+    "ask_wa": ("اسأل على واتساب", "Ask on WhatsApp"),
+    "ask_query": ("بدوّر على: {q}", "I am looking for: {q}"),
+    "empty_catalogue": ("لسه مفيش منتجات هنا.", "No products here yet."),
+    "see_all": ("عرض الكل", "See all"),
+    "starts_from": ("تبدأ من", "From"),
+    "whole_shop": ("كل المنتجات", "All products"),
+    "shop": ("المتجر", "Shop"),
+    "home": ("الرئيسية", "Home"),
+    "crumbs": ("مسار الصفحة", "Breadcrumb"),
+    "photo": ("صورة", "Photo"),
+    "specs": ("المواصفات", "Specifications"),
+    "description": ("الوصف", "Description"),
+    "related": ("منتجات مشابهة", "Similar products"),
+    "delivery_box": ("التوصيل والدفع", "Delivery and payment"),
+    "delivery_zones": ("التوصيل لـ {n} مناطق، من {fee}", "Delivery to {n} areas, from {fee}"),
+    "delivery_zone": ("التوصيل لمنطقة {n}، بـ {fee}", "Delivery to 1 area, {fee}"),
+    "delivery_free": ("توصيل مجاني فوق مبلغ معيّن في بعض المناطق", "Free delivery above a set amount in some areas"),
+    "pickup": ("أو استلم من المحل", "Or pick it up at the shop"),
+    "cod": ("الدفع عند الاستلام", "Pay on delivery"),
+    "tiles_count": ("{n} منتج", "{n} products"),
+    "sample_note": ("منتجات للتجربة. الموقع المنشور بيعرض منتجاتك اللي على الموقع.",
+                    "Sample products. The published site shows your products that are on the site."),
+    "sample_name": ("منتج للتجربة", "Sample product"),
+    "sample_brand": ("ماركة", "Brand"),
+    "sample_category": ("قسم للتجربة", "Sample category"),
+    "badge_off": ("خصم {n}٪", "{n}% off"),
+}
+
+_GLYPHS = {
+    "heart": R._HEADER_ICONS["heart"],
+    "cart_plus": ('<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/>'
+                  '<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>'
+                  '<path d="M13 6v4M11 8h4"/>'),
+    "whatsapp": R._HEADER_ICONS["whatsapp"],
+    "search": R._HEADER_ICONS["search"],
+    "sliders": ('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/>'
+                '<circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
+    "x": '<path d="M18 6 6 18M6 6l12 12"/>',
+    "chev_start": '<path d="m9 18 6-6-6-6"/>',
+    "chev_end": '<path d="m15 18-6-6 6-6"/>',
+    "truck": R._ICON_MARKUP["Truck"],
+    "store": R._ICON_MARKUP["Building2"],
+    "cash": R._ICON_MARKUP["Banknote"],
+    "check": R._ICON_MARKUP["Check"],
+    "pin": R._ICON_MARKUP["MapPin"],
+    "box": R._ICON_MARKUP["Package"],
+    "arrow": '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+}
+_LATIN_RUN = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+/×″\"'-]*(?:[ ,][A-Za-z0-9][A-Za-z0-9.+/×″\"'-]*)*")
+
+
+def _t(lang: str, key: str, **kw) -> str:
+    ar, en = _COPY[key]
+    text = ar if str(lang).split("-")[0] == "ar" else en
+    return text.format(**kw) if kw else text
+
+
+def _g(name: str, cls: str = "mz-sf-ic") -> str:
+    return (f'<svg class="{cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{_GLYPHS[name]}</svg>')
+
+
+def _ctx() -> dict:
+    return R._PAGE_CTX.get() or {}
+
+
+def name_html(text: str, lang: str) -> str:
+    """A product name, escaped, with each Latin or number run isolated so «i7-13645HX» never
+    splits and an Arabic line keeps its order."""
+    text = text if isinstance(text, str) else ""
+    if str(lang).split("-")[0] != "ar":
+        return R._esc(text)
+    out, last = [], 0
+    for m in _LATIN_RUN.finditer(text):
+        out.append(R._esc(text[last:m.start()]))
+        out.append("<bdi>" + R._esc(re.sub(r"(?<=\w)-(?=\w)", "\u2011", m.group(0))) + "</bdi>")
+        last = m.end()
+    out.append(R._esc(text[last:]))
+    return "".join(out)
+
+
+def _money(value, lang: str) -> str:
+    try:
+        return money_display(value, lang)
+    except Exception:
+        return ""
+
+
+def _amount(value) -> Decimal | None:
+    try:
+        return Decimal(value["amount"]) if isinstance(value, dict) else None
+    except (InvalidOperation, KeyError, TypeError):
+        return None
+
+
+def _count_text(n: int, lang: str) -> str:
+    if str(lang).split("-")[0] != "ar":
+        return _t(lang, "count_one") if n == 1 else _t(lang, "count_many", n=n)
+    if n == 1:
+        return _t(lang, "count_one")
+    if n == 2:
+        return _t(lang, "count_two")
+    if 3 <= n <= 10:
+        return _t(lang, "count_few", n=n)
+    return _t(lang, "count_many", n=n)
+
+
+def _link(href: str) -> str:
+    ctx = _ctx()
+    return R._site_link(href, ctx.get("link_base"), ctx.get("link_lang"))
+
+
+def _wa(text: str) -> str | None:
+    base = _ctx().get("whatsapp")
+    if not isinstance(base, str) or not base:
+        return None
+    return base.split("?", 1)[0] + "?text=" + quote(text, safe="")
+
+
+def _product_href(p: dict) -> str | None:
+    shop = _ctx().get("shop")
+    slug = p.get("slug")
+    if not isinstance(shop, dict) or not shop.get("product_page") or not isinstance(slug, str) or not slug:
+        return None
+    return _link("/product/" + slug)
+
+
+def _honeypot() -> str:
+    return ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
+            '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
+
+
+def _shop() -> dict | None:
+    shop = _ctx().get("shop")
+    return shop if isinstance(shop, dict) else None
+
+
+# ---------------------------------------------------------------- the card (B8)
+
+def _avail_html(state, lang: str, cls: str = "mz-av") -> str:
+    if state not in ("in_stock", "on_order", "out_of_stock"):
+        return ""
+    tone = {"in_stock": "in", "on_order": "order", "out_of_stock": "out"}[state]
+    return f'<span class="{cls} mz-av-{tone}"><span class="mz-av-dot"></span>{R._esc(_t(lang, state))}</span>'
+
+
+def _heart(p: dict, lang: str) -> str:
+    ctx = _ctx()
+    account = ctx.get("account") if isinstance(ctx.get("account"), dict) else None
+    shop = _shop()
+    pid = p.get("id")
+    label = R._esc(_t(lang, "save"))
+    icon = _g("heart")
+    if shop is None or shop.get("preview") or not isinstance(pid, str):
+        return f'<span class="mz-pc-wish"><button type="button" disabled aria-label="{label}">{icon}</button></span>'
+    wished = pid in (shop.get("wished") or [])
+    if account and account.get("state") == "signed_in":
+        base = str(account.get("post_base") or "").rstrip("/")
+        action = "remove" if wished else "add"
+        pressed = "true" if wished else "false"
+        aria = R._esc(_t(lang, "saved")) if wished else label
+        return (f'<form class="mz-pc-wish" method="post" action="{R._esc(base)}/wishlist/{action}?lang={R._esc(lang)}">'
+                f'<input type="hidden" name="product" value="{R._esc(pid)}">{_honeypot()}'
+                f'<button type="submit" aria-pressed="{pressed}" aria-label="{aria}">{icon}</button></form>')
+    href = shop.get("account_href")
+    if isinstance(href, str) and href.startswith("/"):
+        return f'<a class="mz-pc-wish" href="{R._esc(_link(href))}" aria-label="{label}">{icon}</a>'
+    return ""
+
+
+def _add_control(p: dict, lang: str, *, big: bool = False, form_id: str | None = None, qty: bool = False) -> str:
+    """The add button: a form posting to the cart, an inert button off the public site, or for a
+    product out of stock, a WhatsApp question when the shop has WhatsApp."""
+    ctx = _ctx()
+    name = p.get("name") or ""
+    if p.get("availability") == "out_of_stock":
+        wa = _wa(_t(lang, "ask_back") + name)
+        if wa:
+            label = _t(lang, "ask_back_label") if big else _t(lang, "ask")
+            return (f'<a class="mz-btn mz-btn-line" href="{R._esc(wa)}" aria-label="{R._esc(_t(lang, "ask_back_label"))}">'
+                    f'{_g("whatsapp")}<span>{R._esc(label)}</span></a>')
+        return (f'<button class="mz-btn mz-btn-line" type="button" disabled>'
+                f'<span>{R._esc(_t(lang, "unavailable"))}</span></button>')
+    label = _t(lang, "add_to_cart") if big else _t(lang, "add")
+    aria = R._esc(_t(lang, "add_named") + name)
+    button = (f'<button class="mz-btn mz-btn-primary" type="submit" aria-label="{aria}">'
+              f'{_g("cart_plus")}<span>{R._esc(label)}</span></button>')
+    base = ctx.get("cart_add_base")
+    pid = p.get("id")
+    if _shop() is None or not isinstance(base, str) or not base or not isinstance(pid, str):
+        qty_html = ""
+        if qty:
+            qty_html = (f'<label class="mz-sr">{R._esc(_t(lang, "qty"))}<select class="mz-in" disabled>'
+                        '<option>1</option></select></label>')
+        return qty_html + button.replace('type="submit"', 'type="button" disabled')
+    qty_html = ""
+    if qty:
+        opts = "".join(f"<option>{i}</option>" for i in range(1, 11))
+        qid = f"{form_id}-qty" if form_id else "mz-qty"
+        qty_html = (f'<label class="mz-sr" for="{R._esc(qid)}">{R._esc(_t(lang, "qty"))}</label>'
+                    f'<select class="mz-in mz-qty" id="{R._esc(qid)}" name="qty">{opts}</select>')
+    fid = f' id="{R._esc(form_id)}"' if form_id else ""
+    return (f'<form class="mz-addform"{fid} method="post" action="{R._esc(base.rstrip("/"))}?lang={R._esc(lang)}">'
+            f'<input type="hidden" name="product" value="{R._esc(pid)}">{_honeypot()}{qty_html}{button}</form>')
+
+
+def card_html(p: dict, lang: str, eager: bool = False) -> str:
+    name = p.get("name") or ""
+    out = p.get("availability") == "out_of_stock"
+    img = p.get("image") if isinstance(p.get("image"), dict) else None
+    plate = (f'<img src="{R._esc(img["src"])}" alt="{R._esc(img.get("alt") or name)}" width="240" height="240" '
+             f'loading="{"eager" if eager else "lazy"}" decoding="async">' if img
+             else f'<span class="mz-pc-noimg">{R._icon_svg("Package")}</span>')
+    now, was = _amount(p.get("price")), _amount(p.get("compare_at"))
+    badge = ""
+    if now is not None and was and was > now:
+        pct = int(((was - now) / was * 100).to_integral_value())
+        if pct >= 1:
+            badge = f'<span class="mz-pc-badge">{R._esc(_t(lang, "badge_off", n=pct))}</span>'
+    href = _product_href(p)
+    title = (f'<a href="{R._esc(href)}">{name_html(name, lang)}</a>' if href
+             else f'<span>{name_html(name, lang)}</span>')
+    brand = f'<p class="mz-pc-brand" dir="auto">{R._esc(p["brand"])}</p>' if p.get("brand") else ""
+    specs = (f'<p class="mz-pc-specs" dir="ltr" title="{R._esc(p["specs"])}">{R._esc(p["specs"])}</p>'
+             if p.get("specs") else "")
+    price = ""
+    if now is not None:
+        price = ('<p class="mz-pc-price">' + (f'<s>{R._esc(_money(p["compare_at"], lang))}</s>' if badge else "")
+                 + f'<bdi>{R._esc(_money(p["price"], lang))}</bdi></p>')
+    stock = _avail_html(p.get("availability"), lang)
+    return (f'<article class="mz-pc{" mz-pc-out" if out else ""}"><div class="mz-pc-plate">{badge}{plate}</div>'
+            f'{_heart(p, lang)}<div class="mz-pc-body">{brand}<h3 class="mz-pc-name">{title}</h3>{specs}'
+            f'<div class="mz-pc-buy">{price}<div class="mz-pc-add">{_add_control(p, lang)}</div></div>'
+            + (f'<p class="mz-pc-stock">{stock}</p>' if stock else "") + '</div></article>')
+
+
+def _sample_cards(lang: str, n: int = 4) -> list[dict]:
+    prices = ("1250", "3400", "780", "12500", "560", "2100", "990", "4300")
+    states = ("in_stock", "in_stock", "on_order", "out_of_stock")
+    return [{"id": None, "slug": None, "name": f"{_t(lang, 'sample_name')} {i + 1}", "brand": _t(lang, "sample_brand"),
+             "specs": "16 GB · 512 GB SSD", "price": {"schema": MONEY, "amount": prices[i % 8] + ".00", "currency": "EGP"},
+             "compare_at": ({"schema": MONEY, "amount": "1500.00", "currency": "EGP"} if i == 0 else None),
+             "image": None, "availability": states[i % 4]} for i in range(n)]
+
+
+def _cart_notices(items: list) -> str:
+    """The cart's answer to an add made from this block: the refusal once, the confirmation
+    beside nothing but the block that holds the product."""
+    ctx = _ctx()
+    cart = ctx.get("cart")
+    if not isinstance(cart, dict):
+        return ""
+    lang = ctx.get("lang") or "ar"
+    out = ""
+    added = cart.get("added")
+    if added and any(isinstance(p, dict) and p.get("id") == added for p in items):
+        out += R._added_notice(cart, added, lang, ctx.get("link_base"), ctx.get("link_lang"))
+    if cart.get("error") == "stock" and not ctx.get("_stock_said"):
+        ctx["_stock_said"] = True
+        out += R._cart_notice(cart, lang, "stock")
+    return out
+
+
+# ---------------------------------------------------------------- the listing (B9)
+
+def _query_items(query) -> list[tuple[str, str]]:
+    items: list[tuple[str, str]] = []
+    if query is None:
+        return items
+    if query.q:
+        items.append(("q", query.q))
+    items += [("cat", str(c)) for c in query.categories]
+    items += [("brand", str(b)) for b in query.brands]
+    if query.price_min is not None:
+        items.append(("min", format(query.price_min, "f")))
+    if query.price_max is not None:
+        items.append(("max", format(query.price_max, "f")))
+    if query.in_stock:
+        items.append(("stock", "1"))
+    if query.sort and query.sort != "new":
+        items.append(("sort", query.sort))
+    return items
+
+
+def _qs(items: list[tuple[str, str]], page: int | None = None) -> str:
+    lang = _ctx().get("link_lang")
+    out = list(items) + ([("p", str(page))] if page and page > 1 else []) + ([("lang", lang)] if lang else [])
+    return "?" + urlencode(out) if out else "?"
+
+
+def _hidden(items: list[tuple[str, str]], skip: tuple[str, ...]) -> str:
+    lang = _ctx().get("link_lang")
+    rows = [(k, v) for k, v in items if k not in skip] + ([("lang", lang)] if lang else [])
+    return "".join(f'<input type="hidden" name="{R._esc(k)}" value="{R._esc(v)}">' for k, v in rows)
+
+
+def _filters_form(data: dict, lang: str, suffix: str, live: bool, sort_select: bool) -> str:
+    query = data.get("query")
+    items = _query_items(query)
+    facets = data.get("facets") or {}
+    dis = "" if live else " disabled"
+    parts = [f'<form class="mz-filters" method="get" action="">'
+             + _hidden(items, ("cat", "brand", "min", "max", "stock", "sort") if sort_select else ("cat", "brand", "min", "max", "stock"))]
+    if sort_select:
+        parts.append(f'<div class="mz-fld"><label class="mz-lbl" for="mz-sort-{suffix}">{R._esc(_t(lang, "sort"))}</label>'
+                     + _sort_select(query, lang, f"mz-sort-{suffix}", live) + '</div>')
+    price = facets.get("price")
+    if data.get("show_price", True) and price:
+        pmin = format(query.price_min, "f") if query and query.price_min is not None else ""
+        pmax = format(query.price_max, "f") if query and query.price_max is not None else ""
+        cur = R._esc(price.get("currency") or "")
+        parts.append(f'<fieldset><legend>{R._esc(_t(lang, "price"))} <small>{cur}</small></legend><div class="mz-range">'
+                     f'<label class="mz-fld"><span class="mz-hint">{R._esc(_t(lang, "from"))}</span>'
+                     f'<input class="mz-in" name="min" inputmode="numeric" dir="ltr" value="{R._esc(pmin)}" '
+                     f'placeholder="{R._esc(str(int(Decimal(price["min"]))))}"{dis}></label>'
+                     f'<label class="mz-fld"><span class="mz-hint">{R._esc(_t(lang, "to"))}</span>'
+                     f'<input class="mz-in" name="max" inputmode="numeric" dir="ltr" value="{R._esc(pmax)}" '
+                     f'placeholder="{R._esc(str(int(Decimal(price["max"]))))}"{dis}></label></div></fieldset>')
+    for key, label, values, chosen in (
+            ("brand", "brand", facets.get("brands") or [], {str(b) for b in (query.brands if query else [])}),
+            ("cat", "categories", facets.get("categories") or [], {str(c) for c in (query.categories if query else [])})):
+        if not values:
+            continue
+        rows = "".join(
+            f'<label class="mz-chk"><input type="checkbox" name="{key}" value="{R._esc(v["id"])}"'
+            f'{" checked" if v["id"] in chosen else ""}{dis}><bdi>{R._esc(v["name"])}</bdi>'
+            f'<span class="mz-n">{int(v["count"])}</span></label>' for v in values[:24])
+        parts.append(f'<fieldset><legend>{R._esc(_t(lang, label))}</legend>{rows}</fieldset>')
+    if data.get("show_availability"):
+        on = " checked" if query and query.in_stock else ""
+        parts.append(f'<fieldset><legend>{R._esc(_t(lang, "availability"))}</legend>'
+                     f'<label class="mz-chk"><input type="checkbox" name="stock" value="1"{on}{dis}>'
+                     f'{R._esc(_t(lang, "in_stock_only"))}</label></fieldset>')
+    reset_items = [(k, v) for k, v in items if k in ("q", "sort")]
+    parts.append(f'<div class="mz-filters-acts"><a class="mz-btn mz-btn-line" href="{R._esc(_qs(reset_items))}">'
+                 f'{R._esc(_t(lang, "reset"))}</a><button class="mz-btn mz-btn-primary" type="submit"{dis}>'
+                 f'{R._esc(_t(lang, "apply"))}</button></div></form>')
+    return "".join(parts)
+
+
+def _sort_select(query, lang: str, sid: str, live: bool) -> str:
+    current = query.sort if query else "new"
+    opts = "".join(f'<option value="{k}"{" selected" if k == current else ""}>{R._esc(_t(lang, "sort_" + k))}</option>'
+                   for k in ("new", "price_asc", "price_desc", "name"))
+    return f'<select class="mz-in" id="{R._esc(sid)}" name="sort"{"" if live else " disabled"}>{opts}</select>'
+
+
+def _pager(data: dict, lang: str) -> str:
+    page, pages = int(data.get("page") or 1), int(data.get("pages") or 1)
+    if pages <= 1:
+        return ""
+    items = _query_items(data.get("query"))
+    shown = sorted({1, pages, page - 1, page, page + 1} & set(range(1, pages + 1)))
+    out, last = [], 0
+    if page > 1:
+        out.append(f'<a class="mz-pg-step" href="{R._esc(_qs(items, page - 1))}" rel="prev" '
+                   f'aria-label="{R._esc(_t(lang, "prev"))}">{_g("chev_end")}</a>')
+    for n in shown:
+        if n - last > 1:
+            out.append('<span class="mz-pg-gap">…</span>')
+        out.append(f'<span aria-current="page">{n}</span>' if n == page
+                   else f'<a href="{R._esc(_qs(items, n))}">{n}</a>')
+        last = n
+    if page < pages:
+        out.append(f'<a class="mz-pg-step" href="{R._esc(_qs(items, page + 1))}" rel="next" '
+                   f'aria-label="{R._esc(_t(lang, "next"))}">{_g("chev_start")}</a>')
+    return f'<nav class="mz-pager-n" aria-label="{R._esc(_t(lang, "pages"))}">{"".join(out)}</nav>'
+
+
+def _chips(data: dict, lang: str) -> str:
+    query = data.get("query")
+    if query is None:
+        return ""
+    items = _query_items(query)
+    facets = data.get("facets") or {}
+    names = {("brand", f["id"]): f["name"] for f in facets.get("brands") or []}
+    names.update({("cat", f["id"]): f["name"] for f in facets.get("categories") or []})
+    chips = []
+    for key, value in items:
+        if key == "sort":
+            continue
+        if key in ("brand", "cat"):
+            label = names.get((key, value))
+            if not label:
+                continue
+        elif key == "q":
+            label = f"«{value}»" if str(lang).startswith("ar") else f"“{value}”"
+        elif key == "min":
+            label = f'{_t(lang, "from")} {value}'
+        elif key == "max":
+            label = f'{_t(lang, "to")} {value}'
+        else:
+            label = _t(lang, "in_stock_only")
+        rest = [(k, v) for k, v in items if (k, v) != (key, value)]
+        chips.append(f'<a class="mz-chip" href="{R._esc(_qs(rest))}" aria-label="{R._esc(_t(lang, "remove"))}: '
+                     f'{R._esc(label)}"><bdi>{R._esc(label)}</bdi>{_g("x", "mz-sf-ic mz-chip-x")}</a>')
+    if not chips:
+        return ""
+    keep = [(k, v) for k, v in items if k == "sort"]
+    return "".join(chips) + f'<a class="mz-lnk" href="{R._esc(_qs(keep))}">{R._esc(_t(lang, "clear_all"))}</a>'
+
+
+def _empty(icon: str, title: str, line: str, actions: list[tuple[str, str, str]]) -> str:
+    acts = "".join(f'<a class="{cls}" href="{R._esc(href)}">{R._esc(label)}</a>' for label, href, cls in actions)
+    return (f'<div class="mz-empty"><span class="mz-empty-icon">{R._icon_svg(icon)}</span>'
+            f'<h2 dir="auto">{R._esc(title)}</h2><p dir="auto">{R._esc(line)}</p>'
+            + (f'<div class="mz-empty-actions">{acts}</div>' if acts else "") + '</div>')
+
+
+def _listing_empty(data: dict, c: dict, lang: str) -> str:
+    query = data.get("query")
+    items = _query_items(query)
+    if query is not None and query.q:
+        actions = [(_t(lang, "clear_search"), _qs([(k, v) for k, v in items if k != "q"]), "mz-empty-secondary")]
+        wa = _wa(_t(lang, "ask_query", q=query.q))
+        if wa:
+            actions.insert(0, (_t(lang, "ask_wa"), wa, "mz-empty-primary"))
+        return _empty("Search", _t(lang, "no_results", q=query.q), _t(lang, "no_results_line"), actions)
+    if [k for k, _ in items if k != "sort"]:
+        return _empty("Search", _t(lang, "no_match"), _t(lang, "no_match_line"),
+                      [(_t(lang, "clear_all"), _qs([(k, v) for k, v in items if k == "sort"]), "mz-empty-secondary")])
+    message = c.get("empty_message") if isinstance(c.get("empty_message"), str) and c.get("empty_message") else _t(lang, "empty_catalogue")
+    wa = _wa(_t(lang, "ask_query", q=""))
+    return _empty("Package", message, "", [(_t(lang, "ask_wa"), wa, "mz-empty-primary")] if wa else [])
+
+
+def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
+    shop = _shop()
+    live = shop is not None
+    data = (shop.get("blocks") or {}).get(node.get("id")) if live else None
+    if live and data is None:
+        return ""
+    if data is None:
+        from app.activities.general.modules.inventory.storefront.catalog import ListingQuery
+        sample = _sample_cards(lang, 4)
+        data = {"items": sample, "total": 4, "page": 1, "pages": 1, "query": ListingQuery(), "show_price": True,
+                "show_availability": True, "scope": None,
+                "facets": {"brands": [{"id": "b", "name": _t(lang, "sample_brand"), "count": 4}],
+                           "categories": [{"id": "c", "name": _t(lang, "sample_category"), "count": 4}],
+                           "price": {"min": "560", "max": "12500", "currency": "EGP"}}}
+    nid = re.sub(r"[^a-zA-Z0-9_-]", "", str(node.get("id") or "l"))[:40] or "l"
+    query = data.get("query")
+    items = _query_items(query)
+    filters = s.get("filters") is not False
+    title = c.get("title") if isinstance(c.get("title"), str) and c.get("title").strip() else ""
+    if data.get("scope_name"):
+        # A category's page: its listing is named for the category, and so is the document.
+        title = str(data["scope_name"])
+        if live:
+            _ctx()["doc_title"] = title
+    head = f'<h2 class="mz-lst-title" dir="auto">{R._esc(title.strip())}</h2>' if title else ""
+    pills = ""
+    cats = (data.get("facets") or {}).get("categories") or []
+    if cats and not data.get("scope"):
+        chosen = {str(x) for x in (query.categories if query else [])}
+        rest = [(k, v) for k, v in items if k not in ("cat",)]
+        pills = (f'<nav class="mz-lst-cats" aria-label="{R._esc(_t(lang, "categories"))}">'
+                 f'<a class="mz-pill" href="{R._esc(_qs(rest))}"{"" if chosen else " aria-current=\"true\""}>'
+                 f'{R._esc(_t(lang, "all"))}</a>'
+                 + "".join(f'<a class="mz-pill" href="{R._esc(_qs(rest + [("cat", x["id"])]))}"'
+                           f'{" aria-current=\"true\"" if chosen == {x["id"]} else ""}><bdi>{R._esc(x["name"])}</bdi>'
+                           f' <span class="mz-n">{int(x["count"])}</span></a>' for x in cats[:16]) + '</nav>')
+    dis = "" if live else " disabled"
+    search = (f'<form class="mz-lst-search" method="get" action="" role="search">{_hidden(items, ("q",))}'
+              f'<label class="mz-sr" for="mz-q-{nid}">{R._esc(_t(lang, "search_results"))}</label>'
+              f'<input class="mz-in" id="mz-q-{nid}" name="q" type="search" value="{R._esc(query.q or "") if query else ""}" '
+              f'placeholder="{R._esc(_t(lang, "search_results"))}"{dis}>'
+              f'<button type="submit" aria-label="{R._esc(_t(lang, "search"))}"{dis}>{_g("search")}</button></form>')
+    sort = (f'<form class="mz-lst-sort" method="get" action="">{_hidden(items, ("sort",))}'
+            f'<label class="mz-sr" for="mz-sort-{nid}">{R._esc(_t(lang, "sort"))}</label>'
+            + _sort_select(query, lang, f"mz-sort-{nid}", live)
+            + f'<button class="mz-btn mz-btn-line" type="submit"{dis}>{R._esc(_t(lang, "apply"))}</button></form>')
+    n_active = len([k for k, _ in items if k not in ("q", "sort")])
+    sheet = ""
+    side = ""
+    if filters:
+        sheet = (f'<details class="mz-lst-sheet"><summary class="mz-btn mz-btn-line">{_g("sliders")}'
+                 f'<span>{R._esc(_t(lang, "filter_sort"))}</span>'
+                 + (f' <span class="mz-n">({n_active})</span>' if n_active else "")
+                 + f'</summary><div class="mz-lst-sheet-body">{_filters_form(data, lang, nid + "-m", live, True)}</div></details>')
+        side = (f'<aside class="mz-lst-side" aria-label="{R._esc(_t(lang, "filters"))}">'
+                f'{_filters_form(data, lang, nid + "-s", live, False)}</aside>')
+    total = int(data.get("total") or 0)
+    page, pages = int(data.get("page") or 1), int(data.get("pages") or 1)
+    summary = (f'<p class="mz-lst-sum" aria-live="polite"><b>{R._esc(_count_text(total, lang))}</b>'
+               + (f' · {R._esc(_t(lang, "page_of", p=page, n=pages))}' if pages > 1 else "")
+               + _chips(data, lang) + '</p>')
+    cards = data.get("items") or []
+    if cards:
+        grid = '<div class="mz-grid">' + "".join(card_html(p, lang, eager=i < 4) for i, p in enumerate(cards)) + '</div>'
+    else:
+        grid = _listing_empty(data, c, lang)
+    note = "" if live else f'<p class="mz-sample-note">{R._esc(_t(lang, "sample_note"))}</p>'
+    if live:
+        _listing_seo(data, items)
+    return (f'<div class="mz-lst{" mz-lst-plain" if not filters else ""}">{side}<div class="mz-lst-main">{head}{pills}'
+            f'<div class="mz-lst-tools">{search}{sort}{sheet}</div>{summary}{_cart_notices(cards)}{grid}'
+            f'{_pager(data, lang)}{note}</div></div>')
+
+
+def _listing_seo(data: dict, items: list) -> None:
+    ctx = _ctx()
+    if [k for k, _ in items]:
+        ctx["noindex"] = True
+    urls = [_product_href(p) for p in (data.get("items") or [])[:10]]
+    origin = ctx.get("origin") or ""
+    urls = [origin + u for u in urls if u]
+    if urls:
+        ctx.setdefault("jsonld", []).append({
+            "@context": "https://schema.org", "@type": "ItemList",
+            "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": u} for i, u in enumerate(urls)]})
+
+
+# ---------------------------------------------------------------- the product page (B10)
+
+def _crumbs(lang: str, trail: list[tuple[str, str | None]]) -> str:
+    rows = []
+    for i, (label, href) in enumerate(trail):
+        if i == len(trail) - 1:
+            rows.append(f'<li><span aria-current="page" dir="auto">{name_html(label, lang)}</span></li>')
+        elif href:
+            rows.append(f'<li><a href="{R._esc(href)}" dir="auto">{R._esc(label)}</a></li>')
+        else:
+            rows.append(f'<li><span dir="auto">{R._esc(label)}</span></li>')
+    return f'<nav aria-label="{R._esc(_t(lang, "crumbs"))}"><ol class="mz-crumbs mz-pd-crumbs">{"".join(rows)}</ol></nav>'
+
+
+def _delivery_box(lang: str) -> str:
+    shop = _shop()
+    info = shop.get("delivery") if shop else {"zones": 3, "from": "50", "free": False, "pickup": True}
+    if not isinstance(info, dict):
+        return ""
+    currency = (_ctx().get("currency") or "EGP")
+    rows = []
+    if info.get("zones") and info.get("from") is not None:
+        fee = _money({"schema": MONEY, "amount": f'{Decimal(info["from"]):.2f}', "currency": currency}, lang)
+        key = "delivery_zone" if info["zones"] == 1 else "delivery_zones"
+        rows.append(f'<div class="mz-pd-row">{_g("truck")}<p>{R._esc(_t(lang, key, n=info["zones"], fee=fee))}'
+                    + (f'<small>{R._esc(_t(lang, "delivery_free"))}</small>' if info.get("free") else "") + '</p></div>')
+    if info.get("pickup"):
+        address = info.get("pickup_address_en") if not str(lang).startswith("ar") and info.get("pickup_address_en") else info.get("pickup_address")
+        rows.append(f'<div class="mz-pd-row">{_g("store")}<p>{R._esc(_t(lang, "pickup"))}'
+                    + (f'<small dir="auto">{R._esc(address)}</small>' if address else "") + '</p></div>')
+    rows.append(f'<div class="mz-pd-row">{_g("cash")}<p>{R._esc(_t(lang, "cod"))}</p></div>')
+    return f'<section class="mz-pd-box" aria-label="{R._esc(_t(lang, "delivery_box"))}">{"".join(rows)}</section>'
+
+
+def _sample_detail(lang: str) -> dict:
+    card = _sample_cards(lang, 1)[0]
+    return {**card, "gallery": [], "specs": [{"name": "RAM", "value": "16 GB"}, {"name": "SSD", "value": "512 GB"},
+                                              {"name": "CPU", "value": "Core i7"}],
+            "description": None, "category": {"id": "c", "name": _t(lang, "sample_category")},
+            "related": _sample_cards(lang, 4)}
+
+
+def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
+    shop = _shop()
+    live = shop is not None
+    p = (shop.get("blocks") or {}).get(node.get("id")) if live else _sample_detail(lang)
+    if not isinstance(p, dict):
+        return ""
+    ctx = _ctx()
+    if p.get("currency"):
+        ctx["currency"] = p["currency"]
+    nid = re.sub(r"[^a-zA-Z0-9_-]", "", str(node.get("id") or "d"))[:40] or "d"
+    name = p.get("name") or ""
+    gallery = [g for g in p.get("gallery") or [] if isinstance(g, dict)]
+    n = len(gallery)
+    if gallery:
+        figs = "".join(
+            f'<figure id="{nid}-g{i + 1}"><img src="{R._esc(g["src"])}" alt="{R._esc(name)}'
+            f'{"" if i == 0 else f" ({i + 1})"}" width="600" height="600" loading="{"eager" if i == 0 else "lazy"}" '
+            f'decoding="async">' + (f'<span class="mz-pd-count"><bdi>{i + 1} / {n}</bdi></span>' if n > 1 else "")
+            + '</figure>' for i, g in enumerate(gallery))
+    else:
+        figs = f'<figure class="mz-pd-noimg">{R._icon_svg("Package")}</figure>'
+    thumbs = ""
+    if n > 1:
+        thumbs = ('<div class="mz-pd-thumbs">' + "".join(
+            f'<a href="#{nid}-g{i + 1}" aria-label="{R._esc(_t(lang, "photo"))} {i + 1}">'
+            f'<img src="{R._esc(g["src"])}" alt="" width="64" height="64" loading="lazy"></a>'
+            for i, g in enumerate(gallery)) + '</div>')
+    shop_href = ctx.get("shop_href") or _link("/shop")
+    brand = ""
+    if p.get("brand"):
+        if p.get("brand_id") and live:
+            brand = (f'<a class="mz-pd-brand" href="{R._esc(shop_href + _qs([("brand", p["brand_id"])]))}" dir="auto">'
+                     f'{R._esc(p["brand"])}</a>')
+        else:
+            brand = f'<p class="mz-pd-brand" dir="auto">{R._esc(p["brand"])}</p>'
+    specs = [x for x in p.get("specs") or [] if isinstance(x, dict)]
+    chips = ("<div class=\"mz-pd-chips\">" + "".join(f'<span dir="auto">{R._esc(x["value"])}</span>' for x in specs[:4])
+             + "</div>") if specs else ""
+    now, was = _amount(p.get("price")), _amount(p.get("compare_at"))
+    price = ""
+    if now is not None:
+        price = (f'<div class="mz-pd-price"><span class="mz-pd-now"><bdi>{R._esc(_money(p["price"], lang))}</bdi></span>'
+                 + (f'<s><bdi>{R._esc(_money(p["compare_at"], lang))}</bdi></s>' if was and was > now else "") + '</div>')
+    avail = _avail_html(p.get("availability"), lang)
+    form_id = f"mz-buy-{nid}"
+    buy = _add_control(p, lang, big=True, form_id=form_id, qty=True)
+    wa_order = ""
+    if s.get("whatsapp") is not False and p.get("availability") != "out_of_stock":
+        url = (ctx.get("origin") or "") + (_product_href(p) or "")
+        wa = _wa(_t(lang, "order_wa_text", name=name, price=_money(p["price"], lang) if now is not None else "", url=url).strip())
+        if wa:
+            wa_order = (f'<a class="mz-btn mz-btn-wa" href="{R._esc(wa)}">{_g("whatsapp")}'
+                        f'<span>{R._esc(_t(lang, "order_wa"))}</span></a>')
+    home = ctx.get("home_href") or _link("/")
+    trail = [(_t(lang, "home"), home), (_t(lang, "shop"), shop_href)]
+    category = p.get("category") if isinstance(p.get("category"), dict) else None
+    if category:
+        href_for = ctx.get("category_href_for")
+        chref = None
+        if live:
+            chref = (href_for(category["id"]) if callable(href_for) else None) or shop_href + _qs([("cat", category["id"])])
+        trail.append((category["name"], chref))
+    trail.append((name, None))
+    table = ""
+    if specs:
+        rows = "".join(f'<tr><th scope="row" dir="auto">{R._esc(x["name"])}</th><td dir="auto">{R._esc(x["value"])}</td></tr>'
+                       for x in specs)
+        table = (f'<section class="mz-pd-sec"><h2>{R._esc(_t(lang, "specs"))}</h2>'
+                 f'<div class="mz-pd-tbl"><table class="mz-specs">{rows}</table></div></section>')
+    desc = ""
+    if isinstance(p.get("description"), str) and p["description"].strip():
+        paragraphs = "".join(f"<p dir=\"auto\">{R._esc(x.strip())}</p>" for x in p["description"].split("\n") if x.strip())
+        desc = f'<section class="mz-pd-sec mz-pd-desc"><h2>{R._esc(_t(lang, "description"))}</h2>{paragraphs}</section>'
+    related = ""
+    rel = [x for x in p.get("related") or [] if isinstance(x, dict)]
+    if rel and s.get("related") is not False:
+        title = c.get("related_title") if isinstance(c.get("related_title"), str) and c.get("related_title").strip() else _t(lang, "related")
+        related = (f'<section class="mz-pd-sec mz-pd-related"><h2>{R._esc(title.strip())}</h2>'
+                   f'<div class="mz-rail">{"".join(card_html(x, lang) for x in rel)}</div></section>')
+    bar = ""
+    if live and now is not None:
+        bar_btn = ""
+        if p.get("availability") != "out_of_stock" and ctx.get("cart_add_base"):
+            bar_btn = (f'<button class="mz-btn mz-btn-primary" type="submit" form="{form_id}">{_g("cart_plus")}'
+                       f'<span>{R._esc(_t(lang, "add"))}</span></button>')
+        bar = (f'<div class="mz-pd-bar"><p class="mz-pd-bar-price"><bdi>{R._esc(_money(p["price"], lang))}</bdi></p>'
+               + (wa_order.replace("mz-btn mz-btn-wa", "mz-btn mz-btn-wa mz-btn-icon") if wa_order else "")
+               + bar_btn + '</div>')
+        ctx["buy_bar"] = True
+    if live:
+        _detail_seo(p, trail)
+    return (f'<div class="mz-pd">{_crumbs(lang, trail)}<div class="mz-pd-top">'
+            f'<div class="mz-pd-gal"><div class="mz-pd-track">{figs}</div>{thumbs}</div>'
+            f'<div class="mz-pd-info">{brand}<h1 dir="auto">{name_html(name, lang)}</h1>{chips}{price}'
+            + (f'<p class="mz-pd-avail">{avail}</p>' if avail else "")
+            + _cart_notices([p]) + f'<div class="mz-pd-buy">{buy}{wa_order}</div>{_delivery_box(lang)}</div></div>'
+            f'{table}{desc}{related}{bar}</div>')
+
+
+def _detail_seo(p: dict, trail) -> None:
+    ctx = _ctx()
+    origin = ctx.get("origin") or ""
+    url = origin + (_product_href(p) or "")
+    images = [origin + g["src"] if g["src"].startswith("/") else g["src"] for g in p.get("gallery") or []]
+    product = {"@context": "https://schema.org", "@type": "Product", "name": p.get("name"), "url": url or None,
+               "image": images or None, "description": (p.get("description") or "")[:500] or None,
+               "brand": {"@type": "Brand", "name": p["brand"]} if p.get("brand") else None}
+    if isinstance(p.get("price"), dict):
+        availability = {"in_stock": "InStock", "on_order": "BackOrder", "out_of_stock": "OutOfStock"}.get(
+            p.get("availability"))
+        product["offers"] = {"@type": "Offer", "price": p["price"]["amount"], "priceCurrency": p["price"]["currency"],
+                             "url": url or None,
+                             "availability": f"https://schema.org/{availability}" if availability else None}
+    ctx.setdefault("jsonld", []).append(_clean(product))
+    ctx["jsonld"].append({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        _clean({"@type": "ListItem", "position": i + 1, "name": label,
+                "item": (origin + href if href and href.startswith("/") else href) or None})
+        for i, (label, href) in enumerate(trail)]})
+    ctx["doc_title"] = p.get("name")
+    description = (p.get("description") or "").strip()
+    if description:
+        cut = description[:155]
+        if len(description) > 155 and " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        ctx["description"] = cut
+    if images:
+        ctx["og_image"] = images[0]
+
+
+def _clean(value: dict) -> dict:
+    out = {}
+    for k, v in value.items():
+        if isinstance(v, dict):
+            v = _clean(v)
+        if v is not None:
+            out[k] = v
+    return out
+
+
+def jsonld_html(items: list) -> str:
+    return "".join('<script type="application/ld+json">'
+                   + json.dumps(x, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + '</script>'
+                   for x in items[:6])
+
+
+# ---------------------------------------------------------------- rail (B7) and tiles (B6)
+
+def _section_head(c: dict, lang: str, default_more: str, from_price=None) -> str:
+    title = c.get("title") if isinstance(c.get("title"), str) else ""
+    more_href = R._safe_href(c.get("more_href"))
+    more_label = c.get("more_label") if isinstance(c.get("more_label"), str) and c.get("more_label").strip() else default_more
+    more = (f'<a class="mz-lnk" href="{R._esc(_link(more_href))}">{R._esc(more_label.strip())} {_g("arrow", "mz-sf-ic mz-flip")}</a>'
+            if more_href else "")
+    frm = (f'<p class="mz-sec-from">{R._esc(_t(lang, "starts_from"))} <b><bdi>{R._esc(from_price)}</bdi></b></p>'
+           if from_price else "")
+    if not title.strip() and not more:
+        return ""
+    return (f'<div class="mz-sec-head"><div>' + (f'<h2 dir="auto">{R._esc(title.strip())}</h2>' if title.strip() else "")
+            + f'{frm}</div>{more}</div>')
+
+
+def rail_html(node: dict, s: dict, c: dict, lang: str) -> str:
+    shop = _shop()
+    live = shop is not None
+    data = (shop.get("blocks") or {}).get(node.get("id")) if live else {"items": _sample_cards(lang, 4)}
+    items = [x for x in (data or {}).get("items") or [] if isinstance(x, dict)]
+    if live and len(items) < 3:
+        return ""
+    amounts = [a for a in (_amount(x.get("price")) for x in items) if a is not None]
+    low = None
+    if amounts:
+        cheapest = min(items, key=lambda x: _amount(x.get("price")) if _amount(x.get("price")) is not None else Decimal("1e12"))
+        low = _money(cheapest["price"], lang)
+    return (f'<section class="mz-rail-sec">{_section_head(c, lang, _t(lang, "see_all"), low)}'
+            f'{_cart_notices(items)}<div class="mz-rail">{"".join(card_html(x, lang) for x in items)}</div>'
+            + ("" if live else f'<p class="mz-sample-note">{R._esc(_t(lang, "sample_note"))}</p>') + '</section>')
+
+
+def tiles_html(node: dict, s: dict, c: dict, lang: str) -> str:
+    shop = _shop()
+    live = shop is not None
+    if live:
+        items = [x for x in ((shop.get("blocks") or {}).get(node.get("id")) or {}).get("items") or [] if isinstance(x, dict)]
+        if len(items) < 3:
+            return ""
+    else:
+        items = [{"id": None, "name": f'{_t(lang, "sample_category")} {i + 1}', "count": 12 - i * 3} for i in range(4)]
+    ctx = _ctx()
+    href_for = ctx.get("category_href_for")
+    shop_href = ctx.get("shop_href") or _link("/shop")
+    tiles = []
+    icons = ("Laptop", "Smartphone", "Headphones", "Cpu", "Camera", "Package", "MemoryStick", "Network")
+    for i, x in enumerate(items):
+        href = None
+        if live and x.get("id"):
+            href = (href_for(x["id"]) if callable(href_for) else None) or shop_href + _qs([("cat", x["id"])])
+        inner = (f'<span class="mz-cat-ic">{R._icon_svg(icons[i % len(icons)])}</span>'
+                 f'<span><b dir="auto">{R._esc(x["name"])}</b><small><bdi>{R._esc(_t(lang, "tiles_count", n=int(x["count"])))}</bdi></small></span>')
+        tiles.append(f'<a class="mz-cat" href="{R._esc(href)}">{inner}</a>' if href else f'<span class="mz-cat">{inner}</span>')
+    return (f'<section class="mz-cats-sec">{_section_head(c, lang, _t(lang, "whole_shop"))}'
+            f'<div class="mz-cats">{"".join(tiles)}</div></section>')
+
+
+# ---------------------------------------------------------------- the home hero
+
+def hero_html(node: dict, s: dict, c: dict, lang: str) -> str:
+    ctx = _ctx()
+    title = c.get("title") if isinstance(c.get("title"), str) else ""
+    if not title.strip():
+        return ""
+    surface = "primary" if s.get("surface") == "primary" else "dark"
+    eyebrow = c.get("eyebrow") if isinstance(c.get("eyebrow"), str) else ""
+    lead = c.get("lead") if isinstance(c.get("lead"), str) else ""
+    acts = []
+    for key, cls in (("primary", "mz-btn mz-btn-primary"), ("secondary", "mz-btn mz-btn-ghost")):
+        label, href = c.get(f"{key}_label"), R._safe_href(c.get(f"{key}_href"))
+        if isinstance(label, str) and label.strip() and href:
+            wa = re.match(r"^https://(?:wa\.me|api\.whatsapp\.com)/", href)
+            acts.append(f'<a class="{cls}" href="{R._esc(_link(href))}">' + (_g("whatsapp") if wa else "")
+                        + f'{R._esc(label.strip())}</a>')
+    feats = []
+    for i in range(1, 5):
+        ftitle = c.get(f"f{i}_title") if isinstance(c.get(f"f{i}_title"), str) else ""
+        if not ftitle.strip():
+            continue
+        ftext = c.get(f"f{i}_text") if isinstance(c.get(f"f{i}_text"), str) else ""
+        icon = s.get(f"f{i}_icon") if s.get(f"f{i}_icon") in R._ICON_MARKUP else "Check"
+        href = R._safe_href(c.get(f"f{i}_href"))
+        body = (f'<span class="mz-hero-fi">{R._icon_svg(icon)}</span><span><b dir="auto">{R._esc(ftitle.strip())}</b>'
+                + (f'<small dir="auto">{R._esc(ftext.strip())}</small>' if ftext.strip() else "") + '</span>')
+        feats.append(f'<li><a class="mz-hero-feat" href="{R._esc(_link(href))}">{body}</a></li>' if href
+                     else f'<li><div class="mz-hero-feat">{body}</div></li>')
+    tag = "h1" if not ctx.get("hero_h1_used") else "h2"
+    ctx["hero_h1_used"] = True
+    return (f'<section class="mz-hero mz-hero-{surface}"><div class="mz-hero-inner">'
+            + (f'<p class="mz-hero-eyebrow">{_g("pin")}<span dir="auto">{R._esc(eyebrow.strip())}</span></p>' if eyebrow.strip() else "")
+            + f'<{tag} dir="auto">{R._accented(title.strip())}</{tag}>'
+            + (f'<p class="mz-hero-lead" dir="auto">{R._esc(lead.strip())}</p>' if lead.strip() else "")
+            + (f'<div class="mz-hero-acts">{"".join(acts)}</div>' if acts else "")
+            + (f'<ul class="mz-hero-feats">{"".join(feats)}</ul>' if feats else "")
+            + '</div></section>')
+
+
+# ---------------------------------------------------------------- cart, checkout, confirmation
+
+_COPY.update({
+    "delivery_later": ("التوصيل: بيتحدد في الخطوة الجاية (من {fee})", "Delivery: chosen at the next step (from {fee})"),
+    "delivery_later_plain": ("التوصيل: بيتحدد في الخطوة الجاية", "Delivery: chosen at the next step"),
+    "items": ("المنتجات", "Items"),
+    "step_details": ("بياناتك", "Your details"),
+    "step_delivery": ("التوصيل أو الاستلام", "Delivery or pickup"),
+    "step_payment": ("الدفع", "Payment"),
+    "pay_cod": ("الدفع عند الاستلام: كاش للمندوب أو في المحل.", "Pay on delivery: cash to the courier or at the shop."),
+    "summary": ("ملخص الطلب", "Order summary"),
+    "subtotal": ("المنتجات", "Items"),
+    "delivery_fee": ("التوصيل", "Delivery"),
+    "total": ("الإجمالي", "Total"),
+    "free": ("مجاني", "Free"),
+    "order_done": ("طلبك وصلنا", "We have your order"),
+    "order_number": ("رقم الطلب", "Order number"),
+    "next_title": ("اللي هيحصل بعد كده", "What happens next"),
+    "next_1": ("هنكلمك نأكد الطلب والعنوان.", "We call you to confirm the order and the address."),
+    "next_2": ("بنجهّز الطلب ونبعته مع المندوب، أو تستلمه من المحل.", "We prepare it and send it with the courier, or you pick it up at the shop."),
+    "next_3": ("بتدفع لما تستلم.", "You pay when you receive it."),
+    "zone": ("المنطقة", "Area"),
+    "pickup_short": ("استلام من المحل", "Pickup at the shop"),
+    "ask_order": ("اسأل عن طلبك على واتساب", "Ask about your order on WhatsApp"),
+    "ask_order_text": ("عايز أسأل عن طلبي رقم {n}", "I would like to ask about my order {n}"),
+})
+
+
+def cart_line_photo(line: dict) -> str:
+    src = line.get("image") if isinstance(line.get("image"), str) else None
+    if src:
+        return f'<span class="mz-cart-photo"><img src="{R._esc(src)}" alt="" width="64" height="64" loading="lazy"></span>'
+    return f'<span class="mz-cart-photo">{R._icon_svg("Package")}</span>'
+
+
+def cart_summary(cart: dict, lang: str) -> str:
+    fee = cart.get("delivery_from")
+    if isinstance(fee, str) and fee:
+        text = _t(lang, "delivery_later", fee=fee)
+    elif cart.get("delivery_choice"):
+        text = _t(lang, "delivery_later_plain")
+    else:
+        return ""
+    return f'<p class="mz-cart-delivery">{_g("truck")}<span>{R._esc(text)}</span></p>'
+
+
+def _summary_aside(summary: dict | None, lang: str) -> str:
+    if not isinstance(summary, dict) or not summary.get("lines"):
+        return ""
+    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>× {int(x["qty"])}</small></span>'
+                   f'<bdi>{R._esc(x["total"])}</bdi></li>' for x in summary["lines"] if isinstance(x, dict))
+    return (f'<aside class="mz-co-sum" aria-label="{R._esc(_t(lang, "summary"))}"><h2>{R._esc(_t(lang, "summary"))}</h2>'
+            f'<ul>{rows}</ul><p class="mz-co-sum-total"><span>{R._esc(_t(lang, "subtotal"))}</span>'
+            f'<bdi>{R._esc(summary.get("total") or "")}</bdi></p></aside>')
+
+
+def checkout_steps(fields: list[str], checkout, lang: str) -> tuple[str, str]:
+    """The checkout's fields in three numbered steps (details; delivery, address and notes;
+    payment), and the summary aside."""
+    details, rest = fields[:2], fields[2:]
+    steps = [(_t(lang, "step_details"), "".join(details)), (_t(lang, "step_delivery"), "".join(rest)),
+             (_t(lang, "step_payment"), f'<p class="mz-co-pay">{_g("cash")}<span>{R._esc(_t(lang, "pay_cod"))}</span></p>')]
+    html = '<ol class="mz-co-steps">' + "".join(
+        f'<li class="mz-co-step"><h2 class="mz-co-step-title"><span class="mz-co-num">{i}</span>{R._esc(title)}</h2>'
+        f'<div class="mz-co-step-body">{body}</div></li>' for i, (title, body) in enumerate(steps, 1)) + '</ol>'
+    summary = checkout.get("summary") if isinstance(checkout, dict) else None
+    return html, _summary_aside(summary, lang)
+
+
+def confirmation_html(conf: dict, c: dict, lang: str) -> str:
+    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>× {int(x["qty"])}</small></span>'
+                   f'<bdi>{R._esc(x["total"])}</bdi></li>' for x in conf.get("lines") or [] if isinstance(x, dict))
+    if conf.get("delivery_type") == "pickup":
+        where = _t(lang, "pickup_short")
+    else:
+        where = conf.get("zone_name") or ""
+    fee = conf.get("fee")
+    totals = (f'<p><span>{R._esc(_t(lang, "subtotal"))}</span><bdi>{R._esc(conf.get("subtotal") or "")}</bdi></p>'
+              + (f'<p><span>{R._esc(_t(lang, "delivery_fee"))}' + (f' · <span dir="auto">{R._esc(where)}</span>' if where else "")
+                 + f'</span><bdi>{R._esc(fee if fee else _t(lang, "free"))}</bdi></p>')
+              + f'<p class="mz-co-sum-total"><span>{R._esc(_t(lang, "total"))}</span><bdi>{R._esc(conf.get("total") or "")}</bdi></p>')
+    nxt = "".join(f'<li>{_g("check")}<span>{R._esc(_t(lang, k))}</span></li>' for k in ("next_1", "next_2", "next_3"))
+    wa = _wa(_t(lang, "ask_order_text", n=conf.get("number")))
+    ask = (f'<a class="mz-btn mz-btn-wa" href="{R._esc(wa)}">{_g("whatsapp")}<span>{R._esc(_t(lang, "ask_order"))}</span></a>'
+           if wa else "")
+    success = c.get("success_message") if isinstance(c.get("success_message"), str) and c.get("success_message") else ""
+    return (f'<div class="mz-form mz-checkout mz-checkout-done mz-order-done" role="status">'
+            f'<span class="mz-order-mark">{_g("check")}</span><h2>{R._esc(_t(lang, "order_done"))}</h2>'
+            + (f'<p class="mz-form-success">{R._esc(success)}</p>' if success else "")
+            + f'<p class="mz-checkout-orderno">{R._esc(_t(lang, "order_number"))}: <bdi>{R._esc(conf.get("number") or "")}</bdi></p>'
+            f'<ul class="mz-order-lines">{rows}</ul><div class="mz-order-totals">{totals}</div>'
+            f'<h3>{R._esc(_t(lang, "next_title"))}</h3><ul class="mz-order-next">{nxt}</ul>{ask}</div>')
+
+
+def block_html(ntype: str, node: dict, s: dict, c: dict, lang: str) -> str:
+    if ntype == "product_listing":
+        return listing_html(node, s, c, lang)
+    if ntype == "product_detail":
+        return detail_html(node, s, c, lang)
+    if ntype == "product_rail":
+        return rail_html(node, s, c, lang)
+    if ntype == "category_tiles":
+        return tiles_html(node, s, c, lang)
+    if ntype == "shop_hero":
+        return hero_html(node, s, c, lang)
+    return ""

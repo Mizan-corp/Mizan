@@ -44,7 +44,7 @@ function baseRoutes(){
   'PUT /site/pages/pg-home/draft':b=>({json:{id:'pg-home',slug:'home',titles:{},status:'draft',has_draft:true,published:false,draft_tree:(b as {tree:PageNode}).tree,published_tree:null,edit_token:'t'+(++token)}}),
   'GET /products/p1':()=>({json:{id:'p1',name:'ماوس لوجيتك',name_en:'Logitech mouse',retail_price:'295.00',image_url:null}}),
   'PUT /products/p1':b=>({json:{id:'p1',name:'ماوس لوجيتك',name_en:'Logitech mouse',retail_price:(b as {retail_price:string}).retail_price,image_url:null}}),
-  'GET /site/module-settings/inventory/simple':()=>({json:{consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'w',recorded_schema:4,show_prices:true,show_images:true,currency:'EGP',on_site:['p1'],counts:{active:1,on_site:1,no_photo:1},limit:200,needs_align:[],public_ready:true}}),
+  'GET /site/module-settings/inventory/simple':()=>({json:{consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'w',recorded_schema:4,show_prices:true,show_images:true,currency:'EGP',on_site:['p1'],counts:{active:1,on_site:1,no_photo:1},limit:200,needs_align:[],public_ready:true}}),
   'PUT /site/module-settings/inventory/simple/products':()=>({json:{on_site_count:0,changed:1,unchanged:0,dropped_inactive:0,categories_added:0}}),
   'GET /site/simple/sections':()=>({json:{kinds:['products','category','categories','services','banner','why','reviews','faq','hours','whatsapp'].map(kind=>({kind,group:'yours',reason:kind==='services'?'الدعم الفني مش مفعّل في مساحة العمل دي.':null})),
    data:{languages:['ar','en'],products:[{id:'p1',name:'ماوس',name_en:'Mouse',price:'295',image_url:'/uploads/t/x/product_image/m.webp',category_id:'c1'}],categories:[{id:'c1',name:'ماوسات',count:1}],services:[],whatsapp:'01012345678',pages:['/','/shop','/contact']},
@@ -168,7 +168,7 @@ describe('the on-page editor',()=>{
   await waitFor(()=>expect((sw as HTMLInputElement).checked).toBe(true));
   fireEvent.click(sw);
   await waitFor(()=>expect(calls.some(c=>c.method==='PUT'&&c.path==='/site/module-settings/inventory/simple/products')).toBe(true));
-  expect(calls.find(c=>c.path==='/site/module-settings/inventory/simple/products'&&c.method==='PUT')!.body).toMatchObject({changes:[{product_id:'p1',on_site:false}],wording:'mizan.simple-studio.products.v1'});
+  expect(calls.find(c=>c.path==='/site/module-settings/inventory/simple/products'&&c.method==='PUT')!.body).toMatchObject({changes:[{product_id:'p1',on_site:false}],wording:'mizan.simple-studio.products.v2'});
  });
 
  it('moves and deletes a section, with undo in the note',async()=>{

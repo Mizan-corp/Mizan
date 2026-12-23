@@ -94,8 +94,9 @@ class EveryRoleValidates(unittest.IsolatedAsyncioTestCase):
 
     def test_the_english_page_shows_the_arabic_name_when_no_english_one_was_given(self):
         pages, _ = build(name={'ar': 'وريا'})
-        banner = pages['home']['tree']['children'][0]['children'][0]['children'][0]
-        self.assertEqual(banner['content'], {'ar': {'text': 'وريا'}, 'en': {'text': 'وريا'}})
+        hero = pages['home']['tree']['children'][0]['children'][0]['children'][0]
+        self.assertEqual(hero['type'], 'shop_hero')
+        self.assertEqual((hero['content']['ar']['title'], hero['content']['en']['title']), ('وريا', 'وريا'))
 
     def test_nothing_points_off_the_site(self):
         for role, page in build()[0].items():
@@ -105,45 +106,31 @@ class EveryRoleValidates(unittest.IsolatedAsyncioTestCase):
 
 
 class DataShapes(unittest.TestCase):
-    def test_plans_carry_exactly_the_keys_the_validators_accept(self):
+    def test_the_shop_blocks_carry_the_settings_the_manifest_accepts(self):
+        # Kit v3 (ADR-020 P2-D6): the shop's pages are drawn by the shop blocks, not card plans.
         pages, _ = build()
-        seen = {}
-        for role, page in pages.items():
-            for node in nodes(page['tree']):
-                if 'card' in node:
-                    self.assertEqual(manifest.page_card_problems(node['card'], node['type'], ('ar', 'en')), [])
-                    for plan in node['card']['content'].values():
-                        seen.setdefault(role, []).append(plan)
-                if 'repeat' in node:
-                    self.assertEqual(manifest.page_repeat_problems(node['repeat'], node['type'], ('ar', 'en')), [])
-                    seen.setdefault(role, []).append(node['repeat'])
-                if 'bindings' in node:
-                    self.assertEqual(manifest.page_binding_problems(node['bindings'], node['type'], ('ar', 'en')), [])
-        home = seen['home'][0]
-        self.assertEqual(set(home), {'module', 'source', 'limit', 'targets'})
-        self.assertEqual(home['limit'], 4)
-        shop = seen['shop'][0]
-        self.assertEqual(set(shop), {'module', 'source', 'mode', 'per_page', 'targets', 'empty'})
-        self.assertEqual((shop['mode'], shop['per_page']), ('list', 12))
-        self.assertEqual({p['empty'] for p in seen['shop']},
+        blocks = {role: {n['type']: n for n in nodes(page['tree'])} for role, page in pages.items()}
+        self.assertFalse(any('card' in n or 'repeat' in n for page in pages.values() for n in nodes(page['tree'])))
+        shop = blocks['shop']['product_listing']
+        self.assertEqual(shop['settings']['desktop'], {'per_page': '12', 'filters': True})
+        self.assertEqual({v['empty_message'] for v in shop['content'].values()},
                          {'مفيش منتجات معروضة دلوقتي.', 'No products are listed right now.'})
-        self.assertEqual(set(seen['product'][0]), {'module', 'source', 'mode', 'targets'})
-        repeat = seen['category'][0]
-        self.assertEqual(repeat['schema'], manifest.PAGE_REPEAT_CATEGORY_SCHEMA)
-        self.assertEqual(repeat['slots'], {'heading': 'name', 'text': 'price', 'image': 'image'})
-        for plan in repeat['content'].values():
-            self.assertEqual(plan, {'module': 'inventory', 'source': 'category_products', 'category': 'route',
-                                    'limit': 24, 'on_missing': 'hide'})
+        self.assertEqual(blocks['category']['product_listing']['settings']['desktop'],
+                         {'per_page': '12', 'filters': True, 'scope': 'route'})
+        self.assertEqual(blocks['product']['product_detail']['settings']['desktop'], {'related': True, 'whatsapp': True})
+        self.assertEqual(blocks['home']['product_rail']['settings']['desktop'], {'source': 'new', 'limit': 8})
+        self.assertEqual(blocks['home']['category_tiles']['settings']['desktop'], {'limit': kit.HOME_CATEGORY_TILES})
+        hero = blocks['home']['shop_hero']['content']['ar']
+        self.assertEqual((hero['primary_href'], hero['secondary_href']), ('/shop', 'https://wa.me/201067790350'))
 
     def test_the_product_page_reads_the_route_record(self):
-        product = build()[0]['product']['tree']
-        bound = [n for n in nodes(product) if 'bindings' in n]
-        fields = [list(n['bindings']['content']['ar'].values())[0] for n in bound]
-        self.assertEqual([f['field'] for f in fields], ['description', 'availability'])
-        for f in fields:
-            self.assertEqual((f['mode'], f['module'], f['source'], f['on_missing']), ('route', 'inventory', 'products', 'hide'))
-        # The projection adds add-to-cart itself; the kit never places one.
-        self.assertNotIn('add_to_cart', [n['type'] for n in nodes(product)])
+        refs = service.route_references(build()[0]['product']['tree'])
+        self.assertEqual(refs, {'p': {('inventory', 'products')}, 'c': set()})
+        refs = service.route_references(build()[0]['category']['tree'])
+        self.assertEqual(refs, {'p': set(), 'c': {('inventory', 'category_products')}})
+        # The shop page is no template: opened at its own address it lists the catalogue.
+        self.assertEqual(service.route_references(build()[0]['shop']['tree']), {'p': set(), 'c': set()})
+        self.assertNotIn('add_to_cart', [n['type'] for n in nodes(build()[0]['product']['tree'])])
 
     def test_card_bounds_and_node_count_after_expansion_hold(self):
         for role, page in build()[0].items():
@@ -156,13 +143,16 @@ class DataShapes(unittest.TestCase):
             self.assertLess(len_nodes(page['tree']) + 24 * 6, manifest.PAGE_MAX_NODES, role)
             self.assertFalse(any('card' in n for n in nodes(page['tree'])) and any('repeat' in n for n in nodes(page['tree'])))
 
-    def test_category_tiles_link_each_category_page(self):
+    def test_the_home_page_leads_to_the_shop_and_contact(self):
         home = build()[0]['home']['tree']
+        tiles = [n for n in nodes(home) if n['type'] == 'category_tiles']
+        self.assertEqual(len(tiles), 1)
+        self.assertEqual(tiles[0]['content']['ar']['more_href'], '/shop')
         hrefs = [n['content']['ar']['href'] for n in nodes(home) if n['type'] == 'button']
-        self.assertIn('/category/c/' + CAT_A, hrefs)
-        self.assertIn('/category/c/' + CAT_B, hrefs)
-        self.assertIn('/shop', hrefs)
         self.assertIn('/contact', hrefs)
+        # No categories: no tiles.
+        home = build(facts={**FACTS, 'categories': []})[0]['home']['tree']
+        self.assertEqual([n for n in nodes(home) if n['type'] == 'category_tiles'], [])
 
 
 class WhatIsBuilt(unittest.TestCase):
@@ -178,9 +168,9 @@ class WhatIsBuilt(unittest.TestCase):
 
     def test_a_shop_without_products_sends_the_banner_to_its_services(self):
         pages, _ = build(sells={'products': False, 'services': True, 'track': False, 'accounts': False})
-        button = pages['home']['tree']['children'][0]['children'][0]['children'][2]
-        self.assertEqual(button['content']['ar']['href'], '/services')
-        self.assertFalse(any('card' in n for n in nodes(pages['home']['tree'])))
+        hero = pages['home']['tree']['children'][0]['children'][0]['children'][0]
+        self.assertEqual(hero['content']['ar']['primary_href'], '/services')
+        self.assertFalse(any(n['type'] in ('product_rail', 'category_tiles') for n in nodes(pages['home']['tree'])))
 
     def test_healthcare_names_its_services_page_for_appointments(self):
         pages, _ = kit.build_pages(answers(activity='healthcare',

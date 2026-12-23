@@ -81,7 +81,7 @@ export function hasBindings(tree:PageNode):boolean{return !!tree.bindings||!!tre
 // UI: a cart page could be published once as synthetic scope and then never again, with the
 // only way out being an API call.
 export const SERVICE_DATA_BLOCKS:Record<string,string>={services_catalog:'helpdesk.services',service_request:'helpdesk.services'};
-export const COMMERCE_DATA_BLOCKS:Record<string,string>={cart:'inventory.products',checkout:'inventory.products'};
+export const COMMERCE_DATA_BLOCKS:Record<string,string>={cart:'inventory.products',checkout:'inventory.products',product_listing:'inventory.products',product_detail:'inventory.products',product_rail:'inventory.products',category_tiles:'inventory.products'};
 export function blockSources(tree:PageNode):string[]{
  const found=new Set<string>();
  const visit=(n:PageNode)=>{const source=SERVICE_DATA_BLOCKS[String(n.type)]??COMMERCE_DATA_BLOCKS[String(n.type)];if(source)found.add(source);(n.children??[]).forEach(visit);};

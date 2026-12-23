@@ -1,0 +1,428 @@
+"""The shop's records for the storefront blocks (ADR-020 P2-D3): the product card, the listing
+with its filters and counts, the product page, rails and category tiles.
+
+Every read goes through the same gates as the card readers in cards.py:
+- the products the site shows are the catalogue selection (the one product gate);
+- prices, photos, description and availability need their field-level choice;
+- brand, specs, extra photos and the previous price need the v5 wording as well (a v4 row renders
+  exactly as before);
+- public reads need a wording that names public pages and linkage (v4 or v5).
+
+The catalogue is bounded (200 products, provider.publication_ids), so a listing reads the whole
+consented set once and filters, counts and pages it here: facet counts are counted after consent
+and before paging, so a count is what the visitor can reach.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
+from uuid import UUID
+
+from sqlalchemy import case, func, select
+
+from app.activities.general.modules.inventory.models.product import (
+    AttributeDef,
+    Brand,
+    Category,
+    Product,
+    ProductAttribute,
+    ProductImage,
+)
+from app.framework.files import WorkspaceFile
+from app.framework.storefront_runtime import SourceUnavailable
+from app.framework.storefront_values import media_value, money_value, product_name_for_language
+from app.platform.settings.models import StoreSetting
+from app.platform.tenancy.context import current_tenant_id
+
+from . import cards
+
+PER_PAGE = (12, 24)
+SORTS = ("new", "price_asc", "price_desc", "name")
+MAX_GALLERY = 12
+_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"]
+
+
+@dataclass
+class Consent:
+    """What the owner agreed the site may show."""
+    products: frozenset
+    show_price: bool
+    show_image: bool
+    show_description: bool
+    show_availability: bool
+    currency: str | None
+    rich: bool  # v5: brand, specs, every photo and the previous price
+
+
+@dataclass
+class ListingQuery:
+    """The visitor's listing request (the GET form's fields), already bounded by `listing_query`."""
+    q: str | None = None
+    categories: list = field(default_factory=list)
+    brands: list = field(default_factory=list)
+    price_min: Decimal | None = None
+    price_max: Decimal | None = None
+    in_stock: bool = False
+    sort: str = "new"
+    page: int = 1
+
+
+def _ids(values, limit=12) -> list:
+    out = []
+    for v in values or []:
+        try:
+            u = UUID(str(v))
+        except (TypeError, ValueError):
+            continue
+        if str(u) == str(v).lower() and u not in out:
+            out.append(u)
+    return out[:limit]
+
+
+def _money_param(value) -> Decimal | None:
+    if not isinstance(value, str) or not value.strip() or len(value) > 14:
+        return None
+    try:
+        d = Decimal(value.strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")))
+    except InvalidOperation:
+        return None
+    return d if d.is_finite() and 0 <= d <= Decimal("9999999999") else None
+
+
+def listing_query(params) -> ListingQuery:
+    """The listing's query from the visitor's URL (`q`, `cat`, `brand`, `min`, `max`, `stock`, `sort`,
+    `p`): anything malformed is dropped, never an error, so a shared link always opens."""
+    get = (lambda k: params.get(k)) if hasattr(params, "get") else (lambda k: None)
+    many = (lambda k: params.getlist(k)) if hasattr(params, "getlist") else (lambda k: [get(k)] if get(k) else [])
+    q = get("q")
+    q = q.strip()[:80] if isinstance(q, str) and q.strip() else None
+    sort = get("sort") if get("sort") in SORTS else "new"
+    try:
+        page = int(get("p") or 1)
+    except (TypeError, ValueError):
+        page = 1
+    return ListingQuery(q=q, categories=_ids(many("cat")), brands=_ids(many("brand")),
+                        price_min=_money_param(get("min")), price_max=_money_param(get("max")),
+                        in_stock=get("stock") == "1", sort=sort, page=max(1, min(page, 10000)))
+
+
+async def consent(db, context) -> Consent | None:
+    """The owner's display choices, or None when the site may not show products to this audience."""
+    if current_tenant_id.get() != context.tenant_id or "inventory" not in context.active_modules:
+        raise SourceUnavailable("Website catalogue source unavailable.")
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == cards.SETTING_KEY))
+    try:
+        recorded = json.loads(raw).get("schema") if raw is not None else None
+    except (TypeError, ValueError, AttributeError):
+        raise SourceUnavailable("Invalid website card policy.") from None
+    if recorded not in cards.LINKED:
+        return None
+    policy = cards.card_policy(raw, schema=recorded)
+    catalogue = await cards._catalogue_products(db, context)
+    return Consent(products=frozenset(catalogue), show_price=policy["show_price"], show_image=policy["show_image"],
+                   show_description=policy["show_description"], show_availability=policy["show_availability"],
+                   currency=policy["currency"], rich=recorded == cards.SCHEMA_V5)
+
+
+async def _rows(db, context, c: Consent, ids=None) -> list:
+    if not c.products:
+        return []
+    wanted = c.products if ids is None else c.products & set(ids)
+    if not wanted:
+        return []
+    return list((await db.execute(select(
+        Product.id, Product.name, Product.name_en, Product.retail_price, Product.compare_at_price, Product.image_url,
+        Product.brand_id, Product.category_id, Product.created_at, Product.stock_status, Product.allow_backorder,
+        Product.description,
+    ).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(wanted)))).all())
+
+
+async def _availability(db, context, rows) -> dict:
+    """in_stock / on_order (tracked at 0 with backorder) / out_of_stock, from the movements the POS
+    sells against; an untracked product is always in stock."""
+    from app.activities.general.modules.inventory.models.stock import IN_TYPES, StockMovement
+    tracked = [r.id for r in rows if r.stock_status == "tracked"]
+    balances = {}
+    if tracked:
+        balances = dict((await db.execute(select(StockMovement.product_id, func.coalesce(func.sum(case(
+            (StockMovement.movement_type.in_(IN_TYPES), StockMovement.qty), else_=-StockMovement.qty)), 0))
+            .where(StockMovement.tenant_id == context.tenant_id, StockMovement.product_id.in_(tracked))
+            .group_by(StockMovement.product_id))).all())
+    out = {}
+    for r in rows:
+        if r.stock_status != "tracked" or (balances.get(r.id) or 0) > 0:
+            out[r.id] = "in_stock"
+        else:
+            out[r.id] = "on_order" if r.allow_backorder is True else "out_of_stock"
+    return out
+
+
+async def _images(db, context, c: Consent, rows) -> dict:
+    """Each product's main picture as a media value, when photos are on and the file is the
+    workspace's own upload for that product."""
+    if not c.show_image:
+        return {}
+    urls = {r.id: r.image_url for r in rows if r.image_url}
+    if not urls:
+        return {}
+    owned = set((await db.execute(select(WorkspaceFile.owner_id, WorkspaceFile.url).where(
+        WorkspaceFile.tenant_id == context.tenant_id, WorkspaceFile.kind == "product_image",
+        WorkspaceFile.owner_id.in_([str(k) for k in urls]), WorkspaceFile.content_type.in_(_IMAGE_TYPES)))).all())
+    out = {}
+    for pid, url in urls.items():
+        if (str(pid), url) in owned:
+            out[pid] = url
+    return out
+
+
+async def _brands(db, context, c: Consent, rows) -> dict:
+    if not c.rich:
+        return {}
+    ids = {r.brand_id for r in rows if r.brand_id}
+    if not ids:
+        return {}
+    return {b.id: b for b in (await db.execute(select(Brand).where(Brand.tenant_id == context.tenant_id,
+                                                                     Brand.id.in_(ids)))).scalars().all()}
+
+
+def _brand_name(brand, language) -> str | None:
+    if brand is None:
+        return None
+    return product_name_for_language(brand.name, brand.name_en, language)
+
+
+async def _spec_lines(db, context, c: Consent, ids, language) -> dict:
+    """The card's specs line: the first three «على الكارت» specs a product has, «value unit»."""
+    if not c.rich or not ids:
+        return {}
+    rows = (await db.execute(select(ProductAttribute.product_id, ProductAttribute.value, ProductAttribute.value_en,
+                                    AttributeDef.unit, AttributeDef.position, AttributeDef.created_at)
+                             .join(AttributeDef, AttributeDef.id == ProductAttribute.attribute_id)
+                             .where(ProductAttribute.tenant_id == context.tenant_id, AttributeDef.on_card.is_(True),
+                                    ProductAttribute.product_id.in_(ids))
+                             .order_by(AttributeDef.position, AttributeDef.created_at))).all()
+    out: dict = {}
+    for r in rows:
+        parts = out.setdefault(r.product_id, [])
+        if len(parts) < 3:
+            value = product_name_for_language(r.value, r.value_en, language)
+            parts.append(f"{value} {r.unit}".strip() if r.unit and r.unit not in value else value)
+    return {pid: " · ".join(parts)[:120] for pid, parts in out.items()}
+
+
+def _money(c: Consent, amount):
+    if not c.show_price or amount is None:
+        return None
+    return money_value(Decimal(str(amount)).quantize(Decimal("0.01")), c.currency)
+
+
+async def _cards(db, context, c: Consent, rows) -> list[dict]:
+    """The card fields for `rows`, in their order."""
+    if not rows:
+        return []
+    ids = [r.id for r in rows]
+    availability = await _availability(db, context, rows) if c.show_availability else {}
+    images = await _images(db, context, c, rows)
+    brands = await _brands(db, context, c, rows)
+    specs = await _spec_lines(db, context, c, ids, context.language)
+    slugs = await cards._public_slugs(db, context, [str(i) for i in ids])
+    out = []
+    for r in rows:
+        name = product_name_for_language(r.name, r.name_en, context.language)
+        price = _money(c, r.retail_price)
+        compare = None
+        if c.rich and price is not None and r.compare_at_price is not None and Decimal(str(r.compare_at_price)) > Decimal(str(r.retail_price)):
+            compare = _money(c, r.compare_at_price)
+        out.append({"id": str(r.id), "slug": slugs.get(str(r.id)), "name": name,
+                    "brand": _brand_name(brands.get(r.brand_id), context.language),
+                    "brand_id": str(r.brand_id) if r.brand_id and r.brand_id in brands else None,
+                    "specs": specs.get(r.id), "price": price, "compare_at": compare,
+                    "image": media_value(images[r.id], name, context.tenant_id) if r.id in images else None,
+                    "availability": availability.get(r.id)})
+    return out
+
+
+def _sort(rows, sort, c: Consent):
+    if sort == "name":
+        return sorted(rows, key=lambda r: (r.name or "").casefold())
+    if sort in ("price_asc", "price_desc") and c.show_price:
+        return sorted(rows, key=lambda r: (Decimal(str(r.retail_price or 0)), str(r.id)), reverse=sort == "price_desc")
+    return sorted(rows, key=lambda r: (r.created_at, str(r.id)), reverse=True)
+
+
+def _matches(r, q: str) -> bool:
+    needle = q.casefold()
+    return needle in (r.name or "").casefold() or needle in (r.name_en or "").casefold()
+
+
+async def read_listing(db, context, query: ListingQuery, per_page: int = 12, scope_category: str | None = None) -> dict:
+    """One page of the catalogue for the listing block, with its facets:
+    {items, total, page, pages, facets: {brands, categories, price}, applied}. `scope_category`: the
+    category the page's address names (/category/c/<id>), refused unless it is published."""
+    if per_page not in PER_PAGE:
+        raise SourceUnavailable("Unsupported listing page size.")
+    c = await consent(db, context)
+    empty = {"items": [], "total": 0, "page": 1, "pages": 1, "per_page": per_page,
+             "facets": {"brands": [], "categories": [], "price": None}, "query": query, "scope": None}
+    if c is None:
+        return empty
+    rows = await _rows(db, context, c)
+    scope = None
+    if scope_category is not None:
+        if not await cards.route_category_available(db, context, scope_category):
+            return empty
+        scope = UUID(scope_category)
+        rows = [r for r in rows if r.category_id == scope]
+    if query.q:
+        rows = [r for r in rows if _matches(r, query.q)]
+    availability = await _availability(db, context, rows) if c.show_availability else {}
+    price = (lambda r: Decimal(str(r.retail_price or 0)))
+
+    def keep(r, *, skip: str | None = None) -> bool:
+        if skip != "cat" and query.categories and r.category_id not in query.categories:
+            return False
+        if skip != "brand" and query.brands and c.rich and r.brand_id not in query.brands:
+            return False
+        if c.show_price and query.price_min is not None and price(r) < query.price_min:
+            return False
+        if c.show_price and query.price_max is not None and price(r) > query.price_max:
+            return False
+        if query.in_stock and c.show_availability and availability.get(r.id) == "out_of_stock":
+            return False
+        return True
+
+    # Facets: each counted with every other filter applied, so a count is what choosing it gives.
+    brand_counts: dict = {}
+    if c.rich:
+        for r in rows:
+            if r.brand_id and keep(r, skip="brand"):
+                brand_counts[r.brand_id] = brand_counts.get(r.brand_id, 0) + 1
+    cat_counts: dict = {}
+    if scope is None:
+        for r in rows:
+            if r.category_id and keep(r, skip="cat"):
+                cat_counts[r.category_id] = cat_counts.get(r.category_id, 0) + 1
+    published = {x for x in await _published_categories(db, context)}
+    cat_counts = {k: v for k, v in cat_counts.items() if k in published}
+    brands = await _brands(db, context, c, [r for r in rows if r.brand_id in brand_counts]) if brand_counts else {}
+    cats = {}
+    if cat_counts:
+        cats = {x.id: x for x in (await db.execute(select(Category).where(
+            Category.tenant_id == context.tenant_id, Category.id.in_(list(cat_counts))))).scalars().all()}
+    prices = [price(r) for r in rows] if c.show_price else []
+    kept = _sort([r for r in rows if keep(r)], query.sort, c)
+    total = len(kept)
+    pages = max(1, -(-total // per_page))
+    number = min(query.page, pages)
+    page_rows = kept[(number - 1) * per_page: number * per_page]
+    return {
+        "items": await _cards(db, context, c, page_rows), "total": total, "page": number, "pages": pages,
+        "per_page": per_page, "query": query, "scope": str(scope) if scope else None,
+        "scope_name": (await db.scalar(select(Category.name).where(Category.tenant_id == context.tenant_id,
+                                                                    Category.id == scope))) if scope else None,
+        "show_price": c.show_price, "show_availability": c.show_availability,
+        "facets": {
+            "brands": sorted(({"id": str(b), "name": _brand_name(brands.get(b), context.language) or "", "count": n}
+                              for b, n in brand_counts.items() if b in brands), key=lambda x: (-x["count"], x["name"])),
+            "categories": sorted(({"id": str(k), "name": cats[k].name, "count": n} for k, n in cat_counts.items() if k in cats),
+                                 key=lambda x: (-x["count"], x["name"])),
+            "price": {"min": str(min(prices)), "max": str(max(prices)), "currency": c.currency} if prices else None,
+        },
+    }
+
+
+async def _published_categories(db, context) -> list:
+    from app.activities.general.modules.inventory.storefront import provider
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == provider.SETTING_KEY))
+    return list(provider.publication_ids(raw)["categories"])
+
+
+async def read_detail(db, context, product_id: str, related: int = 4) -> dict | None:
+    """The product page's record: the card fields, every photo, the specs, the description, its
+    category (when published) and a few related products. None when the site may not show it."""
+    c = await consent(db, context)
+    try:
+        pid = UUID(str(product_id))
+    except (TypeError, ValueError):
+        return None
+    if c is None or pid not in c.products:
+        return None
+    rows = await _rows(db, context, c, [pid])
+    if not rows:
+        return None
+    row = rows[0]
+    card = (await _cards(db, context, c, rows))[0]
+    gallery = [card["image"]] if card["image"] else []
+    if c.rich and c.show_image:
+        extras = (await db.execute(select(ProductImage.id, ProductImage.image_url).where(
+            ProductImage.tenant_id == context.tenant_id, ProductImage.product_id == pid)
+            .order_by(ProductImage.position, ProductImage.created_at).limit(MAX_GALLERY))).all()
+        if extras:
+            from app.activities.general.modules.inventory.services.catalog import image_owner
+            owned = set((await db.execute(select(WorkspaceFile.owner_id, WorkspaceFile.url).where(
+                WorkspaceFile.tenant_id == context.tenant_id, WorkspaceFile.kind == "product_image",
+                WorkspaceFile.owner_id.in_([image_owner(pid, e.id) for e in extras]),
+                WorkspaceFile.content_type.in_(_IMAGE_TYPES)))).all())
+            for e in extras:
+                if (image_owner(pid, e.id), e.image_url) in owned and len(gallery) < MAX_GALLERY:
+                    gallery.append(media_value(e.image_url, card["name"], context.tenant_id))
+    specs = []
+    if c.rich:
+        for r in (await db.execute(select(AttributeDef.name, AttributeDef.name_en, AttributeDef.unit,
+                                          ProductAttribute.value, ProductAttribute.value_en)
+                                   .join(ProductAttribute, ProductAttribute.attribute_id == AttributeDef.id)
+                                   .where(ProductAttribute.tenant_id == context.tenant_id, ProductAttribute.product_id == pid)
+                                   .order_by(AttributeDef.position, AttributeDef.created_at))).all():
+            value = product_name_for_language(r.value, r.value_en, context.language)
+            specs.append({"name": product_name_for_language(r.name, r.name_en, context.language),
+                          "value": f"{value} {r.unit}".strip() if r.unit and r.unit not in value else value})
+    category = None
+    if row.category_id and row.category_id in set(await _published_categories(db, context)):
+        name = await db.scalar(select(Category.name).where(Category.id == row.category_id))
+        category = {"id": str(row.category_id), "name": name}
+    description = row.description if c.show_description and isinstance(row.description, str) else None
+    rel = []
+    if related:
+        pool = [r for r in await _rows(db, context, c) if r.id != pid]
+        same = [r for r in pool if row.category_id and r.category_id == row.category_id]
+        base = Decimal(str(row.retail_price or 0))
+        same.sort(key=lambda r: (abs(Decimal(str(r.retail_price or 0)) - base), str(r.id)))
+        rel = await _cards(db, context, c, same[:related])
+    return {**card, "gallery": gallery, "specs": specs, "description": description, "category": category,
+            "related": rel, "currency": c.currency}
+
+
+async def read_rail(db, context, source: str = "new", category: str | None = None, limit: int = 8) -> list[dict]:
+    """A row of cards: the newest products, or a category's."""
+    c = await consent(db, context)
+    if c is None:
+        return []
+    rows = await _rows(db, context, c)
+    if source == "category":
+        cid = _ids([category], 1)
+        if not cid or cid[0] not in set(await _published_categories(db, context)):
+            return []
+        rows = [r for r in rows if r.category_id == cid[0]]
+    rows = sorted(rows, key=lambda r: (r.created_at, str(r.id)), reverse=True)[:max(1, min(limit, 12))]
+    return await _cards(db, context, c, rows)
+
+
+async def read_tiles(db, context, limit: int = 8) -> list[dict]:
+    """The shop's published categories with how many products a visitor can reach in each."""
+    c = await consent(db, context)
+    if c is None:
+        return []
+    published = set(await _published_categories(db, context))
+    counts: dict = {}
+    for r in await _rows(db, context, c):
+        if r.category_id in published:
+            counts[r.category_id] = counts.get(r.category_id, 0) + 1
+    if not counts:
+        return []
+    cats = (await db.execute(select(Category.id, Category.name).where(
+        Category.tenant_id == context.tenant_id, Category.id.in_(list(counts)))
+        .order_by(Category.code.nulls_last(), Category.created_at, Category.name))).all()
+    return [{"id": str(x.id), "name": x.name, "count": counts[x.id]} for x in cats][:max(1, min(limit, 12))]

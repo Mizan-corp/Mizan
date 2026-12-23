@@ -36,7 +36,7 @@ RECORD_KEY = "site_simple_studio_v0"
 RECORD_SCHEMA = "mizan.simple-studio.experimental.v0"
 # The plain-language product wording the Simple Studio shows (ADR-017 D3.1). A client that
 # acknowledges any other version is refused, the same guard as the v4 card policy writer.
-PRODUCTS_WORDING = "mizan.simple-studio.products.v1"
+PRODUCTS_WORDING = "mizan.simple-studio.products.v2"
 SITE_LIMIT = 200
 CHROME = "chrome"
 
@@ -266,10 +266,10 @@ class Plan:
 
 
 def _check_consents(body, can_products: bool, can_services: bool, snap: Snapshot) -> None:
-    from app.activities.general.modules.inventory.storefront.cards import SCHEMA_V4
+    from app.activities.general.modules.inventory.storefront.cards import SCHEMA_V5
     from app.activities.general.modules.helpdesk.storefront.provider import SCHEMA_V1
     if body.products is not None and can_products and snap.has_inventory:
-        if body.products.consent_version != SCHEMA_V4 or body.products.wording != PRODUCTS_WORDING:
+        if body.products.consent_version != SCHEMA_V5 or body.products.wording != PRODUCTS_WORDING:
             raise HTTPException(409, MSG_CONSENT)
     if body.services is not None and can_services and snap.has_helpdesk:
         if body.services.consent_version != SCHEMA_V1:
@@ -335,11 +335,11 @@ def _plan_products(snap: Snapshot, request, allowed: bool, warnings: list) -> tu
             raise HTTPException(422, MSG_CURRENCY)
     else:
         currency = None
-    c_target = {"schema": cards.SCHEMA_V4, "products": list(products), "show_price": request.show_prices,
+    c_target = {"schema": cards.SCHEMA_V5, "products": list(products), "show_price": request.show_prices,
                 "show_image": request.show_images, "show_description": True, "show_availability": True,
                 "currency": currency}
     try:
-        cards.card_policy(json.dumps(c_target), schema=cards.SCHEMA_V4)
+        cards.card_policy(json.dumps(c_target), schema=cards.SCHEMA_V5)
     except SourceUnavailable:
         raise HTTPException(422, MSG_KIT_BUG) from None
     previous_schema = None
@@ -350,7 +350,7 @@ def _plan_products(snap: Snapshot, request, allowed: bool, warnings: list) -> tu
             current = cards.stored_policy(snap.c_row.value)
         except (SourceUnavailable, TypeError, ValueError, AttributeError):
             current = None
-        if (current is not None and previous_schema == cards.SCHEMA_V4
+        if (current is not None and previous_schema == cards.SCHEMA_V5
                 and {str(x) for x in current["products"]} == set(products)
                 and all(current[k] == c_target[k] for k in ("show_price", "show_image", "show_description",
                                                               "show_availability", "currency"))):
@@ -445,7 +445,12 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
         elif str(page.id) in new_marks:
             current = kit.page_hash(page.draft_tree, page.titles)
             if current != new_marks[str(page.id)].get("hash"):
-                entry.update(action="keep", reason="owner_edited")
+                # An edited kit page is the owner's: kept, unless the owner asks for the kit's
+                # page in its place (a new kit version, ADR-020 P2-D6); the edit stays in history.
+                if slug in replace:
+                    entry["action"] = "replace"
+                else:
+                    entry.update(action="keep", reason="owner_edited")
             elif current == new_hash:
                 entry["action"] = "unchanged"
             else:
@@ -611,7 +616,7 @@ async def preview(db: AsyncSession, body, user) -> dict:
 
 async def build(db: AsyncSession, body, user) -> dict:
     """Apply the plan in one transaction (ADR-017 D4 build order)."""
-    from app.activities.general.modules.inventory.storefront.cards import SETTING_KEY as C_KEY, SCHEMA_V4
+    from app.activities.general.modules.inventory.storefront.cards import SETTING_KEY as C_KEY, SCHEMA_V5
     from app.activities.general.modules.inventory.storefront.provider import SETTING_KEY as P_KEY
     from app.activities.general.modules.helpdesk.storefront.provider import SETTING_KEY as H_KEY, SCHEMA_V1
     from app.platform.audit import service as audit
@@ -664,12 +669,12 @@ async def build(db: AsyncSession, body, user) -> dict:
         before = {str(x) for x in _ids(snap.p_row, "products")}
         after = set(plan.p_value["products"])
         await audit.log(db, "site_product_visibility", "simple_build", user.id, user_name, changes={
-            "wording": PRODUCTS_WORDING, "consent_version": SCHEMA_V4, "added": sorted(after - before),
+            "wording": PRODUCTS_WORDING, "consent_version": SCHEMA_V5, "added": sorted(after - before),
             "removed": sorted(before - after), "dropped_inactive": plan.products.get("dropped_inactive", []),
             "categories_added": sorted(set(plan.p_value["categories"]) - {str(x) for x in _ids(snap.p_row, "categories")})})
     if plan.c_value is not None:
         await audit.log(db, "site_product_display", "simple_build", user.id, user_name, changes={
-            "wording": PRODUCTS_WORDING, "consent_version": SCHEMA_V4,
+            "wording": PRODUCTS_WORDING, "consent_version": SCHEMA_V5,
             "previous_schema": plan.products.get("previous_schema"),
             "show_price": plan.c_value["show_price"], "show_image": plan.c_value["show_image"],
             "show_description": True, "show_availability": True, "currency": plan.c_value["currency"],

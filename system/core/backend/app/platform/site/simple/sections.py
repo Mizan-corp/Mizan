@@ -122,9 +122,18 @@ def has_repeat(tree) -> bool:
     return "repeat" in tree or any(has_repeat(c) for c in tree.get("children") or [])
 
 
+def _route_listing(node) -> bool:
+    """A listing of the category the page's address names (kit v3's category page)."""
+    if not isinstance(node, dict):
+        return False
+    if node.get("type") == "product_listing" and ((node.get("settings") or {}).get("desktop") or {}).get("scope") == "route":
+        return True
+    return any(_route_listing(c) for c in node.get("children") or [])
+
+
 def product_room(tree) -> tuple[int, int, str | None]:
     """(product sections left, fixed cards left, why none fit) on this page."""
-    if has_repeat(tree):
+    if has_repeat(tree) or _route_listing(tree):
         return 0, 0, "repeat"
     plans = card_plans(tree)
     fixed = sum(p.get("limit", 0) for p in plans if isinstance(p, dict) and p.get("mode") not in ("list", "route")

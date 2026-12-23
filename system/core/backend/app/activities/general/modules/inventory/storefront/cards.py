@@ -31,6 +31,13 @@ SCHEMA_V3 = 'mizan.inventory-website-cards.experimental.v3'
 # rows add one payload key: show_description. Older rows keep their exact
 # five-key shape and never unlock linkage or description.
 SCHEMA_V4 = 'mizan.inventory-website-cards.experimental.v4'
+# v5 (ADR-020 P2-D2) keeps the v4 payload and widens the wording: the name with its brand and specs,
+# all its photos when photos are on, and the shop's own previous price when prices are on. A v4 row
+# keeps rendering exactly as before; brand, specs, extra photos and the previous price are read only
+# under v5.
+SCHEMA_V5 = 'mizan.inventory-website-cards.experimental.v5'
+# The wordings that name category linkage and URL-selected records (v4 onward).
+LINKED = (SCHEMA_V4, SCHEMA_V5)
 _DESCRIPTION_MAX = 2000
 
 
@@ -46,17 +53,17 @@ def card_policy(raw, *, schema=SCHEMA):
         value = json.loads(raw)
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    expected = {'schema', 'products', 'show_price', 'show_image', 'currency'} | ({'show_description'} if schema == SCHEMA_V4 else set())
+    expected = {'schema', 'products', 'show_price', 'show_image', 'currency'} | ({'show_description'} if schema in LINKED else set())
     # Availability is an optional v4 key: a writer that records it stays readable,
     # and any key this reader does not know still refuses the policy outright.
-    optional = {'show_availability'} if schema == SCHEMA_V4 else set()
+    optional = {'show_availability'} if schema in LINKED else set()
     if not isinstance(value, dict) or set(value) - optional != expected or value['schema'] != schema:
         raise SourceUnavailable('Exact website card policy required.')
     if type(value['show_price']) is not bool or type(value['show_image']) is not bool:
         raise SourceUnavailable('Explicit field choices required.')
-    if schema == SCHEMA_V4 and type(value['show_description']) is not bool:
+    if schema in LINKED and type(value['show_description']) is not bool:
         raise SourceUnavailable('Explicit field choices required.')
-    if schema == SCHEMA_V4 and 'show_availability' in value and type(value['show_availability']) is not bool:
+    if schema in LINKED and 'show_availability' in value and type(value['show_availability']) is not bool:
         raise SourceUnavailable('Explicit field choices required.')
     ids = value['products']
     if not isinstance(ids, list) or len(ids) > 200 or any(not isinstance(x, str) for x in ids):
@@ -75,9 +82,9 @@ def card_policy(raw, *, schema=SCHEMA):
     elif currency is not None:
         raise SourceUnavailable('No implicit unused currency.')
     # Older wordings never named description: it reads as refused there.
-    show_description = bool(value.get('show_description')) if schema == SCHEMA_V4 else False
+    show_description = bool(value.get('show_description')) if schema in LINKED else False
     # Availability is its own opt-in: an older policy that never named it reads as refused.
-    show_availability = bool(value.get('show_availability')) if schema == SCHEMA_V4 else False
+    show_availability = bool(value.get('show_availability')) if schema in LINKED else False
     return {'products': parsed, 'show_price': value['show_price'], 'show_image': value['show_image'], 'show_description': show_description, 'show_availability': show_availability, 'currency': currency}
 
 
@@ -101,7 +108,7 @@ def stored_policy(raw):
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
     schema = value.get('schema') if isinstance(value, dict) else None
-    if schema not in (SCHEMA, SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4):
+    if schema not in (SCHEMA, SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5):
         raise SourceUnavailable('Exact website card policy required.')
     return card_policy(raw, schema=schema)
 
@@ -122,7 +129,7 @@ async def display_consent(db, context):
         raise SourceUnavailable('Invalid website card policy.') from None
     # v1/v2 were recorded under previews-only wording; public reads of
     # list fields require the v3 wording that names public pages.
-    accepted = (SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4) if context.audience != 'public' else (SCHEMA_V3, SCHEMA_V4)
+    accepted = (SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5) if context.audience != 'public' else (SCHEMA_V3, SCHEMA_V4, SCHEMA_V5)
     if not isinstance(value, dict) or value.get('schema') not in accepted:
         return None
     return card_policy(raw, schema=value['schema'])
@@ -159,7 +166,7 @@ async def element_consent(db, context):
         raise SourceUnavailable('Invalid website card policy.') from None
     # v2 was recorded under previews-only wording; public reads of bound
     # element fields require the v3 wording that names public pages.
-    accepted = (SCHEMA_V2, SCHEMA_V3, SCHEMA_V4) if context.audience != 'public' else (SCHEMA_V3, SCHEMA_V4)
+    accepted = (SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5) if context.audience != 'public' else (SCHEMA_V3, SCHEMA_V4, SCHEMA_V5)
     if not isinstance(value, dict) or value.get('schema') not in accepted:
         return None
     return card_policy(raw, schema=value['schema'])
@@ -181,7 +188,7 @@ async def read_cards(db, context, limit, products=None, link_page=False):
         # v3 first named public pages; v4 keeps that wording and adds category
         # linkage, URL-selected detail and the optional description field, so
         # both are authority for public reads (docs/studio-consent-scope-v4.md).
-        if recorded not in (SCHEMA_V3, SCHEMA_V4):
+        if recorded not in (SCHEMA_V3, SCHEMA_V4, SCHEMA_V5):
             raise SourceUnavailable('Public product display requires the current website display consent.')
     # Cards were covered by every consent wording (v0 cards, v1 +lists, v2
     # +bound elements), so the render path accepts any recorded version via the
@@ -257,7 +264,7 @@ def _public_consent_recorded(raw, context):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded not in (SCHEMA_V3, SCHEMA_V4):
+    if recorded not in (SCHEMA_V3, SCHEMA_V4, SCHEMA_V5):
         raise SourceUnavailable('Public product display requires the current website display consent.')
 
 
@@ -344,11 +351,11 @@ async def read_category_products(db, context, category_id, limit):
         recorded = json.loads(raw).get('schema')
     except (TypeError, ValueError, AttributeError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         # Linkage is named only by the v4 wording; older consents never
         # authorized revealing category membership, for any audience.
         return []
-    policy = card_policy(raw, schema=SCHEMA_V4)
+    policy = card_policy(raw, schema=recorded)
     # Lazy import: provider imports this module's display_consent lazily too,
     # so neither file holds a module-level cycle.
     from app.activities.general.modules.inventory.storefront import provider as _provider
@@ -464,7 +471,7 @@ async def route_category_available(db, context, category_id):
         recorded = json.loads(raw).get('schema')
     except (TypeError, ValueError, AttributeError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return False
     from app.activities.general.modules.inventory.storefront import provider as _provider
     publication_raw = await db.scalar(select(StoreSetting.value).where(
@@ -501,9 +508,9 @@ async def read_route_item(db, context, item_key, fields):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return None
-    consent = card_policy(raw, schema=SCHEMA_V4)
+    consent = card_policy(raw, schema=recorded)
     if product_id not in await _catalogue_products(db, context):
         return None
     return await _read_item_row(db, context, product_id, fields, consent)
@@ -608,9 +615,9 @@ async def resolve_route_item_slug(db, context, slug):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return None
-    consent = card_policy(raw, schema=SCHEMA_V4)
+    consent = card_policy(raw, schema=recorded)
     if not consent['products']:
         return None
     rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
@@ -648,9 +655,9 @@ async def public_slug_for_item(db, context, item_key):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return None
-    consent = card_policy(raw, schema=SCHEMA_V4)
+    consent = card_policy(raw, schema=recorded)
     if not consent['products']:
         return None
     rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
@@ -691,9 +698,9 @@ async def moved_route_item_slug(db, context, slug):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return None
-    consent = card_policy(raw, schema=SCHEMA_V4)
+    consent = card_policy(raw, schema=recorded)
     if not consent['products']:
         return None
     rows = (await db.execute(select(Product.id, Product.name, Product.slug, Product.previous_slugs).where(
@@ -733,7 +740,7 @@ async def hidden_route_item_category(db, context, slug):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError, AttributeError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return None
     from app.activities.general.modules.inventory.storefront import provider as _provider
     publication_raw = await db.scalar(select(StoreSetting.value).where(
@@ -795,9 +802,9 @@ async def _public_slugs(db, context, item_keys):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return {}
-    consent = card_policy(raw, schema=SCHEMA_V4)
+    consent = card_policy(raw, schema=recorded)
     if not consent['products']:
         return {}
     rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
@@ -845,9 +852,9 @@ async def probe_route_items(db, context, limit=24):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return []
-    consent = card_policy(raw, schema=SCHEMA_V4)
+    consent = card_policy(raw, schema=recorded)
     if not consent['products']:
         return []
     rows = (await db.execute(
@@ -876,7 +883,7 @@ async def probe_route_categories(db, context, limit=24):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return []
     # Lazy import: provider imports this module's display_consent lazily too,
     # so neither file holds a module-level cycle.
@@ -901,7 +908,7 @@ async def site_categories(db, context, limit=12):
         recorded = json.loads(raw).get('schema') if raw is not None else None
     except (TypeError, ValueError, AttributeError):
         raise SourceUnavailable('Invalid website card policy.') from None
-    if recorded != SCHEMA_V4:
+    if recorded not in LINKED:
         return []
     from app.activities.general.modules.inventory.models.product import Category
     from app.activities.general.modules.inventory.storefront import provider as _provider

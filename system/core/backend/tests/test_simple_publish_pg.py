@@ -143,7 +143,7 @@ class LivePublishTests(unittest.IsolatedAsyncioTestCase):
                 'colors': {'primary': '#B3412A', 'dark': '#2B1712'}, 'languages': ['ar', 'en'], 'activity': 'retail',
                 'sells': {'products': True, 'services': False, 'track': False, 'accounts': False},
                 'products': {'selection': 'all_active', 'show_prices': True, 'show_images': False, 'currency': 'EGP',
-                             'consent_version': cards.SCHEMA_V4, 'wording': 'mizan.simple-studio.products.v1'}}
+                             'consent_version': cards.SCHEMA_V5, 'wording': 'mizan.simple-studio.products.v2'}}
         res = await self.call('POST', '/site/simple/build', body)
         self.assertEqual(res.status_code, 200, res.text)
 
@@ -188,7 +188,7 @@ class LivePublishTests(unittest.IsolatedAsyncioTestCase):
         contact = (await self.call('GET', f"/site/pages/{pages['contact']['id']}")).json()
         shop = (await self.call('GET', f"/site/pages/{pages['shop']['id']}")).json()
         import re
-        card = next(ch for ch in shop['draft_tree']['children'] if '"card"' in json.dumps(ch))
+        card = next(ch for ch in shop['draft_tree']['children'] if '"product_listing"' in json.dumps(ch))
         tree = dict(contact['draft_tree'])
         tree['children'] = [*tree['children'], json.loads(re.sub(r'"n_[0-9a-z]', '"n_z', json.dumps(card)))]
         res = await self.call('PUT', f"/site/pages/{pages['contact']['id']}/draft", {'tree': tree})

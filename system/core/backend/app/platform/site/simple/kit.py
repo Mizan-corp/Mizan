@@ -17,11 +17,12 @@ import html
 import json
 from copy import deepcopy
 
-from app.framework.manifest import (PAGE_BINDINGS_ROUTE_SCHEMA, PAGE_CARD_SCHEMA,
-                                    PAGE_REPEAT_CATEGORY_SCHEMA)
+from app.framework.manifest import PAGE_CARD_SCHEMA, PAGE_ICONS
 
 KIT = "mizan.store-from-data"
-KIT_VERSION = 2
+# v3 (ADR-020 P2-D6): the home hero, category tiles and a product rail; the shop and category
+# listings; the product page block.
+KIT_VERSION = 3
 ID_SEED = "simple-v1"
 # Every role the kit knows, in the order pages are listed and written.
 ROLES = ("home", "shop", "product", "category", "cart", "checkout", "contact", "services",
@@ -166,6 +167,10 @@ COPY = {
     "icon_cart": ("السلة", "Cart"),
     "icon_account": ("حسابي", "My account"),
     "icon_whatsapp": ("واتساب", "WhatsApp"),
+    "hero_whatsapp": ("اطلب على واتساب", "Order on WhatsApp"),
+    "new_products": ("وصل جديد", "New arrivals"),
+    "see_all": ("عرض الكل", "See all"),
+    "whole_shop": ("كل المتجر", "Whole shop"),
 }
 
 
@@ -353,36 +358,40 @@ def build_home(answers, copy, facts, roles):
     has_services = "services" in roles
     target, label = ("/shop", "shop_now") if has_products else (("/services", "see_services") if has_services
                                                                 else ("/contact", "contact_us"))
-    rows = [p.band("banner", [
-        p.heading("banner/title", lambda lang: _name(answers, lang), level=1,
-                  extra_settings={"size": "l", "tone": "on_dark"}),
-        p.text("banner/line", lambda lang: copy["banner_line"][lang], {"tone": "on_dark"}),
-        p.button("banner/button", label, target, style="primary"),
-    ], settings={"desktop": {"bleed": True, "background": "dark"}},
-        column_settings={"desktop": {"padding": "l", "align": "start", "background": "dark"}, "mobile": {"padding": "m"}})]
-    tiles = facts["categories"][:HOME_CATEGORY_TILES] if has_products else []
-    if tiles:
-        rows.append(p.band("categories", [p.heading("categories/title", lambda lang: _pick(COPY["categories"], lang))]))
-        rows.append(p.row("categories/tiles", [
-            p.column(f"categories/tile/{c['id']}", [
-                p.heading(f"categories/tile/{c['id']}/name", lambda lang, c=c: c["name"], level=3),
-                p.button(f"categories/tile/{c['id']}/button", "browse", "/category/c/" + c["id"], style="ghost"),
-            ], {"desktop": {"padding": "s", "background": "card", "rounded": True}, "mobile": {"padding": "s"}})
-            for c in tiles]))
+    digits = whatsapp_digits(answers.get("whatsapp"))
+    if digits:
+        second, second_label = "https://wa.me/" + digits, "hero_whatsapp"
+    elif has_services and has_products:
+        second, second_label = "/services", "see_services"
+    else:
+        second, second_label = "/contact", "contact_us"
+    why = list(copy.get("why") or [])[:4]
+
+    def hero(lang):
+        out = {"title": _name(answers, lang), "lead": copy["banner_line"][lang],
+               "primary_label": _pick(COPY[label], lang), "primary_href": target,
+               "secondary_label": _pick(COPY[second_label], lang), "secondary_href": second}
+        for i, item in enumerate(why, 1):
+            out[f"f{i}_title"] = item[lang][:60]
+        return out
+
+    hero_settings = {f"f{i}_icon": item["icon"] for i, item in enumerate(why, 1) if item.get("icon") in PAGE_ICONS}
+    rows = [p.row("banner", [p.column("banner/col", [
+        p.node("banner/hero", "shop_hero", p.per_lang(hero), settings={"desktop": hero_settings} if hero_settings else {}),
+    ], {"desktop": {"padding": "none"}})])]
+    if has_products and facts["categories"]:
+        rows.append(p.band("categories", [p.node("categories/tiles", "category_tiles", p.per_lang(
+            lambda lang: {"title": _pick(COPY["categories"], lang), "more_label": _pick(COPY["whole_shop"], lang),
+                          "more_href": "/shop"}), settings={"desktop": {"limit": HOME_CATEGORY_TILES}})]))
     if has_products:
-        rows.append(p.band("products", [p.heading("products/title", lambda lang: _pick(COPY["from_products"], lang))]))
-        rows.append(_card_row(p, "products/cards", {"limit": 4}))
-        rows.append(p.band("products/more", [p.button("products/more/button", "all_products", "/shop", style="secondary")]))
+        rows.append(p.band("products", [p.node("products/rail", "product_rail", p.per_lang(
+            lambda lang: {"title": _pick(COPY["new_products"], lang), "more_label": _pick(COPY["see_all"], lang),
+                          "more_href": "/shop"}), settings={"desktop": {"source": "new", "limit": 8}})]))
     if has_services:
         rows.append(p.band("services", [
             p.preset("services/catalog", "services_catalog"),
             p.button("services/button", "request_service", "/services", style="secondary"),
         ]))
-    rows.append(p.band("why", [
-        p.heading("why/title", lambda lang: copy["why_title"][lang]),
-        p.node("why/items", "icon_list", p.per_lang(
-            lambda lang: {"items": [{"icon": item["icon"], "text": item[lang]} for item in copy["why"]]})),
-    ]))
     rows.append(p.band("contact", [
         p.heading("contact/title", lambda lang: _pick(COPY["contact_band_title"], lang), extra_settings={"tone": "on_dark"}),
         p.text("contact/text", lambda lang: _pick(COPY["contact_band_text"], lang), {"tone": "on_dark"}),
@@ -395,45 +404,26 @@ def build_home(answers, copy, facts, roles):
 def build_shop(answers, copy, facts, roles):
     p = _Page("shop", tuple(answers["languages"]))
     return p.root([
-        p.title_band("head", lambda lang: _pick(COPY["shop_intro"], lang)),
-        _card_row(p, "list", {"mode": "list", "per_page": 12, "empty": lambda lang: _pick(COPY["shop_empty"], lang)}),
+        p.title_band("head", lambda lang: _pick(COPY["shop_intro"], lang), size="compact"),
+        p.band("list", [p.node("list/listing", "product_listing", p.per_lang(
+            lambda lang: {"empty_message": _pick(COPY["shop_empty"], lang)}),
+            settings={"desktop": {"per_page": "12", "filters": True}})]),
     ])
-
-
-def _route_binding(p: _Page, field: str):
-    return {"schema": PAGE_BINDINGS_ROUTE_SCHEMA,
-            "content": {lang: {"html": {"mode": "route", "module": "inventory", "source": "products",
-                                        "field": field, "on_missing": "hide"}} for lang in p.languages}}
 
 
 def build_product(answers, copy, facts, roles):
     p = _Page("product", tuple(answers["languages"]))
-    card = _card_row(p, "item", {"mode": "route"}, image_settings={"width": "half"}, heading_level=1,
-                     column_settings={"desktop": {"padding": "m", "background": "card", "rounded": True},
-                                      "mobile": {"padding": "s"}})
-    image = card["children"][0]["children"][0]
-    image["settings"]["mobile"] = {"width": "full"}
-    description = p.text("details/description", lambda lang: _pick(COPY["product_description"], lang))
-    description["bindings"] = _route_binding(p, "description")
-    availability = p.text("details/availability", lambda lang: _pick(COPY["product_availability"], lang))
-    availability["bindings"] = _route_binding(p, "availability")
-    return p.root([card, p.band("details", [description, availability,
-                                            p.button("details/back", "back_to_shop", "/shop", style="secondary")])])
+    return p.root([p.band("detail", [p.node("detail/block", "product_detail",
+                                            settings={"desktop": {"related": True, "whatsapp": True}})])])
 
 
 def build_category(answers, copy, facts, roles):
     p = _Page("category", tuple(answers["languages"]))
-    image, name, price = _card_template(p, "list/card")
-    template = p.column("list/card", [image, name, price],
-                        {"desktop": {"padding": "s", "background": "card", "rounded": True}, "mobile": {"padding": "s"}})
-    template["repeat"] = {"schema": PAGE_REPEAT_CATEGORY_SCHEMA,
-                          "slots": {"heading": "name", "text": "price", "image": "image"},
-                          "content": {lang: {"module": "inventory", "source": "category_products", "category": "route",
-                                             "limit": 24, "on_missing": "hide"} for lang in p.languages}}
     return p.root([
-        p.title_band("head", title_fn=lambda lang: _pick(COPY["shop_by_category"], lang)),
-        p.node("list", "columns", settings={"desktop": {"columns": 1, "gap": "m"}, "mobile": {"stack": True}},
-               children=[template]),
+        p.title_band("head", size="compact"),
+        p.band("list", [p.node("list/listing", "product_listing", p.per_lang(
+            lambda lang: {"empty_message": _pick(COPY["shop_empty"], lang)}),
+            settings={"desktop": {"per_page": "12", "filters": True, "scope": "route"}})]),
         p.band("more", [p.button("more/button", "all_products", "/shop", style="secondary")]),
     ])
 

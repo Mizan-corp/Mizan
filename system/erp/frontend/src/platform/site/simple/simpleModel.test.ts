@@ -13,7 +13,7 @@ afterEach(()=>setUILang('en'));
 
 const wirya:SimpleState={enabled:true,built:false,state_token:'a'.repeat(64),live:false,pages:[],
  prefill:{name:'وريا',phone:'01067790350',logo:null,activity:'retail',has_inventory:true,has_helpdesk:true,product_count:12,category_count:6,service_count:2}};
-const freshSwitches:ProductSwitches={consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'mizan.simple-studio.products.v1',recorded_schema:null,show_prices:false,show_images:false,currency:null,on_site:[],counts:{active:12,on_site:0,no_photo:3},limit:200,needs_align:[],public_ready:false};
+const freshSwitches:ProductSwitches={consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'mizan.simple-studio.products.v2',recorded_schema:null,show_prices:false,show_images:false,currency:null,on_site:[],counts:{active:12,on_site:0,no_photo:3},limit:200,needs_align:[],public_ready:false};
 
 describe('which Studio opens',()=>{
  it('opens the Simple Studio only when the server says so',()=>{
@@ -123,7 +123,7 @@ describe('the wizard answers',()=>{
   expect(Object.keys(body).sort()).toEqual(['activity','colors','existing','languages','logo','name','products','replace','sells','services','state_token','whatsapp']);
   expect(body).toMatchObject({state_token:'t'.repeat(64),name:{ar:'وريا',en:'Wirya'},whatsapp:'+201067790350',logo:{kind:'name',style:'cairo'},languages:['ar','en'],activity:'retail',existing:'keep',replace:[]});
   expect(Object.keys(body.colors).sort()).toEqual(['background','card','dark','foreground','primary']);
-  expect(body.products).toEqual({selection:'all_active',show_prices:true,show_images:true,currency:'EGP',consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'mizan.simple-studio.products.v1'});
+  expect(body.products).toEqual({selection:'all_active',show_prices:true,show_images:true,currency:'EGP',consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'mizan.simple-studio.products.v2'});
   expect(body.services).toEqual({selection:'all_active',show_description:true,show_starting_price:true,consent_version:'mizan.helpdesk-website-services.experimental.v1'});
  });
  it('leaves the products and services records out when the site does not sell them',()=>{

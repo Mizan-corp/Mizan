@@ -17,6 +17,9 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parent / "assets" / "storefront.css"
 REPO = Path(__file__).resolve().parents[6]
 TARGET = REPO / "system" / "erp" / "frontend" / "src" / "platform" / "site" / "studio" / "storefront.generated.css"
+# The shop's blocks (ADR-020 P2-D7): the canvas inserts their server-rendered markup, styled by this copy.
+SHOP_SOURCE = SOURCE.parent / "shop.css"
+SHOP_TARGET = TARGET.parent / "shop.generated.css"
 HEADER = ("/* GENERATED from system/core/backend/app/platform/site/assets/storefront.css by\n"
           "   `python -m app.platform.site.storefront_css` (ADR-020 D8). Do not edit by hand. */\n")
 FRAME = ".preview-frame"
@@ -36,7 +39,7 @@ def _rules(css: str) -> str:
     return "".join(out)
 
 
-def canvas_css(source: str) -> str:
+def canvas_css(source: str, origin: str = "storefront.css") -> str:
     css = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
     css = re.sub(r"\s+", " ", css)
     out = []
@@ -59,12 +62,13 @@ def canvas_css(source: str) -> str:
     out.append(_rules(css[pos:]))
     text = "".join(out)
     text = re.sub(r"\s*([{};,>])\s*", r"\1", text).replace(";}", "}")
-    return HEADER + text + "\n"
+    return HEADER.replace("storefront.css by", f"{origin} by") + text + "\n"
 
 
 def main() -> int:
     TARGET.write_text(canvas_css(SOURCE.read_text(encoding="utf-8")), encoding="utf-8")
-    print(f"wrote {TARGET}")
+    SHOP_TARGET.write_text(canvas_css(SHOP_SOURCE.read_text(encoding="utf-8"), "shop.css"), encoding="utf-8")
+    print(f"wrote {TARGET} and {SHOP_TARGET}")
     return 0
 
 

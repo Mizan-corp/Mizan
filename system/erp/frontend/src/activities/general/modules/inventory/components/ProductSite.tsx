@@ -23,13 +23,13 @@ import { Switch } from "@/components/kit/switch";
 
 export const SITE_PATH = "/site/module-settings/inventory/simple";
 export const SITE_SWITCHES_KEY = ["site-switches"] as const;
-export const SITE_CONSENT_VERSION = "mizan.inventory-website-cards.experimental.v4";
-export const SITE_WORDING_ID = "mizan.simple-studio.products.v1";
+export const SITE_CONSENT_VERSION = "mizan.inventory-website-cards.experimental.v5";
+export const SITE_WORDING_ID = "mizan.simple-studio.products.v2";
 
 /** The text the switches record consent under (ADR-017 D3.1), in both languages. */
 export const SITE_WORDING = {
-  ar: "المنتج بيظهر في صفحات موقعك: في قوايم المنتجات، وفي صفحة فئته، وفي صفحته على عنوانه، باسمه ووصفه ولو متوفر ولا لأ. السعر والصورة بيظهروا لو «اعرض الأسعار» و«اعرض الصور» شغالين. اقفله والمنتج يختفي من الموقع ويفضل يتباع عادي في الكاشير.",
-  en: "This product appears on your site: in product lists, on its category's page and on its own page at its address, with its name, description and whether it is in stock. Its price and photo show when \"Show prices\" and \"Show photos\" are on. Turn it off and it leaves the site; it is still sold at the till.",
+  ar: "المنتج بيظهر في صفحات موقعك: في قوايم المنتجات، وفي صفحة فئته، وفي صفحته على عنوانه، باسمه وماركته ومواصفاته ووصفه ولو متوفر ولا لأ. السعر (والسعر قبل الخصم لو كتبته) وصوره كلها بيظهروا لو «اعرض الأسعار» و«اعرض الصور» شغالين. اقفله والمنتج يختفي من الموقع ويفضل يتباع عادي في الكاشير.",
+  en: "This product appears on your site: in product lists, on its category's page and on its own page at its address, with its name, brand, specs, description and whether it is in stock. Its price (and your previous price when you set one) and all its photos show when \"Show prices\" and \"Show photos\" are on. Turn it off and it leaves the site; it is still sold at the till.",
 };
 
 export interface SiteSwitches {
