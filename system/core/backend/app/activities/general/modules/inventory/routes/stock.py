@@ -40,15 +40,8 @@ async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Dep
 
 @router.post("/warehouses")
 async def create_warehouse(data: WarehouseCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("settings"))):
-    if current_user.tenant_id:
-        from app.platform.billing.services.plan_gating import check_branch_creation_limit
-        await check_branch_creation_limit(db, current_user.tenant_id)
-    await warehouses_service.ensure_code_free(db, data.code)
-    w = Warehouse(code=data.code, name=data.name, warehouse_type=data.warehouse_type)
-    db.add(w)
-    await db.flush()
-    await audit_log(db, "warehouse", "create", current_user.id, current_user.full_name, w.id,
-                    {"code": data.code, "name": data.name, "warehouse_type": data.warehouse_type}, f"إضافة المخزن {data.name}")
+    w = await warehouses_service.create(db, code=data.code, name=data.name,
+                                        warehouse_type=data.warehouse_type, user=current_user)
     await db.commit()
     await db.refresh(w)
     return {"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active}

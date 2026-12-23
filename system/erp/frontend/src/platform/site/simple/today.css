@@ -37,6 +37,14 @@
 .td-wa:hover{background:#D9F1E1}
 .td-nowa{font-size:12.5px;color:var(--ink-3)}
 .td-erp{font-size:13.5px;padding:10px 4px;min-height:44px;display:inline-flex;align-items:center}
+.td-cancel{font-size:13.5px;padding:10px 4px;min-height:44px;color:#8E3434;margin-inline-start:auto}
+/* an order that needs a warehouse first, or a cancel to confirm (round 6) */
+.td-fix{background:var(--sand);border-radius:12px;padding:12px;display:grid;gap:10px}
+.td-fix p{margin:0;font-size:14px}
+.td-fix .mz-btn{min-height:44px;justify-content:center}
+.td-fix .mz-btn.danger{background:#B3261E;border-color:#B3261E;color:#fff}
+.td-fix-pick{display:flex;flex-wrap:wrap;gap:8px}
+.td-fix-pick select{flex:1 1 160px;min-height:44px;border-radius:10px;border:1px solid var(--line,#d9d4cc);padding:0 10px;font:inherit;background:#fff}
 .td-empty{background:var(--sand);border-radius:14px;padding:20px 16px;display:grid;gap:6px;text-align:center}
 .td-empty .sm-hint{max-width:420px;margin-inline:auto}
 .td-ask{color:#8a5c0e}

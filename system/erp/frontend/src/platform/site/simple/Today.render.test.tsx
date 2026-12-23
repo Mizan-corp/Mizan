@@ -118,15 +118,97 @@ describe('«النهارده في موقعك»',()=>{
   await screen.findByRole('region',{name:'النهارده في موقعك'});
  });
 
- it('says what the server refused, in plain words',async()=>{
-  routes['POST /site/orders/o1/status']=()=>({status:400,json:{detail:'حدد المخزن الافتراضي لحسابك أولاً حتى يتحرك المخزون من مخزن معروف'}});
+ async function openOrder(){
   const card=await openToday();
   fireEvent.click(within(card).getByRole('button',{name:'افتح الطلبات والرسايل'}));
   const list=await screen.findByRole('list',{name:'اللي وصلك من الموقع'});
-  const o=within(list).getAllByRole('listitem')[3];
+  return within(list).getAllByRole('listitem')[3];
+ }
+ const NEEDS={status:409,json:{detail:'حدد المخزن اللي بضاعة طلبات الموقع بتطلع منه الأول'}};
+ const noWarehouse={warehouse:null,warehouses:[],any_warehouse:false,can_create:true,suggested_name:'المحل'};
+
+ it('says what the server refused, in plain words',async()=>{
+  routes['POST /site/orders/o1/status']=()=>({status:400,json:{detail:'الرصيد غير كافٍ من «ماوس» في هذا المخزن: المتاح 0 والمطلوب 1'}});
+  const o=await openOrder();
   fireEvent.click(within(o).getByRole('button',{name:'أكّد الطلب'}));
-  expect((await within(o).findByRole('alert')).textContent).toBe('حدد المخزن الافتراضي لحسابك أولاً حتى يتحرك المخزون من مخزن معروف');
+  expect((await within(o).findByRole('alert')).textContent).toBe('المخزون مش مكفّي المنتج ده في المخزن. زوّد المخزون في ميزان، أو الغِ الطلب.');
   expect(within(o).getByText('مستني تأكيدك')).toBeTruthy();
+ });
+
+ it('says a refused session plainly instead of reverting silently (round 6: 403 CSRF)',async()=>{
+  routes['POST /site/orders/o1/status']=()=>({status:403,json:{detail:'CSRF token missing or invalid'}});
+  const o=await openOrder();
+  fireEvent.click(within(o).getByRole('button',{name:'أكّد الطلب'}));
+  expect((await within(o).findByRole('alert')).textContent).toBe('الجلسة مش متأكدة إنها إنت. حدّث الصفحة وجرّب تاني.');
+ });
+
+ it('on a shop with no warehouse, one tap makes «المحل», makes it the account’s, and confirms',async()=>{
+  let made=false;
+  routes['POST /site/orders/o1/status']=b=>made?({json:{ok:true,status:(b as {status:string}).status,payment_status:'unpaid'}}):NEEDS;
+  routes['GET /site/orders/stock-warehouse']=()=>({json:noWarehouse});
+  routes['POST /site/orders/stock-warehouse']=()=>{made=true;return {json:{...noWarehouse,warehouse:{id:'w1',name:'المحل'},warehouses:[{id:'w1',name:'المحل'}],any_warehouse:true,can_create:false}}};
+  const o=await openOrder();
+  fireEvent.click(within(o).getByRole('button',{name:'أكّد الطلب'}));
+  expect(await within(o).findByText('لسه مفيش مخزن في حسابك. بضاعة الطلب لازم تطلع من مخزن عشان المخزون يفضل مظبوط.')).toBeTruthy();
+  expect(within(o).queryByRole('alert')).toBeNull();
+  fireEvent.click(within(o).getByRole('button',{name:'اعمل مخزن «المحل» واستخدمه'}));
+  await waitFor(()=>expect(within(o).getByText('مؤكد')).toBeTruthy());
+  expect(calls.find(c=>c.method==='POST'&&c.path==='/site/orders/stock-warehouse')?.body).toEqual({create:true,name:'المحل'});
+  expect(calls.filter(c=>c.method==='POST'&&c.path==='/site/orders/o1/status').map(c=>c.body)).toEqual([{status:'confirmed'},{status:'confirmed'}]);
+  expect(screen.getByText('اتأكد الطلب')).toBeTruthy();
+  expect(within(o).queryByText('اعمل مخزن «المحل» واستخدمه')).toBeNull();
+ });
+
+ it('with warehouses and no default, picks one inline',async()=>{
+  let set=false;
+  routes['POST /site/orders/o1/status']=b=>set?({json:{ok:true,status:(b as {status:string}).status,payment_status:'unpaid'}}):NEEDS;
+  routes['GET /site/orders/stock-warehouse']=()=>({json:{...noWarehouse,any_warehouse:true,can_create:false,warehouses:[{id:'a',name:'فرع أ'},{id:'b',name:'فرع ب'}]}});
+  routes['POST /site/orders/stock-warehouse']=()=>{set=true;return {json:noWarehouse}};
+  const o=await openOrder();
+  fireEvent.click(within(o).getByRole('button',{name:'أكّد الطلب'}));
+  fireEvent.change(await within(o).findByRole('combobox',{name:'المخزن'}),{target:{value:'b'}});
+  fireEvent.click(within(o).getByRole('button',{name:'استخدمه وكمّل'}));
+  await waitFor(()=>expect(within(o).getByText('مؤكد')).toBeTruthy());
+  expect(calls.find(c=>c.method==='POST'&&c.path==='/site/orders/stock-warehouse')?.body).toEqual({warehouse_id:'b'});
+ });
+
+ it('without the Settings permission says who to ask',async()=>{
+  routes['POST /site/orders/o1/status']=()=>NEEDS;
+  routes['GET /site/orders/stock-warehouse']=()=>({json:{...noWarehouse,can_create:false}});
+  const o=await openOrder();
+  fireEvent.click(within(o).getByRole('button',{name:'أكّد الطلب'}));
+  expect(await within(o).findByText('لسه مفيش مخزن، وإضافة مخزن محتاجة صلاحية الإعدادات. اطلب من صاحب المحل يعمل مخزن أو يحدد لك واحد.')).toBeTruthy();
+  expect(within(o).queryByRole('button',{name:/اعمل مخزن/})).toBeNull();
+ });
+
+ it('cancels an order after asking',async()=>{
+  const o=await openOrder();
+  fireEvent.click(within(o).getByRole('button',{name:'الغِ الطلب'}));
+  expect(within(o).getByText('تلغي الطلب ده؟ لو البضاعة كانت طلعت من المخزن هترجع له.')).toBeTruthy();
+  fireEvent.click(within(o).getByRole('button',{name:'لأ'}));
+  expect(calls.some(c=>c.path==='/site/orders/o1/status')).toBe(false);
+  fireEvent.click(within(o).getByRole('button',{name:'الغِ الطلب'}));
+  fireEvent.click(within(o).getByRole('button',{name:'أيوه، الغيه'}));
+  await waitFor(()=>expect(within(o).getByText('ملغي')).toBeTruthy());
+  expect(calls.filter(c=>c.path==='/site/orders/o1/status').map(c=>c.body)).toEqual([{status:'cancelled'}]);
+  expect(screen.getByText('اتلغى الطلب')).toBeTruthy();
+  expect(within(o).queryByRole('button',{name:'الغِ الطلب'})).toBeNull();
+  expect(within(o).queryByRole('button',{name:'أكّد الطلب'})).toBeNull();
+ });
+
+ it('makes the first warehouse «Shop» in English',async()=>{
+  setUILang('en');rememberSimpleLang('en');
+  let made=false;
+  routes['POST /site/orders/o1/status']=b=>made?({json:{ok:true,status:(b as {status:string}).status,payment_status:'unpaid'}}):NEEDS;
+  routes['GET /site/orders/stock-warehouse']=()=>({json:noWarehouse});
+  routes['POST /site/orders/stock-warehouse']=()=>{made=true;return {json:noWarehouse}};
+  render(h(SimpleStudio,{apiBase:'/api',initialState:live}));
+  fireEvent.click(within(await screen.findByRole('region',{name:'Today on your site'})).getByRole('button',{name:'Open orders and messages'}));
+  const o=within(await screen.findByRole('list',{name:'What came in from your site'})).getAllByRole('listitem')[3];
+  fireEvent.click(within(o).getByRole('button',{name:'Confirm the order'}));
+  fireEvent.click(await within(o).findByRole('button',{name:'Make a “Shop” warehouse and use it'}));
+  await waitFor(()=>expect(within(o).getByText('Confirmed')).toBeTruthy());
+  expect(calls.find(c=>c.method==='POST'&&c.path==='/site/orders/stock-warehouse')?.body).toEqual({create:true,name:'Shop'});
  });
 
  it('hides what the account may not see and says who to ask, in English too',async()=>{

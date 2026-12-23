@@ -87,10 +87,21 @@ export function ssoWorkspace(raw: string | null, fallback: string): { slug: stri
   return { slug: fallback, label: fallback };
 }
 
+/**
+ * The API origins the ERP session token may go to: the Studio's hosted API and the ERP's own
+ * API (VITE_API_URL). The ERP's Website tab calls its own API cross-origin in production
+ * (app.allmizan.live → api.allmizan.live), where the readable CSRF cookie is out of reach: with
+ * no bearer token every write there was refused 403 «CSRF token missing or invalid».
+ */
+export function sessionApis(env: { VITE_STUDIO_API?: string; VITE_API_URL?: string }): string[] {
+  return [env.VITE_STUDIO_API, env.VITE_API_URL].filter((v): v is string => typeof v === 'string' && v !== '');
+}
+
 export function siteRequestHeaders(baseUrl: string, method: string, hasBody: boolean, cookies: string): Record<string, string> {
   const headers: Record<string, string> = hasBody ? { 'Content-Type': 'application/json' } : {};
-  const sso = ssoToken(baseUrl, import.meta.env.VITE_STUDIO_API as string | undefined,
-    typeof localStorage === 'undefined' ? null : localStorage.getItem('mizan.session'));
+  const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem('mizan.session');
+  const sso = sessionApis(import.meta.env as { VITE_STUDIO_API?: string; VITE_API_URL?: string })
+    .map(api => ssoToken(baseUrl, api, raw)).find(Boolean) ?? null;
   if (sso) headers['Authorization'] = `Bearer ${sso}`;
   // Match the native workspace client's double-submit cookie protocol. Never forward
   // this readable cookie to a caller-supplied external API origin.

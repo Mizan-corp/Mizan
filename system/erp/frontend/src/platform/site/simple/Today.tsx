@@ -3,7 +3,8 @@ import {SiteApiError} from '../studio/sitePages';
 import {useUILang} from '../studio/uiStrings';
 import Shell from './Shell';
 import {t,tf} from './simpleStrings';
-import {ASK_OWNER,ERP_PATH,KIND_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,linesText,money,newLines,newTotal,nextAction,sinceText,statusText,statusTone,waLink,waitingLine,whenText,
+import {needsWarehouse,orderErrorText,warehouseFix,type StockWarehouseChoice,type WarehouseFix} from './orderWarehouse';
+import {ASK_OWNER,ERP_PATH,KIND_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,canCancel,linesText,money,newLines,newTotal,nextAction,sinceText,statusText,statusTone,waLink,waitingLine,whenText,
  type SectionName,type Today as TodayData,type TodayClient,type TodayItem} from './todayModel';
 import './today.css';
 
@@ -43,24 +44,55 @@ export function TodayCard({counts,onOpen}:{counts:TodayData|null;onOpen:()=>void
  </section>;
 }
 
+/** The order needs a warehouse first: one tap makes the shop's first one, or pick one; then the
+    same change goes through. */
+function WarehouseStep({fix,busy,onChoose}:{fix:WarehouseFix;busy:boolean;onChoose:(choice:StockWarehouseChoice)=>void}){
+ const [picked,setPicked]=useState(fix.kind==='pick'?fix.options[0]?.id??'':'');
+ return <div className="td-fix" role="group" aria-label={t('المخزن')}>
+  <p>{fix.text}</p>
+  {fix.kind==='create'&&<button type="button" className="mz-btn primary sm-wide" disabled={busy} aria-busy={busy} onClick={()=>onChoose({create:true,name:fix.name})}>{busy?t('بنسجّل…'):fix.label}</button>}
+  {fix.kind==='pick'&&<div className="td-fix-pick">
+   <select aria-label={t('المخزن')} value={picked} onChange={e=>setPicked(e.target.value)}>{fix.options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+   <button type="button" className="mz-btn primary" disabled={busy||!picked} aria-busy={busy} onClick={()=>onChoose({warehouse_id:picked})}>{busy?t('بنسجّل…'):t('استخدمه وكمّل')}</button>
+  </div>}
+ </div>;
+}
+
 function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;shop:string;arabic:boolean;client:TodayClient;onChange:(next:TodayItem,note:string)=>void}){
  const lang=useUILang();
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [fix,setFix]=useState<{fix:WarehouseFix;to:string;done:string}|null>(null);
+ const [asking,setAsking]=useState(false);
  const step=nextAction(item);
  const wa=waLink(item,shop,arabic);
- async function act(){
-  if(!step||busy)return;
+ async function move(to:string,done:string){
+  if(item.kind==='order')await client.orderStatus(item.id,to);
+  else if(item.kind==='request')await client.requestStatus(item.id,'contacted');
+  else if(item.kind==='message')await client.messageRead(item.id);
+  setFix(null);setAsking(false);
+  onChange(afterStep(item,to),done);
+ }
+ async function run(to:string,done:string){
+  if(busy)return;
   setBusy(true);setError('');
-  try{
-   if(item.kind==='order')await client.orderStatus(item.id,step.to);
-   else if(item.kind==='request')await client.requestStatus(item.id,'contacted');
-   else if(item.kind==='message')await client.messageRead(item.id);
-   onChange(afterStep(item,step.to),step.done);
-  }catch(e){
-   const err=e instanceof SiteApiError?e:null;
-   setError(err?.status===403?t('الحساب ده مش من حقه يغيّر ده. اطلب من صاحب المحل.'):err?.detail&&/[\u0600-\u06FF]/.test(err.detail)&&lang==='ar'?err.detail:t('مقدرناش نغيّر الحالة. جرّب تاني.'));
+  try{await move(to,done)}
+  catch(e){
+   if(item.kind==='order'&&needsWarehouse(e)){
+    try{setFix({fix:warehouseFix(await client.stockWarehouse()),to,done})}
+    catch(e2){setError(orderErrorText(e2))}
+   }else setError(item.kind==='order'?orderErrorText(e):e instanceof SiteApiError&&e.status===403?t('الحساب ده مش من حقه يغيّر ده. اطلب من صاحب المحل.'):e instanceof SiteApiError&&e.detail&&/[\u0600-\u06FF]/.test(e.detail)&&lang==='ar'?e.detail:t('مقدرناش نغيّر الحالة. جرّب تاني.'));
   }finally{setBusy(false)}
  }
+ async function choose(choice:StockWarehouseChoice){
+  if(!fix||busy)return;
+  setBusy(true);setError('');
+  try{await client.setStockWarehouse(choice)}
+  catch(e){setError(e instanceof SiteApiError&&e.status!==409?orderErrorText(e):t('مقدرناش نجهّز المخزن. جرّب تاني.'));setBusy(false);return}
+  try{await move(fix.to,fix.done)}
+  catch(e){setError(orderErrorText(e))}
+  finally{setBusy(false)}
+ }
+ const act=()=>step?run(step.to,step.done):Promise.resolve();
  const title=item.kind==='message'?(item.name||t('رسالة من الموقع')):item.ref;
  const who=item.kind==='message'?'':item.name;
  return <li className={'td-item kind-'+item.kind+(item.new?' is-new':'')} data-kind={item.kind} data-id={item.id}>
@@ -87,7 +119,16 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
    {wa?<a className="mz-btn td-wa" href={wa} target="_blank" rel="noopener">{WA}<span>{t('كلّم العميل على واتساب')}</span></a>
     :<span className="td-nowa">{item.phone?t('الرقم مش كامل عشان واتساب'):t('العميل ما سابش رقم')}</span>}
    <a className="sm-textbtn td-erp" href={ERP_PATH[item.kind]} target="_blank" rel="noopener">{t('افتح في ميزان')}</a>
+   {canCancel(item)&&!asking&&<button type="button" className="sm-textbtn td-cancel" disabled={busy} onClick={()=>{setAsking(true);setError('')}}>{t('الغِ الطلب')}</button>}
   </div>
+  {asking&&<div className="td-fix" role="group" aria-label={t('الغِ الطلب')}>
+   <p>{t('تلغي الطلب ده؟ لو البضاعة كانت طلعت من المخزن هترجع له.')}</p>
+   <div className="sm-row-btns">
+    <button type="button" className="mz-btn danger" disabled={busy} aria-busy={busy} onClick={()=>void run('cancelled','اتلغى الطلب')}>{busy?t('بنسجّل…'):t('أيوه، الغيه')}</button>
+    <button type="button" className="mz-btn ghost" disabled={busy} onClick={()=>setAsking(false)}>{t('لأ')}</button>
+   </div>
+  </div>}
+  {fix&&<WarehouseStep fix={fix.fix} busy={busy} onChoose={c=>void choose(c)}/>}
   {error&&<p className="sm-err" role="alert">{error}</p>}
  </li>;
 }

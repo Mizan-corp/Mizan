@@ -7,16 +7,22 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 const state = vi.hoisted(() => ({
   listOrders: vi.fn(),
   updateStatus: vi.fn(),
+  stockWarehouse: vi.fn(),
+  setStockWarehouse: vi.fn(),
 }));
 
 vi.mock("./siteOrders", () => ({
   createSiteOrdersClient: () => ({
     listOrders: state.listOrders,
     updateStatus: state.updateStatus,
+    stockWarehouse: state.stockWarehouse,
+    setStockWarehouse: state.setStockWarehouse,
   }),
 }));
 
 import WebsiteOrders from "./WebsiteOrders";
+import { SiteApiError } from "@app/platform/site/studio/sitePages";
+import { setUILang } from "@app/platform/site/studio/uiStrings";
 
 const STATUSES = ["pending", "confirmed", "preparing", "out_for_delivery", "completed", "cancelled"];
 
@@ -67,6 +73,66 @@ describe("WebsiteOrders", () => {
     await waitFor(() => expect(state.updateStatus).toHaveBeenCalledWith("o1", "completed"));
     await waitFor(() => expect(select.value).toBe("completed"));
     expect(await screen.findByText("مدفوع")).toBeTruthy();
+  });
+
+  it("says why a change was refused instead of snapping back silently (round 6: 403 CSRF)", async () => {
+    state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+    state.updateStatus.mockRejectedValue(new SiteApiError(403, "CSRF token missing or invalid"));
+    render(<WebsiteOrders apiBase="/api" />);
+    const select = (await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" })) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "confirmed" } });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("WEB-1001 · الجلسة مش متأكدة إنها إنت. حدّث الصفحة وجرّب تاني.");
+    expect(select.value).toBe("pending");
+  });
+
+  it("says a missing permission plainly, in English too", async () => {
+    setUILang("en");
+    try {
+      state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+      state.updateStatus.mockRejectedValue(new SiteApiError(403, "ليس لديك صلاحية لهذه العملية"));
+      render(<WebsiteOrders apiBase="/api" />);
+      fireEvent.change(await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" }), { target: { value: "cancelled" } });
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "WEB-1001 · This account may not change site orders. Ask the shop owner for the Website permission.");
+    } finally {
+      setUILang("ar");
+    }
+  });
+
+  it("on a shop with no warehouse offers «المحل» in one tap, then confirms", async () => {
+    state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+    state.updateStatus
+      .mockRejectedValueOnce(new SiteApiError(409, "حدد المخزن اللي بضاعة طلبات الموقع بتطلع منه الأول"))
+      .mockResolvedValueOnce({ ok: true, status: "confirmed", payment_status: "unpaid" });
+    const none = { warehouse: null, warehouses: [], any_warehouse: false, can_create: true, suggested_name: "المحل" };
+    state.stockWarehouse.mockResolvedValue(none);
+    state.setStockWarehouse.mockResolvedValue({ ...none, warehouse: { id: "w1", name: "المحل" } });
+    render(<WebsiteOrders apiBase="/api" />);
+    const select = (await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" })) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "confirmed" } });
+    fireEvent.click(await screen.findByRole("button", { name: "اعمل مخزن «المحل» واستخدمه" }));
+    await waitFor(() => expect(select.value).toBe("confirmed"));
+    expect(state.setStockWarehouse).toHaveBeenCalledWith({ create: true, name: "المحل" });
+    expect(state.updateStatus.mock.calls).toEqual([["o1", "confirmed"], ["o1", "confirmed"]]);
+    expect(screen.queryByRole("button", { name: "اعمل مخزن «المحل» واستخدمه" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("with warehouses but no default, picks one inline", async () => {
+    state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+    state.updateStatus
+      .mockRejectedValueOnce(new SiteApiError(409, "x"))
+      .mockResolvedValueOnce({ ok: true, status: "confirmed", payment_status: "unpaid" });
+    state.stockWarehouse.mockResolvedValue({ warehouse: null, any_warehouse: true, can_create: false, suggested_name: "المحل",
+      warehouses: [{ id: "a", name: "فرع أ" }, { id: "b", name: "فرع ب" }] });
+    state.setStockWarehouse.mockResolvedValue({});
+    render(<WebsiteOrders apiBase="/api" />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" }), { target: { value: "confirmed" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "المخزن" }), { target: { value: "b" } });
+    fireEvent.click(screen.getByRole("button", { name: "استخدمه وكمّل" }));
+    await waitFor(() => expect(state.setStockWarehouse).toHaveBeenCalledWith({ warehouse_id: "b" }));
+    await waitFor(() => expect(state.updateStatus).toHaveBeenCalledTimes(2));
   });
 
   it("shows the empty state when there are no orders", async () => {

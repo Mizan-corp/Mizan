@@ -20,35 +20,82 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.storefront.models import StorefrontOrder
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.storefront.service import (
+    NEEDS_WAREHOUSE,
     ORDER_STATUSES,
     apply_order_status_transition,
     apply_order_stock_effect,
+    order_stock_change,
 )
 from app.db.base import get_db
-from app.dependencies import require_perm
+from app.dependencies import require_perm, verify_warehouse_access
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
 
 orders_router = APIRouter(prefix="/site/orders", tags=["Site orders"])
+
+# The shop's first warehouse when it has none: the one tap on the first confirm makes it.
+FIRST_WAREHOUSE_NAME = "المحل"
+FIRST_WAREHOUSE_CODE = "SHOP"
 
 
 class OrderStatusIn(BaseModel):
     status: str = Field(pattern=r"^(pending|confirmed|preparing|out_for_delivery|completed|cancelled)$")
 
 
+class StockWarehouseIn(BaseModel):
+    """Either pick one of the workspace's warehouses, or (none yet) make the first one."""
+    warehouse_id: uuid.UUID | None = None
+    create: bool = False
+    name: str = Field(default=FIRST_WAREHOUSE_NAME, min_length=1, max_length=128)
+
+
+async def _active_warehouses(db: AsyncSession, tid: uuid.UUID) -> list[Warehouse]:
+    return list((await db.execute(
+        select(Warehouse)
+        .where(Warehouse.tenant_id == tid, Warehouse.is_active.is_(True))
+        .order_by(Warehouse.created_at, Warehouse.name)
+    )).scalars().all())
+
+
 async def _stock_warehouse_id(db: AsyncSession, tid: uuid.UUID, user: User) -> uuid.UUID | None:
     """Which warehouse a website order's stock moves in: the merchant's own default when
-    they have one, else the workspace's only active warehouse. None means the choice is
-    ambiguous; the caller refuses rather than writing stock to a guessed warehouse."""
+    they have one (and it is still active), else the workspace's only active warehouse.
+    None means there is none, or the choice is ambiguous; the caller refuses rather than
+    writing stock to a guessed warehouse, and the screens offer to make or pick one."""
+    active = await _active_warehouses(db, tid)
     default = getattr(user, "default_warehouse_id", None)
-    if default:
+    if default and any(w.id == default for w in active):
         return default
-    ids = (await db.execute(
-        select(Warehouse.id)
-        .where(Warehouse.tenant_id == tid, Warehouse.is_active.is_(True))
-        .order_by(Warehouse.created_at)
-    )).scalars().all()
-    return ids[0] if len(ids) == 1 else None
+    return active[0].id if len(active) == 1 else None
+
+
+async def _pickable(db: AsyncSession, user: User, active: list[Warehouse]) -> list[Warehouse]:
+    """The active warehouses this account may move stock in: all of them for a manager or a
+    role that supervises every branch, otherwise the branches assigned to the account."""
+    from app.platform.auth.models.user import user_warehouses
+    from app.platform.permissions.access import can
+
+    if getattr(user, "is_manager", False) or can(user, "supervise"):
+        return active
+    mine = set((await db.execute(
+        select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user.id)
+    )).scalars().all())
+    return [w for w in active if w.id in mine]
+
+
+async def _stock_warehouse_state(db: AsyncSession, tid: uuid.UUID, user: User) -> dict:
+    from app.platform.permissions.access import can
+
+    active = await _active_warehouses(db, tid)
+    current = await _stock_warehouse_id(db, tid, user)
+    named = {w.id: w.name for w in active}
+    return {
+        "warehouse": {"id": str(current), "name": named.get(current, "")} if current else None,
+        "warehouses": [{"id": str(w.id), "name": w.name} for w in await _pickable(db, user, active)],
+        "any_warehouse": bool(active),
+        "can_create": not active and can(user, "settings"),
+        "suggested_name": FIRST_WAREHOUSE_NAME,
+    }
 
 
 def _tenant_id(user: User) -> uuid.UUID:
@@ -136,23 +183,69 @@ async def update_order_status(
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:
         raise HTTPException(status_code=404, detail="الطلب غير موجود")
-    # D5: stock moves on merchant confirm, not on anonymous placement - and comes back
-    # when a confirmed order is cancelled. The effect runs before the status flips, in
-    # the same transaction, so Inventory's insufficient-stock refusal leaves the order
-    # pending. Anything else (preparing, completed, a pending cancel) moves no stock.
-    moves_stock = (payload.status == "confirmed" and order.status != "confirmed") or (
-        order.status == "confirmed" and payload.status == "cancelled"
-    )
-    if moves_stock:
+    # D5: stock moves when the merchant takes the order on, not on anonymous placement -
+    # and comes back when it is cancelled after that. The effect runs before the status
+    # flips, in the same transaction, so Inventory's insufficient-stock refusal leaves the
+    # order where it was. Moving along the steps after confirm moves no stock.
+    change = order_stock_change(order, payload.status)
+    if change:
         warehouse_id = await _stock_warehouse_id(db, order.tenant_id, user)
-        if warehouse_id is None:
-            raise HTTPException(
-                status_code=400,
-                detail="حدد المخزن الافتراضي لحسابك أولاً حتى يتحرك المخزون من مخزن معروف",
-            )
+        if warehouse_id is None and change == "out":
+            # 409: the screens answer by offering to make the first warehouse or pick one
+            # (GET/POST /site/orders/stock-warehouse), then send the same change again.
+            raise HTTPException(status_code=409, detail=NEEDS_WAREHOUSE)
         await apply_order_stock_effect(
             db, order, payload.status, warehouse_id=warehouse_id, user_id=user.id
         )
     apply_order_status_transition(order, payload.status)
     await db.commit()
     return {"ok": True, "status": order.status, "payment_status": order.payment_status}
+
+
+@orders_router.get("/stock-warehouse")
+async def stock_warehouse(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_perm("site.manage")),
+):
+    """The warehouse this account's website orders take stock from (or null), the ones it
+    may pick from, and whether it may make the workspace's first one (`settings`, and only
+    while there is none)."""
+    return await _stock_warehouse_state(db, _tenant_id(user), user)
+
+
+@orders_router.post("/stock-warehouse")
+async def set_stock_warehouse(
+    payload: StockWarehouseIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_perm("site.manage")),
+):
+    """Settle where website orders take stock from, as this account's default warehouse:
+    one of the warehouses it may use, or - when the workspace has none yet - a new first
+    one, made through Inventory's own service under Inventory's own permission (`settings`)
+    and plan limit. Then the same order change is simply sent again."""
+    from app.activities.general.modules.inventory.services import warehouses as warehouses_service
+    from app.platform.audit.service import log as audit_log
+    from app.platform.permissions.access import can
+
+    tid = _tenant_id(user)
+    if payload.create:
+        if not can(user, "settings"):
+            raise HTTPException(status_code=403, detail="إضافة مخزن محتاجة صلاحية الإعدادات. اطلب من صاحب المحل.")
+        if await _active_warehouses(db, tid):
+            raise HTTPException(status_code=409, detail="في مخزن بالفعل. اختاره من القائمة.")
+        code = await warehouses_service.free_code(db, FIRST_WAREHOUSE_CODE)
+        w = await warehouses_service.create(db, code=code, name=payload.name.strip() or FIRST_WAREHOUSE_NAME,
+                                            warehouse_type="showroom", user=user)
+        chosen = w.id
+    elif payload.warehouse_id:
+        active = await _active_warehouses(db, tid)
+        if not any(w.id == payload.warehouse_id for w in active):
+            raise HTTPException(status_code=404, detail="المخزن غير موجود")
+        chosen = await verify_warehouse_access(db, user, payload.warehouse_id)
+    else:
+        raise HTTPException(status_code=422, detail="اختار مخزن أو اعمل واحد")
+    user.default_warehouse_id = chosen
+    await audit_log(db, "user", "default_warehouse", user.id, user.full_name, user.id,
+                    {"default_warehouse_id": str(chosen)}, "المخزن اللي طلبات الموقع بتطلع منه")
+    await db.commit()
+    return await _stock_warehouse_state(db, tid, user)
