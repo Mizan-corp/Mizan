@@ -15,8 +15,8 @@ export type LogoAnswer =
   | { kind: 'name'; style: 'cairo' | 'plex-arabic' | 'exo' }
   | { kind: 'none' };
 
-export const PRODUCTS_CONSENT_VERSION = 'mizan.inventory-website-cards.experimental.v4';
-export const PRODUCTS_WORDING = 'mizan.simple-studio.products.v1';
+export const PRODUCTS_CONSENT_VERSION = 'mizan.inventory-website-cards.experimental.v5';
+export const PRODUCTS_WORDING = 'mizan.simple-studio.products.v2';
 export const SERVICES_CONSENT_VERSION = 'mizan.helpdesk-website-services.experimental.v1';
 
 export type SimplePage = { id: string; slug: string; role: Role | null; kit_state: KitState; status: 'draft' | 'published' | 'archived'; is_home: boolean; has_draft: boolean };

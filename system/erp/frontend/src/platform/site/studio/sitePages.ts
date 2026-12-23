@@ -243,6 +243,8 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
     // page one and the answer says how many pages there are, so the author sees the grid
     // they are shipping instead of an empty section.
     previewData: (tree:PageNode,language:string,device:string,page=1) => call<{tree:PageNode;html:string;listing?:{page:number;pages:number}|null}>('POST','/site/data/preview',{tree,language,device,page}),
+    // The shop's blocks drawn by the server for the canvas (ADR-020 P2-D7).
+    shopBlockPreview: (node:PageNode,language:string,device:string) => call<{html:string;sample:boolean}>('POST','/site/storefront/block-preview',{node,language,device}),
     listPages: () => call<ListResponse<PageSummary>>('GET', '/site/pages'),
     createPage: (project: Project, slug?: string) => call<PageDetail>('POST', '/site/pages', createPayload(project, slug)),
     createNativePage: (payload: {slug:string;titles:Record<string,string>;tree:PageNode}) => call<PageDetail>('POST', '/site/pages', payload),

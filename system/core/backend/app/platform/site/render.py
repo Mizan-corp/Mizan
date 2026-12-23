@@ -1320,6 +1320,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 + remove_form + '</div>')
         grand = (f'<div class="mz-cart-totalrow"><span>{_esc(_label(lang, c.get("total_label"), "cart", "total_label"))}</span>'
                  f'<span class="mz-cart-grand">{_esc(str(cart.get("total") or ""))}</span></div>')
+        if (_PAGE_CTX.get() or {}).get("storefront"):
+            # The storefront's cart (ADR-020 P2-D3): photos on the lines and a summary that says
+            # what delivery will cost before the checkout asks.
+            from app.platform.site import shop_render
+            rows = [row.replace('<div class="mz-cart-line">', '<div class="mz-cart-line">' + shop_render.cart_line_photo(line), 1)
+                    for line, row in zip(lines, rows)]
+            grand = shop_render.cart_summary(cart, lang) + grand
         # A cart with something in it leads on to checkout: the visitor route passes the
         # address of the site's published checkout page (root-relative, chosen by the
         # server, never from the request), and it goes through _site_link like every
@@ -1330,6 +1337,9 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             onward = (f'<a class="mz-button mz-button-primary mz-cart-checkout" '
                       f'href="{_esc(_site_link(checkout_href, link_base, link_lang))}">'
                       f'{_esc(_label(lang, None, "cart", "checkout_link"))}</a>')
+        if (_PAGE_CTX.get() or {}).get("storefront"):
+            return ('<div class="mz-cart mz-cart-sf">' + "".join(parts) + '<div class="mz-cart-lines">' + "".join(rows)
+                    + '</div><aside class="mz-cart-side">' + grand + onward + '</aside></div>')
         return '<div class="mz-cart">' + "".join(parts) + "".join(rows) + grand + onward + '</div>'
     if ntype == "add_to_cart":
         # Projection-generated product purchase entry (card sections). Live only
@@ -1365,6 +1375,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
         parts = [_block_copy(node, lang, "title", "mz-form-title")]
         ordered = checkout.get("ordered") if isinstance(checkout, dict) else None
+        confirmation = checkout.get("confirmation") if isinstance(checkout, dict) else None
+        if (isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered) and isinstance(confirmation, dict)
+                and confirmation.get("number") == ordered):
+            # The order's own confirmation (ADR-020 P2-D3, B17), for the browser that placed it.
+            from app.platform.site import shop_render
+            return shop_render.confirmation_html(confirmation, c, lang)
         if isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered):
             success = _label(lang, c.get("success_message"), "checkout", "success_message")
             order_label = _label(lang, c.get("order_label"), "checkout", "order_label")
@@ -1382,6 +1398,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         if not isinstance(prefill, dict):
             prefill = {}
         delivery = checkout.get("delivery") if isinstance(checkout, dict) else None
+        stepped = bool((_PAGE_CTX.get() or {}).get("storefront"))
+        fields_at = len(parts)
         for fname, flabel, fkind, fmax, frequired in fields:
             if fname == "address" and isinstance(delivery, dict):
                 parts.append(_delivery_choices(delivery, lang, node_id))
@@ -1400,6 +1418,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
                            f'{_input_type(fkind)} maxlength="{fmax}"{req}{filled}>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
+        aside = ""
+        if stepped:
+            # The storefront's checkout (ADR-020 P2-D3): three numbered steps and a summary aside.
+            from app.platform.site import shop_render
+            steps, aside = shop_render.checkout_steps(parts[fields_at:], checkout, lang)
+            parts = parts[:fields_at] + [steps]
         submit = _esc(_label(lang, c.get("submit_label"), "checkout", "submit_label"))
         post_base = checkout.get("post_base") if isinstance(checkout, dict) else None
         if post_base:
@@ -1408,11 +1432,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             action = f"{str(post_base).rstrip('/')}?lang={lang}"
             honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                         '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
-            return (f'<form class="mz-form mz-checkout" method="post" action="{_esc(action)}">'
+            form = (f'<form class="mz-form mz-checkout" method="post" action="{_esc(action)}">'
                     + "".join(parts) + honeypot
                     + f'<button class="mz-button mz-button-primary mz-form-submit" type="submit">{submit}</button></form>')
-        return ('<div class="mz-form mz-form-inert mz-checkout">' + "".join(parts)
-                + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
+            return f'<div class="mz-checkout-sf">{form}{aside}</div>' if stepped else form
+        inert = ('<div class="mz-form mz-form-inert mz-checkout">' + "".join(parts)
+                 + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
+        return f'<div class="mz-checkout-sf">{inert}{aside}</div>' if stepped else inert
     if ntype == "maintenance_track":
         # Repair tracking lookup (design D4/D6). Live POST form only when a hosting
         # runtime passes the track dict (the public visitor route); previews and
@@ -1467,6 +1493,9 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
     if ntype == "page_band":
         return _page_band_html(s, c, lang, link_lang)
+    if ntype in _SHOP_TYPES:
+        from app.platform.site import shop_render
+        return shop_render.block_html(ntype, node, s, c, lang)
     if ntype == "empty_state":
         return _empty_state_html(s, c, lang, link_base, link_lang)
     if ntype == "spacer":
@@ -2320,7 +2349,19 @@ def _minify_css(css: str) -> str:
 
 
 STOREFRONT_CSS = _minify_css(STOREFRONT_CSS_PATH.read_text(encoding="utf-8"))
-STOREFRONT_BLOCKS = ("page_band", "empty_state")
+# The shop's blocks and the storefront cart and checkout (ADR-020 P2-D3), only on pages that draw them.
+SHOP_CSS = _minify_css((STOREFRONT_CSS_PATH.parent / "shop.css").read_text(encoding="utf-8"))
+
+
+def uses_shop_css(tree, storefront: bool) -> bool:
+    def has(node, types):
+        if not isinstance(node, dict):
+            return False
+        return node.get("type") in types or any(has(k, types) for k in node.get("children") or [] if isinstance(k, dict))
+    return has(tree, _SHOP_TYPES + (("cart", "checkout") if storefront else ()))
+# The shop's blocks (ADR-020 P2-D3), drawn by shop_render.py from the records render_document gets.
+_SHOP_TYPES = ("product_listing", "product_detail", "product_rail", "category_tiles", "shop_hero")
+STOREFRONT_BLOCKS = ("page_band", "empty_state") + _SHOP_TYPES
 # The phone tab bar's icons (service.STOREFRONT_TAB_ICONS lists the same names).
 _TAB_ICONS = {
     "home": '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
@@ -2723,6 +2764,51 @@ _PAGER_CSS = ("<style>.mz-pager{display:flex;gap:1rem;align-items:center;justify
              ".mz-pager-disabled{opacity:.45}</style>")
 
 
+def _shop_page_ctx(shop: dict, theme, canonical: str, link_base, link_lang, lang, cart, cart_add_base, account) -> dict:
+    """What the shop's blocks read from the page context besides their records."""
+    origin = ""
+    m = re.match(r"^(https?://[^/]+)", canonical or "")
+    if m:
+        origin = m.group(1)
+    shop_path = shop.get("shop_path") if isinstance(shop.get("shop_path"), str) else None
+    category_path = shop.get("category_path") if isinstance(shop.get("category_path"), str) else None
+    out = {"shop": shop, "cart": cart, "cart_add_base": cart_add_base, "account": account, "lang": lang,
+           "link_base": link_base, "link_lang": link_lang, "origin": origin,
+           "whatsapp": _whatsapp_href(theme) if isinstance(theme, dict) else None,
+           "shop_href": _site_link(shop_path or "/shop", link_base, None)}
+    if isinstance(shop.get("route_title"), str) and shop["route_title"].strip():
+        # A category's page is titled for the category its address names.
+        out["title"] = shop["route_title"].strip()
+        out["doc_title"] = out["title"]
+    if category_path:
+        out["category_href_for"] = lambda cid: _site_link(f"{category_path}/c/{cid}", link_base, link_lang)
+    return out
+
+
+def _shop_head(head: list, ctx: dict) -> list:
+    """The product page's own title, description and image, a filtered listing's noindex, and
+    the structured data the shop's blocks gathered while drawing."""
+    from app.platform.site import shop_render
+    head = list(head)
+    title = ctx.get("doc_title")
+    if isinstance(title, str) and title.strip():
+        head = [f"<title>{_esc(title.strip())}</title>" if h.startswith("<title>") else
+                f'<meta property="og:title" content="{_esc(title.strip())}">' if h.startswith('<meta property="og:title"')
+                else h for h in head]
+    description = ctx.get("description")
+    if isinstance(description, str) and description.strip():
+        head = [h for h in head if not h.startswith('<meta name="description"') and not h.startswith('<meta property="og:description"')]
+        head += [f'<meta name="description" content="{_esc(description)}">',
+                 f'<meta property="og:description" content="{_esc(description)}">']
+    if isinstance(ctx.get("og_image"), str):
+        head.append(f'<meta property="og:image" content="{_esc(ctx["og_image"])}">')
+    if ctx.get("noindex") and not any(h.startswith('<meta name="robots"') for h in head):
+        head.append('<meta name="robots" content="noindex,follow">')
+    if ctx.get("jsonld"):
+        head.append(shop_render.jsonld_html(ctx["jsonld"]))
+    return head
+
+
 def pager_html(pagination, lang: str) -> str:
     """The visitor's pager for a paged listing: real links, the position, both languages.
 
@@ -2765,7 +2851,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     pagination: dict | None = None, form_error: str | None = None,
                     page_path: str | None = None, is_home: bool = False,
                     cart_count: int | None = None, notice: bool = False,
-                    categories: list | None = None, route_kind: str | None = None) -> str:
+                    categories: list | None = None, route_kind: str | None = None,
+                    shop: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -2775,7 +2862,9 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     in the document title, never in the canonical.
     Storefront (ADR-020): `page_path` is the page's own path (marks the current tab and bar
     link), `is_home` says it is the home page, `cart_count` is the visitor's cart quantity for
-    the badges, and `notice` makes an empty_state the page's main heading (404 pages)."""
+    the badges, and `notice` makes an empty_state the page's main heading (404 pages).
+    `shop`: the records the shop's blocks draw (storefront/shop.resolve_shop); without it they draw
+    their inert sample."""
     titles = meta.get("titles") or {}
     descriptions = meta.get("descriptions") or {}
     title = titles.get(lang) or next(iter(titles.values()), "")
@@ -2852,6 +2941,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                             icon_counts=counts, storefront=sf is not None,
                                             page_path=page_path, categories=categories)
     page_ctx = {"title": titles.get(lang) or next(iter(titles.values()), ""), "is_home": is_home, "notice": notice,
+                "storefront": sf is not None, "lang": lang, "link_base": link_base, "link_lang": link_lang,
+                "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
                 "home_href": (_site_link(brand_href, None, link_lang) if brand_href
                               else ("/" if link_base is None else None))}
@@ -2868,6 +2959,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         promote = _first_heading_if_no_h1(tree)
         if promote:
             page_ctx["promote_h1"] = promote
+    if isinstance(shop, dict):
+        page_ctx.update(_shop_page_ctx(shop, theme, canonical, link_base, link_lang, lang, cart, cart_add_base, account))
     ctx_token = _PAGE_CTX.set(page_ctx)
     try:
         page_html = render_page(tree, lang=lang, device=device, link_base=link_base,
@@ -2878,9 +2971,13 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                 form_error=form_error) + pager_html(pagination, lang)
     finally:
         _PAGE_CTX.reset(ctx_token)
+    if isinstance(shop, dict):
+        head = _shop_head(head, page_ctx)
     if sf is not None:
         tabs = _tab_bar(theme, sf, lang, link_base, link_lang, page_path, is_home, cart_count)
         wrapper = "mz-sf mz-has-tabbar" if tabs else "mz-sf"
+        if page_ctx.get("buy_bar"):
+            wrapper += " mz-has-buybar"
         body = (f'<div class="{wrapper}"><a class="mz-skip" href="#mz-main">{_esc(_ui(lang, _SKIP_LABEL))}</a>'
                 f'{header_html}<main id="mz-main">{page_html}</main>{_trust_strip(sf, lang)}{footer_html}{tabs}</div>')
     else:
@@ -2891,6 +2988,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme)
                                  + (_storefront_style(theme) if sf is not None or uses_storefront_blocks(tree) else "")
+                                 + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{device_css}</style>" if device_css else ""), body=body)

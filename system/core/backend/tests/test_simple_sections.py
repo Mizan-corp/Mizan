@@ -181,8 +181,10 @@ class OptionsAndLimitsTests(unittest.TestCase):
         self.assertEqual(sections.product_room(pages['category'])[2], 'repeat')
         self.assertEqual(sections.product_room(pages['policies']), (4, 12, None))
         home = pages['home']
-        self.assertEqual(sections.product_room(home), (3, 8, None))
-        crowded = {**home, 'children': home['children'] + build('products', {'count': 6}) + build('products', {'count': 2})}
+        # Kit v3's home draws its products with the product rail (ADR-020 P2-D6), not a card section.
+        self.assertEqual(sections.product_room(home), (4, 12, None))
+        crowded = {**home, 'children': home['children'] + build('products', {'count': 6}) + build('products', {'count': 6})
+                   + build('products', {'count': 2})}
         self.assertEqual(sections.product_room(crowded)[2], 'cards')
         four = {**pages['policies'], 'children': pages['policies']['children'] + sum((build('products', {'count': 2}) for _ in range(4)), [])}
         self.assertEqual(sections.product_room(four)[2], 'sections')

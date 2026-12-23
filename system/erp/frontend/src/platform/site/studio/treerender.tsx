@@ -6,6 +6,7 @@ import { createContext, useContext, type CSSProperties, type ReactNode } from 'r
 import type { PageNode } from './pagetree';
 import { IconGlyph, ICON_MARKUP } from './nativeIcons';
 import { newTabProps, trustedWebLink } from './outsideLinks';
+import { ServerBlock } from './shopPreview';
 import { EmptyStateNode, emptyStateCopy, PageBandNode, StorefrontPage, StorefrontSite, storefrontOf, storefrontStyle, usesStorefrontBlocks, type StorefrontSettings } from './storefrontChrome';
 
 export type Device = 'desktop' | 'tablet' | 'mobile';
@@ -522,6 +523,9 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
     // ADR-020 blocks: the markup lives with the storefront chrome (storefrontChrome.tsx), which
     // reads the page title, home link and header search from the page context TreePreview sets.
     case 'page_band': inner = <PageBandNode s={s} c={c} lang={lang} />; break;
+    // ADR-020 P2-D7: drawn by the server (render.py), shown inert.
+    case 'product_listing': case 'product_detail': case 'product_rail': case 'category_tiles': case 'shop_hero':
+      inner = <ServerBlock node={node} lang={lang} device={device} />; break;
     case 'empty_state': { const copy = emptyStateCopy(node, lang); if (!copy) return null; inner = <EmptyStateNode s={s} c={copy.c} lang={lang} inLang={copy.inLang} />; break; }
     default: return null; // unknown block: render nothing, like render.py
   }

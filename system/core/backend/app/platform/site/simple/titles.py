@@ -45,12 +45,15 @@ def _level(node) -> int | None:
 
 def _text(node) -> dict:
     content = node.get("content") if isinstance(node.get("content"), dict) else {}
-    return {lang: _plain((values or {}).get("text")) for lang, values in content.items()
-            if lang in ("ar", "en") and isinstance(values, dict) and _plain(values.get("text"))}
+    # The home hero (ADR-020 Phase 2) carries its main heading as `title`.
+    key = "title" if node.get("type") == "shop_hero" else "text"
+    return {lang: _plain((values or {}).get(key)) for lang, values in content.items()
+            if lang in ("ar", "en") and isinstance(values, dict) and _plain(values.get(key))}
 
 
 def main_headings(tree) -> list[dict]:
-    return [n for n in _walk(tree) if n.get("type") == "heading" and _level(n) == 1 and _text(n)]
+    return [n for n in _walk(tree) if (n.get("type") == "heading" and _level(n) == 1 or n.get("type") == "shop_hero")
+            and _text(n)]
 
 
 def title_card(tree, titles) -> dict | None:

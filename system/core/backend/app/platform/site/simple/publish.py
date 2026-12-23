@@ -387,7 +387,7 @@ async def _products_item(db: AsyncSession, snap: Snapshot) -> list[dict]:
     active = await switches.active_filing(db, tid, [*records.publication["products"], *records.policy["products"]])
     on_site = [x for x in records.publication["products"] if x in active]
     categories = {active[x][0] for x in on_site if active[x][0] is not None}
-    v4 = records.recorded_schema == cards.SCHEMA_V4
+    v4 = records.recorded_schema in cards.LINKED
     reason = None if v4 and on_site else ("consent" if not v4 else "none_on_site")
     items = [_item("products", "must", reason is None, count=len(on_site), categories=len(categories),
                    reason=reason, fix=SIMPLE_ANSWERS if reason == "consent" else SIMPLE_PRODUCTS)]

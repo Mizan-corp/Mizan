@@ -849,6 +849,38 @@ PAGE_BLOCKS = {
                     "content": {"title": ("text", 120), "text": ("text", 300),
                                 "primary_label": ("text", 40), "primary_href": "href",
                                 "secondary_label": ("text", 40), "secondary_href": "href"}},
+    # The shop's blocks (ADR-020 P2-D3). Each is filled on the server from the products the owner
+    # put on the site, before rendering, the way the cart and the checkout are; without records
+    # (the Studio, an export) it draws an inert sample. The product card is not a block: the
+    # listing, the rail, the related row and the product page draw the same card.
+    "product_listing": {"version": 1, "category": "basic",
+                        "settings": {"visible": "bool", "per_page": _choices("12", "24"), "filters": "bool",
+                                     "sort": _choices("new", "price_asc", "price_desc", "name"),
+                                     # "route": the category the page's address names (/category/c/<id>).
+                                     "scope": _choices("all", "route")},
+                        "content": {"title": ("text", 120), "empty_message": ("text", 200)}},
+    "product_detail": {"version": 1, "category": "basic",
+                       "settings": {"visible": "bool", "related": "bool", "whatsapp": "bool"},
+                       "content": {"related_title": ("text", 120)}},
+    "product_rail": {"version": 1, "category": "basic",
+                     "settings": {"visible": "bool", "source": _choices("new", "category"), "category": "string",
+                                  "limit": _count(3, 12)},
+                     "content": {"title": ("text", 120), "more_label": ("text", 40), "more_href": "href"}},
+    "category_tiles": {"version": 1, "category": "basic",
+                       "settings": {"visible": "bool", "limit": _count(3, 12)},
+                       "content": {"title": ("text", 120), "more_label": ("text", 40), "more_href": "href"}},
+    # The home page's opening (ADR-020 Phase 2): a dark band with a line above the heading, the
+    # heading, a lead, two calls to action and up to four feature cards (an icon, a title, a line
+    # and an optional link each).
+    "shop_hero": {"version": 1, "category": "basic",
+                  "settings": {"visible": "bool", "surface": _choices("dark", "primary"),
+                               **{f"f{i}_icon": _choices(*PAGE_ICONS) for i in range(1, 5)}},
+                  "content": {"eyebrow": ("text", 80), "title": ("text", 120), "lead": ("text", 300),
+                              "primary_label": ("text", 40), "primary_href": "href",
+                              "secondary_label": ("text", 40), "secondary_href": "href",
+                              **{k: v for i in range(1, 5) for k, v in ((f"f{i}_title", ("text", 60)),
+                                                                        (f"f{i}_text", ("text", 160)),
+                                                                        (f"f{i}_href", "href"))}}},
     "spacer": {"version": 1, "category": "basic",
                "settings": {"visible": "bool", "height": _choices(*PAGE_SPACING)},
                "content": {}},

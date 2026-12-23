@@ -24,7 +24,10 @@ SERVICE_BLOCKS = {"services_catalog": "helpdesk.services", "service_request": "h
 # reader the product page uses, so a page carrying only these reads business
 # data. Without this the page could never be granted connected-data access and
 # the cart block rendered its empty state for every visitor, forever.
-COMMERCE_BLOCKS = {"cart": "inventory.products", "checkout": "inventory.products"}
+COMMERCE_BLOCKS = {"cart": "inventory.products", "checkout": "inventory.products",
+                   # The shop's blocks (ADR-020 P2-D3) read the same consented catalogue.
+                   "product_listing": "inventory.products", "product_detail": "inventory.products",
+                   "product_rail": "inventory.products", "category_tiles": "inventory.products"}
 
 
 def has_data_reads(node) -> bool:

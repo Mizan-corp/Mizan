@@ -38,8 +38,9 @@ class TitleBands(unittest.TestCase):
         shop_band = next(n for n in nodes(pages['shop']['tree']) if n['type'] == 'page_band')
         self.assertNotIn('title', shop_band['content']['ar'])
         self.assertEqual(shop_band['content']['ar']['lead'], 'كل منتجاتنا في مكان واحد.')
+        # The category page's band names the category its address names (kit v3, ADR-020 P2-D6).
         cat_band = next(n for n in nodes(pages['category']['tree']) if n['type'] == 'page_band')
-        self.assertEqual(cat_band['content'], {'ar': {'title': 'تسوّق بالفئة'}, 'en': {'title': 'Shop by category'}})
+        self.assertEqual(cat_band['content'], {})
 
     def test_blocks_under_a_band_do_not_print_the_page_title_again(self):
         pages, _ = build()

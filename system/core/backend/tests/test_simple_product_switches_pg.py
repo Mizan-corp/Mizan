@@ -180,7 +180,7 @@ class LiveSwitchTests(unittest.IsolatedAsyncioTestCase):
         from app.activities.general.modules.inventory.storefront import cards, provider
         from app.activities.general.modules.inventory.storefront import simple as s
 
-        consent = {'consent_version': cards.SCHEMA_V4, 'wording': s.WORDING}
+        consent = {'consent_version': cards.SCHEMA_V5, 'wording': s.WORDING}
         with patch('app.core.config.settings.SIMPLE_STUDIO_WORKSPACES', 'other'):
             self.assertEqual((await self.call('GET', '')).status_code, 404)
 
@@ -228,7 +228,7 @@ class LiveSwitchTests(unittest.IsolatedAsyncioTestCase):
             p, c = rows[provider.SETTING_KEY], rows[cards.SETTING_KEY]
             self.assertEqual(p['products'], [str(self.a), str(self.b), str(self.c)])
             self.assertEqual(p['categories'], [str(self.cat), str(self.cat2)])
-            self.assertEqual(c, {'schema': cards.SCHEMA_V4, 'products': p['products'], 'show_price': True,
+            self.assertEqual(c, {'schema': cards.SCHEMA_V5, 'products': p['products'], 'show_price': True,
                                  'show_image': True, 'show_description': True, 'show_availability': True,
                                  'currency': 'EGP'})
             out = (await self.call('GET', '')).json()

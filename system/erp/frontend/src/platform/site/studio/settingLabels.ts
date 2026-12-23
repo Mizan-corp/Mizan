@@ -54,6 +54,19 @@ const SETTING_LABELS: Record<string, Labels> = {
   animation: { ar: 'حركة الدخول', en: 'Entrance animation' },
   animation_speed: { ar: 'سرعة الحركة', en: 'Animation speed' },
   animation_delay: { ar: 'تأخير الحركة', en: 'Animation delay' },
+  // The shop's blocks (ADR-020 Phase 2).
+  per_page: { ar: 'عدد المنتجات في الصفحة', en: 'Products per page' },
+  filters: { ar: 'الفلاتر', en: 'Filters' },
+  sort: { ar: 'الترتيب الأول', en: 'Default sort' },
+  scope: { ar: 'المنتجات', en: 'Products' },
+  related: { ar: 'منتجات مشابهة', en: 'Similar products' },
+  whatsapp: { ar: 'اطلب على واتساب', en: 'Order on WhatsApp' },
+  source: { ar: 'المنتجات اللي تظهر', en: 'Which products' },
+  limit: { ar: 'العدد', en: 'How many' },
+  f1_icon: { ar: 'أيقونة الكارت 1', en: 'Card 1 icon' },
+  f2_icon: { ar: 'أيقونة الكارت 2', en: 'Card 2 icon' },
+  f3_icon: { ar: 'أيقونة الكارت 3', en: 'Card 3 icon' },
+  f4_icon: { ar: 'أيقونة الكارت 4', en: 'Card 4 icon' },
 };
 
 // Every token a choice list can carry. "s", "m", "l" and true / false are the values the
@@ -174,6 +187,24 @@ const FIELD_TOKEN_LABELS: Record<string, Record<string, Labels>> = {
   },
   content_width: {
     full: { ar: 'كامل', en: 'Full' },
+  },
+  per_page: {
+    '12': { ar: '12 منتج', en: '12 products' },
+    '24': { ar: '24 منتج', en: '24 products' },
+  },
+  sort: {
+    new: { ar: 'الأحدث', en: 'Newest' },
+    price_asc: { ar: 'السعر: من الأقل', en: 'Price: low to high' },
+    price_desc: { ar: 'السعر: من الأعلى', en: 'Price: high to low' },
+    name: { ar: 'الاسم', en: 'Name' },
+  },
+  scope: {
+    all: { ar: 'كل المنتجات', en: 'All products' },
+    route: { ar: 'قسم عنوان الصفحة', en: 'The category the address names' },
+  },
+  source: {
+    new: { ar: 'الأحدث', en: 'Newest' },
+    category: { ar: 'قسم واحد', en: 'One category' },
   },
 };
 

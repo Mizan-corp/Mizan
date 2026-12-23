@@ -890,7 +890,7 @@ def _off_host_urls(node, host: str, out: list[str], limit: int = 3, key: str | N
     if len(out) >= limit:
         return
     if isinstance(node, str):
-        if not _ABS_URL_RE.match(node) or (key == "href" and allowed_outside(node)):
+        if not _ABS_URL_RE.match(node) or (isinstance(key, str) and (key == "href" or key.endswith("_href")) and allowed_outside(node)):
             return
         if not node.lower().startswith(("http://", "https://")):
             out.append(node.split(":", 1)[0] + ": links")
@@ -1004,6 +1004,12 @@ def _route_references(tree) -> dict[str, set[tuple[str, str]]]:
                             if (key == "card" and isinstance(plan, dict) and plan.get("mode") == "route"
                                     and plan.get("module") == "inventory"):
                                 found["p"].add(("inventory", "products"))
+            # The product page block reads the record the URL item segment names (ADR-020 P2-D3).
+            if node.get("type") == "product_detail":
+                found["p"].add(("inventory", "products"))
+            if (node.get("type") == "product_listing"
+                    and ((node.get("settings") or {}).get("desktop") or {}).get("scope") == "route"):
+                found["c"].add(("inventory", "category_products"))
             for child in node.get("children") or []:
                 visit(child)
 

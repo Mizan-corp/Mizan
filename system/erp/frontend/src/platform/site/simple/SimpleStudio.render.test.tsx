@@ -14,7 +14,7 @@ import {createSimpleClient,type BuildBody,type ProductSwitches,type SimpleState}
 // kit and switches endpoints land, and the same shapes are checked against them end to end.
 const wirya:SimpleState={enabled:true,built:false,kit_version:null,answers:null,state_token:'a'.repeat(64),live:false,pages:[],
  prefill:{name:'وريا',phone:'01067790350',logo:null,activity:'retail',has_inventory:true,has_helpdesk:true,product_count:12,category_count:6,service_count:2}};
-const switches:ProductSwitches={consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'mizan.simple-studio.products.v1',recorded_schema:null,show_prices:false,show_images:false,currency:null,on_site:[],counts:{active:12,on_site:0,no_photo:3},limit:200,needs_align:[],public_ready:false};
+const switches:ProductSwitches={consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'mizan.simple-studio.products.v2',recorded_schema:null,show_prices:false,show_images:false,currency:null,on_site:[],counts:{active:12,on_site:0,no_photo:3},limit:200,needs_align:[],public_ready:false};
 type Call={method:string;path:string;body:unknown};
 let calls:Call[]=[];
 let routes:Record<string,(body:unknown)=>{status?:number;json:unknown}>={};
@@ -92,7 +92,7 @@ describe('the start wizard',()=>{
    state_token:'a'.repeat(64),name:{ar:'وريا',en:'Wirya'},whatsapp:'+201067790350',logo:{kind:'name',style:'cairo'},
    colors:{primary:'#1D3A6E',dark:'#0E1A30',background:'#FFFFFF',card:'#F6EFD9',foreground:'#0E1A30'},
    languages:['ar','en'],activity:'retail',sells:{products:true,services:true,track:false,accounts:true},
-   products:{selection:'all_active',show_prices:true,show_images:true,currency:'EGP',consent_version:'mizan.inventory-website-cards.experimental.v4',wording:'mizan.simple-studio.products.v1'},
+   products:{selection:'all_active',show_prices:true,show_images:true,currency:'EGP',consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'mizan.simple-studio.products.v2'},
    services:{selection:'all_active',show_description:true,show_starting_price:true,consent_version:'mizan.helpdesk-website-services.experimental.v1'},
    existing:'keep',replace:[],
   });
@@ -201,7 +201,7 @@ describe('the start wizard',()=>{
 
  it('re-runs the saved answers without touching which products show or how',async()=>{
   lang('ar');
-  routes['GET /site/module-settings/inventory/simple']=()=>({json:{...switches,recorded_schema:'mizan.inventory-website-cards.experimental.v4',show_prices:false,show_images:true,currency:null,counts:{active:12,on_site:4,no_photo:0}}});
+  routes['GET /site/module-settings/inventory/simple']=()=>({json:{...switches,recorded_schema:'mizan.inventory-website-cards.experimental.v5',show_prices:false,show_images:true,currency:null,counts:{active:12,on_site:4,no_photo:0}}});
   const built:SimpleState={...wirya,built:true,answers:{name:{ar:'وريا',en:'Wirya'},whatsapp:'+201067790350',logo:{kind:'name',style:'cairo'},colors:{primary:'#B3412A',dark:'#2B1712',background:'#FFFFFF',card:'#FBEDE8',foreground:'#2B1712'},languages:['ar','en'],activity:'retail',sells:{products:true,services:false,track:false,accounts:false}},
    pages:[{id:'h',slug:'home',role:'home',kit_state:'untouched',status:'draft',is_home:false,has_draft:true}]};
   render(h(SimpleStudio,{apiBase:'/api',initialState:built}));
@@ -342,7 +342,7 @@ describe('choosing products by hand',()=>{
   const sw=await screen.findByRole('switch',{name:'يظهر في الموقع'});
   await act(async()=>{fireEvent.click(sw)});
   const put=calls.find(c=>c.method==='PUT')!;
-  expect(put.body).toEqual({consent_version:switches.consent_version,wording:'mizan.simple-studio.products.v1',changes:[{product_id:'p1',on_site:true}]});
+  expect(put.body).toEqual({consent_version:switches.consent_version,wording:'mizan.simple-studio.products.v2',changes:[{product_id:'p1',on_site:true}]});
   await waitFor(()=>expect((screen.getByRole('switch',{name:'يظهر في الموقع'}) as HTMLInputElement).checked).toBe(true));
   routes['PUT /site/module-settings/inventory/simple/products']=()=>({status:500,json:{}});
   await act(async()=>{fireEvent.click(screen.getByRole('switch',{name:'يظهر في الموقع'}))});

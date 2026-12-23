@@ -34,8 +34,8 @@ install_tenancy_events()
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
 CREATED: list[uuid.UUID] = []
-V4 = "mizan.inventory-website-cards.experimental.v4"
-WORDING = "mizan.simple-studio.products.v1"
+V4 = "mizan.inventory-website-cards.experimental.v5"  # the products wording since ADR-020 P2-D2
+WORDING = "mizan.simple-studio.products.v2"
 HELPDESK_V1 = "mizan.helpdesk-website-services.experimental.v1"
 
 

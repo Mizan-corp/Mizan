@@ -45,8 +45,9 @@ from . import cards, provider
 
 # The plain-language wording the switches show (ADR-017 D3.1). A client names it on every
 # write, and it goes into the audit log next to the v4 consent version it is recorded under.
-WORDING = "mizan.simple-studio.products.v1"
-CONSENT_VERSION = cards.SCHEMA_V4
+# v2 (ADR-020 P2-D2): the wording names the brand, the specs, all the photos and the previous price.
+WORDING = "mizan.simple-studio.products.v2"
+CONSENT_VERSION = cards.SCHEMA_V5
 LIMIT = 200
 DEFAULT_CURRENCY = "EGP"
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
@@ -147,11 +148,11 @@ def lockstep_values(on_site, categories, *, show_price: bool, show_image: bool,
         raise HTTPException(422, CATEGORY_LIMIT_TEXT)
     products = _ids(on_site)
     p_value = {"schema": provider.SCHEMA, "products": products, "categories": _ids(categories)}
-    c_value = {"schema": cards.SCHEMA_V4, "products": list(products), "show_price": show_price,
+    c_value = {"schema": cards.SCHEMA_V5, "products": list(products), "show_price": show_price,
                "show_image": show_image, "show_description": True, "show_availability": True,
                "currency": currency if show_price else None}
     provider.publication_ids(json.dumps(p_value))
-    cards.card_policy(json.dumps(c_value), schema=cards.SCHEMA_V4)
+    cards.card_policy(json.dumps(c_value), schema=cards.SCHEMA_V5)
     return p_value, c_value
 
 
@@ -299,7 +300,7 @@ async def view(db: AsyncSession, tid: uuid.UUID, records: Records) -> dict:
         "needs_align": needs_align,
         # Lists, category pages and each product's own address all read: C is recorded at v4
         # and holds exactly the products on the site.
-        "public_ready": records.recorded_schema == cards.SCHEMA_V4 and not needs_align,
+        "public_ready": records.recorded_schema in cards.LINKED and not needs_align,
     }
 
 

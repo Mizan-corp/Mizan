@@ -28,6 +28,7 @@ import NativeLibrary from './NativeLibrary';
 import SitePagesPanel from './SitePagesPanel';
 import NativeChrome from './NativeChrome';
 import LibraryOverview from './LibraryOverview';
+import { setShopPreviewFetcher } from './shopPreview';
 import { createSitePagesClient, mergeSiteSettings, type PageDetail, type PublicAccess, type Revision,type DraftSnapshot, SiteApiError } from './sitePages';
 import { createMediaClient, registerMediaClient } from './mediaLibrary';
 import {safeNativeUrl, assertNativeTree, nativeTreeKey, nativeChange, nativeNodes, nativeUndo, nativeRedo, nativeSettingChoices, nativeSettingUrls, type NativeHistory, type NativeEdit, type NativeDevice } from './nativeTree';
@@ -83,6 +84,7 @@ export function studioLayoutClass(panel:string|null, selectedId:string|undefined
 export default function NativeStudio({apiBase='/__studio/api',previewLabel:_previewLabel,onHome}:{apiBase?:string;previewLabel?:string;onHome?:()=>void}={}){
   const uiLang=useUILang();
   const api=useRef(createSitePagesClient({baseUrl:apiBase})).current;
+  useEffect(()=>{setShopPreviewFetcher((n,language,device)=>api.shopBlockPreview(n,language,device));return()=>setShopPreviewFetcher(null)},[api]);
   useEffect(()=>{registerMediaClient(createMediaClient({baseUrl:apiBase}));return()=>registerMediaClient(null);},[apiBase]);
   const [history,setHistory]=useState<NativeHistory|null>(null);
   const [page,setPage]=useState<PageDetail|null>(null);

@@ -327,10 +327,11 @@ export function storefrontStyle(theme?: { colors?: { light?: Record<string, unkn
   return deriveTokens(theme?.colors?.light, theme?.shape?.radius) as CSSProperties;
 }
 
-/** render.py uses_storefront_blocks: a tree with a band or an empty state gets the tokens. */
+/** render.py uses_storefront_blocks: a tree with a band, an empty state or a shop block gets the tokens. */
+const STOREFRONT_BLOCK_TYPES = ['page_band', 'empty_state', 'product_listing', 'product_detail', 'product_rail', 'category_tiles', 'shop_hero'];
 export function usesStorefrontBlocks(node: PageNode | undefined): boolean {
   if (!node) return false;
-  if (node.type === 'page_band' || node.type === 'empty_state') return true;
+  if (STOREFRONT_BLOCK_TYPES.includes(String(node.type))) return true;
   return (node.children ?? []).some(usesStorefrontBlocks);
 }
 
