@@ -475,7 +475,7 @@ def build_contact(answers, copy, facts, roles):
         p.band("form", [
             p.preset("form/heading", "heading", settings={"desktop": {"level": 2}}, copy_key="contact_heading"),
             p.preset("form/text", "text", copy_key="contact_text"),
-            p.preset("form/form", "form", settings={"desktop": {"field_name": True, "field_phone": True}}),
+            p.preset("form/form", "form", settings={"desktop": {"field_name": True, "field_phone": True}}, untitled=True),
         ]),
     ])
 

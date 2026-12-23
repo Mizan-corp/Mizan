@@ -44,7 +44,7 @@ class TitleBands(unittest.TestCase):
     def test_blocks_under_a_band_do_not_print_the_page_title_again(self):
         pages, _ = build()
         for role, block in (('cart', 'cart'), ('checkout', 'checkout'), ('track', 'maintenance_track'),
-                            ('account', 'account'), ('services', 'services_catalog')):
+                            ('account', 'account'), ('services', 'services_catalog'), ('contact', 'form')):
             with self.subTest(role=role):
                 node = next(n for n in nodes(pages[role]['tree']) if n['type'] == block)
                 self.assertTrue(all('title' not in v for v in node['content'].values()))
