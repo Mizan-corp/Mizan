@@ -286,6 +286,182 @@ Rollback: switch `storefront` off (one switch) or restore a page draft. Both are
 - Checkout, consent and SEO.
 - The editor UI beyond the design-panel switch and the new blocks in the library and inspector.
 
+### Phase 2: the shop (addendum, 2026-12-23)
+Phase 2 ships the shop end to end: the product card, the listing with filters, the product page,
+cart and checkout with delivery zones, the order confirmation, and the module effects behind them
+(Inventory fields, delivery zones, the ledger). It follows the Phase 1 rules: opt-in for published
+sites, no JavaScript on the public page, and one tested path per action.
+
+#### P2-D1. Inventory data for selling online
+New, all additive and tenant-scoped with row-level security:
+
+| Table / column | Shape | Notes |
+|---|---|---|
+| `brands` | `id, name (≤128), name_en?, created_at`, unique per workspace on `lower(name)` | Managed from the product form (pick or add) and the Excel import |
+| `products.brand_id` | FK `brands`, `ON DELETE SET NULL` | `products.company` is left as it is (no data move) |
+| `products.compare_at_price` | `numeric(12,2)` null | The shop's **own** previous price. It shows struck through only when it is above the current price |
+| `attribute_defs` | `id, key (slug ≤40), name, name_en?, unit?, on_card bool, position`, unique `(tenant, key)` | «المواصفات»: what the shop describes products by (RAM, screen…). `on_card`: the first three go on the card's specs line |
+| `product_attributes` | `(product_id, attribute_id)` PK, `value (≤120)`, `value_en?` | One value per spec per product |
+| `product_images` (exists) | rows now used | The product's extra photos, after its main `image_url`. Up to 11 extra. Each is a `product_image` workspace file whose owner is `"<product id>/<image id>"`, so replacing the main photo never deletes them and the storefront's media rule (`/t/<tenant>/product_image/…`) applies unchanged |
+
+ERP: the product form gets a «الموقع والمواصفات» part (brand, previous price, specs, extra photos).
+Inventory gets a «الماركات والمواصفات» screen. The Excel import (ADR-019) gets the columns
+«الماركة» (a missing brand is created and removed again by «تراجع عن الاستيراد»), «السعر قبل
+الخصم», and one column per defined spec (`attr:<key>`).
+
+#### P2-D2. Consent v5
+`mizan.inventory-website-cards.experimental.v5` keeps the v4 payload (prices, photos,
+description, availability, currency) and widens the wording: the name **with its brand and
+specs**, **all** its photos when photos are on, and its **previous price** when prices are on. A
+v3 or v4 row still renders exactly as before: brand, specs, extra photos and the previous price
+are read only under v5. The Simple Studio and the ERP's website switches record v5 from now on.
+
+#### P2-D3. Blocks
+Four new blocks (manifest category `basic`, like `cart` and `checkout`). Every one is data-bound and resolved on the server
+before rendering, the way `cart` and `checkout` are: `render_document(..., shop=...)` gets the
+records, and the block draws them. A block without data renders its inert sample (Studio) or
+nothing (public).
+
+| Block | Settings | Data | Visitor actions |
+|---|---|---|---|
+| `product_listing` | `per_page` (`"12"`/`"24"`), `filters` (bool), `sort` default, `scope` (`all`, `route`) | The catalogue; with `scope: route`, the category its address names (`/category/c/<id>`), which makes the page a category template | One GET form: `q`, `cat`, `brand` (repeatable), `min`, `max`, `stock=1`, `sort` (`new`, `price_asc`, `price_desc`, `name`), `p` |
+| `product_detail` | `related` (bool), `whatsapp` (bool) | The route product (`/product/<slug>`) | `cart.add` (qty), `wishlist`, WhatsApp order link |
+| `product_rail` | `source` (`new`, `category`), `category?`, `limit` ≤ 12 | The catalogue | `cart.add` |
+| `category_tiles` | `limit` ≤ 12 | Published categories with the count of products a visitor can reach | links |
+
+**The card (B8)** is not a block. It is one renderer used by the listing, the rail and the
+related row: a square photo plate, the heart, the brand, a two-line name, the specs line, the
+price with the previous price, availability (`in_stock`, `on_order`: tracked at 0 with backorder,
+`out_of_stock`), and a 44 px add button. Out of stock shows «اسأل على واتساب» instead of add.
+
+**The listing (B9).** Two columns on phones, three on tablets, four on desktop. Filters: a
+`<details>` sheet on phones and a sidebar on desktop, with price from/to, brand and category
+checkboxes with counts, and «المتوفر بس». The sort select, the search in the results, removable
+chips, «N منتج», and a numbered pager. Facets are counted **after consent and before paging**, so a
+count is what the visitor can reach. Canonical is the unfiltered address; any URL with a filter,
+a search or a sort gets `noindex,follow`. No results renders `empty_state` (Phase 1 D7).
+
+**The product page (B10).**
+- A gallery: a scroll-snap track and thumbnail anchors, no JavaScript; one photo means no
+  thumbnails.
+- Breadcrumbs (shop › category › product) with `BreadcrumbList` JSON-LD.
+- Brand (a link to the listing filtered by it), the H1, and spec chips.
+- Price and previous price, availability, quantity, add to cart, and «اطلب على واتساب»
+  (prefilled with the name, the price and the address).
+- A delivery box from the zones (P2-D4): «التوصيل لـ N مناطق من X» and pickup.
+- The specs table, the description and a related rail.
+- On phones, a sticky buy bar (price, WhatsApp, add) replaces the tab bar on this route.
+- JSON-LD `Product` with the brand, the images and an `Offer` (price, currency, availability).
+- `<title>` is the product name. An unknown slug is a 404 (Phase 1).
+
+The cart and checkout blocks keep their ids and gain the Phase 2 layout when the site has
+`storefront.version`:
+- **Cart:** lines with a thumbnail, a summary with «التوصيل: بيتحدد في الخطوة الجاية (من X)».
+- **Checkout:** three numbered steps (your details, delivery or pickup with the fee of each zone,
+  payment), and a summary aside.
+- **Order confirmation (B17):** the confirmation after checkout shows the number, the lines, the
+  zone, the fee and the total, what happens next, and «اسأل عن طلبك على واتساب». It is shown only
+  to the browser holding the cart cookie that placed the order (the cart row keeps
+  `order_number`), so an order number in a URL reveals nothing.
+
+**The home hero (amended 23 Dec 2026, owner decision).** `shop_hero` moves into Phase 2: a dark
+(or brand) band with a line above the heading, the heading (the home page's H1), a lead, a primary
+and a secondary call to action, and up to four feature cards (`f1..f4`: an icon setting, a title,
+a line and an optional link each). It holds no data. Its link fields (`*_href`) may be a trusted
+outside link (WhatsApp), the same rule as `href` (`outside_links.py`), in publish and in the
+visitor route alike.
+
+**The card, as built.** The heart is a 36 px icon button on the photo (signed in: it adds or removes;
+not signed in: a link to the account page); the card has no «احفظ للاحقاً» button. The grid is two
+columns on phones, three on tablets and four on desktop.
+
+**Styles.** The shop's CSS is its own file (`assets/shop.css`) and is inlined only on a page that
+draws a shop block, or a storefront cart or checkout, so Phase 1's 16 KB storefront budget holds
+and other pages are unchanged. The canvas copy is generated with it (`shop.generated.css`).
+
+#### P2-D4. Delivery zones (Website)
+- `site_delivery_zones(id, name, name_en?, fee numeric(12,2) ≥ 0, free_above numeric?, active, position)`.
+- Store setting `site_pickup`: `{enabled, address?, address_en?}`.
+- `storefront_orders` gains `zone_id` (no FK; the zone may be deleted later) and `zone_name` (the
+  name at the time of the order).
+
+**Checkout.** When the workspace has an active zone or pickup is on, the visitor must choose one.
+The server computes the fee:
+- the zone's fee, or 0 when the subtotal reaches `free_above`;
+- pickup costs 0.
+
+It stores `delivery_type`, `zone_id`, `zone_name` and `delivery_fee`, and
+`total_amount = subtotal + fee`. A posted zone that is inactive or unknown sends the visitor back
+with `cart_error=zone`. A workspace with no zone and no pickup keeps the Phase 1 behaviour: delivery
+with no fee.
+
+**Owner screens:**
+- ERP Website tab «التوصيل»: zones table (name AR/EN, fee, free above, on/off, order) and pickup.
+- Simple Studio card «التوصيل» on the ready screen: the same list, in plain words.
+
+The orders list, the order detail and «اللي وصلك» show the zone and the fee.
+
+#### P2-D5. Website orders reach the books
+A status change emits `site_order.completed` when an order reaches `completed`, and
+`site_order.reopened` when it leaves `completed` (a step back, or a cancel after delivery), in the
+status change's own transaction. Accounting listens (ADR-014 D3); nothing is
+posted where accounting is not active.
+
+On completed (source `site_order`, event `complete`, idempotent per order), dated the day it
+completes:
+
+| Line | Account (role) | Amount |
+|---|---|---|
+| Dr | `cod_receivable` (new, 128 «تحصيل عند الاستلام») for COD | `total_amount` |
+| Cr | `sales` | lines' net (after VAT, as sales posting does) |
+| Cr | `delivery_income` (new, 433 «إيرادات التوصيل») | the fee's net |
+| Cr | `vat_output` | VAT of the lines and of the fee, when the workspace is VAT-registered |
+| Dr / Cr | `cogs` / `inventory` | Σ `unit_cost × qty`, the cost the lines left stock at on confirm |
+
+- VAT is computed with `vat.document_taxes`: the lines by each product's tax code, and the fee
+  as `standard`. A website price is what the visitor pays, so VAT is always inside it
+  (`inclusive=True`), whatever `prices_include_vat` says for the till.
+- Reopening a completed order posts the reversal; completing it again posts a fresh entry (each
+  round has its own source id, so completing twice in a row posts once). A cancel after completion
+  is a reopen, and its stock comes back as today.
+- No `Sale` document is created. A sale belongs to a cashier, a drawer and a shift; a website
+  order is its own document with its own number. The ledger uses the same accounts and VAT rules
+  as `posting/sales.py`, so revenue, VAT and cost of sales read the same in the reports.
+- Moving COD money from `cod_receivable` into a safe is an ordinary journal or safe deposit; a
+  collection screen comes later.
+
+#### P2-D6. The kit and adoption
+- `KIT_VERSION` 3.
+  - **Shop:** `page_band` + `product_listing`.
+  - **Category:** `page_band` (the category name) + `product_listing` scoped by the route.
+  - **Product:** `product_detail`.
+  - **Home:** `shop_hero` (the shop's name, its line, «تسوّق دلوقتي», WhatsApp, and the
+    first four "why" items as feature cards), then `category_tiles`, then a `product_rail` of the
+    newest products.
+- Published pages that contain no new blocks render byte for byte as before, as in Phase 1. Kit
+  sites get the new pages through «حدّث من بياناتي», as drafts. A kit page the owner edited is
+  kept, unless the owner lists it in `replace`; then the kit's page takes its place (the edit
+  stays in the page's history).
+- The products consent is recorded at v5 the next time the owner saves the products step, or on
+  a rebuild.
+- Delivery zones are off until the owner adds one, so no published checkout changes on deploy.
+
+#### P2-D7. The canvas
+The new blocks are drawn on the canvas from the server: `POST /site/storefront/block-preview`
+renders the block with `render.py` for the signed-in preview audience, and the canvas inserts that
+HTML, inert. There is no TypeScript copy of this markup, so it cannot drift. Phase 1's mirrored
+chrome keeps its fixture contract.
+
+#### P2-D8. Not in Phase 2
+Moved to Phase 3:
+- order messages (M10);
+- delivery dates from lead days;
+- attribute facets;
+- InstaPay and wallet payments;
+- the need picker and how-it-works blocks (the hero moved into Phase 2, see P2-D3).
+
+Phase 2 offers cash on delivery, and cash at the shop for pickup.
+
 ## Consequences
 - Sites get a header, a phone tab bar, a title band and a footer that read like a shop, with no
   per-business code and no new data.
@@ -294,7 +470,8 @@ Rollback: switch `storefront` off (one switch) or restore a page draft. Both are
 - Two blocks are added to the manifest (`page_band`, `empty_state`); the mirror rule applies.
 - **Shared files** with parallel work, to be named in each pull request: `render.py` (link
   building), `studio/treerender.tsx` and `NativeChrome.tsx` / `sharedChrome.ts` (Studio chrome),
-  `kit.py`.
+  `kit.py`; in Phase 2 also the product form and `inventory/storefront/cards.py`, the checkout
+  route `public_cart.py`, and `posting/` in accounting.
 
 ## Alternatives considered
 - **Restyle the existing chrome with no opt-in.** Rejected. Published sites would change on deploy
