@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api";
+import { PLANS } from "@/lib/plans";
 
 // Arabic text with Latin digits, as on Egyptian invoices and receipts.
 const LOCALE = "ar-EG-u-nu-latn";
@@ -41,12 +42,8 @@ export function errorText(e: unknown): string {
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "mute" | "wine";
 
-export const PLAN_LABEL: Record<string, string> = {
-  trial: "تجريبية",
-  starter: "البداية",
-  pro: "المحترفين",
-  enterprise: "المؤسسات",
-};
+// Short plan names from the plans file (app/catalog/plans.json).
+export const PLAN_LABEL: Record<string, string> = Object.fromEntries(PLANS.map((p) => [p.id, p.short.ar]));
 export const planLabel = (p: string) => PLAN_LABEL[p] ?? p;
 
 export const SECTORS: [string, string][] = [

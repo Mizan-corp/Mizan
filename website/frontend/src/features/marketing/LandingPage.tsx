@@ -29,7 +29,7 @@ const BuildingMaterialsPosDemo = lazy(() =>
 );
 const MizanScrollStory = lazy(() => import("./components/MizanScrollStory").then((m) => ({ default: m.MizanScrollStory })));
 import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
-import { PLANS } from "@/lib/plans";
+import { ALL_ACTIVITIES, ANNUAL_MONTHS, PLANS, TRIAL_DAYS, TRIAL_SUMMARY } from "@/lib/plans";
 import { useTranslation } from "@/i18n";
 import { assetUrl } from "@/lib/utils";
 import { useOwner } from "@app/lib/ownerSession";
@@ -215,7 +215,7 @@ export default function LandingPage() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-1.5 text-xl sm:text-2xl font-bold font-mono text-[#FAF6F0]">
                       <Building2 className="h-4 w-4 text-[#D4626E] shrink-0" />
-                      <span>14</span>
+                      <span>{TRIAL_DAYS}</span>
                     </div>
                     <div className="text-xs text-[#E7D6C1]/75">
                       {isAr ? "يومًا تجربة مجانية" : "day free trial"}
@@ -610,8 +610,12 @@ export default function LandingPage() {
               </h2>
               <p className="text-sm sm:text-base text-[#77716E]">
                 {isAr
-                  ? "ابدأ تجربتك المجانية لمدة 14 يوماً بلا بطاقة دفع. اختر الباقة المناسبة لحجم نشاطك."
-                  : "Start your 14-day free trial with no card required. Cancel or upgrade anytime."}
+                  ? `ابدأ تجربتك المجانية لمدة ${TRIAL_DAYS} يومًا بلا بطاقة دفع. اختر الباقة المناسبة لحجم نشاطك.`
+                  : `Start your ${TRIAL_DAYS}-day free trial with no card required. Cancel or upgrade anytime.`}
+              </p>
+              <p className="text-xs sm:text-sm text-[#77716E]">
+                <span className="font-semibold text-[#262321]">{isAr ? ALL_ACTIVITIES.ar : ALL_ACTIVITIES.en}.</span>{" "}
+                {isAr ? TRIAL_SUMMARY.ar : TRIAL_SUMMARY.en}
               </p>
 
               {/* Monthly / Annual Honest Switcher */}
@@ -635,7 +639,7 @@ export default function LandingPage() {
                         : "text-[#55504D] hover:text-[#262321]"
                     }`}
                   >
-                    <span>{isAr ? "سنوي (شهرين مجاناً)" : "Annual (2 Months Free)"}</span>
+                    <span>{isAr ? `سنوي (ادفع ${ANNUAL_MONTHS} أشهر)` : `Annual (pay for ${ANNUAL_MONTHS} months)`}</span>
                   </button>
                 </div>
               </div>
@@ -670,10 +674,10 @@ export default function LandingPage() {
                     <div className="space-y-4">
                       <div>
                         <h3 className="font-bold text-lg text-[#262321]">
-                          {plan.name}
+                          {isAr ? plan.name : plan.en.name}
                         </h3>
                         <p className="text-xs text-[#77716E] mt-1 min-h-[32px]">
-                          {plan.tagline}
+                          {isAr ? plan.tagline : plan.en.tagline}
                         </p>
                       </div>
 
@@ -690,8 +694,8 @@ export default function LandingPage() {
                         <div className="text-xs text-[#77716E] font-mono mt-1">
                           {isAnnual
                             ? isAr
-                              ? `تُدفع ${plan.price_annual_egp.toLocaleString("en-US")} ج.م سنوياً`
-                              : `Billed annually at ${plan.price_annual_egp.toLocaleString("en-US")} EGP/yr`
+                              ? `تُدفع ${plan.price_annual_egp.toLocaleString("en-US")} ج.م سنويًا (سعر ${ANNUAL_MONTHS} أشهر)`
+                              : `Billed annually at ${plan.price_annual_egp.toLocaleString("en-US")} EGP/yr (${ANNUAL_MONTHS} months' price)`
                             : isAr
                             ? "دفع شهري متجدد"
                             : "Billed monthly"}
@@ -704,7 +708,7 @@ export default function LandingPage() {
                           {isAr ? "المزايا المشمولة:" : "Included features:"}
                         </div>
                         <ul className="space-y-2 text-xs text-[#55504D]">
-                          {plan.features.map((feat, fIdx) => (
+                          {(isAr ? plan.features : plan.en.features).map((feat, fIdx) => (
                             <li key={fIdx} className="flex items-start gap-2">
                               <Check className="h-4 w-4 text-[#27835C] shrink-0 mt-0.5" />
                               <span>{feat}</span>
@@ -739,8 +743,8 @@ export default function LandingPage() {
                             ? "اختر الباقة من لوحتك"
                             : "Choose it in your panel"
                           : isAr
-                          ? "ابدأ تجربة مجانية (14 يوماً)"
-                          : "Start 14-Day Free Trial"}
+                          ? `ابدأ تجربة مجانية (${TRIAL_DAYS} يومًا)`
+                          : `Start ${TRIAL_DAYS}-Day Free Trial`}
                       </Button>
                     </div>
                   </div>
@@ -818,8 +822,8 @@ export default function LandingPage() {
 
             <p className="text-xs sm:text-sm text-[#E7D6C1]/80 max-w-lg mx-auto">
               {isAr
-                ? "فترة تجريبية 14 يوماً · بدون بطاقة بنكية · جاهز للعمل السحابي فوراً."
-                : "14-day free trial · No credit card required · Instant cloud setup."}
+                ? `فترة تجريبية ${TRIAL_DAYS} يومًا · بدون بطاقة بنكية · جاهز للعمل السحابي فوراً.`
+                : `${TRIAL_DAYS}-day free trial · No credit card required · Instant cloud setup.`}
             </p>
 
             <div className="pt-4 flex justify-center">

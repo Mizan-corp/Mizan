@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ratelimit import RateLimiter
 from app.catalog import canonical_activity
-from app.catalog.sectors import PLANS, SCALE_ALIASES, SCALES, SECTOR_PRIMARY_ROUTES, SECTORS, TRIAL_DAYS
+from app.catalog.plans import public_plans
+from app.catalog.sectors import SCALE_ALIASES, SCALES, SECTOR_PRIMARY_ROUTES, SECTORS
 from app.platform.auth.security import hash_password
 from app.db.base import get_db
 from app.platform.auth.models.owner import OwnerAccount
@@ -54,7 +55,8 @@ class SignupRequest(BaseModel):
 
 @router.get("/plans")
 async def list_plans():
-    return {"plans": PLANS, "trial_days": TRIAL_DAYS}
+    """The plans file (app/catalog/plans.json) as every screen prints it."""
+    return public_plans()
 
 
 @router.get("/branding")

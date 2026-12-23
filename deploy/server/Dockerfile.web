@@ -23,6 +23,8 @@ COPY system/erp/frontend system/erp/frontend
 COPY website/frontend website/frontend
 COPY owner/frontend owner/frontend
 COPY admin/frontend admin/frontend
+# The plans file billing enforces: every app prints its prices and limits from it (@/lib/plans).
+COPY system/core/backend/app/catalog/plans.json system/core/backend/app/catalog/plans.json
 COPY --from=sdk /out website/frontend/public/sdk
 RUN for app in system/erp website owner admin; do npm run build -w $app/frontend || exit 1; done
 # The standalone Studio (the Website module's "Open Studio" opens /studio-preview.html on the ERP host).

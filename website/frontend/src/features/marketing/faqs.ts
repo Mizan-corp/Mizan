@@ -20,8 +20,8 @@ export const HOME_FAQS: Faq[] = [
   {
     qEn: "Can I turn on only the modules my business needs?",
     qAr: "هل يمكن تفعيل الوحدات والموديولات التي يحتاجها نشاطي فقط؟",
-    aEn: "Yes. Mizan is modular: start with the point of sale and inventory, then switch on accounting, HR or other modules within your plan when you need them, and keep the screens free of what you don't use.",
-    aAr: "بالتأكيد. ميزان مصمم ببنية معيارية مرنة؛ يمكنك البدء بالكاشير والمخازن فقط، ثم تفعيل المحاسبة أو الموارد البشرية أو غيرها في حدود باقتك حين تحتاجها، دون ازدحام الشاشات بما لا تستخدمه.",
+    aEn: "Yes. Mizan is modular: start with the point of sale and inventory, then switch on accounting, HR or other modules when you need them, and keep the screens free of what you don't use.",
+    aAr: "بالتأكيد. ميزان مصمم ببنية معيارية مرنة؛ يمكنك البدء بالكاشير والمخازن فقط، ثم تفعيل المحاسبة أو الموارد البشرية أو غيرها حين تحتاجها، دون ازدحام الشاشات بما لا تستخدمه.",
   },
   {
     qEn: "Does Mizan issue Egyptian e-invoices and e-receipts (ETA)?",

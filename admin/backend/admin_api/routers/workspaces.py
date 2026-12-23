@@ -16,6 +16,7 @@ from app.framework.activation import set_active_modules
 from app.catalog import canonical_activity, canonical_modules, family_of
 from app.framework.loader import manifest_index
 from app.platform.billing.plans import PLANS_CONFIG, get_plan_limits
+from app.catalog.plans import TRIAL_DAYS
 from app.catalog.sectors import SECTORS
 from app.platform.auth.security import hash_password
 from app.platform.tenancy.context import bind_tenant
@@ -38,8 +39,6 @@ from app.platform.licensing.services.licences import ensure_licence, get_licence
 from app.platform.licensing.services.licences import status as licence_status
 
 router = APIRouter(prefix="/admoon", tags=["admin: workspaces"])
-
-TRIAL_DAYS = 14
 
 
 # ─── Serialization ─────────────────────────────────────────────────────────

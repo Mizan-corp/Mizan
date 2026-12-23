@@ -110,6 +110,7 @@ export interface Plan {
   max_users: number;
   max_branches: number;
   max_monthly_sales: number;
+  max_storage_mb: number;
   popular: boolean;
   features: string[];
 }
@@ -146,6 +147,11 @@ export type PaymentMethod = "card" | "wallet" | "any";
 
 export interface PlansResponse {
   plans: Plan[];
+  /** From the plans file (app/catalog/plans.json): a year costs this many months. */
+  annual_months_charged: number;
+  all_activities: string;
+  /** What the monthly invoice limit counts. */
+  invoice_limit_rule: string;
   online_payment: boolean;
   payment_methods: PaymentMethod[];
   /** Production running against Paymob's test mode (only listed owners can pay). */

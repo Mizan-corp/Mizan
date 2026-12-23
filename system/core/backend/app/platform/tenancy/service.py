@@ -14,7 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.catalog import canonical_activity, canonical_modules
 from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
 from app.platform.billing.plans import PLANS_CONFIG, get_plan_limits
-from app.catalog.sectors import PALETTE_HUES, SECTORS, TRIAL_DAYS
+from app.catalog.plans import TRIAL_DAYS
+from app.catalog.sectors import PALETTE_HUES, SECTORS
 from app.platform.tenancy.context import bind_tenant
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.tenancy.models import Tenant

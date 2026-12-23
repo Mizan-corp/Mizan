@@ -1,6 +1,6 @@
 /**
  * Structured data (schema.org JSON-LD) for the public pages, typed with schema-dts. Only facts:
- * the seller's details come from business.ts, the offers from the plans snapshot. No ratings, no
+ * the seller's details come from business.ts, the offers from the plans file (@/lib/plans). No ratings, no
  * social profiles are listed only when real ones exist (sameAs has the project's GitHub
  * organization, which is ours; nothing else until a real profile exists), no SearchAction (the docs search
  * has no URL to point at).
@@ -17,6 +17,7 @@ import type {
 } from "schema-dts";
 import { BUSINESS } from "@app/features/legal/business";
 import type { Faq } from "@/features/billing/pricingFaqs";
+import type { Plan } from "@/lib/plans";
 import { withLang, type Lang } from "./paths";
 import type { PageSeo } from "./pages";
 
@@ -70,17 +71,13 @@ export function website(lang: Lang, site: string): WebSite {
   };
 }
 
-interface PlanSnapshot {
-  id: string;
-  name: string;
-  price_egp: number;
-}
+type PlanSnapshot = Pick<Plan, "id" | "name" | "price_egp" | "en">;
 
 export function softwareApplication(lang: Lang, site: string, plans: PlanSnapshot[]): SoftwareApplication {
   const pricing = site + withLang("/pricing", lang);
   const offers: Offer[] = plans.map((p) => ({
     "@type": "Offer",
-    name: lang === "ar" ? p.name.split("(")[0].trim() : (p.name.match(/\(([^)]+)\)/)?.[1] ?? p.id),
+    name: lang === "ar" ? p.name.split("(")[0].trim() : p.en.name,
     price: p.price_egp,
     priceCurrency: "EGP",
     url: pricing,

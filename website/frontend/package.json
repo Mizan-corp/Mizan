@@ -10,7 +10,6 @@
     "build:spa": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "seo:plans": "node scripts/update-plans.mjs",
     "seo:og": "python3 scripts/og-images.py"
   },
   "dependencies": {

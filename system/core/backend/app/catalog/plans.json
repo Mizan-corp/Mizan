@@ -1,0 +1,188 @@
+{
+  "_about": "Mizan's plans: the only source of prices, the trial, limits and the plan copy. Billing enforces these limits (app/platform/billing/plans.py); the website, the ERP's pricing page, the owner panel and the admin panel print them (system/core/frontend/src/lib/plans.ts). A limit at or above its unlimited_from value is shown as unlimited (storage never is).",
+  "currency": "EGP",
+  "annual_months_charged": 10,
+  "unlimited_from": { "max_users": 999, "max_branches": 999, "max_monthly_sales": 1000000, "max_storage_mb": null },
+  "trial": {
+    "plan": "trial",
+    "days": 14,
+    "card_required": false,
+    "summary": {
+      "ar": "التجربة المجانية: 14 يومًا بدون وسيلة دفع، حتى 3 مستخدمين، فرع واحد، 100 فاتورة بيع شهريًا، ومساحة تخزين 1 جيجابايت.",
+      "en": "The free trial: 14 days with no payment details, up to 3 users, 1 branch, 100 sales invoices a month and 1 GB of storage."
+    }
+  },
+  "all_activities": {
+    "ar": "كل الأنشطة على كل الباقات",
+    "en": "Every business activity on every plan"
+  },
+  "invoice_limit": {
+    "counts": {
+      "ar": "فواتير البيع المؤكدة",
+      "en": "confirmed sales invoices"
+    },
+    "rule": {
+      "ar": "حد الفواتير الشهري يحسب فواتير البيع المؤكدة فقط، من أول الشهر بتوقيت القاهرة. عروض الأسعار والمسودات والمرتجعات والفواتير الملغاة وفواتير البيانات التجريبية لا تُحتسب.",
+      "en": "The monthly invoice limit counts confirmed sales invoices only, from the 1st of the month (Cairo time). Quotations, drafts, returns, cancelled invoices and the sample data's invoices don't count."
+    }
+  },
+  "plans": [
+    {
+      "id": "trial",
+      "name": { "ar": "الباقة التجريبية (Trial)", "en": "Trial" },
+      "short_name": { "ar": "تجريبية", "en": "Trial" },
+      "price_monthly_egp": 0,
+      "popular": false,
+      "limits": { "max_users": 3, "max_branches": 1, "max_monthly_sales": 100, "max_storage_mb": 1024 },
+      "tagline": {
+        "ar": "تجربة سحابية كاملة لمدة 14 يومًا بلا بطاقة دفع",
+        "en": "The full cloud service for 14 days, no card needed"
+      },
+      "features": {
+        "ar": [
+          "تجربة مجانية 14 يومًا بدون وسيلة دفع",
+          "حتى 3 مستخدمين",
+          "فرع واحد",
+          "100 فاتورة بيع شهريًا",
+          "1 جيجابايت تخزين",
+          "كل الأنشطة، كما في الباقات المدفوعة"
+        ],
+        "en": [
+          "Free for 14 days, no payment details",
+          "Up to 3 users",
+          "1 branch",
+          "100 sales invoices a month",
+          "1 GB storage",
+          "Every business activity, as on the paid plans"
+        ]
+      }
+    },
+    {
+      "id": "starter",
+      "name": { "ar": "باقة البداية (Starter)", "en": "Starter" },
+      "short_name": { "ar": "البداية", "en": "Starter" },
+      "price_monthly_egp": 450,
+      "popular": false,
+      "limits": { "max_users": 5, "max_branches": 1, "max_monthly_sales": 500, "max_storage_mb": 5120 },
+      "tagline": {
+        "ar": "للمتاجر والمنشآت الناشئة — فرع واحد متكامل",
+        "en": "For new shops and small businesses: one complete branch"
+      },
+      "features": {
+        "ar": [
+          "فرع واحد",
+          "حتى 5 مستخدمين",
+          "500 فاتورة بيع شهريًا",
+          "5 جيجابايت تخزين",
+          "إدارة المخزون والموردين والعملاء",
+          "طباعة إيصالات حرارية 80mm/58mm",
+          "أرشفة إلكترونية ونسخ احتياطي"
+        ],
+        "en": [
+          "1 branch",
+          "Up to 5 users",
+          "500 sales invoices a month",
+          "5 GB storage",
+          "Inventory, suppliers and customers",
+          "80mm/58mm thermal receipt printing",
+          "Electronic archive and backups"
+        ]
+      }
+    },
+    {
+      "id": "pro",
+      "name": { "ar": "باقة المحترفين (Pro)", "en": "Pro" },
+      "short_name": { "ar": "المحترفين", "en": "Pro" },
+      "price_monthly_egp": 850,
+      "popular": true,
+      "limits": { "max_users": 15, "max_branches": 3, "max_monthly_sales": 5000, "max_storage_mb": 20480 },
+      "tagline": {
+        "ar": "الأكثر طلبًا — صالات الجيم، المطاعم، والمراكز المتقدمة",
+        "en": "Most popular: gyms, restaurants and growing centres"
+      },
+      "features": {
+        "ar": [
+          "حتى 3 فروع ومستودعات",
+          "حتى 15 مستخدمًا",
+          "5,000 فاتورة بيع شهريًا",
+          "20 جيجابايت تخزين",
+          "بيانات كل منشأة معزولة ومحمية",
+          "إدارة الرواتب وشؤون الموظفين (HR)",
+          "دعم فني عبر واتساب والهاتف"
+        ],
+        "en": [
+          "Up to 3 branches and warehouses",
+          "Up to 15 users",
+          "5,000 sales invoices a month",
+          "20 GB storage",
+          "Each business's data isolated and protected",
+          "Payroll and staff management (HR)",
+          "Support over WhatsApp and phone"
+        ]
+      }
+    },
+    {
+      "id": "enterprise",
+      "name": { "ar": "باقة المؤسسات الكبرى (Enterprise)", "en": "Enterprise" },
+      "short_name": { "ar": "المؤسسات", "en": "Enterprise" },
+      "price_monthly_egp": 1950,
+      "popular": false,
+      "limits": { "max_users": 99999, "max_branches": 999, "max_monthly_sales": 9999999, "max_storage_mb": 102400 },
+      "tagline": {
+        "ar": "لسلاسل الأعمال الكبرى والمشاريع متعددة الفروع",
+        "en": "For large chains and multi-branch operations"
+      },
+      "features": {
+        "ar": [
+          "فروع ومستخدمون بلا حدود",
+          "فواتير بيع بلا حدود",
+          "100 جيجابايت تخزين",
+          "خادم VPS مخصص مع عزل أمني فائق",
+          "نطاق مخصص (Custom Domain) وشهادة SSL خاصة",
+          "ترخيص نسخة سطح مكتب أوفلاين (.exe)",
+          "مدير حساب تقني ودعم مخصص"
+        ],
+        "en": [
+          "Unlimited branches and users",
+          "Unlimited sales invoices",
+          "100 GB storage",
+          "Dedicated VPS with strong security isolation",
+          "Custom domain with its own SSL certificate",
+          "Offline desktop licence (.exe)",
+          "Technical account manager and dedicated support"
+        ]
+      }
+    }
+  ],
+  "comparison": [
+    {
+      "label": { "ar": "حفظ الفواتير عند انقطاع الإنترنت", "en": "Sales kept when the internet drops" },
+      "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
+    },
+    {
+      "label": { "ar": "عزل بيانات كل منشأة (RLS)", "en": "Each business's data isolated (RLS)" },
+      "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
+    },
+    {
+      "label": { "ar": "شاشة المطبخ KDS", "en": "Kitchen display (KDS)" },
+      "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
+    },
+    {
+      "label": { "ar": "خادم مخصص ونطاق خاص (Custom Domain)", "en": "Dedicated server and custom domain" },
+      "values": { "trial": false, "starter": false, "pro": false, "enterprise": true }
+    },
+    {
+      "label": { "ar": "ترخيص مكتبي .exe محلي للأجهزة", "en": "Local .exe desktop licence" },
+      "values": { "trial": false, "starter": false, "pro": false, "enterprise": true }
+    },
+    {
+      "label": { "ar": "الدعم الفني", "en": "Support" },
+      "values": {
+        "trial": { "ar": "البريد الإلكتروني", "en": "Email" },
+        "starter": { "ar": "واتساب وهاتف", "en": "WhatsApp and phone" },
+        "pro": { "ar": "واتساب وهاتف", "en": "WhatsApp and phone" },
+        "enterprise": { "ar": "مدير حساب", "en": "Account manager" }
+      }
+    }
+  ]
+}

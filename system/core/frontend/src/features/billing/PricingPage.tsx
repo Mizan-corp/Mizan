@@ -7,7 +7,21 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
-import { PLANS, Plan } from "@/lib/plans";
+import {
+  ALL_ACTIVITIES,
+  ANNUAL_MONTHS,
+  COMPARISON,
+  INVOICE_LIMIT,
+  LIMIT_LABELS,
+  PLANS,
+  TRIAL_DAYS,
+  TRIAL_SUMMARY,
+  isUnlimited,
+  limitText,
+  type ComparisonValue,
+  type Plan,
+  type PlanLimits,
+} from "@/lib/plans";
 import { APP_KIND, appUrl } from "@/lib/urls";
 import { Button } from "@/components/kit/button";
 import { Badge } from "@/components/kit/badge";
@@ -115,16 +129,27 @@ export default function PricingPage({
   // Filter the 3 paid commercial plans for the main luxury cards
   const commercialPlans = PLANS.filter((p) => p.id !== "trial");
 
-  const comparisonFeatures = [
-    { nameAr: "المستخدمين النشطين", nameEn: "Active Users", starter: "5", pro: "15", enterprise: "غير محدود / Unlimited" },
-    { nameAr: "الفروع والمخازن المتصلة", nameEn: "Branches & Warehouses", starter: "1", pro: "3", enterprise: "غير محدود / Unlimited" },
-    { nameAr: "حفظ الفواتير عند انقطاع الإنترنت", nameEn: "Sales kept when the internet drops", starter: true, pro: true, enterprise: true },
-    { nameAr: "عزل بيانات كل منشأة (RLS)", nameEn: "Each business's data isolated (RLS)", starter: true, pro: true, enterprise: true },
-    { nameAr: "الأنشطة المتاحة", nameEn: "Business activities", starter: "الأساسية / Core", pro: "التجارية والخدمية / Trade & services", enterprise: "كلها / All" },
-    { nameAr: "شاشة المطبخ KDS", nameEn: "Kitchen display (KDS)", starter: true, pro: true, enterprise: true },
-    { nameAr: "خادم مخصص ونطاق خاص (Custom Domain)", nameEn: "Dedicated Server & Custom Domain", starter: false, pro: false, enterprise: true },
-    { nameAr: "ترخيص مكتبي .exe محلي للأجهزة", nameEn: "Local .exe Desktop License", starter: false, pro: false, enterprise: true },
-    { nameAr: "الدعم الفني", nameEn: "Support", starter: "واتساب وهاتف / WhatsApp & phone", pro: "واتساب وهاتف / WhatsApp & phone", enterprise: "مدير حساب / Account manager" },
+  // The comparison comes from the plans file: the limits billing enforces, then the file's rows.
+  const lang = isAr ? "ar" : "en";
+  const limitKeys: (keyof PlanLimits)[] = ["max_users", "max_branches", "max_monthly_sales", "max_storage_mb"];
+  const comparisonFeatures: { name: string; values: Record<string, string | boolean> }[] = [
+    ...limitKeys.map((k) => ({
+      name: LIMIT_LABELS[k][lang],
+      values: Object.fromEntries(commercialPlans.map((p) => [p.id, limitText(k, p.limits[k], lang)])),
+    })),
+    {
+      name: isAr ? "الأنشطة المتاحة" : "Business activities",
+      values: Object.fromEntries(commercialPlans.map((p) => [p.id, isAr ? "كلها" : "All"])),
+    },
+    ...COMPARISON.map((row) => ({
+      name: row.label[lang],
+      values: Object.fromEntries(
+        commercialPlans.map((p) => {
+          const v: ComparisonValue = row.values[p.id];
+          return [p.id, typeof v === "boolean" ? v : v[lang]];
+        }),
+      ),
+    })),
   ];
 
 
@@ -160,6 +185,9 @@ export default function PricingPage({
             {isAr
               ? "اختر الباقة المناسبة لحجم منشأتك. بدون رسوم خفية، مع إمكانية الترقية أو الإلغاء في أي وقت."
               : "Choose the package tailored to your business scale. No hidden fees, upgrade or adjust branches anytime."}
+          </p>
+          <p className="mx-auto max-w-2xl text-sm text-muted-foreground font-body leading-relaxed">
+            <span className="font-semibold text-foreground">{ALL_ACTIVITIES[lang]}.</span> {TRIAL_SUMMARY[lang]}
           </p>
 
           {/* Billing cycle toggle */}
@@ -208,7 +236,7 @@ export default function PricingPage({
                       : "bg-primary/20 text-primary"
                   }`}
                 >
-                  {isAr ? "شهران مجانًا" : "2 months free"}
+                  {isAr ? `ادفع ${ANNUAL_MONTHS} أشهر فقط` : `Pay for ${ANNUAL_MONTHS} months`}
                 </span>
               </button>
             </div>
@@ -240,19 +268,19 @@ export default function PricingPage({
                 <div className="rounded-xl border border-border bg-background p-2.5">
                   <span className="text-[11px] text-muted-foreground block">{isAr ? "المستخدمون:" : "Users:"}</span>
                   <span className="font-bold font-mono text-foreground">
-                    {subInfo.usage.current_users} / {subInfo.limits.max_users >= 999 ? "∞" : subInfo.limits.max_users}
+                    {subInfo.usage.current_users} / {isUnlimited("max_users", subInfo.limits.max_users) ? "∞" : subInfo.limits.max_users}
                   </span>
                 </div>
                 <div className="rounded-xl border border-border bg-background p-2.5">
                   <span className="text-[11px] text-muted-foreground block">{isAr ? "الفروع:" : "Branches:"}</span>
                   <span className="font-bold font-mono text-foreground">
-                    {subInfo.usage.current_branches} / {subInfo.limits.max_branches >= 999 ? "∞" : subInfo.limits.max_branches}
+                    {subInfo.usage.current_branches} / {isUnlimited("max_branches", subInfo.limits.max_branches) ? "∞" : subInfo.limits.max_branches}
                   </span>
                 </div>
                 <div className="rounded-xl border border-border bg-background p-2.5">
-                  <span className="text-[11px] text-muted-foreground block">{isAr ? "مبيعات الشهر:" : "Monthly Sales:"}</span>
+                  <span className="text-[11px] text-muted-foreground block">{isAr ? "فواتير البيع هذا الشهر:" : "Sales invoices this month:"}</span>
                   <span className="font-bold font-mono text-foreground">
-                    {subInfo.usage.current_monthly_sales}
+                    {subInfo.usage.current_monthly_sales} / {isUnlimited("max_monthly_sales", subInfo.limits.max_monthly_sales) ? "∞" : subInfo.limits.max_monthly_sales}
                   </span>
                 </div>
               </div>
@@ -316,7 +344,9 @@ export default function PricingPage({
                       </div>
                       <p className="mt-1 text-[11px] text-primary font-medium font-mono">
                         {billingCycle === "annual"
-                          ? (isAr ? "(تُدفع سنويًا: شهران مجانًا)" : "(Billed yearly: 2 months free)")
+                          ? (isAr
+                              ? `(تُدفع سنويًا ${plan.price_annual_egp.toLocaleString("en-US")} ج.م: سعر ${ANNUAL_MONTHS} أشهر)`
+                              : `(Billed yearly at ${plan.price_annual_egp.toLocaleString("en-US")} EGP: ${ANNUAL_MONTHS} months' price)`)
                           : (isAr ? "(فاتورة شهرية مرنة)" : "(Flexible monthly billing)")}
                       </p>
                     </div>
@@ -363,7 +393,7 @@ export default function PricingPage({
                             : "Choose it in your panel"
                           : isAr
                           ? "ابدأ الفترة التجريبية"
-                          : "Start 14-Day Free Trial"}
+                          : `Start ${TRIAL_DAYS}-Day Free Trial`}
                       </Button>
                     </MizanMagnetic>
                   </div>
@@ -384,6 +414,7 @@ export default function PricingPage({
                 ? "مقارنة دقيقة لجميع الصلاحيات والحصص والخيارات المعمارية"
                 : "Exact comparison of quotas, operational permissions, and infrastructure"}
             </p>
+            <p className="text-xs text-muted-foreground">{INVOICE_LIMIT.rule[lang]}</p>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
@@ -393,52 +424,33 @@ export default function PricingPage({
                   <th className="py-4 px-6 text-start font-bold uppercase tracking-wider">
                     {isAr ? "الميزة / القدرة" : "Feature / Capability"}
                   </th>
-                  <th className="py-4 px-4 text-center font-bold">{isAr ? "البداية (Starter)" : "Starter"}</th>
-                  <th className="py-4 px-4 text-center font-bold text-primary bg-primary/5">
-                    {isAr ? "المحترفين (Pro)" : "Pro"}
-                  </th>
-                  <th className="py-4 px-4 text-center font-bold">{isAr ? "المؤسسات (Enterprise)" : "Enterprise"}</th>
+                  {commercialPlans.map((p) => (
+                    <th key={p.id} className={`py-4 px-4 text-center font-bold ${p.popular ? "text-primary bg-primary/5" : ""}`}>
+                      {isAr ? p.name.replace(/^باقة\s+/, "") : p.en.name}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {comparisonFeatures.map((row, idx) => (
                   <tr key={idx} className="hover:bg-background/50 transition-colors">
-                    <td className="py-3.5 px-6 font-medium text-foreground">
-                      {isAr ? row.nameAr : row.nameEn}
-                    </td>
-                    <td className="py-3.5 px-4 text-center">
-                      {typeof row.starter === "boolean" ? (
-                        row.starter ? (
-                          <Check className="mx-auto size-4 text-success stroke-[2.5]" />
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )
-                      ) : (
-                        <span className="font-mono">{row.starter}</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-center bg-primary/5">
-                      {typeof row.pro === "boolean" ? (
-                        row.pro ? (
-                          <Check className="mx-auto size-4 text-primary stroke-[2.5]" />
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )
-                      ) : (
-                        <span className="font-mono font-bold text-primary">{row.pro}</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-center">
-                      {typeof row.enterprise === "boolean" ? (
-                        row.enterprise ? (
-                          <Check className="mx-auto size-4 text-success stroke-[2.5]" />
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )
-                      ) : (
-                        <span className="font-mono font-semibold">{row.enterprise}</span>
-                      )}
-                    </td>
+                    <td className="py-3.5 px-6 font-medium text-foreground">{row.name}</td>
+                    {commercialPlans.map((p) => {
+                      const v = row.values[p.id];
+                      return (
+                        <td key={p.id} className={`py-3.5 px-4 text-center ${p.popular ? "bg-primary/5" : ""}`}>
+                          {typeof v === "boolean" ? (
+                            v ? (
+                              <Check className={`mx-auto size-4 stroke-[2.5] ${p.popular ? "text-primary" : "text-success"}`} />
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )
+                          ) : (
+                            <span className={`${/^[\d,]+$/.test(v) ? "font-mono" : ""} ${p.popular ? "font-bold text-primary" : "font-semibold"}`}>{v}</span>
+                          )}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>
@@ -531,7 +543,7 @@ export default function PricingPage({
                     variant="outline"
                     className="border-border/30 bg-transparent text-brand-deep-foreground hover:bg-brand-deep-foreground/10 rounded-full px-6 py-2.5 text-xs font-bold"
                   >
-                    {isAr ? "تجربة مجانية فورية" : "Start 14-Day Free Trial"}
+                    {isAr ? "تجربة مجانية فورية" : `Start ${TRIAL_DAYS}-Day Free Trial`}
                   </Button>
                 )}
               </div>

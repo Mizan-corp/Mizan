@@ -2,6 +2,7 @@ import { cloneElement, type ComponentProps, type ReactElement, type ReactNode, u
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { Dialog as DialogRoot, DialogContent, DialogDescription, DialogTitle } from "@/components/kit/dialog";
 import { cn } from "@/lib/utils";
+import { isUnlimited, type PlanLimits } from "@/lib/plans";
 import { errorText, num, type Tone } from "@app/lib/format";
 
 // ─── Buttons ───────────────────────────────────────────────────────────────
@@ -95,8 +96,8 @@ export function Panel({
   );
 }
 
-export function Meter({ label, used, max }: { label: string; used: number; max: number }) {
-  const unlimited = !max || max >= 999;
+export function Meter({ label, used, max, limit }: { label: string; used: number; max: number; limit: keyof PlanLimits }) {
+  const unlimited = !max || isUnlimited(limit, max);
   const pct = unlimited ? 0 : Math.min(100, Math.round((used / max) * 100));
   return (
     <div>

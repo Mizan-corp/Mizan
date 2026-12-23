@@ -2,6 +2,8 @@
  * The pricing page's questions. Also the website's FAQPage structured data, so keep them true to
  * the terms (website/frontend/src/features/legal/documents.ts) and visible on the page.
  */
+import { TRIAL_DAYS, TRIAL_SUMMARY } from "@/lib/plans";
+
 export interface Faq {
   qAr: string;
   qEn: string;
@@ -13,8 +15,8 @@ export const PRICING_FAQS: Faq[] = [
   {
     qAr: "هل أحتاج لبطاقة دفع لبدء التجربة المجانية؟",
     qEn: "Do I need a card to start the free trial?",
-    aAr: "لا. تبدأ كل مساحة عمل جديدة بتجربة مجانية لمدة 14 يومًا بدون أي وسيلة دفع، في حدود باقة التجربة.",
-    aEn: "No. Every new workspace starts with a free 14-day trial without any payment details, within the trial's limits.",
+    aAr: `لا. تبدأ كل مساحة عمل جديدة بتجربة مجانية لمدة ${TRIAL_DAYS} يومًا بدون أي وسيلة دفع، في حدود باقة التجربة. ${TRIAL_SUMMARY.ar}`,
+    aEn: `No. Every new workspace starts with a free ${TRIAL_DAYS}-day trial without any payment details, within the trial's limits. ${TRIAL_SUMMARY.en}`,
   },
   {
     qAr: "كيف أدفع الاشتراك؟",

@@ -8,7 +8,7 @@ import { headTags } from "../head";
 import { alternatePath, localizeHref } from "../paths";
 import { HOME_FAQS } from "@app/features/marketing/faqs";
 import { PRICING_FAQS } from "@/features/billing/pricingFaqs";
-import plans from "../plans.snapshot.json";
+import { PLANS } from "@/lib/plans";
 
 type Node = Record<string, unknown>;
 const pages = prerenderPages();
@@ -123,13 +123,13 @@ describe("structured data", () => {
     expect(org).not.toHaveProperty("aggregateRating");
   });
 
-  it("offers the plans of the plans API, in EGP, without ratings", () => {
+  it("offers the paid plans of the plans file, in EGP, without ratings", () => {
     for (const path of ["/", "/pricing", "/en/pricing", "/product"]) {
       const app = ofType(graphOf(path), "SoftwareApplication")[0];
       expect(app.applicationCategory).toBe("BusinessApplication");
       expect(app).not.toHaveProperty("aggregateRating");
       const offers = app.offers as Node[];
-      expect(offers.map((o) => o.price)).toEqual(plans.plans.map((p) => p.price_egp));
+      expect(offers.map((o) => o.price)).toEqual(PLANS.filter((p) => p.price_egp > 0).map((p) => p.price_egp));
       for (const o of offers) expect(o.priceCurrency).toBe("EGP");
     }
   });

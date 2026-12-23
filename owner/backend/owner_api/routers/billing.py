@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.catalog.plans import ANNUAL_MONTHS, DATA, invoice_limit_text
 from app.platform.billing.plans import PLANS_CONFIG
 from app.db.base import get_db
 from app.platform.billing.models import BillingInvoice
@@ -37,10 +38,14 @@ async def optional_owner(token: str | None = Depends(_bearer), db: AsyncSession 
 @router.get("/plans")
 async def plans(owner: OwnerAccount | None = Depends(optional_owner)):
     keys = ("id", "name", "name_en", "price_monthly_egp", "price_annual_egp", "max_users", "max_branches",
-            "max_monthly_sales", "popular", "features")
+            "max_monthly_sales", "max_storage_mb", "popular", "features")
     open_to_owner = paymob.can_pay(owner)
     return {
         "plans": [{k: p.get(k) for k in keys} for pid, p in PLANS_CONFIG.items() if pid in PAID_PLANS],
+        # The plans file's notes (app/catalog/plans.json), shown with the plans.
+        "annual_months_charged": ANNUAL_MONTHS,
+        "all_activities": DATA["all_activities"]["ar"],
+        "invoice_limit_rule": invoice_limit_text("ar")[1],
         "online_payment": open_to_owner,
         # card | wallet (choose in the panel), or "any" (Paymob's page offers every method)
         "payment_methods": paymob.methods() if open_to_owner else [],

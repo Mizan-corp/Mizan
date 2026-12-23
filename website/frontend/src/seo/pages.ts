@@ -5,7 +5,7 @@
  * same data when the visitor moves between pages (SiteEffects.tsx).
  *
  * Keep every sentence true: the business facts come from features/legal/business.ts, the plans
- * from plans.snapshot.json (the live plans API, scripts/update-plans.mjs).
+ * from the plans file billing enforces (system/core/backend/app/catalog/plans.json, via @/lib/plans).
  */
 import type { Thing } from "schema-dts";
 import { BLOG_POSTS } from "@app/features/marketing/blogData";
@@ -14,7 +14,7 @@ import { LEGAL_DOCS, type LegalSlug } from "@app/features/legal/documents";
 import { HOME_FAQS } from "@app/features/marketing/faqs";
 import { PRICING_FAQS } from "@/features/billing/pricingFaqs";
 import { BUSINESS } from "@app/features/legal/business";
-import plans from "./plans.snapshot.json";
+import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 import { EN_PAGES, withLang, type Lang } from "./paths";
 import * as ld from "./jsonld";
 
@@ -58,10 +58,11 @@ interface StaticPage {
 }
 
 const M = "src/features/marketing";
-const minPrice = Math.min(...plans.plans.map((p) => p.price_egp));
+const paidPlans = PLANS.filter((p) => p.price_egp > 0);
+const minPrice = Math.min(...paidPlans.map((p) => p.price_egp));
 const priceList = (lang: Lang) =>
-  plans.plans
-    .map((p) => `${lang === "ar" ? p.name.split("(")[0].trim() : (p.name.match(/\(([^)]+)\)/)?.[1] ?? p.id)} ${p.price_egp.toLocaleString("en-US")}`)
+  paidPlans
+    .map((p) => `${lang === "ar" ? p.name.split("(")[0].trim() : p.en.name} ${p.price_egp.toLocaleString("en-US")}`)
     .join(lang === "ar" ? "، " : ", ");
 
 const STATIC_PAGES: StaticPage[] = [
@@ -81,7 +82,7 @@ const STATIC_PAGES: StaticPage[] = [
         "Egyptian business software: accounting, inventory, sales, an offline-ready POS and HR in one system, in the cloud or on your own computers. Free for 14 days.",
       crumb: "Home",
     },
-    extra: (lang, url) => [ld.softwareApplication(lang, SITE_URL, plans.plans), ld.faqPage(url, lang, HOME_FAQS)],
+    extra: (lang, url) => [ld.softwareApplication(lang, SITE_URL, paidPlans), ld.faqPage(url, lang, HOME_FAQS)],
   },
   {
     path: "/product",
@@ -99,7 +100,7 @@ const STATIC_PAGES: StaticPage[] = [
         "How Mizan's modules work together: a sale at the till updates stock and posts the journal entry, with each business's data isolated and permissions per user.",
       crumb: "Product",
     },
-    extra: (lang) => [ld.softwareApplication(lang, SITE_URL, plans.plans)],
+    extra: (lang) => [ld.softwareApplication(lang, SITE_URL, paidPlans)],
   },
   {
     path: "/features",
@@ -158,15 +159,15 @@ const STATIC_PAGES: StaticPage[] = [
     module: `${M}/PricingRoute.tsx`,
     ar: {
       title: `أسعار ميزان ERP بالجنيه المصري | باقات تبدأ من ${minPrice} ج.م شهريًا`,
-      description: `باقات ميزان الشهرية: ${priceList("ar")} ج.م. تجربة مجانية ${plans.trial_days} يومًا بدون وسيلة دفع، ولا تجديد تلقائي.`,
+      description: `باقات ميزان الشهرية: ${priceList("ar")} ج.م. تجربة مجانية ${TRIAL_DAYS} يومًا بدون وسيلة دفع، ولا تجديد تلقائي.`,
       crumb: "الأسعار",
     },
     en: {
       title: `Mizan ERP Pricing in Egyptian Pounds | Plans from EGP ${minPrice}/month`,
-      description: `Mizan's monthly plans: ${priceList("en")} EGP. A free ${plans.trial_days}-day trial with no payment details, and nothing renews automatically.`,
+      description: `Mizan's monthly plans: ${priceList("en")} EGP. A free ${TRIAL_DAYS}-day trial with no payment details, and nothing renews automatically.`,
       crumb: "Pricing",
     },
-    extra: (lang, url) => [ld.softwareApplication(lang, SITE_URL, plans.plans), ld.faqPage(url, lang, PRICING_FAQS)],
+    extra: (lang, url) => [ld.softwareApplication(lang, SITE_URL, paidPlans), ld.faqPage(url, lang, PRICING_FAQS)],
   },
   {
     path: "/about",

@@ -7,6 +7,7 @@ import { openWithSession, openWorkspaceWithSession } from "@/lib/handoff";
 import { workspaceUrl } from "@/lib/urls";
 import { actions, type Module, useAction, useModules, useOwners, useWorkspace, type WorkspaceDetail as Detail } from "@app/lib/data";
 import { ago, categoryLabel, date, dateTime, errorText, moduleLabel, modeLabel, money, num, PLANS, planLabel, plural, pulse, sectorLabel, trialText } from "@app/lib/format";
+import { TRIAL_DAYS } from "@/lib/plans";
 import {
   ActivityList,
   Badge,
@@ -183,7 +184,7 @@ function PlanTab({ d }: { d: Detail }) {
         title={`Move ${w.name} to ${planLabel(plan)}?`}
         body={
           plan === "trial"
-            ? "It goes back to a fresh 14-day trial with trial limits."
+            ? `It goes back to a fresh ${TRIAL_DAYS}-day trial with trial limits.`
             : `Its limits change to ${planLabel(plan)} now and any trial ends. No invoice is created.`
         }
         confirmLabel={`Move to ${planLabel(plan)}`}
