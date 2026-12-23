@@ -886,3 +886,36 @@ async def probe_route_categories(db, context, limit=24):
         StoreSetting.key == _provider.SETTING_KEY))
     categories = _provider.publication_ids(publication_raw)['categories']
     return [str(c) for c in sorted(categories, key=str)[:limit]]
+
+
+async def site_categories(db, context, limit=12):
+    """The shop's categories a visitor can browse: published, under the v4 linkage consent, and
+    holding at least one product the site shows (ADR-020 D3: the storefront header's category
+    bar and the footer's shop column). [{"id", "name"}] in the categories' own order; empty when
+    linkage was never recorded."""
+    if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        raise SourceUnavailable('Website category source unavailable.')
+    raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
+    try:
+        recorded = json.loads(raw).get('schema') if raw is not None else None
+    except (TypeError, ValueError, AttributeError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    if recorded != SCHEMA_V4:
+        return []
+    from app.activities.general.modules.inventory.models.product import Category
+    from app.activities.general.modules.inventory.storefront import provider as _provider
+    publication_raw = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == _provider.SETTING_KEY))
+    published = _provider.publication_ids(publication_raw)['categories']
+    catalogue = await _catalogue_products(db, context)
+    if not published or not catalogue:
+        return []
+    filled = set((await db.execute(select(Product.category_id).where(
+        Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue),
+        Product.category_id.in_(published)).distinct())).scalars().all())
+    rows = (await db.execute(select(Category.id, Category.name).where(
+        Category.tenant_id == context.tenant_id, Category.id.in_(filled))
+        .order_by(Category.code.nulls_last(), Category.created_at, Category.name))).all()
+    return [{'id': str(cid), 'name': name.strip()[:80]} for cid, name in rows[:limit]
+            if isinstance(name, str) and name.strip()]

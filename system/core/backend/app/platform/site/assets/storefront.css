@@ -42,6 +42,18 @@
 .mz-sf .mz-site-header-dark .mz-header-menu nav{background:var(--sf-dark);color:var(--sf-on-dark)}
 .mz-sf .mz-header-menu nav a{min-height:44px;display:flex;align-items:center}
 .mz-sf .mz-menu-locale{display:none}
+/* The menu holds the site's pages at every width (the bar holds the categories). */
+.mz-sf .mz-header-menu{display:block;position:relative;margin-inline-start:0}
+.mz-sf .mz-header-menu summary{list-style:none;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;cursor:pointer}
+.mz-sf .mz-header-menu summary::-webkit-details-marker{display:none}
+.mz-sf .mz-header-menu summary svg{width:22px;height:22px}
+.mz-sf .mz-header-menu summary .mz-menu-close{display:none}
+.mz-sf .mz-header-menu[open] summary .mz-menu-close{display:block}
+.mz-sf .mz-header-menu[open] summary .mz-menu-open{display:none}
+.mz-sf .mz-header-menu nav{position:absolute;top:calc(100% + 8px);inset-inline-end:0;z-index:30;width:260px;display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:var(--sf-radius-s);box-shadow:0 12px 32px rgb(0 0 0/.18);border:1px solid var(--sf-line)}
+.mz-sf .mz-header-menu nav a{padding:0 12px;border-radius:8px;text-decoration:none;color:inherit}
+.mz-sf .mz-header-menu nav a:hover,.mz-sf .mz-header-menu nav a[aria-current=page]{background:color-mix(in srgb,currentColor 8%,transparent)}
+.mz-sf .mz-locale-short{display:none}
 @media (max-width:768px){
   .mz-sf .mz-header-rich .mz-header-main{min-height:60px;padding:8px 16px;gap:8px}
   .mz-sf .mz-site-logo{height:28px}
@@ -51,10 +63,13 @@
   .mz-sf .mz-header-search input{font-size:15px;min-height:42px}
   .mz-sf .mz-header-search button{width:40px;height:40px}
   .mz-sf .mz-header-icons{order:3}
-  .mz-sf .mz-header-menu{order:4;margin-inline-start:0}
-  .mz-sf .mz-header-menu summary{width:44px;height:44px}
-  .mz-sf .mz-header-locale{display:none}
-  .mz-sf .mz-menu-locale{display:flex}
+  .mz-sf .mz-header-locale{order:4}
+  .mz-sf .mz-header-menu{order:5;position:static}
+  .mz-sf .mz-header-menu nav{top:100%;inset-inline:8px;width:auto}
+  /* The language stays in the phone's main row, as its short form. */
+  .mz-sf .mz-locale-switch{min-width:40px;min-height:44px;padding:0 6px;justify-content:center}
+  .mz-sf .mz-locale-long{display:none}
+  .mz-sf .mz-locale-short{display:inline}
   .mz-sf.mz-has-tabbar .mz-header-icon:not(.mz-header-icon-whatsapp){display:none}
 }
 
@@ -81,12 +96,13 @@
 .mz-sf .mz-site-footer.mz-site-footer-dark{background:var(--sf-dark);color:var(--sf-on-dark);border-top-color:transparent}
 .mz-sf .mz-footer-inner{max-width:1280px;margin-inline:auto;padding:32px 40px 28px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2.8fr);gap:28px 40px}
 .mz-sf .mz-footer-lines{display:grid;gap:8px;align-content:start;line-height:1.6}
-.mz-sf .mz-footer-lines span:first-child{font-weight:600;font-size:16px}
-.mz-sf .mz-footer-lines span+span{color:var(--sf-muted)}
-.mz-sf .mz-site-footer-dark .mz-footer-lines span+span{color:var(--sf-on-dark-muted)}
+.mz-sf .mz-footer-lines b{font-weight:700;font-size:20px;line-height:1.35}
+.mz-sf .mz-footer-lines span,.mz-sf .mz-footer-group span{color:var(--sf-muted);line-height:1.6}
+.mz-sf .mz-site-footer-dark .mz-footer-lines span,.mz-sf .mz-site-footer-dark .mz-footer-group span{color:var(--sf-on-dark-muted)}
 .mz-sf .mz-footer-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:24px}
-.mz-sf .mz-footer-group{gap:2px}
-.mz-sf .mz-footer-group-title{font-weight:600;margin-bottom:6px}
+.mz-sf .mz-footer-group{display:flex;flex-direction:column;gap:2px}
+.mz-sf .mz-footer-group span{padding-block:8px}
+.mz-sf .mz-footer-group .mz-footer-group-title{font-weight:700;font-size:16px;margin-bottom:6px;padding:0;color:inherit}
 .mz-sf .mz-footer-group a,.mz-sf .mz-footer-links a{min-height:40px;color:var(--sf-muted)}
 .mz-sf .mz-site-footer-dark .mz-footer-group a,.mz-sf .mz-site-footer-dark .mz-footer-links a{color:var(--sf-on-dark-muted)}
 .mz-sf .mz-footer-group a:hover,.mz-sf .mz-footer-links a:hover{color:inherit;text-decoration:underline}
@@ -160,3 +176,10 @@
 .mz-skip{position:absolute;inset-inline-start:8px;top:-80px;z-index:60;padding:10px 16px;border-radius:8px;background:var(--sf-card);color:var(--sf-foreground);font-weight:600}
 .mz-skip:focus{top:8px}
 .mz-sf main{display:block}
+
+/* ---------- rhythm ---------- */
+/* A title band never sits flush on the content under it, whatever the section's own gap. */
+.mz-section:not([class*="mz-gap-"])>.mz-node:has(.mz-band)+.mz-node{margin-top:24px}
+@media (max-width:768px){.mz-section:not([class*="mz-gap-"])>.mz-node:has(.mz-band)+.mz-node{margin-top:16px}}
+/* The product's name made the page's main heading on a product page (render.py). */
+h1.mz-heading-product{font-size:clamp(24px,2.6vw,34px);line-height:1.35;margin:0 0 12px}

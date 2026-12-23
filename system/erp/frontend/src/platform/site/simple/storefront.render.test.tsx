@@ -16,7 +16,9 @@ const built:SimpleState={enabled:true,built:true,kit_version:1,state_token:'a'.r
  prefill:{name:'ريم',phone:'01067790350',has_inventory:true,has_helpdesk:false,product_count:6,category_count:2},
  pages:[{id:'1',slug:'home',role:'home',kit_state:'untouched',status:'published',is_home:true,has_draft:false}]};
 const publishState:PublishState={live:true,public_url:'https://reem-c.shop.test/site/reem/',published:true,pending:[],chrome:{pending:false,conflict:false},skipped:[],home:null,
- checklist:[{id:'title_bands',level:'can_wait',ok:false,count:2,pages:[{ar:'من نحن',en:'About us'},{en:'Warranty'}],
+ checklist:[{id:'title_bands',level:'can_wait',ok:false,count:2,pages:[
+   {id:'p-about',titles:{ar:'من نحن',en:'About us'},heading:{ar:'من نحن',en:'About us'}},
+   {id:'p-policies',titles:{ar:'السياسات'},heading:{ar:'سياسات وريا'}}],
              fix:{kind:'action',action:'title_bands'}}],
  blocking:[],audience_version:'mizan.site-audience.connected-data.v1',state_token:'c'.repeat(64)};
 
@@ -68,10 +70,14 @@ describe('«شكل المتجر الجديد»',()=>{
   expect(within(sheet).getByText('الهيدر والفوتر زي ما هما دلوقتي.')).toBeTruthy();
   fireEvent.click(toggle);
   expect(within(sheet).getByText(/شريط تنقل تحت على الموبايل/)).toBeTruthy();
+  // The switch is a chrome draft: the count of what waits for «انشر» follows at once, no reload.
+  expect((await screen.findAllByText('كل التعديلات منشورة')).length).toBeGreaterThan(0);
+  routes['GET /site/simple/publish']=()=>({json:{...publishState,chrome:{pending:true,conflict:false}}});
   fireEvent.click(within(sheet).getByRole('button',{name:'احفظ'}));
   await waitFor(()=>expect(last('PUT','/site/simple/shop')?.body).toMatchObject({storefront:true}));
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'المحل'})).toBeNull());
   expect(within(card).getByText('اتحفظت، وهتظهر للناس لما تنشر')).toBeTruthy();
+  expect((await screen.findAllByText('تعديل واحد لسه متنشرش')).length).toBeGreaterThan(0);
   // Opened again, the switch shows the saved draft; closing without a change writes nothing.
   const writes=calls.filter(c=>c.method==='PUT').length;
   fireEvent.click(within(card).getByRole('button',{name:'غيّر الاسم أو الشعار'}));
@@ -84,22 +90,34 @@ describe('«شكل المتجر الجديد»',()=>{
 });
 
 describe('title cards become the title band',()=>{
- it('names the pages in the publish list and swaps them in the drafts',async()=>{
+ it('names each page with the title its band prints, and swaps one page or all of them',async()=>{
   setUILang('ar');
   render(h(SimpleStudio,{apiBase:'/api',initialState:built}));
   fireEvent.click(await screen.findByRole('button',{name:'انشر'}));
-  await screen.findByText('صفحتين بيبدأوا بكارت أبيض فيه اسمهم');
-  fireEvent.click(screen.getByRole('button',{name:'حطّ شريط العنوان'}));
+  await screen.findByText('صفحتين بيبدأوا بعنوانهم في كارت');
+  // A page whose heading is not the page's name is offered too, with its own heading.
+  expect(screen.getByText('«سياسات وريا»')).toBeTruthy();
+  expect(screen.getByText('صفحة «السياسات»')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'حطّ شريط العنوان: السياسات'}));
+  await screen.findByText(/حطّينا شريط العنوان في الصفحة دي في المسودة/);
+  expect(last('POST','/site/simple/title-bands')!.body).toEqual({state_token:'c'.repeat(64),page_id:'p-policies'});
+ });
+
+ it('does every page at once from the item\'s own button',async()=>{
+  setUILang('ar');
+  render(h(SimpleStudio,{apiBase:'/api',initialState:built}));
+  fireEvent.click(await screen.findByRole('button',{name:'انشر'}));
+  fireEvent.click(await screen.findByRole('button',{name:'حطّه في كل الصفحات'}));
   await screen.findByText(/حطّينا شريط العنوان مكان كروت العناوين في المسودات/);
   expect(last('POST','/site/simple/title-bands')!.body).toEqual({state_token:'c'.repeat(64)});
-  expect(screen.queryByText(/بكارت أبيض/)).toBeNull();
+  expect(screen.queryByText(/في كارت/)).toBeNull();
  });
 
  it('quotes the one page by its title in the language the owner reads',async()=>{
   const {itemView}=await import('./publishModel');
   setUILang('en');
-  const item={id:'title_bands',level:'can_wait' as const,ok:false,count:1,pages:[{ar:'من نحن',en:'About us'}],fix:{kind:'action' as const,action:'title_bands' as const}};
-  expect(itemView(item).title).toBe('The page “About us” opens with a white card holding its name');
+  const item={id:'title_bands',level:'can_wait' as const,ok:false,count:1,pages:[{id:'p1',titles:{ar:'من نحن',en:'About us'},heading:{en:'About us'}}],fix:{kind:'action' as const,action:'title_bands' as const}};
+  expect(itemView(item).title).toBe('The page “About us” opens with its title in a card, not in the title band');
   expect(itemView(item).action).toBe('Use the title band');
  });
 });

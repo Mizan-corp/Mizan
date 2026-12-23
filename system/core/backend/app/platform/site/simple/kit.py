@@ -105,8 +105,8 @@ PRESETS = {
     # the line are ordinary heading and text blocks; their keys here only tell them apart.
     "contact_heading": {"en": {"text": "We would love to hear from you."}, "ar": {"text": "يسعدنا أن نسمع منك."}},
     "contact_text": {
-        "en": {"html": "<p>Visitors send a message through this form; you read every message in the Website tab.</p>"},
-        "ar": {"html": "<p>يرسل الزوار رسائلهم من هذا النموذج، وتقرأ كل رسالة في تاب الموقع.</p>"}},
+        "en": {"html": "<p>Send us your question or what you need, and we will get back to you soon.</p>"},
+        "ar": {"html": "<p>ابعتلنا سؤالك أو اللي محتاجه، وهنرد عليك في أقرب وقت.</p>"}},
     "form": {
         "en": {"title": "Contact us", "name_label": "Name", "email_label": "Email", "phone_label": "Phone",
                "message_label": "Message", "submit_label": "Send",

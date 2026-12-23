@@ -468,6 +468,26 @@ def _icon_svg(name: str) -> str:
             f"{inner}</svg>")
 
 
+# A line the contact_form preset used to carry was written to the owner («يرسل الزوار رسائلهم من هذا
+# النموذج، وتقرأ كل رسالة في تاب الموقع.»), and pages made from it showed it to visitors. A text block
+# whose whole copy is still exactly that line reads as the visitor line the preset carries now.
+_OWNER_COPY = {
+    "<p>Visitors send a message through this form; you read every message in the Website tab.</p>": "en",
+    "<p>Visitors send a message through the form below; you read every message in the Website tab.</p>": "en",
+    "<p>يرسل الزوار رسائلهم من هذا النموذج، وتقرأ كل رسالة في تاب الموقع.</p>": "ar",
+}
+VISITOR_CONTACT_LINE = {
+    "en": "<p>Send us your question or what you need, and we will get back to you soon.</p>",
+    "ar": "<p>ابعتلنا سؤالك أو اللي محتاجه، وهنرد عليك في أقرب وقت.</p>",
+}
+
+
+def _visitor_copy(html_in, lang: str):
+    if isinstance(html_in, str) and html_in.strip() in _OWNER_COPY:
+        return VISITOR_CONTACT_LINE[_OWNER_COPY[html_in.strip()]]
+    return html_in
+
+
 def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     """The visitor-facing reason a cart action was refused.
 
@@ -629,13 +649,18 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         href = _content_ref(node, lang, "href")
         if isinstance(href, str) and page_url(href, "href"):
             body = f'<a class="mz-link-plain" href="{_esc(_site_link(href, link_base, link_lang))}"{_new_tab(href)}>{body}</a>'
+        ctx = _PAGE_CTX.get()
+        if ctx and ctx.get("promote_h1") and ctx["promote_h1"] == node.get("id"):
+            # The product's name is the main heading of its page (render_document, route_kind "p").
+            return f'<h1 class="mz-heading mz-heading-product" dir="auto">{body}</h1>'
         return f'<h{level} class="mz-heading" dir="auto">{body}</h{level}>'
     if ntype == "text":
         variant = s.get("variant") if s.get("variant") in ("eyebrow", "note", "check_list",
                                                            "bullet_list", "number_list") else ""
         cls = f"mz-text mz-text-{variant}" if variant else "mz-text"
         tag = _TEXT_LIST_TAGS.get(variant or "")
-        body = _isolate_phones_html(_text_list_html(c.get("html", ""), tag) if tag else sanitize_html(c.get("html", "")))
+        html_in = _visitor_copy(c.get("html", ""), lang)
+        body = _isolate_phones_html(_text_list_html(html_in, tag) if tag else sanitize_html(html_in))
         # Cloudflare's email obfuscation rewrites every address it finds into
         # /cdn-cgi/l/email-protection with a "[email protected]" placeholder, and the page then
         # shows that placeholder to anyone the script does not reach. It rewrites a plain-text
@@ -1948,13 +1973,15 @@ def _isolate_phones_html(markup: str) -> str:
 def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar",
                   brand_href: str | None = None, icon_counts: dict | None = None,
                   link_lang: str | None = None, storefront: bool = False,
-                  page_path: str | None = None) -> tuple[str, str]:
+                  page_path: str | None = None, categories: list | None = None) -> tuple[str, str]:
     """Constrained v0 site chrome: escaped brand, allow-listed links; no markup from the theme.
     `link_lang`: the visitor's language when it is not the site default; every internal
     link, the brand link included, carries it (see _site_link).
     `storefront` (ADR-020 D3/D5): the storefront shape. The bar row carries the categories,
     then the site links after a divider; the language switch also goes into the phone menu;
-    the footer is laid out as facts, columns and links. `page_path` marks the current link."""
+    the footer is laid out as facts, columns and links. `page_path` marks the current link.
+    `categories`: the shop's product categories ({label, labels?, href}) for the storefront bar and
+    the footer's shop column, used when the header names no bar links of its own."""
     if not isinstance(theme, dict):
         return "", ""
     header = theme.get("header")
@@ -2023,7 +2050,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                                f'<input type="search" name="q" placeholder="{_esc(placeholder)}" aria-label="{_esc(placeholder)}">{hidden_lang}'
                                f'<button type="submit" aria-label="{_esc(placeholder or "Search")}">{_header_icon("search")}</button></form>')
         icons_html = ""
-        icons = header.get("icons")
+        icons = _storefront_icons(theme) if storefront else header.get("icons")
         if isinstance(icons, list):
             parts = []
             for entry in icons[:6]:
@@ -2050,7 +2077,15 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             if parts:
                 icons_html = f'<div class="mz-header-icons"{icons_style}>{"".join(parts)}</div>'
         locale_html = ""
-        if locale and locale.get("switches"):
+        if locale and locale.get("switches") and storefront:
+            # The storefront keeps the switch in the phone's main row too, as its short form.
+            switch_links = "".join(
+                f'<a class="mz-locale-switch" href="{_esc(href)}" hreflang="{_esc(code)}" aria-label="{_esc(label)}">'
+                f'<span class="mz-locale-long">{_esc(label)}</span>'
+                f'<span class="mz-locale-short" aria-hidden="true">{_esc(_LOCALE_SHORT.get(code, code.upper()))}</span></a>'
+                for code, label, href in locale["switches"])
+            locale_html = f'<div class="mz-header-locale">{switch_links}</div>'
+        elif locale and locale.get("switches"):
             switch_links = "".join(
                 f'<a class="mz-locale-switch" href="{_esc(href)}" hreflang="{_esc(code)}">{_esc(label)}</a>'
                 for code, label, href in locale["switches"])
@@ -2064,10 +2099,11 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             def marked(entries, limit):
                 return "".join(f'<a href="{_esc(h)}"{" aria-current=\"page\"" if current and h == current else ""}>{_esc(l)}</a>'
                                for h, l in _theme_links(entries, limit, link_base=link_base, lang=lang, link_lang=link_lang))
-            cats = marked(header.get("bar_links"), 12)
+            # The bar is the shop's categories (the header's own bar links, else the shop's
+            # categories); the site's pages live in the menu and the footer.
+            cats = marked(_shop_categories(header, categories), 12)
             own = marked(header.get("links"), 8) + marked(header.get("actions"), 4)
-            sep = '<span class="mz-bar-sep" aria-hidden="true"></span>' if cats and own else ""
-            bar_links = cats + sep + own
+            bar_links = cats
             band_layout = True
         elif band_layout:
             # The band shape takes the navigation into the second row, so the main row is
@@ -2089,7 +2125,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         dev_m = header.get("mobile") if isinstance(header.get("mobile"), dict) else {}
         menu_bar_links = f'<span class="mz-menu-bar">{bar_links}</span>' if (bar_links and dev_m.get("hide_bar") is True) else bar_links
         menu_html = ""
-        if links or actions or bar_links or cta_html:
+        if links or actions or bar_links or cta_html or (storefront and own):
             menu_html = ('<details class="mz-header-menu"><summary aria-label="Menu">'
                          '<svg class="mz-menu-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
                          '<svg class="mz-menu-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
@@ -2098,10 +2134,6 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             # Every link once: the site's own, then the categories, the language (it leaves the
             # phone's main row) and the CTA. The menu is labelled in the page's language.
             menu_locale = ""
-            if locale and locale.get("switches"):
-                menu_locale = '<span class="mz-menu-locale">' + "".join(
-                    f'<a href="{_esc(href)}" hreflang="{_esc(code)}" lang="{_esc(code)}">{_esc(label)}</a>'
-                    for code, label, href in locale["switches"]) + "</span>"
             menu_label = "القائمة" if lang.split("-")[0] == "ar" else "Menu"
             menu_html = menu_html.replace('<summary aria-label="Menu">', f'<summary aria-label="{menu_label}">', 1)
             menu_html = menu_html.replace(f'<nav>{links}{actions}{menu_bar_links}{cta_html}</nav>',
@@ -2179,16 +2211,9 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             if sparts:
                 socials_html = f'<div class="mz-footer-socials">{"".join(sparts)}</div>'
         parts = "".join(f"<span>{_isolate_phones(_esc(x))}</span>" for x in lines) + links + groups_html + socials_html
-        if parts and storefront:
-            # The storefront footer (ADR-020 D5): the lines as facts beside the columns, then
-            # the plain links and the socials on their own rows.
-            facts = "".join(f'<span dir="auto">{_isolate_phones(_esc(x))}</span>' for x in lines)
-            inner = ((f'<div class="mz-footer-lines">{facts}</div>' if facts else "")
-                     + groups_html
-                     + (f'<nav class="mz-footer-links">{links}</nav>' if links else "")
-                     + socials_html)
-            footer_class = "mz-site-footer mz-site-footer-dark" if footer.get("surface") == "dark" else "mz-site-footer"
-            return head_html, f'<footer class="{footer_class}"><div class="mz-footer-inner">{inner}</div></footer>'
+        if storefront and (parts or isinstance(header, dict)):
+            return head_html, _storefront_footer(theme, lines, groups_html, socials_html, lang=lang,
+                                                 link_base=link_base, link_lang=link_lang, categories=categories)
         if parts:
             footer_class = "mz-site-footer mz-footer-stacked" if footer.get("layout") == "stacked" else "mz-site-footer"
             if footer.get("surface") == "dark":
@@ -2225,6 +2250,151 @@ _TAB_ICONS = {
 _TABS_LABEL = {"ar": "التنقل السريع", "en": "Quick navigation"}
 _TRUST_LABEL = {"ar": "ما نلتزم به", "en": "What we promise"}
 _SKIP_LABEL = {"ar": "تخطَّ إلى المحتوى", "en": "Skip to content"}
+
+
+_LOCALE_SHORT = {"ar": "ع", "en": "EN"}
+_SF_ICON_ORDER = ("whatsapp", "user", "cart")
+_SF_ICON_LABELS = {"whatsapp": ("واتساب", "WhatsApp"), "user": ("حسابي", "My account"), "cart": ("السلة", "Cart")}
+_SF_FOOTER_TITLES = {"shop": ("الأقسام", "Shop"), "pages": ("الصفحات", "Pages"), "contact": ("تواصل معنا", "Contact us"),
+                     "all": ("كل المنتجات", "All products"), "whatsapp": ("واتساب", "WhatsApp")}
+
+
+def _chrome_entries(theme: dict) -> list:
+    """Every link entry the chrome names: the header's links and actions, the footer's links and
+    groups' links, and its socials."""
+    header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
+    footer = theme.get("footer") if isinstance(theme.get("footer"), dict) else {}
+    out = []
+    for source in (header.get("links"), header.get("actions"), footer.get("links"), footer.get("socials")):
+        out += [e for e in source or [] if isinstance(e, dict)]
+    for group in footer.get("groups") or []:
+        if isinstance(group, dict):
+            out += [e for e in group.get("links") or [] if isinstance(e, dict)]
+    return out
+
+
+def _whatsapp_href(theme: dict) -> str | None:
+    """The shop's WhatsApp link as the chrome already gives it (a header icon, a footer social or a
+    link to wa.me), else None."""
+    header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
+    for e in list(header.get("icons") or []) + _chrome_entries(theme):
+        if not isinstance(e, dict):
+            continue
+        href = _safe_href(e.get("href"))
+        if href and (e.get("icon") == "whatsapp" or re.match(r"^https://(?:wa\.me|api\.whatsapp\.com)/", href)):
+            return href
+    return None
+
+
+def _storefront_icons(theme: dict) -> list:
+    """The storefront header's icons (ADR-020 D3): the owner's, plus WhatsApp, the account and the
+    cart when the site has them (a WhatsApp link anywhere in the chrome, a link to /account or
+    /cart), in the order WhatsApp, account, cart, then the owner's others."""
+    header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
+    icons = [dict(e) for e in header.get("icons") or [] if isinstance(e, dict)]
+    have = {e.get("icon") for e in icons}
+    paths = {_link_path(h) for h in (_safe_href(e.get("href")) for e in _chrome_entries(theme)) if h and h.startswith("/")}
+    derived = {}
+    if "whatsapp" not in have:
+        wa = _whatsapp_href(theme)
+        if wa:
+            derived["whatsapp"] = wa
+    if "user" not in have and "/account" in paths:
+        derived["user"] = "/account"
+    if "cart" not in have and "/cart" in paths:
+        derived["cart"] = "/cart"
+    for name, href in derived.items():
+        ar, en = _SF_ICON_LABELS[name]
+        icons.append({"icon": name, "label": ar, "labels": {"en": en}, "href": href, **({"badge": True} if name == "cart" else {})})
+    rank = {n: i for i, n in enumerate(_SF_ICON_ORDER)}
+    return sorted(icons, key=lambda e: rank.get(e.get("icon"), len(rank)))
+
+
+def _shop_categories(header: dict, categories: list | None) -> list:
+    """The storefront bar's categories: the header's own bar links, else the shop's categories."""
+    own = [e for e in header.get("bar_links") or [] if isinstance(e, dict)] if isinstance(header, dict) else []
+    if own:
+        return own
+    return [e for e in categories or [] if isinstance(e, dict)][:12]
+
+
+def _storefront_footer(theme: dict, lines: list, groups_html: str, socials_html: str, *, lang: str,
+                       link_base: str | None, link_lang: str | None, categories: list | None) -> str:
+    """The storefront footer (ADR-020 D5): on the dark band, the shop's name and its first line,
+    then columns with headings: the shop's categories (or the owner's own groups), the site's
+    pages, and how to reach the shop (the other lines and WhatsApp); the socials under them."""
+    header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
+    footer = theme.get("footer") if isinstance(theme.get("footer"), dict) else {}
+    ar = lang.split("-")[0] == "ar"
+    title = lambda key: _SF_FOOTER_TITLES[key][0 if ar else 1]  # noqa: E731
+
+    def column(heading: str, body: str) -> str:
+        return (f'<div class="mz-footer-group"><span class="mz-footer-group-title">{_esc(heading)}</span>{body}</div>'
+                if body else "")
+
+    def anchors(entries, limit, seen=None) -> str:
+        out = []
+        for h, label in _theme_links(entries, limit, link_base=link_base, lang=lang, link_lang=link_lang):
+            if seen is not None:
+                if h in seen:
+                    continue
+                seen.add(h)
+            out.append(f'<a href="{_esc(h)}">{_esc(label)}</a>')
+        return "".join(out)
+
+    columns = ""
+    if groups_html:
+        columns += groups_html.removeprefix('<div class="mz-footer-groups">').removesuffix("</div>")
+    else:
+        cats = anchors(_shop_categories(header, categories), 6)
+        target = header.get("search_target")
+        if cats and isinstance(target, str) and target.startswith("/") and page_url(target, "href"):
+            cats += f'<a href="{_esc(_site_link(target, link_base, link_lang))}">{_esc(title("all"))}</a>'
+        columns += column(title("shop"), cats)
+    seen: set = set()
+    pages = anchors(list(header.get("links") or []) + list(header.get("actions") or []) + list(footer.get("links") or []), 10, seen)
+    columns += column(title("pages"), pages)
+    contact = "".join(f'<span dir="auto">{_isolate_phones(_esc(x))}</span>' for x in lines[1:])
+    wa = _whatsapp_href(theme)
+    if wa:
+        contact += f'<a href="{_esc(_site_link(wa, link_base, link_lang))}">{_esc(title("whatsapp"))}</a>'
+    columns += column(title("contact"), contact)
+    plain_brand = header.get("brand")
+    brand = _chrome_label(header.get("brand_labels"), lang, plain_brand if isinstance(plain_brand, str) else "")
+    about = ((f'<b dir="auto">{_esc(str(brand)[:80])}</b>' if brand else "")
+             + (f'<span dir="auto">{_isolate_phones(_esc(lines[0]))}</span>' if lines else ""))
+    inner = ((f'<div class="mz-footer-lines">{about}</div>' if about else "")
+             + (f'<div class="mz-footer-groups">{columns}</div>' if columns else "")
+             + socials_html)
+    if not inner:
+        return ""
+    return f'<footer class="mz-site-footer mz-site-footer-dark"><div class="mz-footer-inner">{inner}</div></footer>'
+
+
+def _first_heading_if_no_h1(tree) -> str | None:
+    """The id of the first visible heading of `tree` when nothing in it is a level-1 heading (a
+    level-1 heading or a title band), else None."""
+    first = None
+
+    def walk(node) -> bool:
+        nonlocal first
+        if not isinstance(node, dict):
+            return False
+        settings = node.get("settings") if isinstance(node.get("settings"), dict) else {}
+        desktop = settings.get("desktop") if isinstance(settings.get("desktop"), dict) else {}
+        if desktop.get("visible") is False:
+            return False
+        ntype = node.get("type")
+        if ntype == "page_band":
+            return True
+        if ntype == "heading":
+            if desktop.get("level") == 1:
+                return True
+            if first is None and isinstance(node.get("id"), str):
+                first = node["id"]
+        return any(walk(k) for k in node.get("children") or [])
+
+    return None if walk(tree) else first
 
 
 def storefront_of(theme) -> dict | None:
@@ -2509,7 +2679,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     brand_href: str | None = None,
                     pagination: dict | None = None, form_error: str | None = None,
                     page_path: str | None = None, is_home: bool = False,
-                    cart_count: int | None = None, notice: bool = False) -> str:
+                    cart_count: int | None = None, notice: bool = False,
+                    categories: list | None = None, route_kind: str | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -2594,7 +2765,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang,
                                             brand_href=brand_href, link_lang=link_lang,
                                             icon_counts=counts, storefront=sf is not None,
-                                            page_path=page_path)
+                                            page_path=page_path, categories=categories)
     page_ctx = {"title": titles.get(lang) or next(iter(titles.values()), ""), "is_home": is_home, "notice": notice,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
                 "home_href": (_site_link(brand_href, None, link_lang) if brand_href
@@ -2606,6 +2777,12 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         page_ctx["search"] = {"action": _site_link(search_target, link_base),
                               "placeholder": _chrome_label(header_cfg.get("search_placeholder_labels"), lang,
                                                            str(header_cfg.get("search_placeholder") or ""))[:80]}
+    if route_kind == "p" and not notice:
+        # A product page's main heading is the product's name, also on pages made before that
+        # rule: when the page itself names no level-1 heading, its first heading becomes it.
+        promote = _first_heading_if_no_h1(tree)
+        if promote:
+            page_ctx["promote_h1"] = promote
     ctx_token = _PAGE_CTX.set(page_ctx)
     try:
         page_html = render_page(tree, lang=lang, device=device, link_base=link_base,

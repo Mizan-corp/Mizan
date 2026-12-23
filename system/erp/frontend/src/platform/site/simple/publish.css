@@ -38,3 +38,8 @@
 @media (prefers-reduced-motion:reduce){.sm-busy i{animation:none}}
 .sm-live-url{font-weight:600;color:var(--teal-dark);overflow-wrap:anywhere}
 .sm-publish a.mz-btn{text-decoration:none;justify-content:center;display:flex;align-items:center}
+
+/* Pages offered the title band (ADR-020 D9), each with its own button. */
+.sm-ck-pages{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.sm-ck-pages li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line,#e4e4e4);border-radius:10px}
+.sm-ck-pages li span{min-width:0}

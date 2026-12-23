@@ -1,8 +1,9 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Shell from './Shell';
-import {t} from './simpleStrings';
+import {t,tf} from './simpleStrings';
 import {markShared} from './tourModel';
 import {PublishError,buttonText,canPublish,fixHref,headline,itemView,shareLinks,statusLine,type CheckItem,type Fix,type PublishClient,type PublishResult,type PublishState} from './publishModel';
+import {getUILang} from '../studio/uiStrings';
 import './publish.css';
 
 const OK=<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5"/></svg>;
@@ -37,9 +38,18 @@ function Item({item,onFix,onAction,busy}:{item:CheckItem;onFix:(fix:SimpleFix)=>
   ?<a className={cls} href={link.href} {...(link.newTab?{target:'_blank',rel:'noopener'}:{})}>{v.action}</a>
   :item.fix?.kind==='simple'?<button type="button" className={cls} onClick={()=>{if(item.fix?.kind==='simple')onFix(item.fix)}}>{v.action}</button>
   :item.fix?.kind==='action'?<button type="button" className={cls} disabled={busy} aria-busy={busy} onClick={()=>{if(item.fix?.kind==='action')onAction(item.fix)}}>{v.action}</button>:null;
+ // Pages offered the title band (ADR-020 D9): each on its own row, with the title the band prints.
+ const bands=item.id==='title_bands'&&(item.pages?.length??0)>1?item.pages!:null;
+ const say=(l:Partial<Record<'ar'|'en',string>>)=>{const ui=getUILang()==='en'?'en':'ar';return l[ui]||l[ui==='ar'?'en':'ar']||''};
  return <li className={'sm-ck tone-'+v.tone} data-item={item.id}>
   <i aria-hidden>{item.ok?OK:WARN}</i>
-  <span><b>{v.title}{v.value?<> <bdi dir="ltr">{v.value}</bdi></>:null}</b>{v.detail&&<small>{v.detail}</small>}</span>
+  <span><b>{v.title}{v.value?<> <bdi dir="ltr">{v.value}</bdi></>:null}</b>{v.detail&&<small>{v.detail}</small>}
+   {bands&&<ul className="sm-ck-pages">{bands.map(p=><li key={p.id}>
+    <span><b dir="auto">«{say(p.heading)}»</b><small>{tf('صفحة «{page}»',{page:say(p.titles)})}</small></span>
+    <button type="button" className="mz-btn soft" disabled={busy} aria-busy={busy} aria-label={`${t('حطّ شريط العنوان')}: ${say(p.titles)}`}
+            onClick={()=>onAction({kind:'action',action:'title_bands',page_id:p.id})}>{t('حطّ شريط العنوان')}</button>
+   </li>)}</ul>}
+  </span>
   {action}
  </li>;
 }
@@ -108,8 +118,9 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
     setState(await client.contactPhone(s.state_token));
     setNote(t('ضفنا خانة الموبايل لفورم التواصل في المسودة. بتظهر للعملاء لما تنشر.'));
    }else if(fix.action==='title_bands'){
-    setState(await client.titleBands(s.state_token));
-    setNote(t('حطّينا شريط العنوان مكان كروت العناوين في المسودات. بيظهر للناس لما تنشر، وتقدر ترجّع أي صفحة من المسودات المحفوظة في الوضع المتقدّم.'));
+    setState(await client.titleBands(s.state_token,fix.page_id));
+    setNote(fix.page_id?t('حطّينا شريط العنوان في الصفحة دي في المسودة. بيظهر للناس لما تنشر.')
+     :t('حطّينا شريط العنوان مكان كروت العناوين في المسودات. بيظهر للناس لما تنشر، وتقدر ترجّع أي صفحة من المسودات المحفوظة في الوضع المتقدّم.'));
    }else{
     setState(await client.homeTitle(s.state_token,fix.node_id));
     setNote(t('شلنا العنوان المكرر من مسودة الصفحة الرئيسية. بيتشال من الموقع لما تنشر، وتقدر ترجّعه من المسودات المحفوظة في الوضع المتقدّم.'));

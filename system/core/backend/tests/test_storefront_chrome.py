@@ -117,14 +117,33 @@ def test_tab_icons_are_the_ones_the_renderer_draws():
 
 # ---- header, tab bar, footer ------------------------------------------------------------
 
-def test_storefront_header_carries_categories_then_site_links_and_marks_the_page():
+def test_storefront_header_bar_is_the_shops_categories_and_the_pages_are_in_the_menu():
     html = doc(page(band()), page_path="shop")
     bar = re.search(r'<div class="mz-header-bar">.*?</div>', html).group(0)
-    assert bar.index("لابتوبات") < bar.index("mz-bar-sep") < bar.index("الرئيسية")
-    assert '<a href="/site/s/shop" aria-current="page">المتجر</a>' in bar
+    assert "لابتوبات" in bar and "الرئيسية" not in bar and "mz-bar-sep" not in bar
+    menu = re.search(r'<details class="mz-header-menu">.*?</details>', html).group(0)
+    assert '<a href="/site/s/shop" aria-current="page">المتجر</a>' in menu and "لابتوبات" in menu
     assert "mz-header-icon mz-header-icon-whatsapp" in html
-    assert '<span class="mz-menu-locale">' in html          # the language leaves the phone's row
+    # The language stays in the main row (its short form on phones), not only in the menu.
+    assert '<span class="mz-locale-short" aria-hidden="true">EN</span>' in html
+    assert "mz-menu-locale" not in html.split("<body>")[1]
     assert '<summary aria-label="القائمة">' in html
+
+
+def test_owner_chrome_gets_whatsapp_account_and_the_shops_categories():
+    """The proof site's chrome (owner trial sf1): cart as its only icon, WhatsApp only in the footer,
+    no bar links. The header still shows WhatsApp, the account and the cart, and the bar the
+    categories the public route passes."""
+    from storefront_parity_cases import CATEGORIES, OWNER
+    html = doc(page(band()), copy.deepcopy(OWNER), page_path="shop", categories=CATEGORIES)
+    icons = re.search(r'<div class="mz-header-icons">.*?</div>', html).group(0)
+    assert re.findall(r'aria-label="([^"]+)"', icons) == ["واتساب", "حسابي", "السلة"]
+    assert 'href="https://wa.me/201067790350"' in icons and 'href="/site/s/account"' in icons
+    bar = re.search(r'<div class="mz-header-bar"><nav>.*?</nav>', html).group(0)
+    assert re.findall(r">([^<>]+)</a>", bar) == ["لابتوبات", "إكسسوارات"]
+    # Without categories (no category page) the bar holds only the CTA: the pages are in the menu.
+    bare = doc(page(band()), copy.deepcopy(OWNER), page_path="shop")
+    assert '<div class="mz-header-bar"><nav>' not in bare and "حسابي" in re.search(r'<details class="mz-header-menu">.*?</details>', bare).group(0)
 
 
 def test_tab_bar_is_derived_from_the_header_with_the_cart_count():
@@ -155,13 +174,25 @@ def test_english_page_uses_english_labels_everywhere():
     assert '<nav aria-label="Breadcrumb">' in html
 
 
-def test_footer_lays_out_facts_columns_links_and_the_trust_strip():
-    html = doc(page(band()))
+def test_footer_lays_out_columns_with_headings_and_the_trust_strip():
+    from storefront_parity_cases import CATEGORIES, OWNER
+    html = doc(page(band()), copy.deepcopy(OWNER), categories=CATEGORIES)
     footer = re.search(r'<footer class="mz-site-footer mz-site-footer-dark">.*?</footer>', html).group(0)
-    assert footer.index("mz-footer-lines") < footer.index("mz-footer-groups") < footer.index("mz-footer-links")
-    trust = re.search(r'<section class="mz-trust".*?</section>', html).group(0)
+    titles = re.findall(r'<span class="mz-footer-group-title">([^<]+)</span>', footer)
+    assert titles == ["الأقسام", "الصفحات", "تواصل معنا"]
+    shop = footer.split('الأقسام</span>')[1].split("</div>")[0]
+    assert re.findall(r">([^<>]+)</a>", shop) == ["لابتوبات", "إكسسوارات", "كل المنتجات"]
+    pages = footer.split('الصفحات</span>')[1].split("</div>")[0]
+    assert pages.count("/site/s/policies") == 1          # each page once, header and footer merged
+    contact = footer.split('تواصل معنا</span>')[1].split("</div>")[0]
+    assert "الجمعة مغلق" in contact and 'href="https://wa.me/201067790350"' in contact
+    assert '<b dir="auto">وريا</b>' in footer
+    # The owner's own groups replace the derived shop column.
+    own = doc(page(band()))
+    assert re.findall(r'<span class="mz-footer-group-title">([^<]+)</span>', own)[:1] == ["المتجر"]
+    trust = re.search(r'<section class="mz-trust".*?</section>', own).group(0)
     assert trust.count("<li>") == 2 and "توصيل داخل السويس" in trust
-    assert html.index("mz-trust") < html.index("<footer")
+    assert own.index("mz-trust") < own.index("<footer")
 
 
 # ---- page_band and empty_state ------------------------------------------------------------

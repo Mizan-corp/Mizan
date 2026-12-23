@@ -237,6 +237,8 @@ export function createSitePagesClient(options: { baseUrl: string; fetchImpl?: Fe
   return {
     baseUrl,
     discoverData: () => call<{modules:unknown[];collections?:unknown[]}>('GET','/site/data'),
+    // The shop's categories the storefront header bar and footer draw (ADR-020 D3).
+    shopCategories: () => call<{items:{label:string;href:string}[]}>('GET','/site/data/shop-categories'),
     // A listing-mode card column renders one page of the catalogue. The canvas asks for
     // page one and the answer says how many pages there are, so the author sees the grid
     // they are shipping instead of an empty section.

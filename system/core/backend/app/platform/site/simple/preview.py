@@ -36,6 +36,25 @@ class PreviewIn(BaseModel):
     tree: dict | None = None
 
 
+async def _preview_categories(db, ctx, theme):
+    """The shop's categories for the storefront bar and footer, as the visitor route passes them."""
+    from sqlalchemy import select
+    from app.platform.site.models import SitePage
+    from app.platform.site.render import storefront_of
+    header = theme.get("header") if isinstance(theme, dict) and isinstance(theme.get("header"), dict) else {}
+    if storefront_of(theme) is None or header.get("bar_links") or "inventory" not in ctx.active_modules:
+        return None
+    if await db.scalar(select(SitePage.id).where(SitePage.slug == "category", SitePage.status == "published")) is None:
+        return None
+    from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+    from app.framework.storefront_runtime import SourceUnavailable
+    try:
+        rows = await inventory_cards.site_categories(db, ctx)
+    except SourceUnavailable:
+        return None
+    return [{"label": r["name"], "href": "/category/c/" + r["id"]} for r in rows]
+
+
 def card_products(tree) -> dict[str, str]:
     """Each drawn product card's node id → the product it shows. The projection appends one
     add-to-cart entry to every card it fills (card_projection, collection_projection); its
@@ -130,5 +149,9 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
     out["products"] = card_products(resolved)
     out["html"] = render_document(resolved, meta, theme if isinstance(theme, dict) else None, lang=lang,
                                   device=data.device, page_path=getattr(page, "slug", None),
-                                  is_home=bool(getattr(page, "is_home", False)))
+                                  is_home=bool(getattr(page, "is_home", False)),
+                                  # A product page drawn with a sample product, as visitors get it.
+                                  route_kind="p" if "p" in service.route_references(tree) and service.route_references(tree)["p"]
+                                  and getattr(ctx, "route_item", None) else None,
+                                  categories=await _preview_categories(db, ctx, theme))
     return out

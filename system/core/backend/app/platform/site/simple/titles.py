@@ -139,46 +139,68 @@ def _parent_column(tree, node_id):
 
 
 def band_card(tree, titles) -> dict | None:
-    """The white card an advanced-Studio page opens with (newPage.ts before ADR-020): the page's
-    first heading is level 1, says one of the page's titles, and its column holds nothing else.
-    {column_id, node_id, title:{ar?,en?}}; None when the page does not open that way or already
-    opens with a title band."""
+    """A page that opens with its own main heading instead of a title band (the white card the
+    advanced Studio's new page made before ADR-020, or an owner's card such as «سياسات وريا» on the
+    policies page): the page's first heading is level 1. {column_id, node_id, title, alone, band};
+    None when the page opens with a band or some other heading.
+    `alone`: the heading is the only thing in its column (the whole card becomes the band).
+    `band`: the band's own copy per language: the heading's words where they are not the page's
+    title in that language (so «سياسات وريا» stays «سياسات وريا»), nothing where they are (the band
+    prints the page title and follows a rename)."""
     first = next((n for n in _walk(tree) if n.get("type") in ("heading", "page_band")), None)
-    if first is None or first.get("type") != "heading" or _level(first) != 1:
-        return None
-    names = {_plain(v) for v in (titles or {}).values() if _plain(v)}
-    if not names or not set(_text(first).values()) & names:
+    if first is None or first.get("type") != "heading" or _level(first) != 1 or not _text(first):
         return None
     column = _parent_column(tree, first["id"])
-    if column is None or len(column.get("children") or []) != 1:
+    if column is None:
         return None
-    return {"column_id": column["id"], "node_id": first["id"], "title": _text(first)}
+    heading = _text(first)
+    band = {lang: {"title": text[:120]} for lang, text in heading.items()
+            if _plain((titles or {}).get(lang)) != text}
+    return {"column_id": column["id"], "node_id": first["id"], "title": heading,
+            "alone": len(column.get("children") or []) == 1, "band": band}
 
 
 def with_band(tree: dict, found: dict) -> dict:
-    """`tree` with the title card's column holding a title band instead: the band prints the
-    page title in each language, so the heading's text is not copied. The column loses the card
-    surface (the band is its own)."""
+    """`tree` opening with a title band instead of its own main heading. A heading alone in its
+    column turns the column into the band (it loses the card surface: the band is its own); a
+    heading with more under it leaves its column, and the band takes a row of its own at the top
+    of the page."""
     out = copy.deepcopy(tree)
+    digest = lambda what: "n_" + hashlib.sha256((what + "|" + found["node_id"]).encode()).hexdigest()[:16]  # noqa: E731
+    band = {"id": digest("title-band"), "type": "page_band", "settings": {}, "content": copy.deepcopy(found.get("band") or {})}
     for node in _walk(out):
-        if node.get("id") == found["column_id"]:
-            band_id = "n_" + hashlib.sha256(("title-band|" + found["node_id"]).encode()).hexdigest()[:16]
-            node["children"] = [{"id": band_id, "type": "page_band", "settings": {}, "content": {}}]
+        if node.get("id") != found["column_id"]:
+            continue
+        if found.get("alone", True):
+            node["children"] = [band]
             node["settings"] = {"desktop": {"padding": "none"}}
             return out
+        node["children"] = [k for k in node.get("children") or [] if not (isinstance(k, dict) and k.get("id") == found["node_id"])]
+        row = {"id": digest("title-band-row"), "type": "columns", "settings": {"desktop": {"columns": 1}}, "content": {},
+               "children": [{"id": digest("title-band-col"), "type": "column", "settings": {"desktop": {"padding": "none"}},
+                             "content": {}, "children": [band]}]}
+        out["children"] = [row] + list(out.get("children") or [])
+        return out
     raise HTTPException(409, MSG_GONE)
 
 
 def band_pages(sv) -> list:
-    """[(page, found)] for every page visitors get that still opens with a title card. The home
-    page is left out: its title card is the «احذف العنوان المكرر» item above."""
+    """[(page, found)] for every page visitors get that opens with its own main heading instead of a
+    title band. The home page is left out (its title card is the «احذف العنوان المكرر» item above),
+    and so are product and category templates (their heading is the record's name)."""
     from . import publish
     home = home_page(sv)
     out = []
     for page, _role in sv.live_pages:
         if home is not None and page.id == home.id:
             continue
-        found = band_card(publish._tree(page), page.titles)
+        tree = publish._tree(page)
+        # A product or category template prints the record's name as its heading (render.py makes
+        # it the product page's h1): it is never a title card.
+        refs = site_service.route_references(tree)
+        if refs.get("p") or refs.get("c"):
+            continue
+        found = band_card(tree, page.titles)
         if found is not None:
             out.append((page, found))
     return out
@@ -187,10 +209,12 @@ def band_pages(sv) -> list:
 class TitleBandsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # One page («حطّ شريط العنوان» on its row), or every page the list names when left out.
+    page_id: str | None = Field(default=None, max_length=64)
 
 
 async def title_bands(db, body: TitleBandsIn, user) -> dict:
-    """«حوّل كروت العناوين لشريط العنوان»: every page that opens with a title card gets a title
+    """«حطّ شريط العنوان»: the page (or every page) that opens with its own main heading gets a title
     band in its place, in its draft (snapshotted first, like every save). Public after «انشر»."""
     from app.platform.audit import service as audit
     from . import publish
@@ -202,6 +226,8 @@ async def title_bands(db, body: TitleBandsIn, user) -> dict:
     host, slug = await publish._host_and_slug(db)
     sv = publish.survey(snap, host, slug, await publish._activations(db, host, slug))
     found = band_pages(sv)
+    if body.page_id is not None:
+        found = [(page, card) for page, card in found if str(page.id) == body.page_id]
     if not found:
         await db.rollback()
         raise HTTPException(409, MSG_GONE)

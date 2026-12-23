@@ -425,3 +425,35 @@ class PagerLanguageTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_pages_of_a_search_stay_that_search(self):
         pager = await self.pager("en", query="  ماك & co ")
         self.assertEqual(pager["next"], "/site/s/shop?p=3&q=%D9%85%D8%A7%D9%83%20%26%20co&lang=en")
+
+
+class StorefrontTrialFixesTests(unittest.IsolatedAsyncioTestCase):
+    """Owner trial sf1: the visitor route tells the renderer it is drawing a product's own page
+    (so the product's name becomes the h1) and hands it the shop's categories for the bar."""
+
+    async def rendered(self, **kw):
+        seen = {}
+
+        def render_document(tree, meta, theme, **kwargs):
+            seen.update(kwargs)
+            return "<html></html>"
+
+        page = MagicMock(titles={"ar": "المنتج"}, published_tree={"id": "n_r", "type": "section"}, slug="product")
+        with patch("app.platform.site.service.check_bound_tree", new=AsyncMock()), \
+             patch("app.platform.site.service.route_references", return_value={}), \
+             patch.object(pp, "get_active_modules", new=AsyncMock(return_value=set())), \
+             patch("app.platform.site.storefront.card_runtime.has_card", return_value=False), \
+             patch("app.platform.site.storefront.repeats.has_repeat", return_value=False), \
+             patch("app.platform.site.storefront.bindings.resolve_tree", new=AsyncMock(return_value={})), \
+             patch("app.platform.site.render.render_document", new=render_document):
+            await pp._render_public(AsyncMock(), page, {}, TID, "https://x/site/s/product/p", **kw)
+        return seen
+
+    async def test_a_product_route_says_so_and_categories_travel(self):
+        cats = [{"label": "لابتوبات", "href": "/category/c/1"}]
+        seen = await self.rendered(route_item=str(TID), route_kind="p", categories=cats)
+        self.assertEqual((seen["route_kind"], seen["categories"]), ("p", cats))
+
+    async def test_a_page_without_a_route_item_is_not_a_product_page(self):
+        seen = await self.rendered(route_kind="p")
+        self.assertIsNone(seen["route_kind"])
