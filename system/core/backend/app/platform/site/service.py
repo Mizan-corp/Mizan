@@ -465,6 +465,61 @@ def _check_links(entries, limit: int) -> list:
     return [_check_link(entry) for entry in entries]
 
 
+# The phone tab bar's icons (render._TAB_ICONS draws the same names).
+STOREFRONT_TAB_ICONS = ("home", "grid", "wrench", "cart", "user", "whatsapp", "phone", "search")
+MSG_STOREFRONT = "إعدادات شكل المتجر غير صالحة"
+
+
+def _check_storefront(value) -> dict:
+    """The storefront opt-in (ADR-020 D1): {"version": 1, "tabs"?: ≤5, "trust"?: ≤4}."""
+    from app.framework.manifest import PAGE_ICONS
+    if not isinstance(value, dict) or value.get("version") != 1 or set(value) - {"version", "tabs", "trust"}:
+        raise HTTPException(422, MSG_STOREFRONT)
+    out: dict = {"version": 1}
+    tabs = value.get("tabs")
+    if tabs is not None:
+        if not isinstance(tabs, list) or len(tabs) > 5:
+            raise HTTPException(422, MSG_STOREFRONT)
+        checked = []
+        for tab in tabs:
+            if not isinstance(tab, dict) or tab.get("icon") not in STOREFRONT_TAB_ICONS or set(tab) - {"icon", "label", "labels", "href"}:
+                raise HTTPException(422, MSG_STOREFRONT)
+            link = _check_links([{k: tab[k] for k in ("label", "labels", "href") if k in tab}], 1)
+            if not link:
+                raise HTTPException(422, MSG_STOREFRONT)
+            checked.append({"icon": tab["icon"], **link[0]})
+        if checked:
+            out["tabs"] = checked
+    trust = value.get("trust")
+    if trust is not None:
+        if not isinstance(trust, list) or len(trust) > 4:
+            raise HTTPException(422, MSG_STOREFRONT)
+        checked = []
+        for row in trust:
+            if (not isinstance(row, dict) or row.get("icon") not in PAGE_ICONS
+                    or set(row) - {"icon", "title", "title_labels", "text", "text_labels"}):
+                raise HTTPException(422, MSG_STOREFRONT)
+            title, text = row.get("title", ""), row.get("text", "")
+            try:
+                title_labels = _check_labels(row.get("title_labels"), 40)
+                text_labels = _check_labels(row.get("text_labels"), 80)
+            except HTTPException:
+                raise HTTPException(422, MSG_STOREFRONT) from None
+            if (not isinstance(title, str) or len(title) > 40 or title != title.strip()
+                    or not isinstance(text, str) or len(text) > 80 or text != text.strip()
+                    or (not title and not title_labels)):
+                raise HTTPException(422, MSG_STOREFRONT)
+            item = {"icon": row["icon"], "title": title, "text": text}
+            if title_labels:
+                item["title_labels"] = title_labels
+            if text_labels:
+                item["text_labels"] = text_labels
+            checked.append(item)
+        if checked:
+            out["trust"] = checked
+    return out
+
+
 def check_settings(value) -> dict:
     """Validate and normalize the theme document: known keys only, same constraints the
     renderer enforces, so a stored value can never carry markup or CSS expressions."""
@@ -704,12 +759,15 @@ def check_settings(value) -> dict:
             if footer["surface"] not in ("default", "dark"):
                 raise HTTPException(422, "Invalid footer surface")
             out["footer"]["surface"] = footer["surface"]
+    storefront = value.get("storefront")
+    if storefront is not None:
+        out["storefront"] = _check_storefront(storefront)
     follow = value.get("follow_workspace")
     if follow is not None:
         if not isinstance(follow, bool):
             raise HTTPException(422, "إعدادات الموقع غير صالحة")
         out["follow_workspace"] = follow
-    unknown = set(value) - {"colors", "typography", "shape", "header", "footer", "follow_workspace"}
+    unknown = set(value) - {"colors", "typography", "shape", "header", "footer", "follow_workspace", "storefront"}
     if unknown:
         raise HTTPException(422, "إعدادات الموقع تحتوي مفاتيح غير معروفة")
     return out
@@ -1258,6 +1316,9 @@ def _merge_site_settings(base: dict, explicit: dict) -> dict:
         out["header"] = {**(base.get("header") or {}), **explicit["header"]}
     if "footer" in explicit:
         out["footer"] = explicit["footer"]
+    # The storefront opt-in (ADR-020) belongs to the site, never to the workspace base.
+    if "storefront" in explicit:
+        out["storefront"] = explicit["storefront"]
     return out
 
 
