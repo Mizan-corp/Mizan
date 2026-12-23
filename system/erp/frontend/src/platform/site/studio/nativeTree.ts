@@ -57,8 +57,14 @@ const settings: Record<string, Record<string, readonly (string|number|boolean)[]
   account_orders:{visible:[true,false]},
   account_wishlist:{visible:[true,false]},
   services_catalog:{visible:[true,false]},service_request:{visible:[true,false]},
+  // ADR-020: the page title band and the empty state (mirrors the shared manifest).
+  page_band:{visible:[true,false],size:['normal','compact'],surface:['dark','primary','card'],crumbs:[true,false]},
+  empty_state:{visible:[true,false],icon:iconNames(),search:[true,false]},
 };
-const fields: Record<string, Record<string, number>> = {section:{},columns:{},column:{},card:{href:2000},heading:{text:600,href:2000},text:{html:40000},image:{src:2000,alt:500,href:2000},button:{label:120,href:2000},icon_list:{},icon:{},form:{title:120,name_label:40,email_label:40,phone_label:40,message_label:40,submit_label:40,success_message:200},cart:{title:120,empty_message:200,qty_label:40,update_label:40,remove_label:40,total_label:40},checkout:{title:120,name_label:40,phone_label:40,address_label:40,notes_label:40,submit_label:40,success_message:200,order_label:40},maintenance_track:{title:120,code_label:40,phone_label:40,submit_label:40,not_found_text:200},account:{title:120,phone_label:40,send_label:40,code_label:40,verify_label:40,signed_in_message:200,signout_label:40,error_text:200},account_addresses:{title:120,empty_text:200,label_label:40,name_label:40,phone_label:40,address_label:40,save_label:40,delete_label:40,default_label:40,default_badge:40,saved_text:200,error_text:200,full_text:200,signin_text:200},account_orders:{title:120,empty_text:200,signin_text:200,status_pending:40,status_confirmed:40,status_preparing:40,status_out_for_delivery:40,status_completed:40,status_cancelled:40},account_wishlist:{title:120,empty_text:200,signin_text:200,remove_label:40},add_to_cart:{label:80,product:80},wishlist_toggle:{label:80,product:80},services_catalog:{title:120,empty_message:200,starting_price_label:40},service_request:{title:120,intro:300,name_label:40,phone_label:40,service_label:40,note_label:40,submit_label:40,success_message:200,empty_message:200}};
+// Content keys that hold a URL: an image source (`src`, the title band's `image`) or a link
+// (`href` and the empty state's `*_href`). Mirrors the manifest's "url" and "href" kinds.
+const urlKind=(key:string):'image'|'link'|null=>key==='src'||key==='image'?'image':(key==='href'||key.endsWith('_href'))?'link':null;
+const fields: Record<string, Record<string, number>> = {section:{},columns:{},column:{},card:{href:2000},heading:{text:600,href:2000},text:{html:40000},image:{src:2000,alt:500,href:2000},button:{label:120,href:2000},icon_list:{},icon:{},form:{title:120,name_label:40,email_label:40,phone_label:40,message_label:40,submit_label:40,success_message:200},cart:{title:120,empty_message:200,qty_label:40,update_label:40,remove_label:40,total_label:40},checkout:{title:120,name_label:40,phone_label:40,address_label:40,notes_label:40,submit_label:40,success_message:200,order_label:40},maintenance_track:{title:120,code_label:40,phone_label:40,submit_label:40,not_found_text:200},account:{title:120,phone_label:40,send_label:40,code_label:40,verify_label:40,signed_in_message:200,signout_label:40,error_text:200},account_addresses:{title:120,empty_text:200,label_label:40,name_label:40,phone_label:40,address_label:40,save_label:40,delete_label:40,default_label:40,default_badge:40,saved_text:200,error_text:200,full_text:200,signin_text:200},account_orders:{title:120,empty_text:200,signin_text:200,status_pending:40,status_confirmed:40,status_preparing:40,status_out_for_delivery:40,status_completed:40,status_cancelled:40},account_wishlist:{title:120,empty_text:200,signin_text:200,remove_label:40},add_to_cart:{label:80,product:80},wishlist_toggle:{label:80,product:80},services_catalog:{title:120,empty_message:200,starting_price_label:40},page_band:{title:120,lead:300,image:2000,image_alt:120},empty_state:{title:120,text:300,primary_label:40,primary_href:2000,secondary_label:40,secondary_href:2000},service_request:{title:120,intro:300,name_label:40,phone_label:40,service_label:40,note_label:40,submit_label:40,success_message:200,empty_message:200}};
 // Free-text URL settings (validated with safeNativeUrl, image rules), rendered as text
 // inputs in the inspector instead of choice selects. Mirrored from the manifest's "url" kind.
 const urlSettings: Record<string, readonly string[]> = {section:['background_image'],column:['background_image']};
@@ -144,7 +150,7 @@ export function assertNativeTree(tree: PageNode): void {
           continue;
         }
         if (!(key in fields[n.type]) || typeof value!=='string' || value.length > fields[n.type][key]) throw Error('Unsupported content field.');
-        if ((key==='src'||key==='href') && !safeNativeUrl(value,key==='src')) throw Error('Unsupported URL.');
+        if (urlKind(key) && !safeNativeUrl(value,urlKind(key)==='image')) throw Error('Unsupported URL.');
       }
     }
     if (n.children !== undefined && !Array.isArray(n.children)) throw Error('Malformed children.');
@@ -162,7 +168,7 @@ export function editNativeTree(tree: PageNode, edit: NativeEdit): PageNode {
   if(!node) throw Error('Node not found.');
   if(edit.kind==='content') {
     if(!['en','ar'].includes(edit.lang) || !(edit.field in fields[node.type]) || edit.value.length>fields[node.type][edit.field]) throw Error('Unsupported content edit.');
-    if((edit.field==='src'||edit.field==='href')&&!safeNativeUrl(edit.value,edit.field==='src')) throw Error('Use a safe URL.');
+    if(urlKind(edit.field)&&!safeNativeUrl(edit.value,urlKind(edit.field)==='image')) throw Error('Use a safe URL.');
     node.content={...node.content,[edit.lang]:{...node.content[edit.lang],[edit.field]:edit.value}};
   } else if (edit.kind==='icons') {
     if(!['en','ar'].includes(edit.lang) || node.type!=='icon_list' || iconItemsProblem(edit.items)) throw Error('Unsupported icon list edit.');

@@ -20,7 +20,7 @@ export default function NewPage({api,onCreated,onCancel}:{api:SitePagesClient;on
   if(pending.current)return;
   setError('');
   let payload;
-  try{payload=newPagePayload({titles:{ar:titleAr,en:titleEn},slug})}
+  try{payload=newPagePayload({titles:{ar:titleAr,en:titleEn},slug},{band:true})}
   catch(err){setError(err instanceof Error?err.message:t('راجع بيانات الصفحة.'));return}
   pending.current=true;setBusy(true);
   try{

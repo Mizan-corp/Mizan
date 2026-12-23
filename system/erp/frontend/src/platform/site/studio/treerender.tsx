@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { PageNode } from './pagetree';
 import { IconGlyph, ICON_MARKUP } from './nativeIcons';
 import { newTabProps, trustedWebLink } from './outsideLinks';
+import { EmptyStateNode, emptyStateCopy, PageBandNode, StorefrontPage, StorefrontSite, storefrontOf, storefrontStyle, usesStorefrontBlocks, type StorefrontSettings } from './storefrontChrome';
 
 export type Device = 'desktop' | 'tablet' | 'mobile';
 
@@ -69,7 +70,7 @@ function contentRef(node: PageNode, lang: string, key: 'src' | 'href'): unknown 
 const SAFE_TAGS = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'a', 'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'span']);
 const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed', 'template', 'svg', 'math']);
 
-function safeUrl(value: unknown, kind: 'href' | 'url' | 'embed'): string | null {
+export function safeUrl(value: unknown, kind: 'href' | 'url' | 'embed'): string | null {
   if (typeof value !== 'string' || !value || value.length > 2000) return null;
   // Mirrors page_url in the shared manifest: no controls, backslashes or attribute-breaking
   // characters. An apostrophe is legal in a URL (a sub-delimiter) and every href is emitted
@@ -512,6 +513,10 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       inner = <hr className={`mz-divider mz-divider-${style}`} />; break;
     }
     case 'html': inner = <div className="mz-html" dangerouslySetInnerHTML={{ __html: sanitizeHtml(c.html) }} />; break;
+    // ADR-020 blocks: the markup lives with the storefront chrome (storefrontChrome.tsx), which
+    // reads the page title, home link and header search from the page context TreePreview sets.
+    case 'page_band': inner = <PageBandNode s={s} c={c} lang={lang} />; break;
+    case 'empty_state': { const copy = emptyStateCopy(node, lang); if (!copy) return null; inner = <EmptyStateNode s={s} c={copy.c} lang={lang} inLang={copy.inLang} />; break; }
     default: return null; // unknown block: render nothing, like render.py
   }
   const bgStyle = backgroundImageStyle(node, s, lang);
@@ -613,6 +618,8 @@ export interface ThemeSpec {
   shape?: { radius?: number };
   header?: ThemeChrome;
   footer?: { layout?:'split'|'stacked'; surface?:'default'|'dark'; lines?: (string|ChromeLabels)[]; links?: { label: string; href: string; labels?: ChromeLabels }[]; groups?: { title: string; title_labels?: ChromeLabels; links: { label: string; href: string; labels?: ChromeLabels }[] }[]; socials?: { icon: string; label: string; href: string }[] };
+  /** ADR-020: the storefront chrome opt-in (render.py storefront_of). */
+  storefront?: StorefrontSettings;
 }
 
 // Mirrors render.py's _chrome_label: the active language wins, then the other language,
@@ -821,11 +828,15 @@ export function ThemeFooter({ footer, lang = 'ar' }: { footer?: ThemeSpec['foote
   );
 }
 
-export default function TreePreview({ tree, lang, device, theme }: { tree: PageNode; lang: string; device: Device; theme?: ThemeSpec }) {
+export default function TreePreview({ tree, lang, device, theme, page }: { tree: PageNode; lang: string; device: Device; theme?: ThemeSpec;
+  /** The page the tree belongs to, for the storefront chrome and the title band (ADR-020). */
+  page?: { title?: string; path?: string | null; isHome?: boolean; languages?: string[] } }) {
+  const body = <NodeView node={tree} lang={lang} device={device} />;
+  if (storefrontOf(theme)) return <StorefrontSite lang={lang} theme={theme!} page={page} baseStyle={themeStyle(theme)} body={body} />;
   return (
-    <div className="mz-site" dir={lang.split('-')[0] === 'ar' ? 'rtl' : 'ltr'} style={themeStyle(theme)}>
+    <div className="mz-site" dir={lang.split('-')[0] === 'ar' ? 'rtl' : 'ltr'} style={{ ...themeStyle(theme), ...(usesStorefrontBlocks(tree) ? storefrontStyle(theme) : {}) }}>
       <ThemeHeader header={theme?.header} device={device} lang={lang} />
-      <NodeView node={tree} lang={lang} device={device} />
+      <StorefrontPage lang={lang} theme={theme} page={page}>{body}</StorefrontPage>
       <ThemeFooter footer={theme?.footer} lang={lang} />
     </div>
   );

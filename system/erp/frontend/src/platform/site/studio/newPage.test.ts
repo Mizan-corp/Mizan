@@ -48,3 +48,16 @@ it('a new page body arrives as a finished card',()=>{
  expect(desk(body)).toMatchObject({background:'card',rounded:true,shadow:'m',padding:'l'});
  expect(body.children![0].type).toBe('heading');
 });
+
+// ADR-020: the Studio's new page opens with the title band, not a white card holding its name.
+it('a new Studio page opens with the title band and a finished card for its content',()=>{
+ const {tree}=newPagePayload({slug:'about',titles:{ar:'من نحن',en:'About'}},{band:true});
+ assertNativeTree(tree);
+ const desk=(n:PageNode)=>((n.settings?.desktop??{}) as unknown) as Record<string,unknown>;
+ const band=tree.children![0].children![0].children![0];
+ expect(band.type).toBe('page_band');
+ expect(band.content).toEqual({});   // prints the page title, follows a rename
+ const body=tree.children![1].children![0];
+ expect(desk(body)).toMatchObject({background:'card',rounded:true,shadow:'m',padding:'l'});
+ expect(nativeNodes(tree).filter(n=>n.type==='heading')).toEqual([]);
+});

@@ -38,6 +38,9 @@ const SETTING_LABELS: Record<string, Labels> = {
   level: { ar: 'مستوى العنوان', en: 'Heading level' },
   size: { ar: 'الحجم', en: 'Size' },
   wrap: { ar: 'طريقة كسر السطر', en: 'Line wrapping' },
+  surface: { ar: 'لون الشريط', en: 'Surface' },
+  crumbs: { ar: 'مسار الصفحة', en: 'Breadcrumbs' },
+  search: { ar: 'بحث الموقع', en: 'Site search' },
   tone: { ar: 'اللون', en: 'Tone' },
   icon: { ar: 'الأيقونة', en: 'Icon' },
   variant: { ar: 'شكل النص', en: 'Text style' },
@@ -158,6 +161,9 @@ const TOKEN_LABELS: Record<string, Labels> = {
   Building2: { ar: 'مبنى', en: 'Building' },
   MessageCircle: { ar: 'رسالة', en: 'Message circle' },
   Banknote: { ar: 'فلوس', en: 'Banknote' },
+  Search: { ar: 'بحث', en: 'Search' },
+  // The title band's size.
+  compact: { ar: 'مضغوط', en: 'Compact' },
 };
 
 // A token that means something else in one setting than it does everywhere else.

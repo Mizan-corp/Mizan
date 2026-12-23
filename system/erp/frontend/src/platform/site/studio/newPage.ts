@@ -10,7 +10,10 @@ export type NewPagePayload = {slug:string;titles:Record<string,string>;tree:Page
 const LANGUAGES = ['ar','en'] as const;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export function newPagePayload(input:NewPageInput):NewPagePayload{
+/** `band`: the page opens with the title band (ADR-020) instead of the card holding its name. The
+    Studio's «صفحة جديدة» asks for it; the plain shape stays for callers that build on the
+    heading (tests, kits). */
+export function newPagePayload(input:NewPageInput,{band=false}:{band?:boolean}={}):NewPagePayload{
  const slug=(input.slug??'').trim();
  const titles:Record<string,string>={};
  for(const language of LANGUAGES){
@@ -23,6 +26,15 @@ export function newPagePayload(input:NewPageInput):NewPagePayload{
  if(!SLUG.test(slug)||slug.length>80)throw Error('Use up to 80 lowercase letters, numbers and single hyphens for the page address.');
  const id=()=>`n_${crypto.randomUUID().replace(/-/g,'').slice(0,16)}`;
  const node=(type:string,children?:PageNode[]):PageNode=>({id:id(),type,settings:{},content:{},...(children?{children}:{})});
+ if(band){
+  // The band carries no title of its own, so it prints the page title in each language and
+  // follows a rename. Rule zero: the body below arrives as the finished card, ready for content.
+  const top=node('column',[node('page_band')]);
+  top.settings={desktop:{padding:'none'}};
+  const card=node('column',[]);
+  card.settings={desktop:{padding:'l',background:'card',rounded:true,shadow:'m'}};
+  return {slug,titles,tree:node('section',[node('columns',[top]),node('columns',[card])])};
+ }
  const heading=node('heading');
  heading.settings={desktop:{level:1}};
  heading.content=Object.fromEntries(Object.entries(titles).map(([language,title])=>[language,{text:title}]));

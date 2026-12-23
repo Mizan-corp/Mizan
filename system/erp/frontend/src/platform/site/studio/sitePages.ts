@@ -168,6 +168,8 @@ export type SiteSettingsValue = {
   footer?: { layout?: 'split'|'stacked'; surface?: 'default'|'dark'; lines?: (string | ChromeLabels)[]; links?: { label: string; href: string; labels?: ChromeLabels }[]; groups?: { title: string; title_labels?: ChromeLabels; links: { label: string; href: string; labels?: ChromeLabels }[] }[]; socials?: { icon: string; label: string; href: string }[] };
   /** Server-owned flag the editor does not edit but must round-trip untouched. */
   follow_workspace?: boolean;
+  /** ADR-020: the storefront chrome opt-in (version 1, optional tabs and trust rows). */
+  storefront?: import('./storefrontChrome').StorefrontSettings;
 };
 
 export function settingsPayload(project: Project): SiteSettingsValue {
@@ -188,6 +190,8 @@ export function mergeSiteSettings(base: SiteSettingsValue | undefined, explicit:
   if (e.shape) out.shape = e.shape;
   if (e.header) out.header = { ...(b.header ?? {}), ...e.header };
   if (e.footer) out.footer = e.footer;
+  // Mirrors the server: the storefront opt-in belongs to the site, never to the workspace base.
+  if (e.storefront) out.storefront = e.storefront;
   return out;
 }
 
