@@ -21,7 +21,18 @@ describe('a page title printed twice',()=>{
 
  it('finds "Checkout" then "Checkout", and reads a missing language the way the page falls back',()=>{
   const tree=page(band('a',[n('h1','heading',{en:{text:'Checkout'}},{desktop:{level:1}}),n('co','checkout',{en:{title:'Checkout'}})]));
-  expect(duplicateTitle(tree,'ar')).toMatchObject({blockId:'n_co0000',pageTitle:'Checkout',blockTitle:'Checkout'});
+  expect(duplicateTitle(tree,'en')).toMatchObject({blockId:'n_co0000',pageTitle:'Checkout',blockTitle:'Checkout'});
+  // An Arabic visitor reads the heading's English (it has no Arabic) and the block's preset title in
+  // Arabic (render.py prints an untouched preset line in the page's language): quoted as they read.
+  expect(duplicateTitle(tree,'ar')).toMatchObject({blockId:'n_co0000',pageTitle:'Checkout',blockTitle:'إتمام الطلب'});
+ });
+
+ it('quotes an untouched English preset title in Arabic, as the Arabic page prints it (round 5)',()=>{
+  const tree=page(band('a',[n('h1','heading',{ar:{text:'السلة'}},{desktop:{level:1}}),n('cart','cart',{en:{title:'Shopping cart'}})]));
+  expect(duplicateTitle(tree,'ar')).toMatchObject({pageTitle:'السلة',blockTitle:'سلة التسوق'});
+  // The owner's own English title is their copy: it is quoted as written.
+  const own=page(band('a',[n('h1','heading',{ar:{text:'السلة'}},{desktop:{level:1}}),n('cart','cart',{en:{title:'Your bag'}})]));
+  expect(duplicateTitle(own,'ar')).toMatchObject({blockTitle:'Your bag'});
  });
 
  it('says nothing when something stands between them, the block has no title, or the page has no level-1 title',()=>{

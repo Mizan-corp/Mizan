@@ -1,6 +1,7 @@
 import {pageRecipes} from './library/pages/recipes';
 import type { PageNode } from './pagetree';
 import { nativeNodes } from './nativeTree';
+import { getUILang } from './uiStrings';
 export type PresetKind='product_card'|'hero'|'story'|'callout'|'features'|'quote'|'contact'|'hero_center'|'feedback_cards'|'features_split'|'pricing_cards'|'pricing_simple'|'faq_list'|'faq_columns'|'contact_split'|'gallery_pair'|'gallery_grid'|'team_pair'|'team_grid'|'check_list'|'icon_list'|'product_card_text'|'category_cards'|'contact_form'|'cart'|'checkout'|'maintenance_track'|'account'|'account_addresses'|'account_orders'|'account_wishlist'|'services_catalog'|'service_request'|'page_hero'|'content_card'|'card_row'|'add_to_cart';
 export type TemplateKind='studio'|'service'|'editorial';
 export {blockCatalog} from './library/blocks/catalog';
@@ -10,10 +11,12 @@ export const templateCatalog:{id:TemplateKind;name:string;description:string}[]=
 {id:'editorial',name:'Journal & ideas',description:'A publication introduction, feature story, quote and reading invitation.'}];
 export function readableType(type:string){return ({section:'Page',columns:'Section',column:'Column',card:'Card',heading:'Heading',text:'Text',image:'Image',button:'Button',icon_list:'Icon list',icon:'Icon',form:'Form',add_to_cart:'Add to cart'} as Record<string,string>)[type]??type;}
 export function readableTypeAr(type:string){return ({section:'صفحة',columns:'قسم',column:'عمود',card:'كارت',heading:'عنوان',text:'نص',image:'صورة',button:'زر',icon_list:'قائمة أيقونات',icon:'أيقونة',form:'نموذج تواصل',add_to_cart:'زر الإضافة للسلة'} as Record<string,string>)[type]??type;}
+/** The element kind in the Studio's own language (the canvas chip, the drag labels). */
+export function typeName(type:string){return getUILang()==='ar'?readableTypeAr(type):readableType(type);}
 export function readableName(node:PageNode,lang='en'):string {
  const c=node.content[lang]??node.content.en??{};
  const raw=node.type==='heading'?c.text:node.type==='text'?c.html:node.type==='button'?c.label:node.type==='image'?c.alt:node.type==='form'?c.title:null;
- return typeof raw==='string'&&raw.trim()?raw.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').slice(0,42):readableType(node.type);
+ return typeof raw==='string'&&raw.trim()?raw.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').slice(0,42):typeName(node.type);
 }
 export function createPreset(tree:PageNode,kind:PresetKind):PageNode {
  const ids=new Set(nativeNodes(tree).map(n=>n.id));

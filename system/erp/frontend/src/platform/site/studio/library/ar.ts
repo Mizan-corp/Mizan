@@ -73,3 +73,17 @@ export const blockDesc=(id:string,en:string)=>arUI()?(blockAr[id]?.d??en):en;
 export const templateName=(id:string,en:string)=>arUI()?(templateAr[id]?.n??en):en;
 export const templateDesc=(id:string,en:string)=>arUI()?(templateAr[id]?.d??en):en;
 export const categoryName=(c:string)=>arUI()?(categoryAr[c]??c):c;
+
+// The design identities, the motion pack and their library entries (round 5: "Ink & paper" in an
+// Arabic Studio). Keys are the asset ids; the English name stays the data's own.
+export const assetAr: Record<string, { n: string; d: string }> = {
+  'builtin.design.ink': { n: 'حبر وورق', d: '' },
+  'builtin.design.slate': { n: 'رمادي صافي', d: '' },
+  'builtin.design.ink.palette': { n: 'حبر وورق', d: 'خمس ألوان متناسقة للموقع، مشتركة بين كل الصفحات، ومش بتغيّر شكل حساب الـ ERP.' },
+  'builtin.design.slate.palette': { n: 'رمادي صافي', d: 'خمس ألوان متناسقة للموقع، مشتركة بين كل الصفحات، ومش بتغيّر شكل حساب الـ ERP.' },
+  'builtin.design.ink.typography': { n: 'خط حبر وورق', d: 'عيلة خط واحدة من خطوط الجهاز. مقاسات العناوين والنصوص المنفصلة لسه مش متاحة.' },
+  'builtin.design.slate.typography': { n: 'خط رمادي صافي', d: 'عيلة خط واحدة من خطوط الجهاز. مقاسات العناوين والنصوص المنفصلة لسه مش متاحة.' },
+  'builtin.motion.entrances': { n: 'دخول هادي', d: 'أربع حركات دخول قصيرة. بتحترم إعداد تقليل الحركة، ومن غير حركة مع التمرير.' },
+};
+export const assetName=(id:string,en:string)=>arUI()?(assetAr[id]?.n||en):en;
+export const assetDesc=(id:string,en:string)=>arUI()?(assetAr[id]?.d||en):en;
