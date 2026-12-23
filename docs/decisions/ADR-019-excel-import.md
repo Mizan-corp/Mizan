@@ -111,3 +111,26 @@ English with the app's language. Every change of a column or option asks the ser
   job. If larger files are needed, the engine is the place to add one.
 - Not in this version: importing images, extra barcodes, prices per price list, or sales and
   purchase documents.
+
+## Amendment, 23 Dec 2026: after the owner trial
+- **Undo («تراجع عن الاستيراد»).** Each finished import is kept in `import_batches` (migration
+  `v148_import_batches`) with what undoing it needs: the records it made, the fields it changed
+  (old and new values), its opening stock movements and opening balances, the categories it made.
+  `GET <prefix>/history` lists the latest imports with whether each can be undone and why not;
+  `POST <prefix>/history/{id}/undo` undoes one in one transaction:
+  opening stock and balances are removed and the ledger **reverses** the entries they posted
+  (`import.undoing` → `posting.reverse_source`: the same lines swapped, never a loss or a
+  write-off); stock balances, average cost and «يتتبع المخزون» go back; changed fields are put
+  back unless changed again since (those are named); made records are deleted (one referred to
+  elsewhere, e.g. a collection, is stopped instead); made categories go if nothing is filed under
+  them. Audited (`import` / `undo`). It is refused, with the reason, once a record has anything
+  after the import (a stock movement, an invoice, a purchase order, a receipt, a return, a website
+  order, a payment, an adjustment, a supplier movement), when the ledger's opening entry was
+  posted after the import (`import.undo_check`: reverse it first), in a closed month, without the
+  permissions the import's stock or balances need, or when it was already undone.
+- **Preview** lists the rows that will be written (line, new / update / left, and a few fields per
+  importer: `preview_columns` / `preview_values`), not only the errors; **notes** say what the
+  import does besides the rows (opening stock turns stock tracking on, `notes_for`).
+- **Column matching** folds to one line when every required field is matched and no column of the
+  file is left over.
+- Opening balances are noted «استيراد من ملف «file»» (the line's label already says «رصيد افتتاحي»).

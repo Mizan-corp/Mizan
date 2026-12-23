@@ -9,7 +9,7 @@
  *    file of the rows that were not imported.
  */
 import { useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Upload, XCircle } from "lucide-react";
 import { Button, ErrorBox, Modal, Select, Spinner } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
@@ -29,6 +29,7 @@ import {
   runBlocker,
   runImport,
 } from "./importApi";
+import { HISTORY_KEY, ImportHistory, UndoThisImport } from "./UndoImport";
 
 const SHOWN_ISSUES = 200;
 const ROWS_PAGE = 10;
@@ -71,11 +72,15 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
       setOptions(p.options);
     },
   });
+  const qc = useQueryClient();
   const run = useMutation({
     mutationFn: () => runImport(path, file!, { mapping, options, mode }),
     onSuccess: (r) => {
       setResult(r);
-      if (r.committed) onImported?.();
+      if (r.committed) {
+        onImported?.();
+        qc.invalidateQueries({ queryKey: [HISTORY_KEY, path] });
+      }
     },
   });
 
@@ -148,6 +153,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
                      className="sr-only" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
             {check.isError && <ErrorBox message={(check.error as Error).message} />}
+            <ImportHistory path={path} onUndone={onImported} />
           </>
         )}
 
@@ -165,7 +171,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
         )}
 
         {step === "done" && result && (
-          <Done result={result} entity={entity} msg={msg} onClose={close} onAnother={reset} />
+          <Done result={result} entity={entity} msg={msg} onClose={close} onAnother={reset} path={path} onUndone={onImported} />
         )}
       </div>
     </Modal>
@@ -311,9 +317,9 @@ function Review(props: {
   );
 }
 
-function Done({ result, entity, msg, onClose, onAnother }: {
+function Done({ result, entity, msg, onClose, onAnother, path, onUndone }: {
   result: ImportResult; entity: string; msg: (m: { message: string; message_en: string }) => string;
-  onClose: () => void; onAnother: () => void;
+  onClose: () => void; onAnother: () => void; path: string; onUndone?: () => void;
 }) {
   const { L } = useText();
   const c = result.counts;
@@ -336,6 +342,7 @@ function Done({ result, entity, msg, onClose, onAnother }: {
         </Button>
       )}
       <Issues issues={result.issues} msg={msg} />
+      {result.batch_id && <UndoThisImport path={path} batchId={result.batch_id} onUndone={onUndone} />}
       <div className="flex flex-wrap gap-2">
         <Button className="flex-1" onClick={onClose}>{L("تم", "Done")}</Button>
         <Button variant="outline" onClick={onAnother}>{L("استيراد ملف تاني", "Import another file")}</Button>
@@ -432,7 +439,9 @@ function Rows({ preview: p }: { preview: ImportPreview }) {
             <tr className="border-b border-line bg-muted/40 text-[11px] text-muted-foreground">
               <th className="p-2 text-start font-semibold">{L("السطر", "Line")}</th>
               <th className="p-2 text-start font-semibold">{L("هيحصل إيه", "What happens")}</th>
-              {cols.map((c) => <th key={c.key} className="p-2 text-start font-semibold">{en ? c.label_en : c.label}</th>)}
+              {cols.map((c, i) => (
+                <th key={c.key} className={`p-2 text-start font-semibold ${i > 0 ? "hidden sm:table-cell" : ""}`}>{en ? c.label_en : c.label}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -440,8 +449,16 @@ function Rows({ preview: p }: { preview: ImportPreview }) {
               <tr key={r.line} className="border-b border-line/50 last:border-0">
                 <td className="num p-2 text-muted-foreground">{r.line}</td>
                 <td className="p-2"><span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${ACTION[r.action][2]}`}>{en ? ACTION[r.action][1] : ACTION[r.action][0]}</span></td>
-                {cols.map((c, i) => (
-                  <td key={c.key} className={`p-2 ${i === 0 ? "min-w-32 font-medium" : "num whitespace-nowrap"}`}>{r.values[c.key] ?? "—"}</td>
+                {cols.map((c, i) => i === 0 ? (
+                  <td key={c.key} className="min-w-32 p-2 font-medium">
+                    {r.values[c.key] ?? "—"}
+                    {/* On a phone the other fields sit under the name, so nothing scrolls sideways. */}
+                    <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground sm:hidden">
+                      {cols.slice(1).filter((x) => r.values[x.key]).map((x) => `${en ? x.label_en : x.label}: ${r.values[x.key]}`).join(" · ")}
+                    </span>
+                  </td>
+                ) : (
+                  <td key={c.key} className="num hidden whitespace-nowrap p-2 sm:table-cell">{r.values[c.key] ?? "—"}</td>
                 ))}
               </tr>
             ))}

@@ -42,6 +42,15 @@ class SupplierImporter(PartyImporter):
         SELECT supplier_id FROM purchase_orders WHERE supplier_id = ANY(:ids)
         UNION SELECT supplier_id FROM supplier_transactions WHERE supplier_id = ANY(:ids)
     """
+    balance_table = "supplier_transactions"
+    balance_fk = "supplier_id"
+    ledger_entry = ("supplier_tx", "charge")
+    other_history_sql = """
+        SELECT s.name FROM suppliers s WHERE s.id = ANY(:ids) AND (
+            EXISTS (SELECT 1 FROM purchase_orders o WHERE o.supplier_id = s.id AND o.created_at >= :since)
+            OR EXISTS (SELECT 1 FROM supplier_transactions t WHERE t.supplier_id = s.id AND t.id <> ALL(:mine) AND t.created_at >= :since))
+        ORDER BY s.name
+    """
     notes = (
         ("الرصيد الافتتاحي: المبلغ اللي علينا للمورد يوم البداية (موجب). بيتسجل «مبلغ مستحق» في حسابه ومحتاج صلاحية المالية.",
          "Opening balance: what we owed the supplier on the first day (positive). It is recorded as an amount due on their account and needs the finance permission."),
@@ -81,15 +90,24 @@ class SupplierImporter(PartyImporter):
             "address": v.get("address"), "type": v.get("type") or "supplier", "notes": v.get("notes"),
             "extra": json.dumps(extra)})).scalar_one()
 
-    async def update(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
-        changes = {k: row.values[k] for k in FIELDS if k in row.values}
-        if row.data.get("extra"):
-            changes["extra"] = json.dumps(await self.clean_extra(db, row, ctx.records[row.target].get("extra") or {}))
-        if not changes:
-            return
-        sets = ", ".join(f"{k} = CAST(:{k} AS jsonb)" if k == "extra" else f"{k} = :{k}" for k in changes)
-        await db.execute(text(f"UPDATE suppliers SET {sets} WHERE id = :id"), {**changes, "id": row.target})
+    async def update(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> dict:
+        from app.platform.imports.parties import _json
 
-    async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
-        await record_supplier_transaction(db, row.target, row.data["balance"], "debit", ctx.user,
-                                          reference_doc=OPENING_REF, notes=opening_note(ctx.file_name), opening=True)
+        current = (await db.execute(text("SELECT * FROM suppliers WHERE id = :id FOR UPDATE"), {"id": row.target})).mappings().one()
+        values = {k: row.values[k] for k in FIELDS if k in row.values and row.values[k] != current[k]}
+        changes = {k: [_json(current[k]), _json(v)] for k, v in values.items()}
+        if row.data.get("extra"):
+            old = dict(current["extra"] or {})
+            extra = await self.clean_extra(db, row, old)
+            if extra != old:
+                values["extra"] = json.dumps(extra)
+                changes["extra"] = [old, extra]
+        if values:
+            sets = ", ".join(f"{k} = CAST(:{k} AS jsonb)" if k == "extra" else f"{k} = :{k}" for k in values)
+            await db.execute(text(f"UPDATE suppliers SET {sets} WHERE id = :id"), {**values, "id": row.target})  # noqa: S608
+        return changes
+
+    async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> dict:
+        tx = await record_supplier_transaction(db, row.target, row.data["balance"], "debit", ctx.user,
+                                               reference_doc=OPENING_REF, notes=opening_note(ctx.file_name), opening=True)
+        return {"id": str(tx["id"]), "amount": str(tx["amount"])}
