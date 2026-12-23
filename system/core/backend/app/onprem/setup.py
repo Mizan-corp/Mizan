@@ -108,6 +108,11 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
 
             await set_access(db, admin, "admin")
             created = True
+            from app.platform.site.simple_flag import OPT_IN_KEY, opt_in_new_workspace
+
+            if not await db.scalar(select(StoreSetting.id).where(StoreSetting.tenant_id == tenant.id,
+                                                                StoreSetting.key == OPT_IN_KEY)):
+                opt_in_new_workspace(db, tenant.id)
             if demo:
                 await seed_workspace(db, tenant.id, admin.id, tenant.sector, tenant.scale, tenant.active_modules)
         from app.activities.general.modules.finance.services.safes import ensure_default_safe

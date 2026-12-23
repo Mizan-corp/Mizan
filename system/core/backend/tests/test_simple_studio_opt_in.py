@@ -105,6 +105,42 @@ class OptInPathTests(unittest.TestCase):
             current_tenant_id.reset(token)
 
 
+class NewWorkspaceDefaultTests(unittest.TestCase):
+    """Workspaces created from now on start with the Simple Studio on (the opt-in row is written
+    at creation); a workspace without the row is unchanged."""
+
+    def _create(self, **kw):
+        from app.platform.tenancy import service
+
+        added = []
+        db = MagicMock()
+        db.add = added.append
+        db.flush = AsyncMock()
+        with patch.object(service, 'unique_slug', AsyncMock(return_value='new-shop')), \
+                patch.object(service, 'bind_tenant', AsyncMock()), \
+                patch('app.platform.permissions.access.set_access', AsyncMock()), \
+                patch('app.activities.general.modules.finance.services.safes.ensure_default_safe', AsyncMock()), \
+                patch.object(service, 'set_active_modules', AsyncMock()), \
+                patch('app.platform.licensing.services.licences.ensure_licence', AsyncMock()):
+            tenant, _ = run(service.create_workspace(
+                db, name='New shop', sector='retail', scale='small', admin_username='owner',
+                admin_full_name='Owner', admin_password_hash='x', demo_data=False, **kw))
+        return tenant, [r for r in added if isinstance(r, StoreSetting) and r.key == simple_flag.OPT_IN_KEY]
+
+    def test_a_new_workspace_gets_the_opt_in(self):
+        tenant, rows = self._create()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0].tenant_id, json.loads(rows[0].value)), (tenant.id, {'enabled': True}))
+        self.assertTrue(simple_flag.opted_in(rows[0].value))
+
+    def test_an_on_premise_registration_writes_nothing(self):
+        self.assertEqual(self._create(deployment_mode='desktop')[1], [])
+
+    def test_a_workspace_without_the_row_is_unchanged(self):
+        self.assertFalse(enabled('', opt_in=None)[0])
+        self.assertFalse(enabled('', opt_in='{"enabled": false}')[0])
+
+
 class KitFollowsTheFlagTests(unittest.TestCase):
     """The kit's state and endpoints read the same rule (server setting or opt-in)."""
 

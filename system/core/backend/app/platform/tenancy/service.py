@@ -145,6 +145,9 @@ async def create_workspace(
     # any explicit site setting later wins over the inherited value. Existing sites
     # (no such row) keep their stored settings untouched.
     db.add(SiteSettings(value={"follow_workspace": True}))
+    from app.platform.site.simple_flag import opt_in_new_workspace
+
+    opt_in_new_workspace(db, tenant.id)
     admin = User(
         id=uuid.uuid4(),
         tenant_id=tenant.id,
