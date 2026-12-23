@@ -28,6 +28,7 @@ import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type Extr
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { newClientId } from "@activities/general/modules/finance/api";
 import { ImportDialog } from "@app/components/import/ImportDialog";
+import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 
 interface Customer {
   id: string;
@@ -48,6 +49,9 @@ interface Summary {
   debtors: number;
   total_due: string;
   over_limit: number;
+  /** Stopped customers whose account is still open; their balances are in total_due. */
+  inactive_with_balance: number;
+  inactive_balance: string;
 }
 
 /** One line of GET /customers/{id}/ledger, with the balance after it. */
@@ -93,6 +97,7 @@ export default function CustomersPage() {
 
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
+  const [inactiveOwing, setInactiveOwing] = useState(false);
   const [page, setPage] = useState(0);
   const [formFor, setFormFor] = useState<"new" | Customer | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -115,8 +120,10 @@ export default function CustomersPage() {
 
   const filter = { search: search.trim() || undefined, include_inactive: showInactive ? "true" : undefined };
   const list = useQuery({
-    queryKey: ["customers", search, showInactive, page],
-    queryFn: () => api.get<Customer[]>("/customers", { ...filter, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    queryKey: ["customers", search, showInactive, inactiveOwing, page],
+    queryFn: () => api.get<Customer[]>("/customers", {
+      ...filter, inactive_with_balance: inactiveOwing ? "true" : undefined, limit: PAGE_SIZE, offset: page * PAGE_SIZE,
+    }),
   });
   const summary = useQuery({
     queryKey: ["customers", "summary", search, showInactive],
@@ -281,7 +288,7 @@ export default function CustomersPage() {
           <div className="mt-1 flex items-baseline gap-1.5">
             <p className="num text-xl font-bold tracking-tight text-foreground">{s?.debtors ?? "—"}</p>
             <span className="text-[11px] text-muted-foreground">
-              من أصل <span className="num font-semibold">{s?.total ?? "—"}</span>
+              من أصل <span className="num font-semibold">{s ? s.total + (showInactive ? 0 : s.inactive_with_balance) : "—"}</span>
             </span>
           </div>
           <p className="mt-1 text-[10px] text-muted-foreground/80">عليهم أرصدة قائمة للدفع</p>
@@ -319,6 +326,10 @@ export default function CustomersPage() {
           إظهار العملاء الموقوفين
         </label>
       </div>
+      {s && (
+        <InactiveBalancesNotice count={s.inactive_with_balance} total={s.inactive_balance} noun="عميل" showing={inactiveOwing}
+                                onShow={() => { setInactiveOwing(true); setPage(0); }} onClear={() => { setInactiveOwing(false); setPage(0); }} />
+      )}
 
       {list.isLoading ? (
         <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">

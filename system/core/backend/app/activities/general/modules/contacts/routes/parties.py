@@ -31,9 +31,14 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
     return await clean_extra(db, "customer", extra, await workspace_activity(db), current=current)
 
 
-def _filters(search: str | None, include_inactive: bool) -> tuple[str, dict]:
+def _filters(search: str | None, include_inactive: bool, inactive_with_balance: bool = False) -> tuple[str, dict]:
+    """The list's filter. `inactive_with_balance`: only stopped customers whose account is not
+    settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
     params: dict = {}
-    where_parts = ["1=1"] if include_inactive else ["c.is_active"]
+    if inactive_with_balance:
+        where_parts = ["NOT c.is_active", "c.balance <> 0"]
+    else:
+        where_parts = ["1=1"] if include_inactive else ["c.is_active"]
     if search:
         where_parts.append("(c.name ILIKE :search OR c.phone ILIKE :search)")
         params["search"] = f"%{search}%"
@@ -43,6 +48,7 @@ def _filters(search: str | None, include_inactive: bool) -> tuple[str, dict]:
 # ── Customers ────────────────────────────────────────────────────────────────
 @router.get("/customers")
 async def list_customers(search: Annotated[str | None, Query(max_length=128)] = None, include_inactive: bool = False,
+                         inactive_with_balance: bool = False,
                          limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0),
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """Customers by name (the POS and every picker use it; a bare list, paged by limit/offset).
@@ -51,7 +57,7 @@ async def list_customers(search: Annotated[str | None, Query(max_length=128)] = 
     in gets the picker's fields only."""
     from app.platform.permissions.access import can
 
-    where, params = _filters(search, include_inactive)
+    where, params = _filters(search, include_inactive, inactive_with_balance)
     rows = await db.execute(text(f"""
         SELECT c.*, c.balance AS balance_due
         FROM customers c
@@ -67,14 +73,22 @@ async def list_customers(search: Annotated[str | None, Query(max_length=128)] = 
 @router.get("/customers/summary")
 async def customers_summary(search: Annotated[str | None, Query(max_length=128)] = None, include_inactive: bool = False,
                             db: AsyncSession = Depends(get_db), _=Depends(require_perm("customers"))):
-    """What the customer list's cards show, over every customer of the filter (not one page)."""
+    """What the customer list's cards show, over every customer of the search (not one page).
+
+    `total` counts the customers the list shows (active ones unless `include_inactive`). What is
+    owed never depends on that: stopping a customer does not settle their account, so `debtors`,
+    `total_due` and `over_limit` count stopped customers too, and `inactive_with_balance` /
+    `inactive_balance` say how many stopped customers still have an open balance, and its sum."""
     where, params = _filters(search, include_inactive)
+    everyone, _ = _filters(search, True)
     row = (await db.execute(text(f"""
-        SELECT COUNT(*) AS total,
+        SELECT (SELECT COUNT(*) FROM customers c WHERE {where}) AS total,
                COUNT(*) FILTER (WHERE c.balance > 0) AS debtors,
                COALESCE(SUM(c.balance) FILTER (WHERE c.balance > 0), 0) AS total_due,
-               COUNT(*) FILTER (WHERE c.credit_limit > 0 AND c.balance > c.credit_limit) AS over_limit
-        FROM customers c WHERE {where}
+               COUNT(*) FILTER (WHERE c.credit_limit > 0 AND c.balance > c.credit_limit) AS over_limit,
+               COUNT(*) FILTER (WHERE NOT c.is_active AND c.balance <> 0) AS inactive_with_balance,
+               COALESCE(SUM(c.balance) FILTER (WHERE NOT c.is_active AND c.balance <> 0), 0) AS inactive_balance
+        FROM customers c WHERE {everyone}
     """), params)).mappings().one()
     return dict(row)
 

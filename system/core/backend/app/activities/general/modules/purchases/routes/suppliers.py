@@ -56,25 +56,62 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
     return await clean_extra(db, "supplier", extra, await workspace_activity(db), current=current, partial=partial)
 
 
-@router.get("")
-async def list_suppliers(type: SupplierType | None = None, include_inactive: bool = False,
-                         search: str | None = Query(None, max_length=128),
-                         page: int = Query(1, ge=1), page_size: int = Query(200, ge=1, le=1000),
-                         db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases", "finance", "accounting:view"))):
-    """Suppliers with their balances: for purchasing, finance and the ledger's party picker (which
-    loads up to 1,000). `search`: part of the name or the phone."""
-    where = "WHERE true" if include_inactive else "WHERE is_active=true"
-    params = {}
+def _filters(type: str | None, include_inactive: bool, search: str | None,
+             inactive_with_balance: bool = False) -> tuple[str, dict]:
+    """The list's filter. `inactive_with_balance`: only stopped suppliers whose account is not
+    settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
+    if inactive_with_balance:
+        where = "WHERE NOT is_active AND balance <> 0"
+    else:
+        where = "WHERE true" if include_inactive else "WHERE is_active=true"
+    params: dict = {}
     if type:
         where += " AND type=:type"
         params["type"] = type
     if search and search.strip():
         where += " AND (name ILIKE :q OR phone ILIKE :q)"
         params["q"] = f"%{search.strip()}%"
+    return where, params
+
+
+@router.get("")
+async def list_suppliers(type: SupplierType | None = None, include_inactive: bool = False,
+                         inactive_with_balance: bool = False,
+                         search: str | None = Query(None, max_length=128),
+                         page: int = Query(1, ge=1), page_size: int = Query(200, ge=1, le=1000),
+                         db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases", "finance", "accounting:view"))):
+    """Suppliers with their balances: for purchasing, finance and the ledger's party picker (which
+    loads up to 1,000). `search`: part of the name or the phone."""
+    where, params = _filters(type, include_inactive, search, inactive_with_balance)
     total = (await db.execute(text(f"SELECT COUNT(*) FROM suppliers {where}"), params)).scalar()
     r = await db.execute(text(f"SELECT * FROM suppliers {where} ORDER BY name OFFSET :offset LIMIT :limit"), {**params, "offset": (page - 1) * page_size, "limit": page_size})
     items = [dict(row._mapping) for row in r.fetchall()]
     return Page(items=items, total=total, page=page, size=page_size, pages=-( -total // page_size))
+
+
+@router.get("/summary")
+async def suppliers_summary(type: SupplierType | None = None, include_inactive: bool = False,
+                            search: str | None = Query(None, max_length=128),
+                            db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases", "finance", "accounting:view"))):
+    """What the supplier list's cards show, over every supplier of the search (not one page).
+
+    `total` counts the suppliers the list shows (active ones unless `include_inactive`). What we owe
+    never depends on that: stopping a supplier does not settle their account, so `due_count`,
+    `total_payables` and `settled_count` count stopped suppliers too (a stopped supplier with nothing
+    open is not counted as settled), and `inactive_with_balance` / `inactive_balance` say how many
+    stopped suppliers still have an open balance, and its sum."""
+    where, params = _filters(type, include_inactive, search)
+    everyone, _ = _filters(type, True, search)
+    row = (await db.execute(text(f"""
+        SELECT (SELECT COUNT(*) FROM suppliers {where}) AS total,
+               COUNT(*) FILTER (WHERE balance > 0) AS due_count,
+               COALESCE(SUM(balance) FILTER (WHERE balance > 0), 0) AS total_payables,
+               COUNT(*) FILTER (WHERE balance <= 0 AND (is_active OR :all)) AS settled_count,
+               COUNT(*) FILTER (WHERE NOT is_active AND balance <> 0) AS inactive_with_balance,
+               COALESCE(SUM(balance) FILTER (WHERE NOT is_active AND balance <> 0), 0) AS inactive_balance
+        FROM suppliers {everyone}
+    """), {**params, "all": include_inactive})).mappings().one()  # noqa: S608
+    return dict(row)
 
 @router.post("", status_code=201)
 async def create_supplier(data: SupplierIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):
