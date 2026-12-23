@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {describe,it,expect,beforeEach,afterEach,vi} from 'vitest';
 import {createElement as h} from 'react';
-import {render,fireEvent,cleanup,waitFor,screen,act} from '@testing-library/react';
+import {render,fireEvent,cleanup,waitFor,screen,act,within} from '@testing-library/react';
 import type {PageNode} from '../../studio/pagetree';
 import {setUILang} from '../../studio/uiStrings';
 import type {SimpleState} from '../simpleApi';
@@ -226,5 +226,20 @@ describe('the on-page editor',()=>{
   expect(screen.getByRole('button',{name:'Publish'})).toBeTruthy();
   expect(screen.getByText(/This is your site as customers see it/)).toBeTruthy();
   expect(screen.getByRole('button',{name:/Undo/})).toBeTruthy();
+ });
+ it('carries «النهارده» in its bar with what is new, and leaves for it',async()=>{
+  const onToday=vi.fn();
+  render(h(Editor,{apiBase:'/api',state,names,initialPageId:null,onBack:()=>{},onPublish:()=>{},onToday,todayNew:3}));
+  await loadFrame();
+  const bar=screen.getByRole('navigation',{name:'عدّل موقعك'});
+  const today=within(bar).getByRole('button',{name:'النهارده: 3 جديد'});
+  expect(today.textContent).toContain('3');
+  fireEvent.click(today);
+  await waitFor(()=>expect(onToday).toHaveBeenCalledTimes(1));
+ });
+ it('has no «النهارده» without a way there',async()=>{
+  mount();
+  await loadFrame();
+  expect(within(screen.getByRole('navigation',{name:'عدّل موقعك'})).queryByRole('button',{name:/النهارده/})).toBeNull();
  });
 });

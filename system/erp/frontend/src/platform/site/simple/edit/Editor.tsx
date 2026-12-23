@@ -30,6 +30,7 @@ const I={
  redo:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>,
  eye:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>,
  more:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M4 6h16M4 12h16M4 18h10"/></svg>,
+ inbox:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 13h4l1.5 3h5L16 13h4"/><path d="M5.5 5h13L21 13v6H3v-6z"/></svg>,
  down:<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="m6 9 6 6 6-6"/></svg>,
  grip:<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>,
  up:<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 19V5M6 11l6-6 6 6"/></svg>,
@@ -62,7 +63,7 @@ function seenCoach(){try{return localStorage.getItem(COACH_KEY)==='seen'}catch{r
  * sheet, and a section can move or go. Every change is the page's draft (autosaved through
  * PUT /site/pages/{id}/draft with the page's edit token); nothing is public until «انشر».
  */
-export default function Editor({apiBase,state,names,initialPageId,onBack,onPublish}:{apiBase:string;state:SimpleState;names:PageNames;initialPageId?:string|null;onBack:()=>void;onPublish:()=>void}){
+export default function Editor({apiBase,state,names,initialPageId,onBack,onPublish,onToday,todayNew=0}:{apiBase:string;state:SimpleState;names:PageNames;initialPageId?:string|null;onBack:()=>void;onPublish:()=>void;onToday?:()=>void;todayNew?:number}){
  const uiLang=useUILang();
  const pagesApi=useMemo(()=>createSitePagesClient({baseUrl:apiBase}),[apiBase]);
  const media=useMemo(()=>createMediaClient({baseUrl:apiBase}),[apiBase]);
@@ -488,6 +489,7 @@ export default function Editor({apiBase,state,names,initialPageId,onBack,onPubli
    <button type="button" disabled={!canUndo} onClick={()=>setHist(h=>h?undo(h):h)}>{I.undo}<span>{t('تراجع')}</span></button>
    <button type="button" disabled={!canRedo} onClick={()=>setHist(h=>h?redo(h):h)}>{I.redo}<span>{t('إعادة')}</span></button>
    {!wide&&<button type="button" onClick={()=>{setCustomer(true);setSel(null)}}>{I.eye}<span>{t('شوفه زي العميل')}</span></button>}
+   {onToday&&<button type="button" className="ed-today" aria-label={todayNew?tf('النهارده: {n} جديد',{n:todayNew}):t('النهارده')} onClick={()=>void leave(onToday)}>{I.inbox}{todayNew>0&&<i className="ed-badge" aria-hidden>{todayNew>99?'99+':todayNew}</i>}<span>{t('النهارده')}</span></button>}
    <button type="button" onClick={()=>setSheet({kind:'more'})}>{I.more}<span>{t('المزيد')}</span></button>
   </nav>}
 

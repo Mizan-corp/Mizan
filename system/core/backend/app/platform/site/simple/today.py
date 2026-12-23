@@ -1,0 +1,295 @@
+"""«النهارده في موقعك»: what the published site brought in, for the owner (ADR-017 addendum A1).
+
+`GET /site/simple/today` reads, newest first, what visitors left on the site: website orders,
+Help Desk service requests, contact-form messages and repair-tracking lookups. It is a read-only
+aggregation over the records the ERP already keeps, and each kind follows the permission of the
+screen that already shows it:
+
+| Kind | Record | Seen with | Acted on with (existing endpoint) |
+| --- | --- | --- | --- |
+| order | `StorefrontOrder` | `site.manage` (Website > orders) | `POST /site/orders/{id}/status` |
+| request | `HelpdeskEnquiry` | `helpdesk:view`, Help Desk active | `PATCH /helpdesk/enquiries/{id}/status` (`helpdesk:manage`) |
+| message | `SiteFormSubmission` | `site.manage` (Website > messages) | `POST /site/forms/submissions/{id}/read` |
+| tracking | `SiteMaintenanceLookup` + its request | `site.manage` (Website > maintenance) | none (look only) |
+
+A kind the user may not see is reported as `allowed: false` with no rows and no counts.
+
+The window is the last seven days, plus anything still waiting on the owner however old (a pending
+order, a new request, an unread message), at most 40 rows a kind. "New" means arrived after the
+user's own last visit: `POST /site/simple/today/seen {"at"}` moves that marker forward (never back).
+It is the only thing this file writes, one StoreSetting row per user
+(`site.simple_today_seen.<user id hex>`); there is no new table.
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.base import get_db
+from app.dependencies import require_perm
+from app.platform.auth.models.user import User
+from app.platform.tenancy.context import current_tenant_id
+
+from .kit import whatsapp_digits
+
+router = APIRouter(prefix="/today")
+
+WINDOW_DAYS = 7
+PER_KIND = 40
+SEEN_PREFIX = "site.simple_today_seen."
+
+# One tap moves an order to the next step of the lifecycle the Website tab already has
+# (storefront ORDER_STATUSES). Only a delivery goes out for delivery.
+NEXT_STEP = {"pending": "confirmed", "confirmed": "preparing", "preparing": "out_for_delivery",
+             "out_for_delivery": "completed"}
+ORDER_WAITING = ("pending", "confirmed", "preparing", "out_for_delivery")
+
+
+def next_order_step(status: str, delivery_type: str | None) -> str | None:
+    step = NEXT_STEP.get(status)
+    if step == "out_for_delivery" and (delivery_type or "delivery") != "delivery":
+        return "completed"
+    return step
+
+
+def wa_digits(phone: str | None) -> str | None:
+    """Digits for https://wa.me/<digits>, or None when the number is too short to be one.
+
+    Visitors type Arabic-Indic digits too; they count as their ASCII twins. Then the kit's own
+    rule applies (an Egyptian mobile written locally gets its country code)."""
+    ascii_digits = []
+    for ch in phone or "":
+        if ch == "+":
+            ascii_digits.append(ch)
+        elif ch.isdigit():
+            try:
+                ascii_digits.append(str(int(ch)))
+            except ValueError:
+                continue
+    digits = whatsapp_digits("".join(ascii_digits))
+    return digits if digits and 8 <= len(digits) <= 15 else None
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _is_new(at: datetime | None, since: datetime | None) -> bool:
+    return bool(at) and (since is None or at > since)
+
+
+def _tenant() -> uuid.UUID:
+    tid = current_tenant_id.get()
+    if tid is None:
+        raise HTTPException(400, "لا توجد مساحة عمل مرتبطة")
+    return tid
+
+
+async def require_today(db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_perm("site.manage", "helpdesk:view"))) -> User:
+    """Anyone who may see at least one kind, in a workspace with the Simple Studio on."""
+    from app.platform.site.simple_flag import simple_studio_enabled
+    if not await simple_studio_enabled(db):
+        raise HTTPException(404, "غير متاح")
+    return user
+
+
+def _seen_key(user: User) -> str:
+    if not getattr(user, "id", None):
+        raise HTTPException(422, "لازم تكون داخل بحسابك")
+    return SEEN_PREFIX + uuid.UUID(str(user.id)).hex
+
+
+def _parse_seen(value: str | None) -> datetime | None:
+    try:
+        at = datetime.fromisoformat(json.loads(value)["at"]) if value else None
+    except (TypeError, ValueError, KeyError):
+        return None
+    if at is not None and at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    return at
+
+
+async def last_seen(db: AsyncSession, tid: uuid.UUID, user: User) -> datetime | None:
+    from app.platform.settings.models import StoreSetting
+    if not getattr(user, "id", None):
+        return None
+    value = await db.scalar(select(StoreSetting.value).where(StoreSetting.tenant_id == tid,
+                                                             StoreSetting.key == _seen_key(user)))
+    return _parse_seen(value)
+
+
+def _order(o, since) -> dict:
+    lines = [{"name": i.product_name, "qty": i.quantity} for i in (o.items or [])]
+    return {
+        "kind": "order", "id": str(o.id), "ref": o.order_number, "at": _iso(o.created_at),
+        "new": _is_new(o.created_at, since), "status": o.status,
+        "next": next_order_step(o.status, o.delivery_type),
+        "waiting": o.status in ORDER_WAITING,
+        "amount": float(o.total_amount or 0), "payment": o.payment_method, "paid": o.payment_status == "paid",
+        "name": o.customer_name or "", "phone": o.customer_phone or "", "wa": wa_digits(o.customer_phone),
+        "address": o.delivery_address, "note": o.notes, "lines": lines,
+    }
+
+
+def _request(r, since, can_act: bool) -> dict:
+    nxt = "contacted" if r.status == "new" else None
+    return {
+        "kind": "request", "id": str(r.id), "ref": r.reference, "at": _iso(r.created_at),
+        "new": _is_new(r.created_at, since), "status": r.status, "next": nxt if can_act else None,
+        "waiting": r.status == "new",
+        "name": r.name or "", "phone": r.phone or "", "wa": wa_digits(r.phone),
+        "service": r.service_name or "", "note": r.note or "",
+    }
+
+
+def _message(s, slug, since) -> dict:
+    payload = s.payload if isinstance(s.payload, dict) else {}
+    phone = payload.get("phone") or ""
+    return {
+        "kind": "message", "id": str(s.id), "ref": None, "at": _iso(s.created_at),
+        "new": _is_new(s.created_at, since), "status": "read" if s.read_at else "unread",
+        "next": None if s.read_at else "read", "waiting": s.read_at is None,
+        "name": payload.get("name") or "", "phone": phone, "wa": wa_digits(phone),
+        "email": payload.get("email") or "", "message": payload.get("message") or "", "page": slug,
+    }
+
+
+def _tracking(lookup, req, times: int, since) -> dict:
+    from app.platform.site.models import MAINTENANCE_STEPS
+    step_key = "cancelled" if req.cancelled_at else (
+        MAINTENANCE_STEPS[req.step] if 0 <= req.step < len(MAINTENANCE_STEPS) else "received")
+    return {
+        "kind": "tracking", "id": str(lookup.id), "ref": req.tracking_code, "at": _iso(lookup.created_at),
+        "new": _is_new(lookup.created_at, since), "status": step_key, "next": None, "waiting": False,
+        "name": req.customer_name or "", "phone": req.customer_phone or "", "wa": wa_digits(req.customer_phone),
+        "device": req.device_label or "", "times": times, "request_id": str(req.id),
+    }
+
+
+async def _count(db, stmt) -> int:
+    return int(await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+
+
+async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: datetime | None = None) -> dict:
+    from app.framework.activation import get_active_modules
+    from app.platform.permissions.access import can
+
+    tid = _tenant()
+    now = now or datetime.now(UTC)
+    start = now - timedelta(days=WINDOW_DAYS)
+    seen = await last_seen(db, tid, user)
+    since = seen or start
+    manage = can(user, "site.manage")
+    modules = set(await get_active_modules(db))
+    helpdesk = "helpdesk" in modules and can(user, "helpdesk:view")
+    sections: dict[str, dict] = {}
+    items: list[dict] = []
+
+    if manage:
+        from app.activities.general.modules.storefront.models import StorefrontOrder as O
+        base = select(O.id).where(O.tenant_id == tid)
+        sections["orders"] = {"allowed": True, "can_act": True,
+                              "new": await _count(db, base.where(O.created_at > since)),
+                              "waiting": await _count(db, base.where(O.status == "pending"))}
+        if with_items:
+            rows = (await db.execute(select(O).where(O.tenant_id == tid, or_(O.created_at >= start, O.status.in_(ORDER_WAITING)))
+                                     .order_by(O.created_at.desc()).limit(PER_KIND))).scalars().all()
+            items += [_order(o, since) for o in rows]
+    else:
+        sections["orders"] = {"allowed": False}
+
+    if helpdesk:
+        from app.activities.general.modules.helpdesk.models import HelpdeskEnquiry as E
+        can_act = can(user, "helpdesk:manage")
+        base = select(E.id).where(E.tenant_id == tid)
+        sections["requests"] = {"allowed": True, "can_act": can_act,
+                                "new": await _count(db, base.where(E.created_at > since)),
+                                "waiting": await _count(db, base.where(E.status == "new"))}
+        if with_items:
+            rows = (await db.execute(select(E).where(E.tenant_id == tid, or_(E.created_at >= start, E.status == "new"))
+                                     .order_by(E.created_at.desc(), E.id).limit(PER_KIND))).scalars().all()
+            items += [_request(r, since, can_act) for r in rows]
+    else:
+        sections["requests"] = {"allowed": False, "module": "helpdesk" in modules}
+
+    if manage:
+        from app.platform.site.models import SiteFormSubmission as F
+        from app.platform.site.models import SitePage
+        base = select(F.id).where(F.tenant_id == tid)
+        sections["messages"] = {"allowed": True, "can_act": True,
+                                "new": await _count(db, base.where(F.created_at > since)),
+                                "waiting": await _count(db, base.where(F.read_at.is_(None)))}
+        if with_items:
+            rows = (await db.execute(select(F, SitePage.slug).join(SitePage, SitePage.id == F.page_id)
+                                     .where(F.tenant_id == tid, or_(F.created_at >= start, F.read_at.is_(None)))
+                                     .order_by(F.created_at.desc()).limit(PER_KIND))).all()
+            items += [_message(s, slug, since) for s, slug in rows]
+
+        from app.platform.site.models import SiteMaintenanceLookup as L
+        from app.platform.site.models import SiteMaintenanceRequest as R
+        looked = select(L.request_id).where(L.tenant_id == tid, L.created_at > since).distinct()
+        sections["tracking"] = {"allowed": True, "can_act": False, "new": await _count(db, looked), "waiting": 0}
+        if with_items:
+            rows = (await db.execute(select(L, R).join(R, R.id == L.request_id)
+                                     .where(L.tenant_id == tid, L.created_at >= start)
+                                     .order_by(L.created_at.desc()).limit(PER_KIND * 5))).all()
+            latest: dict[uuid.UUID, tuple] = {}
+            times: dict[uuid.UUID, int] = {}
+            for lookup, req in rows:
+                times[req.id] = times.get(req.id, 0) + 1
+                latest.setdefault(req.id, (lookup, req))
+            items += [_tracking(lk, rq, times[rq.id], since) for lk, rq in list(latest.values())[:PER_KIND]]
+    else:
+        sections["messages"] = {"allowed": False}
+        sections["tracking"] = {"allowed": False}
+
+    items.sort(key=lambda i: i["at"] or "", reverse=True)
+    return {"now": now.isoformat(), "since": _iso(seen), "window_days": WINDOW_DAYS,
+            "sections": sections, "items": items if with_items else None}
+
+
+class SeenIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    at: datetime
+
+
+async def mark_seen(db: AsyncSession, user: User, at: datetime, *, now: datetime | None = None) -> dict:
+    """Move the user's own "last visit" marker forward to `at` (the `now` of the list they saw),
+    never past the server's clock and never back."""
+    from sqlalchemy.dialects.postgresql import insert
+
+    from app.platform.settings.models import StoreSetting
+
+    tid = _tenant()
+    key = _seen_key(user)
+    now = now or datetime.now(UTC)
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    at = min(at, now)
+    before = await last_seen(db, tid, user)
+    if before is not None and before >= at:
+        return {"since": _iso(before)}
+    value = json.dumps({"at": at.isoformat()})
+    await db.execute(insert(StoreSetting).values(tenant_id=tid, key=key, value=value)
+                     .on_conflict_do_update(constraint="uq_store_settings_tenant_key", set_={"value": value}))
+    await db.commit()
+    return {"since": at.isoformat()}
+
+
+@router.get("")
+async def get_today(items: bool = Query(default=True), db: AsyncSession = Depends(get_db),
+                    user: User = Depends(require_today)):
+    """What the site brought in, newest first, and the counts since this user's last visit."""
+    return await today(db, user, with_items=items)
+
+
+@router.post("/seen")
+async def post_seen(data: SeenIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_today)):
+    return await mark_seen(db, user, data.at)

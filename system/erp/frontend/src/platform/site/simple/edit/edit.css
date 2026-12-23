@@ -47,6 +47,10 @@
 .ed-bar button svg{width:24px;height:24px}
 .ed-bar button:disabled{opacity:.35}
 .ed-bar button:hover:not(:disabled){color:var(--ink)}
+.ed-bar .ed-today{position:relative}
+/* six tools on a phone: each takes the room its word needs, on one line */
+@media (max-width:1023px){.ed-bar button{flex:1 1 auto;min-width:0}.ed-bar button span{white-space:nowrap}}
+.ed-today .ed-badge{position:absolute;top:2px;inset-inline-start:calc(50% + 4px);min-width:20px;height:20px;border-radius:10px;background:var(--teal);color:#fff;font:800 11.5px/20px var(--font-text);font-style:normal;padding:0 5px;text-align:center}
 .ed-back{position:fixed;z-index:36;bottom:calc(16px + env(safe-area-inset-bottom));inset-inline-start:16px;min-height:48px;box-shadow:var(--shadow-pop)}
 .ed-toast{position:fixed;z-index:60;inset-inline:12px;bottom:calc(var(--ed-bar) + 72px + env(safe-area-inset-bottom));max-width:520px;margin-inline:auto;display:flex;align-items:center;gap:12px;justify-content:space-between;background:#1D1A1B;color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:var(--shadow-pop)}
 .ed-toast button{background:none;border:0;color:#7FE0D2;font-weight:800;font-size:14px;min-height:40px;padding:0 6px}

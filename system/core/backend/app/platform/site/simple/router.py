@@ -91,3 +91,8 @@ async def get_translations(db: AsyncSession = Depends(get_db), user: User = Depe
 async def put_translations(data: translate.TranslationsIn, db: AsyncSession = Depends(get_db),
                            user: User = Depends(require_enabled)):
     return await translate.put_translations(db, data, user)
+
+
+# «النهارده في موقعك»: orders, service requests, messages and tracking lookups (ADR-017 A1).
+from .today import router as today_router  # noqa: E402
+router.include_router(today_router)

@@ -449,6 +449,43 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
   Phase 1 alone goes no further than step 2: publishing nine pages one by one in the advanced
   Studio is the pain this removes, so Phases 1 and 2 reach general users together.
 
+### A1. Addendum: «النهارده في موقعك», what the site brought in (after Phase 4)
+The most-asked thing after publishing is "did anyone order?". The Simple Studio gets one screen
+for it, built only on records and endpoints the ERP already has.
+- **Read.** `GET /site/simple/today` (`simple/today.py`; `?items=false` gives the counts only)
+  returns, newest first, at most 40 per kind: the items of the last seven days plus anything still
+  waiting on the owner, however old (an order not yet delivered, a request nobody called back, an
+  unread message). Each item has its time, its status and the step the owner takes next, the
+  customer's name and phone, and `wa` (the phone as `wa.me` digits, or `null`). An order also
+  has its amount, payment and lines. Each kind follows the permission of the ERP screen that
+  already shows it:
+
+  | Kind | Record | Seen with | One tap (existing endpoint) |
+  | --- | --- | --- | --- |
+  | order | `StorefrontOrder` | `site.manage` (Website › orders: website orders have no other permission) | next status through `POST /site/orders/{id}/status`: confirmed → preparing → out for delivery (deliveries only) → completed; stock moves exactly as in the Website tab |
+  | request | `HelpdeskEnquiry` | `helpdesk:view`, Help Desk active | «اتكلمت معاه»: `PATCH /helpdesk/enquiries/{id}/status` (needs `helpdesk:manage`) |
+  | message | `SiteFormSubmission` | `site.manage` | «علّمها اتقرت»: `POST /site/forms/submissions/{id}/read` |
+  | tracking | `SiteMaintenanceLookup` + its request (one row per device, with how many lookups) | `site.manage` | none |
+
+  The endpoint needs `site.manage` or `helpdesk:view` and the Simple Studio flag. A kind the
+  account may not see comes back as `allowed: false`, with no rows and no counts. The screen
+  says who to ask; it is never an error.
+- **"New since the last visit."** This is the only write. `POST /site/simple/today/seen {"at"}`
+  is sent when the list opens, with the `now` of that list. It moves the user's own marker forward
+  (never back, never past the server clock). The marker is one `StoreSetting` row per user, key
+  `site.simple_today_seen.<user id hex>`. There is no new table, no migration and no audit row (it
+  records a visit, not a change). Before the first visit, "new" means the last seven days.
+- **Where it shows.** A card on the ready screen (live sites, or whenever something is new) with
+  the counts since the last visit. A button on «موقعك اتنشر». «النهارده», with a count badge, in
+  the on-page editor's bar (it saves first, and its «ارجع للتعديل» goes back to the editor).
+  `?view=today` opens the screen directly.
+- **WhatsApp.** «كلّم العميل على واتساب» opens `https://wa.me/<wa>?text=…` with a message
+  that names the order, request or device and its code. It is in Arabic unless the site is
+  English only. Contact forms built by the kit have no phone field, so a message without a
+  number says so instead.
+- **Out of scope:** push notifications, sound, and changing anything the ERP screens do not
+  already allow.
+
 ## Test plan
 - **Backend unit tests** (`system/core/backend/tests/`, plain pytest with mocked sessions like
   `test_draft_page_kit.py` and `test_consent_scope_v4.py`):
