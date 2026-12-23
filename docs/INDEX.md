@@ -13,7 +13,7 @@ Files stay where they are for now: `MODULE_STANDARD.md` alone has ~280 inbound r
 - [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) — the product requirements document
 - [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) — where the product is going
 - [srs/00_MASTER_INDEX.md](srs/00_MASTER_INDEX.md) — requirements, one SRS per industry phase
-- [decisions/](decisions/) — architecture decision records (ADR-001 through ADR-018; 013 was never used)
+- [decisions/](decisions/) — architecture decision records (ADR-001 through ADR-019; 013 was never used)
 - [deploy-homie.md](deploy-homie.md) — deploying to the production server
 - [homie-maintenance.md](homie-maintenance.md) — the production server: backups, health checks, housekeeping
 

@@ -1,0 +1,129 @@
+// The Excel/CSV import's API (ADR-019): each module mounts the same three routes under its own path
+// (/products/import, /customers/import, /suppliers/import): template, preview and run.
+import { api, downloadExport } from "@/lib/api";
+
+export type ImportMode = "all" | "valid";
+
+export interface ImportColumn {
+  key: string;
+  label: string;
+  label_en: string;
+  required: boolean;
+  help: string;
+  help_en: string;
+}
+
+export interface ImportOptionDef {
+  key: string;
+  label: string;
+  label_en: string;
+  type: "choice" | "bool";
+  default: string | boolean;
+  choices: { value: string; label: string; label_en: string }[] | null;
+  help: string;
+  help_en: string;
+}
+
+export interface ImportIssue {
+  line: number;
+  kind: "error" | "warning";
+  message: string;
+  message_en: string;
+}
+
+export interface ImportMessage {
+  message: string;
+  message_en: string;
+}
+
+export type ImportMapping = Record<string, number | null>;
+export type ImportOptions = Record<string, string | boolean>;
+
+interface ImportBase {
+  entity: string;
+  file_name: string;
+  headers: string[];
+  columns: ImportColumn[];
+  mapping: ImportMapping;
+  options: ImportOptions;
+  option_defs: ImportOptionDef[];
+  limits: { rows: number; bytes: number };
+  problems: ImportMessage[];
+  issues: ImportIssue[];
+  error_file: string | null;
+}
+
+/** POST <path>/preview: what the import would do. */
+export interface ImportPreview extends ImportBase {
+  counts: { rows: number; create: number; update: number; skip: number; errors: number; warnings: number };
+}
+
+/** POST <path>/run: what it did (nothing at all when `committed` is false). */
+export interface ImportResult extends ImportBase {
+  committed: boolean;
+  mode: ImportMode;
+  counts: { rows: number; created?: number; updated?: number; skipped?: number; create?: number; update?: number; skip?: number; errors: number; warnings: number };
+}
+
+export interface ImportSettings {
+  mapping?: ImportMapping;
+  options?: ImportOptions;
+  mode?: ImportMode;
+}
+
+function form(file: File, settings: ImportSettings): FormData {
+  const data = new FormData();
+  data.append("file", file);
+  data.append("settings", JSON.stringify(settings));
+  return data;
+}
+
+export const previewImport = (path: string, file: File, settings: ImportSettings) =>
+  api.postForm<ImportPreview>(`${path}/preview`, form(file, settings));
+
+export const runImport = (path: string, file: File, settings: ImportSettings) =>
+  api.postForm<ImportResult>(`${path}/run`, form(file, settings));
+
+export const downloadTemplate = (path: string, entity: string) =>
+  downloadExport(`${path}/template`, undefined, `${entity}-template.xlsx`);
+
+/** Save a base64 .xlsx the server handed back (the rows that need fixing). */
+export function downloadBase64(base64: string, filename: string): void {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A spreadsheet column's letter (0 → A, 26 → AA), shown next to each header in the mapping. */
+export function columnLetter(index: number): string {
+  let n = index + 1;
+  let out = "";
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+/** How many rows the run would write: new and updated rows, all of them or the valid ones only. */
+export function rowsToImport(p: ImportPreview): number {
+  return p.counts.create + p.counts.update;
+}
+
+/** Whether the run button can be pressed, and if not, why (Arabic, English). */
+export function runBlocker(p: ImportPreview, mode: ImportMode): [string, string] | null {
+  if (p.problems.length) return ["صحّح المشكلة اللي فوق الأول", "Fix the problem above first"];
+  if (rowsToImport(p) === 0) return ["مفيش سطور هتتستورد", "There are no rows to import"];
+  if (mode === "all" && p.counts.errors > 0) {
+    return ["فيه سطور فيها أخطاء: صححها في الملف، أو اختار «استورد السطور السليمة بس»",
+            "Some rows have errors: fix them in the file, or choose «Import the valid rows only»"];
+  }
+  return null;
+}

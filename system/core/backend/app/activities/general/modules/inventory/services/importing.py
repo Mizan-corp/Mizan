@@ -1,0 +1,475 @@
+"""Importing products from Excel or CSV (ADR-019), on the shared engine (app/platform/imports).
+
+A row is one product: its names, barcode, unit, prices, category and subcategory by name, VAT code,
+website address, description, the workspace's own product fields, and an opening stock quantity
+for each warehouse the user works in. An existing active product is found by its barcode (main or
+extra) or by its name, as the person chooses, and is updated (only the cells that are filled) or
+left alone. Opening stock goes through the same path as «رصيد افتتاحي» by hand
+(stock.record_movement, permission inventory:opening, an open month): it moves the balances,
+the average cost and, once the ledger has its opening entry, the books. A product that already
+has movements in a warehouse gets no opening stock there (importing the same file twice never
+doubles the stock).
+"""
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from fastapi import HTTPException
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.activities.general.modules.inventory.models.product import Category, Product, ProductBarcode, Subcategory
+from app.activities.general.modules.inventory.models.stock import MovementType
+from app.activities.general.modules.inventory.models.warehouse import Warehouse
+from app.activities.general.modules.inventory.schemas.product import PRICE_MAX, QTY_MAX
+from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate
+from app.activities.general.modules.inventory.services import stock as stock_service
+from app.activities.general.modules.inventory.services.products import (
+    ensure_slug_free,
+    previous_addresses,
+    typed_slug,
+)
+from app.platform.audit.service import log as audit_log
+from app.platform.imports.engine import Row, summary_of
+from app.platform.imports.spec import Column, Msg, Option
+from app.platform.imports.values import normalize_name
+from app.platform.permissions.access import can
+
+OPENING_NOTE = "رصيد افتتاحي — استيراد من ملف"
+DEFAULT_UNIT = "قطعة"
+
+TAX_CHOICES = {
+    **dict.fromkeys(("standard", "خاضع", "خاضع للضريبه", "قياسي", "عادي", "14", "vat"), "standard"),
+    **dict.fromkeys(("zero", "zero rated", "صفر", "صفري", "نسبه صفر", "0"), "zero"),
+    **dict.fromkeys(("exempt", "exempted", "معفي", "معفاه", "معفي من الضريبه"), "exempt"),
+}
+OPENING_ALIASES = ("الرصيد الافتتاحي", "رصيد افتتاحي", "الرصيد", "الكمية", "الكميه", "كمية", "opening stock",
+                   "opening", "opening qty", "qty", "quantity", "stock")
+
+
+def _norm_choices(mapping: dict[str, str]) -> dict[str, str]:
+    from app.platform.imports.values import normalize_header
+
+    return {normalize_header(k): v for k, v in mapping.items()}
+
+
+def base_columns() -> list[Column]:
+    return [
+        Column("name", "الاسم", "Name", required=True, max_length=256, example="شاي العروسة 250 جم",
+               aliases=("اسم الصنف", "الصنف", "اسم المنتج", "المنتج", "الاسم بالعربي", "product", "product name",
+                        "item", "item name", "name ar", "arabic name"),
+               help="اسم الصنف زي ما هيظهر في الفاتورة والكاشير.", help_en="The product's name as it shows on invoices and at the till."),
+        Column("name_en", "الاسم بالإنجليزي", "English name", max_length=256, example="El Arousa Tea 250 g",
+               aliases=("اسم انجليزي", "name en", "english"),
+               help="اختياري: اسم الصنف للموقع والفواتير بالإنجليزي.", help_en="Optional: the name for the English site and invoices."),
+        Column("barcode", "الباركود", "Barcode", max_length=64, example="6221000012345",
+               aliases=("باركود", "sku", "ean", "upc", "gtin", "barcode number"),
+               help="اختياري. لو الصنف موجود بنفس الباركود بيتحدّث بدل ما يتكرر.", help_en="Optional. A product that already has this barcode is updated instead of duplicated."),
+        Column("unit", "الوحدة", "Unit", max_length=32, example=DEFAULT_UNIT,
+               aliases=("وحده", "وحدة القياس", "uom", "unit of measure"),
+               help=f"مثل قطعة، كيلو، علبة. فاضي: «{DEFAULT_UNIT}».", help_en=f"e.g. piece, kg, box. Empty: «{DEFAULT_UNIT}»."),
+        Column("retail_price", "سعر التجزئة", "Retail price", kind="money", maximum=PRICE_MAX, example=45,
+               aliases=("سعر البيع", "السعر", "سعر", "price", "sale price", "selling price", "retail"),
+               help="سعر البيع للعميل. رقم، والعلامة العشرية نقطة.", help_en="The selling price. A number."),
+        Column("wholesale_price", "سعر الجملة", "Wholesale price", kind="money", maximum=PRICE_MAX, example=40,
+               aliases=("الجملة", "سعر جملة", "wholesale"),
+               help="اختياري.", help_en="Optional."),
+        Column("cost_price", "التكلفة", "Cost", kind="money", maximum=PRICE_MAX, example=35,
+               aliases=("سعر التكلفة", "سعر الشراء", "cost", "cost price", "purchase price"),
+               help="تكلفة الوحدة. الرصيد الافتتاحي بيتسجل بيها في المخزون والحسابات.",
+               help_en="The unit cost. Opening stock is valued at it in stock and in the books."),
+        Column("category", "التصنيف", "Category", max_length=128, example="مشروبات",
+               aliases=("تصنيف", "القسم", "الفئة", "الفئه", "المجموعة", "category name", "group"),
+               help="اسم تصنيف موجود. تصنيف مش موجود بيتعمل بس لو علّمت «أنشئ التصنيفات الناقصة».",
+               help_en="The name of an existing category. A missing one is created only if you tick «Create missing categories»."),
+        Column("subcategory", "التصنيف الفرعي", "Subcategory", max_length=128, example="شاي",
+               aliases=("تصنيف فرعي", "قسم فرعي", "الفئة الفرعية", "sub category", "subcategory name"),
+               help="اختياري: تحت التصنيف اللي في نفس السطر.", help_en="Optional: under the category on the same row."),
+        Column("tax_code", "ضريبة القيمة المضافة", "VAT", kind="choice", example="خاضع",
+               aliases=("الضريبة", "ضريبة", "vat code", "tax", "tax code"),
+               choices=_norm_choices(TAX_CHOICES), choices_help="خاضع، صفر، معفى",
+               help="خاضع (النسبة العادية)، صفر، أو معفى. فاضي: خاضع.", help_en="standard, zero or exempt. Empty: standard."),
+        Column("slug", "عنوان الصفحة في الموقع", "Website address", max_length=120, example="el-arousa-tea-250g",
+               aliases=("عنوان الصفحة", "الرابط", "slug", "url", "web address"),
+               help="اختياري: آخر جزء في رابط صفحة الصنف. فاضي: من الاسم.", help_en="Optional: the last part of the product page's link. Empty: from the name."),
+        Column("description", "الوصف", "Description", max_length=5000,
+               aliases=("وصف", "details", "notes"),
+               help="اختياري.", help_en="Optional."),
+    ]
+
+
+@dataclass
+class _Ctx:
+    user: object
+    options: dict
+    warehouses: dict[str, Warehouse]  # column key → warehouse
+    fields: dict[str, dict]  # column key → custom field
+    by_barcode: dict[str, tuple[uuid.UUID, str, str | None]]  # barcode → (id, name, main barcode)
+    by_name: dict[str, list[uuid.UUID]]
+    products: dict[uuid.UUID, dict]
+    categories: dict[str, uuid.UUID]
+    subcategories: dict[tuple[uuid.UUID, str], uuid.UUID]
+    sub_by_name: dict[str, list[tuple[uuid.UUID, uuid.UUID]]]
+    moved: set[tuple[uuid.UUID, uuid.UUID]]
+    can_opening: bool
+    seen_barcodes: dict[str, int] = field(default_factory=dict)
+    seen_names: dict[str, int] = field(default_factory=dict)
+    seen_slugs: dict[str, int] = field(default_factory=dict)
+    new_categories: dict[str, str] = field(default_factory=dict)  # normalized → as written
+    new_subcategories: dict[tuple[str, str], str] = field(default_factory=dict)  # (category norm, sub norm) → name
+    hooks: list = field(default_factory=list)
+    movements: int = 0
+
+
+class ProductImporter:
+    entity = "products"
+    label = "الأصناف"
+    label_en = "Products"
+    notes = (
+        ("عمود «الرصيد الافتتاحي» واحد لكل مخزن: الكمية اللي في المخزن ده يوم البداية. محتاج صلاحية «الرصيد الافتتاحي للمخزون».",
+         "One «Opening stock» column per warehouse: the quantity in that warehouse on the first day. Needs the «Opening stock» permission."),
+        ("صنف ليه حركات في مخزن قبل كده مش بياخد رصيد افتتاحي فيه تاني (عشان الرصيد ما يتضاعفش لو رفعت الملف مرتين).",
+         "A product that already has movements in a warehouse gets no opening stock there (uploading the same file twice never doubles the stock)."),
+    )
+
+    def __init__(self) -> None:
+        self._warehouses: dict[str, Warehouse] = {}
+        self._fields: dict[str, dict] = {}
+
+    def options(self) -> list[Option]:
+        return [
+            Option("match_by", "نتعرف على الصنف الموجود بـ", "Find existing products by", "barcode",
+                   [{"value": "barcode", "label": "الباركود", "label_en": "Barcode"},
+                    {"value": "name", "label": "الاسم", "label_en": "Name"}]),
+            Option("existing", "لو الصنف موجود", "When the product exists", "update",
+                   [{"value": "update", "label": "حدّث بياناته", "label_en": "Update it"},
+                    {"value": "skip", "label": "سيبه زي ما هو", "label_en": "Leave it as it is"}]),
+            Option("create_categories", "أنشئ التصنيفات الناقصة", "Create missing categories", False,
+                   help="من غيرها، تصنيف مش موجود بيبقى خطأ في السطر.", help_en="Without it, a category that does not exist is an error on its row."),
+        ]
+
+    async def columns(self, db: AsyncSession, user) -> list[Column]:
+        from app.dependencies import verify_warehouse_access
+        from app.framework.fields import fields_for
+        from app.framework.hooks import workspace_activity
+
+        cols = base_columns()
+        warehouses = (await db.execute(select(Warehouse).where(Warehouse.is_active)
+                                       .order_by(Warehouse.created_at, Warehouse.code))).scalars().all()
+        mine = []
+        for w in warehouses:
+            try:
+                await verify_warehouse_access(db, user, w.id)
+            except HTTPException:
+                continue
+            mine.append(w)
+        # The oldest branch (the one a workspace starts with) also answers to a bare «الرصيد الافتتاحي».
+        self._warehouses = {}
+        for i, w in enumerate(mine):
+            key = f"opening:{w.id}"
+            self._warehouses[key] = w
+            cols.append(Column(key, f"الرصيد الافتتاحي — {w.name}", f"Opening stock — {w.name}", kind="qty",
+                               maximum=QTY_MAX, example=24 if i == 0 else None,
+                               aliases=OPENING_ALIASES if i == 0 else (),
+                               help=f"الكمية الموجودة في «{w.name}» يوم البداية. فاضي أو صفر: مفيش.",
+                               help_en=f"The quantity in «{w.name}» on the first day. Empty or zero: none."))
+        self._fields = {}
+        for f in await fields_for(db, "product", await workspace_activity(db)):
+            if f.get("readonly"):
+                continue
+            key = f"field:{f['key']}"
+            self._fields[key] = f
+            label = f.get("label") or f["key"]
+            cols.append(Column(key, label, f.get("label_en") or label, kind="field", definition=f,
+                               aliases=(f["key"],),
+                               help="حقل من حقول المنشأة" + (" (مطلوب للأصناف الجديدة)" if f.get("required") else ""),
+                               help_en="A field of this workspace" + (" (required for new products)" if f.get("required") else "")))
+        return cols
+
+    async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> _Ctx:
+        products = (await db.execute(text(
+            "SELECT id, name, barcode, slug, cost_price, avg_cost FROM products WHERE is_active"))).mappings().all()
+        by_barcode: dict[str, tuple] = {}
+        by_name: dict[str, list] = {}
+        info: dict[uuid.UUID, dict] = {}
+        for p in products:
+            info[p["id"]] = dict(p)
+            if p["barcode"]:
+                by_barcode.setdefault(p["barcode"], (p["id"], p["name"], p["barcode"]))
+            by_name.setdefault(normalize_name(p["name"]), []).append(p["id"])
+        extra = (await db.execute(select(ProductBarcode.barcode, ProductBarcode.product_id)
+                                  .join(Product, Product.id == ProductBarcode.product_id).where(Product.is_active))).all()
+        for code, pid in extra:
+            if code not in by_barcode and pid in info:
+                by_barcode[code] = (pid, info[pid]["name"], info[pid]["barcode"])
+        cats = (await db.execute(select(Category.id, Category.name))).all()
+        subs = (await db.execute(select(Subcategory.id, Subcategory.category_id, Subcategory.name))).all()
+        sub_by_name: dict[str, list] = {}
+        for sid, cid, name in subs:
+            sub_by_name.setdefault(normalize_name(name), []).append((sid, cid))
+        moved = {(r[0], r[1]) for r in (await db.execute(text(
+            "SELECT DISTINCT product_id, warehouse_id FROM stock_movements"))).all()}
+        return _Ctx(user=user, options=options, warehouses=self._warehouses, fields=self._fields,
+                    by_barcode=by_barcode, by_name=by_name, products=info,
+                    categories={normalize_name(n): i for i, n in cats},
+                    subcategories={(cid, normalize_name(n)): sid for sid, cid, n in subs},
+                    sub_by_name=sub_by_name, moved=moved, can_opening=can(user, "inventory:opening"))
+
+    async def check(self, db: AsyncSession, ctx: _Ctx, row: Row) -> None:
+        v = row.values
+        name = v.get("name")
+        barcode = v.get("barcode")
+        if name is None:
+            return
+        # Which existing product the row is.
+        if ctx.options["match_by"] == "barcode":
+            if barcode and barcode in ctx.by_barcode:
+                row.target = ctx.by_barcode[barcode][0]
+        else:
+            ids = ctx.by_name.get(normalize_name(name), [])
+            if len(ids) > 1:
+                row.errors.append(Msg(f"فيه أكتر من صنف نشط بالاسم «{name}» — اختار «نتعرف على الصنف بالباركود»",
+                                      f"More than one active product is named «{name}»: find products by barcode instead"))
+                return
+            if ids:
+                row.target = ids[0]
+        # The same product twice in the file.
+        if barcode:
+            if barcode in ctx.seen_barcodes:
+                row.errors.append(Msg(f"الباركود «{barcode}» متكرر في الملف (السطر {ctx.seen_barcodes[barcode]})",
+                                      f"The barcode «{barcode}» is repeated in the file (line {ctx.seen_barcodes[barcode]})"))
+            else:
+                ctx.seen_barcodes[barcode] = row.line
+        if ctx.options["match_by"] == "name":
+            key = normalize_name(name)
+            if key in ctx.seen_names:
+                row.errors.append(Msg(f"الاسم «{name}» متكرر في الملف (السطر {ctx.seen_names[key]})",
+                                      f"The name «{name}» is repeated in the file (line {ctx.seen_names[key]})"))
+            else:
+                ctx.seen_names[key] = row.line
+        if row.target is not None:
+            row.action = "update" if ctx.options["existing"] == "update" else "skip"
+            if row.action == "skip":
+                return
+        # A barcode belongs to one active product.
+        if barcode and barcode in ctx.by_barcode and ctx.by_barcode[barcode][0] != row.target:
+            row.errors.append(Msg(f"الباركود «{barcode}» مستخدم للصنف «{ctx.by_barcode[barcode][1]}»",
+                                  f"The barcode «{barcode}» is used by the product «{ctx.by_barcode[barcode][1]}»"))
+        if "slug" in v:
+            await self._check_slug(db, ctx, row)
+        self._check_filing(ctx, row)
+        self._check_fields(ctx, row)
+        self._check_opening(ctx, row)
+
+    async def _check_slug(self, db: AsyncSession, ctx: _Ctx, row: Row) -> None:
+        try:
+            slug = typed_slug(row.values["slug"])
+        except HTTPException as exc:
+            row.errors.append(Msg(f"«عنوان الصفحة»: {exc.detail}", f"«Website address»: {exc.detail}"))
+            return
+        if slug in ctx.seen_slugs:
+            row.errors.append(Msg(f"عنوان الصفحة «{slug}» متكرر في الملف (السطر {ctx.seen_slugs[slug]})",
+                                  f"The website address «{slug}» is repeated in the file (line {ctx.seen_slugs[slug]})"))
+            return
+        ctx.seen_slugs[slug] = row.line
+        current = ctx.products.get(row.target, {}).get("slug") if row.target else None
+        if slug != current:
+            try:
+                await ensure_slug_free(db, slug, row.target)
+            except HTTPException as exc:
+                row.errors.append(Msg(str(exc.detail), str(exc.detail)))
+                return
+        row.data["slug"] = slug
+
+    def _check_filing(self, ctx: _Ctx, row: Row) -> None:
+        cat_name, sub_name = row.values.get("category"), row.values.get("subcategory")
+        create = bool(ctx.options["create_categories"])
+        cat_key = normalize_name(cat_name) if cat_name else None
+        cat_id = ctx.categories.get(cat_key) if cat_key else None
+        if cat_name and cat_id is None:
+            if not create:
+                row.errors.append(Msg(f"التصنيف «{cat_name}» مش موجود — صحّح الاسم أو علّم «أنشئ التصنيفات الناقصة»",
+                                      f"The category «{cat_name}» does not exist: fix the name or tick «Create missing categories»"))
+                return
+            ctx.new_categories.setdefault(cat_key, cat_name)
+            row.data["new_category"] = cat_key
+        if cat_id:
+            row.data["category_id"] = cat_id
+        if not sub_name:
+            return
+        sub_key = normalize_name(sub_name)
+        if cat_name:
+            sub_id = ctx.subcategories.get((cat_id, sub_key)) if cat_id else None
+            if sub_id:
+                row.data["subcategory_id"] = sub_id
+            elif create:
+                ctx.new_subcategories.setdefault((cat_key, sub_key), sub_name)
+                row.data["new_subcategory"] = (cat_key, sub_key)
+            else:
+                row.errors.append(Msg(f"التصنيف الفرعي «{sub_name}» مش موجود تحت «{cat_name}» — صحّح الاسم أو علّم «أنشئ التصنيفات الناقصة»",
+                                      f"The subcategory «{sub_name}» does not exist under «{cat_name}»: fix the name or tick «Create missing categories»"))
+            return
+        found = ctx.sub_by_name.get(sub_key, [])
+        if len(found) == 1:
+            row.data["subcategory_id"], row.data["category_id"] = found[0]
+        elif len(found) > 1:
+            row.errors.append(Msg(f"التصنيف الفرعي «{sub_name}» موجود تحت أكتر من تصنيف — اكتب التصنيف في نفس السطر",
+                                  f"The subcategory «{sub_name}» exists under several categories: write the category on the same row"))
+        else:
+            row.errors.append(Msg(f"التصنيف الفرعي «{sub_name}» مش موجود — اكتب التصنيف الرئيسي في نفس السطر",
+                                  f"The subcategory «{sub_name}» does not exist: write its category on the same row"))
+
+    def _check_fields(self, ctx: _Ctx, row: Row) -> None:
+        from app.framework.fields import _coerce
+
+        extra = {}
+        for key, f in ctx.fields.items():
+            if key in row.values:
+                try:
+                    extra[f["key"]] = _coerce(f, row.values[key])
+                except HTTPException as exc:
+                    row.errors.append(Msg(str(exc.detail), str(exc.detail)))
+            elif row.action == "create" and f.get("required") and not f.get("hidden"):
+                label = f.get("label") or f["key"]
+                row.errors.append(Msg(f"«{label}» مطلوب للصنف الجديد", f"«{f.get('label_en') or label}» is required for a new product"))
+        row.data["extra"] = extra
+
+    def _check_opening(self, ctx: _Ctx, row: Row) -> None:
+        opening = []
+        for key, w in ctx.warehouses.items():
+            qty = row.values.get(key)
+            if not qty:
+                continue
+            if row.target is not None and (row.target, w.id) in ctx.moved:
+                row.warnings.append(Msg(f"الصنف ليه حركات في «{w.name}» قبل كده، فالرصيد الافتتاحي ليه اتجاهل — استخدم التسويات",
+                                        f"The product already has movements in «{w.name}», so its opening stock there is ignored: use an adjustment"))
+                continue
+            opening.append((w.id, qty))
+        if opening and row.action == "create" and "cost_price" not in row.values:
+            row.warnings.append(Msg("مفيش تكلفة للصنف، فالرصيد الافتتاحي هيتسجل بتكلفة صفر",
+                                    "The product has no cost, so its opening stock is valued at zero"))
+        row.data["opening"] = opening
+
+    async def problems(self, db: AsyncSession, ctx: _Ctx, rows: list[Row]) -> list[Msg]:
+        if not any(r.data.get("opening") for r in rows if not r.errors):
+            return []
+        if not ctx.can_opening:
+            return [Msg("الملف فيه رصيد افتتاحي، وتسجيله محتاج صلاحية «الرصيد الافتتاحي للمخزون» — امسح أعمدة الرصيد أو اطلبها من المدير",
+                        "The file has opening stock, which needs the «Opening stock» permission: remove the stock columns or ask your manager")]
+        from app.dependencies import require_open_period
+
+        try:
+            await require_open_period(db, ctx.user)
+        except HTTPException as exc:
+            return [Msg(f"الرصيد الافتتاحي مش هيتسجل: {exc.detail}", f"Opening stock can't be recorded: {exc.detail}")]
+        return []
+
+    async def before_apply(self, db: AsyncSession, ctx: _Ctx, rows: list[Row]) -> None:
+        """The categories and subcategories the rows need, made once, before any row (a row that is
+        refused later must not take a category another row relies on with it)."""
+        wanted_cats = {r.data["new_category"] for r in rows if r.data.get("new_category")}
+        wanted_cats |= {r.data["new_subcategory"][0] for r in rows if r.data.get("new_subcategory")}
+        for key in sorted(k for k in wanted_cats if k not in ctx.categories):
+            cat = Category(name=ctx.new_categories[key])
+            db.add(cat)
+            await db.flush()
+            ctx.categories[key] = cat.id
+        for cat_key, sub_key in sorted({r.data["new_subcategory"] for r in rows if r.data.get("new_subcategory")}):
+            cat_id = ctx.categories[cat_key]
+            if (cat_id, sub_key) in ctx.subcategories:
+                continue
+            sub = Subcategory(category_id=cat_id, name=ctx.new_subcategories[(cat_key, sub_key)])
+            db.add(sub)
+            await db.flush()
+            ctx.subcategories[(cat_id, sub_key)] = sub.id
+        ctx.options["categories_created"] = len(wanted_cats)
+
+    def _filing(self, ctx: _Ctx, row: Row) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+        cat_id = row.data.get("category_id")
+        if row.data.get("new_category"):
+            cat_id = ctx.categories[row.data["new_category"]]
+        sub_id = row.data.get("subcategory_id")
+        if row.data.get("new_subcategory"):
+            cat_key, sub_key = row.data["new_subcategory"]
+            cat_id = ctx.categories[cat_key]
+            sub_id = ctx.subcategories[(cat_id, sub_key)]
+        return cat_id, sub_id
+
+    async def apply(self, db: AsyncSession, ctx: _Ctx, row: Row) -> None:
+        v = row.values
+        cat_id, sub_id = self._filing(ctx, row)
+        user = ctx.user
+        if row.action == "create":
+            from app.activities.general.modules.inventory.services.products import _clean_extra
+
+            p = Product(name=v["name"], name_en=v.get("name_en"), barcode=v.get("barcode"),
+                        unit=v.get("unit") or DEFAULT_UNIT, retail_price=v.get("retail_price") or Decimal("0"),
+                        wholesale_price=v.get("wholesale_price") or Decimal("0"), cost_price=v.get("cost_price") or Decimal("0"),
+                        category_id=cat_id, subcategory_id=sub_id, tax_code=v.get("tax_code") or "standard",
+                        slug=row.data.get("slug"), description=v.get("description"),
+                        extra=await _clean_extra(db, row.data.get("extra") or {}))
+            db.add(p)
+            await db.flush()
+            row.target = p.id
+        else:
+            p = (await db.execute(select(Product).where(Product.id == row.target))).scalar_one()
+            changes: dict = {}
+            for key in ("name", "name_en", "barcode", "unit", "retail_price", "wholesale_price", "cost_price",
+                        "tax_code", "description"):
+                if key in v and v[key] != getattr(p, key):
+                    changes[key] = v[key]
+            if "slug" in row.data and row.data["slug"] != p.slug:
+                changes["slug"] = row.data["slug"]
+            if cat_id is not None and cat_id != p.category_id:
+                changes["category_id"] = cat_id
+                if sub_id is None and p.subcategory_id is not None:
+                    changes["subcategory_id"] = None  # the old refinement belongs to the old category
+            if sub_id is not None and sub_id != p.subcategory_id:
+                changes["subcategory_id"] = sub_id
+            if row.data.get("extra"):
+                from app.framework.fields import clean_extra
+                from app.framework.hooks import workspace_activity
+
+                changes["extra"] = await clean_extra(db, "product", row.data["extra"], await workspace_activity(db),
+                                                     partial=True, current=p.extra)
+            previous = previous_addresses(p.slug, p.name, getattr(p, "previous_slugs", None),
+                                          changes.get("slug", p.slug), changes.get("name", p.name))
+            if previous is not None:
+                changes["previous_slugs"] = previous
+            for key, value in changes.items():
+                setattr(p, key, value)
+            if changes:
+                await db.flush()
+                logged = {k: (str(val) if not isinstance(val, (str, list, dict)) and val is not None else val)
+                          for k, val in changes.items() if k != "previous_slugs"}
+                await audit_log(db, "product", "update", user.id, user.full_name, p.id, logged, "تعديل المنتج (استيراد من ملف)")
+                from app.platform.community.events import publish
+
+                ctx.hooks += await publish(db, "product.updated", {"id": str(p.id), "code": p.code, "name": p.name,
+                                                                   "retail_price": str(p.retail_price), "is_active": p.is_active})
+            else:
+                row.data["unchanged"] = True
+        for warehouse_id, qty in row.data.get("opening") or []:
+            cost = v.get("cost_price") if v.get("cost_price") is not None else Decimal("0")
+            data = StockMovementCreate(product_id=p.id, warehouse_id=warehouse_id, movement_type=MovementType.opening_stock,
+                                       qty=qty, unit_cost=cost, note=OPENING_NOTE)
+            mv = await stock_service.record_movement(db, data, user.id)
+            await audit_log(db, "stock", "adjustment", user.id, user.full_name, mv.id,
+                            {"product_id": str(p.id), "warehouse_id": str(warehouse_id), "qty": str(qty),
+                             "type": "opening_stock"}, OPENING_NOTE)
+            ctx.movements += 1
+
+    async def finish(self, db: AsyncSession, ctx: _Ctx, rows: list[Row], file_name: str) -> None:
+        user = ctx.user
+        await audit_log(db, "import", "products", user.id, user.full_name, None,
+                        {**summary_of(rows), "file": file_name[:200], "opening_movements": ctx.movements,
+                         "categories_created": ctx.options.get("categories_created", 0),
+                         "match_by": ctx.options["match_by"], "existing": ctx.options["existing"]},
+                        "استيراد أصناف من ملف")
+
+    def after_commit(self, ctx: _Ctx) -> None:
+        from app.platform.community.events import deliver_soon
+
+        deliver_soon(ctx.hooks)
