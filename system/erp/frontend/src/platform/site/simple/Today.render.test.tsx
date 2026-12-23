@@ -6,7 +6,7 @@ import SimpleStudio from './SimpleStudio';
 import {setUILang} from '../studio/uiStrings';
 import {rememberSimpleLang} from './simpleStrings';
 import type {SimpleState} from './simpleApi';
-import type {PublishState} from './publishModel';
+import type {CheckItem,PublishState} from './publishModel';
 import type {Today} from './todayModel';
 import {message,order,request,tracking} from './todayFixture';
 
@@ -61,11 +61,11 @@ afterEach(()=>{cleanup();vi.unstubAllGlobals();setUILang('en')});
 
 async function openToday(){
  render(h(SimpleStudio,{apiBase:'/api',initialState:live}));
- const card=await screen.findByRole('region',{name:'النهارده في موقعك'});
+ const card=await screen.findByRole('region',{name:'اللي وصلك من موقعك'});
  return card;
 }
 
-describe('«النهارده في موقعك»',()=>{
+describe('«اللي وصلك من موقعك»',()=>{
  it('shows a card on the site’s home with what is new since the last visit',async()=>{
   const card=await openToday();
   expect(within(card).getByText('من آخر مرة فتحت')).toBeTruthy();
@@ -91,16 +91,38 @@ describe('«النهارده في موقعك»',()=>{
   expect(within(o).getByText('1,855 ج.م')).toBeTruthy();
   expect(within(o).getByText('مستني تأكيدك')).toBeTruthy();
   expect(within(o).getByText('رامة 8 جيجا، ماوس M90 × 2',{exact:false})).toBeTruthy();
-  const wa=within(o).getByRole('link',{name:'كلّم العميل على واتساب'}) as HTMLAnchorElement;
+  // WhatsApp: a ready reply first, in the customer's language, then the chat.
+  fireEvent.click(within(o).getByRole('button',{name:'كلّم العميل على واتساب'}));
+  const sheet=await screen.findByRole('dialog',{name:'ابعت للعميل على واتساب'});
+  expect(within(sheet).getByRole('radio',{name:'تواصل عادي'}).getAttribute('aria-checked')).toBe('true');
+  let wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
   expect(wa.target).toBe('_blank');
   expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=أهلاً منى علي، معاك وريا. بخصوص طلبك رقم ORD-202612-4919 من موقعنا.');
+  fireEvent.click(within(sheet).getByRole('radio',{name:'خرج للتوصيل'}));
+  wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
+  expect(decodeURIComponent(wa.href)).toContain('طلبك رقم ORD-202612-4919 خرج للتوصيل وهيوصلك قريب. المطلوب عند الاستلام 1,855 ج.م.');
+  fireEvent.click(within(sheet).getByRole('button',{name:'English'}));
+  wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
+  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=Hello منى علي, this is Wirya. Your order ORD-202612-4919 is out for delivery and will reach you soon. Amount due on delivery: EGP 1,855.');
+  fireEvent.click(within(sheet).getByRole('button',{name:'اقفل'}));
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect((within(o).getByRole('link',{name:'افتح في ميزان'}) as HTMLAnchorElement).getAttribute('href')).toBe('/website');
   expect((within(rows[2]).getByRole('link',{name:'افتح في ميزان'}) as HTMLAnchorElement).getAttribute('href')).toBe('/helpdesk');
 
+  // The counts at the top follow the list: what is new, then what still waits on the owner.
+  const sum=()=>document.querySelector('.td-sum')!.textContent;
+  expect(sum()).toContain('طلب جديد · طلب خدمة جديد · عميل سأل على جهازه');
+  expect(sum()).toContain('طلب مستني تأكيدك · طلب خدمة مستني مكالمتك · رسالة لسه ما اتقرتش');
+  const chip=(name:RegExp)=>screen.getByRole('button',{name});
+  expect(chip(/^الطلبات/).textContent).toBe('الطلبات1');
   fireEvent.click(within(o).getByRole('button',{name:'أكّد الطلب'}));
   await waitFor(()=>expect(within(o).getByText('مؤكد')).toBeTruthy());
   expect(calls.filter(c=>c.method==='POST'&&c.path==='/site/orders/o1/status').map(c=>c.body)).toEqual([{status:'confirmed'}]);
   expect(screen.getByText('اتأكد الطلب')).toBeTruthy();
+  expect(sum()).not.toContain('طلب جديد ·');
+  expect(sum()).not.toContain('طلب مستني تأكيدك');
+  expect(chip(/^الطلبات/).textContent).toBe('الطلبات');
+  expect(within(o).queryByText('جديد')).toBeNull();
   fireEvent.click(within(o).getByRole('button',{name:'ابدأ التحضير'}));
   await waitFor(()=>expect(within(o).getByRole('button',{name:'خرج للتوصيل'})).toBeTruthy());
 
@@ -109,13 +131,17 @@ describe('«النهارده في موقعك»',()=>{
   expect(calls.find(c=>c.method==='PATCH')?.body).toEqual({status:'contacted'});
   fireEvent.click(within(rows[1]).getByRole('button',{name:'علّمها اتقرت'}));
   await waitFor(()=>expect(within(rows[1]).getByText('اتقرت')).toBeTruthy());
-  expect(within(rows[0]).queryByRole('button')).toBeNull();
+  expect(sum()).toContain('عميل سأل على جهازه');
+  expect(sum()).not.toContain('مستني');
+  // A tracking check has no step; WhatsApp and the ERP are still there.
+  expect(rows[0].querySelector('.td-step')).toBeNull();
+  expect(within(rows[0]).getByRole('button',{name:'كلّم العميل على واتساب'})).toBeTruthy();
 
   // Filters by kind.
   fireEvent.click(screen.getByRole('button',{name:/^الطلبات/}));
   expect(within(screen.getByRole('list',{name:'اللي وصلك من الموقع'})).getAllByRole('listitem').map(r=>r.getAttribute('data-kind'))).toEqual(['order']);
   fireEvent.click(screen.getByRole('button',{name:'ارجع لموقعك'}));
-  await screen.findByRole('region',{name:'النهارده في موقعك'});
+  await screen.findByRole('region',{name:'اللي وصلك من موقعك'});
  });
 
  async function openOrder(){
@@ -203,7 +229,7 @@ describe('«النهارده في موقعك»',()=>{
   routes['GET /site/orders/stock-warehouse']=()=>({json:noWarehouse});
   routes['POST /site/orders/stock-warehouse']=()=>{made=true;return {json:noWarehouse}};
   render(h(SimpleStudio,{apiBase:'/api',initialState:live}));
-  fireEvent.click(within(await screen.findByRole('region',{name:'Today on your site'})).getByRole('button',{name:'Open orders and messages'}));
+  fireEvent.click(within(await screen.findByRole('region',{name:'What came in from your site'})).getByRole('button',{name:'Open orders and messages'}));
   const o=within(await screen.findByRole('list',{name:'What came in from your site'})).getAllByRole('listitem')[3];
   fireEvent.click(within(o).getByRole('button',{name:'Confirm the order'}));
   fireEvent.click(await within(o).findByRole('button',{name:'Make a “Shop” warehouse and use it'}));
@@ -214,10 +240,10 @@ describe('«النهارده في موقعك»',()=>{
  it('hides what the account may not see and says who to ask, in English too',async()=>{
   setUILang('en');rememberSimpleLang('en');
   const limited:Today={...full,since:null,sections:{orders:{allowed:false},requests:{allowed:true,can_act:false,new:1,waiting:1},messages:{allowed:false},tracking:{allowed:false}},
-   items:[{...request,next:null}]};
+   items:[{...request,next:null,name:'Karim',service:'Laptop repair',note:'Screen is broken',lang:'en'}]};
   routes['GET /site/simple/today']=(_b,q)=>({json:q.includes('items=false')?{...limited,items:null}:limited});
   render(h(SimpleStudio,{apiBase:'/api',initialState:live}));
-  const card=await screen.findByRole('region',{name:'Today on your site'});
+  const card=await screen.findByRole('region',{name:'What came in from your site'});
   expect(within(card).getByText('in the last 7 days')).toBeTruthy();
   expect(within(card).getByText('one new service request')).toBeTruthy();
   fireEvent.click(within(card).getByRole('button',{name:'Open orders and messages'}));
@@ -225,8 +251,15 @@ describe('«النهارده في موقعك»',()=>{
   const rows=within(list).getAllByRole('listitem');
   expect(rows.map(r=>r.getAttribute('data-kind'))).toEqual(['request']);
   expect(within(rows[0]).getByText('Waiting for your call')).toBeTruthy();
-  expect(within(rows[0]).queryByRole('button')).toBeNull();
-  expect(within(rows[0]).getByRole('link',{name:'WhatsApp the customer'})).toBeTruthy();
+  expect(within(rows[0]).queryByRole('button',{name:'I contacted them'})).toBeNull();
+  // The customer wrote in English: the reply is English, whatever the site's first language.
+  fireEvent.click(within(rows[0]).getByRole('button',{name:'WhatsApp the customer'}));
+  const sheet=await screen.findByRole('dialog',{name:'Send the customer a WhatsApp message'});
+  expect(within(sheet).getByText('The customer wrote in English')).toBeTruthy();
+  expect(within(sheet).getByRole('radio',{name:'Request received'}).getAttribute('aria-checked')).toBe('true');
+  expect(decodeURIComponent((within(sheet).getByRole('link',{name:'Open WhatsApp'}) as HTMLAnchorElement).href))
+   .toBe('https://wa.me/201112223333?text=Hello Karim, this is Wirya. We received your request ENQ-0A1B2C3D4E (Laptop repair) from our website. We will look at it and get back to you.');
+  expect(screen.getByText('The last 7 days, and what still waits on you',{selector:'.sm-ttl small'})).toBeTruthy();
   expect(screen.getByText('Site orders are hidden from this account. Ask the shop owner.')).toBeTruthy();
  });
 
@@ -238,5 +271,32 @@ describe('«النهارده في موقعك»',()=>{
   fireEvent.click(await screen.findByRole('button',{name:'انشر الموقع'}));
   fireEvent.click(await screen.findByRole('button',{name:'شوف الطلبات والرسايل'}));
   expect(await screen.findByRole('list',{name:'اللي وصلك من الموقع'})).toBeTruthy();
+ });
+
+ it('offers the contact form’s phone field, and «انشر» once it is in the draft',async()=>{
+  const withSuggestion:Today={...full,suggestions:[{id:'contact_phone',count:1,pages:1,draft:false,page:{ar:'تواصل معنا'}}]};
+  routes['GET /site/simple/today']=(_b,q)=>({json:q.includes('items=false')?{...withSuggestion,items:null}:withSuggestion});
+  routes['POST /site/simple/contact-phone']=()=>({json:published});
+  const card=await openToday();
+  fireEvent.click(within(card).getByRole('button',{name:'افتح الطلبات والرسايل'}));
+  expect(await screen.findByText('فورم التواصل مفيهوش خانة موبايل: ضيفها؟')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'ضيف خانة الموبايل'}));
+  expect(await screen.findByText('خانة الموبايل اتضافت لفورم التواصل في المسودة')).toBeTruthy();
+  expect(calls.filter(c=>c.path==='/site/simple/contact-phone').map(c=>c.body)).toEqual([{}]);
+  fireEvent.click(screen.getByRole('button',{name:'انشر'}));
+  expect(await screen.findByText('قبل ما تنشر')).toBeTruthy();
+ });
+
+ it('names the form in the publish checklist and adds the field with the list’s token',async()=>{
+  const item={id:'contact_phone',level:'can_wait',ok:false,count:1,draft:false,fix:{kind:'action',action:'contact_phone'}} as CheckItem;
+  routes['GET /site/simple/publish']=()=>({json:{...published,checklist:[item]}});
+  routes['POST /site/simple/contact-phone']=()=>({json:{...published,checklist:[{...item,ok:true,draft:true,fix:null}],pending:[{id:'c',slug:'contact',role:'contact',titles:{ar:'تواصل معنا'},reason:'changed',private:false}]}});
+  render(h(SimpleStudio,{apiBase:'/api',initialState:live}));
+  fireEvent.click(await screen.findByRole('button',{name:'انشر'}));
+  expect(await screen.findByText('فورم التواصل مفيهوش خانة موبايل: ضيفها؟')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'ضيف خانة الموبايل'}));
+  expect(await screen.findByText('فورم التواصل هيطلب رقم الموبايل')).toBeTruthy();
+  expect(screen.getByText('ضفنا خانة الموبايل لفورم التواصل في المسودة. بتظهر للعملاء لما تنشر.')).toBeTruthy();
+  expect(calls.filter(c=>c.path==='/site/simple/contact-phone').map(c=>c.body)).toEqual([{state_token:'c'.repeat(64)}]);
  });
 });

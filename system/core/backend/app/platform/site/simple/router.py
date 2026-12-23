@@ -12,7 +12,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 
-from . import menu
+from . import contact_phone, menu
 from . import publish as publisher
 from . import sections
 from . import service
@@ -94,6 +94,13 @@ async def drop_home_title(data: titles.HomeTitleIn, db: AsyncSession = Depends(g
                           user: User = Depends(require_enabled)):
     """«احذف العنوان المكرر» on the home page: its title card leaves the draft. Answers the checklist."""
     return await titles.drop_home_title(db, data, user)
+
+
+@router.post("/contact-phone")
+async def add_contact_phone(data: contact_phone.ContactPhoneIn, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(require_enabled)):
+    """«ضيف خانة الموبايل»: the phone field on in every contact form's draft. Answers the checklist."""
+    return await contact_phone.add_phone(db, data, user)
 
 
 @router.get("/translations")

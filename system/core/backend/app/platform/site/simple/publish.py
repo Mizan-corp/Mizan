@@ -33,7 +33,7 @@ from app.platform.site import service as site_service
 from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.tenancy.context import current_tenant_id
 
-from . import kit, menu, titles
+from . import contact_phone, kit, menu, titles
 from .service import MSG_STALE, Snapshot, _marks, load_snapshot, state_token
 
 log = logging.getLogger(__name__)
@@ -465,6 +465,13 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
         items.append(_item("home_title", "can_wait", False, count=card["count"], title=card["title"],
                            hero=card["hero"], page=home.slug,
                            fix={"kind": "action", "action": "home_title", "node_id": card["node_id"]}))
+
+    # Contact forms that don't ask for a phone, so their messages can't be answered on WhatsApp.
+    contact = contact_phone.survey(live)
+    if contact is not None:
+        items.append(_item("contact_phone", "can_wait", contact["draft"], count=contact["count"],
+                           on_page=contact["page"], draft=contact["draft"],
+                           fix=None if contact["draft"] else {"kind": "action", "action": "contact_phone"}))
 
     worst, worst_dead, total = None, 0, 0
     for page in live:

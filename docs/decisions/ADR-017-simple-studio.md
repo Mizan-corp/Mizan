@@ -501,6 +501,29 @@ for it, built only on records and endpoints the ERP already has.
   number says so instead.
 - **Out of scope:** push notifications, sound, and changing anything the ERP screens do not
   already allow.
+- **As changed after owner trial round 6:**
+  - **Name.** The screen is called «اللي وصلك من موقعك», with «آخر 7 أيام، واللي لسه
+    مستنيك» under it, because it is not just today. The editor's bar button is «اللي وصلك».
+  - **Counts.** The counts at the top are worked out from the list as it stands: what is new,
+    then what still waits on the owner (orders to confirm, requests to call back, messages to
+    read). An item the owner acts on stops counting as new and drops out of the waiting
+    counts, with no reload. «جديد» agrees with its noun («رسالة تواصل جديدة»).
+  - **WhatsApp.** The button opens ready replies before WhatsApp: for an order, «اتأكد
+    الطلب», «خرج للتوصيل» and «جاهز للاستلام»; for a request, «وصلنا الطلب» and «هنكلمك»;
+    plus a general message for every kind. The fitting reply is picked first. The message is
+    in the customer's language, and the owner can switch it.
+    - Orders, requests and messages record no page language, so the customer's own words
+      decide: whichever of Arabic or English letters there are more of (`today.customer_lang`,
+      returned as `lang`). With no letters at all, it falls back to the site's first language.
+    - No table or column was added.
+  - **The contact form's phone field.** Contact forms made before the kits asked for a phone
+    are named «فورم التواصل مفيهوش خانة موبايل: ضيفها؟» in three places: the Simple checklist
+    (`contact_phone`, can wait), «اللي وصلك» (`suggestions`), and the advanced Studio's publish
+    dialog.
+    - `POST /site/simple/contact-phone` (`simple/contact_phone.py`, `site.manage`) turns the
+      optional field on in each page's draft. Each draft is snapshotted first, and the change is
+      audited as `site_simple_contact_phone`. The field goes public with «انشر».
+    - A one-line request band (`layout: "inline"`) is not a contact form and is left alone.
 
 ## Test plan
 - **Backend unit tests** (`system/core/backend/tests/`, plain pytest with mocked sessions like

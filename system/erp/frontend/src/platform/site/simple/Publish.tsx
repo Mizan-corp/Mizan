@@ -103,8 +103,13 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
   if(!s||busy)return;
   setBusy(true);setFailure(null);setNote('');
   try{
-   setState(await client.homeTitle(s.state_token,fix.node_id));
-   setNote(t('شلنا العنوان المكرر من مسودة الصفحة الرئيسية. بيتشال من الموقع لما تنشر، وتقدر ترجّعه من المسودات المحفوظة في الوضع المتقدّم.'));
+   if(fix.action==='contact_phone'){
+    setState(await client.contactPhone(s.state_token));
+    setNote(t('ضفنا خانة الموبايل لفورم التواصل في المسودة. بتظهر للعملاء لما تنشر.'));
+   }else{
+    setState(await client.homeTitle(s.state_token,fix.node_id));
+    setNote(t('شلنا العنوان المكرر من مسودة الصفحة الرئيسية. بيتشال من الموقع لما تنشر، وتقدر ترجّعه من المسودات المحفوظة في الوضع المتقدّم.'));
+   }
   }catch(e){
    const err=e instanceof PublishError?e:new PublishError(0,'',null);
    if(err.status===409&&(await load()))setNote(t('الموقع اتغيّر من مكان تاني. راجعنا القايمة تاني.'));

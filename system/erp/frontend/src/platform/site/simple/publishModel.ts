@@ -12,7 +12,8 @@ export type Fix =
  | {kind:'erp';path:string}
  | {kind:'advanced';page_id:string|null}
  /** Done right from the list (round 5: the home page's extra title card). */
- | {kind:'action';action:'home_title';node_id:string};
+ | {kind:'action';action:'home_title';node_id:string}
+ | {kind:'action';action:'contact_phone'};
 
 export type CheckItem = {
  id:'products'|'prices'|'photos'|'translation'|'phone'|'pages'|'links'|'services'|string;
@@ -87,6 +88,8 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   publish:(s:Pick<PublishState,'audience_version'|'state_token'>)=>call<PublishResult>('POST',{audience_version:s.audience_version,state_token:s.state_token}),
   /** «احذف العنوان المكرر» on the home page; answers the list again. */
   homeTitle:(stateToken:string,nodeId:string)=>call<PublishState>('POST',{state_token:stateToken,node_id:nodeId},'/site/simple/home-title'),
+  /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
+  contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
  };
 }
 export type PublishClient=ReturnType<typeof createPublishClient>;
@@ -183,6 +186,9 @@ export function itemView(i:CheckItem):ItemView{
    return {tone,title:tf('الصفحة الرئيسية فيها عنوانين رئيسيين: «{title}» و«{hero}»',{title:say(i.title),hero:say(i.hero)}),
     detail:tf('عنوان الصفحة «{title}» فوق الواجهة مش محتاجه الزائر. بنشيله من المسودة، ويتشال من الموقع لما تنشر.',{title:say(i.title)}),action:t('احذف العنوان المكرر')};
   }
+  case 'contact_phone':
+   if(i.ok)return {tone,title:t('فورم التواصل هيطلب رقم الموبايل'),detail:t('الخانة بتظهر للعملاء مع النشر ده'),action:''};
+   return {tone,title:t('فورم التواصل مفيهوش خانة موبايل: ضيفها؟'),detail:t('من غيرها متقدرش ترد على رسايل الموقع على واتساب. الخانة اختيارية للعميل.'),action:t('ضيف خانة الموبايل')};
   default:
    return {tone,title:i.id,detail:'',action:fix};
  }

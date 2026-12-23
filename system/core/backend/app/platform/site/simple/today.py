@@ -76,6 +76,22 @@ def wa_digits(phone: str | None) -> str | None:
     return digits if digits and 8 <= len(digits) <= 15 else None
 
 
+def customer_lang(*texts: str | None) -> str | None:
+    """The language the customer wrote in: Arabic or English letters, whichever there are more of.
+    Orders, requests and messages record no page language, so their own words decide; None when
+    they hold no letters at all (the screen then uses the site's first language)."""
+    arabic = latin = 0
+    for text in texts:
+        for ch in text or "":
+            if "\u0600" <= ch <= "\u06ff":
+                arabic += 1
+            elif ch.isascii() and ch.isalpha():
+                latin += 1
+    if not arabic and not latin:
+        return None
+    return "ar" if arabic >= latin else "en"
+
+
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
@@ -135,6 +151,8 @@ def _order(o, since) -> dict:
         "amount": float(o.total_amount or 0), "payment": o.payment_method, "paid": o.payment_status == "paid",
         "name": o.customer_name or "", "phone": o.customer_phone or "", "wa": wa_digits(o.customer_phone),
         "address": o.delivery_address, "note": o.notes, "lines": lines,
+        "delivery": o.delivery_type or "delivery",
+        "lang": customer_lang(o.customer_name, o.delivery_address, o.notes),
     }
 
 
@@ -146,6 +164,7 @@ def _request(r, since, can_act: bool) -> dict:
         "waiting": r.status == "new",
         "name": r.name or "", "phone": r.phone or "", "wa": wa_digits(r.phone),
         "service": r.service_name or "", "note": r.note or "",
+        "lang": customer_lang(r.name, r.note),
     }
 
 
@@ -158,6 +177,7 @@ def _message(s, slug, since) -> dict:
         "next": None if s.read_at else "read", "waiting": s.read_at is None,
         "name": payload.get("name") or "", "phone": phone, "wa": wa_digits(phone),
         "email": payload.get("email") or "", "message": payload.get("message") or "", "page": slug,
+        "lang": customer_lang(payload.get("name"), payload.get("message")),
     }
 
 
@@ -170,6 +190,7 @@ def _tracking(lookup, req, times: int, since) -> dict:
         "new": _is_new(lookup.created_at, since), "status": step_key, "next": None, "waiting": False,
         "name": req.customer_name or "", "phone": req.customer_phone or "", "wa": wa_digits(req.customer_phone),
         "device": req.device_label or "", "times": times, "request_id": str(req.id),
+        "lang": customer_lang(req.customer_name),
     }
 
 
@@ -250,9 +271,21 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
         sections["messages"] = {"allowed": False}
         sections["tracking"] = {"allowed": False}
 
+    suggestions = []
+    if manage:
+        # «فورم التواصل مفيهوش خانة موبايل: ضيفها؟» (contact_phone.py), for whoever can fix it.
+        from app.platform.site.models import SitePage
+
+        from . import contact_phone
+        pages = (await db.execute(select(SitePage).where(SitePage.tenant_id == tid,
+                                                         SitePage.status != "archived"))).scalars().all()
+        found = contact_phone.survey(pages)
+        if found is not None:
+            suggestions.append({"id": "contact_phone", **found})
+
     items.sort(key=lambda i: i["at"] or "", reverse=True)
     return {"now": now.isoformat(), "since": _iso(seen), "window_days": WINDOW_DAYS,
-            "sections": sections, "items": items if with_items else None}
+            "sections": sections, "items": items if with_items else None, "suggestions": suggestions}
 
 
 class SeenIn(BaseModel):

@@ -65,3 +65,15 @@
  .td{max-width:1040px}
  .td-list{grid-template-columns:1fr 1fr;align-items:start}
 }
+/* owner trial round 6: what still waits, the contact form suggestion, the ready replies */
+.td-sum p{margin:0}
+.td-sum-wait{color:#8a5c0e;font-size:14px;font-weight:600;margin-top:2px!important}
+.td-chips b:not(:empty){background:var(--teal);color:#fff;border-radius:999px;min-width:20px;padding:0 6px;font-size:12px;line-height:20px;display:inline-block;text-align:center;opacity:1;margin-inline-start:6px}
+.td-suggest{display:grid;gap:8px;padding:14px 16px 16px;border-color:var(--amber);background:var(--amber-tint)}
+.td-suggest.is-done{border-color:var(--teal-soft);background:var(--teal-tint)}
+.td-suggest .mz-btn{justify-self:start;min-height:44px}
+.td-reply .sm-opt{min-height:48px}
+.td-reply-lang{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-weight:600}
+.td-reply-lang small{font-weight:400;color:var(--ink-2);font-size:12.5px}
+.td-reply-text{margin:0;background:#E7F6EC;border-radius:12px 12px 4px 12px;padding:12px 14px;color:var(--ink)!important;line-height:1.7;white-space:pre-line}
+.td-reply .td-wa{text-decoration:none;justify-content:center}

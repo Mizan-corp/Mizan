@@ -168,6 +168,7 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((order['status'], order['next'], order['amount'], order['name'], order['wa']),
                          ('pending', 'confirmed', 1855.0, 'منى علي', '201012345678'))
         self.assertEqual(order['lines'], [{'name': 'رامة 8 جيجا', 'qty': 1}, {'name': 'ماوس M90', 'qty': 1}])
+        self.assertEqual((order['lang'], order['delivery']), ('ar', 'delivery'))
         self.assertTrue(order['new'])
         request = next(i for i in out['items'] if i['kind'] == 'request')
         self.assertEqual((request['service'], request['next'], request['wa']), ('صيانة لابتوب', 'contacted', '201112223333'))
@@ -183,6 +184,8 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s['requests'], {'allowed': True, 'can_act': True, 'new': 1, 'waiting': 1})
         self.assertEqual(s['messages'], {'allowed': True, 'can_act': True, 'new': 1, 'waiting': 1})
         self.assertEqual(s['tracking'], {'allowed': True, 'can_act': False, 'new': 1, 'waiting': 0})
+        # The contact page here has no form block: nothing to suggest.
+        self.assertEqual(out['suggestions'], [])
 
         counts = (await self.call('GET', '/site/simple/today?items=false')).json()
         self.assertIsNone(counts['items'])

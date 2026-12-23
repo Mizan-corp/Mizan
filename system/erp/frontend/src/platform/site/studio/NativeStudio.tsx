@@ -3,6 +3,7 @@ import {missingCopyCounts,missingCopyElements,pickContentLanguage} from './conte
 import {deadLinkCount} from './deadLinks';
 import CardLanguageGaps from './CardLanguageGaps';
 import {duplicateTitle,withoutBlockTitle} from './duplicateTitle';
+import {formsWithoutPhone,withContactPhone} from './contactPhone';
 import NativeCardControls, {NativeCardHint} from './NativeCardControls';
 import {previewFailure} from './previewFailure';
 import NativeCardRepeatControls from './NativeCardRepeatControls';
@@ -285,6 +286,15 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
     setHistory(next);
     await saveFrom(next);
   };
+  // «ضيف خانة الموبايل»: the contact form asks for an optional phone, in one undo step, saved.
+  const addContactPhone=async()=>{
+    if(!history||!formsWithoutPhone(history.tree).length)return;
+    let tree:PageNode;
+    try{tree=withContactPhone(history.tree)}catch(e){setPubError(e instanceof Error?e.message:t('مقدرناش نضيف خانة الموبايل.'));return}
+    const next={tree,past:[...history.past.slice(-29),history.tree],future:[]};
+    setHistory(next);
+    await saveFrom(next);
+  };
   const openPublish=async()=>{
     if(!page)return;
     setPublishOpen(true);setPubDone(false);setPubError('');setPubRefusal('');setPubApprove(false);
@@ -488,6 +498,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
       <li className={!dirty&&!moduleDirty&&!sharedDirty?'ok':'warn'}>{!dirty&&!moduleDirty&&!sharedDirty?t('كل التغييرات محفوظة'):<>{t('في تغييرات لسه مش محفوظة. النشر بياخد آخر نسخة محفوظة بس.')} <button className="mz-inline" disabled={busy} onClick={()=>void save()}>{t('احفظ دلوقتي')}</button></>}</li>
       <li className={Object.values(titles).some(x=>typeof x==='string'&&x.trim())?'ok':'warn'}>{Object.values(titles).some(x=>typeof x==='string'&&x.trim())?t('الصفحة ليها عنوان'):t('الصفحة محتاجة عنوان قبل النشر')}</li>
       {(()=>{const dup=duplicateTitle(history?.tree??page.draft_tree,uiLang);return dup&&<li className="warn mz-publish-duptitle"><span>{t('العنوان ظاهر مرتين:')} <b dir="auto">«{dup.pageTitle}»</b> {t('وتحته على طول')} <b dir="auto">«{dup.blockTitle}»</b>. <button className="mz-inline" disabled={busy||pubBusy||conflict} onClick={()=>void dropDuplicateTitle()}>{t('احذف العنوان المكرر')}</button><small>{t('عنوان الصفحة بيفضل، وعنوان البلوك اللي تحته بيتشال من النسختين وبيتحفظ. «تراجع» بيرجّعه.')}</small></span></li>})()}
+      {formsWithoutPhone(history?.tree??page.draft_tree).length>0&&<li className="warn mz-publish-phone"><span>{t('فورم التواصل مفيهوش خانة موبايل: ضيفها؟')} <button className="mz-inline" disabled={busy||pubBusy||conflict} onClick={()=>void addContactPhone()}>{t('ضيف خانة الموبايل')}</button><small>{t('من غيرها متقدرش ترد على رسايل الموقع على واتساب. الخانة اختيارية للعميل، وبتتحفظ، و«تراجع» بيشيلها.')}</small></span></li>}
       <li className="info">{page.published?t('الصفحة منشورة قبل كده. النشر بيحدّث النسخة العامة وبيحفظ نسخة جديدة.'):t('أول نشرة للصفحة دي. كل نشر بيتحفظ كنسخة تقدر ترجع لها.')}</li>
       </ul>
       {(() => {

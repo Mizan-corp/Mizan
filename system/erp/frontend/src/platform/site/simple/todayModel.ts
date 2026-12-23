@@ -1,6 +1,7 @@
-// «النهارده في موقعك» (ADR-017 A1): the shapes of GET /site/simple/today, the existing ERP
-// endpoints its one-tap actions call, and the plain words the screen shows. Pure, so the wording,
-// the WhatsApp message and the next step are tested without a browser.
+// «اللي وصلك من موقعك» (ADR-017 A1; first called «النهارده في موقعك»): the shapes of
+// GET /site/simple/today, the existing ERP endpoints its one-tap actions call, and the plain words
+// the screen shows. Pure, so the wording, the WhatsApp replies and the next step are tested
+// without a browser.
 import {SiteApiError,siteRequestHeaders} from '../studio/sitePages';
 import {getUILang} from '../studio/uiStrings';
 import {t,tf} from './simpleStrings';
@@ -9,8 +10,10 @@ import {stockWarehouseCalls} from './orderWarehouse';
 
 export type TodayKind='order'|'request'|'message'|'tracking';
 
-type Base={id:string;ref:string|null;at:string|null;new:boolean;status:string;next:string|null;waiting:boolean;name:string;phone:string;wa:string|null};
-export type OrderItem=Base&{kind:'order';amount:number;payment:string;paid:boolean;address:string|null;note:string|null;lines:{name:string;qty:number}[]};
+export type Lang='ar'|'en';
+/** `lang`: the language the customer wrote in (today.customer_lang), null when they wrote no letters. */
+type Base={id:string;ref:string|null;at:string|null;new:boolean;status:string;next:string|null;waiting:boolean;name:string;phone:string;wa:string|null;lang?:Lang|null};
+export type OrderItem=Base&{kind:'order';amount:number;payment:string;paid:boolean;address:string|null;note:string|null;lines:{name:string;qty:number}[];delivery?:string};
 export type RequestItem=Base&{kind:'request';service:string;note:string};
 export type MessageItem=Base&{kind:'message';email:string;message:string;page:string|null};
 export type TrackingItem=Base&{kind:'tracking';device:string;times:number;request_id:string};
@@ -18,7 +21,10 @@ export type TodayItem=OrderItem|RequestItem|MessageItem|TrackingItem;
 
 export type Section={allowed:boolean;can_act?:boolean;new?:number;waiting?:number;module?:boolean};
 export type SectionName='orders'|'requests'|'messages'|'tracking';
-export type Today={now:string;since:string|null;window_days:number;sections:Partial<Record<SectionName,Section>>;items:TodayItem[]|null};
+/** «فورم التواصل مفيهوش خانة موبايل» (simple/contact_phone.py): `draft` when the field is on in the
+    draft and waits for «انشر». */
+export type Suggestion={id:'contact_phone';count:number;pages:number;draft:boolean;page:Partial<Record<Lang,string>>};
+export type Today={now:string;since:string|null;window_days:number;sections:Partial<Record<SectionName,Section>>;items:TodayItem[]|null;suggestions?:Suggestion[]};
 
 export const SECTION_OF:Record<TodayKind,SectionName>={order:'orders',request:'requests',message:'messages',tracking:'tracking'};
 export const SECTIONS:SectionName[]=['orders','requests','messages','tracking'];
@@ -50,6 +56,8 @@ export function createTodayClient(options:{baseUrl:string;fetchImpl?:FetchLike})
   requestStatus:(id:string,status:'contacted'|'closed')=>call<{status:string}>('PATCH',`/helpdesk/enquiries/${encodeURIComponent(id)}/status`,{status}),
   /** The Website tab's messages inbox. */
   messageRead:(id:string)=>call<{read_at:string|null}>('POST',`/site/forms/submissions/${encodeURIComponent(id)}/read`),
+  /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft (public after «انشر»). */
+  contactPhone:()=>call<unknown>('POST','/site/simple/contact-phone',{}),
  };
 }
 export type TodayClient=ReturnType<typeof createTodayClient>;
@@ -64,6 +72,8 @@ const MESSAGE_STATUS:Record<string,string>={unread:'لسه ما اتقرتش',re
 const TRACK_STEP:Record<string,string>={received:'تم الاستلام',diagnosis:'الفحص والتشخيص',waiting_parts:'بانتظار قطع غيار',repairing:'جارٍ الإصلاح',ready:'جاهز للاستلام',delivered:'تم التسليم',cancelled:'ملغي'};
 const ORDER_NEXT:Record<string,string>={confirmed:'أكّد الطلب',preparing:'ابدأ التحضير',out_for_delivery:'خرج للتوصيل',completed:'العميل استلمه'};
 const NEXT_DONE:Record<string,string>={cancelled:'اتلغى الطلب',confirmed:'اتأكد الطلب',preparing:'الطلب بيتحضّر',out_for_delivery:'الطلب خرج للتوصيل',completed:'الطلب اتسلّم',contacted:'اتسجّل إنك كلمته',read:'اتعلّمت إنها اتقرت'};
+/** The card's «جديد» agrees with what it names: «رسالة تواصل جديدة», «متابعة جهاز جديدة». */
+export const NEW_BADGE:Record<TodayKind,string>={order:'جديد',request:'جديد',message:'جديدة',tracking:'جديدة'};
 export const KIND_LABEL:Record<TodayKind,string>={order:'طلب',request:'طلب خدمة',message:'رسالة تواصل',tracking:'متابعة جهاز'};
 export const SECTION_LABEL:Record<SectionName,string>={orders:'الطلبات',requests:'طلبات الخدمة',messages:'الرسايل',tracking:'متابعة الصيانة'};
 /** Who to ask when a kind is hidden from this account (never an error). */
@@ -98,15 +108,33 @@ export function nextAction(i:TodayItem):{to:string;label:string;done:string}|nul
 /** An order may still be cancelled until the customer has it. */
 export function canCancel(i:TodayItem):boolean{return i.kind==='order'&&i.status!=='completed'&&i.status!=='cancelled'}
 
-/** The item after its step is done, without waiting for the list to come back. */
+/** The item after its step is done, without waiting for the list to come back. The owner has
+    dealt with it, so it is no longer counted as new. */
 export function afterStep(i:TodayItem,to:string):TodayItem{
  if(i.kind==='order'){
-  const after:Record<string,string|null>={confirmed:'preparing',preparing:'out_for_delivery',out_for_delivery:'completed',completed:null};
-  return {...i,status:to,next:after[to]??null,waiting:to!=='completed'&&to!=='cancelled',paid:i.paid||(to==='completed'&&i.payment==='cod')};
+  const after:Record<string,string|null>={confirmed:'preparing',preparing:i.delivery&&i.delivery!=='delivery'?'completed':'out_for_delivery',out_for_delivery:'completed',completed:null};
+  return {...i,new:false,status:to,next:after[to]??null,waiting:to!=='completed'&&to!=='cancelled',paid:i.paid||(to==='completed'&&i.payment==='cod')};
  }
- if(i.kind==='request')return {...i,status:to,next:null,waiting:false};
- if(i.kind==='message')return {...i,status:'read',next:null,waiting:false};
+ if(i.kind==='request')return {...i,new:false,status:to,next:null,waiting:false};
+ if(i.kind==='message')return {...i,new:false,status:'read',next:null,waiting:false};
  return i;
+}
+
+/** Still waiting on the owner: an order to confirm, a request to call back, a message to read. */
+export function needsYou(i:TodayItem):boolean{
+ return i.kind==='order'?i.status==='pending':i.kind==='request'?i.status==='new':i.kind==='message'?i.status==='unread':false;
+}
+
+/** The counts as the list stands now: they drop as the owner works through it, with no reload. */
+export function countsOf(today:Pick<Today,'sections'|'items'>):Pick<Today,'sections'>{
+ const sections:Today['sections']={};
+ for(const s of SECTIONS){
+  const sec=today.sections[s];
+  if(!sec?.allowed){sections[s]=sec;continue}
+  const mine=(today.items??[]).filter(i=>SECTION_OF[i.kind]===s);
+  sections[s]={...sec,new:mine.filter(i=>i.new).length,waiting:mine.filter(needsYou).length};
+ }
+ return {sections};
 }
 
 export function money(amount:number,lang:'ar'|'en'):string{
@@ -137,28 +165,81 @@ export function linesText(lines:{name:string;qty:number}[],max=3):string{
  return lines.length>max?tf('{items} و{n} كمان',{items:shown,n:lines.length-max}):shown;
 }
 
-/** The WhatsApp chat with the customer, the message already written and naming what it is about.
-    Arabic unless the site speaks English only. */
-export function waLink(i:TodayItem,shop:string,arabic:boolean):string|null{
+/** Ready replies the owner picks before WhatsApp opens. */
+export type ReplyId='about'|'confirmed'|'out'|'pickup'|'received'|'call'|'thanks'|'ready';
+export const REPLY_LABEL:Record<ReplyId,string>={about:'تواصل عادي',confirmed:'اتأكد الطلب',out:'خرج للتوصيل',pickup:'جاهز للاستلام',
+ received:'وصلنا الطلب',call:'هنكلمك',thanks:'شكراً على رسالتك',ready:'الجهاز جاهز'};
+export function replyIds(i:TodayItem):ReplyId[]{
+ if(i.kind==='order')return ['about','confirmed','out','pickup'];
+ if(i.kind==='request')return ['about','received','call'];
+ if(i.kind==='message')return ['about','thanks'];
+ return ['about','ready'];
+}
+/** The reply that fits where the item stands. */
+export function defaultReply(i:TodayItem):ReplyId{
+ if(i.kind==='order')return i.status==='confirmed'||i.status==='preparing'?'confirmed':i.status==='out_for_delivery'?(i.delivery&&i.delivery!=='delivery'?'pickup':'out'):'about';
+ if(i.kind==='request')return i.status==='new'?'received':i.status==='contacted'?'call':'about';
+ if(i.kind==='tracking')return i.status==='ready'?'ready':'about';
+ return 'about';
+}
+/** The customer's language for the message: theirs when they wrote any letters, else the site's first. */
+export function replyLang(i:TodayItem,siteArabic:boolean):Lang{return i.lang??(siteArabic?'ar':'en')}
+
+export type ShopName=string|Partial<Record<Lang,string>>;
+function shopIn(shop:ShopName,lang:Lang):string{
+ if(typeof shop==='string')return shop.trim();
+ return (shop[lang]||shop[lang==='ar'?'en':'ar']||'').trim();
+}
+
+/** The message itself, in `lang`, naming the order, request or device and its code. */
+export function replyText(i:TodayItem,reply:ReplyId,lang:Lang,shop:ShopName):string{
+ const name=i.name.trim(),who=shopIn(shop,lang),ref=i.ref??'';
+ const due=i.kind==='order'&&i.payment==='cod'&&!i.paid?money(i.amount,lang):'';
+ const svc=i.kind==='request'&&i.service?` (${i.service})`:'';
+ if(lang==='ar'){
+  const hi=`${name?`أهلاً ${name}`:'أهلاً'}${who?`، معاك ${who}`:''}.`;
+  if(i.kind==='order'){
+   if(reply==='confirmed')return `${hi} طلبك رقم ${ref} اتأكد وبنجهّزه، وهنبلّغك أول ما يخرج.`;
+   if(reply==='out')return `${hi} طلبك رقم ${ref} خرج للتوصيل وهيوصلك قريب.${due?` المطلوب عند الاستلام ${due}.`:''}`;
+   if(reply==='pickup')return `${hi} طلبك رقم ${ref} جاهز، تقدر تيجي تستلمه في الوقت اللي يناسبك.${due?` المطلوب عند الاستلام ${due}.`:''}`;
+   return `${hi} بخصوص طلبك رقم ${ref} من موقعنا.`;
+  }
+  if(i.kind==='request'){
+   if(reply==='received')return `${hi} وصلنا طلبك ${ref}${svc} من موقعنا، وهنراجعه ونرد عليك.`;
+   if(reply==='call')return `${hi} بخصوص طلبك ${ref}${svc}: هنكلمك في أقرب وقت. إمتى يناسبك؟`;
+   return `${hi} بخصوص طلبك ${ref}${svc} من موقعنا.`;
+  }
+  if(i.kind==='tracking'){
+   if(reply==='ready')return `${hi} جهازك ${i.device} (كود المتابعة ${ref}) جاهز، تقدر تيجي تستلمه.`;
+   return `${hi} بخصوص جهازك ${i.device} (كود المتابعة ${ref}).`;
+  }
+  if(reply==='thanks')return `${hi} شكراً على رسالتك من موقعنا، وده ردنا عليك:`;
+  return `${hi} وصلتنا رسالتك من موقعنا.`;
+ }
+ const hi=`${name?`Hello ${name}`:'Hello'}${who?`, this is ${who}`:''}.`;
+ if(i.kind==='order'){
+  if(reply==='confirmed')return `${hi} Your order ${ref} is confirmed and we are preparing it. We will let you know as soon as it leaves.`;
+  if(reply==='out')return `${hi} Your order ${ref} is out for delivery and will reach you soon.${due?` Amount due on delivery: ${due}.`:''}`;
+  if(reply==='pickup')return `${hi} Your order ${ref} is ready. You can pick it up whenever suits you.${due?` Amount due on pickup: ${due}.`:''}`;
+  return `${hi} About your order ${ref} from our website.`;
+ }
+ if(i.kind==='request'){
+  if(reply==='received')return `${hi} We received your request ${ref}${svc} from our website. We will look at it and get back to you.`;
+  if(reply==='call')return `${hi} About your request ${ref}${svc}: we will call you soon. When suits you?`;
+  return `${hi} About your request ${ref}${svc} from our website.`;
+ }
+ if(i.kind==='tracking'){
+  if(reply==='ready')return `${hi} Your device ${i.device} (tracking code ${ref}) is ready. You can come and pick it up.`;
+  return `${hi} About your device ${i.device} (tracking code ${ref}).`;
+ }
+ if(reply==='thanks')return `${hi} Thank you for your message on our website. Here is our answer:`;
+ return `${hi} We got your message from our website.`;
+}
+
+/** The WhatsApp chat with the customer, the reply already written. */
+export function waLink(i:TodayItem,shop:ShopName,lang:Lang,reply:ReplyId=defaultReply(i)):string|null{
  if(!i.wa)return null;
- const name=i.name.trim(),who=shop.trim();
- const ar=(()=>{
-  const hi=name?`أهلاً ${name}`:'أهلاً';
-  const me=who?`، معاك ${who}`:'';
-  if(i.kind==='order')return `${hi}${me}. بخصوص طلبك رقم ${i.ref} من موقعنا.`;
-  if(i.kind==='request')return `${hi}${me}. بخصوص طلبك ${i.ref}${i.service?` (${i.service})`:''} من موقعنا.`;
-  if(i.kind==='tracking')return `${hi}${me}. بخصوص جهازك ${i.device} (كود المتابعة ${i.ref}).`;
-  return `${hi}${me}. وصلتنا رسالتك من موقعنا.`;
- })();
- const en=(()=>{
-  const hi=name?`Hello ${name}`:'Hello';
-  const me=who?`, this is ${who}`:'';
-  if(i.kind==='order')return `${hi}${me}. About your order ${i.ref} from our website.`;
-  if(i.kind==='request')return `${hi}${me}. About your request ${i.ref}${i.service?` (${i.service})`:''} from our website.`;
-  if(i.kind==='tracking')return `${hi}${me}. About your device ${i.device} (tracking code ${i.ref}).`;
-  return `${hi}${me}. We got your message from our website.`;
- })();
- return `https://wa.me/${i.wa}?text=${encodeURIComponent(arabic?ar:en)}`;
+ return `https://wa.me/${i.wa}?text=${encodeURIComponent(replyText(i,reply,lang,shop))}`;
 }
 
 /** Counted phrases in the owner's Arabic: [one, two, three to ten, eleven up]. */
@@ -169,6 +250,8 @@ export const TODAY_COUNTS={
  tracking:['عميل سأل على جهازه','عميلين سألوا على أجهزتهم','{n} عملاء سألوا على أجهزتهم','{n} عميل سألوا على أجهزتهم'],
  minutes:['من دقيقة','من دقيقتين','من {n} دقايق','من {n} دقيقة'],
  waiting:['طلب مستني تأكيدك','طلبين مستنيين تأكيدك','{n} طلبات مستنية تأكيدك','{n} طلب مستني تأكيدك'],
+ waiting_requests:['طلب خدمة مستني مكالمتك','طلبين خدمة مستنيين مكالمتك','{n} طلبات خدمة مستنية مكالمتك','{n} طلب خدمة مستني مكالمتك'],
+ waiting_messages:['رسالة لسه ما اتقرتش','رسالتين لسه ما اتقروش','{n} رسايل لسه ما اتقروش','{n} رسالة لسه ما اتقروش'],
 } as const;
 export function todayCount(n:number,name:keyof typeof TODAY_COUNTS):string{return tf(TODAY_COUNTS[name][countForm(n)],{n})}
 
@@ -186,6 +269,17 @@ export function waitingLine(today:Pick<Today,'sections'>):string{
  const n=today.sections.orders?.allowed?today.sections.orders.waiting??0:0;
  return n>0?todayCount(n,'waiting'):'';
 }
+/** What still waits on the owner: orders to confirm, requests to call back, messages to read. */
+export function waitingLines(today:Pick<Today,'sections'>):string[]{
+ const out:string[]=[];
+ const add=(s:SectionName,name:keyof typeof TODAY_COUNTS)=>{const n=today.sections[s]?.allowed?today.sections[s]?.waiting??0:0;if(n>0)out.push(todayCount(n,name))};
+ add('orders','waiting');add('requests','waiting_requests');add('messages','waiting_messages');
+ return out;
+}
 export function sinceText(today:Pick<Today,'since'|'window_days'>):string{
  return today.since?t('من آخر مرة فتحت'):tf('في آخر {n} أيام',{n:today.window_days});
+}
+/** What the list covers, said plainly: it is not just today. */
+export function coverText(today:Pick<Today,'window_days'>):string{
+ return tf('آخر {n} أيام، واللي لسه مستنيك',{n:today.window_days});
 }

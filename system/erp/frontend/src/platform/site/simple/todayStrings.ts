@@ -1,8 +1,8 @@
-// «النهارده في موقعك»'s words (ADR-017 A1), Arabic first with English beside it. They join
+// «اللي وصلك من موقعك»'s words (ADR-017 A1; first called «النهارده في موقعك»), Arabic first with English beside it. They join
 // SIMPLE_STRINGS (simpleStrings.ts), so the language switch and the coverage test are the same.
 export const TODAY_STRINGS:Record<string,string>={
  // the screen and its card
- 'النهارده في موقعك':'Today on your site','افتح الطلبات والرسايل':'Open orders and messages','مفيش جديد':'Nothing new',
+ 'اللي وصلك من موقعك':'What came in from your site','آخر {n} أيام، واللي لسه مستنيك':'The last {n} days, and what still waits on you','افتح الطلبات والرسايل':'Open orders and messages','مفيش جديد':'Nothing new',
  'من آخر مرة فتحت':'since you last looked','في آخر {n} أيام':'in the last {n} days',
  'بنجيب اللي وصلك…':'Getting what came in…','مقدرناش نجيب اللي وصلك. جرّب تاني.':'We could not load what came in. Try again.',
  'الحساب ده مش من حقه يشوف طلبات الموقع ورسايله. اطلب من صاحب المحل.':'This account may not see the site’s orders and messages. Ask the shop owner.',
@@ -10,7 +10,7 @@ export const TODAY_STRINGS:Record<string,string>={
  'لسه مفيش حاجة وصلت':'Nothing has come in yet','مفيش حاجة هنا دلوقتي':'Nothing here right now',
  'أول ما حد يطلب أو يبعت رسالة أو يطلب خدمة من موقعك، هتلاقيه هنا على طول. ابعت لينك موقعك لعملائك على واتساب.':'As soon as someone orders, sends a message or asks for a service on your site, you’ll find it here. Send your site’s link to your customers on WhatsApp.',
  'بنعرض آخر {n} أيام، وأي حاجة لسه مستنياك مهما كان تاريخها.':'Showing the last {n} days, and anything still waiting on you, however old.',
- 'حدّث':'Refresh','ارجع للتعديل':'Back to editing','شوف الطلبات والرسايل':'See orders and messages','النهارده':'Today','النهارده: {n} جديد':'Today: {n} new',
+ 'حدّث':'Refresh','ارجع للتعديل':'Back to editing','شوف الطلبات والرسايل':'See orders and messages','اللي وصلك':'Inbox','اللي وصلك: {n} جديد':'Inbox: {n} new',
  // kinds and sections
  'طلب':'Order','طلب خدمة':'Service request','رسالة تواصل':'Contact message','متابعة جهاز':'Repair check',
  'الطلبات':'Orders','طلبات الخدمة':'Service requests','الرسايل':'Messages','متابعة الصيانة':'Repair tracking',
@@ -59,4 +59,22 @@ export const TODAY_STRINGS:Record<string,string>={
  'المخزون مش مكفّي المنتج ده في المخزن. زوّد المخزون في ميزان، أو الغِ الطلب.':'There is not enough of this product in the warehouse. Add stock in Mizan, or cancel the order.',
  'مفيش اتصال بميزان دلوقتي. اتأكد من النت وجرّب تاني.':'Mizan cannot be reached right now. Check the connection and try again.',
  'مقدرناش نجهّز المخزن. جرّب تاني.':'We could not set up the warehouse. Try again.',
+ // owner trial round 6: ready WhatsApp replies in the customer's language
+ 'ابعت للعميل على واتساب':'Send the customer a WhatsApp message','اقفل':'Close','لغة الرسالة':'Message language',
+ 'العميل كتب بالإنجليزي':'The customer wrote in English','العميل كتب بالعربي':'The customer wrote in Arabic',
+ 'رد جاهز':'Ready reply','الرسالة':'The message','تقدر تعدّلها في واتساب قبل ما تبعت.':'You can change it in WhatsApp before you send it.','افتح واتساب':'Open WhatsApp',
+ 'تواصل عادي':'Just get in touch','وصلنا الطلب':'Request received','هنكلمك':'We will call you','شكراً على رسالتك':'Thanks for your message','الجهاز جاهز':'Device is ready',
+ 'مستني':'waiting',
+ 'طلب خدمة مستني مكالمتك':'one service request waits for your call','طلبين خدمة مستنيين مكالمتك':'two service requests wait for your call',
+ '{n} طلبات خدمة مستنية مكالمتك':'{n} service requests wait for your call','{n} طلب خدمة مستني مكالمتك':'{n} service requests wait for your call',
+ 'رسالة لسه ما اتقرتش':'one message not read yet','رسالتين لسه ما اتقروش':'two messages not read yet','{n} رسايل لسه ما اتقروش':'{n} messages not read yet','{n} رسالة لسه ما اتقروش':'{n} messages not read yet',
+ // the contact form's phone field (contact_phone.py)
+ 'فورم التواصل مفيهوش خانة موبايل: ضيفها؟':'The contact form has no phone field. Add it?','ضيف خانة الموبايل':'Add the phone field',
+ 'العملاء اللي بيبعتوا رسالة مش بيسيبوا رقم، فمتقدرش ترد عليهم على واتساب. الخانة اختيارية للعميل.':'Customers who send a message leave no number, so you can’t answer them on WhatsApp. The field is optional for the customer.',
+ 'خانة الموبايل اتضافت لفورم التواصل في المسودة':'The phone field is in the contact form’s draft',
+ 'بتظهر للعملاء لما تنشر، وبعدها رسايلهم بتيجي برقم تكلمهم عليه واتساب.':'Customers see it when you publish; their messages then come with a number you can WhatsApp.',
+ 'مقدرناش نضيف الخانة. جرّب تاني.':'We could not add the field. Try again.',
+ 'فورم التواصل هيطلب رقم الموبايل':'The contact form will ask for a phone number','الخانة بتظهر للعملاء مع النشر ده':'Customers see the field with this publish',
+ 'من غيرها متقدرش ترد على رسايل الموقع على واتساب. الخانة اختيارية للعميل.':'Without it you can’t answer site messages on WhatsApp. The field is optional for the customer.',
+ 'ضفنا خانة الموبايل لفورم التواصل في المسودة. بتظهر للعملاء لما تنشر.':'We added the phone field to the contact form, in the draft. Customers see it when you publish.',
 };

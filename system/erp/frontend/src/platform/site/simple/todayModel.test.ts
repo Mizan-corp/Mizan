@@ -2,7 +2,7 @@ import {describe,it,expect,afterEach} from 'vitest';
 import {setUILang,t} from '../studio/uiStrings';
 import {SIMPLE_STRINGS} from './simpleStrings';
 import {TODAY_STRINGS} from './todayStrings';
-import {ASK_OWNER,KIND_LABEL,SECTION_LABEL,TODAY_COUNTS,afterStep,linesText,money,newLines,newTotal,nextAction,sinceText,statusText,waLink,waitingLine,whenText,
+import {ASK_OWNER,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTION_LABEL,TODAY_COUNTS,afterStep,countsOf,coverText,defaultReply,linesText,money,needsYou,newLines,newTotal,nextAction,replyIds,replyLang,replyText,sinceText,statusText,waLink,waitingLine,waitingLines,whenText,
  type OrderItem} from './todayModel';
 import {message,order,request,tracking} from './todayFixture';
 
@@ -11,19 +11,73 @@ afterEach(()=>setUILang('en'));
 function textOf(href:string|null){return href?decodeURIComponent(href.split('?text=')[1]??''):''}
 
 describe('the WhatsApp chat with the customer',()=>{
+ const shop={ar:'وريا',en:'Wirya'};
  it('opens the customer’s number with an Arabic message that names the order',()=>{
-  const href=waLink(order,'وريا',true)!;
+  const href=waLink(order,shop,'ar','about')!;
   expect(href.startsWith('https://wa.me/201012345678?text=')).toBe(true);
   expect(textOf(href)).toBe('أهلاً منى علي، معاك وريا. بخصوص طلبك رقم ORD-202612-4919 من موقعنا.');
+  expect(waLink({...order,wa:null},shop,'ar')).toBeNull();
  });
- it('names the service request, the device and the code, and greets a message',()=>{
-  expect(textOf(waLink(request,'وريا',true))).toBe('أهلاً كريم، معاك وريا. بخصوص طلبك ENQ-0A1B2C3D4E (صيانة لابتوب) من موقعنا.');
-  expect(textOf(waLink(tracking,'وريا',true))).toBe('أهلاً حسن، معاك وريا. بخصوص جهازك لابتوب Dell (كود المتابعة MNT-ABCD2345).');
-  expect(textOf(waLink(message,'',true))).toBe('أهلاً سارة. وصلتنا رسالتك من موقعنا.');
+ it('writes in the customer’s language: theirs when they wrote letters, the site’s otherwise',()=>{
+  expect(replyLang({...order,lang:'en'},true)).toBe('en');
+  expect(replyLang({...order,lang:'ar'},false)).toBe('ar');
+  expect(replyLang({...order,lang:null},true)).toBe('ar');
+  expect(replyLang({...order,lang:null},false)).toBe('en');
+  // The English message carries the shop's English name.
+  expect(replyText({...order,name:'Ammar Mohamed',lang:'en'},'about','en',shop)).toBe('Hello Ammar Mohamed, this is Wirya. About your order ORD-202612-4919 from our website.');
+  expect(replyText(order,'about','en',{ar:'وريا'})).toBe('Hello منى علي, this is وريا. About your order ORD-202612-4919 from our website.');
  });
- it('writes English only for an English-only site, and offers nothing without a number',()=>{
-  expect(textOf(waLink(order,'Wirya',false))).toBe('Hello منى علي, this is Wirya. About your order ORD-202612-4919 from our website.');
-  expect(waLink({...order,wa:null},'وريا',true)).toBeNull();
+ it('offers ready replies per kind, the one that fits first',()=>{
+  expect(replyIds(order)).toEqual(['about','confirmed','out','pickup']);
+  expect(replyIds(request)).toEqual(['about','received','call']);
+  expect(replyIds(message)).toEqual(['about','thanks']);
+  expect(replyIds(tracking)).toEqual(['about','ready']);
+  expect(defaultReply(order)).toBe('about');
+  expect(defaultReply({...order,status:'confirmed'})).toBe('confirmed');
+  expect(defaultReply({...order,status:'out_for_delivery'})).toBe('out');
+  expect(defaultReply({...order,status:'out_for_delivery',delivery:'pickup'})).toBe('pickup');
+  expect(defaultReply(request)).toBe('received');
+  expect(defaultReply({...request,status:'contacted'})).toBe('call');
+  expect(defaultReply({...tracking,status:'ready'})).toBe('ready');
+  for(const id of ['about','confirmed','out','pickup','received','call','thanks','ready'] as const)expect(REPLY_LABEL[id] in SIMPLE_STRINGS,id).toBe(true);
+ });
+ it('says each reply in Arabic and English, with what is due on delivery',()=>{
+  expect(replyText(order,'confirmed','ar',shop)).toBe('أهلاً منى علي، معاك وريا. طلبك رقم ORD-202612-4919 اتأكد وبنجهّزه، وهنبلّغك أول ما يخرج.');
+  expect(replyText(order,'out','ar',shop)).toBe('أهلاً منى علي، معاك وريا. طلبك رقم ORD-202612-4919 خرج للتوصيل وهيوصلك قريب. المطلوب عند الاستلام 1,855 ج.م.');
+  expect(replyText({...order,paid:true},'out','en',shop)).toBe('Hello منى علي, this is Wirya. Your order ORD-202612-4919 is out for delivery and will reach you soon.');
+  expect(replyText(order,'pickup','en',shop)).toBe('Hello منى علي, this is Wirya. Your order ORD-202612-4919 is ready. You can pick it up whenever suits you. Amount due on pickup: EGP 1,855.');
+  expect(replyText(request,'received','ar',shop)).toBe('أهلاً كريم، معاك وريا. وصلنا طلبك ENQ-0A1B2C3D4E (صيانة لابتوب) من موقعنا، وهنراجعه ونرد عليك.');
+  expect(replyText(request,'call','en',shop)).toBe('Hello كريم, this is Wirya. About your request ENQ-0A1B2C3D4E (صيانة لابتوب): we will call you soon. When suits you?');
+  expect(replyText(tracking,'ready','ar',shop)).toBe('أهلاً حسن، معاك وريا. جهازك لابتوب Dell (كود المتابعة MNT-ABCD2345) جاهز، تقدر تيجي تستلمه.');
+  expect(replyText(message,'about','ar','')).toBe('أهلاً سارة. وصلتنا رسالتك من موقعنا.');
+  expect(textOf(waLink(request,shop,'ar','call'))).toBe(replyText(request,'call','ar',shop));
+ });
+});
+
+describe('the counts follow the list',()=>{
+ it('drop as the owner deals with items, with no reload',()=>{
+  const sections={orders:{allowed:true,new:9,waiting:9},requests:{allowed:true,new:9,waiting:9},messages:{allowed:true,new:9,waiting:9},tracking:{allowed:false}};
+  const items=[order,request,message,{...tracking,new:false}];
+  let c=countsOf({sections,items});
+  expect(c.sections.orders).toMatchObject({new:1,waiting:1});
+  expect(c.sections.tracking).toEqual({allowed:false});
+  setUILang('ar');
+  expect(waitingLines(c)).toEqual(['طلب مستني تأكيدك','طلب خدمة مستني مكالمتك','رسالة لسه ما اتقرتش']);
+  const done=[afterStep(order,'confirmed'),afterStep(request,'contacted'),afterStep(message,'read')];
+  c=countsOf({sections,items:done});
+  expect([c.sections.orders?.new,c.sections.orders?.waiting,c.sections.requests?.waiting,c.sections.messages?.new,c.sections.messages?.waiting]).toEqual([0,0,0,0,0]);
+  expect(newLines(c)).toEqual([]);
+  expect(waitingLines(c)).toEqual([]);
+  expect(needsYou(done[0])).toBe(false);
+ });
+ it('agree in gender and say honestly what the list covers',()=>{
+  setUILang('ar');
+  expect(NEW_BADGE).toEqual({order:'جديد',request:'جديد',message:'جديدة',tracking:'جديدة'});
+  expect(waitingLines({sections:{messages:{allowed:true,waiting:2},requests:{allowed:true,waiting:5}}})).toEqual(['5 طلبات خدمة مستنية مكالمتك','رسالتين لسه ما اتقروش']);
+  expect(coverText({window_days:7})).toBe('آخر 7 أيام، واللي لسه مستنيك');
+  setUILang('en');
+  expect(coverText({window_days:7})).toBe('The last 7 days, and what still waits on you');
+  expect(t(NEW_BADGE.message)).toBe('New');
  });
 });
 
