@@ -1,0 +1,325 @@
+// The storefront chrome and blocks in the canvas (ADR-020). Each component mirrors one function
+// of system/core/backend/app/platform/site/render.py for a site that opts in
+// (`storefront.version === 1`): the header and footer branches of _theme_chrome, _tab_bar,
+// _trust_strip, _page_band_html and _empty_state_html. The markup must stay identical:
+// storefrontParity.test.tsx renders the inputs in tests/fixtures/storefront_chrome/parity.json
+// and compares them, node for node, with what render.py produced for the same inputs.
+import { createContext, useContext, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import type { PageNode } from './pagetree';
+import { deriveTokens } from './storefrontTokens';
+import './storefront.generated.css';
+import { chromeLabel, HeaderIcon, SocialIcon, SOCIAL_ICON_PATHS, HEADER_ICON_PATHS, isolatePhones, safeUrl } from './treerender';
+import type { ThemeChrome } from './treerender';
+import { IconGlyph, ICON_MARKUP } from './nativeIcons';
+
+export type LabelMap = { ar?: string; en?: string };
+export type StorefrontTab = { icon: string; label?: string; labels?: LabelMap; href?: string };
+export type StorefrontTrust = { icon: string; title?: string; title_labels?: LabelMap; text?: string; text_labels?: LabelMap };
+export type StorefrontSettings = { version: 1; tabs?: StorefrontTab[]; trust?: StorefrontTrust[] };
+export type FooterSpec = {
+  lines?: (string | LabelMap)[]; links?: { label?: string; labels?: LabelMap; href: string }[];
+  groups?: { title?: string; title_labels?: LabelMap; links?: { label?: string; labels?: LabelMap; href: string }[] }[];
+  socials?: { icon: string; label: string; href: string }[]; surface?: 'default' | 'dark'; layout?: string;
+};
+/** How links resolve: the canvas keeps them as written, the parity test applies render.py's _site_link. */
+export type Linker = (href: string) => string;
+export type LocaleSwitch = { code: string; label: string; href: string };
+/** What a block may know about its page (render.py _PAGE_CTX). */
+export type PageContext = { title?: string; isHome?: boolean; notice?: boolean; homeHref?: string | null; search?: { action: string; placeholder: string } | null };
+
+const AR = (lang: string) => lang.split('-')[0] === 'ar';
+const ui = (lang: string, ar: string, en: string) => AR(lang) ? ar : en;
+const stop = (e: MouseEvent) => e.preventDefault();
+const identity: Linker = h => h;
+
+export function storefrontOf(theme: { storefront?: unknown } | undefined): StorefrontSettings | null {
+  const sf = theme?.storefront as StorefrontSettings | undefined;
+  return sf && typeof sf === 'object' && sf.version === 1 ? sf : null;
+}
+
+function linkRows(entries: { label?: unknown; labels?: LabelMap; href?: unknown }[] | undefined, limit: number, lang: string, link: Linker) {
+  const out: { href: string; label: string }[] = [];
+  for (const entry of (entries ?? []).slice(0, limit)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const href = safeUrl(entry.href, 'href');
+    const label = chromeLabel(entry.labels, lang, 80, typeof entry.label === 'string' ? entry.label : '');
+    if (!href || !label) continue;
+    out.push({ href: link(href), label: label.slice(0, 40) });
+  }
+  return out;
+}
+
+const menuOpen = <svg className="mz-menu-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>;
+const menuClose = <svg className="mz-menu-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
+
+/** The storefront header (render.py _theme_chrome, storefront=True). */
+export function StorefrontHeader({ header, lang, link = identity, homeHref, linkLang, locale = [], pagePath, cartCount }: {
+  header?: ThemeChrome; lang: string; link?: Linker; homeHref?: string | null; linkLang?: string | null;
+  locale?: LocaleSwitch[]; pagePath?: string | null; cartCount?: number | null;
+}) {
+  if (!header) return null;
+  const brand = chromeLabel(header.brand_labels, lang, 80, typeof header.brand === 'string' ? header.brand : '');
+  const order = header.element_order?.length ? header.element_order : null;
+  const orderMap: Record<string, number> = {};
+  if (order) { order.forEach((tok, i) => { orderMap[tok] = i + 1; }); for (const tok of ['brand', 'search', 'icons']) if (!(tok in orderMap)) orderMap[tok] = Object.keys(orderMap).length + 1; }
+  const ordStyle = (key: string) => order ? ({ [`--ord-${key}`]: orderMap[key] } as CSSProperties) : undefined;
+  const logo = header.logo ? safeUrl(header.logo, 'url') : null;
+  const showBrand = header.show_brand_with_logo === true;
+  const logoAlt = (typeof header.logo_alt === 'string' && header.logo_alt.trim()) ? header.logo_alt : brand;
+  let logoEl: ReactNode = logo ? <img className="mz-site-logo" style={ordStyle('brand')} src={logo} alt={logoAlt.trim().slice(0, 120)} /> : null;
+  let brandEl: ReactNode = brand && (!logo || showBrand) ? <span className="mz-site-brand" style={ordStyle('brand')}>{brand.slice(0, 80)}</span> : null;
+  if (homeHref && (brandEl || logoEl)) {
+    brandEl = <a className="mz-site-brand-link" style={ordStyle('brand')} href={homeHref} onClick={stop}>{logoEl}{brandEl}</a>;
+    logoEl = null;
+  }
+  const own = [...linkRows(header.links, 8, lang, link), ...linkRows(header.actions, 4, lang, link)];
+  const cats = linkRows(header.bar_links, 12, lang, link);
+  const current = pagePath && pagePath.replace(/^\/+|\/+$/g, '') ? link('/' + pagePath.replace(/^\/+|\/+$/g, '')) : null;
+  const marked = (rows: { href: string; label: string }[], key: string) => rows.map((l, i) => <a key={key + i} href={l.href} aria-current={current && l.href === current ? 'page' : undefined} onClick={stop}>{l.label}</a>);
+  let search: ReactNode = null;
+  const target = header.search_target;
+  if (header.search_enabled === true && typeof target === 'string' && target.startsWith('/') && safeUrl(target, 'href')) {
+    const placeholder = chromeLabel(header.search_placeholder_labels, lang, 80, String(header.search_placeholder ?? '')).slice(0, 80);
+    search = <form className="mz-header-search" style={ordStyle('search')} role="search" action={link(target).split('?')[0]} method="get" onSubmit={e => e.preventDefault()}>
+      <input type="search" name="q" placeholder={placeholder} aria-label={placeholder} />
+      {linkLang ? <input type="hidden" name="lang" value={linkLang} /> : null}
+      <button type="submit" aria-label={placeholder || 'Search'}><HeaderIcon name="search" /></button>
+    </form>;
+  }
+  const icons = (header.icons ?? []).slice(0, 6).map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: chromeLabel(e?.labels, lang, 80, String(e?.label ?? '')).slice(0, 40), badge: e?.badge === true }))
+    .filter(e => e.href && e.label && e.icon in HEADER_ICON_PATHS);
+  const iconsEl = icons.length ? <div className="mz-header-icons" style={ordStyle('icons')}>{icons.map((ic, i) => (
+    <a key={i} className={ic.icon === 'whatsapp' ? 'mz-header-icon mz-header-icon-whatsapp' : 'mz-header-icon'} href={link(ic.href as string)} aria-label={ic.label} title={ic.label} onClick={stop}>
+      <HeaderIcon name={ic.icon} />{ic.badge && typeof cartCount === 'number' && ic.icon === 'cart' && cartCount > 0 ? <span className="mz-header-icon-count">{cartCount < 100 ? cartCount : '99+'}</span> : null}
+    </a>))}</div> : null;
+  const localeEl = locale.length ? <div className="mz-header-locale">{locale.map(s => <a key={s.code} className="mz-locale-switch" href={s.href} hrefLang={s.code} onClick={stop}>{s.label}</a>)}</div> : null;
+  const ctaLabel = chromeLabel(header.bar_cta_labels, lang, 80, String(header.bar_cta_label ?? '')).trim();
+  const ctaHref = header.bar_cta_href ? safeUrl(header.bar_cta_href, 'href') : null;
+  const cta = ctaLabel && ctaHref ? <a className="mz-header-cta" href={link(ctaHref)} onClick={stop}>{ctaLabel.slice(0, 40)}</a> : null;
+  const barItems = [...marked(cats, 'c'), ...(cats.length && own.length ? [<span key="sep" className="mz-bar-sep" aria-hidden="true" />] : []), ...marked(own, 'o')];
+  const bar = barItems.length || cta ? <div className="mz-header-bar-wrap"><div className="mz-header-bar">{barItems.length ? <nav>{barItems}</nav> : null}{cta}</div></div> : null;
+  const menu = own.length || barItems.length || cta ? <details className="mz-header-menu">
+    <summary aria-label={ui(lang, 'القائمة', 'Menu')}>{menuOpen}{menuClose}</summary>
+    <nav>{marked(own, 'mo')}{marked(cats, 'mc')}{locale.length ? <span className="mz-menu-locale">{locale.map(s => <a key={s.code} href={s.href} hrefLang={s.code} lang={s.code} onClick={stop}>{s.label}</a>)}</span> : null}{cta}</nav>
+  </details> : null;
+  if (!logoEl && !brandEl && !own.length && !search && !iconsEl && !localeEl && !bar) return null;
+  const dev = (d: 'tablet' | 'mobile', p: string) => {
+    const o = header[d] ?? {};
+    return `${o.density === 'compact' ? ` ${p}density-compact` : ''}${o.hide_search === true ? ` ${p}hide-search` : ''}${o.hide_bar === true ? ` ${p}hide-bar` : ''}`;
+  };
+  const gap = typeof header.gap_px === 'number' && Number.isInteger(header.gap_px) && header.gap_px >= 0 && header.gap_px <= 64 ? header.gap_px : null;
+  const rich = !!(search || iconsEl || bar);
+  const cls = (header.layout === 'centered' ? 'mz-site-header mz-header-centered' : 'mz-site-header') + ' mz-header-band'
+    + (header.surface === 'dark' ? ' mz-site-header-dark' : '') + (header.sticky ? ' mz-sticky' : '')
+    + (header.search_style === 'outline' ? ' mz-search-outline' : '') + (header.bar_style === 'plain' ? ' mz-bar-plain' : '')
+    + (header.density === 'compact' ? ' mz-density-compact' : '')
+    + (header.row_align && ['start', 'center', 'end', 'between', 'around', 'evenly'].includes(header.row_align) ? ` mz-row-${header.row_align}` : '')
+    + (header.row_gap === 'tight' || header.row_gap === 'wide' ? ` mz-gap-${header.row_gap}` : '')
+    + (gap !== null ? ' mz-gap-custom' : '') + (order ? ' mz-reorder' : '') + dev('tablet', 'mz-t-') + dev('mobile', 'mz-m-')
+    + (rich ? ' mz-header-rich' : '');
+  const style = gap !== null ? ({ '--row-gap': `${gap}px` } as CSSProperties) : undefined;
+  if (rich) return <header className={cls} style={style}><div className="mz-header-main">{logoEl}{brandEl}{search}{iconsEl}{localeEl}{menu}</div>{bar}</header>;
+  return <header className={cls} style={style}>{logoEl}{brandEl}{localeEl}{menu}</header>;
+}
+
+/** The storefront footer (render.py _theme_chrome footer, storefront=True). */
+export function StorefrontFooter({ footer, lang, link = identity }: { footer?: FooterSpec; lang: string; link?: Linker }) {
+  if (!footer) return null;
+  const lines = (footer.lines ?? []).slice(0, 4).map(x => chromeLabel(x, lang, 120).slice(0, 120)).filter(Boolean);
+  const links = linkRows(footer.links, 8, lang, link);
+  const groups = (footer.groups ?? []).slice(0, 4).map(g => ({ title: chromeLabel(g?.title_labels, lang, 80, String(g?.title ?? '')).trim().slice(0, 40), links: linkRows(g?.links, 6, lang, link) }))
+    .filter(g => g.title && g.links.length);
+  const socials = (footer.socials ?? []).slice(0, 6).map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
+    .filter(e => e.href && e.label && e.icon in SOCIAL_ICON_PATHS);
+  if (!lines.length && !links.length && !groups.length && !socials.length) return null;
+  return <footer className={footer.surface === 'dark' ? 'mz-site-footer mz-site-footer-dark' : 'mz-site-footer'}><div className="mz-footer-inner">
+    {lines.length ? <div className="mz-footer-lines">{lines.map((x, i) => <span key={i} dir="auto">{isolatePhones(x)}</span>)}</div> : null}
+    {groups.length ? <div className="mz-footer-groups">{groups.map((g, i) => <div className="mz-footer-group" key={i}><span className="mz-footer-group-title">{g.title}</span>{g.links.map((l, j) => <a key={j} href={l.href} onClick={stop}>{l.label}</a>)}</div>)}</div> : null}
+    {links.length ? <nav className="mz-footer-links">{links.map((l, i) => <a key={i} href={l.href} onClick={stop}>{l.label}</a>)}</nav> : null}
+    {socials.length ? <div className="mz-footer-socials">{socials.map((s, i) => <a key={i} className="mz-footer-social" href={link(s.href as string)} aria-label={s.label} title={s.label} onClick={stop}><SocialIcon name={s.icon} /></a>)}</div> : null}
+  </div></footer>;
+}
+
+// Tab icons (render.py _TAB_ICONS).
+const TAB_ICONS: Record<string, ReactNode> = {
+  home: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h5v-6h4v6h5V9.5" /></>,
+  grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>,
+  wrench: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z" />,
+  cart: <><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></>,
+  user: <><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></>,
+  whatsapp: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
+  phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />,
+  search: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
+};
+export const TAB_ICON_NAMES = Object.keys(TAB_ICONS);
+const linkPath = (href: string) => '/' + href.split('?')[0].split('#')[0].replace(/^\/+|\/+$/g, '');
+
+/** The tab bar's rows: explicit ones, else derived from the header (render.py _derived_tabs). */
+export function storefrontTabs(sf: StorefrontSettings, header?: ThemeChrome): StorefrontTab[] {
+  if (Array.isArray(sf.tabs) && sf.tabs.length) return sf.tabs;
+  const tabs: StorefrontTab[] = [{ icon: 'home', href: '/', labels: { ar: 'الرئيسية', en: 'Home' } }];
+  const rows = [...(header?.links ?? []), ...(header?.bar_links ?? []), ...(header?.actions ?? [])].filter(r => r && typeof r === 'object');
+  const first = (match: (path: string) => boolean) => rows.find(r => typeof r.href === 'string' && match(linkPath(r.href)));
+  const shop = first(p => p === '/shop' || p.startsWith('/category'));
+  if (shop) tabs.push({ icon: 'grid', href: shop.href, label: shop.label || '', labels: shop.labels });
+  const services = first(p => p === '/services');
+  if (services) tabs.push({ icon: 'wrench', href: services.href, label: services.label || '', labels: services.labels });
+  for (const icon of ['cart', 'user']) {
+    const entry = (header?.icons ?? []).find(r => r && r.icon === icon);
+    if (entry) tabs.push({ icon, href: entry.href, label: entry.label || '', labels: entry.labels });
+  }
+  return tabs;
+}
+
+/** The tabs that draw: icon known, a safe link and a label (render.py _tab_bar). */
+export function tabRows(sf: StorefrontSettings, header: ThemeChrome | undefined, lang: string) {
+  const out: { icon: string; href: string; label: string }[] = [];
+  for (const tab of storefrontTabs(sf, header).slice(0, 5)) {
+    if (!tab || !(tab.icon in TAB_ICONS)) continue;
+    const href = safeUrl(tab.href, 'href');
+    const label = chromeLabel(tab.labels, lang, 80, String(tab.label ?? '')).trim().slice(0, 40);
+    if (href && label) out.push({ icon: tab.icon, href, label });
+  }
+  return out;
+}
+
+export function StorefrontTabBar({ sf, header, lang, link = identity, pagePath, isHome, cartCount }: {
+  sf: StorefrontSettings; header?: ThemeChrome; lang: string; link?: Linker; pagePath?: string | null; isHome?: boolean; cartCount?: number | null;
+}) {
+  const current = pagePath && pagePath.replace(/^\/+|\/+$/g, '') ? linkPath(pagePath) : null;
+  const rows = tabRows(sf, header, lang);
+  if (rows.length < 3) return null;
+  return <nav className="mz-tabbar" aria-label={ui(lang, 'التنقل السريع', 'Quick navigation')}>{rows.map((tab, i) => {
+    const path = tab.href.startsWith('/') ? linkPath(tab.href) : null;
+    const here = path !== null && ((path === '/' && !!isHome) || (path !== '/' && path === current));
+    return <a key={i} href={link(tab.href)} aria-current={here ? 'page' : undefined} onClick={stop}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{TAB_ICONS[tab.icon]}</svg>
+      {tab.icon === 'cart' && typeof cartCount === 'number' && cartCount > 0 ? <span className="mz-tabbar-count">{cartCount < 100 ? cartCount : '99+'}</span> : null}
+      <span>{tab.label}</span>
+    </a>;
+  })}</nav>;
+}
+
+export function TrustStrip({ sf, lang }: { sf: StorefrontSettings; lang: string }) {
+  const items = (sf.trust ?? []).slice(0, 4).map(row => ({
+    icon: row && row.icon in ICON_MARKUP ? row.icon : 'Check',
+    title: chromeLabel(row?.title_labels, lang, 80, String(row?.title ?? '')).trim().slice(0, 40),
+    text: chromeLabel(row?.text_labels, lang, 120, String(row?.text ?? '')).trim().slice(0, 80),
+  })).filter(r => r.title);
+  if (!items.length) return null;
+  return <section className="mz-trust" aria-label={ui(lang, 'ما نلتزم به', 'What we promise')}><ul>{items.map((r, i) => (
+    <li key={i}><IconGlyph name={r.icon} /><p><b dir="auto">{r.title}</b>{r.text ? <span dir="auto">{r.text}</span> : null}</p></li>
+  ))}</ul></section>;
+}
+
+const BAND_SURFACES = ['dark', 'primary', 'card'];
+/** render.py _page_band_html. */
+export function PageBand({ s, c, lang, ctx }: { s: Record<string, unknown>; c: Record<string, unknown>; lang: string; ctx: PageContext }) {
+  const own = typeof c.title === 'string' ? c.title.trim() : '';
+  const title = own || String(ctx.title ?? '').trim();
+  if (!title) return null;
+  const surface = BAND_SURFACES.includes(String(s.surface)) ? String(s.surface) : 'dark';
+  const classes = ['mz-band', `mz-band-${surface}`];
+  if (s.size === 'compact') classes.push('mz-band-compact');
+  const image = safeUrl(c.image, 'url');
+  if (image) classes.push('mz-band-has-photo');
+  const crumbs = s.crumbs !== false && ctx.homeHref && !ctx.isHome
+    ? <nav aria-label={ui(lang, 'مسار الصفحة', 'Breadcrumb')}><ol className="mz-crumbs"><li><a href={ctx.homeHref} onClick={stop}>{ui(lang, 'الرئيسية', 'Home')}</a></li><li><span aria-current="page" dir="auto">{title}</span></li></ol></nav>
+    : null;
+  const lead = typeof c.lead === 'string' ? c.lead.trim() : '';
+  const alt = typeof c.image_alt === 'string' ? c.image_alt.trim().slice(0, 120) : '';
+  return <section className={classes.join(' ')}>
+    {image ? <figure className="mz-band-photo"><img src={image} alt={alt} decoding="async" /></figure> : null}
+    <div className="mz-band-inner">{crumbs}<h1 dir="auto">{title}</h1>{lead ? <p className="mz-band-lead" dir="auto">{lead}</p> : null}</div>
+  </section>;
+}
+
+/** render.py _empty_state_html. */
+export function EmptyState({ s, c, lang, ctx, link = identity, linkLang, inLang }: { s: Record<string, unknown>; c: Record<string, unknown>; lang: string; ctx: PageContext; link?: Linker; linkLang?: string | null;
+  /** Copy written only in Arabic, shown on the English page (render.py _in_language): marked as Arabic. */
+  inLang?: 'ar' }) {
+  const title = typeof c.title === 'string' ? c.title.trim() : '';
+  const text = typeof c.text === 'string' ? c.text.trim() : '';
+  const icon = typeof s.icon === 'string' && s.icon in ICON_MARKUP ? s.icon : 'Package';
+  const Tag = ctx.notice ? 'h1' : 'h2';
+  const label = ctx.search?.placeholder || ui(lang, 'ابحث في الموقع', 'Search the site');
+  const links = (['primary', 'secondary'] as const).map(key => {
+    const l = c[`${key}_label`], href = safeUrl(c[`${key}_href`], 'href');
+    return typeof l === 'string' && l.trim() && href ? <a key={key} className={`mz-empty-${key}`} href={link(href)} onClick={stop}>{l.trim()}</a> : null;
+  }).filter(Boolean);
+  return <div lang={inLang} dir={inLang ? 'rtl' : undefined} className="mz-empty">
+    <span className="mz-empty-icon"><IconGlyph name={icon} /></span>
+    <Tag dir="auto">{title}</Tag>
+    {text ? <p dir="auto">{text}</p> : null}
+    {s.search === true && ctx.search ? <form className="mz-empty-search" role="search" action={ctx.search.action} method="get" onSubmit={e => e.preventDefault()}>
+      <input type="search" name="q" placeholder={label} aria-label={label} />
+      {linkLang ? <input type="hidden" name="lang" value={linkLang} /> : null}
+      <button type="submit" aria-label={label}><HeaderIcon name="search" /></button>
+    </form> : null}
+    {links.length ? <div className="mz-empty-actions">{links}</div> : null}
+  </div>;
+}
+
+export function storefrontStyle(theme?: { colors?: { light?: Record<string, unknown> }; shape?: { radius?: unknown } }): CSSProperties {
+  return deriveTokens(theme?.colors?.light, theme?.shape?.radius) as CSSProperties;
+}
+
+/** render.py uses_storefront_blocks: a tree with a band or an empty state gets the tokens. */
+export function usesStorefrontBlocks(node: PageNode | undefined): boolean {
+  if (!node) return false;
+  if (node.type === 'page_band' || node.type === 'empty_state') return true;
+  return (node.children ?? []).some(usesStorefrontBlocks);
+}
+
+type ThemeLike = { header?: ThemeChrome; footer?: FooterSpec; storefront?: unknown; colors?: { light?: Record<string, unknown> }; shape?: { radius?: unknown } };
+type PageInfo = { title?: string; path?: string | null; isHome?: boolean; languages?: string[] };
+const PageCtx = createContext<PageContext>({});
+const LOCALE_LABELS: Record<string, string> = { ar: 'العربية', en: 'English' };
+
+/** The page context the canvas gives its blocks: render.py's preview rules (no link base, so
+ * the crumbs point at the site root) and the header's search. */
+export function canvasPageContext(theme: ThemeLike | undefined, lang: string, page?: PageInfo): PageContext {
+  const header = theme?.header;
+  const target = header?.search_target;
+  const search = header?.search_enabled === true && typeof target === 'string' && target.startsWith('/') && safeUrl(target, 'href')
+    ? { action: target, placeholder: chromeLabel(header.search_placeholder_labels, lang, 80, String(header.search_placeholder ?? '')).slice(0, 80) } : null;
+  return { title: page?.title ?? '', isHome: !!page?.isHome, notice: false, homeHref: '/', search };
+}
+
+export function StorefrontPage({ lang, theme, page, children }: { lang: string; theme?: ThemeLike; page?: PageInfo; children: ReactNode }) {
+  return <PageCtx.Provider value={canvasPageContext(theme, lang, page)}>{children}</PageCtx.Provider>;
+}
+export function PageBandNode({ s, c, lang }: { s: Record<string, unknown>; c: Record<string, unknown>; lang: string }) {
+  return <PageBand s={s} c={c} lang={lang} ctx={useContext(PageCtx)} />;
+}
+export function EmptyStateNode({ s, c, lang, inLang }: { s: Record<string, unknown>; c: Record<string, unknown>; lang: string; inLang?: 'ar' }) {
+  return <EmptyState s={s} c={c} lang={inLang ?? lang} ctx={useContext(PageCtx)} inLang={inLang} />;
+}
+
+/** render.py _COPY_BLOCKS for the empty state: its title in the page's language, else on the English
+ * page the Arabic copy marked as Arabic, else nothing. */
+export function emptyStateCopy(node: PageNode, lang: string): { c: Record<string, unknown>; inLang?: 'ar' } | null {
+  const content = (node.content ?? {}) as Record<string, Record<string, unknown>>;
+  const own = content[lang] ?? {};
+  if (typeof own.title === 'string' && own.title.trim()) return { c: own };
+  const ar = content.ar ?? {};
+  if (lang.split('-')[0] === 'en' && typeof ar.title === 'string' && ar.title.trim()) return { c: ar, inLang: 'ar' };
+  return null;
+}
+
+/** A storefront site in the canvas: render.py render_document's storefront body. */
+export function StorefrontSite({ lang, theme, page, baseStyle, body }: { lang: string; theme: ThemeLike; page?: PageInfo; baseStyle: CSSProperties; body: ReactNode }) {
+  const sf = storefrontOf(theme)!;
+  const ctx = canvasPageContext(theme, lang, page);
+  const locale = (page?.languages ?? []).filter(code => code !== lang && code in LOCALE_LABELS).map(code => ({ code, label: LOCALE_LABELS[code], href: '#' }));
+  const tabs = <StorefrontTabBar sf={sf} header={theme.header} lang={lang} pagePath={page?.path} isHome={page?.isHome} />;
+  const hasTabs = tabRows(sf, theme.header, lang).length >= 3;
+  return <div className={hasTabs ? 'mz-site mz-sf mz-has-tabbar' : 'mz-site mz-sf'} dir={AR(lang) ? 'rtl' : 'ltr'} style={{ ...baseStyle, ...storefrontStyle(theme) }}>
+    <a className="mz-skip" href="#mz-main" onClick={stop}>{ui(lang, 'تخطَّ إلى المحتوى', 'Skip to content')}</a>
+    <StorefrontHeader header={theme.header} lang={lang} homeHref="/" locale={locale} pagePath={page?.path} />
+    <PageCtx.Provider value={ctx}><main id="mz-main">{body}</main></PageCtx.Provider>
+    <TrustStrip sf={sf} lang={lang} />
+    <StorefrontFooter footer={theme.footer} lang={lang} />
+    {tabs}
+  </div>;
+}

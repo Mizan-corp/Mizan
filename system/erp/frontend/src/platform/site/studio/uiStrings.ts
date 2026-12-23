@@ -34,6 +34,8 @@ export function useUILang():UILang{return useSyncExternalStore(f=>{listeners.add
 export function uiDir(l:UILang):'rtl'|'ltr'{return l==='ar'?'rtl':'ltr';}
 
 const en:Record<string,string>={
+ 'شكل المتجر الجديد':'The new storefront look',
+ 'هيدر فيه بحث وأقسام، وشريط تنقل تحت على الموبايل، وفوتر بأعمدة. الألوان المساعدة بتتحسب من ألوانك عشان النص يتقري.':'A header with search and categories, a tab bar at the bottom on phones and a footer in columns. The helper colours are worked out from yours so text stays readable.',
   "العناصر اللي جوه الكارت بقت بتاخد بياناتها من الكارت، فاتشال ربطها الخاص. تراجع بيرجّعه.":"The elements inside the card now take their data from the card, so their own connections were removed. Undo brings them back.",
   "الكارت ده بيعرض المنتج اللي في رابط الصفحة: كل منتج في صفحته (/product/…). في المحرر بيظهر منتج من منتجاتك كمثال. الزوار بيشوفوه بعد نشر الصفحة واعتماد بيانات الكروت.":"This card shows the product the page link names: each product on its own page (/product/…). In the editor one of your products fills it as a sample. Visitors see it once the page is published with card data approved.",
   "الاسم والسعر والصورة بييجوا من المنتج، وزرار أضف إلى السلة بيتضاف لوحده تحت الكارت.":"The name, price and picture come from the product, and an Add to cart button is added under the card by itself.",

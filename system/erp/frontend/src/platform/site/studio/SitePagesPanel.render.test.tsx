@@ -97,9 +97,11 @@ it('creates a page with both content languages and opens it',async()=>{
  await waitFor(()=>expect(opened).toEqual(['p-new']));
  const post=calls.find(c=>c.method==='POST'&&c.url.endsWith('/site/pages'));
  expect(post?.body).toMatchObject({slug:'about-us',titles:{ar:'من نحن',en:'About us'}});
- // The created page's heading carries both titles, so both languages render.
- const tree=(post?.body as {tree:{children:{children:{children:{content:unknown}[]}[]}[]}}).tree;
- expect(tree.children[0].children[0].children[0].content).toEqual({ar:{text:'من نحن'},en:{text:'About us'}});
+ // The page is created with both titles, so both languages render.
+ const tree=(post?.body as {tree:{children:{children:{children:{type:string;content:unknown}[]}[]}[]}}).tree;
+ // ADR-020: the page opens with the title band, which prints the titles the page was created with.
+ expect(tree.children[0].children[0].children[0].type).toBe('page_band');
+ expect(tree.children[0].children[0].children[0].content).toEqual({});
 });
 
 it('renames a page in both languages and shows the new name after reload',async()=>{
