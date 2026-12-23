@@ -5107,3 +5107,14 @@ MIGRATIONS.append(("v145_products_category_id", """
 MIGRATIONS.append(("v146_products_previous_slugs", """
     ALTER TABLE products ADD COLUMN IF NOT EXISTS previous_slugs jsonb NOT NULL DEFAULT '[]'::jsonb;
 """))
+
+
+# A customer's and a supplier's email and tax registration number: kept by every business moving
+# from paper or another system, and read by the Excel import (ADR-019). Additive and idempotent;
+# existing rows start empty.
+MIGRATIONS.append(("v147_parties_email_tax_id", """
+    ALTER TABLE customers ADD COLUMN IF NOT EXISTS email varchar(254);
+    ALTER TABLE customers ADD COLUMN IF NOT EXISTS tax_id varchar(64);
+    ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS email varchar(254);
+    ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS tax_id varchar(64);
+"""))

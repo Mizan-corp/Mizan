@@ -95,6 +95,7 @@ A bank account, used for bank transfers and cheques, is a safe with `safe_type =
 | `wallet_transactions` | `tx_type`, `ref_id` | Same idea (`tx_type` carries the document kind); resetting a wallet is an `adjustment` row |
 | `expenses` | `status`, `cancelled_at`, `cancelled_by`, `cancel_reason` | `draft` → `approved` (money leaves the safe/wallet) or `rejected`; an approved expense is `cancelled`, which puts the money back, never deleted. Approving needs a safe or wallet. Payroll expenses have `payment_method = 'payroll'` and are managed from payroll |
 | `customers` | `is_active` | A customer with sales, payments or adjustments is deactivated, not deleted |
+| `customers`, `suppliers` | `email`, `tax_id` (v147) | The contact's email and tax registration number (forms, APIs and the Excel import, ADR-019) |
 | `customer_payments` | `method`, `safe_id`, `wallet_id`, `shift_id` | Where a receipt went: the cashier's open drawer (`shift_id`) or a safe/wallet. `customer_id` no longer cascades on delete. Amounts may be negative (reversals) |
 | `customer_adjustments` (new) | `kind` (`opening`/`adjustment`), `amount` (signed), `balance_before`, `balance_after`, `note`, `created_by` | Every balance change that isn't a sale or payment (`PUT /customers/{id}/balance`) |
 | `supplier_transactions` | `type`, `method`, `safe_id`, `wallet_id`, `purchase_id`, `created_by` | `type` is `debit` (we owe more: an invoice) or `credit` (a payment, from a safe/wallet). The unused duplicate `tx_type` column was dropped; `supplier_id` no longer cascades |

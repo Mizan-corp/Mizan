@@ -564,10 +564,12 @@ async def auto_update_purchase_price(db: AsyncSession) -> bool:
 async def record_supplier_transaction(db: AsyncSession, supplier_id: uuid.UUID, amount: Decimal, tx_type: str, user, *,
                                      reference_doc: str | None = None, notes: str | None = None,
                                      method: str | None = None, safe_id: uuid.UUID | None = None,
-                                     wallet_id: uuid.UUID | None = None) -> dict[str, Any]:
+                                     wallet_id: uuid.UUID | None = None, opening: bool = False) -> dict[str, Any]:
     """A movement on a supplier's account. A debit is an amount we owe (an invoice entered by hand,
     an opening balance) and moves no money. A credit is a payment to the supplier: it must say which
-    safe or wallet paid it, and the money leaves that safe or wallet (ADR-014 D4). Callers commit."""
+    safe or wallet paid it, and the money leaves that safe or wallet (ADR-014 D4). `opening`: the debit
+    is what we owed the supplier before using Mizan (the Excel import), so the ledger takes it
+    against opening balance equity, not as an expense. Callers commit."""
     from app.activities.general.modules.finance.services import payments
 
     if tx_type not in ("debit", "credit"):
@@ -596,8 +598,8 @@ async def record_supplier_transaction(db: AsyncSession, supplier_id: uuid.UUID, 
     delta = amount if tx_type == "debit" else -amount
     await db.execute(text("UPDATE suppliers SET balance = balance + :delta WHERE id = :id"), {"delta": delta, "id": supplier_id})
     # A payment or a manual charge on the supplier's account (ADR-014 D3): the ledger posts it here.
-    await notify("supplier.payment" if tx_type == "credit" else "supplier.charge", db, transaction=dict(row),
-                 user_id=user.id)
+    await notify("supplier.payment" if tx_type == "credit" else "supplier.charge", db,
+                 transaction={**dict(row), "opening": opening and tx_type == "debit"}, user_id=user.id)
     return dict(row)
 
 

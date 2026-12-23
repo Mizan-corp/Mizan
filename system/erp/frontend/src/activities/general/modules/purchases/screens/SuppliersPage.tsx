@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   FileText,
+  FileSpreadsheet,
   HandCoins,
   Plus,
   Power,
@@ -22,6 +23,7 @@ import { sound } from "@/lib/sound";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { useAuth } from "@/stores/auth";
+import { ImportDialog } from "@app/components/import/ImportDialog";
 
 interface Supplier {
   id: string;
@@ -61,7 +63,7 @@ export default function SuppliersPage() {
   const canPay = can("finance");
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ name: "", phone: "", address: "", notes: "" });
+  const [form, setForm] = useState({ name: "", phone: "", email: "", tax_id: "", address: "", notes: "" });
   const [extra, setExtra] = useState<ExtraValues>({});
   const layout = useRecordForm("supplier");
   const missing = missingRequired(layout.data, extra);
@@ -73,6 +75,7 @@ export default function SuppliersPage() {
   const [txSource, setTxSource] = useState("");
   const [txNotes, setTxNotes] = useState("");
   const [showInactive, setShowInactive] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const list = useQuery({
     queryKey: ["suppliers", search, showInactive],
@@ -96,13 +99,13 @@ export default function SuppliersPage() {
 
   const create = useMutation({
     mutationFn: () => api.post("/suppliers", {
-      name: form.name, phone: form.phone || null, address: form.address.trim() || null, notes: form.notes.trim() || null,
+      name: form.name, phone: form.phone || null, email: form.email.trim() || null, tax_id: form.tax_id.trim() || null, address: form.address.trim() || null, notes: form.notes.trim() || null,
       extra: cleanExtra(extra),
     }),
     onSuccess: () => {
       sound.success();
       setCreating(false);
-      setForm({ name: "", phone: "", address: "", notes: "" });
+      setForm({ name: "", phone: "", email: "", tax_id: "", address: "", notes: "" });
       setExtra({});
       toast("success", "تمت إضافة المورد بنجاح");
       qc.invalidateQueries({ queryKey: ["suppliers"] });
@@ -170,17 +173,25 @@ export default function SuppliersPage() {
         </div>
 
         {canManage && (
-          <Button
-            onClick={() => {
-              sound.click();
-              setCreating(true);
-            }}
-            className="gap-2 font-semibold"
-          >
-            <Plus className="size-4" />
-            مورد جديد
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setImporting(true)} className="gap-2">
+              <FileSpreadsheet className="size-4" />
+              استيراد من Excel
+            </Button>
+            <Button
+              onClick={() => {
+                sound.click();
+                setCreating(true);
+              }}
+              className="gap-2 font-semibold"
+            >
+              <Plus className="size-4" />
+              مورد جديد
+            </Button>
+          </div>
         )}
+        <ImportDialog open={importing} onClose={() => setImporting(false)} path="/suppliers/import" entity="suppliers"
+                      noun={["الموردين", "Suppliers"]} onImported={() => qc.invalidateQueries({ queryKey: ["suppliers"] })} />
       </div>
 
       {/* AP Financial Summary Cards */}
@@ -416,6 +427,14 @@ export default function SuppliersPage() {
               phone: (
                 <Input id="f-supplier-phone" className="num text-xs" dir="ltr" placeholder="01112345678" value={form.phone}
                        onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              ),
+              email: (
+                <Input id="f-supplier-email" type="email" className="text-xs" dir="ltr" maxLength={254} placeholder="name@example.com" value={form.email}
+                       onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              ),
+              tax_id: (
+                <Input id="f-supplier-tax_id" className="num text-xs" dir="ltr" maxLength={64} value={form.tax_id}
+                       onChange={(e) => setForm({ ...form, tax_id: e.target.value })} />
               ),
               address: <Input id="f-supplier-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />,
               notes: <Input id="f-supplier-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />,

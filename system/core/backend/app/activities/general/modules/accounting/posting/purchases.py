@@ -7,7 +7,8 @@ order's first receipt under event 'receive', the next ones 'receive-2', 'receive
     and, for the amount paid at receipt: Dr payables (party) / Cr the safe or wallet it left from
 Supplier payment (source 'supplier_tx', event 'payment'): Dr payables (party) / Cr the safe or wallet
 Supplier charge, a debit entered by hand (source 'supplier_tx', event 'charge'): "we owe more"
-    without goods (an invoice for a service, a fee): Dr other expenses / Cr payables (party)
+    without goods (an invoice for a service, a fee): Dr other expenses / Cr payables (party);
+    an opening balance (`opening`, the Excel import, ADR-019): Dr opening balance equity / Cr payables
 Purchase return (source 'purchase_return', event 'confirm'), at the cost the goods came in at:
     Dr payables (party) for what lowers the supplier's balance, and Dr the safe or wallet for what
     the supplier paid back / Cr inventory (without VAT), Cr VAT input (the return's tax_amount)
@@ -73,10 +74,13 @@ async def on_supplier_charge(db: AsyncSession, *, transaction: dict, user_id=Non
     if amount <= 0:
         return
     party = _party(transaction["supplier_id"])
+    # An opening balance (what we owed before using Mizan) is equity, not this period's expense.
+    opening = bool(transaction.get("opening"))
     await post(db, tid, "supplier_tx", transaction["id"], "charge", today(),
-               [dr(await role(db, tid, "other_expenses"), amount),
+               [dr(await role(db, tid, "opening_equity" if opening else "other_expenses"), amount),
                 cr(await role(db, tid, "payables"), amount, **party)],
-               memo="مستحق لمورد (قيد يدوي)" + (f" — {transaction['notes']}" if transaction.get("notes") else ""),
+               memo=("رصيد افتتاحي لمورد" if opening else "مستحق لمورد (قيد يدوي)")
+               + (f" — {transaction['notes']}" if transaction.get("notes") else ""),
                user_id=user_id)
 
 

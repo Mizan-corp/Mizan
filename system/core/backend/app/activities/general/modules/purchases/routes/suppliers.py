@@ -24,6 +24,8 @@ class SupplierIn(BaseModel):
     model_config = {"str_strip_whitespace": True}
     name: str = Field(..., min_length=1, max_length=128)
     phone: str | None = Field(None, max_length=32)
+    email: str | None = Field(None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    tax_id: str | None = Field(None, max_length=64)
     address: str | None = Field(None, max_length=500)
     type: SupplierType = "supplier"
     notes: str | None = Field(None, max_length=2000)
@@ -79,7 +81,7 @@ async def create_supplier(data: SupplierIn, db: AsyncSession = Depends(get_db), 
     payload = data.model_dump()
     payload["extra"] = json.dumps(await _clean_extra(db, payload.get("extra")))
     r = await db.execute(text(
-        "INSERT INTO suppliers (id,name,phone,address,type,notes,balance,extra) VALUES (gen_random_uuid(),:name,:phone,:address,:type,:notes,0,CAST(:extra AS jsonb)) RETURNING id,name,phone,address,type,balance,notes,extra,created_at"
+        "INSERT INTO suppliers (id,name,phone,email,tax_id,address,type,notes,balance,extra) VALUES (gen_random_uuid(),:name,:phone,:email,:tax_id,:address,:type,:notes,0,CAST(:extra AS jsonb)) RETURNING id,name,phone,email,tax_id,address,type,balance,notes,extra,created_at"
     ), payload)
     await db.commit()
     return dict(r.fetchone()._mapping)
@@ -90,7 +92,7 @@ async def update_supplier(sid: uuid.UUID, data: SupplierIn, db: AsyncSession = D
     current = await db.scalar(text("SELECT extra FROM suppliers WHERE id=:id"), {"id": sid})
     payload["extra"] = json.dumps(await _clean_extra(db, payload.get("extra"), current=current or {}, partial=data.extra is None))
     r = await db.execute(text(
-        "UPDATE suppliers SET name=:name,phone=:phone,address=:address,type=:type,notes=:notes,extra=CAST(:extra AS jsonb) WHERE id=:id RETURNING *"
+        "UPDATE suppliers SET name=:name,phone=:phone,email=:email,tax_id=:tax_id,address=:address,type=:type,notes=:notes,extra=CAST(:extra AS jsonb) WHERE id=:id RETURNING *"
     ), {**payload, "id": sid})
     await db.commit()
     row = r.fetchone()
