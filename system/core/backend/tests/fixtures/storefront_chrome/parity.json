@@ -100,8 +100,9 @@
     "n_empty002": "<div class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/></svg></span><h2 dir=\"auto\">السلة فاضية</h2></div>"
    },
    "cart_count": 3,
-   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><span dir=\"auto\">وريا · السويس</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">المتجر</span><a href=\"/site/s/shop\">كل المنتجات</a><a href=\"/site/s/cart\">السلة</a></div></div><nav class=\"mz-footer-links\"><a href=\"/site/s/policies\">السياسات</a></nav><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
-   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s\"><span class=\"mz-site-brand\">وريا</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account\" aria-label=\"حسابي\" title=\"حسابي\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart\" aria-label=\"السلة\" title=\"السلة\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">3</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/shop?lang=en\" hreflang=\"en\">English</a></div><details class=\"mz-header-menu\"><summary aria-label=\"القائمة\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\" aria-current=\"page\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a><span class=\"mz-menu-locale\"><a href=\"https://x.test/site/s/shop?lang=en\" hreflang=\"en\" lang=\"en\">English</a></span><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a><span class=\"mz-bar-sep\" aria-hidden=\"true\"></span><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\" aria-current=\"page\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a></nav><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></div></div></header>",
+   "categories": null,
+   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><b dir=\"auto\">وريا</b><span dir=\"auto\">وريا · السويس</span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">المتجر</span><a href=\"/site/s/shop\">كل المنتجات</a><a href=\"/site/s/cart\">السلة</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">الصفحات</span><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/policies\">السياسات</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">تواصل معنا</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span><a href=\"https://wa.me/201067790350\">واتساب</a></div></div><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
+   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s\"><span class=\"mz-site-brand\">وريا</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account\" aria-label=\"حسابي\" title=\"حسابي\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart\" aria-label=\"السلة\" title=\"السلة\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">3</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/shop?lang=en\" hreflang=\"en\" aria-label=\"English\"><span class=\"mz-locale-long\">English</span><span class=\"mz-locale-short\" aria-hidden=\"true\">EN</span></a></div><details class=\"mz-header-menu\"><summary aria-label=\"القائمة\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\" aria-current=\"page\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a></nav><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></div></div></header>",
    "is_home": false,
    "lang": "ar",
    "locale": {
@@ -343,8 +344,9 @@
     "n_empty002": "<div lang=\"ar\" dir=\"rtl\" class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/></svg></span><h2 dir=\"auto\">السلة فاضية</h2></div>"
    },
    "cart_count": 3,
-   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><span dir=\"auto\">Wirya · Suez</span><span dir=\"auto\">Phone and WhatsApp: <bdi dir=\"ltr\">01067790350</bdi></span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Shop</span><a href=\"/site/s/shop?lang=en\">All products</a><a href=\"/site/s/cart?lang=en\">Cart</a></div></div><nav class=\"mz-footer-links\"><a href=\"/site/s/policies?lang=en\">Policies</a></nav><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
-   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s?lang=en\"><span class=\"mz-site-brand\">Wirya</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"Search the shop\" aria-label=\"Search the shop\"><input type=\"hidden\" name=\"lang\" value=\"en\"><button type=\"submit\" aria-label=\"Search the shop\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"WhatsApp\" title=\"WhatsApp\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account?lang=en\" aria-label=\"My account\" title=\"My account\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart?lang=en\" aria-label=\"Cart\" title=\"Cart\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">3</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/shop\" hreflang=\"ar\">العربية</a></div><details class=\"mz-header-menu\"><summary aria-label=\"Menu\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\" aria-current=\"page\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\">Contact us</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222?lang=en\">شاشات</a><span class=\"mz-menu-locale\"><a href=\"https://x.test/site/s/shop\" hreflang=\"ar\" lang=\"ar\">العربية</a></span><a class=\"mz-header-cta\" href=\"/site/s/services?lang=en\">Request a service</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222?lang=en\">شاشات</a><span class=\"mz-bar-sep\" aria-hidden=\"true\"></span><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\" aria-current=\"page\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\">Contact us</a></nav><a class=\"mz-header-cta\" href=\"/site/s/services?lang=en\">Request a service</a></div></div></header>",
+   "categories": null,
+   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><b dir=\"auto\">Wirya</b><span dir=\"auto\">Wirya · Suez</span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Shop</span><a href=\"/site/s/shop?lang=en\">All products</a><a href=\"/site/s/cart?lang=en\">Cart</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Pages</span><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\">Contact us</a><a href=\"/site/s/policies?lang=en\">Policies</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Contact us</span><span dir=\"auto\">Phone and WhatsApp: <bdi dir=\"ltr\">01067790350</bdi></span><a href=\"https://wa.me/201067790350\">WhatsApp</a></div></div><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
+   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s?lang=en\"><span class=\"mz-site-brand\">Wirya</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"Search the shop\" aria-label=\"Search the shop\"><input type=\"hidden\" name=\"lang\" value=\"en\"><button type=\"submit\" aria-label=\"Search the shop\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"WhatsApp\" title=\"WhatsApp\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account?lang=en\" aria-label=\"My account\" title=\"My account\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart?lang=en\" aria-label=\"Cart\" title=\"Cart\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">3</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/shop\" hreflang=\"ar\" aria-label=\"العربية\"><span class=\"mz-locale-long\">العربية</span><span class=\"mz-locale-short\" aria-hidden=\"true\">ع</span></a></div><details class=\"mz-header-menu\"><summary aria-label=\"Menu\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\" aria-current=\"page\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\">Contact us</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222?lang=en\">شاشات</a><a class=\"mz-header-cta\" href=\"/site/s/services?lang=en\">Request a service</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222?lang=en\">شاشات</a></nav><a class=\"mz-header-cta\" href=\"/site/s/services?lang=en\">Request a service</a></div></div></header>",
    "is_home": false,
    "lang": "en",
    "locale": {
@@ -586,8 +588,9 @@
     "n_empty002": "<div class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/></svg></span><h2 dir=\"auto\">السلة فاضية</h2></div>"
    },
    "cart_count": null,
-   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><span dir=\"auto\">وريا · السويس</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">المتجر</span><a href=\"/site/s/shop\">كل المنتجات</a><a href=\"/site/s/cart\">السلة</a></div></div><nav class=\"mz-footer-links\"><a href=\"/site/s/policies\">السياسات</a></nav><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
-   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s\"><span class=\"mz-site-brand\">وريا</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account\" aria-label=\"حسابي\" title=\"حسابي\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart\" aria-label=\"السلة\" title=\"السلة\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/home?lang=en\" hreflang=\"en\">English</a></div><details class=\"mz-header-menu\"><summary aria-label=\"القائمة\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a><span class=\"mz-menu-locale\"><a href=\"https://x.test/site/s/home?lang=en\" hreflang=\"en\" lang=\"en\">English</a></span><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a><span class=\"mz-bar-sep\" aria-hidden=\"true\"></span><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a></nav><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></div></div></header>",
+   "categories": null,
+   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><b dir=\"auto\">وريا</b><span dir=\"auto\">وريا · السويس</span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">المتجر</span><a href=\"/site/s/shop\">كل المنتجات</a><a href=\"/site/s/cart\">السلة</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">الصفحات</span><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/policies\">السياسات</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">تواصل معنا</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span><a href=\"https://wa.me/201067790350\">واتساب</a></div></div><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
+   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s\"><span class=\"mz-site-brand\">وريا</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account\" aria-label=\"حسابي\" title=\"حسابي\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart\" aria-label=\"السلة\" title=\"السلة\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/home?lang=en\" hreflang=\"en\" aria-label=\"English\"><span class=\"mz-locale-long\">English</span><span class=\"mz-locale-short\" aria-hidden=\"true\">EN</span></a></div><details class=\"mz-header-menu\"><summary aria-label=\"القائمة\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a></nav><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></div></div></header>",
    "is_home": true,
    "lang": "ar",
    "locale": {
@@ -829,8 +832,9 @@
     "n_empty002": "<div class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/></svg></span><h2 dir=\"auto\">السلة فاضية</h2></div>"
    },
    "cart_count": 1,
-   "footer": "<footer class=\"mz-site-footer\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><span dir=\"auto\">وريا · السويس</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">المتجر</span><a href=\"/site/s/shop\">كل المنتجات</a><a href=\"/site/s/cart\">السلة</a></div></div><nav class=\"mz-footer-links\"><a href=\"/site/s/policies\">السياسات</a></nav><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
-   "header": "<header class=\"mz-site-header mz-header-band mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s\"><span class=\"mz-site-brand\">وريا</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account\" aria-label=\"حسابي\" title=\"حسابي\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart\" aria-label=\"السلة\" title=\"السلة\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">1</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/contact?lang=en\" hreflang=\"en\">English</a></div><details class=\"mz-header-menu\"><summary aria-label=\"القائمة\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\" aria-current=\"page\">تواصل معنا</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a><span class=\"mz-menu-locale\"><a href=\"https://x.test/site/s/contact?lang=en\" hreflang=\"en\" lang=\"en\">English</a></span></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a><span class=\"mz-bar-sep\" aria-hidden=\"true\"></span><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\" aria-current=\"page\">تواصل معنا</a></nav></div></div></header>",
+   "categories": null,
+   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><b dir=\"auto\">وريا</b><span dir=\"auto\">وريا · السويس</span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">المتجر</span><a href=\"/site/s/shop\">كل المنتجات</a><a href=\"/site/s/cart\">السلة</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">الصفحات</span><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/policies\">السياسات</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">تواصل معنا</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span><a href=\"https://wa.me/201067790350\">واتساب</a></div></div><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
+   "header": "<header class=\"mz-site-header mz-header-band mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s\"><span class=\"mz-site-brand\">وريا</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account\" aria-label=\"حسابي\" title=\"حسابي\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart\" aria-label=\"السلة\" title=\"السلة\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">1</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/contact?lang=en\" hreflang=\"en\" aria-label=\"English\"><span class=\"mz-locale-long\">English</span><span class=\"mz-locale-short\" aria-hidden=\"true\">EN</span></a></div><details class=\"mz-header-menu\"><summary aria-label=\"القائمة\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\" aria-current=\"page\">تواصل معنا</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222\">شاشات</a></nav></div></div></header>",
    "is_home": false,
    "lang": "ar",
    "locale": {
@@ -1076,8 +1080,9 @@
     "n_empty002": "<div lang=\"ar\" dir=\"rtl\" class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/></svg></span><h2 dir=\"auto\">السلة فاضية</h2></div>"
    },
    "cart_count": 120,
-   "footer": "<footer class=\"mz-site-footer\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><span dir=\"auto\">Wirya · Suez</span><span dir=\"auto\">Phone and WhatsApp: <bdi dir=\"ltr\">01067790350</bdi></span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Shop</span><a href=\"/site/s/shop?lang=en\">All products</a><a href=\"/site/s/cart?lang=en\">Cart</a></div></div><nav class=\"mz-footer-links\"><a href=\"/site/s/policies?lang=en\">Policies</a></nav><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
-   "header": "<header class=\"mz-site-header mz-header-band mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s?lang=en\"><span class=\"mz-site-brand\">Wirya</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"Search the shop\" aria-label=\"Search the shop\"><input type=\"hidden\" name=\"lang\" value=\"en\"><button type=\"submit\" aria-label=\"Search the shop\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"WhatsApp\" title=\"WhatsApp\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account?lang=en\" aria-label=\"My account\" title=\"My account\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart?lang=en\" aria-label=\"Cart\" title=\"Cart\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">99+</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/contact\" hreflang=\"ar\">العربية</a></div><details class=\"mz-header-menu\"><summary aria-label=\"Menu\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\" aria-current=\"page\">Contact us</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222?lang=en\">شاشات</a><span class=\"mz-menu-locale\"><a href=\"https://x.test/site/s/contact\" hreflang=\"ar\" lang=\"ar\">العربية</a></span></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222?lang=en\">شاشات</a><span class=\"mz-bar-sep\" aria-hidden=\"true\"></span><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\" aria-current=\"page\">Contact us</a></nav></div></div></header>",
+   "categories": null,
+   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><b dir=\"auto\">Wirya</b><span dir=\"auto\">Wirya · Suez</span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Shop</span><a href=\"/site/s/shop?lang=en\">All products</a><a href=\"/site/s/cart?lang=en\">Cart</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Pages</span><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\">Contact us</a><a href=\"/site/s/policies?lang=en\">Policies</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Contact us</span><span dir=\"auto\">Phone and WhatsApp: <bdi dir=\"ltr\">01067790350</bdi></span><a href=\"https://wa.me/201067790350\">WhatsApp</a></div></div><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
+   "header": "<header class=\"mz-site-header mz-header-band mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s?lang=en\"><span class=\"mz-site-brand\">Wirya</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"Search the shop\" aria-label=\"Search the shop\"><input type=\"hidden\" name=\"lang\" value=\"en\"><button type=\"submit\" aria-label=\"Search the shop\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"WhatsApp\" title=\"WhatsApp\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account?lang=en\" aria-label=\"My account\" title=\"My account\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart?lang=en\" aria-label=\"Cart\" title=\"Cart\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">99+</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/contact\" hreflang=\"ar\" aria-label=\"العربية\"><span class=\"mz-locale-long\">العربية</span><span class=\"mz-locale-short\" aria-hidden=\"true\">ع</span></a></div><details class=\"mz-header-menu\"><summary aria-label=\"Menu\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\" aria-current=\"page\">Contact us</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222?lang=en\">شاشات</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/22222222-2222-4222-8222-222222222222?lang=en\">شاشات</a></nav></div></div></header>",
    "is_home": false,
    "lang": "en",
    "locale": {
@@ -1313,6 +1318,660 @@
     "--sf-radius-s": "10px"
    },
    "trust": ""
+  },
+  {
+   "blocks": {
+    "n_band0001": "<section class=\"mz-band mz-band-dark\"><div class=\"mz-band-inner\"><nav aria-label=\"مسار الصفحة\"><ol class=\"mz-crumbs\"><li><a href=\"/site/s\">الرئيسية</a></li><li><span aria-current=\"page\" dir=\"auto\">المتجر</span></li></ol></nav><h1 dir=\"auto\">المتجر</h1><p class=\"mz-band-lead\" dir=\"auto\">لابتوبات وقطع غيار بسعر واضح.</p></div></section>",
+    "n_band0002": "<section class=\"mz-band mz-band-card mz-band-compact\"><div class=\"mz-band-inner\"><h1 dir=\"auto\">تواصل معنا</h1></div></section>",
+    "n_band0003": "<section class=\"mz-band mz-band-primary mz-band-has-photo\"><figure class=\"mz-band-photo\"><img src=\"/uploads/t/x/site_image/bench.webp\" alt=\"ورشة\" decoding=\"async\"></figure><div class=\"mz-band-inner\"><nav aria-label=\"مسار الصفحة\"><ol class=\"mz-crumbs\"><li><a href=\"/site/s\">الرئيسية</a></li><li><span aria-current=\"page\" dir=\"auto\">الخدمات</span></li></ol></nav><h1 dir=\"auto\">الخدمات</h1><p class=\"mz-band-lead\" dir=\"auto\">الفحص مجاني.</p></div></section>",
+    "n_empty001": "<div class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></span><h2 dir=\"auto\">مفيش نتايج</h2><p dir=\"auto\">جرّب كلمة أقصر.</p><form class=\"mz-empty-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-empty-actions\"><a class=\"mz-empty-primary\" href=\"/site/s/shop\">كل المنتجات</a><a class=\"mz-empty-secondary\" href=\"/site/s/contact\">تواصل معنا</a></div></div>",
+    "n_empty002": "<div class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/></svg></span><h2 dir=\"auto\">السلة فاضية</h2></div>"
+   },
+   "cart_count": 2,
+   "categories": [
+    {
+     "href": "/category/c/11111111-1111-4111-8111-111111111111",
+     "label": "لابتوبات"
+    },
+    {
+     "href": "/category/c/33333333-3333-4333-8333-333333333333",
+     "label": "إكسسوارات"
+    }
+   ],
+   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><b dir=\"auto\">وريا</b><span dir=\"auto\">وريا · السويس — صيانة لابتوب</span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">الأقسام</span><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/33333333-3333-4333-8333-333333333333\">إكسسوارات</a><a href=\"/site/s/shop\">كل المنتجات</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">الصفحات</span><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/policies\">السياسات</a><a href=\"/site/s/account\">حسابي</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">تواصل معنا</span><span dir=\"auto\">السبت – الخميس · الجمعة مغلق</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span><a href=\"https://wa.me/201067790350\">واتساب</a></div></div><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"WhatsApp\" title=\"WhatsApp\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
+   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s\"><span class=\"mz-site-brand\">وريا</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account\" aria-label=\"حسابي\" title=\"حسابي\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart\" aria-label=\"السلة\" title=\"السلة\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-header-icon-count\">2</span></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/shop?lang=en\" hreflang=\"en\" aria-label=\"English\"><span class=\"mz-locale-long\">English</span><span class=\"mz-locale-short\" aria-hidden=\"true\">EN</span></a></div><details class=\"mz-header-menu\"><summary aria-label=\"القائمة\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\" aria-current=\"page\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/policies\">السياسات</a><a href=\"/site/s/account\">حسابي</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/33333333-3333-4333-8333-333333333333\">إكسسوارات</a><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111\">لابتوبات</a><a href=\"/site/s/category/c/33333333-3333-4333-8333-333333333333\">إكسسوارات</a></nav><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></div></div></header>",
+   "is_home": false,
+   "lang": "ar",
+   "locale": {
+    "current": "ar",
+    "default": "ar",
+    "switches": [
+     [
+      "en",
+      "English",
+      "https://x.test/site/s/shop?lang=en"
+     ]
+    ]
+   },
+   "name": "owner-shop-ar",
+   "page_ctx": {
+    "home_href": "/site/s",
+    "is_home": false,
+    "notice": false,
+    "search": {
+     "action": "/site/s/shop",
+     "placeholder": "ابحث في المتجر"
+    },
+    "title": "المتجر"
+   },
+   "page_path": "shop",
+   "tabbar": "<nav class=\"mz-tabbar\" aria-label=\"التنقل السريع\"><a href=\"/site/s/\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10.5 12 3l9 7.5\"/><path d=\"M5 9.5V21h5v-6h4v6h5V9.5\"/></svg><span>الرئيسية</span></a><a href=\"/site/s/shop\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg><span>المتجر</span></a><a href=\"/site/s/services\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z\"/></svg><span>الخدمات</span></a><a href=\"/site/s/cart\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span class=\"mz-tabbar-count\">2</span><span>السلة</span></a></nav>",
+   "theme": {
+    "colors": {
+     "light": {
+      "background": "#F1F5F8",
+      "card": "#FFFFFF",
+      "dark": "#00171F",
+      "dark-foreground": "#FFFFFF",
+      "foreground": "#0D2430",
+      "primary": "#00A8E8"
+     }
+    },
+    "footer": {
+     "lines": [
+      {
+       "ar": "وريا · السويس — صيانة لابتوب",
+       "en": "Wirya · Suez: laptop repair"
+      },
+      "السبت – الخميس · الجمعة مغلق",
+      "هاتف وواتساب: 01067790350"
+     ],
+     "links": [
+      {
+       "href": "/",
+       "label": "الرئيسية",
+       "labels": {
+        "en": "Home"
+       }
+      },
+      {
+       "href": "/policies",
+       "label": "السياسات",
+       "labels": {
+        "en": "Policies"
+       }
+      }
+     ],
+     "socials": [
+      {
+       "href": "https://wa.me/201067790350",
+       "icon": "whatsapp",
+       "label": "WhatsApp"
+      }
+     ]
+    },
+    "header": {
+     "actions": [],
+     "bar_cta_href": "/services",
+     "bar_cta_label": "اطلب خدمة",
+     "bar_cta_labels": {
+      "en": "Request a service"
+     },
+     "brand": "وريا",
+     "brand_labels": {
+      "en": "Wirya"
+     },
+     "icons": [
+      {
+       "badge": true,
+       "href": "/cart",
+       "icon": "cart",
+       "label": "السلة",
+       "labels": {
+        "en": "Cart"
+       }
+      }
+     ],
+     "layout": "band",
+     "links": [
+      {
+       "href": "/",
+       "label": "الرئيسية",
+       "labels": {
+        "en": "Home"
+       }
+      },
+      {
+       "href": "/shop",
+       "label": "المتجر",
+       "labels": {
+        "en": "Shop"
+       }
+      },
+      {
+       "href": "/services",
+       "label": "الخدمات",
+       "labels": {
+        "en": "Services"
+       }
+      },
+      {
+       "href": "/contact",
+       "label": "تواصل معنا",
+       "labels": {
+        "en": "Contact us"
+       }
+      },
+      {
+       "href": "/policies",
+       "label": "السياسات",
+       "labels": {
+        "en": "Policies"
+       }
+      },
+      {
+       "href": "/account",
+       "label": "حسابي",
+       "labels": {
+        "en": "My account"
+       }
+      }
+     ],
+     "search_enabled": true,
+     "search_placeholder": "ابحث في المتجر",
+     "search_placeholder_labels": {
+      "en": "Search the shop"
+     },
+     "search_target": "/shop",
+     "sticky": true,
+     "surface": "dark"
+    },
+    "shape": {
+     "radius": 14
+    },
+    "storefront": {
+     "trust": [
+      {
+       "icon": "Truck",
+       "text": "أو استلم من المحل",
+       "text_labels": {
+        "en": "or pick up at the shop"
+       },
+       "title": "توصيل داخل السويس",
+       "title_labels": {
+        "en": "Delivery in Suez"
+       }
+      },
+      {
+       "icon": "Banknote",
+       "text": "",
+       "title": "الدفع عند الاستلام",
+       "title_labels": {
+        "en": "Cash on delivery"
+       }
+      }
+     ],
+     "version": 1
+    },
+    "typography": {
+     "display": "cairo",
+     "family": "plex-arabic"
+    }
+   },
+   "tokens": {
+    "--sf-background": "#F1F5F8",
+    "--sf-card": "#FFFFFF",
+    "--sf-dark": "#00171F",
+    "--sf-dark-raised": "#12272F",
+    "--sf-foreground": "#0D2430",
+    "--sf-line": "#DDE0E2",
+    "--sf-line-strong": "#8B969C",
+    "--sf-link": "#0076A2",
+    "--sf-muted": "#5F6E76",
+    "--sf-on-dark": "#FFFFFF",
+    "--sf-on-dark-muted": "#99A2A5",
+    "--sf-on-primary": "#111111",
+    "--sf-primary": "#00A8E8",
+    "--sf-primary-hover": "#1FB2EB",
+    "--sf-primary-on-dark": "#00A8E8",
+    "--sf-primary-soft": "#E0F5FC",
+    "--sf-radius": "14px",
+    "--sf-radius-s": "10px"
+   },
+   "trust": "<section class=\"mz-trust\" aria-label=\"ما نلتزم به\"><ul><li><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M1.5 7H14v9H1.5z\"/><path d=\"M14 10h4l3 3v3h-7\"/><circle cx=\"6\" cy=\"18\" r=\"1.6\"/><circle cx=\"17.5\" cy=\"18\" r=\"1.6\"/></svg><p><b dir=\"auto\">توصيل داخل السويس</b><span dir=\"auto\">أو استلم من المحل</span></p></li><li><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/></svg><p><b dir=\"auto\">الدفع عند الاستلام</b></p></li></ul></section>"
+  },
+  {
+   "blocks": {
+    "n_band0001": "<section class=\"mz-band mz-band-dark\"><div class=\"mz-band-inner\"><nav aria-label=\"Breadcrumb\"><ol class=\"mz-crumbs\"><li><a href=\"/site/s?lang=en\">Home</a></li><li><span aria-current=\"page\" dir=\"auto\">Shop</span></li></ol></nav><h1 dir=\"auto\">Shop</h1><p class=\"mz-band-lead\" dir=\"auto\">Laptops and parts at clear prices.</p></div></section>",
+    "n_band0002": "<section class=\"mz-band mz-band-card mz-band-compact\"><div class=\"mz-band-inner\"><h1 dir=\"auto\">Contact us</h1></div></section>",
+    "n_band0003": "<section class=\"mz-band mz-band-primary\"><div class=\"mz-band-inner\"><nav aria-label=\"Breadcrumb\"><ol class=\"mz-crumbs\"><li><a href=\"/site/s?lang=en\">Home</a></li><li><span aria-current=\"page\" dir=\"auto\">Shop</span></li></ol></nav><h1 dir=\"auto\">Shop</h1></div></section>",
+    "n_empty001": "<div class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></span><h2 dir=\"auto\">No results</h2><p dir=\"auto\">Try a shorter word.</p><form class=\"mz-empty-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"Search the shop\" aria-label=\"Search the shop\"><input type=\"hidden\" name=\"lang\" value=\"en\"><button type=\"submit\" aria-label=\"Search the shop\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-empty-actions\"><a class=\"mz-empty-primary\" href=\"/site/s/shop?lang=en\">All products</a></div></div>",
+    "n_empty002": "<div lang=\"ar\" dir=\"rtl\" class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/></svg></span><h2 dir=\"auto\">السلة فاضية</h2></div>"
+   },
+   "cart_count": null,
+   "categories": [
+    {
+     "href": "/category/c/11111111-1111-4111-8111-111111111111",
+     "label": "لابتوبات"
+    },
+    {
+     "href": "/category/c/33333333-3333-4333-8333-333333333333",
+     "label": "إكسسوارات"
+    }
+   ],
+   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><b dir=\"auto\">Wirya</b><span dir=\"auto\">Wirya · Suez: laptop repair</span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Shop</span><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/33333333-3333-4333-8333-333333333333?lang=en\">إكسسوارات</a><a href=\"/site/s/shop?lang=en\">All products</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Pages</span><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\">Contact us</a><a href=\"/site/s/policies?lang=en\">Policies</a><a href=\"/site/s/account?lang=en\">My account</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">Contact us</span><span dir=\"auto\">السبت – الخميس · الجمعة مغلق</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span><a href=\"https://wa.me/201067790350\">WhatsApp</a></div></div><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"WhatsApp\" title=\"WhatsApp\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
+   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s?lang=en\"><span class=\"mz-site-brand\">Wirya</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"Search the shop\" aria-label=\"Search the shop\"><input type=\"hidden\" name=\"lang\" value=\"en\"><button type=\"submit\" aria-label=\"Search the shop\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"WhatsApp\" title=\"WhatsApp\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account?lang=en\" aria-label=\"My account\" title=\"My account\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart?lang=en\" aria-label=\"Cart\" title=\"Cart\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/policies\" hreflang=\"ar\" aria-label=\"العربية\"><span class=\"mz-locale-long\">العربية</span><span class=\"mz-locale-short\" aria-hidden=\"true\">ع</span></a></div><details class=\"mz-header-menu\"><summary aria-label=\"Menu\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/?lang=en\">Home</a><a href=\"/site/s/shop?lang=en\">Shop</a><a href=\"/site/s/services?lang=en\">Services</a><a href=\"/site/s/contact?lang=en\">Contact us</a><a href=\"/site/s/policies?lang=en\" aria-current=\"page\">Policies</a><a href=\"/site/s/account?lang=en\">My account</a><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/33333333-3333-4333-8333-333333333333?lang=en\">إكسسوارات</a><a class=\"mz-header-cta\" href=\"/site/s/services?lang=en\">Request a service</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><nav><a href=\"/site/s/category/c/11111111-1111-4111-8111-111111111111?lang=en\">لابتوبات</a><a href=\"/site/s/category/c/33333333-3333-4333-8333-333333333333?lang=en\">إكسسوارات</a></nav><a class=\"mz-header-cta\" href=\"/site/s/services?lang=en\">Request a service</a></div></div></header>",
+   "is_home": false,
+   "lang": "en",
+   "locale": {
+    "current": "en",
+    "default": "ar",
+    "switches": [
+     [
+      "ar",
+      "العربية",
+      "https://x.test/site/s/policies"
+     ]
+    ]
+   },
+   "name": "owner-policies-en",
+   "page_ctx": {
+    "home_href": "/site/s?lang=en",
+    "is_home": false,
+    "notice": false,
+    "search": {
+     "action": "/site/s/shop",
+     "placeholder": "Search the shop"
+    },
+    "title": "Shop"
+   },
+   "page_path": "policies",
+   "tabbar": "<nav class=\"mz-tabbar\" aria-label=\"Quick navigation\"><a href=\"/site/s/?lang=en\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10.5 12 3l9 7.5\"/><path d=\"M5 9.5V21h5v-6h4v6h5V9.5\"/></svg><span>Home</span></a><a href=\"/site/s/shop?lang=en\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg><span>Shop</span></a><a href=\"/site/s/services?lang=en\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z\"/></svg><span>Services</span></a><a href=\"/site/s/cart?lang=en\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span>Cart</span></a></nav>",
+   "theme": {
+    "colors": {
+     "light": {
+      "background": "#F1F5F8",
+      "card": "#FFFFFF",
+      "dark": "#00171F",
+      "dark-foreground": "#FFFFFF",
+      "foreground": "#0D2430",
+      "primary": "#00A8E8"
+     }
+    },
+    "footer": {
+     "lines": [
+      {
+       "ar": "وريا · السويس — صيانة لابتوب",
+       "en": "Wirya · Suez: laptop repair"
+      },
+      "السبت – الخميس · الجمعة مغلق",
+      "هاتف وواتساب: 01067790350"
+     ],
+     "links": [
+      {
+       "href": "/",
+       "label": "الرئيسية",
+       "labels": {
+        "en": "Home"
+       }
+      },
+      {
+       "href": "/policies",
+       "label": "السياسات",
+       "labels": {
+        "en": "Policies"
+       }
+      }
+     ],
+     "socials": [
+      {
+       "href": "https://wa.me/201067790350",
+       "icon": "whatsapp",
+       "label": "WhatsApp"
+      }
+     ]
+    },
+    "header": {
+     "actions": [],
+     "bar_cta_href": "/services",
+     "bar_cta_label": "اطلب خدمة",
+     "bar_cta_labels": {
+      "en": "Request a service"
+     },
+     "brand": "وريا",
+     "brand_labels": {
+      "en": "Wirya"
+     },
+     "icons": [
+      {
+       "badge": true,
+       "href": "/cart",
+       "icon": "cart",
+       "label": "السلة",
+       "labels": {
+        "en": "Cart"
+       }
+      }
+     ],
+     "layout": "band",
+     "links": [
+      {
+       "href": "/",
+       "label": "الرئيسية",
+       "labels": {
+        "en": "Home"
+       }
+      },
+      {
+       "href": "/shop",
+       "label": "المتجر",
+       "labels": {
+        "en": "Shop"
+       }
+      },
+      {
+       "href": "/services",
+       "label": "الخدمات",
+       "labels": {
+        "en": "Services"
+       }
+      },
+      {
+       "href": "/contact",
+       "label": "تواصل معنا",
+       "labels": {
+        "en": "Contact us"
+       }
+      },
+      {
+       "href": "/policies",
+       "label": "السياسات",
+       "labels": {
+        "en": "Policies"
+       }
+      },
+      {
+       "href": "/account",
+       "label": "حسابي",
+       "labels": {
+        "en": "My account"
+       }
+      }
+     ],
+     "search_enabled": true,
+     "search_placeholder": "ابحث في المتجر",
+     "search_placeholder_labels": {
+      "en": "Search the shop"
+     },
+     "search_target": "/shop",
+     "sticky": true,
+     "surface": "dark"
+    },
+    "shape": {
+     "radius": 14
+    },
+    "storefront": {
+     "trust": [
+      {
+       "icon": "Truck",
+       "text": "أو استلم من المحل",
+       "text_labels": {
+        "en": "or pick up at the shop"
+       },
+       "title": "توصيل داخل السويس",
+       "title_labels": {
+        "en": "Delivery in Suez"
+       }
+      },
+      {
+       "icon": "Banknote",
+       "text": "",
+       "title": "الدفع عند الاستلام",
+       "title_labels": {
+        "en": "Cash on delivery"
+       }
+      }
+     ],
+     "version": 1
+    },
+    "typography": {
+     "display": "cairo",
+     "family": "plex-arabic"
+    }
+   },
+   "tokens": {
+    "--sf-background": "#F1F5F8",
+    "--sf-card": "#FFFFFF",
+    "--sf-dark": "#00171F",
+    "--sf-dark-raised": "#12272F",
+    "--sf-foreground": "#0D2430",
+    "--sf-line": "#DDE0E2",
+    "--sf-line-strong": "#8B969C",
+    "--sf-link": "#0076A2",
+    "--sf-muted": "#5F6E76",
+    "--sf-on-dark": "#FFFFFF",
+    "--sf-on-dark-muted": "#99A2A5",
+    "--sf-on-primary": "#111111",
+    "--sf-primary": "#00A8E8",
+    "--sf-primary-hover": "#1FB2EB",
+    "--sf-primary-on-dark": "#00A8E8",
+    "--sf-primary-soft": "#E0F5FC",
+    "--sf-radius": "14px",
+    "--sf-radius-s": "10px"
+   },
+   "trust": "<section class=\"mz-trust\" aria-label=\"What we promise\"><ul><li><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M1.5 7H14v9H1.5z\"/><path d=\"M14 10h4l3 3v3h-7\"/><circle cx=\"6\" cy=\"18\" r=\"1.6\"/><circle cx=\"17.5\" cy=\"18\" r=\"1.6\"/></svg><p><b dir=\"auto\">Delivery in Suez</b><span dir=\"auto\">or pick up at the shop</span></p></li><li><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/></svg><p><b dir=\"auto\">Cash on delivery</b></p></li></ul></section>"
+  },
+  {
+   "blocks": {
+    "n_band0001": "<section class=\"mz-band mz-band-dark\"><div class=\"mz-band-inner\"><h1 dir=\"auto\">المتجر</h1><p class=\"mz-band-lead\" dir=\"auto\">لابتوبات وقطع غيار بسعر واضح.</p></div></section>",
+    "n_band0002": "<section class=\"mz-band mz-band-card mz-band-compact\"><div class=\"mz-band-inner\"><h1 dir=\"auto\">تواصل معنا</h1></div></section>",
+    "n_band0003": "<section class=\"mz-band mz-band-primary mz-band-has-photo\"><figure class=\"mz-band-photo\"><img src=\"/uploads/t/x/site_image/bench.webp\" alt=\"ورشة\" decoding=\"async\"></figure><div class=\"mz-band-inner\"><h1 dir=\"auto\">الخدمات</h1><p class=\"mz-band-lead\" dir=\"auto\">الفحص مجاني.</p></div></section>",
+    "n_empty001": "<div class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></span><h2 dir=\"auto\">مفيش نتايج</h2><p dir=\"auto\">جرّب كلمة أقصر.</p><form class=\"mz-empty-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-empty-actions\"><a class=\"mz-empty-primary\" href=\"/site/s/shop\">كل المنتجات</a><a class=\"mz-empty-secondary\" href=\"/site/s/contact\">تواصل معنا</a></div></div>",
+    "n_empty002": "<div class=\"mz-empty\"><span class=\"mz-empty-icon\"><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/></svg></span><h2 dir=\"auto\">السلة فاضية</h2></div>"
+   },
+   "cart_count": null,
+   "categories": null,
+   "footer": "<footer class=\"mz-site-footer mz-site-footer-dark\"><div class=\"mz-footer-inner\"><div class=\"mz-footer-lines\"><b dir=\"auto\">وريا</b><span dir=\"auto\">وريا · السويس — صيانة لابتوب</span></div><div class=\"mz-footer-groups\"><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">الصفحات</span><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/policies\">السياسات</a><a href=\"/site/s/account\">حسابي</a></div><div class=\"mz-footer-group\"><span class=\"mz-footer-group-title\">تواصل معنا</span><span dir=\"auto\">السبت – الخميس · الجمعة مغلق</span><span dir=\"auto\">هاتف وواتساب: <bdi dir=\"ltr\">01067790350</bdi></span><a href=\"https://wa.me/201067790350\">واتساب</a></div></div><div class=\"mz-footer-socials\"><a class=\"mz-footer-social\" href=\"https://wa.me/201067790350\" aria-label=\"WhatsApp\" title=\"WhatsApp\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a></div></div></footer>",
+   "header": "<header class=\"mz-site-header mz-header-band mz-site-header-dark mz-sticky mz-header-rich\"><div class=\"mz-header-main\"><a class=\"mz-site-brand-link\" href=\"/site/s\"><span class=\"mz-site-brand\">وريا</span></a><form class=\"mz-header-search\" role=\"search\" action=\"/site/s/shop\" method=\"get\"><input type=\"search\" name=\"q\" placeholder=\"ابحث في المتجر\" aria-label=\"ابحث في المتجر\"><button type=\"submit\" aria-label=\"ابحث في المتجر\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button></form><div class=\"mz-header-icons\"><a class=\"mz-header-icon mz-header-icon-whatsapp\" href=\"https://wa.me/201067790350\" aria-label=\"واتساب\" title=\"واتساب\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/account\" aria-label=\"حسابي\" title=\"حسابي\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></a><a class=\"mz-header-icon\" href=\"/site/s/cart\" aria-label=\"السلة\" title=\"السلة\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg></a></div><div class=\"mz-header-locale\"><a class=\"mz-locale-switch\" href=\"https://x.test/site/s/home?lang=en\" hreflang=\"en\" aria-label=\"English\"><span class=\"mz-locale-long\">English</span><span class=\"mz-locale-short\" aria-hidden=\"true\">EN</span></a></div><details class=\"mz-header-menu\"><summary aria-label=\"القائمة\"><svg class=\"mz-menu-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg><svg class=\"mz-menu-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></summary><nav><a href=\"/site/s/\">الرئيسية</a><a href=\"/site/s/shop\">المتجر</a><a href=\"/site/s/services\">الخدمات</a><a href=\"/site/s/contact\">تواصل معنا</a><a href=\"/site/s/policies\">السياسات</a><a href=\"/site/s/account\">حسابي</a><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></nav></details></div><div class=\"mz-header-bar-wrap\"><div class=\"mz-header-bar\"><a class=\"mz-header-cta\" href=\"/site/s/services\">اطلب خدمة</a></div></div></header>",
+   "is_home": true,
+   "lang": "ar",
+   "locale": {
+    "current": "ar",
+    "default": "ar",
+    "switches": [
+     [
+      "en",
+      "English",
+      "https://x.test/site/s/home?lang=en"
+     ]
+    ]
+   },
+   "name": "owner-home-ar-no-categories",
+   "page_ctx": {
+    "home_href": "/site/s",
+    "is_home": true,
+    "notice": false,
+    "search": {
+     "action": "/site/s/shop",
+     "placeholder": "ابحث في المتجر"
+    },
+    "title": "المتجر"
+   },
+   "page_path": "home",
+   "tabbar": "<nav class=\"mz-tabbar\" aria-label=\"التنقل السريع\"><a href=\"/site/s/\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10.5 12 3l9 7.5\"/><path d=\"M5 9.5V21h5v-6h4v6h5V9.5\"/></svg><span>الرئيسية</span></a><a href=\"/site/s/shop\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg><span>المتجر</span></a><a href=\"/site/s/services\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z\"/></svg><span>الخدمات</span></a><a href=\"/site/s/cart\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"21\" r=\"1\"/><circle cx=\"19\" cy=\"21\" r=\"1\"/><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\"/></svg><span>السلة</span></a></nav>",
+   "theme": {
+    "colors": {
+     "light": {
+      "background": "#F1F5F8",
+      "card": "#FFFFFF",
+      "dark": "#00171F",
+      "dark-foreground": "#FFFFFF",
+      "foreground": "#0D2430",
+      "primary": "#00A8E8"
+     }
+    },
+    "footer": {
+     "lines": [
+      {
+       "ar": "وريا · السويس — صيانة لابتوب",
+       "en": "Wirya · Suez: laptop repair"
+      },
+      "السبت – الخميس · الجمعة مغلق",
+      "هاتف وواتساب: 01067790350"
+     ],
+     "links": [
+      {
+       "href": "/",
+       "label": "الرئيسية",
+       "labels": {
+        "en": "Home"
+       }
+      },
+      {
+       "href": "/policies",
+       "label": "السياسات",
+       "labels": {
+        "en": "Policies"
+       }
+      }
+     ],
+     "socials": [
+      {
+       "href": "https://wa.me/201067790350",
+       "icon": "whatsapp",
+       "label": "WhatsApp"
+      }
+     ]
+    },
+    "header": {
+     "actions": [],
+     "bar_cta_href": "/services",
+     "bar_cta_label": "اطلب خدمة",
+     "bar_cta_labels": {
+      "en": "Request a service"
+     },
+     "brand": "وريا",
+     "brand_labels": {
+      "en": "Wirya"
+     },
+     "icons": [
+      {
+       "badge": true,
+       "href": "/cart",
+       "icon": "cart",
+       "label": "السلة",
+       "labels": {
+        "en": "Cart"
+       }
+      }
+     ],
+     "layout": "band",
+     "links": [
+      {
+       "href": "/",
+       "label": "الرئيسية",
+       "labels": {
+        "en": "Home"
+       }
+      },
+      {
+       "href": "/shop",
+       "label": "المتجر",
+       "labels": {
+        "en": "Shop"
+       }
+      },
+      {
+       "href": "/services",
+       "label": "الخدمات",
+       "labels": {
+        "en": "Services"
+       }
+      },
+      {
+       "href": "/contact",
+       "label": "تواصل معنا",
+       "labels": {
+        "en": "Contact us"
+       }
+      },
+      {
+       "href": "/policies",
+       "label": "السياسات",
+       "labels": {
+        "en": "Policies"
+       }
+      },
+      {
+       "href": "/account",
+       "label": "حسابي",
+       "labels": {
+        "en": "My account"
+       }
+      }
+     ],
+     "search_enabled": true,
+     "search_placeholder": "ابحث في المتجر",
+     "search_placeholder_labels": {
+      "en": "Search the shop"
+     },
+     "search_target": "/shop",
+     "sticky": true,
+     "surface": "dark"
+    },
+    "shape": {
+     "radius": 14
+    },
+    "storefront": {
+     "trust": [
+      {
+       "icon": "Truck",
+       "text": "أو استلم من المحل",
+       "text_labels": {
+        "en": "or pick up at the shop"
+       },
+       "title": "توصيل داخل السويس",
+       "title_labels": {
+        "en": "Delivery in Suez"
+       }
+      },
+      {
+       "icon": "Banknote",
+       "text": "",
+       "title": "الدفع عند الاستلام",
+       "title_labels": {
+        "en": "Cash on delivery"
+       }
+      }
+     ],
+     "version": 1
+    },
+    "typography": {
+     "display": "cairo",
+     "family": "plex-arabic"
+    }
+   },
+   "tokens": {
+    "--sf-background": "#F1F5F8",
+    "--sf-card": "#FFFFFF",
+    "--sf-dark": "#00171F",
+    "--sf-dark-raised": "#12272F",
+    "--sf-foreground": "#0D2430",
+    "--sf-line": "#DDE0E2",
+    "--sf-line-strong": "#8B969C",
+    "--sf-link": "#0076A2",
+    "--sf-muted": "#5F6E76",
+    "--sf-on-dark": "#FFFFFF",
+    "--sf-on-dark-muted": "#99A2A5",
+    "--sf-on-primary": "#111111",
+    "--sf-primary": "#00A8E8",
+    "--sf-primary-hover": "#1FB2EB",
+    "--sf-primary-on-dark": "#00A8E8",
+    "--sf-primary-soft": "#E0F5FC",
+    "--sf-radius": "14px",
+    "--sf-radius-s": "10px"
+   },
+   "trust": "<section class=\"mz-trust\" aria-label=\"ما نلتزم به\"><ul><li><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M1.5 7H14v9H1.5z\"/><path d=\"M14 10h4l3 3v3h-7\"/><circle cx=\"6\" cy=\"18\" r=\"1.6\"/><circle cx=\"17.5\" cy=\"18\" r=\"1.6\"/></svg><p><b dir=\"auto\">توصيل داخل السويس</b><span dir=\"auto\">أو استلم من المحل</span></p></li><li><svg class=\"mz-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/></svg><p><b dir=\"auto\">الدفع عند الاستلام</b></p></li></ul></section>"
   }
  ]
 }

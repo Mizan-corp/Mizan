@@ -466,11 +466,13 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
                            hero=card["hero"], page=home.slug,
                            fix={"kind": "action", "action": "home_title", "node_id": card["node_id"]}))
 
-    # Inner pages that still open with the white card holding their name (ADR-020 D9).
+    # Inner pages that open with their own main heading instead of a title band (ADR-020 D9), each
+    # offered on its own row with the heading the band would print.
     bands = titles.band_pages(sv)
     if bands:
         items.append(_item("title_bands", "can_wait", False, count=len(bands),
-                           pages=[page.titles for page, _ in bands][:8],
+                           pages=[{"id": str(page.id), "titles": page.titles, "heading": card["title"]}
+                                  for page, card in bands][:8],
                            fix={"kind": "action", "action": "title_bands"}))
 
     # Contact forms that don't ask for a phone, so their messages can't be answered on WhatsApp.

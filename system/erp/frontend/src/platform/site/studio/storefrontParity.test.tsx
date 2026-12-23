@@ -43,7 +43,7 @@ function same(python: string, react: string) {
 }
 
 type Case = {
-  name: string; lang: string; page_path: string; is_home: boolean; cart_count: number | null;
+  name: string; lang: string; page_path: string; is_home: boolean; cart_count: number | null; categories: any[] | null;
   theme: any; locale: { switches: [string, string, string][] }; page_ctx: any; tokens: Record<string, string>;
   header: string; footer: string; tabbar: string; trust: string; blocks: Record<string, string>;
 };
@@ -59,11 +59,11 @@ describe('storefront chrome markup matches render.py', () => {
     });
     it(`${c.name}: header`, () => {
       same(c.header, renderToStaticMarkup(h(StorefrontHeader, {
-        header: c.theme.header, lang: c.lang, link, homeHref: c.page_ctx.home_href, linkLang,
+        header: c.theme.header, footer: c.theme.footer, categories: c.categories, lang: c.lang, link, homeHref: c.page_ctx.home_href, linkLang,
         locale: c.locale.switches.map(([code, label, href]) => ({ code, label, href })), pagePath: c.page_path, cartCount: c.cart_count })));
     });
     it(`${c.name}: footer, trust strip and tab bar`, () => {
-      same(c.footer, renderToStaticMarkup(h(StorefrontFooter, { footer: c.theme.footer, lang: c.lang, link })));
+      same(c.footer, renderToStaticMarkup(h(StorefrontFooter, { footer: c.theme.footer, header: c.theme.header, categories: c.categories, lang: c.lang, link })));
       same(c.trust, renderToStaticMarkup(h(TrustStrip, { sf: c.theme.storefront, lang: c.lang })));
       same(c.tabbar, renderToStaticMarkup(h(StorefrontTabBar, { sf: c.theme.storefront, header: c.theme.header, lang: c.lang,
         link, pagePath: c.page_path, isHome: c.is_home, cartCount: c.cart_count })));
@@ -93,7 +93,7 @@ describe('the canvas draws a storefront site', () => {
     expect(html).toContain('--sf-primary:#00A8E8');
     expect(html).toContain('<h1 dir="auto">المتجر</h1>');
     expect(html).toContain('class="mz-tabbar"');
-    expect(html).toContain('<span class="mz-menu-locale">');
+    expect(html).toContain('<span class="mz-locale-short" aria-hidden="true">EN</span>');
   });
   it('a site without the opt-in keeps the classic shell but still styles the new blocks', () => {
     const theme = { ...c.theme, storefront: undefined };

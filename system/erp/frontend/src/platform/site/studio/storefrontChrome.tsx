@@ -53,8 +53,53 @@ const menuOpen = <svg className="mz-menu-open" viewBox="0 0 24 24" fill="none" s
 const menuClose = <svg className="mz-menu-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
 
 /** The storefront header (render.py _theme_chrome, storefront=True). */
-export function StorefrontHeader({ header, lang, link = identity, homeHref, linkLang, locale = [], pagePath, cartCount }: {
-  header?: ThemeChrome; lang: string; link?: Linker; homeHref?: string | null; linkLang?: string | null;
+type ChromeLink = { label?: unknown; labels?: LabelMap; href?: unknown; icon?: unknown; badge?: unknown };
+type ThemeParts = { header?: ThemeChrome; footer?: FooterSpec };
+const SF_ICON_ORDER = ['whatsapp', 'user', 'cart'];
+const SF_ICON_LABELS: Record<string, [string, string]> = { whatsapp: ['واتساب', 'WhatsApp'], user: ['حسابي', 'My account'], cart: ['السلة', 'Cart'] };
+const LOCALE_SHORT: Record<string, string> = { ar: 'ع', en: 'EN' };
+
+/** render.py _chrome_entries: every link the chrome names. */
+function chromeEntries(theme: ThemeParts): ChromeLink[] {
+  const h = (theme.header ?? {}) as { links?: ChromeLink[]; actions?: ChromeLink[] };
+  const f = theme.footer ?? {};
+  const out: ChromeLink[] = [];
+  for (const src of [h.links, h.actions, f.links as ChromeLink[] | undefined, f.socials as ChromeLink[] | undefined]) out.push(...(src ?? []).filter(e => e && typeof e === 'object'));
+  for (const g of f.groups ?? []) if (g && typeof g === 'object') out.push(...((g.links ?? []) as ChromeLink[]).filter(e => e && typeof e === 'object'));
+  return out;
+}
+/** render.py _whatsapp_href. */
+export function whatsappHref(theme: ThemeParts): string | null {
+  const icons = ((theme.header as { icons?: ChromeLink[] } | undefined)?.icons ?? []) as ChromeLink[];
+  for (const e of [...icons, ...chromeEntries(theme)]) {
+    if (!e || typeof e !== 'object') continue;
+    const href = safeUrl(e.href, 'href');
+    if (href && (e.icon === 'whatsapp' || /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(href))) return href;
+  }
+  return null;
+}
+/** render.py _storefront_icons. */
+export function storefrontIcons(theme: ThemeParts): ChromeLink[] {
+  const icons = (((theme.header as { icons?: ChromeLink[] } | undefined)?.icons ?? []) as ChromeLink[]).filter(e => e && typeof e === 'object').map(e => ({ ...e }));
+  const have = new Set(icons.map(e => e.icon));
+  const paths = new Set(chromeEntries(theme).map(e => safeUrl(e.href, 'href')).filter((h): h is string => !!h && h.startsWith('/')).map(linkPath));
+  const derived: [string, string][] = [];
+  if (!have.has('whatsapp')) { const wa = whatsappHref(theme); if (wa) derived.push(['whatsapp', wa]); }
+  if (!have.has('user') && paths.has('/account')) derived.push(['user', '/account']);
+  if (!have.has('cart') && paths.has('/cart')) derived.push(['cart', '/cart']);
+  for (const [name, href] of derived) icons.push({ icon: name, label: SF_ICON_LABELS[name][0], labels: { en: SF_ICON_LABELS[name][1] }, href, ...(name === 'cart' ? { badge: true } : {}) });
+  const rank = (e: ChromeLink) => { const i = SF_ICON_ORDER.indexOf(String(e.icon)); return i < 0 ? SF_ICON_ORDER.length : i; };
+  return icons.map((e, i) => [e, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([e]) => e);
+}
+/** render.py _shop_categories. */
+export function shopCategories(header: ThemeChrome | undefined, categories?: ChromeLink[] | null): ChromeLink[] {
+  const own = (((header as { bar_links?: ChromeLink[] } | undefined)?.bar_links ?? []) as ChromeLink[]).filter(e => e && typeof e === 'object');
+  if (own.length) return own;
+  return (categories ?? []).filter(e => e && typeof e === 'object').slice(0, 12);
+}
+
+export function StorefrontHeader({ header, footer, categories, lang, link = identity, homeHref, linkLang, locale = [], pagePath, cartCount }: {
+  header?: ThemeChrome; footer?: FooterSpec; categories?: ChromeLink[] | null; lang: string; link?: Linker; homeHref?: string | null; linkLang?: string | null;
   locale?: LocaleSwitch[]; pagePath?: string | null; cartCount?: number | null;
 }) {
   if (!header) return null;
@@ -73,7 +118,7 @@ export function StorefrontHeader({ header, lang, link = identity, homeHref, link
     logoEl = null;
   }
   const own = [...linkRows(header.links, 8, lang, link), ...linkRows(header.actions, 4, lang, link)];
-  const cats = linkRows(header.bar_links, 12, lang, link);
+  const cats = linkRows(shopCategories(header, categories) as never, 12, lang, link);
   const current = pagePath && pagePath.replace(/^\/+|\/+$/g, '') ? link('/' + pagePath.replace(/^\/+|\/+$/g, '')) : null;
   const marked = (rows: { href: string; label: string }[], key: string) => rows.map((l, i) => <a key={key + i} href={l.href} aria-current={current && l.href === current ? 'page' : undefined} onClick={stop}>{l.label}</a>);
   let search: ReactNode = null;
@@ -86,21 +131,21 @@ export function StorefrontHeader({ header, lang, link = identity, homeHref, link
       <button type="submit" aria-label={placeholder || 'Search'}><HeaderIcon name="search" /></button>
     </form>;
   }
-  const icons = (header.icons ?? []).slice(0, 6).map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: chromeLabel(e?.labels, lang, 80, String(e?.label ?? '')).slice(0, 40), badge: e?.badge === true }))
+  const icons = (storefrontIcons({ header, footer }) as NonNullable<ThemeChrome['icons']>).slice(0, 6).map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: chromeLabel(e?.labels, lang, 80, String(e?.label ?? '')).slice(0, 40), badge: e?.badge === true }))
     .filter(e => e.href && e.label && e.icon in HEADER_ICON_PATHS);
   const iconsEl = icons.length ? <div className="mz-header-icons" style={ordStyle('icons')}>{icons.map((ic, i) => (
     <a key={i} className={ic.icon === 'whatsapp' ? 'mz-header-icon mz-header-icon-whatsapp' : 'mz-header-icon'} href={link(ic.href as string)} aria-label={ic.label} title={ic.label} onClick={stop}>
       <HeaderIcon name={ic.icon} />{ic.badge && typeof cartCount === 'number' && ic.icon === 'cart' && cartCount > 0 ? <span className="mz-header-icon-count">{cartCount < 100 ? cartCount : '99+'}</span> : null}
     </a>))}</div> : null;
-  const localeEl = locale.length ? <div className="mz-header-locale">{locale.map(s => <a key={s.code} className="mz-locale-switch" href={s.href} hrefLang={s.code} onClick={stop}>{s.label}</a>)}</div> : null;
+  const localeEl = locale.length ? <div className="mz-header-locale">{locale.map(s => <a key={s.code} className="mz-locale-switch" href={s.href} hrefLang={s.code} aria-label={s.label} onClick={stop}><span className="mz-locale-long">{s.label}</span><span className="mz-locale-short" aria-hidden="true">{LOCALE_SHORT[s.code] ?? s.code.toUpperCase()}</span></a>)}</div> : null;
   const ctaLabel = chromeLabel(header.bar_cta_labels, lang, 80, String(header.bar_cta_label ?? '')).trim();
   const ctaHref = header.bar_cta_href ? safeUrl(header.bar_cta_href, 'href') : null;
   const cta = ctaLabel && ctaHref ? <a className="mz-header-cta" href={link(ctaHref)} onClick={stop}>{ctaLabel.slice(0, 40)}</a> : null;
-  const barItems = [...marked(cats, 'c'), ...(cats.length && own.length ? [<span key="sep" className="mz-bar-sep" aria-hidden="true" />] : []), ...marked(own, 'o')];
+  const barItems = marked(cats, 'c');
   const bar = barItems.length || cta ? <div className="mz-header-bar-wrap"><div className="mz-header-bar">{barItems.length ? <nav>{barItems}</nav> : null}{cta}</div></div> : null;
   const menu = own.length || barItems.length || cta ? <details className="mz-header-menu">
     <summary aria-label={ui(lang, 'القائمة', 'Menu')}>{menuOpen}{menuClose}</summary>
-    <nav>{marked(own, 'mo')}{marked(cats, 'mc')}{locale.length ? <span className="mz-menu-locale">{locale.map(s => <a key={s.code} href={s.href} hrefLang={s.code} lang={s.code} onClick={stop}>{s.label}</a>)}</span> : null}{cta}</nav>
+    <nav>{marked(own, 'mo')}{marked(cats, 'mc')}{cta}</nav>
   </details> : null;
   if (!logoEl && !brandEl && !own.length && !search && !iconsEl && !localeEl && !bar) return null;
   const dev = (d: 'tablet' | 'mobile', p: string) => {
@@ -122,20 +167,38 @@ export function StorefrontHeader({ header, lang, link = identity, homeHref, link
   return <header className={cls} style={style}>{logoEl}{brandEl}{localeEl}{menu}</header>;
 }
 
-/** The storefront footer (render.py _theme_chrome footer, storefront=True). */
-export function StorefrontFooter({ footer, lang, link = identity }: { footer?: FooterSpec; lang: string; link?: Linker }) {
+/** The storefront footer (render.py _storefront_footer). */
+export function StorefrontFooter({ footer, header, categories, lang, link = identity }: { footer?: FooterSpec; header?: ThemeChrome; categories?: ChromeLink[] | null; lang: string; link?: Linker }) {
   if (!footer) return null;
   const lines = (footer.lines ?? []).slice(0, 4).map(x => chromeLabel(x, lang, 120).slice(0, 120)).filter(Boolean);
-  const links = linkRows(footer.links, 8, lang, link);
   const groups = (footer.groups ?? []).slice(0, 4).map(g => ({ title: chromeLabel(g?.title_labels, lang, 80, String(g?.title ?? '')).trim().slice(0, 40), links: linkRows(g?.links, 6, lang, link) }))
     .filter(g => g.title && g.links.length);
   const socials = (footer.socials ?? []).slice(0, 6).map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
     .filter(e => e.href && e.label && e.icon in SOCIAL_ICON_PATHS);
-  if (!lines.length && !links.length && !groups.length && !socials.length) return null;
-  return <footer className={footer.surface === 'dark' ? 'mz-site-footer mz-site-footer-dark' : 'mz-site-footer'}><div className="mz-footer-inner">
-    {lines.length ? <div className="mz-footer-lines">{lines.map((x, i) => <span key={i} dir="auto">{isolatePhones(x)}</span>)}</div> : null}
-    {groups.length ? <div className="mz-footer-groups">{groups.map((g, i) => <div className="mz-footer-group" key={i}><span className="mz-footer-group-title">{g.title}</span>{g.links.map((l, j) => <a key={j} href={l.href} onClick={stop}>{l.label}</a>)}</div>)}</div> : null}
-    {links.length ? <nav className="mz-footer-links">{links.map((l, i) => <a key={i} href={l.href} onClick={stop}>{l.label}</a>)}</nav> : null}
+  const title = (ar: string, en: string) => ui(lang, ar, en);
+  const columns: { title: string; body: ReactNode[] }[] = [];
+  if (groups.length) for (const g of groups) columns.push({ title: g.title, body: g.links.map((l, j) => <a key={j} href={l.href} onClick={stop}>{l.label}</a>) });
+  else {
+    const cats: ReactNode[] = linkRows(shopCategories(header, categories) as never, 6, lang, link).map((l, j) => <a key={j} href={l.href} onClick={stop}>{l.label}</a>);
+    const target = header?.search_target;
+    if (cats.length && typeof target === 'string' && target.startsWith('/') && safeUrl(target, 'href')) cats.push(<a key="all" href={link(target)} onClick={stop}>{title('كل المنتجات', 'All products')}</a>);
+    columns.push({ title: title('الأقسام', 'Shop'), body: cats });
+  }
+  const seen = new Set<string>();
+  const pageRows = linkRows([...((header as { links?: ChromeLink[] } | undefined)?.links ?? []), ...((header as { actions?: ChromeLink[] } | undefined)?.actions ?? []), ...(footer.links ?? [])] as never, 10, lang, link)
+    .filter(l => (seen.has(l.href) ? false : (seen.add(l.href), true)));
+  columns.push({ title: title('الصفحات', 'Pages'), body: pageRows.map((l, j) => <a key={j} href={l.href} onClick={stop}>{l.label}</a>) });
+  const contact: ReactNode[] = lines.slice(1).map((x, i) => <span key={i} dir="auto">{isolatePhones(x)}</span>);
+  const wa = whatsappHref({ header, footer });
+  if (wa) contact.push(<a key="wa" href={link(wa)} onClick={stop}>{title('واتساب', 'WhatsApp')}</a>);
+  columns.push({ title: title('تواصل معنا', 'Contact us'), body: contact });
+  const shown = columns.filter(c => c.body.length);
+  const brand = header ? chromeLabel(header.brand_labels, lang, 80, typeof header.brand === 'string' ? header.brand : '') : '';
+  const about = brand || lines.length ? <div className="mz-footer-lines">{brand ? <b dir="auto">{brand.slice(0, 80)}</b> : null}{lines.length ? <span dir="auto">{isolatePhones(lines[0])}</span> : null}</div> : null;
+  if (!about && !shown.length && !socials.length) return null;
+  return <footer className="mz-site-footer mz-site-footer-dark"><div className="mz-footer-inner">
+    {about}
+    {shown.length ? <div className="mz-footer-groups">{shown.map((c, i) => <div className="mz-footer-group" key={i}><span className="mz-footer-group-title">{c.title}</span>{c.body}</div>)}</div> : null}
     {socials.length ? <div className="mz-footer-socials">{socials.map((s, i) => <a key={i} className="mz-footer-social" href={link(s.href as string)} aria-label={s.label} title={s.label} onClick={stop}><SocialIcon name={s.icon} /></a>)}</div> : null}
   </div></footer>;
 }
@@ -272,7 +335,9 @@ export function usesStorefrontBlocks(node: PageNode | undefined): boolean {
 }
 
 type ThemeLike = { header?: ThemeChrome; footer?: FooterSpec; storefront?: unknown; colors?: { light?: Record<string, unknown> }; shape?: { radius?: unknown } };
-type PageInfo = { title?: string; path?: string | null; isHome?: boolean; languages?: string[] };
+type PageInfo = { title?: string; path?: string | null; isHome?: boolean; languages?: string[];
+  /** The shop's categories (GET /site/data/shop-categories), for the bar and the footer. */
+  categories?: ChromeLink[] | null };
 const PageCtx = createContext<PageContext>({});
 const LOCALE_LABELS: Record<string, string> = { ar: 'العربية', en: 'English' };
 
@@ -316,10 +381,10 @@ export function StorefrontSite({ lang, theme, page, baseStyle, body }: { lang: s
   const hasTabs = tabRows(sf, theme.header, lang).length >= 3;
   return <div className={hasTabs ? 'mz-site mz-sf mz-has-tabbar' : 'mz-site mz-sf'} dir={AR(lang) ? 'rtl' : 'ltr'} style={{ ...baseStyle, ...storefrontStyle(theme) }}>
     <a className="mz-skip" href="#mz-main" onClick={stop}>{ui(lang, 'تخطَّ إلى المحتوى', 'Skip to content')}</a>
-    <StorefrontHeader header={theme.header} lang={lang} homeHref="/" locale={locale} pagePath={page?.path} />
+    <StorefrontHeader header={theme.header} footer={theme.footer} categories={page?.categories} lang={lang} homeHref="/" locale={locale} pagePath={page?.path} />
     <PageCtx.Provider value={ctx}><main id="mz-main">{body}</main></PageCtx.Provider>
     <TrustStrip sf={sf} lang={lang} />
-    <StorefrontFooter footer={theme.footer} lang={lang} />
+    <StorefrontFooter footer={theme.footer} header={theme.header} categories={page?.categories} lang={lang} />
     {tabs}
   </div>;
 }

@@ -107,3 +107,22 @@ async def preview(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends
         raise HTTPException(422,'Page data source unavailable.') from None
     except ProjectionInvalid:
         raise HTTPException(503,'Page data projection could not be verified.') from None
+
+
+@router.get('/shop-categories')
+async def shop_categories(db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.manage'))):
+    """The shop's categories the storefront header bar and footer draw (ADR-020 D3), for the
+    canvas: the same list and links the public route passes, when the site has a published
+    category page. The header's own bar links, when it has some, still win on both."""
+    from sqlalchemy import select
+    from app.platform.site.models import SitePage
+    page = await db.scalar(select(SitePage.id).where(SitePage.slug == 'category', SitePage.status == 'published'))
+    ctx = await context(db, 'ar')
+    if page is None or 'inventory' not in ctx.active_modules:
+        return {'items': []}
+    from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+    try:
+        rows = await inventory_cards.site_categories(db, ctx)
+    except SourceUnavailable:
+        rows = []
+    return {'items': [{'label': r['name'], 'href': '/category/c/' + r['id']} for r in rows]}

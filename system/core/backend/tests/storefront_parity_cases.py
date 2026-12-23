@@ -59,6 +59,25 @@ LIGHT["storefront"] = {"version": 1, "tabs": [
     {"icon": "cart", "label": "السلة", "labels": {"en": "Cart"}, "href": "/cart"}]}
 
 
+# The proof site's own chrome (owner trial sf1): no bar links of its own, the cart as its only icon,
+# the pages (the account among them) in the header, WhatsApp only among the footer's socials, and
+# no footer columns. The storefront derives the rest: WhatsApp and account icons, the shop's
+# categories in the bar, and the footer's columns.
+OWNER = copy.deepcopy(WIRYA)
+OWNER["header"].pop("bar_links")
+OWNER["header"]["icons"] = [{"icon": "cart", "label": "السلة", "labels": {"en": "Cart"}, "href": "/cart", "badge": True}]
+OWNER["header"]["links"] = OWNER["header"]["links"] + [
+    {"label": "السياسات", "labels": {"en": "Policies"}, "href": "/policies"},
+    {"label": "حسابي", "labels": {"en": "My account"}, "href": "/account"}]
+OWNER["footer"] = {"lines": [{"ar": "وريا · السويس — صيانة لابتوب", "en": "Wirya · Suez: laptop repair"},
+                             "السبت – الخميس · الجمعة مغلق", "هاتف وواتساب: 01067790350"],
+                   "links": [{"label": "الرئيسية", "labels": {"en": "Home"}, "href": "/"},
+                             {"label": "السياسات", "labels": {"en": "Policies"}, "href": "/policies"}],
+                   "socials": [{"icon": "whatsapp", "label": "WhatsApp", "href": "https://wa.me/201067790350"}]}
+CATEGORIES = [{"label": "لابتوبات", "href": "/category/c/11111111-1111-4111-8111-111111111111"},
+              {"label": "إكسسوارات", "href": "/category/c/33333333-3333-4333-8333-333333333333"}]
+
+
 BLOCKS = [
     {"id": "n_band0001", "type": "page_band", "settings": {},
      "content": {"ar": {"lead": "لابتوبات وقطع غيار بسعر واضح."}, "en": {"lead": "Laptops and parts at clear prices."}}},
@@ -83,6 +102,12 @@ CASES = [
     {"name": "dark-home-ar", "theme": WIRYA, "lang": "ar", "page_path": "home", "is_home": True, "cart_count": None},
     {"name": "light-contact-ar", "theme": LIGHT, "lang": "ar", "page_path": "contact", "is_home": False, "cart_count": 1},
     {"name": "light-contact-en", "theme": LIGHT, "lang": "en", "page_path": "contact", "is_home": False, "cart_count": 120},
+    {"name": "owner-shop-ar", "theme": OWNER, "lang": "ar", "page_path": "shop", "is_home": False, "cart_count": 2,
+     "categories": CATEGORIES},
+    {"name": "owner-policies-en", "theme": OWNER, "lang": "en", "page_path": "policies", "is_home": False, "cart_count": None,
+     "categories": CATEGORIES},
+    {"name": "owner-home-ar-no-categories", "theme": OWNER, "lang": "ar", "page_path": "home", "is_home": True,
+     "cart_count": None},
 ]
 
 
@@ -100,7 +125,8 @@ def build() -> dict:
         counts = {"cart": case["cart_count"]} if case["cart_count"] else None
         header, footer = render._theme_chrome(theme, link_base="/site/s", locale=locale, lang=lang,
                                               brand_href="/site/s", icon_counts=counts, link_lang=link_lang,
-                                              storefront=True, page_path=case["page_path"])
+                                              storefront=True, page_path=case["page_path"],
+                                              categories=case.get("categories"))
         sf = render.storefront_of(theme)
         tabs = render._tab_bar(theme, sf, lang, "/site/s", link_lang, case["page_path"], case["is_home"], case["cart_count"])
         trust = render._trust_strip(sf, lang)
@@ -113,7 +139,7 @@ def build() -> dict:
                       for b in BLOCKS}
         finally:
             render._PAGE_CTX.reset(token)
-        out["cases"].append({**case, "theme": theme, "locale": locale, "page_ctx": ctx,
+        out["cases"].append({**case, "categories": case.get("categories"), "theme": theme, "locale": locale, "page_ctx": ctx,
                              "tokens": tokens.derive(theme["colors"]["light"], theme.get("shape", {}).get("radius")),
                              "header": header, "footer": footer, "tabbar": tabs, "trust": trust, "blocks": blocks})
     return out

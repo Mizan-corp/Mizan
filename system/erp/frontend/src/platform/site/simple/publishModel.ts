@@ -15,7 +15,9 @@ export type Fix =
  | {kind:'action';action:'home_title';node_id:string}
  | {kind:'action';action:'contact_phone'}
  /** ADR-020: pages that open with the white card holding their name get the title band. */
- | {kind:'action';action:'title_bands'};
+ | {kind:'action';action:'title_bands';page_id?:string};
+
+export type TitleBandPage = {id:string;titles:Partial<Record<'ar'|'en',string>>;heading:Partial<Record<'ar'|'en',string>>};
 
 export type CheckItem = {
  id:'products'|'prices'|'photos'|'translation'|'phone'|'pages'|'links'|'services'|string;
@@ -33,7 +35,8 @@ export type CheckItem = {
  home?:boolean;
  catalog?:boolean;
  page?:string;
- pages?:Partial<Record<'ar'|'en',string>>[];
+ /** title_bands: each page with the title its band will print. */
+ pages?:TitleBandPage[];
  draft?:boolean;
  conflict?:boolean;
  unlinked?:string[];
@@ -91,7 +94,7 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   publish:(s:Pick<PublishState,'audience_version'|'state_token'>)=>call<PublishResult>('POST',{audience_version:s.audience_version,state_token:s.state_token}),
   /** «احذف العنوان المكرر» on the home page; answers the list again. */
   /** «حطّ شريط العنوان»: every title card becomes the title band, in the drafts; answers the list again. */
-  titleBands:(stateToken:string)=>call<PublishState>('POST',{state_token:stateToken},'/site/simple/title-bands'),
+  titleBands:(stateToken:string,pageId?:string)=>call<PublishState>('POST',pageId?{state_token:stateToken,page_id:pageId}:{state_token:stateToken},'/site/simple/title-bands'),
   homeTitle:(stateToken:string,nodeId:string)=>call<PublishState>('POST',{state_token:stateToken,node_id:nodeId},'/site/simple/home-title'),
   /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
   contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
@@ -193,9 +196,11 @@ export function itemView(i:CheckItem):ItemView{
   }
   case 'title_bands':{
    const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
-   const names=(i.pages??[]).map(l=>l?.[ui]||l?.[other]||'').filter(Boolean);
-   return {tone,title:n===1&&names[0]?tf('صفحة «{page}» بتبدأ بكارت أبيض فيه اسمها',{page:names[0]}):countText(n,'title_cards'),
-    detail:t('بنحط مكانه شريط العنوان بألوان موقعك. بيتغيّر في المسودة، ويظهر للناس لما تنشر.'),action:t('حطّ شريط العنوان')};
+   const names=(i.pages??[]).map(p=>p?.titles?.[ui]||p?.titles?.[other]||'').filter(Boolean);
+   if(n===1&&names[0])return {tone,title:tf('صفحة «{page}» بتبدأ بعنوانها في كارت، مش في شريط العنوان',{page:names[0]}),
+    detail:t('بنحط عنوانها في شريط العنوان بألوان موقعك. بيتغيّر في المسودة، ويظهر للناس لما تنشر.'),action:t('حطّ شريط العنوان')};
+   return {tone,title:countText(n,'title_cards'),
+    detail:t('كل صفحة تحت بالعنوان اللي هيتكتب في الشريط. بيتغيّر في المسودة، ويظهر للناس لما تنشر.'),action:t('حطّه في كل الصفحات')};
   }
   case 'contact_phone':
    if(i.ok)return {tone,title:t('فورم التواصل هيطلب رقم الموبايل'),detail:t('الخانة بتظهر للعملاء مع النشر ده'),action:''};

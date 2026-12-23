@@ -19,7 +19,7 @@ import {createTodayClient,newTotal} from './todayModel';
 import ProductPicker from './ProductPicker';
 import {createMenuClient} from './menuModel';
 import type {ThemeSpec} from '../studio/treerender';
-import {createPublishClient,statusLine} from './publishModel';
+import {changeCount,createPublishClient,statusLine} from './publishModel';
 import {createSimpleClient,type BuildResult,type ChoiceProduct,type Me,type PlanItem,type ProductSwitches,type SimpleState} from './simpleApi';
 import type {SiteLook} from './wizardModel';
 import './toggle.css';
@@ -184,7 +184,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   sideLabel={t('موقعك وهو بيتعمل، بمنتجاتك الحقيقية')}>
   <h1>{fresh?(done?t('خلصنا'):t('بنجهّز موقعك…')):t('موقعك')}</h1>
   {done&&<>
-   {pub.state?.published&&!pub.state.pending.length?<LiveBox state={pub.state}/>:<ReadyBox live={!!state.live}/>}
+   {pub.state?.published&&!changeCount(pub.state)?<LiveBox state={pub.state}/>:<ReadyBox live={!!state.live}/>}
    {state.built&&<Tour key={tourKey} menu={menuApi} switches={switches} hasInventory={state.prefill?.has_inventory!==false&&!switchesDenied} publish={pub.state} live={!!state.live} name={shopName(state)}
     onStep={step=>{
      if(step==='shop'||step==='logo')setShopOpen(n=>n+1);
@@ -197,7 +197,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
    <p className="sm-hint">{t('دوس على أي كلام أو صورة أو منتج في موقعك وغيّره، وكل حاجة بتتحفظ لوحدها.')}</p>
    <button type="button" className="mz-btn ghost big sm-wide" onClick={()=>{setPreviewId(home?.id??null);setLang(firstLang);setView('preview')}}>{t('اتفرّج على موقعك')}</button>
    <p className="sm-hint">{t('الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.')} <button type="button" className="sm-textbtn" onClick={()=>switchMode('advanced')}>{t('افتح الوضع المتقدّم')}</button></p>
-   {state.built&&<ShopSummary client={menuApi} media={media} theme={(site??undefined) as ThemeSpec|undefined} openSignal={shopOpen} onSaved={()=>setTourKey(k=>k+1)}/>}
+   {state.built&&<ShopSummary client={menuApi} media={media} theme={(site??undefined) as ThemeSpec|undefined} openSignal={shopOpen} onSaved={()=>{setTourKey(k=>k+1);void pub.load()}}/>}
    {state.built&&<MenuSummary client={menuApi} added={(fresh?.result.chrome?.menu_added??[]).map(a=>a.slug)} onOpen={()=>{setBack(null);setView('menu');scrollTo?.(0,0)}}/>}
   </>}
   {done&&<ul className="sm-legend" aria-label={t('العلامات')}>{([['new',t('جديدة')],['updated',t('اتحدّثت')],['same',t('جاهزة، زي ما هي')],['kept',t('صفحتك، ما اتلمستش')]] as const).map(([k,label])=><li key={k} className={'kind-'+k}><i aria-hidden>{MARKS[k]}</i>{label}</li>)}</ul>}

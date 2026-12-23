@@ -124,6 +124,22 @@ The storefront chrome reuses the header settings that exist and changes the shap
 The markup is the same `_theme_chrome` output with one extra class (`mz-sf`) and the phone layout
 in CSS, so an owner's existing header settings keep their meaning.
 
+**Amended after the owner trial (sf1, 2026-12-23).** The header now looks the same whatever chrome
+the owner had:
+
+- **Icons.** Row 1 always carries WhatsApp, the account and the cart when the site has them. The
+  renderer adds what the owner's icons lack:
+  - WhatsApp from any WhatsApp link in the chrome, such as a footer social;
+  - the account from a link to `/account`;
+  - the cart from a link to `/cart`.
+- **Row 2.** Row 2 is the shop's categories only. These are the header's own `bar_links`;
+  otherwise the visitor route passes the published categories that hold a product the site shows,
+  linked to the category page. Without categories, row 2 holds only the CTA.
+- **Pages.** The site's pages live behind ☰ on every width, and in the footer.
+- **Language.** The language switch stays in the phone's main row, in its short form (`EN` / `ع`).
+  It is no longer only inside ☰.
+- **Canvas.** The canvas reads the same categories from `GET /site/data/shop-categories`.
+
 #### D4. Tab bar on phones
 The tab bar is `<nav class="mz-tabbar">`, fixed to the bottom under 900 px (58 px plus the safe
 area, about 7% of a 390 × 844 screen). It holds 3–5 tabs with an icon and a label; the current page
@@ -150,6 +166,18 @@ In storefront mode the footer draws, in this order:
 5. The socials.
 
 The surface follows `footer.surface`, and the kit writes `dark`.
+
+**Amended after the owner trial (sf1).** The storefront footer is real columns with headings, on
+the dark band:
+
+- **Brand column.** The shop's name and its first line.
+- **«الأقسام» (shop).** The shop's categories, plus «كل المنتجات». The owner's own `groups` take this
+  place when there are any.
+- **«الصفحات» (pages).** The header's and the footer's links, each page once.
+- **«تواصل معنا» (contact).** The other lines and the WhatsApp link.
+- **Socials.**
+
+The trust strip stays above the footer.
 
 #### D6. `page_band` block (replaces the white title card)
 `PAGE_BLOCKS["page_band"]`, category `basic`, in both manifest copies:

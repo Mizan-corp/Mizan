@@ -19,6 +19,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_simple_menu_pg as base  # noqa: E402
 
 
+def _walk(tree):
+    yield tree
+    for child in tree.get('children') or []:
+        yield from _walk(child)
+
+
 def _types(tree):
     out = []
 
@@ -45,6 +51,12 @@ OLD_PAGE = {'id': 'n_o1o1o1o1', 'type': 'section', 'settings': {'desktop': {}}, 
 class StorefrontAdoptionTests(base.LiveMenuTests):
     test_menu_draft_join_conflict_and_translations = None
 
+    def _app(self):
+        from app.platform.site.storefront.router import router as data_router
+        app = super()._app()
+        app.include_router(data_router)
+        return app
+
     async def test_kit_sites_get_it_owner_chrome_opts_in_and_title_cards_become_bands(self):
         await self.build()
         settings = await self.settings()
@@ -54,6 +66,11 @@ class StorefrontAdoptionTests(base.LiveMenuTests):
         shop = await self.ok('GET', f"/site/pages/{pages['shop']['id']}")
         self.assertIn('page_band', _types(shop['draft_tree']))
         self.assertEqual((await self.press()).status_code, 200)
+        # The shop's categories for the storefront bar and footer (owner trial sf1): the published
+        # categories holding a product the site shows, linked to the category page.
+        cats = (await self.ok('GET', '/site/data/shop-categories'))['items']
+        self.assertEqual([c['label'] for c in cats], ['مشروبات'])
+        self.assertTrue(cats[0]['href'].startswith('/category/c/'))
 
         # The header search narrows the shop listing (either language's name, case-insensitive).
         from app.activities.general.modules.inventory.storefront import cards
@@ -98,10 +115,30 @@ class StorefrontAdoptionTests(base.LiveMenuTests):
         # A page made in the advanced Studio before ADR-020 opens with the white title card.
         created = await self.ok('POST', '/site/pages', {'slug': 'about', 'titles': {'ar': 'من نحن', 'en': 'About us'},
                                                         'tree': OLD_PAGE})
+        # An owner card that opens with its own heading, not the page's name, and holds the
+        # sections under it (the proof site's «سياسات وريا», owner trial sf1).
+        terms_tree = json.loads(json.dumps(OLD_PAGE, ensure_ascii=False).replace('n_o1o1o1', 'n_t2t2t2').replace('من نحن', 'شروط شاي وقهوة')
+                                .replace('About us', 'Tea and coffee terms'))
+        terms_tree['children'][0]['children'][0]['children'].append(
+            {'id': 'n_t2t2t2t9', 'type': 'text', 'settings': {'desktop': {}},
+             'content': {'ar': {'html': '<p>الاسترجاع خلال 14 يوم.</p>'}, 'en': {'html': '<p>Returns within 14 days.</p>'}}})
+        terms = await self.ok('POST', '/site/pages', {'slug': 'terms', 'titles': {'ar': 'الشروط', 'en': 'Terms'},
+                                                      'tree': terms_tree})
         view = await self.ok('GET', '/site/simple/publish')
         item = next(i for i in view['checklist'] if i['id'] == 'title_bands')
-        self.assertEqual((item['ok'], item['count'], item['level']), (False, 1, 'can_wait'))
-        self.assertEqual(item['pages'], [{'ar': 'من نحن', 'en': 'About us'}])
+        self.assertEqual((item['ok'], item['count'], item['level']), (False, 2, 'can_wait'))
+        self.assertIn({'id': terms['id'], 'titles': {'ar': 'الشروط', 'en': 'Terms'},
+                       'heading': {'ar': 'شروط شاي وقهوة', 'en': 'Tea and coffee terms'}}, item['pages'])
+        # One page from its own row.
+        one = await self.ok('POST', '/site/simple/title-bands', {'state_token': view['state_token'], 'page_id': terms['id']})
+        terms_page = await self.ok('GET', f"/site/pages/{terms['id']}")
+        band = next(n for n in _walk(terms_page['draft_tree']) if n['type'] == 'page_band')
+        self.assertEqual(band['content'], {'ar': {'title': 'شروط شاي وقهوة'}, 'en': {'title': 'Tea and coffee terms'}})
+        self.assertIn('الاسترجاع خلال 14 يوم.', json.dumps(terms_page['draft_tree'], ensure_ascii=False))
+        view = one
+        item = next(i for i in view['checklist'] if i['id'] == 'title_bands')
+        self.assertEqual(item['pages'], [{'id': created['id'], 'titles': {'ar': 'من نحن', 'en': 'About us'},
+                                          'heading': {'ar': 'من نحن', 'en': 'About us'}}])
         self.assertEqual(item['fix'], {'kind': 'action', 'action': 'title_bands'})
         stale = await self.call('POST', '/site/simple/title-bands', {'state_token': '0' * 64})
         self.assertEqual(stale.status_code, 409)

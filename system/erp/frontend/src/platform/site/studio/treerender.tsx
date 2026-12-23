@@ -2,7 +2,7 @@
 // block-for-block (same mz-* classes, same settings cascade, same visibility and content
 // rules) so the studio's live preview shows exactly what the durable tree holds. If a
 // block cannot be represented, both renderers must grow together - never diverge.
-import type { CSSProperties, ReactNode } from 'react';
+import { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import type { PageNode } from './pagetree';
 import { IconGlyph, ICON_MARKUP } from './nativeIcons';
 import { newTabProps, trustedWebLink } from './outsideLinks';
@@ -151,6 +151,7 @@ function backgroundImageStyle(node: PageNode, s: Record<string, string | number 
 }
 
 function NodeView({ node, lang, device }: { node: PageNode; lang: string; device: Device }) {
+  const promoted = useContext(PromoteH1).id === node.id;
   const s = settingsOf(node, device);
   if (s.visible === false) return null;
   const c = contentOf(node, lang);
@@ -209,13 +210,18 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       // A product card's name is the way to that product's own page: the preview draws the
       // same anchor the storefront writes, and a click selects the block instead of leaving.
       const headingHref = safeUrl(contentRef(node, lang, 'href'), 'href');
+      if (promoted) {
+        // render.py render_document, route_kind "p": the product's name is the page's main heading.
+        inner = <h1 className="mz-heading mz-heading-product">{headingHref ? <a className="mz-link-plain" href={headingHref} {...newTabProps(headingHref)} onClick={e => e.preventDefault()}>{headingBody}</a> : headingBody}</h1>; break;
+      }
       inner = <Tag className="mz-heading">{headingHref ? <a className="mz-link-plain" href={headingHref} {...newTabProps(headingHref)} onClick={e => e.preventDefault()}>{headingBody}</a> : headingBody}</Tag>; break;
     }
     case 'text': {
       const variant = s.variant === 'eyebrow' || s.variant === 'note' || s.variant === 'check_list'
         || s.variant === 'bullet_list' || s.variant === 'number_list' ? ` mz-text-${s.variant}` : '';
       const listTag = s.variant === 'bullet_list' ? 'ul' : s.variant === 'number_list' ? 'ol' : '';
-      inner = <div className={`mz-text${variant}`} dangerouslySetInnerHTML={{ __html: listTag ? textListHtml(String(c.html ?? ''), listTag) : sanitizeHtml(c.html) }} />; break;
+      const textHtml = visitorCopy(c.html);
+      inner = <div className={`mz-text${variant}`} dangerouslySetInnerHTML={{ __html: listTag ? textListHtml(String(textHtml ?? ''), listTag) : sanitizeHtml(textHtml) }} />; break;
     }
     case 'image': {
       const src = safeUrl(contentRef(node, lang, 'src'), 'url');
@@ -828,10 +834,44 @@ export function ThemeFooter({ footer, lang = 'ar' }: { footer?: ThemeSpec['foote
   );
 }
 
+// render.py _OWNER_COPY: the contact_form preset's old owner-facing line reads as the visitor line.
+const OWNER_COPY: Record<string, 'ar' | 'en'> = {
+  '<p>Visitors send a message through this form; you read every message in the Website tab.</p>': 'en',
+    '<p>Visitors send a message through the form below; you read every message in the Website tab.</p>': 'en',
+  '<p>يرسل الزوار رسائلهم من هذا النموذج، وتقرأ كل رسالة في تاب الموقع.</p>': 'ar',
+};
+export const VISITOR_CONTACT_LINE = {
+  en: '<p>Send us your question or what you need, and we will get back to you soon.</p>',
+  ar: '<p>ابعتلنا سؤالك أو اللي محتاجه، وهنرد عليك في أقرب وقت.</p>',
+};
+export function visitorCopy(html: unknown): unknown {
+  return typeof html === 'string' && html.trim() in OWNER_COPY ? VISITOR_CONTACT_LINE[OWNER_COPY[html.trim()]] : html;
+}
+
+const PromoteH1 = createContext<{ id: string | null }>({ id: null });
+/** render.py _first_heading_if_no_h1: the first visible heading when nothing is a level-1 heading. */
+export function firstHeadingIfNoH1(tree: PageNode): string | null {
+  let first: string | null = null;
+  const walk = (n: PageNode): boolean => {
+    if (!n || typeof n !== 'object') return false;
+    const d = ((n.settings as { desktop?: Record<string, unknown> } | undefined)?.desktop ?? {}) as Record<string, unknown>;
+    if (d.visible === false) return false;
+    if (n.type === 'page_band') return true;
+    if (n.type === 'heading') {
+      if (d.level === 1) return true;
+      if (first === null && typeof n.id === 'string') first = n.id;
+    }
+    return (n.children ?? []).some(walk);
+  };
+  return walk(tree) ? null : first;
+}
+
 export default function TreePreview({ tree, lang, device, theme, page }: { tree: PageNode; lang: string; device: Device; theme?: ThemeSpec;
-  /** The page the tree belongs to, for the storefront chrome and the title band (ADR-020). */
-  page?: { title?: string; path?: string | null; isHome?: boolean; languages?: string[] } }) {
-  const body = <NodeView node={tree} lang={lang} device={device} />;
+  /** The page the tree belongs to, for the storefront chrome and the title band (ADR-020).
+      `productRoute`: the page draws the product its address names (render.py route_kind "p"). */
+  page?: { title?: string; path?: string | null; isHome?: boolean; languages?: string[]; categories?: { label: string; href: string }[] | null; productRoute?: boolean } }) {
+  const promote = page?.productRoute ? firstHeadingIfNoH1(tree) : null;
+  const body = <PromoteH1.Provider value={{ id: promote }}><NodeView node={tree} lang={lang} device={device} /></PromoteH1.Provider>;
   if (storefrontOf(theme)) return <StorefrontSite lang={lang} theme={theme!} page={page} baseStyle={themeStyle(theme)} body={body} />;
   return (
     <div className="mz-site" dir={lang.split('-')[0] === 'ar' ? 'rtl' : 'ltr'} style={{ ...themeStyle(theme), ...(usesStorefrontBlocks(tree) ? storefrontStyle(theme) : {}) }}>

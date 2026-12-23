@@ -409,6 +409,27 @@ async def _function_page_path(db: AsyncSession, host: str, slug: str, tenant_id,
     return None
 
 
+async def _shop_categories(db: AsyncSession, host: str, slug: str, tenant_id, theme) -> list | None:
+    """The shop's categories for a storefront site's header bar and footer (ADR-020 D3), as chrome
+    links to the site's category page: only when the site opted in, its header names no bar links
+    of its own, and its category page is published for this host. None otherwise."""
+    from app.platform.site.render import storefront_of
+    header = theme.get("header") if isinstance(theme, dict) and isinstance(theme.get("header"), dict) else {}
+    if storefront_of(theme) is None or header.get("bar_links"):
+        return None
+    if await _activation(db, host, slug, "category") is None:
+        return None
+    from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+    ctx = SourceContext(tenant_id, "ar", frozenset(await get_active_modules(db)), audience="public")
+    if "inventory" not in ctx.active_modules:
+        return None
+    try:
+        rows = await inventory_cards.site_categories(db, ctx)
+    except SourceUnavailable:
+        return None
+    return [{"label": r["name"], "href": "/category/c/" + r["id"]} for r in rows]
+
+
 def _reads_url_record(tree) -> bool:
     """Whether a page is a template that renders the record its address names
     (a product page, a category page): opened at its bare address it has nothing to show."""
@@ -685,7 +706,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          services: dict | None = None,
                          track: dict | None = None, account: dict | None = None,
                          site_root: str | None = None, listing_page: int | None = None,
-                         pagination_base: str | None = None, form_error: str | None = None) -> str:
+                         pagination_base: str | None = None, form_error: str | None = None,
+                         categories: list | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -778,7 +800,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                            brand_href=site_root, pagination=pagination, form_error=form_error,
                            page_path=getattr(page, "slug", None),
                            is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
-                           cart_count=cart_count)
+                           cart_count=cart_count, categories=categories,
+                           route_kind=route_kind if route_item is not None else None)
 
 
 async def _cart_quantity(db, cookie_token) -> int | None:
@@ -1210,6 +1233,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 site_root=site_root,
                 listing_page=_listing_page(request),
                 pagination_base=f"/site/{slug}/{page_path}",
+                # Site chrome, like the menu: every page of the site shows the same category bar.
+                categories=await _shop_categories(db, host, slug, row.tid, theme),
             )
         except RouteRecordUnavailable:
             return notice()
