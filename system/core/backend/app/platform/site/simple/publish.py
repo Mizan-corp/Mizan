@@ -466,6 +466,13 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
                            hero=card["hero"], page=home.slug,
                            fix={"kind": "action", "action": "home_title", "node_id": card["node_id"]}))
 
+    # Inner pages that still open with the white card holding their name (ADR-020 D9).
+    bands = titles.band_pages(sv)
+    if bands:
+        items.append(_item("title_bands", "can_wait", False, count=len(bands),
+                           pages=[page.titles for page, _ in bands][:8],
+                           fix={"kind": "action", "action": "title_bands"}))
+
     # Contact forms that don't ask for a phone, so their messages can't be answered on WhatsApp.
     contact = contact_phone.survey(live)
     if contact is not None:

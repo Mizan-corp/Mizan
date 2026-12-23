@@ -424,7 +424,7 @@ def view(snap, languages: list[str]) -> dict:
         "conflict": conflict(snap),
         "token": token(snap),
         "languages": languages,
-        "shop": shop_view(header),
+        "shop": {**shop_view(header), "storefront": isinstance(value.get("storefront"), dict)},
         "header": {"links": _links_view(header.get("links")), "bar_links": _links_view(header.get("bar_links"))},
         # `follows`: the page bottom shows the menu's links first, and `links` are its own after them.
         "footer": {"lines": lines, "links": _links_view(footer_links), "groups": groups, "follows": follows},
@@ -457,6 +457,32 @@ class ShopIn(BaseModel):
     # A site address (/…) or https://; empty or left out: no logo, the name shows in its place.
     logo: str | None = Field(default=None, max_length=300)
     show_name: bool = False
+    # «شكل المتجر الجديد» (ADR-020 D9): true turns the storefront chrome on, false off, left out
+    # leaves it as it is.
+    storefront: bool | None = None
+
+
+def storefront_for_site(value: dict, slugs: set[str], languages) -> dict:
+    """`value` with the storefront chrome on: the opt-in with the promises this site keeps (cash
+    on delivery when it has a checkout, its WhatsApp number, repair tracking), and the header
+    search on the shop when the site has one and the header has no search yet. Everything else in
+    the owner's header and footer stays as the owner left it."""
+    from app.platform.site.simple import kit
+    out = copy.deepcopy(value)
+    header = out.get("header") if isinstance(out.get("header"), dict) else None
+    langs = [lang for lang in languages if lang in ("ar", "en")] or ["ar"]
+    if header is not None and "shop" in slugs and header.get("search_enabled") is not True:
+        labels = {lang: kit._pick(kit.COPY["search_placeholder"], lang) for lang in langs}
+        header.update({"search_enabled": True, "search_target": "/shop",
+                       "search_placeholder": labels[kit.default_language(langs)], "search_placeholder_labels": labels})
+    whatsapp = None
+    for icon in (header or {}).get("icons") or []:
+        if isinstance(icon, dict) and icon.get("icon") == "whatsapp" and isinstance(icon.get("href"), str):
+            digits = "".join(ch for ch in icon["href"].split("?")[0] if ch.isdigit())
+            whatsapp = ("0" + digits[2:]) if digits.startswith("20") and len(digits) == 12 else (digits or None)
+    roles = [r for r in ("checkout", "track") if r in slugs]
+    out["storefront"] = kit.storefront_settings({"languages": langs, "whatsapp": whatsapp}, roles)
+    return out
 
 
 def shop_view(header: dict) -> dict:
@@ -548,7 +574,13 @@ async def put_shop(db, body: ShopIn, user) -> dict:
         raise HTTPException(409, MSG_STALE)
     languages = site_languages(snap, [p for p in snap.pages if p.status != "archived"])
     try:
-        value = unless_same(apply_shop(effective(snap), body, languages), effective(snap))
+        shaped = apply_shop(effective(snap), body, languages)
+        if body.storefront is True and not isinstance(shaped.get("storefront"), dict):
+            slugs = {p.slug for p in snap.pages if p.status != "archived"}
+            shaped = site_service.check_settings(storefront_for_site(shaped, slugs, languages))
+        elif body.storefront is False:
+            shaped.pop("storefront", None)
+        value = unless_same(shaped, effective(snap))
     except HTTPException:
         await db.rollback()
         raise
@@ -559,7 +591,8 @@ async def put_shop(db, body: ShopIn, user) -> dict:
     outcome = await write_chrome(db, snap, record, value)
     await audit.log(db, "site_simple_shop", outcome, user.id, getattr(user, "full_name", None), changes={
         "names": sorted(shop_view(value["header"])["name"]), "logo": bool(value["header"].get("logo")),
-        "show_name": value["header"].get("show_brand_with_logo") is True, "live": snap.live})
+        "show_name": value["header"].get("show_brand_with_logo") is True, "live": snap.live,
+        "storefront": isinstance(value.get("storefront"), dict)})
     await db.commit()
     fresh = await load_snapshot(db)
     out = view(fresh, site_languages(fresh, [p for p in fresh.pages if p.status != "archived"]))

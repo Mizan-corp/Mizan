@@ -21,7 +21,7 @@ from app.framework.manifest import (PAGE_BINDINGS_ROUTE_SCHEMA, PAGE_CARD_SCHEMA
                                     PAGE_REPEAT_CATEGORY_SCHEMA)
 
 KIT = "mizan.store-from-data"
-KIT_VERSION = 1
+KIT_VERSION = 2
 ID_SEED = "simple-v1"
 # Every role the kit knows, in the order pages are listed and written.
 ROLES = ("home", "shop", "product", "category", "cart", "checkout", "contact", "services",
@@ -154,6 +154,15 @@ COPY = {
     "nav_contact": ("تواصل معنا", "Contact"),
     "nav_policies": ("السياسات", "Policies"),
     "nav_track": ("تتبع الصيانة", "Track a repair"),
+    # The storefront chrome (ADR-020): the header search and the trust strip. Every promise is
+    # one the site keeps by construction (the checkout is cash on delivery, the number is the
+    # owner's, tracking exists when the track page does), never a claim the kit cannot back.
+    "search_placeholder": ("ابحث في المتجر", "Search the shop"),
+    "trust_cod_title": ("الدفع عند الاستلام", "Cash on delivery"),
+    "trust_cod_text": ("من غير دفع أونلاين", "No online payment"),
+    "trust_whatsapp_title": ("اسألنا على واتساب", "Ask us on WhatsApp"),
+    "trust_track_title": ("تتبع جهازك", "Track your device"),
+    "trust_track_text": ("برقم التذكرة من الموقع", "With your ticket code on the site"),
     "icon_cart": ("السلة", "Cart"),
     "icon_account": ("حسابي", "My account"),
     "icon_whatsapp": ("واتساب", "WhatsApp"),
@@ -243,6 +252,21 @@ class _Page:
     def band(self, path, children, settings=None, column_settings=None):
         """A one-column row: the usual band of a page."""
         return self.row(path, [self.column(path + "/col", children, column_settings)], settings)
+
+    def title_band(self, path, lead_fn=None, title_fn=None, size=None):
+        """The page title band (ADR-020 D6) in its own row: the page title unless `title_fn`
+        gives another, and an optional lead. It is the page's one level-1 heading."""
+        def content(lang):
+            out = {}
+            if title_fn:
+                out["title"] = title_fn(lang)
+            if lead_fn:
+                out["lead"] = lead_fn(lang)
+            return out
+        values = self.per_lang(content)
+        band = self.node(path, "page_band", values if any(values.values()) else None,
+                         settings={"desktop": {"size": size}} if size else {})
+        return self.row(path + "/row", [self.column(path + "/col", [band], {"desktop": {"padding": "none"}})])
 
     def root(self, rows):
         return self.node("root", "section", settings={"desktop": {"max_width": "wide", "gap": "m"},
@@ -371,8 +395,7 @@ def build_home(answers, copy, facts, roles):
 def build_shop(answers, copy, facts, roles):
     p = _Page("shop", tuple(answers["languages"]))
     return p.root([
-        p.band("head", [p.heading("head/title", lambda lang: _pick(COPY["title_shop"], lang), level=1),
-                        p.text("head/text", lambda lang: _pick(COPY["shop_intro"], lang))]),
+        p.title_band("head", lambda lang: _pick(COPY["shop_intro"], lang)),
         _card_row(p, "list", {"mode": "list", "per_page": 12, "empty": lambda lang: _pick(COPY["shop_empty"], lang)}),
     ])
 
@@ -408,7 +431,7 @@ def build_category(answers, copy, facts, roles):
                           "content": {lang: {"module": "inventory", "source": "category_products", "category": "route",
                                              "limit": 24, "on_missing": "hide"} for lang in p.languages}}
     return p.root([
-        p.band("head", [p.heading("head/title", lambda lang: _pick(COPY["shop_by_category"], lang), level=1)]),
+        p.title_band("head", title_fn=lambda lang: _pick(COPY["shop_by_category"], lang)),
         p.node("list", "columns", settings={"desktop": {"columns": 1, "gap": "m"}, "mobile": {"stack": True}},
                children=[template]),
         p.band("more", [p.button("more/button", "all_products", "/shop", style="secondary")]),
@@ -417,12 +440,13 @@ def build_category(answers, copy, facts, roles):
 
 def build_cart(answers, copy, facts, roles):
     p = _Page("cart", tuple(answers["languages"]))
-    return p.root([p.band("cart", [p.preset("cart/block", "cart")])])
+    return p.root([p.title_band("head", size="compact"), p.band("cart", [p.preset("cart/block", "cart", untitled=True)])])
 
 
 def build_checkout(answers, copy, facts, roles):
     p = _Page("checkout", tuple(answers["languages"]))
-    return p.root([p.band("checkout", [p.preset("checkout/block", "checkout")])])
+    return p.root([p.title_band("head", size="compact"),
+                   p.band("checkout", [p.preset("checkout/block", "checkout", untitled=True)])])
 
 
 def whatsapp_digits(number: str | None) -> str | None:
@@ -441,14 +465,13 @@ def whatsapp_digits(number: str | None) -> str | None:
 def build_contact(answers, copy, facts, roles):
     p = _Page("contact", tuple(answers["languages"]))
     whatsapp = answers.get("whatsapp")
-    head = [p.heading("head/title", lambda lang: _pick(COPY["title_contact"], lang), level=1),
-            p.text("head/text", lambda lang: _pick(COPY["contact_intro"], lang))]
+    rows = [p.title_band("head", lambda lang: _pick(COPY["contact_intro"], lang))]
     if whatsapp:
         # The number stays text here; tel: and wa.me links are allowed in page trees since
         # 23 Dec 2026 (outside_links.py), and the «أضف قسم» WhatsApp section carries the button.
-        head.append(p.text("head/whatsapp", lambda lang: _pick(COPY["whatsapp_line"], lang).format(number=whatsapp)))
+        rows.append(p.band("whatsapp", [p.text("head/whatsapp", lambda lang: _pick(COPY["whatsapp_line"], lang).format(number=whatsapp))]))
     return p.root([
-        p.band("head", head),
+        *rows,
         p.band("form", [
             p.preset("form/heading", "heading", settings={"desktop": {"level": 2}}, copy_key="contact_heading"),
             p.preset("form/text", "text", copy_key="contact_text"),
@@ -460,7 +483,7 @@ def build_contact(answers, copy, facts, roles):
 def build_services(answers, copy, facts, roles):
     p = _Page("services", tuple(answers["languages"]))
     return p.root([
-        p.band("head", [p.heading("head/title", lambda lang: copy["labels"]["services"][lang], level=1)]),
+        p.title_band("head"),
         p.band("catalog", [p.preset("catalog/block", "services_catalog", untitled=True)]),
         p.band("request", [p.preset("request/block", "service_request")]),
     ])
@@ -468,18 +491,19 @@ def build_services(answers, copy, facts, roles):
 
 def build_track(answers, copy, facts, roles):
     p = _Page("track", tuple(answers["languages"]))
-    return p.root([p.band("track", [p.preset("track/block", "maintenance_track")])])
+    return p.root([p.title_band("head"), p.band("track", [p.preset("track/block", "maintenance_track", untitled=True)])])
 
 
 def build_account(answers, copy, facts, roles):
     p = _Page("account", tuple(answers["languages"]))
-    return p.root([p.band(kind, [p.preset(kind + "/block", kind)])
-                   for kind in ("account", "account_orders", "account_addresses", "account_wishlist")])
+    return p.root([p.title_band("head", size="compact")]
+                  + [p.band(kind, [p.preset(kind + "/block", kind, untitled=kind == "account")])
+                     for kind in ("account", "account_orders", "account_addresses", "account_wishlist")])
 
 
 def build_policies(answers, copy, facts, roles):
     p = _Page("policies", tuple(answers["languages"]))
-    rows = [p.band("head", [p.heading("head/title", lambda lang: _pick(COPY["title_policies"], lang), level=1)])]
+    rows = [p.title_band("head")]
     for key in ("returns", "shipping", "warranty", "privacy"):
         entry = copy["policies"][key]
         rows.append(p.band(key, [
@@ -573,14 +597,22 @@ def build_settings(answers: dict, copy: dict, roles: list[str], facts: dict) -> 
         links.append(_link(languages, services_label, "/services"))
     links.append(_link(languages, COPY["nav_contact"], "/contact"))
     digits = whatsapp_digits(answers.get("whatsapp"))
+    # WhatsApp first: on a phone it is the one icon the storefront header keeps (the cart and the
+    # account move to the tab bar, ADR-020 D3).
     icons = []
-    if "cart" in roles:
-        icons.append({"icon": "cart", **_link(languages, COPY["icon_cart"], "/cart"), "badge": True})
-    if "account" in roles:
-        icons.append({"icon": "user", **_link(languages, COPY["icon_account"], "/account")})
     if digits:
         icons.append({"icon": "whatsapp", **_link(languages, COPY["icon_whatsapp"], "https://wa.me/" + digits)})
-    header = {"brand": name[:80], "links": links, "actions": [], "icons": icons, "layout": "inline", "sticky": True}
+    if "account" in roles:
+        icons.append({"icon": "user", **_link(languages, COPY["icon_account"], "/account")})
+    if "cart" in roles:
+        icons.append({"icon": "cart", **_link(languages, COPY["icon_cart"], "/cart"), "badge": True})
+    header = {"brand": name[:80], "links": links, "actions": [], "icons": icons, "layout": "inline", "sticky": True,
+              "surface": "dark"}
+    if "shop" in roles:
+        labels = _labels(languages, COPY["search_placeholder"])
+        header.update({"search_enabled": True, "search_target": "/shop",
+                       "search_placeholder": labels[default_language(languages)],
+                       "search_placeholder_labels": labels})
     # The shop's name in each language the owner wrote it (the name step): the English page shows
     # the English name; a language without its own name shows the default one.
     brand_labels = {lang: _name(answers, lang)[:80] for lang in languages if _name(answers, lang)[:80] != name[:80]}
@@ -603,9 +635,38 @@ def build_settings(answers: dict, copy: dict, roles: list[str], facts: dict) -> 
     footer_links = [_link(languages, COPY["nav_policies"], "/policies"), _link(languages, COPY["nav_contact"], "/contact")]
     if "track" in roles:
         footer_links.append(_link(languages, COPY["nav_track"], "/track"))
-    footer = {"lines": lines, "links": footer_links, "layout": "split"}
+    footer = {"lines": lines, "links": footer_links, "layout": "split", "surface": "dark"}
     if digits:
         footer["socials"] = [{"icon": "whatsapp", "label": _pick(COPY["icon_whatsapp"], default),
                               "href": "https://wa.me/" + digits}]
     return {"colors": {"light": light}, "typography": typography, "header": header, "footer": footer,
-            "follow_workspace": False}
+            "storefront": storefront_settings(answers, roles), "follow_workspace": False}
+
+
+def _trust(icon: str, languages, title_key: str, text) -> dict:
+    title = _labels(languages, COPY[title_key])
+    texts = _labels(languages, text) if isinstance(text, tuple) else {lang: text[:80] for lang in languages}
+    default = default_language(languages)
+    row = {"icon": icon, "title": title[default], "text": texts[default][:80]}
+    if any(title[lang] != row["title"] for lang in languages):
+        row["title_labels"] = title
+    if any(texts[lang][:80] != row["text"] for lang in languages):
+        row["text_labels"] = {lang: texts[lang][:80] for lang in languages}
+    return row
+
+
+def storefront_settings(answers: dict, roles: list[str]) -> dict:
+    """The storefront opt-in the kit writes (ADR-020 D1, D9): the tab bar follows the header, and
+    the trust strip holds only promises the site keeps."""
+    languages = answers["languages"]
+    trust = []
+    if "checkout" in roles:
+        trust.append(_trust("Banknote", languages, "trust_cod_title", COPY["trust_cod_text"]))
+    if answers.get("whatsapp"):
+        trust.append(_trust("MessageCircle", languages, "trust_whatsapp_title", str(answers["whatsapp"]).strip()))
+    if "track" in roles:
+        trust.append(_trust("Wrench", languages, "trust_track_title", COPY["trust_track_text"]))
+    out = {"version": 1}
+    if trust:
+        out["trust"] = trust
+    return out
