@@ -474,6 +474,11 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
     record = snap.record or {}
     chrome_hash = record.get("chrome_hash")
     proposed = site_service.check_settings(kit.build_settings(answers, copy, roles, facts))
+    # The page bottom follows the menu on the header and footer the kit writes («زي القائمة»),
+    # unless the owner turned that off; an owner's own footer is only offered the switch.
+    follows_flag = record.get(menu.FOLLOWS)
+    if follows_flag is not False:
+        proposed = site_service.check_settings(menu.follow(proposed) or proposed)
     current = menu.effective(snap)
     settings_value = None
     draft_value = None
@@ -511,8 +516,10 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
                 page = SimpleNamespace(slug=entry["slug"], titles=built["titles"])
             candidates.append((entry["role"], page))
     target = kit_chrome if kit_chrome is not None else current
+    follows = follows_flag is True or (follows_flag is None and kit_chrome is not None)
     joined, added, full, offered = menu.join_pages(target, candidates, answers["languages"],
-                                                   list(record.get(menu.OFFERED) or []))
+                                                   list(record.get(menu.OFFERED) or []),
+                                                   follows=follows and menu.following(target, True))
     if full:
         warnings.append("menu_full")
     if added:
@@ -535,6 +542,8 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
             new_record[key] = record[key]
     if offered:
         new_record[menu.OFFERED] = offered
+    if follows_flag is None and kit_chrome is not None:
+        new_record[menu.FOLLOWS] = True
     if draft_value is not None:
         new_record = menu.with_draft(new_record, draft_value, snap.settings_value)
     compared = ("kit", "kit_version", "answers", "pages", "chrome_hash") + menu.KEEP_KEYS

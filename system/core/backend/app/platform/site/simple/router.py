@@ -15,6 +15,7 @@ from app.platform.auth.models.user import User
 from . import menu
 from . import publish as publisher
 from . import service
+from . import titles
 from . import translate
 from .schemas import BuildIn, PublishIn
 
@@ -75,10 +76,23 @@ async def put_menu(data: menu.MenuIn, db: AsyncSession = Depends(get_db), user: 
     return await menu.put_menu(db, data, user)
 
 
+@router.put("/shop")
+async def put_shop(data: menu.ShopIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
+    """«المحل»: the shop's name per language and its logo, in the header (a draft on a live site)."""
+    return await menu.put_shop(db, data, user)
+
+
 @router.post("/menu/discard")
 async def discard_menu(db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
     """Back to the menu visitors have now."""
     return await menu.discard(db, user)
+
+
+@router.post("/home-title")
+async def drop_home_title(data: titles.HomeTitleIn, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_enabled)):
+    """«احذف العنوان المكرر» on the home page: its title card leaves the draft. Answers the checklist."""
+    return await titles.drop_home_title(db, data, user)
 
 
 @router.get("/translations")

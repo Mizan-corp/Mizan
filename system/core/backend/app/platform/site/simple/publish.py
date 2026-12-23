@@ -33,7 +33,7 @@ from app.platform.site import service as site_service
 from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.tenancy.context import current_tenant_id
 
-from . import kit, menu
+from . import kit, menu, titles
 from .service import MSG_STALE, Snapshot, _marks, load_snapshot, state_token
 
 log = logging.getLogger(__name__)
@@ -457,6 +457,14 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
     items.append(_item("pages", "must" if missing_pages else "can_wait", not missing_pages and has_home,
                        count=len(live), pending=len(sv.pending), missing=missing_pages, home=has_home,
                        fix=SIMPLE_REBUILD))
+
+    # Two main headings on the home page: its title card above the hero (titles.py).
+    home = titles.home_page(sv)
+    card = titles.title_card(_tree(home), home.titles) if home is not None else None
+    if card is not None:
+        items.append(_item("home_title", "can_wait", False, count=card["count"], title=card["title"],
+                           hero=card["hero"], page=home.slug,
+                           fix={"kind": "action", "action": "home_title", "node_id": card["node_id"]}))
 
     worst, worst_dead, total = None, 0, 0
     for page in live:
