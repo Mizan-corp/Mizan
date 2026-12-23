@@ -121,6 +121,8 @@ class _Ctx:
     new_subcategories: dict[tuple[str, str], str] = field(default_factory=dict)  # (category norm, sub norm) → name
     hooks: list = field(default_factory=list)
     movements: int = 0
+    file_name: str = ""
+    tracked_on: list[str] = field(default_factory=list)  # products the opening stock turned tracking on for
 
 
 class ProductImporter:
@@ -190,7 +192,7 @@ class ProductImporter:
 
     async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> _Ctx:
         products = (await db.execute(text(
-            "SELECT id, name, barcode, slug, cost_price, avg_cost FROM products WHERE is_active"))).mappings().all()
+            "SELECT id, name, barcode, slug, cost_price, avg_cost, stock_status FROM products WHERE is_active"))).mappings().all()
         by_barcode: dict[str, tuple] = {}
         by_name: dict[str, list] = {}
         info: dict[uuid.UUID, dict] = {}
@@ -211,7 +213,7 @@ class ProductImporter:
             sub_by_name.setdefault(normalize_name(name), []).append((sid, cid))
         moved = {(r[0], r[1]) for r in (await db.execute(text(
             "SELECT DISTINCT product_id, warehouse_id FROM stock_movements"))).all()}
-        return _Ctx(user=user, options=options, warehouses=self._warehouses, fields=self._fields,
+        return _Ctx(user=user, options=options, file_name=getattr(self, "file_name", ""), warehouses=self._warehouses, fields=self._fields,
                     by_barcode=by_barcode, by_name=by_name, products=info,
                     categories={normalize_name(n): i for i, n in cats},
                     subcategories={(cid, normalize_name(n)): sid for sid, cid, n in subs},
@@ -351,6 +353,8 @@ class ProductImporter:
             row.warnings.append(Msg("مفيش تكلفة للصنف، فالرصيد الافتتاحي هيتسجل بتكلفة صفر",
                                     "The product has no cost, so its opening stock is valued at zero"))
         row.data["opening"] = opening
+        if opening and (row.action == "create" or ctx.products.get(row.target, {}).get("stock_status") == "untracked"):
+            row.data["turns_tracking_on"] = True
 
     async def problems(self, db: AsyncSession, ctx: _Ctx, rows: list[Row]) -> list[Msg]:
         if not any(r.data.get("opening") for r in rows if not r.errors):
@@ -451,15 +455,48 @@ class ProductImporter:
                                                                    "retail_price": str(p.retail_price), "is_active": p.is_active})
             else:
                 row.data["unchanged"] = True
+        note = f"{OPENING_NOTE} «{ctx.file_name}»"[:1000] if ctx.file_name else OPENING_NOTE
         for warehouse_id, qty in row.data.get("opening") or []:
             cost = v.get("cost_price") if v.get("cost_price") is not None else Decimal("0")
             data = StockMovementCreate(product_id=p.id, warehouse_id=warehouse_id, movement_type=MovementType.opening_stock,
-                                       qty=qty, unit_cost=cost, note=OPENING_NOTE)
+                                       qty=qty, unit_cost=cost, note=note)
             mv = await stock_service.record_movement(db, data, user.id)
             await audit_log(db, "stock", "adjustment", user.id, user.full_name, mv.id,
                             {"product_id": str(p.id), "warehouse_id": str(warehouse_id), "qty": str(qty),
-                             "type": "opening_stock"}, OPENING_NOTE)
+                             "type": "opening_stock"}, note)
             ctx.movements += 1
+        if row.data.get("opening") and row.data.get("turns_tracking_on"):
+            ctx.tracked_on.append(p.name)  # apply_movement turned «يتتبع المخزون» on with the stock
+
+    def preview_columns(self) -> list[dict]:
+        return [{"key": "name", "label": "الاسم", "label_en": "Name"},
+                {"key": "retail_price", "label": "السعر", "label_en": "Price"},
+                {"key": "category", "label": "التصنيف", "label_en": "Category"},
+                {"key": "stock", "label": "الرصيد الافتتاحي", "label_en": "Opening stock"}]
+
+    def preview_values(self, ctx: _Ctx, row: Row) -> dict:
+        v = row.values
+        filing = " / ".join(x for x in (v.get("category"), v.get("subcategory")) if x)
+        stock = sum((qty for _, qty in row.data.get("opening") or []), Decimal("0"))
+        return {"name": v.get("name"), "retail_price": v.get("retail_price"), "category": filing or None,
+                "stock": stock.normalize() if stock else None}
+
+    def notes_for(self, ctx: _Ctx, rows: list[Row], done: bool) -> list[Msg]:
+        """Opening stock turns «يتتبع المخزون» on for a product that did not track its stock (every
+        new product): said before the import and after it, with the products' names."""
+        if done:
+            names = ctx.tracked_on
+        else:
+            names = [r.values.get("name") for r in rows if not r.errors and r.data.get("turns_tracking_on")]
+        if not names:
+            return []
+        shown = "، ".join(names[:8]) + (f" و{len(names) - 8} غيرهم" if len(names) > 8 else "")
+        shown_en = ", ".join(names[:8]) + (f" and {len(names) - 8} more" if len(names) > 8 else "")
+        if done:
+            return [Msg(f"اتفعّل تتبع المخزون للمنتجات دي عشان ليها رصيد افتتاحي ({len(names)}): {shown}",
+                        f"Stock tracking was turned on for these products because they have opening stock ({len(names)}): {shown_en}")]
+        return [Msg(f"هيتفعّل تتبع المخزون في {len(names)} منتج عشان ليهم رصيد افتتاحي: {shown}",
+                    f"Stock tracking will be turned on for {len(names)} products because they have opening stock: {shown_en}")]
 
     async def finish(self, db: AsyncSession, ctx: _Ctx, rows: list[Row], file_name: str) -> None:
         user = ctx.user

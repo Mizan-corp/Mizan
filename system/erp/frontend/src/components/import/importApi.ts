@@ -39,6 +39,13 @@ export interface ImportMessage {
 export type ImportMapping = Record<string, number | null>;
 export type ImportOptions = Record<string, string | boolean>;
 
+/** One row of the preview's table: a row that will be written, with the few fields shown. */
+export interface ImportSampleRow {
+  line: number;
+  action: "create" | "update" | "skip";
+  values: Record<string, string | null>;
+}
+
 interface ImportBase {
   entity: string;
   file_name: string;
@@ -51,11 +58,15 @@ interface ImportBase {
   problems: ImportMessage[];
   issues: ImportIssue[];
   error_file: string | null;
+  /** What the import does besides the rows (opening stock turns stock tracking on). */
+  notes?: ImportMessage[];
+  preview_columns?: { key: string; label: string; label_en: string }[];
 }
 
 /** POST <path>/preview: what the import would do. */
 export interface ImportPreview extends ImportBase {
   counts: { rows: number; create: number; update: number; skip: number; errors: number; warnings: number };
+  sample?: ImportSampleRow[];
 }
 
 /** POST <path>/run: what it did (nothing at all when `committed` is false). */
@@ -126,4 +137,13 @@ export function runBlocker(p: ImportPreview, mode: ImportMode): [string, string]
             "Some rows have errors: fix them in the file, or choose «Import the valid rows only»"];
   }
   return null;
+}
+
+/** Whether the file's columns all found their field: every required field is matched and no
+ * column of the file is left over. Then the matching is folded to one line. */
+export function allMatched(p: ImportPreview, mapping: ImportMapping): { done: boolean; unused: string[] } {
+  const used = new Set(Object.values(mapping).filter((v): v is number => v !== null && v !== undefined));
+  const requiredOk = p.columns.every((c) => !c.required || (mapping[c.key] !== null && mapping[c.key] !== undefined));
+  const unused = p.headers.filter((h, i) => h && !used.has(i));
+  return { done: requiredOk && unused.length === 0, unused };
 }

@@ -250,6 +250,11 @@ class Flow(unittest.TestCase):
                                           "message_en": "«Retail price» is not a number: «غالي»"}])
         self.assertTrue(out["error_file"])
         self.assertEqual(out["option_defs"][0]["key"], "existing")
+        # The rows that will be written, not the refused one, with the first columns by default.
+        self.assertEqual([c["key"] for c in out["preview_columns"]], ["name", "price"])
+        self.assertEqual([(r["line"], r["action"], r["values"]["name"]) for r in out["sample"]],
+                         [(2, "create", "شاي"), (3, "update", "موجود"), (5, "create", "رفض")])
+        self.assertEqual(out["notes"], [])
 
     def test_all_or_nothing_writes_nothing_when_a_row_is_bad(self):
         imp, db = FakeImporter(), FakeDb()

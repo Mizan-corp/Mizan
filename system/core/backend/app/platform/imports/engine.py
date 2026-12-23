@@ -29,7 +29,7 @@ from app.platform.imports.workbook import errors_xlsx
 
 MODES = ("all", "valid")
 # How many rows and messages a preview sends back (the counts are always over the whole file).
-SAMPLE_ROWS = 50
+SAMPLE_ROWS = 500
 MAX_ISSUES = 1000
 
 
@@ -124,6 +124,7 @@ async def evaluate(db: AsyncSession, user, importer: Importer, content: bytes, f
             elif col.required:
                 row.errors.append(Msg(f"«{col.label}» فاضي — لازم يتملى", f"«{col.label_en}» is empty and is required"))
         rows.append(row)
+    importer.file_name = filename  # what notes and documents written by the import name
     ctx = await importer.prepare(db, user, options, rows)
     if not problems:
         for row in rows:
@@ -160,6 +161,13 @@ def _counts(rows: list[Row]) -> dict:
             "warnings": sum(len(r.warnings) for r in rows)}
 
 
+def _notes(importer: Importer, ev: Evaluation, done: bool) -> list[dict]:
+    """What the import does besides the rows' own fields, said once (opening stock turning stock
+    tracking on). An importer without such effects says nothing."""
+    notes = getattr(importer, "notes_for", None)
+    return [m.as_dict() for m in notes(ev.ctx, ev.rows, done)] if notes else []
+
+
 def _base(importer: Importer, ev: Evaluation, filename: str) -> dict:
     return {
         "entity": importer.entity,
@@ -172,14 +180,35 @@ def _base(importer: Importer, ev: Evaluation, filename: str) -> dict:
         "option_defs": [o.as_dict() for o in importer.options()],
         "limits": {"rows": MAX_ROWS, "bytes": MAX_BYTES},
         "problems": [m.as_dict() for m in ev.problems],
+        "preview_columns": _preview_columns(importer, ev),
     }
 
 
-def _sample(ev: Evaluation) -> list[dict]:
+def _preview_columns(importer: Importer, ev: Evaluation) -> list[dict]:
+    """The few fields the preview's table of rows shows: the importer's choice, else the first three."""
+    chosen = getattr(importer, "preview_columns", None)
+    if chosen:
+        return chosen()
+    return [{"key": c.key, "label": c.label, "label_en": c.label_en} for c in ev.columns[:3]]
+
+
+def _shown(v) -> str | None:
+    return None if v is None else str(v)
+
+
+def _sample(importer: Importer, ev: Evaluation) -> list[dict]:
+    """The rows that will be written (new, updated or left as they are), the first SAMPLE_ROWS of
+    them, with the preview's fields: what the person checks before importing."""
+    values = getattr(importer, "preview_values", None)
+    keys = [c["key"] for c in _preview_columns(importer, ev)]
     out = []
-    for row in ev.rows[:SAMPLE_ROWS]:
-        out.append({"line": row.line, "action": "error" if row.errors else row.action,
-                    "values": {k: (str(v) if v is not None else None) for k, v in row.values.items()}})
+    for row in ev.rows:
+        if row.errors:
+            continue
+        if len(out) >= SAMPLE_ROWS:
+            break
+        shown = values(ev.ctx, row) if values else {k: row.values.get(k) for k in keys}
+        out.append({"line": row.line, "action": row.action, "values": {k: _shown(shown.get(k)) for k in keys}})
     return out
 
 
@@ -187,7 +216,8 @@ async def preview(db: AsyncSession, user, importer: Importer, content: bytes, fi
     ev = await evaluate(db, user, importer, content, filename, settings)
     await db.rollback()  # nothing a preview looked at is kept
     return {**_base(importer, ev, filename), "counts": _counts(ev.rows), "issues": _issues(ev.rows),
-            "sample": _sample(ev), "error_file": _error_file(ev, ev.rows)}
+            "sample": _sample(importer, ev), "notes": _notes(importer, ev, False),
+            "error_file": _error_file(ev, ev.rows)}
 
 
 def _refusal(exc: Exception) -> Msg:
@@ -240,7 +270,7 @@ async def run(db: AsyncSession, user, importer: Importer, content: bytes, filena
               "skipped": sum(r.action == "skip" for r in done),
               "errors": sum(bool(r.errors) for r in ev.rows),
               "warnings": sum(len(r.warnings) for r in ev.rows)}
-    return {**base, "committed": True, "counts": counts, "issues": _issues(ev.rows),
+    return {**base, "committed": True, "counts": counts, "issues": _issues(ev.rows), "notes": _notes(importer, ev, True),
             "error_file": _error_file(ev, ev.rows)}
 
 

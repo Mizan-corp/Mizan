@@ -577,7 +577,10 @@ export default function CustomersPage() {
                       <TableRow key={l.id} className="border-b border-border/40 text-xs hover:bg-muted/30 last:border-0">
                         <TableCell className="num p-3 text-xs text-muted-foreground">{dateTime(l.date)}</TableCell>
                         <TableCell className="p-3 font-medium text-foreground">
-                          {LEDGER_LABEL[l.type] ?? l.type} <span className="num text-muted-foreground">#{l.ref}</span>
+                          {LEDGER_LABEL[l.type] ?? l.type}
+                          {/* Invoices by number, receipts by their number on this account; an
+                              opening balance or adjustment reads by its label and note. */}
+                          {l.type !== "opening" && l.type !== "adjustment" && <span className="num text-muted-foreground"> #{l.ref}</span>}
                           {l.note ? <span className="text-muted-foreground"> — {l.note}</span> : null}
                         </TableCell>
                         <TableCell className="num p-3 font-bold text-destructive-ink">{l.debit ? moneyEGP(l.debit) : "—"}</TableCell>

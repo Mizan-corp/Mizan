@@ -10,7 +10,7 @@
  */
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Upload, XCircle } from "lucide-react";
 import { Button, ErrorBox, Modal, Select, Spinner } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import {
@@ -19,6 +19,8 @@ import {
   type ImportOptions,
   type ImportPreview,
   type ImportResult,
+  type ImportSampleRow,
+  allMatched,
   columnLetter,
   downloadBase64,
   downloadTemplate,
@@ -29,6 +31,7 @@ import {
 } from "./importApi";
 
 const SHOWN_ISSUES = 200;
+const ROWS_PAGE = 10;
 
 export interface ImportDialogProps {
   open: boolean;
@@ -239,24 +242,9 @@ function Review(props: {
         <Count label={L("تنبيهات", "Warnings")} value={p.counts.warnings} tone="warning" />
       </div>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-bold">{L("ربط الأعمدة", "Match columns")}</h3>
-        <p className="text-xs text-muted-foreground">{L("كل حقل بياخد قيمته من العمود ده في ملفك. الحقول اللي عليها * لازم تتربط.", "Each field takes its value from this column of your file. Fields marked * must be matched.")}</p>
-        <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
-          {p.columns.map((c) => (
-            <label key={c.key} className="flex items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 flex-1 font-medium leading-snug" title={en ? c.help_en : c.help}>
-                {en ? c.label_en : c.label}{c.required && <span className="text-destructive-ink"> *</span>}
-              </span>
-              <Select className="w-48 shrink-0 text-xs" value={mapping[c.key] ?? ""} aria-label={en ? c.label_en : c.label}
-                      onChange={(e) => props.onRemap(c.key, e.target.value)}>
-                <option value="">{L("— مش موجود في الملف —", "— not in the file —")}</option>
-                {p.headers.map((h, i) => <option key={i} value={i}>{columnLetter(i)} · {h || L("(من غير عنوان)", "(no title)")}</option>)}
-              </Select>
-            </label>
-          ))}
-        </div>
-      </section>
+      <Notes notes={p.notes} msg={msg} />
+
+      <Mapping preview={p} mapping={mapping} onRemap={props.onRemap} />
 
       {p.option_defs.length > 0 && (
         <section className="flex flex-col gap-2">
@@ -281,6 +269,8 @@ function Review(props: {
           </div>
         </section>
       )}
+
+      <Rows preview={p} />
 
       <section className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -339,6 +329,7 @@ function Done({ result, entity, msg, onClose, onAnother }: {
         <Count label={L("اتساب زي ما هو", "Left as is")} value={c.skipped ?? 0} />
         <Count label={L("ما اتستوردش", "Not imported")} value={c.errors} tone="danger" />
       </div>
+      <Notes notes={result.notes} msg={msg} />
       {result.error_file && (
         <Button variant="outline" onClick={() => downloadBase64(result.error_file!, `${entity}-errors.xlsx`)}>
           <Download className="size-4" /> {L("تنزيل السطور اللي ما اتستوردتش", "Download the rows that were not imported")}
@@ -350,5 +341,123 @@ function Done({ result, entity, msg, onClose, onAnother }: {
         <Button variant="outline" onClick={onAnother}>{L("استيراد ملف تاني", "Import another file")}</Button>
       </div>
     </>
+  );
+}
+
+function Notes({ notes, msg }: { notes?: { message: string; message_en: string }[]; msg: (m: { message: string; message_en: string }) => string }) {
+  if (!notes?.length) return null;
+  return (
+    <div role="note" className="flex flex-col gap-1 rounded-xl border border-primary/30 bg-primary/5 p-3 text-xs text-foreground">
+      {notes.map((m, i) => (
+        <p key={i} className="flex items-start gap-2"><Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> <span>{msg(m)}</span></p>
+      ))}
+    </div>
+  );
+}
+
+/** The file's columns matched to the fields: one line when every column found its field (with
+ * «راجع» to open it), the full list otherwise. Each field's name sits above its choice, so neither
+ * is cut, on a phone or a desktop. */
+function Mapping({ preview: p, mapping, onRemap }: {
+  preview: ImportPreview; mapping: ImportMapping; onRemap: (key: string, value: string) => void;
+}) {
+  const { en, L } = useText();
+  const { done, unused } = allMatched(p, mapping);
+  const [open, setOpen] = useState(false);
+  const matched = Object.values(mapping).filter((v) => v !== null && v !== undefined).length;
+  if (done && !open) {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5 text-sm">
+        <span className="flex items-center gap-2 font-medium text-emerald-800 dark:text-emerald-300">
+          <CheckCircle2 className="size-4" aria-hidden />
+          {L(`كل الأعمدة اتطابقت (${matched} عمود)`, `Every column matched (${matched})`)}
+        </span>
+        <button type="button" className="text-xs font-semibold text-primary underline" onClick={() => setOpen(true)}>{L("راجع", "Review")}</button>
+      </section>
+    );
+  }
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-bold">{L("ربط الأعمدة", "Match columns")}</h3>
+        {done && <button type="button" className="text-xs text-primary underline" onClick={() => setOpen(false)}>{L("اقفل", "Close")}</button>}
+      </div>
+      <p className="text-xs text-muted-foreground">{L("كل حقل بياخد قيمته من العمود ده في ملفك. الحقول اللي عليها * لازم تتربط.", "Each field takes its value from this column of your file. Fields marked * must be matched.")}</p>
+      {unused.length > 0 && (
+        <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+          {L(`أعمدة في ملفك مش متربطة بأي حقل (هتتجاهل): ${unused.join("، ")}`, `Columns of your file not matched to any field (ignored): ${unused.join(", ")}`)}
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+        {p.columns.map((c) => (
+          <label key={c.key} className="flex min-w-0 flex-col gap-1 text-xs">
+            <span className="font-semibold leading-snug" title={en ? c.help_en : c.help}>
+              {en ? c.label_en : c.label}{c.required && <span className="text-destructive-ink"> *</span>}
+            </span>
+            <Select className="w-full text-xs" value={mapping[c.key] ?? ""} aria-label={en ? c.label_en : c.label}
+                    onChange={(e) => onRemap(c.key, e.target.value)}>
+              <option value="">{L("— مش موجود في الملف —", "— not in the file —")}</option>
+              {p.headers.map((h, i) => <option key={i} value={i}>{columnLetter(i)} · {h || L("(من غير عنوان)", "(no title)")}</option>)}
+            </Select>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const ACTION: Record<ImportSampleRow["action"], [string, string, string]> = {
+  create: ["جديد", "New", "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"],
+  update: ["تحديث", "Update", "bg-primary/10 text-primary"],
+  skip: ["هيتساب", "Left", "bg-muted text-muted-foreground"],
+};
+
+/** The rows that will be written, ten at a time: what the person checks before importing. */
+function Rows({ preview: p }: { preview: ImportPreview }) {
+  const { en, L } = useText();
+  const [page, setPage] = useState(0);
+  const rows = p.sample ?? [];
+  const cols = p.preview_columns ?? [];
+  if (!rows.length || !cols.length) return null;
+  const pages = Math.ceil(rows.length / ROWS_PAGE);
+  const current = Math.min(page, pages - 1);
+  const shown = rows.slice(current * ROWS_PAGE, current * ROWS_PAGE + ROWS_PAGE);
+  const more = rowsToImport(p) + p.counts.skip - rows.length;
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-sm font-bold">{L("السطور اللي هتتستورد", "Rows to import")}</h3>
+      <div className="overflow-x-auto rounded-xl border border-line">
+        <table className="w-full text-xs" aria-label={L("السطور اللي هتتستورد", "Rows to import")}>
+          <thead>
+            <tr className="border-b border-line bg-muted/40 text-[11px] text-muted-foreground">
+              <th className="p-2 text-start font-semibold">{L("السطر", "Line")}</th>
+              <th className="p-2 text-start font-semibold">{L("هيحصل إيه", "What happens")}</th>
+              {cols.map((c) => <th key={c.key} className="p-2 text-start font-semibold">{en ? c.label_en : c.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.line} className="border-b border-line/50 last:border-0">
+                <td className="num p-2 text-muted-foreground">{r.line}</td>
+                <td className="p-2"><span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${ACTION[r.action][2]}`}>{en ? ACTION[r.action][1] : ACTION[r.action][0]}</span></td>
+                {cols.map((c, i) => (
+                  <td key={c.key} className={`p-2 ${i === 0 ? "min-w-32 font-medium" : "num whitespace-nowrap"}`}>{r.values[c.key] ?? "—"}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pages > 1 && (
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-muted-foreground">{L(`صفحة ${current + 1} من ${pages}`, `Page ${current + 1} of ${pages}`)}</span>
+          <span className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={current === 0} onClick={() => setPage(current - 1)}>{L("السابق", "Previous")}</Button>
+            <Button size="sm" variant="outline" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>{L("التالي", "Next")}</Button>
+          </span>
+        </div>
+      )}
+      {more > 0 && <p className="text-[11px] text-muted-foreground">{L(`و${more} سطر كمان مش معروضين هنا`, `and ${more} more rows not shown here`)}</p>}
+    </section>
   );
 }

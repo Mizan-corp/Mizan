@@ -23,7 +23,12 @@ from app.platform.imports.spec import Column, Msg, Option
 from app.platform.imports.values import normalize_name
 
 BALANCE_KEY = "opening_balance"
-OPENING_NOTE = "رصيد افتتاحي — استيراد من ملف"
+OPENING_NOTE = "استيراد من ملف"
+
+
+def opening_note(file_name: str) -> str:
+    """The note on an imported opening balance: the line's label already says «رصيد افتتاحي»."""
+    return f"{OPENING_NOTE} «{file_name}»"[:500] if file_name else OPENING_NOTE
 
 
 def phone_key(phone: str | None) -> str:
@@ -104,6 +109,7 @@ class PartyCtx:
     seen: dict[str, int] = field(default_factory=dict)
     hooks: list = field(default_factory=list)
     balances: int = 0
+    file_name: str = ""
 
 
 class PartyImporter:
@@ -153,7 +159,7 @@ class PartyImporter:
                 by_phone.setdefault(phone_key(r["phone"]), []).append(rid)
             by_name.setdefault(normalize_name(r["name"]), []).append(rid)
         return PartyCtx(user=user, options=options, fields=self._fields, records=records, by_phone=by_phone,
-                        by_name=by_name, can_balance=self.can_balance(user))
+                        by_name=by_name, can_balance=self.can_balance(user), file_name=getattr(self, "file_name", ""))
 
     async def check(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
         v = row.values
@@ -214,6 +220,16 @@ class PartyImporter:
 
     async def before_apply(self, db: AsyncSession, ctx: PartyCtx, rows: list[Row]) -> None:
         pass
+
+    def preview_columns(self) -> list[dict]:
+        return [{"key": "name", "label": "الاسم", "label_en": "Name"},
+                {"key": "phone", "label": "الهاتف", "label_en": "Phone"},
+                {"key": BALANCE_KEY, "label": "الرصيد الافتتاحي", "label_en": "Opening balance"}]
+
+    def preview_values(self, ctx: PartyCtx, row: Row) -> dict:
+        """The balance shown is the one that will be recorded (none when it is ignored)."""
+        return {"name": row.values.get("name"), "phone": row.values.get("phone"),
+                BALANCE_KEY: row.data.get("balance") if row.action != "skip" else None}
 
     async def clean_extra(self, db: AsyncSession, row: Row, current: dict | None) -> dict:
         from app.framework.fields import clean_extra

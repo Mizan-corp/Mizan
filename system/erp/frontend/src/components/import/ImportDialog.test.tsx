@@ -156,6 +156,48 @@ describe("ImportDialog", () => {
   });
 });
 
+describe("ImportDialog review (owner trial)", () => {
+  it("folds the matching when every column found its field, and opens it on «راجع»", async () => {
+    state.postForm.mockResolvedValue({ ...PREVIEW, headers: ["اسم الصنف", "السعر"] });
+    setup();
+    await upload();
+    expect(screen.getByText("كل الأعمدة اتطابقت (2 عمود)")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "الاسم" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "راجع" }));
+    expect(screen.getByRole("combobox", { name: "الاسم" })).toBeTruthy();
+  });
+
+  it("says which columns of the file are left over", async () => {
+    state.postForm.mockResolvedValue(PREVIEW);
+    setup();
+    await upload();
+    expect(screen.getByText(/أعمدة في ملفك مش متربطة بأي حقل \(هتتجاهل\): ملاحظة/)).toBeTruthy();
+  });
+
+  it("lists the rows that will be written, ten at a time, and the import's notes", async () => {
+    const sample = Array.from({ length: 12 }, (_, i) => ({
+      line: i + 2, action: i === 0 ? "update" : "create",
+      values: { name: `صنف ${i + 1}`, retail_price: "45.00", category: "مشروبات", stock: i % 2 ? "24" : null },
+    }));
+    state.postForm.mockResolvedValue({
+      ...PREVIEW, sample,
+      counts: { rows: 12, create: 11, update: 1, skip: 0, errors: 0, warnings: 0 }, issues: [], error_file: null,
+      preview_columns: [{ key: "name", label: "الاسم", label_en: "Name" }, { key: "retail_price", label: "السعر", label_en: "Price" },
+                        { key: "category", label: "التصنيف", label_en: "Category" }, { key: "stock", label: "الرصيد الافتتاحي", label_en: "Opening stock" }],
+      notes: [{ message: "هيتفعّل تتبع المخزون في 6 منتج عشان ليهم رصيد افتتاحي: …", message_en: "…" }],
+    });
+    setup();
+    await upload();
+    const table = screen.getByRole("table", { name: "السطور اللي هتتستورد" });
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(10);
+    expect(table.textContent).toContain("تحديث");
+    expect(table.textContent).toContain("صنف 1");
+    fireEvent.click(screen.getByRole("button", { name: "التالي" }));
+    expect(screen.getByRole("table", { name: "السطور اللي هتتستورد" }).querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(screen.getByRole("note").textContent).toContain("هيتفعّل تتبع المخزون");
+  });
+});
+
 describe("import helpers", () => {
   it("names spreadsheet columns", () => {
     expect([0, 1, 25, 26, 27, 51, 52].map(columnLetter)).toEqual(["A", "B", "Z", "AA", "AB", "AZ", "BA"]);

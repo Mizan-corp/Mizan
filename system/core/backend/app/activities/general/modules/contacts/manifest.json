@@ -59,8 +59,7 @@
         },
         {
           "key": "address",
-          "label": "العنوان",
-          "hidden": true
+          "label": "العنوان"
         }
       ]
     }

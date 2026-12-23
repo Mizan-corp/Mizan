@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.contacts import service as contacts_service
 from app.activities.general.modules.contacts.models.party import Customer
 from app.platform.imports.engine import Row
-from app.platform.imports.parties import OPENING_NOTE, PartyCtx, PartyImporter, balance_column
+from app.platform.imports.parties import PartyCtx, PartyImporter, balance_column, opening_note
 from app.platform.imports.spec import Column, Msg
 from app.platform.permissions.access import can
 
@@ -84,5 +84,5 @@ class CustomerImporter(PartyImporter):
         await db.flush()
 
     async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
-        await contacts_service.adjust_balance(db, row.target, row.data["balance"], OPENING_NOTE, ctx.user)
+        await contacts_service.adjust_balance(db, row.target, row.data["balance"], opening_note(ctx.file_name), ctx.user)
 
