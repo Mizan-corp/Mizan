@@ -128,6 +128,10 @@ export const EDIT_STRINGS:Record<string,string>={
  'عندك {n} سعر لسه ما اتحفظش.':'You have {n} prices not saved yet.','احفظ الأسعار':'Save the prices','احفظ الأسعار ({n})':'Save the prices ({n})','اخرج من غير حفظ':'Leave without saving',
  'اتحفظت {n} أسعار في المخزن والكاشير والموقع.':'{n} prices saved in stock, at the till and on the site.','اتحفظ سعر واحد في المخزن والكاشير والموقع.':'One price saved in stock, at the till and on the site.','رجّع الأسعار اللي قبلها':'Put the old prices back',
  'كان {price}':'Was {price}','اكتب رقم':'Write a number','اتحفظ ✓':'Saved ✓','ما اتحفظش':'Not saved',
+ 'الضمان والاسترجاع':'Warranty and returns','سطر واحد لكل واحد، بيظهر في صفحة كل منتج. سيبه فاضي لو مش عايزه يظهر.':'One line each, shown on every product page. Leave it empty to hide it.',
+ 'الضمان':'Warranty','مثلاً: ضمان سنة من الوكيل':'e.g. 1-year agent warranty','الضمان بالإنجليزي (اختياري)':'Warranty in English (optional)',
+ 'الاسترجاع':'Returns','مثلاً: استرجاع خلال 14 يوم':'e.g. Returns within 14 days','الاسترجاع بالإنجليزي (اختياري)':'Returns in English (optional)',
+ 'احفظ':'Save','ما اتحفظش. جرّب تاني.':'Not saved. Try again.',
  // pages and more
  'وضع متقدّم للصفحة دي':'Advanced mode for this page','الاستوديو الكامل على الصفحة دي بالظبط':'The full Studio, on exactly this page',
  'ارجع لصفحة موقعك':'Back to your site','الصفحات والنشر والإعدادات':'Pages, publishing and settings',

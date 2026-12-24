@@ -161,7 +161,7 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
 .mz-pd-gal{display:grid;gap:10px;min-width:0}
 .mz-pd-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:var(--sf-radius);background:#F4F4F3;scrollbar-width:none}
 .mz-pd-track::-webkit-scrollbar{display:none}
-.mz-pd-track figure{position:relative;flex:0 0 100%;margin:0;aspect-ratio:1;display:grid;place-items:center;scroll-snap-align:start}
+.mz-pd-track figure{position:relative;flex:0 0 100%;min-width:0;margin:0;aspect-ratio:1;display:grid;place-items:center;scroll-snap-align:start}
 .mz-pd-track img{width:84%;height:84%;object-fit:contain;mix-blend-mode:multiply}
 .mz-pd-noimg{color:var(--sf-line-strong)}
 .mz-pd-noimg .mz-icon{width:72px;height:72px}
@@ -182,6 +182,17 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
 .mz-pd-buy{display:grid;gap:10px}
 .mz-pd-buy .mz-addform{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px;margin:0}
 .mz-pd-buy .mz-btn{min-height:48px}
+.mz-btn-buy{background:var(--sf-foreground);color:var(--sf-card)}
+.mz-btn-buy:hover{opacity:.9}
+.mz-share{position:relative;justify-self:start}
+.mz-share summary{list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;cursor:pointer;color:var(--sf-link);font-size:14px;font-weight:600}
+.mz-share summary::-webkit-details-marker{display:none}
+.mz-share-done:not(:empty){color:var(--sf-muted);font-weight:400}
+.mz-share-menu{position:absolute;z-index:30;inset-inline-start:0;top:100%;display:grid;gap:4px;min-width:240px;padding:10px;border:1px solid var(--sf-line);border-radius:var(--sf-radius);background:var(--sf-card);box-shadow:0 8px 24px rgb(0 0 0 / .08)}
+.mz-share-menu a{padding:8px 10px;border-radius:8px;color:inherit;text-decoration:none}
+.mz-share-menu a:hover{background:var(--sf-primary-soft)}
+.mz-share-menu label{display:grid;gap:4px;padding:6px 10px 2px;font-size:13px;color:var(--sf-muted)}
+.mz-pd-box .mz-lnk{font-size:13px}
 .mz-pd-box{display:grid;gap:10px;padding:14px 16px;border:1px solid var(--sf-line);border-radius:var(--sf-radius);background:var(--sf-card)}
 .mz-pd-row{display:flex;gap:10px;align-items:flex-start}
 .mz-pd-row .mz-sf-ic{color:var(--sf-link);margin-top:2px}

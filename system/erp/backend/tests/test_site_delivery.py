@@ -120,3 +120,18 @@ async def test_a_zone_keeps_its_delivery_days_and_the_order_its_english_name():
         options = await checkout_options(s)
     charge = delivery_charge(options, "zone:" + zid, Decimal("265"))
     assert (charge["zone_name"], charge["zone_name_en"], charge["fee"]) == ("داخل السويس", "Inside Suez", Decimal("50.00"))
+
+
+async def test_the_shops_warranty_and_returns_lines():
+    # sf2 trial gap c: one line each, both languages, empty is none; site.manage only.
+    env = await _workspace()
+    h = env["h"]
+    async with _client() as c:
+        assert (await c.get("/site/delivery/promises", headers=h)).json() == {
+            "warranty": None, "warranty_en": None, "returns": None, "returns_en": None}
+        v = (await c.put("/site/delivery/promises", json={"warranty": " ضمان سنة من الوكيل ", "warranty_en": "",
+                                                          "returns": "استرجاع خلال 14 يوم"}, headers=h)).json()
+        assert v == {"warranty": "ضمان سنة من الوكيل", "warranty_en": None, "returns": "استرجاع خلال 14 يوم",
+                     "returns_en": None}
+        assert (await c.put("/site/delivery/promises", json={"warranty": "x" * 161}, headers=h)).status_code == 422
+        assert (await c.get("/site/delivery/promises")).status_code in (401, 403)

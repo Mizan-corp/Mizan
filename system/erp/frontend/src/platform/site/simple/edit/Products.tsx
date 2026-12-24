@@ -10,6 +10,7 @@ import {pictureProblem,type EditClient} from './editApi';
 import {createBody,formProblem,priceChanges,priceInput,priceLabel,updateBody,type PriceChange,type PriceEdit,type ProductForm} from './productsModel';
 import {parsePrice,type Lang} from './editModel';
 import {CAMERA,Sheet} from './Sheets';
+import {PROMISE_MAX,type DeliveryClient,type Promises} from '../deliveryModel';
 import {t,tf} from './editStrings';
 
 const PER_PAGE=50;
@@ -96,7 +97,38 @@ export function ProductFormSheet({row,categories,edit,switches,simple,onSaved,on
 }
 
 /** The «المنتجات» screen. */
-export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged}:{simple:SimpleClient;edit:EditClient;uiLang:Lang;onClose:()=>void;onChanged:()=>void}){
+const NO_PROMISES:Promises={warranty:null,warranty_en:null,returns:null,returns_en:null};
+
+/** «الضمان والاسترجاع» (sf2 trial gap c): one line each, under every product's delivery box on
+    the site, with a link to the policies page. Empty lines are not shown; a product's own warranty
+    (the ERP product form) wins over the shop's. */
+export function PromisesCard({client}:{client:DeliveryClient}){
+ const [was,setWas]=useState<Promises|null>(null),[p,setP]=useState<Promises>(NO_PROMISES);
+ const [state,setState]=useState<'idle'|'saving'|'saved'|'failed'|'denied'>('idle');
+ useEffect(()=>{client.promises().then(v=>{setWas(v);setP(v)}).catch(e=>{if(e instanceof SiteApiError&&e.status===403)setState('denied')})},[client]);
+ if(state==='denied'||!was)return null;
+ const dirty=(Object.keys(NO_PROMISES) as (keyof Promises)[]).some(k=>(p[k]??'').trim()!==(was[k]??''));
+ const field=(k:keyof Promises,label:string,hint:string,en:boolean)=><label className="sm-field">
+  <span>{label}</span><input className="sm-inp" dir={en?'ltr':'auto'} lang={en?'en':undefined} maxLength={PROMISE_MAX} placeholder={hint}
+   value={p[k]??''} onChange={e=>{setP({...p,[k]:e.target.value});setState('idle')}}/></label>;
+ async function save(){
+  setState('saving');
+  try{const v=await client.putPromises(p);setWas(v);setP(v);setState('saved')}catch{setState('failed')}
+ }
+ return <section className="pr-card" aria-label={t('الضمان والاسترجاع')}>
+  <h2>{t('الضمان والاسترجاع')}</h2>
+  <p className="ed-hint">{t('سطر واحد لكل واحد، بيظهر في صفحة كل منتج. سيبه فاضي لو مش عايزه يظهر.')}</p>
+  {field('warranty',t('الضمان'),t('مثلاً: ضمان سنة من الوكيل'),false)}
+  {field('warranty_en',t('الضمان بالإنجليزي (اختياري)'),'1-year warranty',true)}
+  {field('returns',t('الاسترجاع'),t('مثلاً: استرجاع خلال 14 يوم'),false)}
+  {field('returns_en',t('الاسترجاع بالإنجليزي (اختياري)'),'Returns within 14 days',true)}
+  <div className="sm-row-btns"><button type="button" className="mz-btn primary" disabled={!dirty||state==='saving'} onClick={()=>void save()}>{t('احفظ')}</button>
+   {state==='saved'&&<span className="sm-hint" role="status">{t('اتحفظ ✓')}</span>}
+   {state==='failed'&&<span className="sm-err" role="alert">{t('ما اتحفظش. جرّب تاني.')}</span>}</div>
+ </section>;
+}
+
+export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged,delivery}:{simple:SimpleClient;edit:EditClient;uiLang:Lang;onClose:()=>void;onChanged:()=>void;delivery?:DeliveryClient}){
  const [sw,setSw]=useState<ProductSwitches|null>(null),[denied,setDenied]=useState(false);
  const [filter,setFilter]=useState<ProductFilter>('all'),[q,setQ]=useState(''),[page,setPage]=useState(1);
  const [items,setItems]=useState<ProductRow[]>([]),[pages,setPages]=useState(1),[total,setTotal]=useState(0),[loading,setLoading]=useState(true);
@@ -214,6 +246,7 @@ export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged}:{s
    <p className="ed-hint pr-stock">{t('المنتج اللي كميته مش متسجّلة في المخزن بيظهر «متاح بالطلب»، والعميل يقدر يطلبه وإنت تأكّد معاه. لو سجّلت الكمية بيظهر «متوفر»، ولما تخلص بيظهر «غير متوفر حاليًا» إلا لو سمحت ببيعه وهو خلصان.')}</p>
    {counts&&<p className="pr-counts"><b>{tf('{n} من {m} منتج ظاهرين',{n:counts.on_site,m:counts.active})}</b>{counts.no_photo>0&&<span>{tf('{n} من غير صورة',{n:counts.no_photo})}</span>}</p>}
   </section>
+  {delivery&&<PromisesCard client={delivery}/>}
   <button type="button" className="mz-btn primary big ed-wide pr-add" onClick={()=>setForm('new')}>{t('+ ضيف منتج')}</button>
   <input className="sm-inp" type="search" value={q} placeholder={t('دوّر على منتج')} aria-label={t('دوّر على منتج')} onChange={e=>{setQ(e.target.value);setPage(1)}}/>
   <div className="sm-chips pr-chips" role="group" aria-label={t('اعرض')}>{([['all',t('الكل'),counts?.active],['no_photo',t('من غير صورة'),counts?.no_photo],['off',t('مش في الموقع'),counts?counts.active-counts.on_site:undefined]] as [ProductFilter,string,number|undefined][]).map(([k,label,n])=>

@@ -447,8 +447,8 @@ async def _filing_category(db: AsyncSession, subcategory_id: uuid.UUID | None,
 
 async def create_product(db: AsyncSession, data: ProductCreate, current_user_id: uuid.UUID) -> ProductOut:
     payload = data.model_dump()
-    for key in ("code", "barcode", "name_en"):
-        if not payload.get(key):
+    for key in ("code", "barcode", "name_en", "warranty", "warranty_en"):
+        if not (payload.get(key) or "").strip():
             payload[key] = None
     payload["category_id"] = await _filing_category(db, data.subcategory_id, data.category_id)
     await _check_brand_exists(db, data.brand_id)
@@ -512,8 +512,8 @@ async def update_product(
         # category it belongs to.
         payload["category_id"] = None
         payload["subcategory_id"] = None
-    for key in ("code", "barcode", "name_en"):
-        if key in payload and not payload[key]:
+    for key in ("code", "barcode", "name_en", "warranty", "warranty_en"):
+        if key in payload and not (payload[key] or "").strip():
             payload[key] = None  # "" clears it
     # The brand and the previous price (ADR-020 P2-D1): null keeps them, clear_* takes them off.
     if payload.pop("clear_brand", False) and "brand_id" not in payload:

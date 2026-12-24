@@ -220,6 +220,21 @@ async def test_the_product_page_rail_and_tiles():
     assert await _read(env, catalog.read_detail, "not-a-uuid") is None
     tiles = await _read(env, catalog.read_tiles)
     assert [(t["name"], t["count"]) for t in tiles] == [("لابتوبات", 2), ("شاشات", 1)]
+
+
+async def test_a_products_own_warranty_reaches_its_page_and_clears():
+    # sf2 trial gap c: the ERP product form's warranty line, over the shop's; "" clears it.
+    env = await _shop()
+    async with _client() as c:
+        r = await c.put(f"/products/{env['hp']}", json={"warranty": "ضمان سنتين من الوكيل", "warranty_en": "2-year warranty"},
+                        headers=env["h"])
+        assert r.status_code == 200 and r.json()["warranty"] == "ضمان سنتين من الوكيل"
+    assert (await _read(env, catalog.read_detail, str(env["hp"])))["warranty"] == "ضمان سنتين من الوكيل"
+    assert (await _read(env, catalog.read_detail, str(env["hp"]), language="en"))["warranty"] == "2-year warranty"
+    assert (await _read(env, catalog.read_detail, str(env["dell"])))["warranty"] is None
+    async with _client() as c:
+        r = await c.put(f"/products/{env['hp']}", json={"warranty": "", "warranty_en": ""}, headers=env["h"])
+        assert (r.json()["warranty"], r.json()["warranty_en"]) == (None, None)
     rail = await _read(env, catalog.read_rail, "category", str(env["screens"]))
     assert [r["name"] for r in rail] == ["شاشة LG 24"]
     scoped = await _read(env, catalog.read_listing, _q(), scope_category=str(env["screens"]))

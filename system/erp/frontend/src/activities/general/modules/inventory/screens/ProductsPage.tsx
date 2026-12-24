@@ -40,11 +40,11 @@ import {
 interface Product extends ProductRow {
   size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
   allow_backorder?: boolean;
-  brand_id?: string | null; compare_at_price?: string | null;
+  brand_id?: string | null; compare_at_price?: string | null; warranty?: string | null; warranty_en?: string | null;
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", brand_id: "", compare_at_price: "" };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", warranty: "", warranty_en: "", brand_id: "", compare_at_price: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -111,6 +111,7 @@ export default function ProductsPage() {
       allow_backorder: p.allow_backorder === true,
       cost_price: p.cost_price ?? "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
       brand_id: p.brand_id ?? "", compare_at_price: p.compare_at_price ?? "",
+      warranty: p.warranty ?? "", warranty_en: p.warranty_en ?? "",
     });
     setExtra(p.extra ?? {});
     setPicture(null);
@@ -128,6 +129,9 @@ export default function ProductsPage() {
         // An edit always sends the address: "" clears it (the page goes back to the name's address).
         slug: editing?.id ? form.slug.trim() : form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
         description: form.description.trim() || null,
+        // The product's own warranty line on its website page; "" clears it on an edit.
+        warranty: form.warranty.trim() || (editing?.id ? "" : null),
+        warranty_en: form.warranty_en.trim() || (editing?.id ? "" : null),
         retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0", stock_status: form.stock_status,
         allow_backorder: form.allow_backorder,
         category_id: form.category_id || null,
@@ -407,6 +411,8 @@ export default function ProductsPage() {
               ),
               unit: <Input id="f-product-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />,
               description: <Input id="f-product-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />,
+              warranty: <Input id="f-product-warranty" maxLength={160} placeholder="مثلاً: ضمان سنتين من الوكيل" value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
+              warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
               retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,
               wholesale_price: <Input id="f-product-wholesale_price" className="num" inputMode="decimal" value={form.wholesale_price} onChange={(e) => setForm({ ...form, wholesale_price: e.target.value })} />,
               cost_price: <Input id="f-product-cost_price" className="num" inputMode="decimal" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />,

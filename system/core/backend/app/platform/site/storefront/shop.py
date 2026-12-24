@@ -69,9 +69,20 @@ async def delivery_summary(db) -> dict | None:
             "pickup_address": (pickup or {}).get("address"), "pickup_address_en": (pickup or {}).get("address_en")}
 
 
+async def promises_summary(db) -> dict | None:
+    """The shop's warranty and returns lines for the product page, or None (a courtesy, like the
+    delivery box: a page never fails on it)."""
+    from app.platform.site import delivery
+    try:
+        return await delivery.promises(db)
+    except Exception:
+        logger.warning("shop promises unavailable", exc_info=True)
+        return None
+
+
 async def resolve_shop(db, tree, context, params=None, *, route_kind: str | None = None,
                        wished=(), account_href: str | None = None, shop_path: str | None = None,
-                       category_path: str | None = None) -> dict | None:
+                       category_path: str | None = None, policies_href: str | None = None) -> dict | None:
     """The records every shop block on `tree` draws, or None when the tree has none."""
     nodes = shop_nodes(tree)
     if not nodes:
@@ -122,6 +133,8 @@ async def resolve_shop(db, tree, context, params=None, *, route_kind: str | None
     return {"blocks": blocks,
             "product_page": await product_page_published(db, context),
             "delivery": await delivery_summary(db) if details and blocks else None,
+            "promises": await promises_summary(db) if details and blocks else None,
+            "policies_href": policies_href,
             "wished": [str(w) for w in wished or ()],
             "route_title": route_title,
             "account_href": account_href, "shop_path": shop_path, "category_path": category_path}

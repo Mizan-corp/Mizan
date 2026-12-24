@@ -25,6 +25,10 @@ from app.platform.auth.models.user import User
 from app.platform.site.models import SiteDeliveryZone
 
 PICKUP_KEY = "site_pickup"
+# The shop's warranty and returns lines on every product page (sf2 trial gap c), in both
+# languages; empty lines are not shown. A product's own warranty (products.warranty) wins.
+PROMISES_KEY = "site_promises"
+PROMISE_FIELDS = ("warranty", "warranty_en", "returns", "returns_en")
 MAX_ZONES = 50
 MONEY_MAX = Decimal("9999999999")
 NO_ZONE = "المنطقة دي مش موجودة."
@@ -58,6 +62,14 @@ class ZoneIn(BaseModel):
 
 class OrderIn(BaseModel):
     ids: list[uuid.UUID] = Field(..., max_length=MAX_ZONES)
+
+
+class PromisesIn(BaseModel):
+    model_config = {"str_strip_whitespace": True}
+    warranty: str | None = Field(None, max_length=160)
+    warranty_en: str | None = Field(None, max_length=160)
+    returns: str | None = Field(None, max_length=160)
+    returns_en: str | None = Field(None, max_length=160)
 
 
 class PickupIn(BaseModel):
@@ -103,6 +115,20 @@ async def pickup(db: AsyncSession) -> dict:
         value = {}
     return {"enabled": value.get("enabled") is True, "address": value.get("address") or None,
             "address_en": value.get("address_en") or None}
+
+
+async def promises(db: AsyncSession) -> dict:
+    """{warranty, warranty_en, returns, returns_en}: each the owner's text or None."""
+    from app.platform.settings.models import StoreSetting
+
+    raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.key == PROMISES_KEY))
+    try:
+        value = json.loads(raw) if raw else {}
+    except (TypeError, ValueError):
+        value = {}
+    if not isinstance(value, dict):
+        value = {}
+    return {k: (value.get(k).strip()[:160] or None) if isinstance(value.get(k), str) else None for k in PROMISE_FIELDS}
 
 
 async def view(db: AsyncSession) -> dict:
@@ -235,3 +261,24 @@ async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: U
     await _audit(db, user, "pickup", None, json.loads(value), "الاستلام من المحل" + (" شغال" if data.enabled else " مقفول"))
     await db.commit()
     return await view(db)
+
+
+@delivery_router.get("/promises")
+async def get_promises(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.manage"))):
+    return await promises(db)
+
+
+@delivery_router.put("/promises")
+async def put_promises(data: PromisesIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+    from app.platform.settings.models import StoreSetting
+
+    clean = {k: getattr(data, k) or None for k in PROMISE_FIELDS}
+    value = json.dumps(clean, ensure_ascii=False)
+    row = (await db.execute(select(StoreSetting).where(StoreSetting.key == PROMISES_KEY))).scalar_one_or_none()
+    if row is None:
+        db.add(StoreSetting(key=PROMISES_KEY, value=value))
+    else:
+        row.value = value
+    await _audit(db, user, "promises", None, clean, "الضمان والاسترجاع")
+    await db.commit()
+    return await promises(db)

@@ -499,6 +499,15 @@ class RealRendererChecks(unittest.TestCase):
         problems = page_problems(tree, ("en", "ar"))
         self.assertGreaterEqual(len(problems), 3)
 
+    def test_the_one_script_allowed_is_the_share_button_by_its_hash(self):
+        # sf2 trial gap d: the product page's share button is the only script, pinned by hash.
+        from app.platform.site.shop_render import SHARE_SCRIPT_HASH
+        csp = pp._HEADERS["Content-Security-Policy"]
+        self.assertIn(f"script-src '{SHARE_SCRIPT_HASH}';", csp)
+        allowed = csp.split("script-src")[1].split(";")[0]
+        self.assertNotIn("unsafe", allowed)
+        self.assertNotIn("https:", allowed)
+
     def test_csp_permits_every_asset_the_renderer_emits(self):
         html = self._doc()
         csp = pp._HEADERS["Content-Security-Policy"]

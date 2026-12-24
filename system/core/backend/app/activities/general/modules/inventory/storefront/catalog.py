@@ -187,7 +187,7 @@ async def _rows(db, context, c: Consent, ids=None) -> list:
     return list((await db.execute(select(
         Product.id, Product.name, Product.name_en, Product.retail_price, Product.compare_at_price, Product.image_url,
         Product.brand_id, Product.category_id, Product.created_at, Product.stock_status, Product.allow_backorder,
-        Product.description,
+        Product.description, Product.warranty, Product.warranty_en,
     ).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(wanted)))).all())
 
 
@@ -449,8 +449,11 @@ async def read_detail(db, context, product_id: str, related: int = 4) -> dict | 
         base = Decimal(str(row.retail_price or 0))
         same.sort(key=lambda r: (abs(Decimal(str(r.retail_price or 0)) - base), str(r.id)))
         rel = await _cards(db, context, c, same[:related])
+    # The product's own warranty line (v152), over the shop's on its page; v5 consent like the specs.
+    warranty = (product_name_for_language(row.warranty or row.warranty_en, row.warranty_en, context.language)
+                if c.rich and (row.warranty or row.warranty_en) else None)
     return {**card, "gallery": gallery, "specs": specs, "description": description, "category": category,
-            "related": rel, "currency": c.currency}
+            "related": rel, "currency": c.currency, "warranty": warranty}
 
 
 async def read_rail(db, context, source: str = "new", category: str | None = None, limit: int = 8) -> list[dict]:

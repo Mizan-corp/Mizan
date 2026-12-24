@@ -23,6 +23,7 @@ import {photoForSample,removeNode,sampleArt,starterNodes,type StarterKind} from 
 import {markStarter} from './frameDoc';
 import GallerySheet from './Gallery';
 import ProductsScreen from './Products';
+import {createDeliveryClient} from '../deliveryModel';
 import {optionsBody,type Gallery,type SectionKind,type SectionOptions} from './gallery';
 import {t,tf} from './editStrings';
 import '../toggle.css';
@@ -84,6 +85,7 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
  const simple=useMemo(()=>createSimpleClient({baseUrl:apiBase}),[apiBase]);
  const edit=useMemo(()=>createEditClient({baseUrl:apiBase}),[apiBase]);
  const publishApi=useMemo(()=>createPublishClient({baseUrl:apiBase}),[apiBase]);
+ const delivery=useMemo(()=>createDeliveryClient({baseUrl:apiBase}),[apiBase]);
  const pub=usePublishState(publishApi);
 
  const pages=useMemo(()=>(state.pages??[]).filter(p=>p.status!=='archived').sort((a,b)=>pageRank(a)-pageRank(b)),[state.pages]);
@@ -550,7 +552,7 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
  const locked=sel!==null&&hist?groupLocked(hist.tree,sel):false;
 
  if(screen==='products')return <div dir={uiDir(uiLang)} lang={uiLang} className="mz-home mz-simple ed ed-products">
-  <ProductsScreen simple={simple} edit={edit} uiLang={uiLang} onClose={()=>{setScreen('page');setFrames([]);setRedraw(n=>n+1);loadGallery();scrollTo?.(0,0)}} onChanged={()=>{}}/>
+  <ProductsScreen simple={simple} edit={edit} delivery={delivery} uiLang={uiLang} onClose={()=>{setScreen('page');setFrames([]);setRedraw(n=>n+1);loadGallery();scrollTo?.(0,0)}} onChanged={()=>{}}/>
  </div>;
 
  return <div dir={uiDir(uiLang)} lang={uiLang} className={'mz-home mz-simple ed'+(wide?' is-wide':'')+(customer?' is-customer':'')+(sheet&&wide?' has-panel':'')}>
