@@ -3,18 +3,23 @@
 // The checkout prices every order on the server from these rows; nothing here is a price a visitor
 // pays.
 import {SiteApiError,siteRequestHeaders} from '../studio/sitePages';
+import {getUILang} from '../studio/uiStrings';
 import {t,tf} from './simpleStrings';
 
-export type DeliveryZone={id:string;name:string;name_en:string|null;fee:string;free_above:string|null;active:boolean;position:number};
+export type DeliveryZone={id:string;name:string;name_en:string|null;fee:string;free_above:string|null;active:boolean;position:number;
+ /** How long a delivery there takes, in days (both null: not said; 0: the same day). */
+ days_min?:number|null;days_max?:number|null};
 export type Pickup={enabled:boolean;address:string|null;address_en:string|null};
 export type DeliveryView={zones:DeliveryZone[];pickup:Pickup};
-export type ZoneDraft={name:string;name_en:string;fee:string;free_above:string;active:boolean};
-export const EMPTY_ZONE:ZoneDraft={name:'',name_en:'',fee:'',free_above:'',active:true};
+export type ZoneDraft={name:string;name_en:string;fee:string;free_above:string;active:boolean;days_min?:string;days_max?:string};
+export const EMPTY_ZONE:ZoneDraft={name:'',name_en:'',fee:'',free_above:'',active:true,days_min:'',days_max:''};
+const DAYS=/^\d{1,2}$/;
 
 const MONEY=/^\d{1,10}(\.\d{1,2})?$/;
 
 export function zoneDraft(z:DeliveryZone):ZoneDraft{
- return {name:z.name,name_en:z.name_en??'',fee:trimMoney(z.fee),free_above:z.free_above?trimMoney(z.free_above):'',active:z.active};
+ return {name:z.name,name_en:z.name_en??'',fee:trimMoney(z.fee),free_above:z.free_above?trimMoney(z.free_above):'',active:z.active,
+  days_min:z.days_min==null?'':String(z.days_min),days_max:z.days_max==null?'':String(z.days_max)};
 }
 
 function trimMoney(v:string):string{return v.endsWith('.00')?v.slice(0,-3):v}
@@ -25,18 +30,37 @@ export function zoneProblem(d:ZoneDraft):string|null{
  const fee=d.fee.trim()===''?'0':d.fee.trim();
  if(!MONEY.test(fee))return t('مصاريف التوصيل رقم، والكسور لحد قرشين.');
  if(d.free_above.trim()&&(!MONEY.test(d.free_above.trim())||Number(d.free_above)<=0))return t('«مجاني من» رقم أكبر من صفر، أو سيبه فاضي.');
+ const lo=(d.days_min??'').trim(),hi=(d.days_max??'').trim();
+ if((lo&&(!DAYS.test(lo)||Number(lo)>60))||(hi&&(!DAYS.test(hi)||Number(hi)>60)))return t('مدة التوصيل عدد أيام من 0 لـ 60، أو سيبها فاضية.');
+ if(lo&&hi&&Number(hi)<Number(lo))return t('أقل مدة توصيل لازم تكون أقل من أو قد أطول مدة.');
  return null;
 }
 
 export function zoneBody(d:ZoneDraft){
+ const lo=(d.days_min??'').trim(),hi=(d.days_max??'').trim();
  return {name:d.name.trim(),name_en:d.name_en.trim()||null,fee:d.fee.trim()||'0',
-  free_above:d.free_above.trim()||null,active:d.active};
+  free_above:d.free_above.trim()||null,active:d.active,
+  days_min:lo?Number(lo):hi?Number(hi):null,days_max:hi?Number(hi):lo?Number(lo):null};
 }
 
 export function feeText(z:Pick<DeliveryZone,'fee'|'free_above'>):string{
  const fee=Number(z.fee);
  const base=fee>0?tf('{fee} ج.م',{fee:trimMoney(z.fee)}):t('التوصيل مجاني');
  return z.free_above&&fee>0?tf('{base} · مجاني من {above} ج.م',{base,above:trimMoney(z.free_above)}):base;
+}
+
+/** How long a delivery takes, the way the shop's pages say it (shop_render.days_text): «يصلك خلال
+    1–2 يوم», "Arrives in 1–2 days"; '' when the zone doesn't say. */
+export function daysText(min:number|null|undefined,max:number|null|undefined,lang:'ar'|'en'=getUILang()==='en'?'en':'ar'):string{
+ let lo=min??max,hi=max??min;
+ if(lo==null||hi==null)return '';
+ const ar=lang==='ar';
+ if(hi===0)return ar?'يصلك في نفس اليوم':'Arrives the same day';
+ if(lo===0&&hi===1)return ar?'يصلك في نفس اليوم أو تاني يوم':'Arrives the same or the next day';
+ if(lo===0)lo=hi;
+ if(!ar)return lo!==hi?`Arrives in ${lo}\u2013${hi} days`:hi===1?'Arrives in 1 day':`Arrives in ${hi} days`;
+ if(lo===hi)return hi===1?'يصلك خلال يوم':hi===2?'يصلك خلال يومين':hi<=10?`يصلك خلال ${hi} أيام`:`يصلك خلال ${hi} يوم`;
+ return `يصلك خلال ${lo}\u2013${hi} `+(hi>=3&&hi<=10?'أيام':'يوم');
 }
 
 /** One line about what visitors get at checkout. */

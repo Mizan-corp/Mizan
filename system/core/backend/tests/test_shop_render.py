@@ -136,7 +136,9 @@ def test_the_product_page():
         "specs": [{"name": "الرامات", "value": "16 GB"}], "description": "لابتوب قوي للشغل والألعاب.",
         "category": {"id": P2, "name": "لابتوبات"}, "related": [card(P2, "Dell", "25000.00")], "currency": "EGP"}
     shop = {"blocks": {"n_detl01": detail}, "product_page": True, "shop_path": "/shop", "category_path": "/category",
-            "delivery": {"zones": 3, "from": "50.00", "free": True, "pickup": True, "pickup_address": "السويس"}}
+            "delivery": {"zones": 3, "from": "50.00", "free": True, "pickup": True, "pickup_address": "السويس",
+                         "list": [{"name": "السويس", "fee": "50.00"}, {"name": "الإسماعيلية", "fee": "80.00"},
+                                  {"name": "بورسعيد", "fee": "90.00"}]}}
     html = doc(page(node("n_detl01", "product_detail")), shop, route_kind="p")
     assert "<title>لابتوب HP i7-13645HX</title>" in html
     assert "<h1" in html and "<bdi>HP i7\u201113645HX</bdi>" in html
@@ -174,7 +176,7 @@ def test_pages_without_shop_blocks_are_untouched():
     assert "mz-cart-sf" not in legacy and "mz-cart-photo" not in legacy and render.SHOP_CSS not in legacy
     sf = doc(cart, cart={"lines": [{"id": P1, "name": "x", "qty": 1, "unit": "1", "total": "1", "image": None}],
                          "total": "1", "set_base": "/cart/s/cart/set", "delivery_from": "50 ج.م", "delivery_choice": True})
-    assert "mz-cart-sf" in sf and "التوصيل: بيتحدد في الخطوة الجاية (من 50 ج.م)" in sf
+    assert "mz-cart-sf" in sf and "التوصيل من 50 ج.م، بتختار منطقتك في الخطوة الجاية" in sf
 
 
 def test_the_storefront_checkout_has_steps_and_the_confirmation_only_for_its_own_order():
@@ -206,3 +208,90 @@ def test_available_to_order_reads_the_same_in_the_label_the_json_ld_and_the_butt
     html = doc(page(node("n_detl01", "product_detail")), {**shop, "blocks": {"n_detl01": out}}, route_kind="p")
     assert "غير متوفر حاليًا" in html and '"availability":"https://schema.org/OutOfStock"' in html
     assert 'name="qty"' not in html and "اسأل عن التوفر على واتساب" in html
+
+
+ZONE = {"id": "z1", "name": "داخل السويس", "name_en": "Inside Suez", "fee": "50.00", "free_above": None,
+        "days_min": 1, "days_max": 2}
+
+
+def _pdp(delivery, lang="ar"):
+    detail = {**card(P1, "ماوس", "265.00"), "gallery": [], "specs": [], "description": None, "category": None,
+              "related": [], "currency": "EGP"}
+    shop = {"blocks": {"n_detl01": detail}, "product_page": True, "shop_path": "/shop", "category_path": "/category",
+            "delivery": delivery}
+    return doc(page(node("n_detl01", "product_detail")), shop, route_kind="p", lang=lang)
+
+
+def test_the_product_page_names_one_zone_and_counts_several_in_plain_words():
+    # sf2 trial: «التوصيل لمنطقة 1، بـ 50 ج.م» / "Delivery to 1 area".
+    one = {"zones": 1, "from": "50.00", "pickup": True, "pickup_address": "شارع الجيش",
+           "pickup_address_en": "El Geish St", "list": [ZONE]}
+    ar = _pdp(one)
+    assert "التوصيل داخل السويس بـ 50 ج.م" in ar and "يصلك خلال 1\u20132 يوم" in ar and "منطقة 1" not in ar
+    en = _pdp(one, "en")
+    assert "Delivery inside Suez for 50 EGP" in en and "Arrives in 1\u20132 days" in en and "El Geish St" in en
+    three = {"zones": 3, "from": "40.00", "pickup": False, "list": [
+        ZONE, {"name": "السويس الجديدة", "fee": "40.00"}, {"name": "العين السخنة", "fee": "120.00", "days_min": 2}]}
+    ar = _pdp(three)
+    assert "<summary>التوصيل لـ 3 مناطق، من 40 ج.م</summary>" in ar and "العين السخنة" in ar and "يصلك خلال يومين" in ar
+    assert "<summary>Delivery to 3 areas, from 40 EGP</summary>" in _pdp(three, "en")
+    two = {**three, "zones": 2, "list": three["list"][:2]}
+    assert "التوصيل لمنطقتين، من 40 ج.م" in _pdp(two)
+    from app.platform.site import shop_render as sr
+    assert [sr.areas_text(n, "ar") for n in (1, 2, 3, 10, 11)] == [
+        "لمنطقة واحدة", "لمنطقتين", "لـ 3 مناطق", "لـ 10 مناطق", "لـ 11 منطقة"]
+    assert sr.to_zone("السويس", "ar") == "للسويس" and sr.to_zone("مدينتي", "ar") == "لـمدينتي"
+    assert sr.to_zone("Suez", "en") == "to Suez"
+
+
+def test_the_checkout_summary_shows_the_chosen_delivery_and_the_total_for_each_choice():
+    # sf2 trial: the summary said 265 while «داخل السويس 50» was chosen; 315 only after placing.
+    tree = page(node("n_chk001", "checkout"))
+    delivery = {"zones": [{**ZONE, "charge": "50.00"}], "pickup": {"enabled": True, "address": "شارع الجيش",
+                                                                   "address_en": "El Geish St"},
+                "subtotal": "265.00", "currency": "EGP", "has_lines": True}
+    checkout = {"post_base": "/cart/s/checkout/checkout", "ordered": None, "delivery": delivery,
+                "summary": {"lines": [{"name": "Logitech B100", "qty": 1, "total": "265 EGP"}], "total": "265 EGP"}}
+    html = doc(tree, checkout=checkout, lang="en")
+    assert 'class="mz-dopt-0"' in html and 'class="mz-dopt-1"' in html
+    assert "Delivery · Inside Suez" in html and "315 EGP" in html and "Pickup at the shop" in html
+    assert re.search(r'mz-co-sum-opt-1">.*?Free.*?265 EGP', html)
+    show = ".mz-checkout-sf:has(.mz-delivery .mz-dopt-1:checked) .mz-co-sum-opt.mz-co-sum-opt-1"
+    hide = ".mz-checkout-sf:has(.mz-delivery input:checked) .mz-co-sum-opt"
+    assert show + "{display:block}" in html and hide + "{display:none}" in html
+
+    # The chosen block must win over the hide-all rule (a browser showed neither:
+    # the hide rule's "input" gave it one more point).
+    def specificity(sel):
+        sel = sel.replace(":has(", " ").replace(")", " ")
+        classes = len(re.findall(r"\.[\w-]+|:(?!has)[\w-]+", sel))
+        types = len(re.findall(r"(?:^|\s)[a-z]+", sel))
+        return (0, classes, types)
+    assert specificity(show) > specificity(hide)
+    ar = doc(tree, checkout=checkout)
+    assert "التوصيل · داخل السويس" in ar and "315 ج.م" in ar and "يصلك خلال 1\u20132 يوم" in ar
+
+
+def test_the_cart_names_its_one_zone_and_the_confirmation_names_it_in_english():
+    cart = page(node("n_cart01", "cart"))
+    sf = doc(cart, cart={"lines": [{"id": P1, "name": "x", "qty": 1, "unit": "265 EGP", "total": "265 EGP"}],
+                         "total": "265 EGP", "set_base": "/cart/s/cart/set", "currency": "EGP",
+                         "delivery_zone": {**ZONE, "charge": "50.00"}, "delivery_pickup": True, "delivery_choice": True},
+             lang="en")
+    assert "Delivery inside Suez for 50 EGP, or pick it up at the shop for free" in sf and "Arrives in 1\u20132 days" in sf
+    tree = page(node("n_chk001", "checkout"))
+    conf = {"number": "ORD-202612-4383", "lines": [], "subtotal": "265 EGP", "fee": "50 EGP", "total": "315 EGP",
+            "delivery_type": "delivery", "zone_name": "داخل السويس", "zone_name_en": "Inside Suez"}
+    done = doc(tree, checkout={"post_base": "/x", "ordered": "ORD-202612-4383", "confirmation": conf}, lang="en")
+    assert "Delivery · <span dir=\"auto\">Inside Suez</span>" in done and "داخل السويس" not in done
+    pickup = {**conf, "delivery_type": "pickup", "fee": None, "pickup_address": "El Geish St"}
+    done = doc(tree, checkout={"post_base": "/x", "ordered": "ORD-202612-4383", "confirmation": pickup}, lang="en")
+    assert "Pickup at the shop · El Geish St" in done
+
+
+def test_money_reads_the_same_way_in_both_languages():
+    # sf2 trial: English pages printed "43200.00 EGP".
+    from app.framework.storefront_values import money_display, money_value
+    assert money_display(money_value("43200", "EGP"), "en") == "43,200 EGP"
+    assert money_display(money_value("43200", "EGP"), "ar") == "43,200 ج.م"
+    assert money_display(money_value("265.50", "EGP"), "en") == "265.50 EGP"

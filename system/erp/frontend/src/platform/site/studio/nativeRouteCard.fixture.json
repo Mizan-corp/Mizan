@@ -223,7 +223,7 @@
          "settings": {},
          "content": {
           "en": {
-           "html": "<p>37495.00 EGP</p>"
+           "html": "<p>37,495 EGP</p>"
           },
           "ar": {
            "html": "<p>السعر</p>"
@@ -598,7 +598,7 @@
          "settings": {},
          "content": {
           "en": {
-           "html": "<p><bdi dir=\"auto\">37495.00 EGP</bdi></p>"
+           "html": "<p><bdi dir=\"auto\">37,495 EGP</bdi></p>"
           },
           "ar": {
            "html": "<p>السعر</p>"

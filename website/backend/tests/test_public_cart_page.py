@@ -126,9 +126,9 @@ class PublicCartPageTests(unittest.IsolatedAsyncioTestCase):
         html = res.body.decode()
         self.assertEqual(res.status_code, 200)
         self.assertIn("Lens", html)
-        self.assertIn("25.00 EGP", html)   # 12.50 x 2, server-computed
-        self.assertIn("5.00 EGP", html)
-        self.assertIn("30.00 EGP", html)   # the grand total
+        self.assertIn("25 EGP", html)   # 12.50 x 2, server-computed
+        self.assertIn("5 EGP", html)
+        self.assertIn("30 EGP", html)   # the grand total
         self.assertEqual(html.count('action="/cart/site/home/set?lang=en"'), 4)
         self.assertIn(f'value="{PRODUCT_A}"', html)
         self.assertNotIn("Your cart is empty.", html)
@@ -146,7 +146,7 @@ class PublicCartPageTests(unittest.IsolatedAsyncioTestCase):
         html = res.body.decode()
         self.assertIn("Lens", html)
         self.assertNotIn("NoPrice", html)
-        self.assertIn('<span class="mz-cart-grand">25.00 EGP</span>', html)
+        self.assertIn('<span class="mz-cart-grand">25 EGP</span>', html)
 
     async def test_no_cookie_renders_empty_state_without_cart_read(self):
         db = db_scripted(ok_script())

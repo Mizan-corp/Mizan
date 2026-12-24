@@ -29,7 +29,7 @@ describe("Website tab delivery", () => {
     fireEvent.change(within(section).getByLabelText("اسم المنطقة"), { target: { value: "السويس" } });
     fireEvent.change(within(section).getByLabelText("مصاريف التوصيل (ج.م)"), { target: { value: "50" } });
     fireEvent.click(within(section).getByRole("button", { name: "حفظ المنطقة" }));
-    await waitFor(() => expect(state.addZone).toHaveBeenCalledWith({ name: "السويس", name_en: "", fee: "50", free_above: "", active: true }));
+    await waitFor(() => expect(state.addZone).toHaveBeenCalledWith({ name: "السويس", name_en: "", fee: "50", free_above: "", active: true, days_min: "", days_max: "" }));
     expect(await within(section).findByText("50 ج.م")).toBeTruthy();
   });
 

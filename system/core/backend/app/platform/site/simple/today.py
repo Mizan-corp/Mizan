@@ -151,6 +151,7 @@ def _order(o, since) -> dict:
         "amount": float(o.total_amount or 0), "payment": o.payment_method, "paid": o.payment_status == "paid",
         # What the total is made of when a delivery fee applies (ADR-020 P2-D4).
         "subtotal": float(o.subtotal or 0), "fee": float(o.delivery_fee or 0), "zone": getattr(o, "zone_name", None),
+        "zone_en": getattr(o, "zone_name_en", None),
         "name": o.customer_name or "", "phone": o.customer_phone or "", "wa": wa_digits(o.customer_phone),
         "address": o.delivery_address, "note": o.notes, "lines": lines,
         "delivery": o.delivery_type or "delivery",

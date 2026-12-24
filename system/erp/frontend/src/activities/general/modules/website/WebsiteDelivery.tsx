@@ -11,7 +11,7 @@ import { Badge } from "@/components/kit/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import {
-  EMPTY_ZONE, createDeliveryClient, feeText, summaryText, zoneDraft, zoneProblem,
+  EMPTY_ZONE, createDeliveryClient, daysText, feeText, summaryText, zoneDraft, zoneProblem,
   type DeliveryView, type Pickup, type ZoneDraft,
 } from "@app/platform/site/simple/deliveryModel";
 
@@ -69,7 +69,7 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
             {view.zones.map((z, i) => (
               <TableRow key={z.id}>
                 <TableCell><span className="font-medium">{z.name}</span>{z.name_en && <span className="ms-2 text-xs text-muted-foreground" dir="ltr">{z.name_en}</span>}</TableCell>
-                <TableCell>{feeText(z)}</TableCell>
+                <TableCell>{feeText(z)}{daysText(z.days_min, z.days_max, "ar") && <span className="block text-xs text-muted-foreground">{daysText(z.days_min, z.days_max, "ar")}</span>}</TableCell>
                 <TableCell className="hidden sm:table-cell"><Badge variant={z.active ? "default" : "secondary"}>{z.active ? "شغّالة" : "مقفولة"}</Badge></TableCell>
                 <TableCell className="text-end">
                   <div className="inline-flex items-center gap-1">
@@ -95,6 +95,10 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
             <Input dir="ltr" inputMode="decimal" value={editing.draft.fee} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, fee: e.target.value } })} /></label>
           <label className="flex flex-col gap-1 text-sm">مجاني من (اختياري)
             <Input dir="ltr" inputMode="decimal" value={editing.draft.free_above} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, free_above: e.target.value } })} /></label>
+          <label className="flex flex-col gap-1 text-sm">بيوصل في (أقل عدد أيام، اختياري)
+            <Input dir="ltr" inputMode="numeric" value={editing.draft.days_min ?? ""} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, days_min: e.target.value } })} /></label>
+          <label className="flex flex-col gap-1 text-sm">لحد (أكتر عدد أيام، اختياري)
+            <Input dir="ltr" inputMode="numeric" value={editing.draft.days_max ?? ""} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, days_max: e.target.value } })} /></label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={editing.draft.active} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, active: e.target.checked } })} />
             شغّالة (بتظهر للعميل وهو بيطلب)</label>

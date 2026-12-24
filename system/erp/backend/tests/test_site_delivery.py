@@ -94,3 +94,29 @@ async def test_the_order_carries_its_zone_into_the_website_tab_and_today():
     async with _client() as c:
         orders = (await c.get("/site/orders", headers=h)).json()["items"]
     assert (orders[0]["zone_name"], orders[0]["delivery_fee"], orders[0]["total_amount"]) == ("السويس", 50.0, 250.0)
+
+
+async def test_a_zone_keeps_its_delivery_days_and_the_order_its_english_name():
+    # sf2 trial: delivery time per zone; an English confirmation named the zone in Arabic.
+    from app.db.base import AsyncSessionLocal
+    from app.platform.site.delivery import checkout_options, delivery_charge
+    from app.platform.tenancy.context import bind_tenant
+    from decimal import Decimal
+    env = await _workspace()
+    h = env["h"]
+    async with _client() as c:
+        v = (await c.post("/site/delivery/zones", json={"name": "داخل السويس", "name_en": "Inside Suez", "fee": "50",
+                                                        "days_min": 1, "days_max": 2}, headers=h)).json()
+        assert (v["zones"][0]["days_min"], v["zones"][0]["days_max"]) == (1, 2)
+        zid = v["zones"][0]["id"]
+        v = (await c.put(f"/site/delivery/zones/{zid}", json={"name": "داخل السويس", "name_en": "Inside Suez",
+                                                              "fee": "50", "days_max": 3}, headers=h)).json()
+        assert (v["zones"][0]["days_min"], v["zones"][0]["days_max"]) == (3, 3)
+        bad = await c.put(f"/site/delivery/zones/{zid}", json={"name": "x", "days_min": 4, "days_max": 2}, headers=h)
+        assert bad.status_code == 422
+        assert (await c.post("/site/delivery/zones", json={"name": "y", "days_min": 99}, headers=h)).status_code == 422
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        options = await checkout_options(s)
+    charge = delivery_charge(options, "zone:" + zid, Decimal("265"))
+    assert (charge["zone_name"], charge["zone_name_en"], charge["fee"]) == ("داخل السويس", "Inside Suez", Decimal("50.00"))

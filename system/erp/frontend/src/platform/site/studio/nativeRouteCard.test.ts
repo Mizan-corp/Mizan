@@ -34,7 +34,7 @@ describe('product from the page link, on a card column',()=>{
   expect(validResolvedTree(f.source,empty,'ar')).toBe(true);
  });
  it('refuses a projected price that is not the money format of its language',()=>{
-  const wrong=structuredClone(f.projected.ar);column(wrong).children![1].content.ar={html:'<p>37495.00 EGP</p>'};
+  const wrong=structuredClone(f.projected.ar);column(wrong).children![1].content.ar={html:'<p>37,495 EGP</p>'};
   expect(validResolvedTree(f.source,wrong,'ar')).toBe(false);
  });
  it('drops element connections inside the column, in both languages, so the card can be saved',()=>{

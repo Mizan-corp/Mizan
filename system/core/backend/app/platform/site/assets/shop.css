@@ -187,6 +187,11 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
 .mz-pd-row .mz-sf-ic{color:var(--sf-link);margin-top:2px}
 .mz-pd-row p{margin:0;font-size:14px;line-height:1.55}
 .mz-pd-row small{display:block;color:var(--sf-muted);font-size:13px}
+.mz-pd-zones{font-size:14px;line-height:1.55;min-width:0;flex:1}
+.mz-pd-zones summary{cursor:pointer;color:inherit;text-decoration:underline dotted;text-underline-offset:3px}
+.mz-pd-zones ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.mz-pd-zones li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px}
+.mz-pd-zones li small{flex-basis:100%;color:var(--sf-muted);font-size:13px}
 .mz-pd-sec h2{margin:0 0 12px;font-size:20px}
 .mz-pd-tbl{overflow-x:auto;border:1px solid var(--sf-line);border-radius:var(--sf-radius);background:var(--sf-card)}
 .mz-specs{width:100%;border-collapse:collapse;font-size:14px}
@@ -278,6 +283,9 @@ a.mz-hero-feat:hover{outline:1px solid var(--sf-primary-on-dark)}
 .mz-co-sum li,.mz-order-lines li{display:flex;justify-content:space-between;gap:10px;font-size:14px;line-height:1.5}
 .mz-co-sum small,.mz-order-lines small{color:var(--sf-muted)}
 .mz-co-sum-total{display:flex;justify-content:space-between;gap:10px;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--sf-line);font-weight:700}
+.mz-co-sum-items,.mz-co-sum-fee{display:flex;justify-content:space-between;gap:10px;margin:10px 0 0;font-size:14px;line-height:1.5}
+.mz-co-sum-items{padding-top:10px;border-top:1px solid var(--sf-line)}
+.mz-co-sum-fee small{display:block;color:var(--sf-muted);font-size:13px}
 .mz-order-done{max-width:640px;padding:24px;border:1px solid var(--sf-line);border-radius:var(--sf-radius);background:var(--sf-card)}
 .mz-order-done h2{margin:0;font-size:24px}
 .mz-order-done h3{margin:8px 0 0;font-size:17px}

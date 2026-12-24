@@ -88,9 +88,7 @@ _COPY = {
     "description": ("الوصف", "Description"),
     "related": ("منتجات مشابهة", "Similar products"),
     "delivery_box": ("التوصيل والدفع", "Delivery and payment"),
-    "delivery_zones": ("التوصيل لـ {n} مناطق، من {fee}", "Delivery to {n} areas, from {fee}"),
-    "delivery_zone": ("التوصيل لمنطقة {n}، بـ {fee}", "Delivery to 1 area, {fee}"),
-    "delivery_free": ("توصيل مجاني فوق مبلغ معيّن في بعض المناطق", "Free delivery above a set amount in some areas"),
+    "free_delivery": ("مجاني", "Free"),
     "pickup": ("أو استلم من المحل", "Or pick it up at the shop"),
     "cod": ("الدفع عند الاستلام", "Pay on delivery"),
     "tiles_count": ("{n} منتج", "{n} products"),
@@ -601,20 +599,135 @@ def _crumbs(lang: str, trail: list[tuple[str, str | None]]) -> str:
     return f'<nav aria-label="{R._esc(_t(lang, "crumbs"))}"><ol class="mz-crumbs mz-pd-crumbs">{"".join(rows)}</ol></nav>'
 
 
+def _is_ar(lang) -> bool:
+    return str(lang or "").split("-")[0] == "ar"
+
+
+def zone_name(zone: dict, lang: str) -> str:
+    """A zone's name in the page's language: the English one on an English page when the owner
+    wrote it, the Arabic one otherwise."""
+    if not _is_ar(lang) and isinstance(zone.get("name_en"), str) and zone["name_en"].strip():
+        return zone["name_en"].strip()
+    return str(zone.get("name") or "").strip()
+
+
+_AR_PLACE = ("داخل ", "جوه ", "في ", "خارج ", "برة ", "حول ", "حوالين ", "لحد ", "إلى ", "الى ")
+_EN_PLACE = ("inside ", "within ", "in ", "around ", "outside ", "across ", "to ")
+
+
+def to_zone(name: str, lang: str) -> str:
+    """"Delivery …" followed by the zone: «داخل السويس» reads as written, «السويس» becomes
+    «للسويس», another name «لـمدينتي»; English "inside Suez" as written, else "to Suez"."""
+    name = name.strip()
+    if _is_ar(lang):
+        if name.startswith(_AR_PLACE):
+            return name
+        if name.startswith("ال"):
+            return "لل" + name[2:]
+        return "لـ" + name
+    if name.lower().startswith(_EN_PLACE):
+        return name[0].lower() + name[1:]
+    return "to " + name
+
+
+def areas_text(n: int, lang: str) -> str:
+    """«لمنطقة واحدة», «لمنطقتين», «لـ 3 مناطق», «لـ 11 منطقة»; "to 1 area", "to 3 areas"."""
+    if not _is_ar(lang):
+        return "to 1 area" if n == 1 else f"to {n} areas"
+    if n == 1:
+        return "لمنطقة واحدة"
+    if n == 2:
+        return "لمنطقتين"
+    return f"لـ {n} مناطق" if 3 <= n <= 10 else f"لـ {n} منطقة"
+
+
+def days_text(days_min, days_max, lang: str) -> str:
+    """How long a delivery takes, as the owner set it for the zone; "" when not set.
+    «يصلك في نفس اليوم», «يصلك خلال يومين», «يصلك خلال 1–2 يوم», «يصلك خلال 3–5 أيام»."""
+    try:
+        lo = int(days_min) if days_min is not None else None
+        hi = int(days_max) if days_max is not None else lo
+    except (TypeError, ValueError):
+        return ""
+    if lo is None and hi is None:
+        return ""
+    lo = hi if lo is None else lo
+    ar = _is_ar(lang)
+    if hi == 0:
+        return "يصلك في نفس اليوم" if ar else "Arrives the same day"
+    if lo == 0 and hi == 1:
+        return "يصلك في نفس اليوم أو تاني يوم" if ar else "Arrives the same or the next day"
+    if lo == 0:
+        lo = hi
+    if not ar:
+        return f"Arrives in {lo}\u2013{hi} days" if lo != hi else ("Arrives in 1 day" if hi == 1 else f"Arrives in {hi} days")
+    if lo == hi:
+        if hi == 1:
+            return "يصلك خلال يوم"
+        if hi == 2:
+            return "يصلك خلال يومين"
+        return f"يصلك خلال {hi} أيام" if hi <= 10 else f"يصلك خلال {hi} يوم"
+    return f"يصلك خلال {lo}\u2013{hi} " + ("أيام" if 3 <= hi <= 10 else "يوم")
+
+
+def fee_text(zone: dict, lang: str, currency: str = "EGP") -> str:
+    """A zone's fee as money, or «مجاني» when it is nothing."""
+    try:
+        amount = Decimal(str(zone.get("charge", zone.get("fee")) or 0))
+    except (InvalidOperation, TypeError, ValueError):
+        return ""
+    if amount == 0:
+        return _t(lang, "free_delivery")
+    return _money({"schema": MONEY, "amount": f"{amount:.2f}", "currency": currency}, lang)
+
+
+def zone_line(zone: dict, lang: str, currency: str = "EGP") -> str:
+    """«التوصيل داخل السويس بـ 50 ج.م» / "Delivery inside Suez for 50 EGP"."""
+    fee = fee_text(zone, lang, currency)
+    where = to_zone(zone_name(zone, lang), lang)
+    if _is_ar(lang):
+        return f"التوصيل {where} " + (f"بـ {fee}" if fee != _t(lang, "free_delivery") else "مجانًا")
+    return f"Delivery {where} " + (f"for {fee}" if fee != _t(lang, "free_delivery") else "free")
+
+
+def free_above_text(zone: dict, lang: str, currency: str = "EGP") -> str:
+    if not zone.get("free_above"):
+        return ""
+    amount = _money({"schema": MONEY, "amount": f'{Decimal(str(zone["free_above"])):.2f}', "currency": currency}, lang)
+    return f"مجاني للطلبات من {amount}" if _is_ar(lang) else f"Free on orders from {amount}"
+
+
 def _delivery_box(lang: str) -> str:
     shop = _shop()
-    info = shop.get("delivery") if shop else {"zones": 3, "from": "50", "free": False, "pickup": True}
+    info = shop.get("delivery") if shop else {
+        "zones": 1, "from": "50", "pickup": True,
+        "list": [{"name": "داخل المدينة", "name_en": "Inside the city", "fee": "50.00", "days_min": 1, "days_max": 2}]}
     if not isinstance(info, dict):
         return ""
     currency = (_ctx().get("currency") or "EGP")
     rows = []
-    if info.get("zones") and info.get("from") is not None:
-        fee = _money({"schema": MONEY, "amount": f'{Decimal(info["from"]):.2f}', "currency": currency}, lang)
-        key = "delivery_zone" if info["zones"] == 1 else "delivery_zones"
-        rows.append(f'<div class="mz-pd-row">{_g("truck")}<p>{R._esc(_t(lang, key, n=info["zones"], fee=fee))}'
-                    + (f'<small>{R._esc(_t(lang, "delivery_free"))}</small>' if info.get("free") else "") + '</p></div>')
+    zones = [z for z in info.get("list") or [] if isinstance(z, dict)]
+    if len(zones) == 1:
+        z = zones[0]
+        small = " · ".join(x for x in (days_text(z.get("days_min"), z.get("days_max"), lang),
+                                       free_above_text(z, lang, currency)) if x)
+        rows.append(f'<div class="mz-pd-row">{_g("truck")}<p dir="auto">{R._esc(zone_line(z, lang, currency))}'
+                    + (f'<small>{R._esc(small)}</small>' if small else "") + '</p></div>')
+    elif zones:
+        fees = [Decimal(str(z.get("fee") or 0)) for z in zones]
+        low = _money({"schema": MONEY, "amount": f"{min(fees):.2f}", "currency": currency}, lang)
+        head = (f"التوصيل {areas_text(len(zones), lang)}، من {low}" if _is_ar(lang)
+                else f"Delivery {areas_text(len(zones), lang)}, from {low}")
+        items = []
+        for z in zones:
+            extra = " · ".join(x for x in (days_text(z.get("days_min"), z.get("days_max"), lang),
+                                           free_above_text(z, lang, currency)) if x)
+            items.append(f'<li><span dir="auto">{R._esc(zone_name(z, lang))}</span><bdi>{R._esc(fee_text(z, lang, currency))}</bdi>'
+                         + (f'<small dir="auto">{R._esc(extra)}</small>' if extra else "") + '</li>')
+        rows.append(f'<div class="mz-pd-row">{_g("truck")}<details class="mz-pd-zones"><summary>{R._esc(head)}</summary>'
+                    f'<ul>{"".join(items)}</ul></details></div>')
     if info.get("pickup"):
-        address = info.get("pickup_address_en") if not str(lang).startswith("ar") and info.get("pickup_address_en") else info.get("pickup_address")
+        address = info.get("pickup_address_en") if not _is_ar(lang) and info.get("pickup_address_en") else info.get("pickup_address")
         rows.append(f'<div class="mz-pd-row">{_g("store")}<p>{R._esc(_t(lang, "pickup"))}'
                     + (f'<small dir="auto">{R._esc(address)}</small>' if address else "") + '</p></div>')
     rows.append(f'<div class="mz-pd-row">{_g("cash")}<p>{R._esc(_t(lang, "cod"))}</p></div>')
@@ -875,7 +988,8 @@ def hero_html(node: dict, s: dict, c: dict, lang: str) -> str:
 # ---------------------------------------------------------------- cart, checkout, confirmation
 
 _COPY.update({
-    "delivery_later": ("التوصيل: بيتحدد في الخطوة الجاية (من {fee})", "Delivery: chosen at the next step (from {fee})"),
+    "delivery_from": ("التوصيل من {fee}، بتختار منطقتك في الخطوة الجاية", "Delivery from {fee}; you choose your area at the next step"),
+    "or_pickup": ("، أو استلام من المحل مجانًا", ", or pick it up at the shop for free"),
     "delivery_later_plain": ("التوصيل: بيتحدد في الخطوة الجاية", "Delivery: chosen at the next step"),
     "items": ("المنتجات", "Items"),
     "step_details": ("بياناتك", "Your details"),
@@ -908,24 +1022,83 @@ def cart_line_photo(line: dict) -> str:
 
 
 def cart_summary(cart: dict, lang: str) -> str:
+    """The cart's delivery line: the one zone's name, fee and days when the shop delivers to one
+    area, «التوصيل من 50 ج.م» when the visitor still has to choose, and pickup beside either."""
+    one = cart.get("delivery_zone")
     fee = cart.get("delivery_from")
-    if isinstance(fee, str) and fee:
-        text = _t(lang, "delivery_later", fee=fee)
+    small = ""
+    if isinstance(one, dict):
+        text = zone_line(one, lang, cart.get("currency") or "EGP")
+        small = days_text(one.get("days_min"), one.get("days_max"), lang)
+    elif isinstance(fee, str) and fee:
+        text = _t(lang, "delivery_from", fee=fee)
     elif cart.get("delivery_choice"):
         text = _t(lang, "delivery_later_plain")
     else:
         return ""
-    return f'<p class="mz-cart-delivery">{_g("truck")}<span>{R._esc(text)}</span></p>'
+    if cart.get("delivery_pickup"):
+        text += _t(lang, "or_pickup")
+    return (f'<p class="mz-cart-delivery">{_g("truck")}<span dir="auto">{R._esc(text)}'
+            + (f'<small>{R._esc(small)}</small>' if small else "") + '</span></p>')
 
 
-def _summary_aside(summary: dict | None, lang: str) -> str:
+def checkout_choices(delivery) -> list[dict]:
+    """The checkout's delivery choices in the order the form lists them (render._delivery_choices):
+    the zones, then pickup. Each with what it costs for this cart."""
+    if not isinstance(delivery, dict):
+        return []
+    out = [dict(z) for z in delivery.get("zones") or [] if isinstance(z, dict) and isinstance(z.get("id"), str)]
+    if isinstance(delivery.get("pickup"), dict):
+        out.append({"pickup": True, "charge": "0"})
+    return out
+
+
+def _summary_aside(summary: dict | None, lang: str, delivery=None) -> str:
+    """The order summary beside the checkout: the lines, the items' total, and, when the shop
+    has delivery choices, the delivery line and the order's total for each choice. The server
+    works both out; only the chosen one shows (CSS :has on the form's radio, no script), and the
+    total charged is worked out on the server again when the order is placed."""
     if not isinstance(summary, dict) or not summary.get("lines"):
         return ""
     rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>× {int(x["qty"])}</small></span>'
                    f'<bdi>{R._esc(x["total"])}</bdi></li>' for x in summary["lines"] if isinstance(x, dict))
-    return (f'<aside class="mz-co-sum" aria-label="{R._esc(_t(lang, "summary"))}"><h2>{R._esc(_t(lang, "summary"))}</h2>'
-            f'<ul>{rows}</ul><p class="mz-co-sum-total"><span>{R._esc(_t(lang, "subtotal"))}</span>'
-            f'<bdi>{R._esc(summary.get("total") or "")}</bdi></p></aside>')
+    items = (f'<p class="mz-co-sum-items"><span>{R._esc(_t(lang, "subtotal"))}</span>'
+             f'<bdi>{R._esc(summary.get("total") or "")}</bdi></p>')
+    choices = checkout_choices(delivery)
+    try:
+        subtotal = Decimal(str((delivery or {}).get("subtotal") if isinstance(delivery, dict) else ""))
+    except (InvalidOperation, TypeError, ValueError):
+        subtotal = None
+    if not choices or subtotal is None:
+        return (f'<aside class="mz-co-sum" aria-label="{R._esc(_t(lang, "summary"))}"><h2>{R._esc(_t(lang, "summary"))}</h2>'
+                f'<ul>{rows}</ul><p class="mz-co-sum-total"><span>{R._esc(_t(lang, "subtotal"))}</span>'
+                f'<bdi>{R._esc(summary.get("total") or "")}</bdi></p></aside>')
+    currency = delivery.get("currency") if isinstance(delivery.get("currency"), str) else "EGP"
+    blocks, css = [], [".mz-co-sum-opt{display:none}.mz-co-sum-opt-0{display:block}",
+                       ".mz-checkout-sf:has(.mz-delivery input:checked) .mz-co-sum-opt{display:none}"]
+    for i, ch in enumerate(choices):
+        try:
+            charge = Decimal(str(ch.get("charge", ch.get("fee")) or 0))
+        except (InvalidOperation, TypeError, ValueError):
+            charge = Decimal("0")
+        if ch.get("pickup"):
+            label = _t(lang, "pickup_short")
+        else:
+            label = f'{_t(lang, "delivery_fee")} · {zone_name(ch, lang)}'
+        fee = (_t(lang, "free") if charge == 0
+               else _money({"schema": MONEY, "amount": f"{charge:.2f}", "currency": currency}, lang))
+        total = _money({"schema": MONEY, "amount": f"{subtotal + charge:.2f}", "currency": currency}, lang)
+        days = "" if ch.get("pickup") else days_text(ch.get("days_min"), ch.get("days_max"), lang)
+        blocks.append(f'<div class="mz-co-sum-opt mz-co-sum-opt-{i}">'
+                      f'<p class="mz-co-sum-fee"><span dir="auto">{R._esc(label)}'
+                      + (f'<small>{R._esc(days)}</small>' if days else "")
+                      + f'</span><bdi>{R._esc(fee)}</bdi></p>'
+                      f'<p class="mz-co-sum-total"><span>{R._esc(_t(lang, "total"))}</span><bdi>{R._esc(total)}</bdi></p></div>')
+        # Must out-rank the hide rule above (0,4,1): this one is (0,6,0).
+        css.append(f".mz-checkout-sf:has(.mz-delivery .mz-dopt-{i}:checked) .mz-co-sum-opt.mz-co-sum-opt-{i}{{display:block}}")
+    return (f'<aside class="mz-co-sum" aria-label="{R._esc(_t(lang, "summary"))}" aria-live="polite">'
+            f'<style>{"".join(css)}</style><h2>{R._esc(_t(lang, "summary"))}</h2>'
+            f'<ul>{rows}</ul>{items}{"".join(blocks)}</aside>')
 
 
 def checkout_steps(fields: list[str], checkout, lang: str) -> tuple[str, str]:
@@ -938,16 +1111,17 @@ def checkout_steps(fields: list[str], checkout, lang: str) -> tuple[str, str]:
         f'<li class="mz-co-step"><h2 class="mz-co-step-title"><span class="mz-co-num">{i}</span>{R._esc(title)}</h2>'
         f'<div class="mz-co-step-body">{body}</div></li>' for i, (title, body) in enumerate(steps, 1)) + '</ol>'
     summary = checkout.get("summary") if isinstance(checkout, dict) else None
-    return html, _summary_aside(summary, lang)
+    delivery = checkout.get("delivery") if isinstance(checkout, dict) else None
+    return html, _summary_aside(summary, lang, delivery)
 
 
 def confirmation_html(conf: dict, c: dict, lang: str) -> str:
     rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>× {int(x["qty"])}</small></span>'
                    f'<bdi>{R._esc(x["total"])}</bdi></li>' for x in conf.get("lines") or [] if isinstance(x, dict))
     if conf.get("delivery_type") == "pickup":
-        where = _t(lang, "pickup_short")
+        where = _t(lang, "pickup_short") + (f' · {conf["pickup_address"]}' if conf.get("pickup_address") else "")
     else:
-        where = conf.get("zone_name") or ""
+        where = zone_name({"name": conf.get("zone_name"), "name_en": conf.get("zone_name_en")}, lang)
     fee = conf.get("fee")
     totals = (f'<p><span>{R._esc(_t(lang, "subtotal"))}</span><bdi>{R._esc(conf.get("subtotal") or "")}</bdi></p>'
               + (f'<p><span>{R._esc(_t(lang, "delivery_fee"))}' + (f' · <span dir="auto">{R._esc(where)}</span>' if where else "")

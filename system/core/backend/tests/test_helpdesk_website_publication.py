@@ -334,7 +334,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
         for col in ['description', 'starting_amount', 'currency']:
             self.assertIn(col, sql)
         self.assertEqual(dict(items[0].values), {'name': 'دعم فني', 'description': 'دعم عن بعد',
-                                                 'starting_price': '1500.00 EGP'})
+                                                 'starting_price': '1,500 EGP'})
 
     async def test_over_bound_description_fails_closed(self):
         from decimal import Decimal

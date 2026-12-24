@@ -5226,3 +5226,15 @@ MIGRATIONS.append(("v150_site_delivery_zones", """
     ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS zone_id uuid;
     ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS zone_name varchar(128);
 """))
+
+
+# Delivery time per zone and the zone's English name on the order (sf2 trial): how many days a
+# delivery to the zone takes (both empty: not said), and the zone's English name as it was when the
+# order was placed, so an English confirmation and «اللي وصلك» name it in English. Additive.
+MIGRATIONS.append(("v151_site_delivery_days", """
+    ALTER TABLE site_delivery_zones ADD COLUMN IF NOT EXISTS days_min smallint
+        CHECK (days_min IS NULL OR days_min BETWEEN 0 AND 60);
+    ALTER TABLE site_delivery_zones ADD COLUMN IF NOT EXISTS days_max smallint
+        CHECK (days_max IS NULL OR days_max BETWEEN 0 AND 60);
+    ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS zone_name_en varchar(128);
+"""))

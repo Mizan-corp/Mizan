@@ -4,7 +4,7 @@
 import {useEffect,useState} from 'react';
 import {SiteApiError} from '../studio/sitePages';
 import {t,tf} from './simpleStrings';
-import {EMPTY_ZONE,feeText,summaryText,zoneDraft,zoneProblem,type DeliveryClient,type DeliveryView,type ZoneDraft} from './deliveryModel';
+import {EMPTY_ZONE,daysText,feeText,summaryText,zoneDraft,zoneProblem,type DeliveryClient,type DeliveryView,type ZoneDraft} from './deliveryModel';
 
 function errorText(e:unknown):string{
  return e instanceof SiteApiError&&e.detail?e.detail:t('ما اتحفظتش. جرّب تاني.');
@@ -37,7 +37,7 @@ export function DeliverySheet({client,view,onChange,onClose}:{client:DeliveryCli
    <p className="sm-hint">{t('العميل بيختار منطقته وهو بيطلب، ومصاريفها بتتضاف على الطلب. بنحسبها احنا، مش العميل.')}</p>
    <ul className="sm-zones" aria-label={t('مناطق التوصيل')}>
     {view.zones.map((z,i)=><li key={z.id} className={z.active?'':'off'}>
-     <span className="sm-zone-name"><b dir="auto">{z.name}</b><small>{feeText(z)}{z.active?'':' · '+t('مقفولة')}</small></span>
+     <span className="sm-zone-name"><b dir="auto">{z.name}</b><small>{feeText(z)}{daysText(z.days_min,z.days_max)?' · '+daysText(z.days_min,z.days_max):''}{z.active?'':' · '+t('مقفولة')}</small></span>
      <span className="sm-zone-acts">
       <button type="button" className="sm-textbtn" aria-label={tf('«{zone}» لفوق',{zone:z.name})} disabled={busy||i===0} onClick={()=>move(i,-1)}>↑</button>
       <button type="button" className="sm-textbtn" aria-label={tf('«{zone}» لتحت',{zone:z.name})} disabled={busy||i===view.zones.length-1} onClick={()=>move(i,1)}>↓</button>
@@ -57,6 +57,13 @@ export function DeliverySheet({client,view,onChange,onClose}:{client:DeliveryCli
      <label className="sm-field"><span>{t('مجاني من (اختياري)')}</span>
       <input className="sm-inp" dir="ltr" inputMode="decimal" placeholder="1000" value={editing.draft.free_above} onChange={e=>setEditing({...editing,draft:{...editing.draft,free_above:e.target.value}})}/></label>
     </div>
+    <div className="sm-row-2">
+     <label className="sm-field"><span>{t('بيوصل في (أقل عدد أيام)')}</span>
+      <input className="sm-inp" dir="ltr" inputMode="numeric" placeholder="1" value={editing.draft.days_min??''} onChange={e=>setEditing({...editing,draft:{...editing.draft,days_min:e.target.value}})}/></label>
+     <label className="sm-field"><span>{t('لحد (أكتر عدد أيام)')}</span>
+      <input className="sm-inp" dir="ltr" inputMode="numeric" placeholder="2" value={editing.draft.days_max??''} onChange={e=>setEditing({...editing,draft:{...editing.draft,days_max:e.target.value}})}/></label>
+    </div>
+    <p className="sm-hint">{t('اختياري: لو كتبته بيظهر للعميل «يصلك خلال 1–2 يوم». 0 يعني في نفس اليوم.')}</p>
     <label className="sm-shop-show"><span className="sm-tgl"><input type="checkbox" role="switch" checked={editing.draft.active} onChange={e=>setEditing({...editing,draft:{...editing.draft,active:e.target.checked}})}/><span/></span>
      <span><b>{t('شغّالة')}</b><small>{editing.draft.active?t('بتظهر للعميل وهو بيطلب.'):t('مقفولة: مش بتظهر للعميل.')}</small></span></label>
     {problem&&editing.draft.name&&<p className="sm-err" role="alert">{problem}</p>}
@@ -71,6 +78,8 @@ export function DeliverySheet({client,view,onChange,onClose}:{client:DeliveryCli
      <span><b>{t('العميل يقدر يستلم من المحل')}</b><small>{t('من غير مصاريف توصيل.')}</small></span></label>
     {pickup.enabled&&<label className="sm-field"><span>{t('عنوان المحل')}</span>
      <input className="sm-inp" dir="auto" maxLength={300} value={pickup.address??''} onChange={e=>setPickup({...pickup,address:e.target.value})}/></label>}
+    {pickup.enabled&&<label className="sm-field"><span>{t('العنوان بالإنجليزي (اختياري)')}</span>
+     <input className="sm-inp" dir="ltr" lang="en" maxLength={300} value={pickup.address_en??''} onChange={e=>setPickup({...pickup,address_en:e.target.value})}/></label>}
     {pickupDirty&&<button type="button" className="mz-btn primary" disabled={busy||(pickup.enabled&&!(pickup.address??'').trim())} onClick={()=>void run(()=>client.putPickup(pickup))}>{t('احفظ الاستلام')}</button>}
    </fieldset>
    {error&&<p className="sm-err" role="alert">{error}</p>}

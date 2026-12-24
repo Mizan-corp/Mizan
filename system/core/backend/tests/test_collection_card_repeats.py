@@ -161,7 +161,7 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         cards = columns_of(out)
         self.assertEqual(len(cards), 2)
         self.assertEqual([c['children'][0]['content']['en']['text'] for c in cards], ['Widget', 'Gadget'])
-        self.assertEqual(cards[0]['children'][1]['content']['en']['html'], '<p>10.00 EGP</p>')
+        self.assertEqual(cards[0]['children'][1]['content']['en']['html'], '<p>10 EGP</p>')
         self.assertEqual(cards[1]['children'][1]['content']['en']['html'], '<p>25.50 EGP</p>')
         self.assertEqual(cards[0]['children'][2]['content']['en']['src'], IMG)
         self.assertEqual(cards[0]['children'][2]['content']['en']['alt'], 'Widget')
@@ -207,7 +207,7 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(card['children'][0]['content']['en']['src'], IMG)
         self.assertEqual(card['children'][0]['content']['en']['alt'], 'Widget')
         self.assertEqual(card['children'][1]['content']['en']['text'], 'Widget')
-        self.assertEqual(card['children'][2]['content']['en']['html'], '<p>10.00 EGP</p>')
+        self.assertEqual(card['children'][2]['content']['en']['html'], '<p>10 EGP</p>')
 
     async def test_split_rows_honor_declared_track_count(self):
         """A row declaring 4 tracks splits 8 items 4+4 (uniform rows whose own
@@ -320,14 +320,14 @@ class ExpansionTests(unittest.IsolatedAsyncioTestCase):
         renderer = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(renderer)
         page = renderer.render_page(out, lang='en')
-        self.assertIn('10.00 EGP', page)
+        self.assertIn('10 EGP', page)
         self.assertIn(IMG, page)
         self.assertIn('Widget', page)
 
 
 class PageLanguageMoneyTests(unittest.IsolatedAsyncioTestCase):
     """A category page's repeated cards write money the way the site's product cards do:
-    "37,495 ج.م" on an Arabic page, never "37495.00 EGP" (acceptance run, 22 Dec 2026)."""
+    "37,495 ج.م" on an Arabic page, never "37,495 EGP" (acceptance run, 22 Dec 2026)."""
 
     async def test_arabic_page_prints_the_cards_money(self):
         runtime = rows(item('p1', 'لابتوب', price='37495.00'), item('p2', 'ماوس', price='265.50'))

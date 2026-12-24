@@ -2,7 +2,7 @@
 
 The proof tenant built /services, /cart and /checkout from the Studio presets, which store a
 block's copy in English only. On the Arabic page that meant: the catalogue's price line read
-"Starting from: 50.00 EGP", the cart and checkout printed Quantity / Update / Remove / Total /
+"Starting from: 50 EGP", the cart and checkout printed Quantity / Update / Remove / Total /
 Name / Phone / Address / Notes / Place order, and the blocks' own titles ("Our services",
 "Request a service") were dropped. The labels now take the product's Arabic default; a title the
 author wrote in one language only falls back to that language, the way a card section's plan
@@ -89,9 +89,9 @@ class TheArabicServicesPage(unittest.TestCase):
 
     def test_the_english_page_is_unchanged(self):
         html = render_page(page(("services_catalog", {"en": SERVICES_CATALOG})), lang="en",
-                           services=services("50.00 EGP"))
+                           services=services("50 EGP"))
         self.assertIn('<p class="mz-form-title">Our services</p>', html)
-        self.assertIn('<p class="mz-service-price">Starting from: 50.00 EGP</p>', html)
+        self.assertIn('<p class="mz-service-price">Starting from: 50 EGP</p>', html)
 
     def test_an_empty_catalogue_says_so_in_arabic(self):
         html = render_page(page(("services_catalog", {"en": SERVICES_CATALOG})), lang="ar",
@@ -142,7 +142,7 @@ class TheStartingPriceIsWrittenThePagesWay(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self._price("ar", Decimal("1500.50")), "1,500.50 ج.م")
 
     async def test_an_english_page_is_unchanged(self):
-        self.assertEqual(await self._price("en"), "50.00 EGP")
+        self.assertEqual(await self._price("en"), "50 EGP")
 
     async def test_a_currency_outside_the_money_bound_keeps_its_plain_text(self):
         self.assertEqual(await self._price("ar", currency="QAR"), "50.00 QAR")

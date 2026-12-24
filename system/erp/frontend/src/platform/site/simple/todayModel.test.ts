@@ -45,7 +45,7 @@ describe('the WhatsApp chat with the customer',()=>{
   expect(replyText(order,'confirmed','ar',shop)).toBe('أهلاً منى علي، معاك وريا. طلبك رقم ORD-202612-4919 اتأكد وبنجهّزه، وهنبلّغك أول ما يخرج.');
   expect(replyText(order,'out','ar',shop)).toBe('أهلاً منى علي، معاك وريا. طلبك رقم ORD-202612-4919 خرج للتوصيل وهيوصلك قريب. المطلوب عند الاستلام 1,855 ج.م.');
   expect(replyText({...order,paid:true},'out','en',shop)).toBe('Hello منى علي, this is Wirya. Your order ORD-202612-4919 is out for delivery and will reach you soon.');
-  expect(replyText(order,'pickup','en',shop)).toBe('Hello منى علي, this is Wirya. Your order ORD-202612-4919 is ready. You can pick it up whenever suits you. Amount due on pickup: EGP 1,855.');
+  expect(replyText(order,'pickup','en',shop)).toBe('Hello منى علي, this is Wirya. Your order ORD-202612-4919 is ready. You can pick it up whenever suits you. Amount due on pickup: 1,855 EGP.');
   expect(replyText(request,'received','ar',shop)).toBe('أهلاً كريم، معاك وريا. وصلنا طلبك ENQ-0A1B2C3D4E (صيانة لابتوب) من موقعنا، وهنراجعه ونرد عليك.');
   expect(replyText(request,'call','en',shop)).toBe('Hello كريم, this is Wirya. About your request ENQ-0A1B2C3D4E (صيانة لابتوب): we will call you soon. When suits you?');
   expect(replyText(tracking,'ready','ar',shop)).toBe('أهلاً حسن، معاك وريا. جهازك لابتوب Dell (كود المتابعة MNT-ABCD2345) جاهز، تقدر تيجي تستلمه.');
@@ -134,7 +134,7 @@ describe('the words',()=>{
  });
  it('shows money and the order lines plainly',()=>{
   expect(money(1855,'ar')).toBe('1,855 ج.م');
-  expect(money(1855.5,'en')).toBe('EGP 1,855.5');
+  expect(money(1855.5,'en')).toBe('1,855.5 EGP');
   setUILang('ar');
   expect(linesText(order.lines)).toBe('رامة 8 جيجا، ماوس M90 × 2');
   expect(linesText([...order.lines,{name:'فلاشة',qty:1},{name:'شاحن',qty:1}])).toBe('رامة 8 جيجا، ماوس M90 × 2، فلاشة و1 كمان');

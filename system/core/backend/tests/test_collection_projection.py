@@ -61,7 +61,7 @@ CARD_PLAN={'template_id':'n_card0','module':'helpdesk','source':'services','limi
 CARD_SLOTS={'heading':'name','text':'description','text2':'starting_price'}
 class MultiTextSlotCardTests(unittest.IsolatedAsyncioTestCase):
  async def test_ordered_text_slots_fill_successive_children_and_missing_keeps_card(self):
-  rows=[{'item_key':'a','name':'AC install','description':'Split unit install','starting_price':'500.00 EGP'},{'item_key':'b','name':'Plumbing visit','description':None,'starting_price':'100.00 EGP'}]
+  rows=[{'item_key':'a','name':'AC install','description':'Split unit install','starting_price':'500 EGP'},{'item_key':'b','name':'Plumbing visit','description':None,'starting_price':'100 EGP'}]
   async def read(*_):return rows
   runtime=collections.CollectionRuntime((collections.CollectionProvider(CARD_C,read,True),));ctx=r.SourceContext(A,'en',frozenset())
   source=card_tree();before=copy.deepcopy(source)
@@ -69,9 +69,9 @@ class MultiTextSlotCardTests(unittest.IsolatedAsyncioTestCase):
   self.assertEqual(manifest.page_problems(out),[]);self.assertEqual(source,before)
   cards=out['children'][0]['children'];self.assertEqual(len(cards),2)
   first=[c['content']['en'] for c in cards[0]['children']]
-  self.assertEqual(first[0]['text'],'AC install');self.assertIn('Split unit install',first[1]['html']);self.assertIn('500.00 EGP',first[2]['html'])
+  self.assertEqual(first[0]['text'],'AC install');self.assertIn('Split unit install',first[1]['html']);self.assertIn('500 EGP',first[2]['html'])
   second=cards[1]['children'];self.assertEqual([c['type'] for c in second],['heading','text'])
-  self.assertEqual(second[0]['content']['en']['text'],'Plumbing visit');self.assertIn('100.00 EGP',second[1]['content']['en']['html'])
+  self.assertEqual(second[0]['content']['en']['text'],'Plumbing visit');self.assertIn('100 EGP',second[1]['content']['en']['html'])
   self.assertNotIn('None',second[1]['content']['en']['html']);self.assertNotEqual(cards[0]['id'],cards[1]['id'])
  async def test_slot_shape_checked_before_any_provider_read(self):
   async def read(*_):raise AssertionError('must not read')
@@ -99,18 +99,18 @@ class CardGridLayoutTests(unittest.IsolatedAsyncioTestCase):
   self.assertEqual([row['settings']['desktop']['columns'] for row in rows],[3,3,3])
   self.assertEqual(len({row['id'] for row in rows}),3)
  async def test_one_column_declaration_is_the_template_shape_not_a_stack(self):
-  items=[{'item_key':str(i),'name':'Item %d'%i,'description':'d','starting_price':'1.00 EGP'} for i in range(4)]
+  items=[{'item_key':str(i),'name':'Item %d'%i,'description':'d','starting_price':'1 EGP'} for i in range(4)]
   out=await self.expand(items,{'desktop':{'columns':1,'gap':'m'}});self.assertEqual(manifest.page_problems(out),[])
   rows=self.rows(out);self.assertEqual([len(row['children']) for row in rows],[3,1])
   self.assertEqual([row['settings']['desktop']['columns'] for row in rows],[3,3])
   self.assertEqual(rows[0]['settings']['desktop']['gap'],'m')
  async def test_an_authors_own_count_is_kept(self):
-  items=[{'item_key':str(i),'name':'Item %d'%i,'description':'d','starting_price':'1.00 EGP'} for i in range(3)]
+  items=[{'item_key':str(i),'name':'Item %d'%i,'description':'d','starting_price':'1 EGP'} for i in range(3)]
   out=await self.expand(items,{'desktop':{'columns':2}});self.assertEqual(manifest.page_problems(out),[])
   rows=self.rows(out);self.assertEqual(len(rows),1);self.assertEqual(len(rows[0]['children']),3)
   self.assertEqual(rows[0]['settings']['desktop']['columns'],2)
  async def test_a_single_card_keeps_its_full_width_row(self):
-  out=await self.expand([{'item_key':'a','name':'One','description':'d','starting_price':'1.00 EGP'}])
+  out=await self.expand([{'item_key':'a','name':'One','description':'d','starting_price':'1 EGP'}])
   rows=self.rows(out);self.assertEqual(len(rows),1);self.assertEqual(len(rows[0]['children']),1)
   self.assertEqual(rows[0]['settings'],{})
 
