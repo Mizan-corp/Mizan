@@ -25,6 +25,8 @@ server {
     server_name ~^${before}[a-z0-9][a-z0-9-]*${after}\$;
     resolver 127.0.0.11 valid=10s ipv6=off;
     set \$mizan_api api:8000;
+    # gzip, Referrer-Policy and Permissions-Policy, as every other Mizan host has them.
+    include /etc/nginx/mizan-storefront.conf;
 
     # The Studio illustrations a storefront page points at by a root-relative
     # path (/studio-assets/<name>.svg) live in the ERP static root, which this

@@ -52,7 +52,8 @@ COPY deploy/server/nginx.conf /etc/nginx/conf.d/mizan.conf
 ARG PUBLIC_SITE_HOST_PATTERN="{slug}-c.allmizan.live"
 # The shared nginx snippets first: the generated block includes them, and the
 # build checks the whole config with nginx -t below.
-COPY deploy/server/mizan-common.conf deploy/server/mizan-panel-headers.conf deploy/server/mizan-panels.conf /etc/nginx/
+COPY deploy/server/mizan-common.conf deploy/server/mizan-panel-headers.conf deploy/server/mizan-panels.conf \
+     deploy/server/mizan-storefront.conf /etc/nginx/
 COPY deploy/server/storefront-hosts.sh /usr/local/bin/storefront-hosts
 RUN set -eu; \
     sh /usr/local/bin/storefront-hosts "$PUBLIC_SITE_HOST_PATTERN" >> /etc/nginx/conf.d/mizan.conf; \
