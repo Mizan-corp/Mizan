@@ -460,7 +460,7 @@ class RealRendererChecks(unittest.TestCase):
     descriptions must be inert, and every asset the renderer emits must be
     permitted by the route's CSP."""
 
-    def _doc(self):
+    def _doc(self, theme=None):
         from app.platform.site.render import render_document
 
         kids = [
@@ -468,13 +468,15 @@ class RealRendererChecks(unittest.TestCase):
             node("n_t100", "text", {"en": {"html": 'B <img src=x onerror=alert(2)> <b onclick=alert(3)>x</b> <a href="javascript:alert(4)">y</a>'}}),
             node("n_b100", "button", {"en": {"label": "Order</a><script>x</script>", "href": "https://shop.example.com/x"}}),
             node("n_i100", "image", {"en": {"src": "https://cdn.example.com/a.png", "alt": "<b onmouseover=alert(6)>a</b>"}}),
+            node("n_l100", "text", {"en": {"html": "<ul><li>Free check-up</li></ul>"}},
+                 settings={"desktop": {"variant": "check_list"}}),
         ]
         tree = node("n_r000", "section", children=[node("n_c000", "columns", children=[node("n_c100", "column", children=kids)])])
         meta = {"canonical": "https://h.test/site/s/p",
                 "titles": {"en": "T</title><script>alert(8)</script>"},
                 "descriptions": {"en": 'D"><script>alert(9)</script>'},
                 "languages": ["en"]}
-        return render_document(tree, meta, {"colors": {"light": {"background": "#FFFFFF"}}}, lang="en")
+        return render_document(tree, meta, theme or {"colors": {"light": {"background": "#FFFFFF"}}}, lang="en")
 
     def test_hostile_content_is_inert_in_real_output(self):
         html = self._doc()
@@ -511,6 +513,31 @@ class RealRendererChecks(unittest.TestCase):
                    "https://www.google.com/", "https://maps.google.com/")
         for f in re.findall(r"<iframe[^>]*src=\"([^\"]+)\"", html):
             self.assertTrue(f.startswith(allowed), f"frame outside CSP frame-src: {f}")
+
+    def test_csp_permits_the_fonts_and_css_images_the_renderer_emits(self):
+        # Every font the theme can pick is self-hosted under /site/assets/fonts, which needs
+        # font-src 'self' (without it default-src 'none' blocks them all and visitors get
+        # system fonts). Every other url() in the CSS is an image (img-src 'self' https:),
+        # so none may be a data: URL (the check_list ticks used to be one and were blocked).
+        csp = pp._HEADERS["Content-Security-Policy"]
+        directives = {d.split()[0]: d.split()[1:] for d in csp.split("; ") if d.strip()}
+        self.assertEqual(directives.get("font-src"), ["'self'"])
+        img = directives["img-src"]
+        for family, display in (("plex-arabic", "exo"), ("sans-serif", "cairo"), ("exo", "plex-arabic")):
+            html = self._doc({"typography": {"family": family, "display": display}})
+            styles = "".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S))
+            faces = re.findall(r"@font-face\{[^}]*\}", styles)
+            self.assertTrue(faces, f"{family}/{display} emits its @font-face rules")
+            for face in faces:
+                for src in re.findall(r"url\(([^)]+)\)", face):
+                    self.assertTrue(src.startswith("/site/assets/fonts/"),
+                                    f"font not covered by font-src 'self': {src}")
+            outside_faces = re.sub(r"@font-face\{[^}]*\}", "", styles)
+            for src in re.findall(r"url\((?:&quot;|[\"'])?([^)\"'&]+)", outside_faces):
+                self.assertFalse(src.startswith("data:"), f"data: image blocked by img-src: {src[:40]}")
+                self.assertTrue(src.startswith("/") and "'self'" in img or src.startswith("https://") and "https:" in img,
+                                f"CSS image not covered by img-src: {src}")
+            self.assertIn("mz-text-check_list li::before", styles)
 
 
 if __name__ == "__main__":

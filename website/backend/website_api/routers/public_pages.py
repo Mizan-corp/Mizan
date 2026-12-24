@@ -57,11 +57,13 @@ _HEADERS = {
     "X-Content-Type-Options": "nosniff",
     # Renderer output verified against real render_document fixtures: escaped
     # HTML plus inline theme <style> blocks; images are https/same-origin only;
-    # the only frames the manifest can emit are allow-listed YouTube/Maps embeds.
+    # the only frames the manifest can emit are allow-listed YouTube/Maps embeds; the
+    # theme's web fonts are self-hosted (/site/assets/fonts, render._font_faces).
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; "
         "frame-src https://www.youtube.com https://www.youtube-nocookie.com "
         "https://www.google.com https://maps.google.com; "
+        "font-src 'self'; "
         "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     ),
 }
