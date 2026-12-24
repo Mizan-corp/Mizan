@@ -678,6 +678,62 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     return row
 
 
+_DESCRIPTION_MAX = 160
+_TAG_RE = re.compile(r"<[^>]*>")
+# Where written copy breaks into separate lines (paragraphs, list items, line breaks).
+_BREAK_RE = re.compile(r"</?(?:p|li|br|h[1-6]|div|blockquote|tr)\b[^>]*>", re.IGNORECASE)
+
+
+def _page_description(tree, lang: str) -> str:
+    """The page's meta description: an excerpt of its own words in the served language.
+
+    Pages carry no written description, so this reads what a visitor reads first: the
+    paragraphs of the page's visible text blocks, in order, or its headings when it has no
+    paragraph. Only copy written in `lang` counts, so the English page never describes
+    itself in Arabic. Cut at a word near 160 characters; "" when the page has no words.
+    """
+    from html import unescape
+
+    paragraphs: list[str] = []
+    headings: list[str] = []
+
+    def plain(value) -> str:
+        if not isinstance(value, str):
+            return ""
+        out = ""
+        for line in _BREAK_RE.split(value):
+            words = " ".join(unescape(_TAG_RE.sub(" ", line)).split())
+            if words:
+                # A line that ends without a full stop (a list item) is kept apart from the next.
+                out += ("" if not out else " " if out[-1] in ".!?؟…" else " · ") + words
+        return out
+
+    def visit(node) -> None:
+        if not isinstance(node, dict):
+            return
+        if ((node.get("settings") or {}).get("desktop") or {}).get("visible") is False:
+            return
+        content = (node.get("content") or {}).get(lang) or {}
+        if node.get("type") in ("text", "html"):
+            if plain(content.get("html")):
+                paragraphs.append(content["html"])
+        elif node.get("type") == "heading":
+            words = plain(content.get("text"))
+            if words:
+                headings.append(words)
+        for child in node.get("children") or []:
+            visit(child)
+
+    visit(tree)
+    text = plain("<p>".join(paragraphs)) if paragraphs else " · ".join(headings)
+    if len(text) <= _DESCRIPTION_MAX:
+        return text
+    cut = text[:_DESCRIPTION_MAX - 1]
+    if " " in cut[_DESCRIPTION_MAX // 2:]:
+        cut = cut[:cut.rindex(" ")]
+    return cut.rstrip(" ,.،؛:;-·") + "…"
+
+
 def _page_language(titles, lang_override: str | None) -> str:
     """The language a page serves: the workspace default, or a requested one it carries.
     The renderer and the services read both use this, so the offerings a visitor sees are
@@ -816,7 +872,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                       shop_path=extra.get("shop_path"), category_path=extra.get("category_path"))
         else:
             shop = {"blocks": {}}
-    meta = {"canonical": canonical, "titles": titles, "descriptions": {}, "languages": languages,
+    description = _page_description(resolved, lang)
+    meta = {"canonical": canonical, "titles": titles,
+            "descriptions": {lang: description} if description else {}, "languages": languages,
             "default_language": default_lang}
     # A paged listing: page one is the canonical address and the series is described by
     # rel=prev/next, so the later pages never read as duplicates of it.
