@@ -895,6 +895,8 @@ def _test_backend() -> None:
     run([python_bin(), "-m", "pytest", "-q", "--no-header"], cwd=ROOT / "installer" / "server")
     step("SDK tests (sdk/python/tests)")
     run([python_bin(), "-m", "pytest", "-q", "--no-header"], cwd=ROOT / "sdk" / "python")
+    step("Server image checks (deploy/server/tests)")
+    run([python_bin(), "-m", "pytest", "tests/", "-q", "--no-header"], cwd=ROOT / "deploy" / "server")
 
 
 def _test_e2e() -> None:

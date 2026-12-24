@@ -160,6 +160,8 @@ jobs:
           (cd admin/backend && python -m pytest tests/ -q --no-header)
           (cd installer/server && python -m pytest -q --no-header)
           (cd sdk/python && python -m pytest -q --no-header)
+          # The server image's own checks (nginx blocks, cutover order, shutdown bound): file-only.
+          (cd deploy/server && python -m pytest tests/ -q --no-header)
 
       - name: Stop the database
         if: always()
