@@ -12,6 +12,7 @@ rel="noopener noreferrer". The Studio's copy is `studio/outsideLinks.ts`.
 """
 from __future__ import annotations
 
+import re
 from urllib.parse import urlsplit
 
 # Whole hosts: any path on them is allowed.
@@ -78,3 +79,35 @@ def contact_link(value) -> bool:
 def allowed_outside(value) -> bool:
     """An address off the site that a public page may still carry."""
     return trusted_web_link(value) or contact_link(value)
+
+
+def allowed_embed(value, key) -> bool:
+    """A video_embed's address (its `url`) on the embed allow-list: a YouTube or Google Maps
+    embed over https (manifest page_url "embed", the same hosts the public CSP's frame-src
+    names). The page frames it; it is not a link and not an image."""
+    from app.framework.manifest import page_url
+    return key == "url" and page_url(value, "embed")
+
+
+_IMG_SRC = re.compile(r"""<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.IGNORECASE)
+
+
+def markup_images_off_site(markup, host: str) -> list[str]:
+    """The image addresses inside written markup (a text or html block's <img src>) that are not
+    on the site itself. Images must be the site's own: a relative path or an address on its
+    host. Links inside the markup are not checked here: links in written copy stay unrestricted
+    (only buttons, cards and other link fields follow the allow-list above)."""
+    if not isinstance(markup, str) or "<img" not in markup.lower():
+        return []
+    out = []
+    for m in _IMG_SRC.finditer(markup):
+        src = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+        if src.startswith("/") and not src.startswith("//") and "\\" not in src:
+            continue
+        try:
+            if src.lower().startswith(("http://", "https://")) and urlsplit(src).hostname == host:
+                continue
+        except ValueError:
+            pass
+        out.append(src or "<img>")
+    return out

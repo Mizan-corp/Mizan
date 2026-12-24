@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.framework.manifest import page_problems, page_url
 from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
-from app.platform.site.outside_links import allowed_outside
+from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
@@ -203,7 +203,8 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
         if problems:
             raise HTTPException(422, "This page cannot be published for the public test host: it references "
                                 + ", ".join(problems) + f". Public pages in synthetic scope only allow addresses on {_host} "
-                                "or relative links, plus WhatsApp, Google Maps, Facebook and Instagram links over https and tel:/mailto: links. "
+                                "or relative links, plus WhatsApp, Google Maps, Facebook and Instagram links over https, tel:/mailto: links "
+                                "and YouTube or Google Maps embeds; images must be the site's own. "
                                 "Replace or remove them and publish again; the previously published page is unchanged.")
     number = await db.scalar(
         select(func.coalesce(func.max(SitePageRevision.number), 0) + 1).where(SitePageRevision.page_id == page.id)
@@ -883,14 +884,19 @@ def _off_host_urls(node, host: str, out: list[str], limit: int = 3, key: str | N
     """Collect absolute URLs the synthetic visitor contract refuses: http(s) URLs outside
     the activation host, except a link (an `href`) to one of the trusted outside places
     (outside_links.py: WhatsApp, Google Maps, Facebook, Instagram over https, and
-    tel:/mailto:). Mirrors the request-time enforcement in
-    website_api/routers/public_pages.py so publish/Make-public fail with a readable error
-    instead of a silent public 404."""
+    tel:/mailto:), and a video_embed's YouTube / Google Maps embed address. An <img> written
+    into text or html markup must be on the site too; links in that markup are not checked.
+    Mirrors the request-time enforcement in website_api/routers/public_pages.py so
+    publish/Make-public fail with a readable error instead of a silent public 404."""
     from urllib.parse import urlsplit
     if len(out) >= limit:
         return
     if isinstance(node, str):
-        if not _ABS_URL_RE.match(node) or (isinstance(key, str) and (key == "href" or key.endswith("_href")) and allowed_outside(node)):
+        out.extend(markup_images_off_site(node, host)[:max(0, limit - len(out))])
+        if len(out) >= limit:
+            return
+        if not _ABS_URL_RE.match(node) or allowed_embed(node, key) or (
+                isinstance(key, str) and (key == "href" or key.endswith("_href")) and allowed_outside(node)):
             return
         if not node.lower().startswith(("http://", "https://")):
             out.append(node.split(":", 1)[0] + ": links")

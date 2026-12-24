@@ -35,7 +35,7 @@ from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
-from app.platform.site.outside_links import allowed_outside
+from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import current_tenant_id, bind_tenant
 
@@ -626,12 +626,16 @@ def _has_bound_node(node) -> bool:
 def _urls_stay_on_host(node, host: str, key: str | None = None) -> bool:
     """Every absolute URL in content must target the activation host itself, or be a link
     (an `href`) to one of the trusted outside places (app/platform/site/outside_links.py:
-    WhatsApp, Google Maps, Facebook, Instagram over https, and tel:/mailto:). Relative
-    paths and # anchors stay."""
+    WhatsApp, Google Maps, Facebook, Instagram over https, and tel:/mailto:), or a
+    video_embed's YouTube / Google Maps embed address. An <img> written into text or html
+    markup must be on the site too. Relative paths and # anchors stay."""
     from urllib.parse import urlsplit
 
     if isinstance(node, str):
-        if not _ABS_URL_RE.match(node) or (isinstance(key, str) and (key == "href" or key.endswith("_href")) and allowed_outside(node)):
+        if markup_images_off_site(node, host):
+            return False
+        if not _ABS_URL_RE.match(node) or allowed_embed(node, key) or (
+                isinstance(key, str) and (key == "href" or key.endswith("_href")) and allowed_outside(node)):
             return True
         if not node.lower().startswith(("http://", "https://")):
             return False  # a mailto: / tel: link that is not well formed
