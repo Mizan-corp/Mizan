@@ -63,6 +63,44 @@ REFUSED = (
 )
 
 
+# A video_embed's address: the manifest's embed allow-list (YouTube, Google Maps), which the
+# public CSP's frame-src also names. Anything else in an embed is still refused.
+EMBEDS_ALLOWED = (
+    'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=10',
+    'https://www.google.com/maps/embed?pb=!1m18!1m12',
+    'https://maps.google.com/maps/embed?pb=x',
+)
+EMBEDS_REFUSED = (
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',  # a watch page, not an embed
+    'http://www.youtube.com/embed/x',               # https only
+    'https://youtube.com.evil.test/embed/x',
+    'https://player.vimeo.com/video/1',
+    'https://example.com/embed/x',
+)
+# <img> written into text/html markup: only the site's own pictures.
+MARKUP_IMAGES_ALLOWED = (
+    '<p>x</p><img src="/uploads/a.png" alt="a">',
+    f'<img alt="a" src="https://{HOST}/uploads/a.png">',
+    '<p>no picture <a href="https://example.com/x">a link</a></p>',
+)
+MARKUP_IMAGES_REFUSED = (
+    '<p>x</p><img src="https://example.com/tracker.png" alt="x">',
+    "<IMG alt='a' SRC='https://cdn.example.com/a.png'>",
+    '<img src=https://example.com/a.png>',
+    '<img src="//example.com/a.png">',
+    '<img src="https://www.facebook.com/a.png">',
+)
+
+
+def video(url, nid='n_vid1'):
+    return {'id': nid, 'type': 'video_embed', 'settings': {}, 'content': {'ar': {'url': url}, 'en': {'url': url}}}
+
+
+def html_block(markup, nid='n_html1'):
+    return {'id': nid, 'type': 'html', 'settings': {}, 'content': {'ar': {'html': markup}}}
+
+
 def tree(*children):
     return {'id': 'n_root', 'type': 'section', 'settings': {}, 'content': {},
             'children': [{'id': 'n_cols', 'type': 'columns', 'settings': {}, 'content': {},
@@ -98,6 +136,31 @@ class AllowDenyTableTests(unittest.TestCase):
         self.assertNotEqual(service.synthetic_scope_violations(tree(image), HOST, include_bound=False), [])
         linked = {**image, 'content': {'ar': {'src': '/uploads/a.png', 'alt': '', 'href': 'https://www.instagram.com/wirya'}}}
         self.assertEqual(service.synthetic_scope_violations(tree(linked), HOST, include_bound=False), [])
+
+    def test_a_youtube_or_maps_embed_publishes(self):
+        for url in EMBEDS_ALLOWED:
+            with self.subTest(url=url):
+                self.assertEqual(service.synthetic_scope_violations(tree(video(url)), HOST, include_bound=False), [])
+        for url in EMBEDS_REFUSED:
+            with self.subTest(url=url):
+                self.assertNotEqual(service.synthetic_scope_violations(tree(video(url)), HOST, include_bound=False), [])
+        # The embed allow-list is for an embed's address only, never a picture.
+        image = {'id': 'n_img1', 'type': 'image', 'settings': {}, 'content': {'ar': {'src': EMBEDS_ALLOWED[0], 'alt': ''}}}
+        self.assertNotEqual(service.synthetic_scope_violations(tree(image), HOST, include_bound=False), [])
+
+    def test_pictures_written_into_markup_must_be_the_sites_own(self):
+        for markup in MARKUP_IMAGES_ALLOWED:
+            with self.subTest(markup=markup):
+                self.assertEqual(service.synthetic_scope_violations(tree(html_block(markup)), HOST, include_bound=False), [])
+        for markup in MARKUP_IMAGES_REFUSED:
+            with self.subTest(markup=markup):
+                problems = service.synthetic_scope_violations(tree(html_block(markup)), HOST, include_bound=False)
+                self.assertEqual(len(problems), 1, problems)
+
+    def test_links_written_into_text_stay_unrestricted(self):
+        text = {'id': 'n_txt1', 'type': 'text', 'settings': {},
+                'content': {'ar': {'html': '<p>شوف <a href="https://example.com/x">الرابط</a></p>'}}}
+        self.assertEqual(service.synthetic_scope_violations(tree(text), HOST, include_bound=False), [])
 
     def test_the_own_host_and_relative_links_still_pass(self):
         for href in (f'https://{HOST}/site/wirya/shop', '/shop', '#top'):
