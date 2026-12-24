@@ -690,18 +690,122 @@ _TAG_RE = re.compile(r"<[^>]*>")
 _BREAK_RE = re.compile(r"</?(?:p|li|br|h[1-6]|div|blockquote|tr)\b[^>]*>", re.IGNORECASE)
 
 
-def _page_description(tree, lang: str) -> str:
+# What a page that holds only interactive blocks is for, when it has no words of its own: the
+# block's job in one plain line, (ar, en).
+_ACCOUNT_LINE = ("سجّل الدخول برقم موبايلك لتتابع طلباتك وعناوينك ومحفوظاتك.",
+                 "Sign in with your mobile number to see your orders, addresses and saved items.")
+_FUNCTION_LINES = {
+    "maintenance_track": ("تابع حالة صيانة جهازك بكود التتبع ورقم الهاتف.",
+                          "Check your repair's progress with your tracking code and phone number."),
+    "cart": ("سلة مشترياتك: راجع المنتجات والكميات قبل إتمام الطلب.",
+             "Your cart: review your items and quantities before you check out."),
+    "checkout": ("أكمل طلبك: بياناتك، والتوصيل أو الاستلام، والدفع.",
+                 "Complete your order: your details, delivery or pickup, and payment."),
+    "account": _ACCOUNT_LINE, "account_orders": _ACCOUNT_LINE,
+    "account_addresses": _ACCOUNT_LINE, "account_wishlist": _ACCOUNT_LINE,
+    "service_request": ("أخبرنا بما تحتاجه وسنتصل بك.", "Tell us what you need and we will call you."),
+}
+# Plain copy in these blocks introduces the page: a title band's or shop hero's lead line,
+# a request form's intro.
+_LEAD_FIELDS = {"page_band": "lead", "shop_hero": "lead", "service_request": "intro"}
+_DATA_WORDS = {"services": ("خدماتنا", "Our services"), "products": ("منتجاتنا", "Our products"),
+               "categories": ("أقسامنا", "Our categories"), "more": ("وغيرها", "and more")}
+_ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+
+
+def _is_ar(lang: str) -> bool:
+    return lang.split("-")[0] == "ar"
+
+
+def _words(key: str, lang: str) -> str:
+    ar, en = _DATA_WORDS[key]
+    return ar if _is_ar(lang) else en
+
+
+def _in_language(value, lang: str, sentence: bool = False) -> str:
+    """`value` trimmed when it reads in `lang`, else "". Records keep one language when they
+    have no translation (an Arabic service description on the English page): the English page
+    takes nothing with Arabic letters, and the Arabic page takes a sentence only when it is
+    Arabic (a name such as "HP 15" reads in both)."""
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    text = " ".join(value.split())
+    arabic = bool(_ARABIC_RE.search(text))
+    if _is_ar(lang):
+        return text if arabic or not sentence else ""
+    return "" if arabic else text
+
+
+def _name_list(names: list[str], lang: str, more: bool = False) -> str:
+    """"A, B and C" in the page's language ("A، B وC" in Arabic), or "A, B, C and more"."""
+    sep = "، " if _is_ar(lang) else ", "
+    if more:
+        return sep.join(names) + " " + _words("more", lang)
+    if len(names) == 1:
+        return names[0]
+    return sep.join(names[:-1]) + (" و" if _is_ar(lang) else " and ") + names[-1]
+
+
+def _data_description(lang: str, services: dict | None, shop: dict | None, tree) -> str:
+    """What the page's data blocks show, as sentences in the served language: the services
+    catalogue (the services' names, then their short descriptions), a shop or category listing
+    (the category and its first products), a product rail, the category tiles. The records are
+    the ones already read for this page; the product page keeps its own description
+    (render._shop_head), so product_detail is left out."""
+    from app.platform.site.storefront.shop import shop_nodes
+
+    parts: list[str] = []
+    items = services.get("items") if isinstance(services, dict) else None
+    if isinstance(items, list) and _has_catalog_block(tree):
+        named = [(name, _in_language(i.get("description"), lang, sentence=True)) for i in items
+                 if isinstance(i, dict) and (name := _in_language(i.get("name"), lang))]
+        if named:
+            parts.append(f"{_words('services', lang)}: {_name_list([n for n, _ in named], lang)}.")
+            parts += [d if d[-1] in ".!?؟…" else d + "." for _, d in named if d]
+    blocks = (shop or {}).get("blocks") or {} if isinstance(shop, dict) else {}
+    for node in shop_nodes(tree):
+        record = blocks.get(node["id"])
+        if node["type"] == "product_detail" or not isinstance(record, dict):
+            continue
+        names = [n for i in record.get("items") or [] if isinstance(i, dict)
+                 and (n := _in_language(i.get("name"), lang))]
+        if not names:
+            continue
+        shown = names[:3]
+        total = record.get("total") if isinstance(record.get("total"), int) else len(names)
+        if node["type"] == "category_tiles":
+            lead = _words("categories", lang)
+        else:
+            lead = _in_language(record.get("scope_name"), lang) or _words("products", lang)
+        parts.append(f"{lead}: {_name_list(shown, lang, more=max(total, len(names)) > len(shown))}.")
+    return " ".join(parts)
+
+
+def _has_catalog_block(node) -> bool:
+    if isinstance(node, dict):
+        if node.get("type") == "services_catalog":
+            return ((node.get("settings") or {}).get("desktop") or {}).get("visible") is not False
+        return any(_has_catalog_block(c) for c in (node.get("children") or []))
+    return False
+
+
+def _page_description(tree, lang: str, data: str = "", functional: bool = False) -> str:
     """The page's meta description: an excerpt of its own words in the served language.
 
     Pages carry no written description, so this reads what a visitor reads first: the
-    paragraphs of the page's visible text blocks, in order, or its headings when it has no
-    paragraph. Only copy written in `lang` counts, so the English page never describes
-    itself in Arabic. Cut at a word near 160 characters; "" when the page has no words.
+    paragraphs of the page's visible text blocks, in order (with `functional`, the lead line
+    of a title band, shop hero or request form when the page has no paragraph), then `data`,
+    what its data blocks show (_data_description); its headings when it has neither; and with
+    `functional`, before the headings, what its interactive blocks are for (_FUNCTION_LINES).
+    Only copy written in `lang` counts, so the English page never describes itself in Arabic.
+    Cut at a word near 160 characters; "" when the page has no words.
     """
     from html import unescape
 
     paragraphs: list[str] = []
+    leads: list[str] = []
     headings: list[str] = []
+    functions: list[str] = []
 
     def plain(value) -> str:
         if not isinstance(value, str):
@@ -720,18 +824,30 @@ def _page_description(tree, lang: str) -> str:
         if ((node.get("settings") or {}).get("desktop") or {}).get("visible") is False:
             return
         content = (node.get("content") or {}).get(lang) or {}
-        if node.get("type") in ("text", "html"):
+        ntype = node.get("type")
+        if ntype in ("text", "html"):
             if plain(content.get("html")):
                 paragraphs.append(content["html"])
-        elif node.get("type") == "heading":
+        elif ntype == "heading":
             words = plain(content.get("text"))
             if words:
                 headings.append(words)
+        elif functional:
+            line = content.get(_LEAD_FIELDS.get(ntype, ""))
+            if isinstance(line, str) and line.strip():
+                leads.append(html_escape(line, quote=False))
+            if ntype == "page_band" and isinstance(content.get("title"), str) and content["title"].strip():
+                headings.append(" ".join(content["title"].split()))
+            if ntype in _FUNCTION_LINES and not line:
+                ar, en = _FUNCTION_LINES[ntype]
+                if (ar if _is_ar(lang) else en) not in functions:
+                    functions.append(ar if _is_ar(lang) else en)
         for child in node.get("children") or []:
             visit(child)
 
     visit(tree)
-    text = plain("<p>".join(paragraphs)) if paragraphs else " · ".join(headings)
+    own = plain("<p>".join(paragraphs or leads))
+    text = " ".join(t for t in (own, data) if t) or (functional and " ".join(functions)) or " · ".join(headings)
     if len(text) <= _DESCRIPTION_MAX:
         return text
     cut = text[:_DESCRIPTION_MAX - 1]
@@ -878,7 +994,13 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                       shop_path=extra.get("shop_path"), category_path=extra.get("category_path"))
         else:
             shop = {"blocks": {}}
-    description = _page_description(resolved, lang)
+    if route_kind == "p" and route_item is not None:
+        # The product page keeps its description: the product's own (render._shop_head) over
+        # the page's words.
+        description = _page_description(resolved, lang)
+    else:
+        description = _page_description(resolved, lang, _data_description(lang, services, shop, resolved),
+                                         functional=True)
     meta = {"canonical": canonical, "titles": titles,
             "descriptions": {lang: description} if description else {}, "languages": languages,
             "default_language": default_lang}
