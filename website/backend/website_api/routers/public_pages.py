@@ -22,7 +22,7 @@ import re
 import time
 import uuid
 from html import escape as html_escape
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -867,6 +867,27 @@ def _page_language(titles, lang_override: str | None) -> str:
     return default_lang
 
 
+_LISTING_KEYS = frozenset({"q", "cat", "brand", "min", "max", "stock", "p"})
+
+
+def _tidy_query(request: Request) -> str | None:
+    """The address without the empty fields a GET filter form sends (?q=&min=&max=), or None when
+    it has none. The shop's filter and search forms submit every field, so a visitor who ticks one
+    brand lands on "?q=&brand=logitech&min=&max=" (sf2 trial); one redirect gives the address a
+    visitor can read and share. Only the listing's own keys are touched, and page one has no "p".
+    """
+    url = getattr(request, "url", None)
+    raw = url.query if url is not None else ""
+    if not raw:
+        return None
+    pairs = parse_qsl(raw, keep_blank_values=True)
+    kept = [(k, v) for k, v in pairs
+            if not (k in _LISTING_KEYS and (not v.strip() or (k == "p" and v.strip() == "1")))]
+    if len(kept) == len(pairs):
+        return None
+    return urlencode(kept)
+
+
 def _listing_page(request: Request) -> int | None:
     """The listing page a visitor asked for, or None for page one.
 
@@ -1299,6 +1320,10 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         raise _not_found()
     if not _SLUG_RE.fullmatch(page_path):
         return await _site_not_found(db, host, slug, request)
+    tidy = _tidy_query(request)
+    if tidy is not None:
+        path = getattr(getattr(request, "url", None), "path", None) or f"/site/{slug}/{page_path}"
+        return RedirectResponse(path + (f"?{tidy}" if tidy else ""), status_code=302)
 
     row = await _activation(db, host, slug, page_path)
     if row is None or row.tstatus != "active":

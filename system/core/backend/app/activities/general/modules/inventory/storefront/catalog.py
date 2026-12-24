@@ -15,7 +15,9 @@ and before paging, so a count is what the visitor can reach.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+import re
+import unicodedata
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
@@ -66,6 +68,11 @@ class ListingQuery:
     in_stock: bool = False
     sort: str = "new"
     page: int = 1
+    # Brands and categories named by their readable address word (?brand=logitech), found by
+    # `read_listing`; `slugs` is the word each chosen id is written with in the page's links.
+    brand_keys: list = field(default_factory=list)
+    category_keys: list = field(default_factory=list)
+    slugs: dict = field(default_factory=dict)
 
 
 def _ids(values, limit=12) -> list:
@@ -80,6 +87,49 @@ def _ids(values, limit=12) -> list:
     return out[:limit]
 
 
+_NOT_WORD = re.compile(r"[^\w]+")
+
+
+def facet_slug(name) -> str:
+    """A brand's or category's word in a listing address: its name in lower case, words joined by
+    "-" ("Logitech" → "logitech", "ماوس وكيبورد" → "ماوس-وكيبورد"). Read back by name, so nothing
+    is stored; a name two records share is written with their ids instead (`_facet_slugs`)."""
+    text = unicodedata.normalize("NFKC", str(name or "")).casefold()
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+    return _NOT_WORD.sub("-", text).strip("-_")[:64].strip("-_")
+
+
+def _keys(values, limit=12) -> list:
+    out = []
+    for v in values or []:
+        if not isinstance(v, str) or len(v) > 120:
+            continue
+        try:
+            UUID(v)
+            continue
+        except ValueError:
+            pass
+        k = facet_slug(v)
+        if k and k not in out:
+            out.append(k)
+    return out[:limit]
+
+
+def _facet_slugs(named: dict) -> tuple[dict, dict]:
+    """({id: the word its links use}, {word: ids it names}) for {id: [names, the first preferred]}.
+    A word two records share names both when read but is never written: those keep their ids."""
+    lookup: dict = {}
+    for rid, names in named.items():
+        for n in {facet_slug(x) for x in names if x}:
+            if n:
+                lookup.setdefault(n, []).append(rid)
+    written = {}
+    for rid, names in named.items():
+        first = facet_slug(next((x for x in names if x), ""))
+        written[str(rid)] = first if first and lookup.get(first) == [rid] else str(rid)
+    return written, lookup
+
+
 def _money_param(value) -> Decimal | None:
     if not isinstance(value, str) or not value.strip() or len(value) > 14:
         return None
@@ -92,7 +142,8 @@ def _money_param(value) -> Decimal | None:
 
 def listing_query(params) -> ListingQuery:
     """The listing's query from the visitor's URL (`q`, `cat`, `brand`, `min`, `max`, `stock`, `sort`,
-    `p`): anything malformed is dropped, never an error, so a shared link always opens."""
+    `p`): anything malformed is dropped, never an error, so a shared link always opens. A brand or
+    category is its readable word (?brand=logitech) or, in links shared before those, its id."""
     get = (lambda k: params.get(k)) if hasattr(params, "get") else (lambda k: None)
     many = (lambda k: params.getlist(k)) if hasattr(params, "getlist") else (lambda k: [get(k)] if get(k) else [])
     q = get("q")
@@ -104,7 +155,8 @@ def listing_query(params) -> ListingQuery:
         page = 1
     return ListingQuery(q=q, categories=_ids(many("cat")), brands=_ids(many("brand")),
                         price_min=_money_param(get("min")), price_max=_money_param(get("max")),
-                        in_stock=get("stock") == "1", sort=sort, page=max(1, min(page, 10000)))
+                        in_stock=get("stock") == "1", sort=sort, page=max(1, min(page, 10000)),
+                        brand_keys=_keys(many("brand")), category_keys=_keys(many("cat")))
 
 
 async def consent(db, context) -> Consent | None:
@@ -224,6 +276,8 @@ async def _cards(db, context, c: Consent, rows) -> list[dict]:
         out.append({"id": str(r.id), "slug": slugs.get(str(r.id)), "name": name,
                     "brand": _brand_name(brands.get(r.brand_id), context.language),
                     "brand_id": str(r.brand_id) if r.brand_id and r.brand_id in brands else None,
+                    "brand_slug": facet_slug(brands[r.brand_id].name_en or brands[r.brand_id].name)
+                    if r.brand_id and r.brand_id in brands else None,
                     "specs": specs.get(r.id), "price": price, "compare_at": compare,
                     "image": media_value(images[r.id], name, context.tenant_id) if r.id in images else None,
                     "availability": availability.get(r.id)})
@@ -261,6 +315,26 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
             return empty
         scope = UUID(scope_category)
         rows = [r for r in rows if r.category_id == scope]
+    published = {x for x in await _published_categories(db, context)}
+    # Every brand and published category the shop shows, for the words its links use (sf2 trial:
+    # "?brand=4f0c…" read as noise; "?brand=logitech" reads as what it is).
+    all_brands = await _brands(db, context, c, rows)
+    cat_ids = {r.category_id for r in rows if r.category_id in published}
+    all_cats = {x.id: x for x in (await db.execute(select(Category).where(
+        Category.tenant_id == context.tenant_id, Category.id.in_(list(cat_ids))))).scalars().all()} if cat_ids else {}
+    brand_words, brand_lookup = _facet_slugs({b.id: [b.name_en, b.name] for b in all_brands.values()})
+    cat_words, cat_lookup = _facet_slugs({k.id: [k.name] for k in all_cats.values()})
+
+    def chosen(ids, keys, lookup):
+        out = list(ids)
+        for k in keys:
+            out += [x for x in lookup.get(k, []) if x not in out]
+        return out
+
+    query = replace(query, brands=chosen(query.brands, query.brand_keys, brand_lookup),
+                    categories=chosen(query.categories, query.category_keys, cat_lookup),
+                    slugs={**{("brand", k): v for k, v in brand_words.items()},
+                           **{("cat", k): v for k, v in cat_words.items()}})
     if query.q:
         rows = [r for r in rows if _matches(r, query.q)]
     availability = await _availability(db, context, rows) if c.show_availability else {}
@@ -290,13 +364,9 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
         for r in rows:
             if r.category_id and keep(r, skip="cat"):
                 cat_counts[r.category_id] = cat_counts.get(r.category_id, 0) + 1
-    published = {x for x in await _published_categories(db, context)}
     cat_counts = {k: v for k, v in cat_counts.items() if k in published}
-    brands = await _brands(db, context, c, [r for r in rows if r.brand_id in brand_counts]) if brand_counts else {}
-    cats = {}
-    if cat_counts:
-        cats = {x.id: x for x in (await db.execute(select(Category).where(
-            Category.tenant_id == context.tenant_id, Category.id.in_(list(cat_counts))))).scalars().all()}
+    brands = {b: all_brands[b] for b in brand_counts if b in all_brands}
+    cats = {k: all_cats[k] for k in cat_counts if k in all_cats}
     prices = [price(r) for r in rows] if c.show_price else []
     kept = _sort([r for r in rows if keep(r)], query.sort, c)
     total = len(kept)
@@ -310,9 +380,11 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
                                                                     Category.id == scope))) if scope else None,
         "show_price": c.show_price, "show_availability": c.show_availability,
         "facets": {
-            "brands": sorted(({"id": str(b), "name": _brand_name(brands.get(b), context.language) or "", "count": n}
+            "brands": sorted(({"id": str(b), "slug": brand_words.get(str(b), str(b)),
+                               "name": _brand_name(brands.get(b), context.language) or "", "count": n}
                               for b, n in brand_counts.items() if b in brands), key=lambda x: (-x["count"], x["name"])),
-            "categories": sorted(({"id": str(k), "name": cats[k].name, "count": n} for k, n in cat_counts.items() if k in cats),
+            "categories": sorted(({"id": str(k), "slug": cat_words.get(str(k), str(k)), "name": cats[k].name, "count": n}
+                                  for k, n in cat_counts.items() if k in cats),
                                  key=lambda x: (-x["count"], x["name"])),
             "price": {"min": str(min(prices)), "max": str(max(prices)), "currency": c.currency} if prices else None,
         },
@@ -368,7 +440,7 @@ async def read_detail(db, context, product_id: str, related: int = 4) -> dict | 
     category = None
     if row.category_id and row.category_id in set(await _published_categories(db, context)):
         name = await db.scalar(select(Category.name).where(Category.id == row.category_id))
-        category = {"id": str(row.category_id), "name": name}
+        category = {"id": str(row.category_id), "slug": facet_slug(name), "name": name}
     description = row.description if c.show_description and isinstance(row.description, str) else None
     rel = []
     if related:
@@ -411,4 +483,5 @@ async def read_tiles(db, context, limit: int = 8) -> list[dict]:
     cats = (await db.execute(select(Category.id, Category.name).where(
         Category.tenant_id == context.tenant_id, Category.id.in_(list(counts)))
         .order_by(Category.code.nulls_last(), Category.created_at, Category.name))).all()
-    return [{"id": str(x.id), "name": x.name, "count": counts[x.id]} for x in cats][:max(1, min(limit, 12))]
+    return [{"id": str(x.id), "slug": facet_slug(x.name), "name": x.name, "count": counts[x.id]}
+            for x in cats][:max(1, min(limit, 12))]

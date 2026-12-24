@@ -237,3 +237,30 @@ class AnOldProductAddressMoves(_Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheFilterAddressIsTidied(_Base):
+    """sf2 trial: ticking one brand landed on "?q=&brand=…&min=&max=". The empty fields a GET
+    filter form sends are dropped with one redirect; everything else is kept as it was."""
+
+    def request(self, query, path="/site/site/shop"):
+        req = make_request()
+        req.url = types.SimpleNamespace(query=query, path=path)
+        return req
+
+    def test_only_empty_listing_fields_and_page_one_go(self):
+        tidy = pp._tidy_query
+        self.assertEqual(tidy(self.request("q=&brand=logitech&min=&max=&sort=price_asc")), "brand=logitech&sort=price_asc")
+        self.assertEqual(tidy(self.request("q=&min=&max=&p=1&lang=en")), "lang=en")
+        self.assertEqual(tidy(self.request("q=&min=")), "")
+        self.assertIsNone(tidy(self.request("brand=logitech&lang=en")))
+        self.assertIsNone(tidy(self.request("")))
+        self.assertIsNone(tidy(self.request("form_sent=&brand=hp")))   # not a listing field: kept
+
+    async def test_the_page_redirects_to_the_tidy_address_before_reading_anything(self):
+        db = AsyncMock()
+        with patch.object(pp, "_activation", new=AsyncMock()) as activation:
+            res = await pp.public_page("site", "shop", self.request("q=&brand=hp&cat=%D9%85&max="), db)
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers["location"], "/site/site/shop?brand=hp&cat=%D9%85")
+        activation.assert_not_awaited()
