@@ -48,7 +48,7 @@ _COPY = {
     "categories": ("الأقسام", "Categories"),
     "all": ("الكل", "All"),
     "availability": ("التوفر", "Availability"),
-    "in_stock_only": ("المتوفر بس", "In stock only"),
+    "in_stock_only": ("خبّي غير المتوفر", "Hide out of stock"),
     "apply": ("تطبيق", "Apply"),
     "reset": ("إعادة ضبط", "Reset"),
     "clear_all": ("مسح الكل", "Clear all"),

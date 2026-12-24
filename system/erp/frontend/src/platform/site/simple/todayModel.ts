@@ -51,7 +51,7 @@ export function createTodayClient(options:{baseUrl:string;fetchImpl?:FetchLike})
   counts:()=>call<Today>('GET','/site/simple/today?items=false'),
   seen:(at:string)=>call<{since:string|null}>('POST','/site/simple/today/seen',{at}),
   /** The Website tab's own order lifecycle (`/site/orders`, site.manage). */
-  orderStatus:(id:string,status:string)=>call<{ok:boolean;status:string;payment_status:string}>('POST',`/site/orders/${encodeURIComponent(id)}/status`,{status}),
+  orderStatus:(id:string,status:string)=>call<{ok:boolean;status:string;payment_status:string;below_zero?:BelowZero[]}>('POST',`/site/orders/${encodeURIComponent(id)}/status`,{status}),
   /** Where this account's website orders take stock from; the first warehouse on day one. */
   ...stockWarehouseCalls(call),
   /** Help Desk's own enquiry status (`helpdesk:manage`). */
@@ -109,6 +109,17 @@ export function nextAction(i:TodayItem):{to:string;label:string;done:string}|nul
 
 /** An order may still be cancelled until the customer has it. */
 export function canCancel(i:TodayItem):boolean{return i.kind==='order'&&i.status!=='completed'&&i.status!=='cancelled'}
+
+/** A product an order left below zero in stock (POST /site/orders/{id}/status `below_zero`). */
+export type BelowZero={product_id:string;name:string;qty:number};
+
+/** One line for the owner when taking an order on left products below zero: which, and by how
+    much. Empty when none did. */
+export function belowZeroLine(list:BelowZero[]|undefined):string{
+ if(!list?.length)return '';
+ const minus=(q:number)=>'\u2212'+Math.abs(q).toLocaleString('en-US');
+ return tf('المخزون بقى بالسالب: {items}. صحّح الكمية في المخزن.',{items:list.map(b=>`${b.name} (${minus(b.qty)})`).join('، ')});
+}
 
 /** The item after its step is done, without waiting for the list to come back. The owner has
     dealt with it, so it is no longer counted as new. */

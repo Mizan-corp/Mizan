@@ -199,6 +199,13 @@ async def update_order_status(
         await apply_order_stock_effect(
             db, order, payload.status, warehouse_id=warehouse_id, user_id=user.id
         )
+    # Taking an order on may leave a product below zero (an uncounted product, or a workspace
+    # that allows negative stock): the owner is told which, in one line («اللي وصلك»).
+    below_zero = []
+    if change == "out":
+        from app.activities.general.modules.inventory.storefront.stock import below_zero as _below_zero
+        await db.flush()
+        below_zero = await _below_zero(db, order.tenant_id, [i.product_id for i in order.items if i.product_id])
     was = order.status
     apply_order_status_transition(order, payload.status)
     # The books (ADR-020 P2-D5): a completed order posts its sale; taken back from completed
@@ -210,7 +217,7 @@ async def update_order_status(
     elif was == "completed" and payload.status != "completed":
         await notify("site_order.reopened", db, order=order, user_id=getattr(user, "id", None))
     await db.commit()
-    return {"ok": True, "status": order.status, "payment_status": order.payment_status}
+    return {"ok": True, "status": order.status, "payment_status": order.payment_status, "below_zero": below_zero}
 
 
 @orders_router.get("/stock-warehouse")

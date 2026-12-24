@@ -184,6 +184,14 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
     """Store commerce D5: stock moves on merchant confirm, not on anonymous placement;
     cancelling a confirmed order restores each line at the cost it left at."""
 
+    def setUp(self):
+        # Which products the stock change left below zero is read from the movements; these
+        # mocked sessions answer only the order and warehouse reads.
+        below = patch("app.activities.general.modules.inventory.storefront.stock.below_zero",
+                      new=AsyncMock(return_value=[]))
+        below.start()
+        self.addCleanup(below.stop)
+
     async def test_confirm_takes_lines_out_of_stock_at_average_cost(self):
         items = [make_item(), make_item()]
         order = make_order(items=items)
@@ -305,6 +313,14 @@ def db_left_from(warehouse_id):
 class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
     """Round 6: an order cancelled after «preparing» or «out for delivery» put nothing back,
     and a new order moved straight to a later step took nothing out."""
+
+    def setUp(self):
+        # Which products the stock change left below zero is read from the movements; these
+        # mocked sessions answer only the order and warehouse reads.
+        below = patch("app.activities.general.modules.inventory.storefront.stock.below_zero",
+                      new=AsyncMock(return_value=[]))
+        below.start()
+        self.addCleanup(below.stop)
 
     def test_which_changes_move_stock(self):
         taken = [make_item(unit_cost=7.5)]

@@ -161,6 +161,14 @@ describe('«اللي وصلك من موقعك»',()=>{
   expect(within(o).getByText('مستني تأكيدك')).toBeTruthy();
  });
 
+ it('tells the owner in one line when taking the order on left a product below zero (sf2 trial)',async()=>{
+  routes['POST /site/orders/o1/status']=b=>({json:{ok:true,status:(b as {status:string}).status,payment_status:'unpaid',below_zero:[{product_id:'p1',name:'ماوس لوجيتك B100',qty:-1}]}});
+  const o=await openOrder();
+  fireEvent.click(within(o).getByRole('button',{name:'أكّد الطلب'}));
+  await waitFor(()=>expect(within(o).getByText('مؤكد')).toBeTruthy());
+  expect(within(o).getByText('المخزون بقى بالسالب: ماوس لوجيتك B100 (\u22121). صحّح الكمية في المخزن.')).toBeTruthy();
+ });
+
  it('says a refused session plainly instead of reverting silently (round 6: 403 CSRF)',async()=>{
   routes['POST /site/orders/o1/status']=()=>({status:403,json:{detail:'CSRF token missing or invalid'}});
   const o=await openOrder();

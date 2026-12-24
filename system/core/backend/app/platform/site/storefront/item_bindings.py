@@ -62,8 +62,8 @@ class ScopedItems:
         if binding['field'] == 'image':
             return value['src']
         if binding['field'] == 'availability':
-            label = ('متوفر' if value == 'available' else 'غير متوفر') if context.language == 'ar' else (
-                'In stock' if value == 'available' else 'Out of stock')
+            labels = {'available': ('متوفر', 'In stock'), 'on_order': ('متاح بالطلب', 'Available to order')}
+            label = labels.get(value, ('غير متوفر حاليًا', 'Out of stock'))[0 if context.language == 'ar' else 1]
             return '<p><bdi dir="auto">%s</bdi></p>' % _html.escape(label) if field == 'html' else label
         if binding['field'] == 'description':
             if not isinstance(value, str):

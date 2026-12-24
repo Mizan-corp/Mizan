@@ -191,3 +191,18 @@ def test_the_storefront_checkout_has_steps_and_the_confirmation_only_for_its_own
     assert "طلبك وصلنا" in done and "60,050 ج.م" in done and "السويس" in done and "اسأل عن طلبك على واتساب" in done
     other = doc(tree, checkout={**checkout, "ordered": "ORD-202612-9999", "confirmation": None})
     assert "طلبك وصلنا" not in other and "ORD-202612-9999" in other
+
+
+def test_available_to_order_reads_the_same_in_the_label_the_json_ld_and_the_button():
+    # sf2 trial: uncounted stock printed «متوفر» and InStock. «متاح بالطلب» keeps the add button
+    # (the cart accepts it) and says BackOrder; out of stock has no add button and says so.
+    detail = {**card(P1, "ماوس لوجيتك B100", "265.00", availability="on_order"), "gallery": [], "specs": [],
+              "description": None, "category": None, "related": [], "currency": "EGP"}
+    shop = {"blocks": {"n_detl01": detail}, "product_page": True, "shop_path": "/shop", "category_path": "/category"}
+    html = doc(page(node("n_detl01", "product_detail")), shop, route_kind="p")
+    assert "متاح بالطلب" in html and "متوفر<" not in html
+    assert '"availability":"https://schema.org/BackOrder"' in html and 'name="qty"' in html
+    out = {**detail, "availability": "out_of_stock"}
+    html = doc(page(node("n_detl01", "product_detail")), {**shop, "blocks": {"n_detl01": out}}, route_kind="p")
+    assert "غير متوفر حاليًا" in html and '"availability":"https://schema.org/OutOfStock"' in html
+    assert 'name="qty"' not in html and "اسأل عن التوفر على واتساب" in html

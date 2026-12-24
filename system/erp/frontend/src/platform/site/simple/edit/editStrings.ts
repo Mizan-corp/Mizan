@@ -115,7 +115,7 @@ export const EDIT_STRINGS:Record<string,string>={
  'لصفحة الموقع الإنجليزي':'for the English site',
  'ده نفس سعر البيع في المخزن والكاشير.':'This is the same selling price as in stock and at the till.','الفئة':'Category','من غير فئة':'No category',
  'مقدرناش نسجّل السعر. جرّب تاني.':'We could not save the price. Try again.','خلصت الأسعار':'Done with prices','غيّر أسعار كتير':'Change many prices',
- 'على الموقع':'On the site','لو قفلته، العميل مش هيشوف السعر':'When off, customers do not see the price',
+ 'على الموقع':'On the site','المنتج اللي كميته مش متسجّلة في المخزن بيظهر «متاح بالطلب»، والعميل يقدر يطلبه وإنت تأكّد معاه. لو سجّلت الكمية بيظهر «متوفر»، ولما تخلص بيظهر «غير متوفر حاليًا» إلا لو سمحت ببيعه وهو خلصان.':'A product whose quantity is not recorded in your stock shows “Available to order”: customers can order it and you confirm with them. Record a quantity and it shows “In stock”; when it runs out it shows “Out of stock”, unless you allow selling it when out of stock.','لو قفلته، العميل مش هيشوف السعر':'When off, customers do not see the price',
  '{n} من {m} منتج ظاهرين':'{n} of {m} products shown','{n} من غير صورة':'{n} without a photo','+ ضيف منتج':'+ Add a product',
  'اكتب السعر الجديد وكمّل على اللي بعده. كل سعر بيتحفظ لوحده ويظهر في الكاشير والموقع.':'Type the new price and go on to the next. Each price saves by itself and shows at the till and on the site.',
  'صورة {name}':'Photo of {name}','سعر {name}':'Price of {name}','{name} في الموقع':'{name} on the site','في الموقع':'On the site',

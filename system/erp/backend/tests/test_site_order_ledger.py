@@ -102,7 +102,7 @@ async def _balances(env) -> dict:
 async def test_a_completed_order_posts_revenue_vat_fee_and_cost_once():
     env = await _shop()
     oid = await _order(env)
-    await _move(env, oid, "confirmed")
+    assert (await _move(env, oid, "confirmed"))["below_zero"] == []
     assert await _entries(env) == []          # stock left at average cost; nothing posted yet
     out = await _move(env, oid, "completed")
     assert out["payment_status"] == "paid"
@@ -160,3 +160,26 @@ async def test_without_accounting_nothing_is_posted_and_the_order_completes():
     oid = await _order(env)
     assert (await _move(env, oid, "completed"))["status"] == "completed"
     assert await _entries(env) == []
+
+
+async def test_taking_on_an_order_that_leaves_stock_below_zero_says_which():
+    # sf2 trial: an uncounted product (no stock ever recorded) went to -1 without a word.
+    from app.activities.general.modules.inventory.models.product import Product
+    env = await _shop(accounting=False)
+    pid, oid = uuid.uuid4(), uuid.uuid4()
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        s.add(Product(id=pid, tenant_id=env["tenant_id"], name="ماوس لوجيتك B100", code=f"B-{pid.hex[:6]}",
+                      retail_price=D("265"), stock_status="untracked", is_active=True))
+        s.add(StorefrontOrder(
+            id=oid, tenant_id=env["tenant_id"], order_number=f"ORD-202612-{oid.hex[:4]}", customer_name="منى",
+            customer_phone="01001234567", delivery_type="pickup", subtotal=265.0, delivery_fee=0.0,
+            discount_amount=0.0, total_amount=265.0, status="pending", payment_method="cod", payment_status="unpaid",
+            items=[StorefrontOrderItem(product_id=pid, product_name="ماوس لوجيتك B100", unit_price=265.0, quantity=1,
+                                       total_price=265.0)]))
+        await s.commit()
+    out = await _move(env, oid, "confirmed")
+    assert out["status"] == "confirmed"
+    assert out["below_zero"] == [{"product_id": str(pid), "name": "ماوس لوجيتك B100", "qty": -1}]
+    # Moving along without stock moving again says nothing.
+    assert (await _move(env, oid, "completed"))["below_zero"] == []
