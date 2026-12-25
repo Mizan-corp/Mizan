@@ -8,6 +8,7 @@ import './publish.css';
 
 const OK=<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5"/></svg>;
 const WARN=<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden><path d="M12 7v6"/><path d="M12 17h.01"/></svg>;
+const SEARCH=<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg>;
 
 /** The publish state for the Simple Studio's status line and its «انشر» button. It reloads when
     the owner comes back to the tab, because a fix usually happens in another tab (stock, Help Desk). */
@@ -34,7 +35,12 @@ function Item({item,onFix,onAction,busy}:{item:CheckItem;onFix:(fix:SimpleFix)=>
  const v=itemView(item);
  const link=fixHref(item,studioPath());
  const cls='mz-btn '+(item.ok?'ghost':'soft');
- const action=link
+ // «يظهر في جوجل» is a choice, so its row holds the switch itself.
+ const google=item.fix?.kind==='action'&&item.fix.action==='google';
+ const action=google
+  ?<span className="sm-tgl"><input type="checkbox" role="switch" aria-label={v.title} checked={!!item.on} disabled={busy} aria-busy={busy}
+    onChange={()=>{if(item.fix?.kind==='action')onAction(item.fix)}}/><span/></span>
+  :link
   ?<a className={cls} href={link.href} {...(link.newTab?{target:'_blank',rel:'noopener'}:{})}>{v.action}</a>
   :item.fix?.kind==='simple'?<button type="button" className={cls} onClick={()=>{if(item.fix?.kind==='simple')onFix(item.fix)}}>{v.action}</button>
   :item.fix?.kind==='action'?<button type="button" className={cls} disabled={busy} aria-busy={busy} onClick={()=>{if(item.fix?.kind==='action')onAction(item.fix)}}>{v.action}</button>:null;
@@ -42,7 +48,7 @@ function Item({item,onFix,onAction,busy}:{item:CheckItem;onFix:(fix:SimpleFix)=>
  const bands=item.id==='title_bands'&&(item.pages?.length??0)>1?item.pages!:null;
  const say=(l:Partial<Record<'ar'|'en',string>>)=>{const ui=getUILang()==='en'?'en':'ar';return l[ui]||l[ui==='ar'?'en':'ar']||''};
  return <li className={'sm-ck tone-'+v.tone} data-item={item.id}>
-  <i aria-hidden>{item.ok?OK:WARN}</i>
+  <i aria-hidden>{google?SEARCH:item.ok?OK:WARN}</i>
   <span><b>{v.title}{v.value?<> <bdi dir="ltr">{v.value}</bdi></>:null}</b>{v.detail&&<small>{v.detail}</small>}
    {bands&&<ul className="sm-ck-pages">{bands.map(p=><li key={p.id}>
     <span><b dir="auto">«{say(p.heading)}»</b><small>{tf('صفحة «{page}»',{page:say(p.titles)})}</small></span>
@@ -117,6 +123,8 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
    if(fix.action==='contact_phone'){
     setState(await client.contactPhone(s.state_token));
     setNote(t('ضفنا خانة الموبايل لفورم التواصل في المسودة. بتظهر للعملاء لما تنشر.'));
+   }else if(fix.action==='google'){
+    setState(await client.google(s.state_token,!s.checklist.find(i=>i.id==='google')?.on));
    }else if(fix.action==='title_bands'){
     setState(await client.titleBands(s.state_token,fix.page_id));
     setNote(fix.page_id?t('حطّينا شريط العنوان في الصفحة دي في المسودة. بيظهر للناس لما تنشر.')

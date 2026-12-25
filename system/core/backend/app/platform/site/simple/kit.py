@@ -185,6 +185,10 @@ def page_hash(tree, titles) -> str:
 
 
 def settings_hash(value) -> str:
+    """The kit's mark for the header, footer and colours it wrote. «يظهر في جوجل» (`seo`) is the
+    owner's choice and never the kit's, so turning it on or off leaves the mark as it was."""
+    if isinstance(value, dict) and "seo" in value:
+        value = {k: v for k, v in value.items() if k != "seo"}
     return hashlib.sha256(canonical(value).encode()).hexdigest()
 
 

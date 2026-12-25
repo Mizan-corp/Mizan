@@ -15,7 +15,9 @@ export type Fix =
  | {kind:'action';action:'home_title';node_id:string}
  | {kind:'action';action:'contact_phone'}
  /** ADR-020: pages that open with the white card holding their name get the title band. */
- | {kind:'action';action:'title_bands';page_id?:string};
+ | {kind:'action';action:'title_bands';page_id?:string}
+ /** «يظهر في جوجل»: a switch in the row, not a button. */
+ | {kind:'action';action:'google'};
 
 export type TitleBandPage = {id:string;titles:Partial<Record<'ar'|'en',string>>;heading:Partial<Record<'ar'|'en',string>>};
 
@@ -42,6 +44,8 @@ export type CheckItem = {
  unlinked?:string[];
  title?:Partial<Record<'ar'|'en',string>>;
  hero?:Partial<Record<'ar'|'en',string>>;
+ /** google: what «انشر» puts out (`draft`: visitors still get the other). */
+ on?:boolean;
 };
 
 export type PendingPage = {id:string;slug:string;role:Role|null;titles:Partial<Record<'ar'|'en',string>>;reason:'new'|'changed'|'not_public'|'needs_approval';private:boolean};
@@ -98,6 +102,8 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   homeTitle:(stateToken:string,nodeId:string)=>call<PublishState>('POST',{state_token:stateToken,node_id:nodeId},'/site/simple/home-title'),
   /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
   contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
+  /** «يظهر في جوجل» on or off: a draft on a live site, like the menu; answers the list again. */
+  google:(stateToken:string,on:boolean)=>call<PublishState>('PUT',{state_token:stateToken,on},'/site/simple/google'),
  };
 }
 export type PublishClient=ReturnType<typeof createPublishClient>;
@@ -202,6 +208,12 @@ export function itemView(i:CheckItem):ItemView{
    return {tone,title:countText(n,'title_cards'),
     detail:t('كل صفحة تحت بالعنوان اللي هيتكتب في الشريط. بيتغيّر في المسودة، ويظهر للناس لما تنشر.'),action:t('حطّه في كل الصفحات')};
   }
+  case 'google':
+   // A choice, never a problem: the row reads the same whichever way it is set.
+   return {tone,title:t('يظهر في جوجل'),
+    detail:i.draft?(i.on?t('هيبدأ لما تنشر. جوجل بياخد وقت عشان يلاقي الموقع.'):t('هيتقفل لما تنشر، وجوجل بيشيل الموقع لما يرجع يزوره.'))
+     :i.on?t('جوجل يقدر يلاقي موقعك ويعرضه في نتايج البحث.'):t('لو شغّلته، جوجل يقدر يلاقي موقعك. وهو مقفول، اللي معاه اللينك بس اللي بيوصل له.'),
+    action:''};
   case 'contact_phone':
    if(i.ok)return {tone,title:t('فورم التواصل هيطلب رقم الموبايل'),detail:t('الخانة بتظهر للعملاء مع النشر ده'),action:''};
    return {tone,title:t('فورم التواصل مفيهوش خانة موبايل: ضيفها؟'),detail:t('من غيرها متقدرش ترد على رسايل الموقع على واتساب. الخانة اختيارية للعميل.'),action:t('ضيف خانة الموبايل')};

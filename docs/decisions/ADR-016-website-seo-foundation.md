@@ -90,3 +90,18 @@ pointer, when idle.
 - Content changes should be followed by `--update-lastmod` and a commit of `lastmod.json`.
 - After a release, run Google's Rich Results Test and URL Inspection on a few pages, and submit
   `https://allmizan.live/sitemap.xml` in Search Console.
+
+## Addendum 2026-12-25: shop sites answer search engines by their owner's switch
+
+D3 said that when ADR-015's public storefronts ship, their hosts need their own rules. They
+shipped on `{slug}-c.allmizan.live` and inherited the APIs' rule instead: `deploy/server/asgi.py`
+added `X-Robots-Tag: noindex, nofollow` and a `Disallow: /` robots.txt before routing by host, so
+no shop could be found on Google (SYSTEM-REVIEW R3).
+
+The rule now: the API hosts keep `noindex` and `Disallow: /`. A shop site's host goes to the
+website backend untouched, which answers per site by the owner's «يظهر في جوجل», off by default
+for every existing and new site. On, the site's published pages drop the header, carry
+`<meta name="robots" content="index, follow, max-image-preview:large">`, and its robots.txt allows
+crawling; everything else on the host (the visitor's own pages: cart, checkout, account, repair
+tracking; form posts, filtered listings, 404s) stays `noindex`. A literal shared
+`PUBLIC_SITE_HOST` is always `noindex`. Details: [shop-search-indexing.md](../shop-search-indexing.md).

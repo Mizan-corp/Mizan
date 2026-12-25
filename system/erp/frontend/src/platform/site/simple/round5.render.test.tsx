@@ -74,7 +74,7 @@ describe('«المحل»',()=>{
   expect(within(sheet).getByText('التعديل ده بيظهر للناس لما تدوس «انشر».')).toBeTruthy();
   fireEvent.click(within(sheet).getByRole('button',{name:'احفظ'}));
   await waitFor(()=>expect(last('PUT','/site/simple/shop')).toBeTruthy());
-  expect(last('PUT','/site/simple/shop')!.body).toEqual({token:'t'.repeat(64),name:{ar:'ريم',en:'Reem Electronics'},logo:'/uploads/reem-logo.png',show_name:true,storefront:false});
+  expect(last('PUT','/site/simple/shop')!.body).toEqual({token:'t'.repeat(64),name:{ar:'ريم',en:'Reem Electronics'},logo:'/uploads/reem-logo.png',show_name:true,storefront:false,google:false});
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'المحل'})).toBeNull());
   expect(within(card).getByText('Reem Electronics')).toBeTruthy();
   expect(within(card).getByText('اتحفظت، وهتظهر للناس لما تنشر')).toBeTruthy();
