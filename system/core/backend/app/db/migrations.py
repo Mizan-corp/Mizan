@@ -5940,7 +5940,8 @@ MIGRATIONS.append(("v163_schema_convergence", """
 # ran create_all after the release's migrations, so a model added without a migration got its table
 # at boot with no RLS; production boots never create tables now (app.factory.prepare_tables). The
 # list is the TenantScoped tables of this release; later tables get RLS in the migration that makes
-# them, which scripts/check_migrations.py checks. Tables with tenant_id that are not TenantScoped
+# them. CI checks both: from the migrations' text (system/erp/backend/tests/test_rls_by_migration.py)
+# and on an upgraded database (scripts/check_migrations.py). Tables with tenant_id that are not TenantScoped
 # (platform tables, storefront_configs, storefront_coupons) are not touched. Only what is short is
 # altered, a table this database does not have is skipped (a later release may drop one), and a lock
 # that does not come within 10 s fails the release rather than queueing the live slot's requests.
@@ -6020,10 +6021,10 @@ MIGRATIONS.append(("v164_tenant_scoped_rls", """
             'logistics_route_trips', 'logistics_vehicles', 'mfg_bom_items', 'mfg_boms',
             'mfg_oee_logs', 'mfg_production_orders', 'mfg_quality_inspections',
             'mfg_routing_operations', 'mfg_work_centers', 'module_retention',
-            'notification_user_states', 'notifications',
-            'oil_daily_productions', 'oil_drilling_reports', 'oil_jv_cash_calls', 'oil_tank_farms',
-            'oil_wells', 'patient_access_assignments', 'payment_wallets', 'payroll_entries',
-            'payroll_periods', 'pharmacy_batches', 'pharmacy_controlled_logs', 'pharmacy_drugs',
+            'notification_user_states', 'notifications', 'oil_daily_productions',
+            'oil_drilling_reports', 'oil_jv_cash_calls', 'oil_tank_farms', 'oil_wells',
+            'patient_access_assignments', 'payment_wallets', 'payroll_entries', 'payroll_periods',
+            'pharmacy_batches', 'pharmacy_controlled_logs', 'pharmacy_drugs',
             'pharmacy_prescriptions', 'phm_cip_logs', 'phm_deviations_capa',
             'phm_electronic_batch_records', 'phm_master_formulas', 'phm_qp_releases',
             'phm_stability_studies', 'pos_hardware_profiles', 'prn_finishing_logs',
@@ -6032,28 +6033,29 @@ MIGRATIONS.append(("v164_tenant_scoped_rls", """
             'products', 'purchase_order_items', 'purchase_orders', 'purchase_price_history',
             'purchase_receipt_items', 'purchase_receipts', 'purchase_return_items',
             'purchase_returns', 'rec_lease_contracts', 'rec_maintenance_tickets', 'rec_pdc_cheques',
-            'rec_properties', 'rec_units', 'restaurant_recipe_items', 'restaurant_recipes',
-            'restaurant_tables', 'restaurant_waste_logs', 'safe_deposits', 'safe_transactions',
-            'safes', 'sale_items', 'sale_payments', 'sales', 'salon_appointments',
-            'salon_beauty_formulas', 'salon_services', 'salon_stylists', 'school_academic_terms',
-            'school_attendance', 'school_grade_records', 'school_payments', 'school_students',
-            'shifts', 'site_carts', 'site_customer_addresses', 'site_customer_codes',
-            'site_customer_sessions', 'site_customer_wishlist_items', 'site_customers',
-            'site_delivery_zones', 'site_form_submissions', 'site_maintenance_lookups',
-            'site_maintenance_requests', 'site_page_draft_snapshots', 'site_page_revisions',
-            'site_pages', 'site_settings', 'stock_balances', 'stock_movements', 'store_settings',
-            'storefront_order_items', 'storefront_orders', 'subcategories', 'supplier_prices',
-            'supplier_transactions', 'suppliers', 'temporary_access_grants', 'travel_bookings',
-            'travel_packages', 'travel_passengers', 'travel_visas', 'user_access_audits',
-            'user_facility_assignments', 'user_permission_overrides', 'user_positions',
-            'user_role_assignments', 'users', 'wallet_transactions', 'warehouse_product_status',
-            'warehouses', 'whatsapp_message_log', 'wholesale_credit_exposures',
-            'wholesale_distributor_rebates', 'wholesale_drop_shipments', 'wholesale_landed_costs',
-            'wholesale_packaging_hierarchy', 'wholesale_price_lists', 'wholesale_tiered_prices',
-            'wms_billing_invoices', 'wms_bin_locations', 'wms_client_accounts',
-            'wms_cross_dock_orders', 'wms_inbound_receipts', 'wms_picking_waves',
-            'workspace_branding_profiles', 'workspace_fields', 'workspace_file_blobs',
-            'workspace_files', 'workspace_layouts', 'workspace_themes'
+            'rec_properties', 'rec_units', 'record_stage_events', 'restaurant_recipe_items',
+            'restaurant_recipes', 'restaurant_tables', 'restaurant_waste_logs', 'safe_deposits',
+            'safe_transactions', 'safes', 'sale_items', 'sale_payments', 'sales',
+            'salon_appointments', 'salon_beauty_formulas', 'salon_services', 'salon_stylists',
+            'school_academic_terms', 'school_attendance', 'school_grade_records', 'school_payments',
+            'school_students', 'shifts', 'site_carts', 'site_customer_addresses',
+            'site_customer_codes', 'site_customer_sessions', 'site_customer_wishlist_items',
+            'site_customers', 'site_delivery_zones', 'site_form_submissions',
+            'site_maintenance_lookups', 'site_maintenance_requests', 'site_page_draft_snapshots',
+            'site_page_revisions', 'site_pages', 'site_settings', 'stock_balances',
+            'stock_movements', 'store_settings', 'storefront_order_items', 'storefront_orders',
+            'subcategories', 'supplier_prices', 'supplier_transactions', 'suppliers',
+            'temporary_access_grants', 'travel_bookings', 'travel_packages', 'travel_passengers',
+            'travel_visas', 'user_access_audits', 'user_facility_assignments',
+            'user_permission_overrides', 'user_positions', 'user_role_assignments', 'users',
+            'wallet_transactions', 'warehouse_product_status', 'warehouses', 'whatsapp_message_log',
+            'wholesale_credit_exposures', 'wholesale_distributor_rebates',
+            'wholesale_drop_shipments', 'wholesale_landed_costs', 'wholesale_packaging_hierarchy',
+            'wholesale_price_lists', 'wholesale_tiered_prices', 'wms_billing_invoices',
+            'wms_bin_locations', 'wms_client_accounts', 'wms_cross_dock_orders',
+            'wms_inbound_receipts', 'wms_picking_waves', 'workspace_branding_profiles',
+            'workspace_fields', 'workspace_file_blobs', 'workspace_files', 'workspace_layouts',
+            'workspace_stages', 'workspace_themes'
         ] LOOP
             rel := to_regclass(format('public.%I', tbl));
             CONTINUE WHEN rel IS NULL;

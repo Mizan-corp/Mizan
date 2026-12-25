@@ -245,9 +245,16 @@ licence and installation identity live in files under the data folder
   from a migration, and so does its row-level security: a `TenantScoped` table's migration enables
   and forces RLS and creates the `tenant_isolation` policy, as v45 did for the tables of its day.
   Before this, a boot made such tables after the migrations had run, with no RLS; v164 brought every
-  `TenantScoped` table to v45's state. CI checks it on a database the base commit built and booted,
-  then upgraded by the branch's migrations (`scripts/check_migrations.py`,
-  `python -m app.db.migrate --check-rls`). Known exceptions, owned by E1-01:
+  `TenantScoped` table to v45's state. CI checks it twice, in the Unit tests job:
+  - **from the migrations' text** (`system/erp/backend/tests/test_rls_by_migration.py`): every
+    `TenantScoped` table is named by a migration that enables and forces RLS and creates the policy,
+    after the migration that creates the table. v45's loop over the catalog doesn't count: a database
+    built from empty runs it after `create_all`, so there it secures every table and a missing RLS
+    migration never shows;
+  - **on a database** the base commit built and booted, then upgraded by the branch's migrations
+    (`scripts/check_migrations.py`, `python -m app.db.migrate --check-rls`).
+
+  Known exceptions, owned by E1-01:
   `storefront_configs` and `storefront_coupons` carry `tenant_id` but are not `TenantScoped`.
 - Local stacks and CI still create missing tables at boot, and on-site setup runs `create_all`
   before the migrations on every install and update: on-site databases were built from the models,
