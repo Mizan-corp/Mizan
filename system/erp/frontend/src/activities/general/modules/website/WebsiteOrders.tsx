@@ -18,7 +18,7 @@ import {
   TableRow,
 } from "@/components/kit/table";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
-import { getUILang } from "@app/platform/site/studio/uiStrings";
+import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import "./stageStrings";
 import {
@@ -29,15 +29,7 @@ import {
   type WarehouseFix,
 } from "@app/platform/site/simple/orderWarehouse";
 import { createSiteOrdersClient, type OrderStage, type SiteOrder, type StageHistory } from "./siteOrders";
-
-export const ORDER_STATUS_LABELS: Record<string, string> = {
-  pending: "جديد",
-  confirmed: "مؤكد",
-  preparing: "بيتحضّر",
-  out_for_delivery: "في الطريق",
-  completed: "مكتمل",
-  cancelled: "ملغي",
-};
+import { stageLabel } from "./stageNames";
 
 const PAYMENT_LABELS: Record<string, string> = {
   cod: "عند الاستلام",
@@ -52,10 +44,6 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
   paid: "مدفوع",
   refunded: "اترجع",
 };
-
-function statusLabel(status: string): string {
-  return ORDER_STATUS_LABELS[status] ?? status;
-}
 
 function PaymentBadge({ state }: { state: string }) {
   return (
@@ -89,10 +77,11 @@ export function money(amount: number): string {
 
 /** An order's details: what was ordered, where it goes, the customer's note and every stage move
  * with who made it and the team's note (Wirya trial of #488, sf5). */
-function OrderDetails({ order, history, stageName, firstStage, onRetry }: {
+function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: {
   order: SiteOrder;
   history: StageHistory | "loading" | "error";
   stageName: (id: string) => string;
+  lang: "ar" | "en";
   firstStage?: string;
   onRetry: () => void;
 }) {
@@ -100,7 +89,7 @@ function OrderDetails({ order, history, stageName, firstStage, onRetry }: {
   const moves = typeof history === "object" ? history.items : null;
   // An order older than the stage history has no moves from before it (one placed before #497 has
   // none at all): say where it is and when the history starts, never that it hasn't moved.
-  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, getUILang()) : "";
+  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, lang) : "";
   const before = startsOn ? tf("سجل المراحل بيبدأ من {date}", { date: startsOn }) : "";
   return (
     <div role="region" aria-label={tf("تفاصيل الطلب {order}", { order: order.order_number })}
@@ -151,8 +140,8 @@ function OrderDetails({ order, history, stageName, firstStage, onRetry }: {
             {moves.map((h, n) => (
               <li key={n} className="flex flex-col gap-0.5 border-s-2 border-border ps-3">
                 {/* Each stage's name is isolated so the arrow points the way the move went in both languages. */}
-                <span className="font-medium" dir={getUILang() === "en" ? "ltr" : "rtl"}>
-                  {h.from && <><bdi>{stageName(h.from)}</bdi>{getUILang() === "en" ? " → " : " ← "}</>}
+                <span className="font-medium" dir={lang === "en" ? "ltr" : "rtl"}>
+                  {h.from && <><bdi>{stageName(h.from)}</bdi>{lang === "en" ? " → " : " ← "}</>}
                   <bdi>{stageName(h.to)}</bdi>
                 </span>
                 {h.internal_note && <span dir="auto">{h.internal_note}</span>}
@@ -209,7 +198,9 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
   const [cancel, setCancel] = useState<{ order: SiteOrder; next: string; note: string } | null>(null);
   // The order whose details are open, and its stage history once loaded.
   const [open, setOpen] = useState<{ id: string; history: StageHistory | "loading" | "error" } | null>(null);
-  const stageName = (id: string) => stages.find((s) => s.id === id)?.name ?? statusLabel(id);
+  // In the screen's language: a stage renamed in Settings › Stages has its English name too.
+  const lang = useUILang();
+  const stageName = (id: string) => stageLabel(stages, id, lang);
   // The order's stage and where it may go, in the stages' own order.
   const choices = (o: SiteOrder) => {
     if (!o.moves) return statuses;
@@ -491,7 +482,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
               {open?.id === o.id && (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={6} className="whitespace-normal bg-card">
-                    <OrderDetails order={o} history={open.history} stageName={stageName} firstStage={stages[0]?.id}
+                    <OrderDetails order={o} history={open.history} stageName={stageName} lang={lang} firstStage={stages[0]?.id}
                       onRetry={() => void loadHistory(o.id)} />
                   </TableCell>
                 </TableRow>

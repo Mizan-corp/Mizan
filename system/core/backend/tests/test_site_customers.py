@@ -252,9 +252,17 @@ class CustomerOrderTests(unittest.IsolatedAsyncioTestCase):
         customer = make_customer()
         db = db_with(result_one(customer), result_scalars([make_order()]))
         user = SimpleNamespace(tenant_id=TID)
-        out = await customers.customer_orders(customer_id=customer.id, db=db, user=user)
+        stages = [{"id": "pending", "name": "جديد", "name_en": "New", "kind": "open", "public": 1, "hidden": False,
+                   "required": True, "notify": False},
+                  {"id": "confirmed", "name": "اتأكد", "name_en": "Accepted", "kind": "active", "public": 2,
+                   "hidden": False, "required": False, "notify": True}]
+        with patch.object(customers, "_stages", AsyncMock(return_value=stages)):
+            out = await customers.customer_orders(customer_id=customer.id, db=db, user=user)
         self.assertEqual(len(out["items"]), 1)
         self.assertEqual(out["items"][0]["order_number"], "WEB-1001")
+        # The workspace's stage names come with the orders (ERP-GAPS G3): renamed «اتأكد» / "Accepted".
+        self.assertEqual([(st["id"], st["name"], st["name_en"]) for st in out["stages"]],
+                         [("pending", "جديد", "New"), ("confirmed", "اتأكد", "Accepted")])
         self.assertEqual(out["items"][0]["items"][0]["product_name"], "عصير")
         query = compiled(db.execute.call_args_list[1][0][0])
         self.assertIn(TID.hex, query.replace("-", ""))

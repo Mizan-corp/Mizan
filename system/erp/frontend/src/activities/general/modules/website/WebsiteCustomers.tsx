@@ -19,14 +19,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/kit/table";
-import { ORDER_STATUS_LABELS, money, orderDate } from "./WebsiteOrders";
+import { useUILang } from "@app/platform/site/studio/uiStrings";
+import { money, orderDate } from "./WebsiteOrders";
+import { stageLabel } from "./stageNames";
 import {
   createSiteCustomersClient,
   type PendingCode,
   type SenderStatus,
   type SiteCustomerRow,
 } from "./siteCustomers";
-import type { SiteOrder } from "./siteOrders";
+import type { OrderStage, SiteOrder } from "./siteOrders";
 
 function remainingLabel(code: PendingCode, elapsedSeconds: number): string {
   const left = Math.max(0, code.seconds_left - elapsedSeconds);
@@ -42,6 +44,8 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
   const [now, setNow] = useState(() => Date.now());
   const [openId, setOpenId] = useState<string | null>(null);
   const [orders, setOrders] = useState<SiteOrder[] | null>(null);
+  // The workspace's stages, so each order reads as the orders list names it (ERP-GAPS G3).
+  const [stages, setStages] = useState<OrderStage[]>([]);
   const [ordersStatus, setOrdersStatus] = useState<"loading" | "error" | "ready">("ready");
   const [sender, setSender] = useState<SenderStatus | null>(null);
   const api = useMemo(() => createSiteCustomersClient({ baseUrl: apiBase }), [apiBase]);
@@ -99,6 +103,7 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
       try {
         const res = await api.customerOrders(customer.id);
         setOrders(res.items);
+        setStages(res.stages ?? []);
         setOrdersStatus("ready");
       } catch {
         setOrdersStatus("error");
@@ -215,6 +220,7 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
                     customer={customer}
                     open={openId === customer.id}
                     orders={openId === customer.id ? orders : null}
+                    stages={stages}
                     ordersStatus={ordersStatus}
                     onToggle={() => void toggleOrders(customer)}
                   />
@@ -232,15 +238,18 @@ function CustomerRows({
   customer,
   open,
   orders,
+  stages,
   ordersStatus,
   onToggle,
 }: {
   customer: SiteCustomerRow;
   open: boolean;
   orders: SiteOrder[] | null;
+  stages: OrderStage[];
   ordersStatus: "loading" | "error" | "ready";
   onToggle: () => void;
 }) {
+  const lang = useUILang();
   return (
     <>
       <TableRow>
@@ -276,9 +285,7 @@ function CustomerRows({
                     </span>
                     <span className="text-muted-foreground">{orderDate(order.created_at)}</span>
                     <span>{money(order.total_amount)}</span>
-                    <Badge variant="secondary">
-                      {ORDER_STATUS_LABELS[order.status] ?? order.status}
-                    </Badge>
+                    <Badge variant="secondary">{stageLabel(stages, order.status, lang)}</Badge>
                   </li>
                 ))}
               </ul>

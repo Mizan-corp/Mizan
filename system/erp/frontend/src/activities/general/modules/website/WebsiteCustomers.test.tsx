@@ -21,6 +21,7 @@ vi.mock("./siteCustomers", () => ({
 }));
 
 import WebsiteCustomers from "./WebsiteCustomers";
+import { setUILang } from "@app/platform/site/studio/uiStrings";
 
 const code = {
   id: "c1",
@@ -100,6 +101,31 @@ describe("WebsiteCustomers", () => {
     // Collapsing drops the order list again.
     fireEvent.click(screen.getByRole("button", { name: "طلبات +201012345678" }));
     await waitFor(() => expect(screen.queryByText("WEB-1001")).toBeNull());
+  });
+
+  // ERP-GAPS G3: the panel used fixed names; it now names each order's stage as the shop does.
+  it("names each order's stage as the shop named it, in English on an English screen", async () => {
+    const stages = [
+      { id: "pending", name: "جديد", name_en: "New", kind: "open", hidden: false },
+      { id: "confirmed", name: "اتأكد", name_en: "Accepted", kind: "active", hidden: false },
+    ];
+    state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
+    state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
+    state.customerOrders.mockResolvedValue({ items: [order], stages });
+    render(<WebsiteCustomers apiBase="/api" />);
+    fireEvent.click(await screen.findByRole("button", { name: "طلبات +201012345678" }));
+    expect(await screen.findByText("اتأكد")).toBeTruthy();
+    expect(screen.queryByText("مؤكد")).toBeNull();
+    cleanup();
+
+    setUILang("en");
+    try {
+      render(<WebsiteCustomers apiBase="/api" />);
+      fireEvent.click(await screen.findByRole("button", { name: "طلبات +201012345678" }));
+      expect(await screen.findByText("Accepted")).toBeTruthy();
+    } finally {
+      setUILang("ar");
+    }
   });
 
   it("says which channel carries codes and when WhatsApp is down", async () => {
