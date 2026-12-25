@@ -39,7 +39,7 @@ from app.platform.site.models import SiteCustomer, SiteCustomerCode
 from app.platform.site.phone_match import phone_digits, phone_tail_expr
 from app.platform.tenancy.context import current_tenant_id
 
-from .orders import _order
+from .orders import _order, _stage_out, _stages
 
 customers_router = APIRouter(prefix="/site/customers", tags=["Site customers"])
 
@@ -234,4 +234,6 @@ async def customer_orders(
         .order_by(StorefrontOrder.created_at.desc())
         .limit(_MAX_CUSTOMER_ORDERS)
     )).scalars().all()
-    return {"items": [_order(o) for o in orders]}
+    # The workspace's stages too, so the panel names each order's stage as the orders list does
+    # (renamed in Settings › Stages, in Arabic and English).
+    return {"items": [_order(o) for o in orders], "stages": [_stage_out(st) for st in await _stages(db)]}

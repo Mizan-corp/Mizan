@@ -275,6 +275,26 @@ describe("WebsiteOrders", () => {
     expect(screen.queryByRole("region", { name: "تفاصيل الطلب WEB-1001" })).toBeNull();
   });
 
+  // The stage names follow the screen's language (ERP-GAPS G3: a stage is renamed in Arabic and English).
+  it("names the stages in English on an English screen", async () => {
+    const stages = [
+      { id: "pending", name: "جديد", name_en: "New", kind: "open", hidden: false },
+      { id: "confirmed", name: "اتأكد", name_en: "Accepted", kind: "active", hidden: false },
+      { id: "cancelled", name: "ملغي", name_en: null, kind: "cancelled", hidden: false },
+    ];
+    setUILang("en");
+    try {
+      state.listOrders.mockResolvedValue({ items: [{ ...order, moves: [{ id: "confirmed", how: "forward" }, { id: "cancelled", how: "cancel" }] }],
+        page: 1, page_size: 50, statuses: STATUSES, stages });
+      render(<WebsiteOrders apiBase="/api" />);
+      const select = (await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" })) as HTMLSelectElement;
+      // A stage with no English name keeps its Arabic one.
+      expect(Array.from(select.options).map((o) => o.text)).toEqual(["New", "Accepted", "ملغي"]);
+    } finally {
+      setUILang("ar");
+    }
+  });
+
   // sf7 (Wirya acceptance of #497): an order placed before the stage history began has no moves
   // recorded, and its details said it had never left its first stage.
   it("says where an order older than the stage history is and when the history starts", async () => {

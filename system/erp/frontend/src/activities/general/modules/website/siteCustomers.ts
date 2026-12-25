@@ -2,7 +2,7 @@
 // app/platform/site/customers.py): the pending one-time codes the merchant reads
 // out while the merchant-visible sender is the only one enabled, the workspace's
 // customers, and one customer's orders.
-import { siteJsonRequest, type SiteOrder } from "./siteOrders";
+import { siteJsonRequest, type OrderStage, type SiteOrder } from "./siteOrders";
 
 export type PendingCode = {
   id: string;
@@ -39,6 +39,8 @@ export type SiteCustomersList = {
 
 export type SiteCustomerOrders = {
   items: SiteOrder[];
+  /** The workspace's website order stages, with the names it gave them (ERP-GAPS G3). */
+  stages?: OrderStage[];
 };
 
 export type SenderStatus = {
