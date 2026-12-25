@@ -170,8 +170,10 @@ export function deliveryText(i:OrderItem,lang:'ar'|'en'):string{
  if(i.delivery==='pickup')return t('استلام من المحل');
  if(!i.zone)return '';
  const fee=i.fee&&i.fee>0?money(i.fee,lang):t('التوصيل مجاني');
- // The zone in the screen's language: its English name on an English screen when it has one.
- return tf('التوصيل لـ «{zone}»: {fee}',{zone:lang==='en'&&i.zone_en?i.zone_en:i.zone,fee});
+ // The zone in the screen's language: its English name on an English screen when it has one. The
+ // name is isolated (FSI…PDI): an Arabic one in an English line took the fee into its run (sf5).
+ const zone=lang==='en'&&i.zone_en?i.zone_en:i.zone;
+ return tf('التوصيل لـ «{zone}»: {fee}',{zone:`\u2068${zone}\u2069`,fee});
 }
 
 export function money(amount:number,lang:'ar'|'en'):string{

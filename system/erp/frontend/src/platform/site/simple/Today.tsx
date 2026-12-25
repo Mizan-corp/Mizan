@@ -139,7 +139,7 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
    {item.kind==='order'&&item.payment==='cod'&&<span className="td-pay">{item.paid?t('اتدفع'):t('الدفع عند الاستلام')}</span>}
   </div>
   {(who||item.phone)&&<p className="td-who">{who&&<span dir="auto">{who}</span>}{who&&item.phone?' · ':''}{item.phone&&<bdi dir="ltr">{item.phone}</bdi>}</p>}
-  {item.kind==='order'&&<p className="td-what" dir="auto">{linesText(item.lines)}{deliveryText(item,lang)?<><br/><small className="td-zone">{deliveryText(item,lang)}</small></>:null}{item.address?<><br/><small>{item.address}</small></>:null}</p>}
+  {item.kind==='order'&&<p className="td-what" dir="auto">{linesText(item.lines)}{deliveryText(item,lang)?<><br/><small className="td-zone" dir={lang==='ar'?'rtl':'ltr'}>{deliveryText(item,lang)}</small></>:null}{item.address?<><br/><small>{item.address}</small></>:null}</p>}
   {item.kind==='order'&&item.note&&<p className="td-note-line" dir="auto">{tf('ملاحظة العميل: {note}',{note:item.note})}</p>}
   {item.kind==='order'&&item.stage_note&&<p className="td-note-line is-team" dir="auto">{tf(item.status==='cancelled'?'سبب الإلغاء: {note}':'ملاحظة الفريق: {note}',{note:item.stage_note})}</p>}
   {item.kind==='request'&&<p className="td-what" dir="auto">{item.service&&<b>{item.service}</b>}{item.service&&item.note?<br/>:null}{item.note}</p>}
