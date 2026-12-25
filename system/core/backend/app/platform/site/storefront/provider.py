@@ -1,4 +1,4 @@
-"""Reviewed site-owned provider. The caller owns site.manage authorization.
+"""Reviewed site-owned provider. The caller owns site.design authorization.
 
 Tenant verification is explicit even though the existing DB listener also scopes rows.
 Never return tenant/legal name as an implicit fallback or expose the full settings blob.

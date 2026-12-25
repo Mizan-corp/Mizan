@@ -5502,3 +5502,20 @@ MIGRATIONS.append(("v158_record_stages", """
     CREATE POLICY tenant_isolation ON record_stage_events
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+
+# Website permissions by area (ERP-GAPS G6, PLAN E1-02): `site.manage` is split into site.design,
+# site.orders, site.customers, site.messages and site.settings. Every role (and legacy user list)
+# that held it holds all five, so nobody loses access; the owner then narrows a role in Roles.
+MIGRATIONS.append(("v159_site_permissions", """
+    UPDATE sys_roles
+       SET grants = (SELECT jsonb_agg(DISTINCT g ORDER BY g)
+                       FROM jsonb_array_elements_text((grants - 'site.manage')
+                            || '["site.design", "site.orders", "site.customers", "site.messages", "site.settings"]'::jsonb) g)
+     WHERE grants @> '["site.manage"]'::jsonb;
+    UPDATE users
+       SET permissions = (SELECT jsonb_agg(DISTINCT g ORDER BY g)
+                            FROM jsonb_array_elements_text((permissions - 'site.manage')
+                                 || '["site.design", "site.orders", "site.customers", "site.messages", "site.settings"]'::jsonb) g)
+     WHERE jsonb_typeof(permissions) = 'array' AND permissions @> '["site.manage"]'::jsonb;
+"""))

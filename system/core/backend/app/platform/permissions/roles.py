@@ -85,6 +85,11 @@ ROLE_IMPLIED_PERMISSIONS = {
 }
 FULL_ACCESS_ROLES = ("admin", "owner", "superadmin")  # held everything through a role-name bypass
 
+# Website permissions by area (ERP-GAPS G6): the one `site.manage` was split in five, and whoever
+# held it holds all five (migration v159_site_permissions does the same to stored roles).
+SITE_AREAS = ("site.design", "site.orders", "site.customers", "site.messages", "site.settings")
+SPLIT_PERMISSIONS = {"site.manage": SITE_AREAS}
+
 
 def standard_permissions(role: str) -> list[str]:
     """A standard role's permissions. admin: every declared permission (no "*")."""

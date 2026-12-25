@@ -75,7 +75,7 @@ async def _env() -> tuple[dict, str, uuid.UUID]:
     CREATED.append(t)
     slug = f"simple-{t.hex[:8]}"
     current_tenant_id.set(None)
-    grants = sorted(set(standard_permissions("manager")) | {"site.manage", "helpdesk:manage", "helpdesk:view"})
+    grants = sorted(set(standard_permissions("manager")) | {"site.design", "helpdesk:manage", "helpdesk:view"})
     async with AsyncSessionLocal() as s:
         s.add(Tenant(id=t, name=f"S {t.hex[:6]}", slug=slug, status="active", sector="retail",
                      active_modules=["inventory", "sales", "pos", "purchases", "contacts", "finance", "helpdesk"]))

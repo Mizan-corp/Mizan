@@ -94,7 +94,7 @@ async def _sample_route_category(db, ctx, tree):
 
 
 @router.post("/preview")
-async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.manage"))):
+async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.design"))):
     from app.framework.manifest import page_problems
     from app.framework.storefront_runtime import ProjectionInvalid, SourceUnavailable
     from app.platform.site import service

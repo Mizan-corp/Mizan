@@ -158,7 +158,7 @@ class KitFollowsTheFlagTests(unittest.TestCase):
         app = FastAPI()
 
         async def user():
-            return SimpleNamespace(id=uuid.uuid4(), full_name='Owner', tenant_id=T, effective_permissions=frozenset({'site.manage'}))
+            return SimpleNamespace(id=uuid.uuid4(), full_name='Owner', tenant_id=T, effective_permissions=frozenset({'site.design'}))
 
         async def db():
             yield MagicMock()
@@ -185,7 +185,7 @@ class OptInRouteTests(unittest.TestCase):
     def setUp(self):
         from app.platform.site.simple_opt_in import router
 
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         self.row = None
         self.added = []
         self.db = MagicMock()
@@ -259,7 +259,7 @@ class OptInRouteTests(unittest.TestCase):
         self.assertEqual(self.client.put('/site/simple/opt-in', json={'enabled': True}).status_code, 200)
         self.audit.assert_not_awaited()
 
-    def test_it_needs_site_manage(self):
+    def test_it_needs_site_design(self):
         self.perms = {'inventory'}
         self.assertEqual(self.client.put('/site/simple/opt-in', json={'enabled': True}).status_code, 403)
         self.assertEqual(self.added, [])

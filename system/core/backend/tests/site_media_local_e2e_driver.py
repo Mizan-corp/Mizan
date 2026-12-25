@@ -57,7 +57,7 @@ async def main():
         r = await c.get("/api/site/media", headers={"x-e2e-tenant": T2})
         check("other workspace sees empty library", r.json()["items"] == [], r.json())
         r = await c.get("/api/site/media", headers={"x-e2e-noperm": "1"})
-        check("no site.manage -> 403", r.status_code == 403, r.status_code)
+        check("no site.design -> 403", r.status_code == 403, r.status_code)
         r = await c.delete(f"/api/site/media/{item['id']}", headers={"x-e2e-tenant": T2})
         check("other workspace delete -> 404", r.status_code == 404, r.status_code)
 

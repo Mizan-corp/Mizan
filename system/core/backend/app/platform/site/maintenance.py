@@ -3,7 +3,7 @@
 The records are website-side (G11): the merchant books devices that arrive by phone or
 in person, moves them along the repair ladder (setting the customer-visible and internal notes with each move) and
 cancels wrong records - editing the booking itself and deleting stay out of v1 (docs/studio-maintenance-tracking-design.md, D3). The visitor
-side is only the code+phone lookup (slice 3). Every route is guarded by site.manage and
+side is only the code+phone lookup (slice 3). Every route is guarded by site.orders and
 filtered by the caller's workspace, exactly like the orders surface.
 """
 from __future__ import annotations
@@ -87,7 +87,7 @@ async def list_maintenance(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     tid = _tenant_id(user)
     stmt = select(SiteMaintenanceRequest).where(SiteMaintenanceRequest.tenant_id == tid)
@@ -116,7 +116,7 @@ async def list_maintenance(
 async def create_maintenance(
     payload: MaintenanceIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     tid = _tenant_id(user)
     request = SiteMaintenanceRequest(
@@ -140,7 +140,7 @@ async def update_maintenance_step(
     request_id: uuid.UUID,
     payload: MaintenanceStepIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     request = await _own_request(db, request_id, user)
     if request.cancelled_at is not None:
@@ -158,7 +158,7 @@ async def update_maintenance_step(
 async def cancel_maintenance(
     request_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     from datetime import datetime, timezone
 

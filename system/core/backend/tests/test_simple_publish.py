@@ -35,7 +35,7 @@ from app.platform.tenancy.context import current_tenant_id  # noqa: E402
 
 TENANT = uuid.UUID('a1b975ac-32ac-4813-9b35-e43069616c5f')
 USER = SimpleNamespace(id=uuid.UUID('0f0f0f0f-0000-4000-8000-000000000001'), full_name='Owner',
-                       effective_permissions=frozenset({'site.manage'}))
+                       effective_permissions=frozenset({'site.design'}))
 HOST, SLUG = 'wirya-c.shop.test', 'wirya'
 AUDIENCE = site_service.AUDIENCE_POLICY_CONNECTED
 
@@ -444,7 +444,7 @@ class Press(Base):
 class Routes(unittest.TestCase):
     def setUp(self):
         from app.platform.site.simple import router as simple_router
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         app = FastAPI()
 
         async def user():
@@ -466,7 +466,7 @@ class Routes(unittest.TestCase):
     def body(self):
         return {'audience_version': AUDIENCE, 'state_token': 'a' * 64}
 
-    def test_publishing_needs_site_manage(self):
+    def test_publishing_needs_site_design(self):
         self.perms = {'inventory'}
         self.assertEqual(self.client.post('/site/simple/publish', json=self.body()).status_code, 403)
         self.assertEqual(self.client.get('/site/simple/publish').status_code, 403)

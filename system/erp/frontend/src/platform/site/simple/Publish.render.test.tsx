@@ -36,7 +36,7 @@ const json=(status:number,data:unknown)=>new Response(JSON.stringify(data),{stat
 beforeEach(()=>{
  calls=[];
  routes={
-  'GET /auth/me':()=>({json:{permissions:['site.manage','inventory']}}),
+  'GET /auth/me':()=>({json:{permissions:['site.design','inventory']}}),
   'GET /site/module-settings/inventory/simple':()=>({status:404,json:{}}),
   'GET /site/module-settings/inventory/choices':()=>({json:{products:{items:[]},categories:{items:[]}}}),
   'GET /site/settings':()=>({json:{value:{}}}),

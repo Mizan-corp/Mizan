@@ -42,7 +42,7 @@ class PreviewRouteTests(unittest.TestCase):
     def setUp(self):
         from app.platform.site.simple.preview import router
 
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         self.flag = True
         self.page = SimpleNamespace(id=PAGE, status='published', titles={'ar': 'المتجر', 'en': 'Shop'},
                                     draft_tree=heading_tree('مسودة', 'Draft'), published_tree=heading_tree('منشور', 'Live'))
@@ -129,7 +129,7 @@ class PreviewRouteTests(unittest.TestCase):
         self.page.status = 'draft'
         self.perms = {'inventory'}
         self.assertEqual(self.post().status_code, 403)
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         self.assertEqual(self.post(language='fr').status_code, 422)
         self.assertEqual(self.post(extra=1).status_code, 422)
 

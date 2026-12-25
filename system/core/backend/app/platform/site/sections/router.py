@@ -18,5 +18,5 @@ sections_router = APIRouter(prefix="/site/sections", tags=["Site sections"])
 
 @sections_router.get("")
 async def list_section_types(db: AsyncSession = Depends(get_db),
-                             user: User = Depends(require_perm("site.manage"))):
+                             user: User = Depends(require_perm("site.design"))):
     return registry_schema(registry().available(await get_active_modules(db)).values())

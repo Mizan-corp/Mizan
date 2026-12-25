@@ -1,7 +1,7 @@
 """Site pages (ADR-015 S2/S3): the studio's page list, drafts, publish and revisions.
 
 Mounted by the framework loader from this module's manifest (kind: platform, like themes).
-Every route needs the workspace permission this module declares (site.manage); rows are
+Every route needs site.design, the site module's permission for pages and publishing; rows are
 workspace-scoped by the tenancy layer (TenantScoped + RLS).
 """
 from __future__ import annotations
@@ -82,13 +82,13 @@ def _revision(rev) -> dict:
 
 @pages_router.get("")
 async def list_pages(kind: Literal["page", "template", "group", "site"] = "page", db: AsyncSession = Depends(get_db),
-                     user: User = Depends(require_perm("site.manage"))):
+                     user: User = Depends(require_perm("site.design"))):
     return {"items": [_summary(p) for p in await service.list_pages(db, kind)]}
 
 
 @pages_router.post("", status_code=201)
 async def create_page(data: PageIn, db: AsyncSession = Depends(get_db),
-                      user: User = Depends(require_perm("site.manage"))):
+                      user: User = Depends(require_perm("site.design"))):
     page = await service.create_page(db, slug=data.slug, titles=data.titles, tree=data.tree,
                                      kind=data.kind, template=data.template)
     return _detail(page)
@@ -96,32 +96,32 @@ async def create_page(data: PageIn, db: AsyncSession = Depends(get_db),
 
 @pages_router.get("/{page_id}")
 async def get_page(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                   user: User = Depends(require_perm("site.manage"))):
+                   user: User = Depends(require_perm("site.design"))):
     return _detail(await service.get_page(db, page_id))
 
 
 @pages_router.put("/{page_id}/draft")
 async def save_draft(page_id: uuid.UUID, data: DraftIn, db: AsyncSession = Depends(get_db),
-                     user: User = Depends(require_perm("site.manage"))):
+                     user: User = Depends(require_perm("site.design"))):
     """Save and autosave: the draft only (page-engine.md)."""
     return _detail(await service.save_draft(db, page_id, tree=data.tree, titles=data.titles, expected_token=data.expected_token))
 
 
 @pages_router.post("/{page_id}/publish")
 async def publish(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                  user: User = Depends(require_perm("site.manage"))):
+                  user: User = Depends(require_perm("site.design"))):
     return _detail(await service.publish(db, page_id, user.id))
 
 
 @site_router.post("/publish")
-async def publish_site(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def publish_site(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
     """«انشر»: every changed schema-2 document and the site document in one transaction (ADR-021 D7)."""
     return await service.publish_site(db, user.id, getattr(user, "full_name", None))
 
 
 @pages_router.put("/{page_id}/titles")
 async def rename_page(page_id: uuid.UUID, data: TitlesIn, db: AsyncSession = Depends(get_db),
-                      user: User = Depends(require_perm("site.manage"))):
+                      user: User = Depends(require_perm("site.design"))):
     """Rename a page (its titles per language). The address and both trees are untouched,
     and a published page keeps its public title until the next publish."""
     return _detail(await service.rename_page(db, page_id, titles=data.titles))
@@ -129,61 +129,61 @@ async def rename_page(page_id: uuid.UUID, data: TitlesIn, db: AsyncSession = Dep
 
 @pages_router.get("/{page_id}/revisions")
 async def revisions(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                    user: User = Depends(require_perm("site.manage"))):
+                    user: User = Depends(require_perm("site.design"))):
     return {"items": [_revision(r) for r in await service.list_revisions(db, page_id)]}
 
 
 @pages_router.post("/{page_id}/rollback/{revision_id}")
 async def rollback(page_id: uuid.UUID, revision_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                   user: User = Depends(require_perm("site.manage"))):
+                   user: User = Depends(require_perm("site.design"))):
     return _detail(await service.rollback(db, page_id, revision_id))
 
 
 @pages_router.post("/{page_id}/home")
 async def set_home(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                   user: User = Depends(require_perm("site.manage"))):
+                   user: User = Depends(require_perm("site.design"))):
     return _detail(await service.set_home_page(db, page_id))
 
 
 @pages_router.delete("/{page_id}/home")
 async def clear_home(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                     user: User = Depends(require_perm("site.manage"))):
+                     user: User = Depends(require_perm("site.design"))):
     return _detail(await service.clear_home_page(db, page_id))
 
 
 @pages_router.get("/{page_id}/draft-snapshots")
 async def draft_snapshots(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                          user: User = Depends(require_perm("site.manage"))):
+                          user: User = Depends(require_perm("site.design"))):
     return {"items": [_draft_snapshot(s) for s in await service.list_draft_snapshots(db, page_id)]}
 
 
 @pages_router.post("/{page_id}/draft-snapshots/{snapshot_id}/restore")
 async def restore_draft_snapshot(page_id: uuid.UUID, snapshot_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                                 user: User = Depends(require_perm("site.manage"))):
+                                 user: User = Depends(require_perm("site.design"))):
     return _detail(await service.restore_draft_snapshot(db, page_id, snapshot_id, user.id))
 
 
 @pages_router.post("/{page_id}/discard-draft")
 async def discard_draft(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                        user: User = Depends(require_perm("site.manage"))):
+                        user: User = Depends(require_perm("site.design"))):
     return _detail(await service.discard_draft(db, page_id, user.id))
 
 
 @pages_router.post("/{page_id}/archive")
 async def archive(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                  user: User = Depends(require_perm("site.manage"))):
+                  user: User = Depends(require_perm("site.design"))):
     return _summary(await service.archive(db, page_id))
 
 
 @pages_router.post("/{page_id}/reopen")
 async def reopen(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                 user: User = Depends(require_perm("site.manage"))):
+                 user: User = Depends(require_perm("site.design"))):
     return _summary(await service.reopen(db, page_id))
 
 
 @pages_router.get("/{page_id}/public-access")
 async def get_public_access(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                            user: User = Depends(require_perm("site.manage"))):
+                            user: User = Depends(require_perm("site.design"))):
     """Anonymous-access state for this page on the deployment's public host."""
     return await service.get_public_access(db, page_id)
 
@@ -191,7 +191,7 @@ async def get_public_access(page_id: uuid.UUID, db: AsyncSession = Depends(get_d
 @pages_router.put("/{page_id}/public-access")
 async def put_public_access(page_id: uuid.UUID, data: service.PublicAccessIn,
                             db: AsyncSession = Depends(get_db),
-                            user: User = Depends(require_perm("site.manage"))):
+                            user: User = Depends(require_perm("site.design"))):
     """Synthetic scope only: pins allow_connected_data=False and the
     deployment's own configured host; see service.set_public_access."""
     return await service.set_public_access(db, page_id, enabled=data.enabled, user_id=user.id)
@@ -200,7 +200,7 @@ async def put_public_access(page_id: uuid.UUID, data: service.PublicAccessIn,
 @pages_router.put("/{page_id}/connected-data-access")
 async def put_connected_data_access(page_id: uuid.UUID, data: service.ConnectedAccessIn,
                                     db: AsyncSession = Depends(get_db),
-                                    user: User = Depends(require_perm("site.manage"))):
+                                    user: User = Depends(require_perm("site.design"))):
     """The separately approved connected-data scope: dry-runs the published
     tree through the trusted registries and module consent machinery, then
     pins allow_connected_data=True with the exact approved source set. The
@@ -216,7 +216,7 @@ class SettingsIn(BaseModel):
 
 
 @settings_router.get("")
-async def get_settings(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def get_settings(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
     """The workspace's durable theme and chrome; {} when never saved. `resolved` and
     `base` are read-only views for previews: what visitors get (the workspace theme
     base merged under the stored settings for follow-workspace sites) and the base
@@ -229,7 +229,7 @@ async def get_settings(db: AsyncSession = Depends(get_db), user: User = Depends(
 
 @settings_router.put("")
 async def put_settings(data: SettingsIn, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_perm("site.manage"))):
+                       user: User = Depends(require_perm("site.design"))):
     value = await service.put_settings(db, value=data.value, expected_token=data.expected_token)
     return {"value": value, "resolved": await service.resolved_settings(db),
             "base": await service.workspace_theme_base(db),

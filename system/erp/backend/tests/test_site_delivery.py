@@ -14,7 +14,7 @@ from tests.test_site_order_warehouse import _shop
 
 
 async def _workspace() -> dict:
-    """A shop whose admin holds site.manage (test_site_order_warehouse._shop)."""
+    """A shop whose admin holds every site area (test_site_order_warehouse._shop)."""
     env = await _shop()
     return {**env, "h": _auth(env["admin"], env["tenant_id"])}
 
@@ -123,7 +123,7 @@ async def test_a_zone_keeps_its_delivery_days_and_the_order_its_english_name():
 
 
 async def test_the_shops_warranty_and_returns_lines():
-    # sf2 trial gap c: one line each, both languages, empty is none; site.manage only.
+    # sf2 trial gap c: one line each, both languages, empty is none; site.settings only.
     env = await _workspace()
     h = env["h"]
     async with _client() as c:

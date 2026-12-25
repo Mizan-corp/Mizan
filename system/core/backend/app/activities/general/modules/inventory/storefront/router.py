@@ -24,13 +24,13 @@ async def read(db):
     if current_tenant_id.get() is None or 'inventory' not in await get_active_modules(db):raise HTTPException(422,'Inventory unavailable.')
     row=await db.scalar(select(StoreSetting).where(StoreSetting.tenant_id==current_tenant_id.get(),StoreSetting.key==SETTING_KEY));return row,row.value if row else None
 @router.get('')
-async def get_publication(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('inventory'))):
+async def get_publication(db=Depends(get_db),_=Depends(require_perm('site.design')),__=Depends(require_perm('inventory'))):
     row,raw=await read(db)
     try:value=publication_ids(raw)
     except SourceUnavailable:raise HTTPException(422,'Stored catalog selection is invalid.') from None
     return {'value':{k:[str(x) for x in v] for k,v in value.items()},'edit_token':token(raw)}
 @router.put('')
-async def put_publication(data:PublicationIn,db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('inventory'))):
+async def put_publication(data:PublicationIn,db=Depends(get_db),_=Depends(require_perm('site.design')),__=Depends(require_perm('inventory'))):
     tid=current_tenant_id.get()
     if tid is None:raise HTTPException(422,'Explicit workspace required.')
     await db.execute(select(Tenant.id).where(Tenant.id==tid).with_for_update())
@@ -65,7 +65,7 @@ async def put_publication(data:PublicationIn,db=Depends(get_db),_=Depends(requir
     return {'value':{k:v for k,v in value.items() if k!='schema'},'edit_token':token(encoded),'dropped':dropped}
 
 @router.get('/choices')
-async def choices(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('inventory'))):
+async def choices(db=Depends(get_db),_=Depends(require_perm('site.design')),__=Depends(require_perm('inventory'))):
     row,raw=await read(db)
     tid=current_tenant_id.get();out={}
     for kind,model in [('products',Product),('categories',Category)]:
@@ -161,7 +161,7 @@ def card_value(policy):
     return {**policy,'products':[str(x) for x in policy['products']]}
 
 @router.get('/cards')
-async def get_cards(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('inventory'))):
+async def get_cards(db=Depends(get_db),_=Depends(require_perm('site.design')),__=Depends(require_perm('inventory'))):
     from .cards import stored_policy
     row,raw=await card_read(db)
     try:value=card_value(stored_policy(raw))
@@ -174,7 +174,7 @@ async def get_cards(db=Depends(get_db),_=Depends(require_perm('site.manage')),__
     return {'value':value,'edit_token':token(raw)}
 
 @router.put('/cards')
-async def put_cards(data:CardPublicationIn,db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('inventory'))):
+async def put_cards(data:CardPublicationIn,db=Depends(get_db),_=Depends(require_perm('site.design')),__=Depends(require_perm('inventory'))):
     # New saves stamp v4: the first wording that names category membership
     # linkage and URL-selected product detail retrieval, adding the explicit
     # show_description field, on top of v3's public pages, previews, cards,

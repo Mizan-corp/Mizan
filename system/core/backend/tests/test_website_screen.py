@@ -3,7 +3,8 @@
 The editor was reachable only by being handed /studio-preview.html?page=<id>: the
 website module declared no screens at all, so the menu resolver had nothing to place
 and /website was not a route the shell knew. The screen now lives in the module's
-manifest, gated on the module being installed and on the role holding site.manage.
+manifest, gated on the module being installed and on the role holding any of the site's areas (site.design,
+site.orders, site.customers, site.messages, site.settings).
 
 Pins both sides of the gate: offered when the module is installed and the role may
 manage the site, and absent when either is missing, so no other tenant's menu changes.
@@ -48,7 +49,7 @@ class WebsiteScreenTests(unittest.TestCase):
         self.assertNotIn("/website", _paths(out))
 
     def test_not_offered_when_the_role_may_not_manage_the_site(self):
-        perms = frozenset(p for p in ALL if p != "site.manage")
+        perms = frozenset(p for p in ALL if not p.startswith("site."))
         out = screens.resolve({}, "general", "owner", perms, _modules())
         self.assertNotIn("/website", _paths(out))
 

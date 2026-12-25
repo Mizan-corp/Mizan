@@ -49,7 +49,7 @@ async def cleanup_db_connections():
 
 async def _shop() -> dict:
     """A fresh shop: no warehouse, an admin employee (no default warehouse), a clerk with
-    site.manage only, and two products: one never stocked (untracked) and one tracked."""
+    site.orders only, and two products: one never stocked (untracked) and one tracked."""
     t = uuid.uuid4()
     current_tenant_id.set(None)
     async with AsyncSessionLocal() as s:
@@ -60,7 +60,7 @@ async def _shop() -> dict:
                      password_hash=hash_password("Pass12345!"), permissions=standard_permissions("admin"),
                      is_active=True)
         clerk = User(id=uuid.uuid4(), tenant_id=t, username=f"clk_{t.hex[:8]}", full_name="Clerk", role="cashier",
-                     password_hash=hash_password("Pass12345!"), permissions=["site.manage"], is_active=True)
+                     password_hash=hash_password("Pass12345!"), permissions=["site.orders"], is_active=True)
         mouse = Product(id=uuid.uuid4(), tenant_id=t, name="ماوس", code=f"M-{t.hex[:6]}",
                         retail_price=Decimal("265"), cost_price=Decimal("200"), stock_status="untracked", is_active=True)
         cable = Product(id=uuid.uuid4(), tenant_id=t, name="كابل", code=f"C-{t.hex[:6]}",
@@ -111,7 +111,7 @@ async def test_first_confirm_on_a_shop_without_a_warehouse_makes_one_then_goes_t
         assert state == {"warehouse": None, "warehouses": [], "any_warehouse": False, "can_create": True,
                          "suggested_name": "المحل"}
 
-        # A clerk with site.manage only may not make a warehouse (Inventory's `settings`).
+        # A clerk with site.orders only may not make a warehouse (Inventory's `settings`).
         clerk = _auth(env["clerk"], env["tenant_id"])
         assert (await c.get("/site/orders/stock-warehouse", headers=clerk)).json()["can_create"] is False
         r = await c.post("/site/orders/stock-warehouse", json={"create": True}, headers=clerk)

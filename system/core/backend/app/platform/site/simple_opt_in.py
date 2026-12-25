@@ -31,7 +31,7 @@ class OptInIn(BaseModel):
 
 
 @router.put("/opt-in")
-async def put_opt_in(data: OptInIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def put_opt_in(data: OptInIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
     from app.platform.audit.service import log
     from app.platform.settings.models import StoreSetting
 

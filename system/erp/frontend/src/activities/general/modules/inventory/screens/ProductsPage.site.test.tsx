@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // «يظهر في الموقع» on the products page (ADR-017 D3.4): the form's switch, the list's mark and
 // ticks, and the shop-wide «اعرض الأسعار» / «اعرض الصور». They show only where the server says the
-// switches apply (the Simple Studio is on and the user holds site.manage and inventory); the
+// switches apply (the Simple Studio is on and the user holds site.design and inventory); the
 // switch is written after the product saves, and a refused switch reads as "saved, but not put on
 // the site", never as a refused product.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
 const state = vi.hoisted(() => ({
-  perms: new Set<string>(["inventory", "site.manage"]),
+  perms: new Set<string>(["inventory", "site.design"]),
   get: vi.fn(),
   put: vi.fn(),
   post: vi.fn(),
@@ -87,7 +87,7 @@ async function openNewForm() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  state.perms = new Set(["inventory", "site.manage"]);
+  state.perms = new Set(["inventory", "site.design"]);
 });
 
 describe("the products page where the site switches do not apply", () => {
@@ -101,7 +101,7 @@ describe("the products page where the site switches do not apply", () => {
     expect(screen.queryByText("يظهر في الموقع")).toBeNull();
   });
 
-  it("does not even ask without site.manage", async () => {
+  it("does not even ask without site.design", async () => {
     state.perms = new Set(["inventory"]);
     serve(SITE);
     mount();

@@ -352,7 +352,7 @@ class Press(Base):
 class Routes(unittest.TestCase):
     def setUp(self):
         from app.platform.site.simple import router as simple_router
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         app = FastAPI()
 
         async def user():
@@ -371,7 +371,7 @@ class Routes(unittest.TestCase):
     def tearDown(self):
         self.flag.stop()
 
-    def test_every_route_needs_site_manage(self):
+    def test_every_route_needs_site_design(self):
         self.perms = {'inventory'}
         for method, path in (('GET', '/site/simple/menu'), ('PUT', '/site/simple/menu'), ('POST', '/site/simple/menu/discard'),
                              ('GET', '/site/simple/translations'), ('PUT', '/site/simple/translations')):

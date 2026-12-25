@@ -225,7 +225,7 @@ async def test_the_press_route(workspace):
 
     db = workspace
     app = FastAPI()
-    perms = {"site.manage"}
+    perms = {"site.design"}
 
     async def user():
         return SimpleNamespace(id=None, full_name="Owner", effective_permissions=frozenset(perms))

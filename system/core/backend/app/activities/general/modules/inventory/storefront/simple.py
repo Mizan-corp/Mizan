@@ -363,7 +363,7 @@ class DisplayIn(BaseModel):
 
 
 @router.get("")
-async def get_simple(db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.manage")),
+async def get_simple(db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.design")),
                      __=Depends(require_perm("inventory"))):
     tid = await _workspace(db)
     return await view(db, tid, await load_records(db, tid))
@@ -373,7 +373,7 @@ async def get_simple(db: AsyncSession = Depends(get_db), _=Depends(require_perm(
 async def list_products(filter: str = Query("all", pattern="^(all|on|off|no_photo)$"),
                         q: str = Query("", max_length=100), page: int = Query(1, ge=1, le=10_000),
                         per_page: int = Query(50, ge=1, le=100),
-                        db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.manage")),
+                        db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.design")),
                         __=Depends(require_perm("inventory"))):
     """Active products with what the switches need: the name in both languages, the price, the
     picture and whether the site can show it, and whether the product is on the site."""
@@ -412,7 +412,7 @@ async def list_products(filter: str = Query("all", pattern="^(all|on|off|no_phot
 
 @router.put("/products")
 async def put_products(data: VisibilityIn, db: AsyncSession = Depends(get_db),
-                       user=Depends(require_perm("site.manage")), __=Depends(require_perm("inventory"))):
+                       user=Depends(require_perm("site.design")), __=Depends(require_perm("inventory"))):
     """«يظهر في الموقع» for one product or many. Each change is an add or a remove, so two owners
     switching different products never overwrite each other: no edit token."""
     from app.platform.audit.service import log
@@ -434,7 +434,7 @@ async def put_products(data: VisibilityIn, db: AsyncSession = Depends(get_db),
 
 @router.put("/display")
 async def put_display(data: DisplayIn, db: AsyncSession = Depends(get_db),
-                      user=Depends(require_perm("site.manage")), __=Depends(require_perm("inventory"))):
+                      user=Depends(require_perm("site.design")), __=Depends(require_perm("inventory"))):
     """«اعرض الأسعار» and «اعرض الصور» for the whole shop. Also aligns C to the products on the
     site, so this is the write that repairs a workspace whose two lists drifted apart."""
     from app.platform.audit.service import log
@@ -476,7 +476,7 @@ async def backorder_view(db: AsyncSession, tid: uuid.UUID) -> dict:
 
 
 @router.get("/backorder")
-async def get_backorder(db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.manage")),
+async def get_backorder(db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.design")),
                         __=Depends(require_perm("inventory"))):
     """How many active products there are, how many may be sold without stock, how many count
     their stock (the switch only matters for those), and how many say how long they take."""
@@ -485,7 +485,7 @@ async def get_backorder(db: AsyncSession = Depends(get_db), _=Depends(require_pe
 
 @router.put("/backorder")
 async def put_backorder(data: BackorderIn, db: AsyncSession = Depends(get_db),
-                        user=Depends(require_perm("site.manage")), __=Depends(require_perm("inventory"))):
+                        user=Depends(require_perm("site.design")), __=Depends(require_perm("inventory"))):
     """The per-product «السماح بالبيع عند نفاد المخزون» turned on for every active product at once,
     with the preparation time when given. One audit row with how many products changed."""
     from sqlalchemy import update

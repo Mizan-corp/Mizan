@@ -6,7 +6,7 @@ Same storage service, allowed types and limits as product images
 (app/framework/files.py): Vercel Blob when a token is configured, the platform database
 on serverless hosts without one (workspace_file_blobs), local disk otherwise. The plan's
 storage quota caps the aggregate (ensure_room, ADR-006 D3). No storage provisioning is
-added here. Every route needs site.manage; rows are workspace-scoped (TenantScoped + RLS),
+added here. Every route needs site.design; rows are workspace-scoped (TenantScoped + RLS),
 and list/delete additionally filter the bound workspace explicitly.
 """
 from __future__ import annotations
@@ -71,7 +71,7 @@ def _row(f: WorkspaceFile) -> dict:
 
 @media_router.get("")
 async def list_media(db: AsyncSession = Depends(get_db),
-                     user: User = Depends(require_perm("site.manage"))):
+                     user: User = Depends(require_perm("site.design"))):
     tid = current_tenant_id.get()
     rows = (await db.execute(
         select(WorkspaceFile)
@@ -85,7 +85,7 @@ async def list_media(db: AsyncSession = Depends(get_db),
 
 @media_router.post("", status_code=201)
 async def upload_media(file: UploadFile = File(...), db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_perm("site.manage"))):
+                       user: User = Depends(require_perm("site.design"))):
     content_type = (file.content_type or "").lower()
     if content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(400, "Unsupported file type. Allowed types: JPEG, PNG, GIF, WebP.")
@@ -114,7 +114,7 @@ async def upload_media(file: UploadFile = File(...), db: AsyncSession = Depends(
 
 @media_router.delete("/{file_id}", status_code=204)
 async def delete_media(file_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_perm("site.manage"))):
+                       user: User = Depends(require_perm("site.design"))):
     tid = current_tenant_id.get()
     row = (await db.execute(
         select(WorkspaceFile).where(WorkspaceFile.id == file_id, WorkspaceFile.kind == KIND,
