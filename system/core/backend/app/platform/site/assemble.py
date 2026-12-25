@@ -24,6 +24,11 @@ Rules the platform owns, not the section templates:
   addresses only from the trusted list. A target that does not resolve is not drawn.
 
 `render_page` is pure; `public_html` reads what a visitor's page needs and calls it.
+
+Styles and behaviour are files on the site's own host (D10, PLAN M1-13, `runtime_files.py`): the
+base stylesheet and one per section type on the page, hashed and cached for a year, with only the
+font faces inline; and the runtime's `core` module, which loads the modules the page's variants
+name in `data-mz-runtime`. The page carries no inline script.
 """
 from __future__ import annotations
 
@@ -42,6 +47,7 @@ from markupsafe import Markup, escape
 
 from .documents import TEMPLATES, is_schema2
 from .outside_links import allowed_outside
+from .runtime_files import scripts, stylesheet_url
 from .sections.declare import SectionType, Variant
 from .sections.kinds import TEMPLATE_ROUTES, UPLOAD, List, RichText
 from .sections.registry import SECTIONS_DIR
@@ -157,16 +163,9 @@ def environment() -> SandboxedEnvironment:
     return env
 
 
-@lru_cache(maxsize=256)
-def _css_file(path: str) -> str:
-    p = Path(path)
-    return p.read_text(encoding="utf-8").strip() if p.is_file() else ""
-
-
-def _type_css(t: SectionType, v: Variant) -> list[str]:
-    if t.folder is None:
-        return []
-    return [css for css in (_css_file(str(t.folder / "section.css")), _css_file(str(t.folder / f"{v.id}.css"))) if css]
+def _stylesheet(t: SectionType) -> str | None:
+    """The address of a section type's stylesheet (its own and its variants' rules), if it has one."""
+    return stylesheet_url(t.folder.name) if t.folder is not None else None
 
 
 # ---- One page's render ----------------------------------------------------------------------
@@ -177,7 +176,9 @@ class PageRender:
     path ("" for the home page); `served`: the paths a visitor can open, so a template's link is
     drawn only once its route answers (None: every route, for the gallery and tests); `contacts`:
     the shop's whatsapp (a wa.me link), phone, email and map link; `record_href(source, id)`: a
-    record's address, when a provider gives one; `data`: section id → slot → resolved rows."""
+    record's address, when a provider gives one; `data`: section id → slot → resolved rows. Filled
+    while drawing: `css`, the stylesheets of the section types on the page, in order; `runtime`, the
+    runtime modules their variants name."""
     lang: str
     languages: tuple[str, ...]
     link_base: str = ""
@@ -408,9 +409,9 @@ def _draw_variant(s: _Section, v: Variant, page: PageRender, *, uid: str, has_h1
     settings = {k: None for k in t.settings}
     settings.update(t.settings_defaults())
     settings.update({k: val for k, val in (section.get("settings") or {}).items() if k in t.settings})
-    for css in _type_css(t, v):
-        if css not in page.css:
-            page.css.append(css)
+    sheet = _stylesheet(t)
+    if sheet and sheet not in page.css:
+        page.css.append(sheet)
     page.runtime.update(v.runtime)
     template = environment().get_template(str(t.folder / f"{v.id}.html"))
     return template.render(
@@ -471,7 +472,7 @@ def _description(sections: list[_Section], page: PageRender) -> str:
 _DOCUMENT = (
     '<!doctype html>\n<html lang="{lang}" dir="{dir}"{runtime}>\n<head>\n<meta charset="utf-8">\n'
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>{title}</title>\n{head}'
-    '<style>{css}</style>\n</head>\n<body class="mz-site mz-theme-{theme}">\n'
+    '{styles}{scripts}</head>\n<body class="mz-site mz-theme-{theme}">\n'
     '<a class="mz-skip" href="#mz-main">{skip}</a>\n{header}\n<main id="mz-main" tabindex="-1">{h1}{main}</main>\n'
     '{footer}{phone}{overlays}</body>\n</html>\n')
 
@@ -560,14 +561,16 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
         head.append(Markup('<meta property="og:description" content="{}">\n').format(description))
     if site_name:
         head.append(Markup('<meta property="og:site_name" content="{}">\n').format(site_name))
-    base_css = _css_file(str(SECTIONS_DIR / "_base.css"))
     from .render import _font_faces  # the self-hosted faces of today's renderer, until M1-11's list
-    css = _font_faces("plex-arabic") + base_css + "".join(page.css)
+    # Critical CSS stays inline: the font faces, so the fonts start loading with the page.
+    styles = "<style>" + _font_faces("plex-arabic").replace("</", "<\\/") + "</style>\n" + "".join(
+        str(Markup('<link rel="stylesheet" href="{}">\n').format(url))
+        for url in [stylesheet_url("base"), *page.css] if url)
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
     theme = (site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
-        head="".join(head), css=css.replace("</", "<\\/"), theme=escape(theme or "classic"),
+        head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=escape(theme or "classic"),
         skip=escape(page.ui("skip")), header=header, h1=h1, main=main, **parts)
 
 

@@ -22,6 +22,7 @@ ENV PYTHONUNBUFFERED=1 \
     MIZAN_BACKENDS=/srv/mizan \
     UPLOAD_DIR=/data/uploads \
     PRIVATE_UPLOAD_DIR=/data/private_uploads \
+    MIZAN_SITE_RUNTIME=/srv/mizan/system/site-runtime \
     XDG_CACHE_HOME=/tmp/.cache
 RUN apt-get update --fix-missing && \
     apt-get install -y --no-install-recommends \
@@ -42,6 +43,9 @@ COPY owner/backend /srv/mizan/owner/backend
 COPY admin/backend /srv/mizan/admin/backend
 COPY deploy/server/asgi.py /srv/mizan/asgi.py
 COPY deploy/server/startup_clock.py /srv/mizan/startup_clock.py
+# The public runtime's sources: the pages' /_m/ addresses carry their hash (runtime_files.py).
+# The built modules are the web image's (Dockerfile.web).
+COPY system/site-runtime /srv/mizan/system/site-runtime
 USER mizan
 WORKDIR /srv/mizan
 EXPOSE 8000

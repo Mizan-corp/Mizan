@@ -7,7 +7,8 @@
     "website/frontend",
     "owner/frontend",
     "admin/frontend",
-    "installer/setup"
+    "installer/setup",
+    "system/site-runtime"
   ],
   "scripts": {
     "dev:system": "npm run dev -w system/erp/frontend",

@@ -16,17 +16,21 @@ COPY website/frontend/package.json website/frontend/
 COPY owner/frontend/package.json owner/frontend/
 COPY admin/frontend/package.json admin/frontend/
 COPY installer/setup/package.json installer/setup/
+COPY system/site-runtime/package.json system/site-runtime/
 RUN npm ci --no-audit --no-fund -w system/core/frontend -w system/erp/frontend -w website/frontend \
-      -w owner/frontend -w admin/frontend --include-workspace-root
+      -w owner/frontend -w admin/frontend -w system/site-runtime --include-workspace-root
 COPY system/core/frontend system/core/frontend
 COPY system/erp/frontend system/erp/frontend
 COPY website/frontend website/frontend
 COPY owner/frontend owner/frontend
 COPY admin/frontend admin/frontend
+COPY system/site-runtime system/site-runtime
 # The plans file billing enforces: every app prints its prices and limits from it (@/lib/plans).
 COPY system/core/backend/app/catalog/plans.json system/core/backend/app/catalog/plans.json
 COPY --from=sdk /out website/frontend/public/sdk
 RUN for app in system/erp website owner admin; do npm run build -w $app/frontend || exit 1; done
+# The public sites' runtime (ADR-021 D10): its modules in system/site-runtime/dist.
+RUN npm run build -w system/site-runtime
 # The standalone Studio (the Website module's "Open Studio" opens /studio-preview.html on the ERP host).
 # VITE_STUDIO_API makes it a hosted build: it saves and loads through the production API, same as the ERP.
 RUN cd system/erp/frontend && VITE_STUDIO_API=https://api.allmizan.live/api \
@@ -37,6 +41,16 @@ RUN cd system/erp/frontend && VITE_STUDIO_API=https://api.allmizan.live/api \
 RUN find website/frontend/dist -type f \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name '*.svg' \
       -o -name '*.xml' -o -name '*.txt' -o -name '*.json' -o -name '*.webmanifest' \) -size +1k \
       -exec gzip -9 -k -n {} +
+
+# The public sites' /_m/ files under their hashed addresses: the runtime's modules built above and
+# the page styles, laid out by the same code that writes the pages' links
+# (app/platform/site/runtime_files.py, standard library only). nginx serves them on the storefront
+# hosts (storefront-hosts.sh).
+FROM python:3.12-slim-bookworm AS site-files
+COPY system/site-runtime /repo/system/site-runtime
+COPY system/core/backend/app /repo/system/core/backend/app
+COPY --from=build /repo/system/site-runtime/dist /repo/system/site-runtime/dist
+RUN python -S /repo/system/core/backend/app/platform/site/runtime_files.py publish /out
 
 FROM nginx:1.27-alpine
 RUN rm /etc/nginx/conf.d/default.conf
@@ -64,6 +78,7 @@ COPY --from=build /repo/system/erp/frontend/dist-studio/assets/ /srv/web/system/
 COPY --from=build /repo/system/erp/frontend/dist-studio/studio-preview.html /srv/web/system/studio-preview.html
 COPY --from=build /repo/owner/frontend/dist/owner /srv/web/panels/owner
 COPY --from=build /repo/admin/frontend/dist/admin /srv/web/panels/admin
+COPY --from=site-files /out/_m /srv/web/_m
 RUN chown -R nginx:nginx /var/cache/nginx /var/log/nginx /srv/web && \
     sed -i 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf
 USER nginx

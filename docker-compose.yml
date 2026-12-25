@@ -84,9 +84,13 @@ services:
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-mailpit}
       EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-1025}
       EMAIL_SMTP_TLS: ${EMAIL_SMTP_TLS:-false}
+      # The public sites' runtime (ADR-021 D10): this API serves its /_m/ files in development,
+      # the modules once built (npm run build -w system/site-runtime).
+      MIZAN_SITE_RUNTIME: /site-runtime
     volumes:
       - ./website/backend:/app
       - ./system/core/backend/app:/shared/app
+      - ./system/site-runtime:/site-runtime:ro
     ports:
       - "8001:8000"
     depends_on:

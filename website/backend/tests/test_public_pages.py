@@ -499,20 +499,32 @@ class RealRendererChecks(unittest.TestCase):
         problems = page_problems(tree, ("en", "ar"))
         self.assertGreaterEqual(len(problems), 3)
 
-    def test_the_one_script_allowed_is_the_share_button_by_its_hash(self):
-        # sf2 trial gap d: the product page's share button is the only script, pinned by hash.
-        from app.platform.site.shop_render import SHARE_SCRIPT_HASH
-        csp = pp._HEADERS["Content-Security-Policy"]
-        self.assertIn(f"script-src '{SHARE_SCRIPT_HASH}';", csp)
-        allowed = csp.split("script-src")[1].split(";")[0]
-        self.assertNotIn("unsafe", allowed)
-        self.assertNotIn("https:", allowed)
+    def test_the_policy_is_adr_021_d10(self):
+        """Scripts only from the site's own host (the runtime's files, no inline script, no eval);
+        schema-1 pages add https: images, which their manifests may name, until they go (M1-38)."""
+        def directives(headers):
+            csp = headers["Content-Security-Policy"]
+            return {d.split()[0]: " ".join(d.split()[1:]) for d in csp.split("; ") if d.strip()}
+
+        sections = directives(pp._SECTION_HEADERS)
+        self.assertEqual(sections, {
+            "default-src": "'none'", "script-src": "'self'", "style-src": "'self' 'unsafe-inline'",
+            "img-src": "'self' data: blob:", "font-src": "'self'", "media-src": "'self'",
+            "connect-src": "'self'",
+            "frame-src": "https://www.youtube.com https://www.youtube-nocookie.com https://www.google.com "
+                         "https://maps.google.com",
+            "worker-src": "'self'", "manifest-src": "'self'", "form-action": "'self'", "base-uri": "'none'",
+            "frame-ancestors": "'none'"})
+        self.assertEqual(directives(pp._HEADERS), {**sections, "img-src": "'self' data: blob: https:"})
+        for headers in (pp._HEADERS, pp._SECTION_HEADERS):
+            self.assertEqual((headers["Cache-Control"], headers["X-Content-Type-Options"]),
+                             ("private, no-store", "nosniff"))
 
     def test_csp_permits_every_asset_the_renderer_emits(self):
         html = self._doc()
         csp = pp._HEADERS["Content-Security-Policy"]
-        self.assertEqual(re.findall(r"<script[^>]*>", html), [])  # no JS at all
-        self.assertIn("style-src 'unsafe-inline'", csp)  # inline theme <style> blocks exist
+        self.assertEqual(re.findall(r"<script[^>]*>", html), [])  # a page without a share button: no JS
+        self.assertIn("style-src 'self' 'unsafe-inline'", csp)  # inline theme <style> blocks exist
         self.assertGreater(len(re.findall(r"<style", html)), 0)
         for src in re.findall(r"<img[^>]*src=\"([^\"]+)\"", html):
             self.assertTrue(src.startswith("https://") or src.startswith("/"),

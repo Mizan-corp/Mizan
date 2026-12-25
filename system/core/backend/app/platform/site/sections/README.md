@@ -21,7 +21,9 @@ platform type or in `<module>/site/sections/` for a module's (offered only while
 - `presets/<id>.json`: `{name: {ar, en}, variant, content, settings}`, at least one;
 - `fixtures/v<version>.json`: one whole section per schema version, kept when the version goes up;
 - `<variant>.html`: one Jinja template per current variant (a missing one makes the type broken),
-  plus optional `section.css` and `<variant>.css` written against the `--mz-*` tokens.
+  plus optional `section.css` and `<variant>.css` written against the `--mz-*` tokens. A page
+  links them as one file per type, `/_m/<hash>/<folder>.css`, after the base `/_m/<hash>/base.css`
+  (`site/runtime_files.py`).
 
 `tests/test_site_sections.py` checks every type: its declaration, that each fixture upgrades to the
 current version and passes the publish checks, that each preset is publishable and stored clean,
@@ -46,7 +48,8 @@ attribute); `x is shown` says whether a field has copy in the page's language. L
 `_partials/` (heading, link, media, price, rating, status rail, product card) are imported
 `with context`. The platform draws the `<section>` around the template, the skip link, `<main>` and
 the groups; `_base.css` holds the skeleton, the surfaces and the `classic` tokens. Templates never
-carry a `<script>`: behaviour comes from the runtime modules a variant names (PLAN M1-13).
+carry a `<script>`: behaviour comes from the runtime modules a variant names (`runtime=`), which the
+runtime's core loads on the page (`system/site-runtime`, PLAN M1-13).
 
 ## Changing a type
 
