@@ -5,11 +5,14 @@
 - kind 'form', target = a record (product, customer, supplier): the record's form.
 
 A form arranges the record's fields in sections: the built-in ones its module declares in the
-manifest ("forms": {"product": {"label", "fields": [{"key", "label", "locked"?, "hidden"?}]}})
+manifest ("forms": {"product": {"label", "fields": [{"key", "label", "label_en", "locked"?, "hidden"?}]}})
 and the record's custom fields (framework/fields.py). Layout: {"sections": [{"id", "label",
 "fields": [keys]}], "hidden": [keys]}. Locked fields and required custom fields can't be hidden;
 a field placed nowhere goes to the first section (built-in) or the last (custom), so fields added
 later show up.
+
+Fields and sections carry their English name (label_en) beside the Arabic one, and the screen shows
+its language's (E1-06b). A saved section has English only while it keeps its default name.
 """
 from __future__ import annotations
 
@@ -29,6 +32,8 @@ from app.framework.screens import GROUP_ID
 from app.platform.tenancy.context import TenantScoped
 
 KINDS = ("role", "form")
+# The default sections' names: (Arabic, English).
+SECTIONS = {"main": ("البيانات الأساسية", "Basic details"), "extra": ("بيانات إضافية", "More details")}
 
 
 class WorkspaceLayout(TenantScoped, Base):
@@ -68,7 +73,7 @@ async def reset(db: AsyncSession, kind: str, target: str) -> None:
 
 @lru_cache(maxsize=1)
 def forms() -> dict[str, dict]:
-    """Every record's form as modules declare it: {record: {"label", "module", "fields"}}."""
+    """Every record's form as modules declare it: {record: {"label", "label_en", "module", "fields"}}."""
     from app.framework.loader import manifest_index
 
     out = {}
@@ -76,7 +81,8 @@ def forms() -> dict[str, dict]:
         if m.get("status") == "planned":
             continue
         for record, form in (m.get("forms") or {}).items():
-            out[record] = {"label": form.get("label") or record, "module": module_id, "fields": form.get("fields") or []}
+            out[record] = {"label": form.get("label") or record, "label_en": form.get("label_en"), "module": module_id,
+                           "fields": form.get("fields") or []}
     return out
 
 
@@ -91,8 +97,8 @@ async def _fields(db: AsyncSession, record: str, activity_id: str | None) -> dic
     """The form's fields by key: built-in, then custom (visible ones), in their default order."""
     out = {}
     for f in _form(record)["fields"]:
-        out[f["key"]] = {"key": f["key"], "label": f.get("label") or f["key"], "builtin": True,
-                         "locked": bool(f.get("locked")), "default_hidden": bool(f.get("hidden"))}
+        out[f["key"]] = {"key": f["key"], "label": f.get("label") or f["key"], "label_en": f.get("label_en"),
+                         "builtin": True, "locked": bool(f.get("locked")), "default_hidden": bool(f.get("hidden"))}
     for f in await F.fields_for(db, record, activity_id):
         if f["key"] in out:
             continue  # a custom field can't take a built-in field's key (refused when it's added)
@@ -103,9 +109,9 @@ async def _fields(db: AsyncSession, record: str, activity_id: str | None) -> dic
 def _default_layout(fields: dict[str, dict]) -> dict:
     builtin = [k for k, f in fields.items() if f["builtin"] and not f["default_hidden"]]
     custom = [k for k, f in fields.items() if not f["builtin"]]
-    sections = [{"id": "main", "label": "البيانات الأساسية", "fields": builtin}]
+    sections = [{"id": "main", "label": SECTIONS["main"][0], "fields": builtin}]
     if custom:
-        sections.append({"id": "extra", "label": "بيانات إضافية", "fields": custom})
+        sections.append({"id": "extra", "label": SECTIONS["extra"][0], "fields": custom})
     return {"sections": sections, "hidden": [k for k, f in fields.items() if f["default_hidden"]]}
 
 
@@ -122,9 +128,10 @@ async def form_for(db: AsyncSession, record: str, activity_id: str | None) -> di
     for s in layout.get("sections") or []:
         keys = [k for k in s.get("fields") or [] if k in fields and k not in hidden and k not in placed]
         placed.update(keys)
-        sections.append({"id": s.get("id"), "label": s.get("label"), "fields": keys})
+        sections.append({"id": s.get("id"), "label": s.get("label"), "label_en": _section_english(s.get("label")),
+                         "fields": keys})
     if not sections:
-        sections = [{"id": "main", "label": "البيانات الأساسية", "fields": []}]
+        sections = [{"id": "main", "label": SECTIONS["main"][0], "label_en": SECTIONS["main"][1], "fields": []}]
     # Fields placed nowhere (added since the layout was saved): built-in first, custom last.
     for k, f in fields.items():
         if k in placed or k in hidden:
@@ -134,10 +141,16 @@ async def form_for(db: AsyncSession, record: str, activity_id: str | None) -> di
     return {
         "record": record,
         "label": _form(record)["label"],
+        "label_en": _form(record)["label_en"],
         "custom": bool(saved),
         "sections": [{**s, "fields": [fields[k] for k in s["fields"]]} for s in sections if s["fields"]],
         "hidden": [fields[k] for k in fields if k not in placed],
     }
+
+
+def _section_english(label) -> str | None:
+    """A section's English name: the default one's while it keeps its default Arabic name."""
+    return next((en for ar, en in SECTIONS.values() if ar == label), None)
 
 
 async def check_form(db: AsyncSession, record: str, activity_id: str | None, layout: dict) -> dict:

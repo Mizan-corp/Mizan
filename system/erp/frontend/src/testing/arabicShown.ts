@@ -9,7 +9,9 @@ function marked(el: Element | null): boolean {
   return !!el?.closest('[lang="ar"]');
 }
 
-export function arabicShown(root: Element = document.body): string[] {
+/** `data`: the owner's names with no English (a product's Arabic name) that a control's English name
+ * may hold, such as "Select بن محوج"; an attribute can't mark a part of itself as Arabic. */
+export function arabicShown(root: Element = document.body, data: string[] = []): string[] {
   const out = new Set<string>();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -22,7 +24,7 @@ export function arabicShown(root: Element = document.body): string[] {
     if (marked(el)) continue;
     for (const name of NAMES) {
       const value = el.getAttribute(name);
-      if (value && ARABIC.test(value)) out.add(`[${name}] ${value}`);
+      if (value && ARABIC.test(data.reduce((rest, d) => rest.split(d).join(""), value))) out.add(`[${name}] ${value}`);
     }
   }
   return [...out];

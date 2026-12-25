@@ -36,35 +36,43 @@
   "forms": {
     "supplier": {
       "label": "المورد",
+      "label_en": "Supplier",
       "fields": [
         {
           "key": "name",
           "label": "اسم المورد أو الشركة المصنعة",
+          "label_en": "Supplier or manufacturer name",
           "locked": true
         },
         {
           "key": "phone",
-          "label": "رقم الهاتف / مسؤول المبيعات"
+          "label": "رقم الهاتف / مسؤول المبيعات",
+          "label_en": "Phone / sales contact"
         },
         {
           "key": "email",
-          "label": "البريد الإلكتروني"
+          "label": "البريد الإلكتروني",
+          "label_en": "Email"
         },
         {
           "key": "tax_id",
-          "label": "الرقم الضريبي"
+          "label": "الرقم الضريبي",
+          "label_en": "Tax ID"
         },
         {
           "key": "type",
-          "label": "النوع"
+          "label": "النوع",
+          "label_en": "Type"
         },
         {
           "key": "address",
-          "label": "العنوان"
+          "label": "العنوان",
+          "label_en": "Address"
         },
         {
           "key": "notes",
-          "label": "ملاحظات"
+          "label": "ملاحظات",
+          "label_en": "Notes"
         }
       ]
     }

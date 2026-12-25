@@ -232,6 +232,45 @@ async def test_the_owner_adds_renames_hides_and_removes_a_field(ws):
 
 
 @NEEDS_DB
+async def test_a_form_names_its_built_in_fields_and_sections_in_both_languages(ws):
+    """The product dialog and Settings › Fields in English (E1-06b): built-in fields carry the English
+    their module declares, and the default sections theirs; a saved section keeps the owner's name."""
+    async with _client() as c:
+        r = await c.post("/settings/fields/product", json={"label": "رقم IMEI", "label_en": "IMEI", "type": "text"},
+                         headers=ws["admin"])
+        assert r.status_code == 201, r.text
+        form = (await c.get("/settings/forms/product", headers=ws["admin"])).json()
+        assert (form["label"], form["label_en"]) == ("المنتج", "Product")
+        fields = {f["key"]: f for s in form["sections"] for f in s["fields"]}
+        assert (fields["barcode"]["label"], fields["barcode"]["label_en"]) == ("الباركود", "Barcode")
+        assert (fields["retail_price"]["label"], fields["retail_price"]["label_en"]) == ("سعر التجزئة", "Retail price")
+        assert (fields["imei"]["label"], fields["imei"]["label_en"]) == ("رقم IMEI", "IMEI")
+        assert [(s["label"], s["label_en"]) for s in form["sections"]] == [
+            ("البيانات الأساسية", "Basic details"), ("بيانات إضافية", "More details")]
+
+        listing = (await c.get("/settings/fields", headers=ws["admin"])).json()
+        product = next(x for x in listing["records"] if x["record"] == "product")
+        assert {b["key"]: b["label_en"] for b in product["builtin"]}["barcode"] == "Barcode"
+
+        # A layout saved before the designer's editing endpoints were removed (step 8d) keeps
+        # applying: a section named as someone wrote it has no English; a default name kept reads
+        # in English.
+        from tests.test_reporting import _sql
+        layout = ('{"sections": [{"id": "main", "label": "البيانات الأساسية", "fields": ["name", "retail_price"]},'
+                  ' {"id": "shop", "label": "للمحل", "fields": ["barcode", "imei"]}], "hidden": []}')
+        await _sql(ws, "INSERT INTO workspace_layouts (id, tenant_id, kind, target, layout) "
+                       "VALUES (gen_random_uuid(), :t, 'form', 'product', CAST(:l AS jsonb))", t=ws["tenant_id"], l=layout)
+        try:
+            form = (await c.get("/settings/forms/product", headers=ws["admin"])).json()
+            assert [(s["label"], s["label_en"]) for s in form["sections"][:2]] == [
+                ("البيانات الأساسية", "Basic details"), ("للمحل", None)]
+        finally:
+            await _sql(ws, "DELETE FROM workspace_layouts WHERE tenant_id = :t AND kind = 'form' AND target = 'product'",
+                       t=ws["tenant_id"])
+            await c.delete("/settings/fields/product/imei", headers=ws["admin"])
+
+
+@NEEDS_DB
 async def test_a_sensitive_field_is_masked_without_the_privacy_permission(ws):
     from tests.test_reporting import _sql
 

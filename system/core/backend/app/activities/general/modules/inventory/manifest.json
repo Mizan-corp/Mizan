@@ -103,96 +103,119 @@
   "forms": {
     "product": {
       "label": "المنتج",
+      "label_en": "Product",
       "fields": [
         {
           "key": "name",
           "label": "الاسم",
+          "label_en": "Name",
           "locked": true
         },
         {
           "key": "name_en",
-          "label": "الاسم بالإنجليزي"
+          "label": "الاسم بالإنجليزي",
+          "label_en": "English name"
         },
         {
           "key": "slug",
-          "label": "عنوان الصفحة"
+          "label": "عنوان الصفحة",
+          "label_en": "Page address"
         },
         {
           "key": "barcode",
-          "label": "الباركود"
+          "label": "الباركود",
+          "label_en": "Barcode"
         },
         {
           "key": "unit",
-          "label": "الوحدة"
+          "label": "الوحدة",
+          "label_en": "Unit"
         },
         {
           "key": "retail_price",
           "label": "سعر التجزئة",
+          "label_en": "Retail price",
           "locked": true
         },
         {
           "key": "wholesale_price",
-          "label": "سعر الجملة"
+          "label": "سعر الجملة",
+          "label_en": "Wholesale price"
         },
         {
           "key": "cost_price",
-          "label": "التكلفة"
+          "label": "التكلفة",
+          "label_en": "Cost"
         },
         {
           "key": "category_id",
-          "label": "التصنيف"
+          "label": "التصنيف",
+          "label_en": "Category"
         },
         {
           "key": "subcategory_id",
-          "label": "التصنيف الفرعي (اختياري)"
+          "label": "التصنيف الفرعي (اختياري)",
+          "label_en": "Subcategory (optional)"
         },
         {
           "key": "tax_code",
-          "label": "ضريبة القيمة المضافة"
+          "label": "ضريبة القيمة المضافة",
+          "label_en": "VAT"
         },
         {
           "key": "description",
-          "label": "الوصف"
+          "label": "الوصف",
+          "label_en": "Description"
         },
         {
           "key": "image",
-          "label": "صورة الصنف"
+          "label": "صورة الصنف",
+          "label_en": "Product picture"
         },
         {
           "key": "stock_status",
-          "label": "يتتبع المخزون"
+          "label": "يتتبع المخزون",
+          "label_en": "Tracks stock"
         },
         {
           "key": "allow_backorder",
-          "label": "السماح بالبيع عند نفاد المخزون"
+          "label": "السماح بالبيع عند نفاد المخزون",
+          "label_en": "Sell when out of stock"
         },
         {
           "key": "lead_days",
-          "label": "مدة التجهيز لو مش متوفر"
+          "label": "مدة التجهيز لو مش متوفر",
+          "label_en": "Preparation time when out of stock"
         },
         {
           "key": "brand_id",
-          "label": "الماركة"
+          "label": "الماركة",
+          "label_en": "Brand"
         },
         {
           "key": "compare_at_price",
-          "label": "السعر قبل الخصم"
+          "label": "السعر قبل الخصم",
+          "label_en": "Price before discount"
         },
         {
           "key": "warranty",
-          "label": "الضمان في الموقع (اختياري)"
+          "label": "الضمان في الموقع (اختياري)",
+          "label_en": "Warranty on the site (optional)"
         },
         {
           "key": "warranty_en",
-          "label": "الضمان بالإنجليزي (اختياري)"
+          "label": "الضمان بالإنجليزي (اختياري)",
+          "label_en": "Warranty in English (optional)"
         },
         {
           "key": "specs",
-          "label": "المواصفات"
+          "label": "المواصفات",
+          "label_en": "Specifications"
         },
         {
           "key": "gallery",
-          "label": "صور زيادة"
+          "label": "صور زيادة",
+          "label_en": "More pictures"
         }
       ]
     }
