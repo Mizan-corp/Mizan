@@ -33,7 +33,13 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
   const regionName = (id: string | null | undefined) => country?.regions.find((r) => r.id === id)?.ar;
   const pickRegion = (draft: ZoneDraft, id: string): ZoneDraft => {
     const r = country?.regions.find((x) => x.id === id);
-    return r ? { ...draft, region: r.id, name: r.ar, name_en: r.en } : { ...draft, region: "" };
+    const was = country?.regions.find((x) => x.id === draft.region);
+    // A name comes from the governorate only when the owner hasn't written one: empty, or still
+    // the previous governorate's own name. «داخل السويس» stays «داخل السويس» (sf7 trial).
+    const fill = (name: string, before: string | undefined, next: string) =>
+      !name.trim() || (before !== undefined && name === before) ? next : name;
+    return r ? { ...draft, region: r.id, name: fill(draft.name, was?.ar, r.ar), name_en: fill(draft.name_en, was?.en, r.en) }
+      : { ...draft, region: "" };
   };
 
   async function run(task: () => Promise<DeliveryView>) {

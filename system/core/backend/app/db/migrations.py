@@ -5434,3 +5434,15 @@ MIGRATIONS.append(("v158_english_fields", """
     ALTER TABLE helpdesk_offerings ADD COLUMN IF NOT EXISTS description_en text NOT NULL DEFAULT '';
     ALTER TABLE storefront_order_items ADD COLUMN IF NOT EXISTS product_name_en varchar(255);
 """))
+
+MIGRATIONS.append(("v168_site_cart_checkout_draft", """
+    -- What the visitor last typed into the checkout when the order was refused (a phone the
+    -- country profile does not take, no address, a zone that went away), so the form comes back
+    -- filled: name, phone, address, notes and the delivery choice, nothing else (sf7 trial). It is
+    -- personal data, so it lives briefly (app/platform/site/checkout_draft.py): read once by the
+    -- browser holding the cart's cookie and cleared as it is read, cleared when the order is
+    -- placed, never shown after 30 minutes, and cleared by the nightly job after that.
+    -- Out of order against v162-v164 (held by batch B): the runner applies by id in list order.
+    ALTER TABLE site_carts ADD COLUMN IF NOT EXISTS checkout_draft jsonb;
+    ALTER TABLE site_carts ADD COLUMN IF NOT EXISTS checkout_draft_at timestamptz;
+"""))

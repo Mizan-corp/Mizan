@@ -13,6 +13,7 @@ required and never silently truncated; checkout posts face a stricter rate
 limit than cart mutations.
 DB is mocked like test_public_cart.py.
 """
+import json
 import types
 import unittest
 import uuid
@@ -120,6 +121,13 @@ def db_scripted(results):
     return db
 
 
+def kept(db) -> dict:
+    """The draft the last statement kept on the visitor's cart (sf7 trial)."""
+    sql, params = db.executed[-1]
+    assert "SET checkout_draft" in sql, sql
+    return json.loads(params["d"])
+
+
 def activation_row():
     return MagicMock(tid=TID, tstatus="active", allow_data=False, activation_theme={})
 
@@ -140,6 +148,11 @@ def script(cart=..., claim=("rc", 1), with_final_update=True):
     if with_final_update:
         out.append(("rc", 1))
     return out
+
+
+# A checkout refused before the cart is read: the activation triple, then binding the workspace
+# and keeping the draft.
+REFUSED = [None, activation_row(), None, None, ("rc", 1)]
 
 
 def price(amount, currency="EGP"):
@@ -236,6 +249,8 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(order.items[0].unit_price, Decimal)
         self.assertEqual(order.items[0].quantity, 2)
         self.assertEqual(order.items[0].product_id, uuid.UUID(PRODUCT_A))
+        # Placing the order drops any draft a refusal kept (sf7 trial).
+        self.assertTrue(any("status = 'converted', checkout_draft = NULL" in sql for sql, _ in db.executed))
         # The cart carries the order number and is cleared.
         final = db.executed[-1][1]
         self.assertEqual(final["n"], order.order_number)
@@ -364,14 +379,15 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         db.add.assert_not_called()
         db.rollback.assert_called()
 
-    async def test_missing_phone_or_name_is_400(self):
-        for form in (make_form([("name", "Ammar"), ("website", "")]),
-                     make_form([("phone", "01001234567"), ("website", "")])):
-            db = db_scripted([])
-            with self.assertRaises(Exception) as cm:
-                await pc.cart_checkout("site", "home", make_request(form=form), db)
-            self.assertEqual(getattr(cm.exception, "status_code", None), 400)
-            db.execute.assert_not_called()
+    async def test_missing_phone_or_name_goes_back_to_the_form_with_what_was_typed(self):
+        # sf7 trial: a refusal no longer ends on a bare 400 page; the form comes back filled.
+        for pairs, reason in (([("name", "Ammar"), ("website", "")], "phone"),
+                              ([("name", "   "), ("phone", "01001234567"), ("website", "")], "name")):
+            db = db_scripted(REFUSED)
+            res = await pc.cart_checkout("site", "home", make_request(form=make_form(pairs)), db)
+            self.assertEqual(res.headers["location"], f"/site/site/home?cart_error={reason}")
+            self.assertEqual(kept(db)["error"], reason)
+            db.add.assert_not_called()
 
     async def test_every_way_of_writing_an_egyptian_mobile_is_one_number(self):
         # E1-03: the checkout takes the number through the workspace's country profile.
@@ -387,20 +403,64 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_number_from_elsewhere_goes_back_to_the_form_and_places_nothing(self):
         for typed in ("+447911123456", "00966512345678", "0223456789", "12345"):
             form = make_form([("name", "Ammar"), ("phone", typed), ("website", "")])
-            # The activation triple only: the cart is never read, claimed or converted.
-            db = db_scripted([None, activation_row(), None])
+            # The activation triple, then the draft kept on the visitor's cart: the cart is never
+            # read, claimed or converted.
+            db = db_scripted(REFUSED)
             res = await pc.cart_checkout("site", "home", make_request(form=form, query={"lang": "en"}), db)
             self.assertEqual(res.status_code, 303, typed)
             self.assertEqual(res.headers["location"], "/site/site/home?cart_error=phone&lang=en", typed)
-            self.assertEqual(db.execute.await_count, 3, typed)
+            self.assertEqual(kept(db), {"name": "Ammar", "phone": typed, "error": "phone"}, typed)
+            self.assertNotIn("status = 'converted'", " ".join(sql for sql, _ in db.executed))
             db.add.assert_not_called()
 
-    async def test_overlong_phone_is_400_never_truncated(self):
+    async def test_a_refused_form_keeps_the_five_fields_and_nothing_else(self):
+        # Name, phone, address, notes and the delivery choice, as typed; never the honeypot, the
+        # cart's cookie or a field the form does not have.
+        form = make_form([("name", "منى"), ("phone", "+447911123456"), ("address", "شارع الجيش"),
+                          ("notes", "اتصل قبلها"), ("delivery", "pickup"), ("website", "")])
+        db = db_scripted(REFUSED)
+        await pc.cart_checkout("site", "home", make_request(form=form), db)
+        self.assertEqual(kept(db), {"name": "منى", "phone": "+447911123456", "address": "شارع الجيش",
+                                    "notes": "اتصل قبلها", "delivery": "pickup", "error": "phone"})
+        sql, params = db.executed[-1]
+        self.assertIn("tenant_id = :t", sql)
+        self.assertIn("status = 'open'", sql)
+        self.assertEqual(params["h"], pc._token_hash(TOKEN))
+        self.assertNotIn(TOKEN, params["d"])
+        # A delivery value that is not one of the form's shapes is not kept.
+        db = db_scripted(REFUSED)
+        bad = make_form([("name", "منى"), ("phone", "12345"), ("delivery", "<script>"), ("website", "")])
+        await pc.cart_checkout("site", "home", make_request(form=bad), db)
+        self.assertNotIn("delivery", kept(db))
+
+    async def test_the_draft_is_read_for_its_own_refusal_and_cookie_only(self):
+        # The SQL (read once, clear as read, 30 minutes, the nightly purge) is pinned against
+        # Postgres in system/core/backend/tests/test_checkout_draft_pg.py.
+        draft = {"name": "منى", "phone": "+447911123456", "delivery": "pickup", "error": "phone"}
+        take = AsyncMock(return_value=draft)
+        db = AsyncMock()
+        with patch("app.platform.site.checkout_draft.take", take), patch.object(pc, "bind_tenant", AsyncMock()) as bind:
+            self.assertEqual(await pc.checkout_draft(db, TID, TOKEN, "phone"),
+                             {"name": "منى", "phone": "+447911123456", "delivery": "pickup"})
+            self.assertEqual(take.await_args.args[1:], (TID, pc._token_hash(TOKEN)))
+            db.commit.assert_awaited()          # the read cleared it: committed, the workspace bound again
+            bind.assert_awaited_with(db, TID)
+            self.assertIsNone(await pc.checkout_draft(db, TID, TOKEN, "address"))   # another refusal
+            take.reset_mock()
+            self.assertIsNone(await pc.checkout_draft(db, TID, TOKEN, "stock"))     # not the checkout's
+            self.assertIsNone(await pc.checkout_draft(db, TID, None, "phone"))       # no cookie
+            take.assert_not_awaited()
+            take.return_value = {**draft, "name": "N" * 500}
+            self.assertNotIn("name", await pc.checkout_draft(db, TID, TOKEN, "phone"))
+            take.return_value = None                                                 # shown already, or too old
+            self.assertIsNone(await pc.checkout_draft(db, TID, TOKEN, "phone"))
+
+    async def test_overlong_phone_goes_back_and_is_never_truncated_into_an_order(self):
         form = make_form([("name", "Ammar"), ("phone", "0" * 33), ("website", "")])
-        db = db_scripted([])
-        with self.assertRaises(Exception) as cm:
-            await pc.cart_checkout("site", "home", make_request(form=form), db)
-        self.assertEqual(getattr(cm.exception, "status_code", None), 400)
+        db = db_scripted(REFUSED)
+        res = await pc.cart_checkout("site", "home", make_request(form=form), db)
+        self.assertEqual(res.headers["location"], "/site/site/home?cart_error=phone")
+        db.add.assert_not_called()
 
     async def test_fields_truncate_to_column_limits(self):
         form = make_form([("name", "N" * 200), ("phone", "01001234567"),
@@ -506,7 +566,8 @@ class DeliveryCheckoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def place(self, form, options, items=None):
         items = items or [{"p": PRODUCT_A, "q": 2}]
-        db = db_scripted(script(cart=cart_row(items)))
+        # A refusal binds the workspace again and keeps the draft: two more statements.
+        db = db_scripted(script(cart=cart_row(items)) + [None, ("rc", 1)])
         p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("100.00")}))
         with p1, p2, p3, p4, patch("app.platform.site.delivery.checkout_options", new=AsyncMock(return_value=options)):
             res = await pc.cart_checkout("site", "home", make_request(form=make_form(list(form.items()))), db)
@@ -542,11 +603,16 @@ class DeliveryCheckoutTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(res.status_code, 303)
                 self.assertIn("cart_error=zone", res.headers["location"])
                 db.add.assert_not_called()
+                # The visitor's choice and address come back with the form (sf7 trial).
+                self.assertEqual(kept(db), {"name": "منى", "phone": "01001234567", "address": "x", "error": "zone",
+                                            **({"delivery": choice} if choice else {})})
 
     async def test_delivery_needs_an_address(self):
         res, db = await self.place({"name": "منى", "phone": "01001234567", "delivery": "zone:" + self.ZONE}, self.options())
         self.assertIn("cart_error=address", res.headers["location"])
         db.add.assert_not_called()
+        self.assertEqual(kept(db), {"name": "منى", "phone": "01001234567", "delivery": "zone:" + self.ZONE,
+                                    "error": "address"})
 
     async def test_no_zones_and_no_pickup_keep_the_checkout_as_it_was(self):
         _res, db = await self.place({"name": "منى", "phone": "01001234567"}, None)

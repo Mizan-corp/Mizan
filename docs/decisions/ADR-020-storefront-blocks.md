@@ -441,6 +441,17 @@ It stores `delivery_type`, `zone_id`, `zone_name` and `delivery_fee`, and
 with `cart_error=zone`. A workspace with no zone and no pickup keeps the Phase 1 behaviour: delivery
 with no fee.
 
+**A refused checkout comes back filled.** Every refusal (`name`, `phone`, `address`, `zone`,
+`checkout_stock`, `busy`) keeps the five fields as sent (name, phone, address, notes, the delivery
+choice) on the visitor's open cart (`site_carts.checkout_draft`) and redirects with the reason. The
+checkout page shows them again only to the browser holding that cart's cookie and only with that
+reason, and puts the reason beside its field (`aria-invalid`, `aria-describedby`, focus) with a short
+linked summary on top. The draft is personal data, so it lives briefly
+(`platform/site/checkout_draft.py`): reading it clears it (shown once), placing the order clears it,
+one older than 30 minutes is never shown, and the nightly `idempotency_cleanup` clears those. It is
+stored rather than drawn in the POST's response because the page is drawn by the visitor route from
+the GET request, and a refusal that redirects never sends the order again on reload.
+
 **Owner screens:**
 - ERP Website tab «التوصيل»: zones table (name AR/EN, fee, free above, on/off, order) and pickup.
 - Simple Studio card «التوصيل» on the ready screen: the same list, in plain words.

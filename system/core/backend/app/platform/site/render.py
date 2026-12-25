@@ -503,7 +503,8 @@ _DELIVERY_ERRORS = {
 }
 
 
-def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
+def _delivery_choices(delivery: dict, lang: str, node_id: str, chosen: str | None = None,
+                      error: str | None = None) -> str:
     """The checkout's delivery choices (ADR-020 P2-D4): one radio per active zone with what it
     costs for this cart (free when the cart reaches the zone's free-above), and pickup. The fee is
     worked out on the server again when the order is placed; this only tells the visitor."""
@@ -547,10 +548,14 @@ def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
     if not options:
         return ""
     legend = "هتستلم إزاي؟" if ar else "How do you get it?"
+    # The visitor's own choice when the form comes back refused (sf7 trial), else the first.
+    pick = next((i for i, o in enumerate(options) if o[0] == chosen), 0)
     rows = []
     for i, (value, name, cost, note) in enumerate(options):
         field_id = f"mz-f-{node_id}-delivery-{i}"
-        checked = " checked" if i == 0 else ""
+        checked = " checked" if i == pick else ""
+        if error and i == pick:
+            checked += " autofocus"
         # mz-dopt-<i>: the summary beside the form shows option i's fee and total while it is
         # chosen (CSS :has, no script; shop_render.checkout_steps).
         rows.append(f'<label class="mz-delivery-option" for="{_esc(field_id)}">'
@@ -559,6 +564,12 @@ def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
                     f'<span class="mz-delivery-cost">{_esc(cost)}</span>'
                     + (f'<span class="mz-delivery-note" dir="auto">{_esc(note)}</span>' if note else "")
                     + '</label>')
+    if error:
+        err_id = f"mz-f-{node_id}-delivery-err"
+        return (f'<fieldset class="mz-form-field mz-delivery" role="radiogroup" aria-invalid="true" '
+                f'aria-describedby="{_esc(err_id)}"><legend class="mz-form-label">{_esc(legend)}</legend>'
+                f'<p class="mz-form-error mz-field-error" id="{_esc(err_id)}">{_esc(error)}</p>'
+                + "".join(rows) + '</fieldset>')
     return (f'<fieldset class="mz-form-field mz-delivery"><legend class="mz-form-label">{_esc(legend)}</legend>'
             + "".join(rows) + '</fieldset>')
 
@@ -574,6 +585,37 @@ _DELIVERY_CSS = (".mz-delivery{border:0;padding:0;margin:0;display:grid;gap:8px;
                  ".mz-delivery-option input{width:20px;height:20px;margin:0;accent-color:var(--primary,#651E2C)}"
                  ".mz-delivery-name{font-weight:600}.mz-delivery-cost{font-weight:700;font-variant-numeric:tabular-nums}"
                  ".mz-delivery-note{grid-column:2/-1;font-size:14px;color:color-mix(in srgb,var(--foreground,#262321) 70%,transparent)}")
+
+
+# A refused checkout (sf7 trial): the reason beside the field it is about, a short summary on top.
+_CHECKOUT_ERROR_CSS = (".mz-form-error{margin:0;padding:10px 14px;border-radius:var(--radius,8px);color:#b42318;"
+                       "background:#fef3f2;border:1px solid #fecdca;font-size:15px;line-height:1.5}"
+                       ".mz-form-summary a{color:inherit;font-weight:700;text-decoration:underline}"
+                       ".mz-field-error{padding:0;border:0;background:none;font-size:14px}"
+                       ".mz-form-input[aria-invalid=true]{border-color:#d92d20;box-shadow:0 0 0 1px #d92d20 inset}"
+                       ".mz-delivery[aria-invalid=true] .mz-delivery-option{border-color:#fda29b}")
+
+
+def _checkout_error(error, lang: str) -> tuple[str | None, str]:
+    """A refused checkout's reason (public_cart.CHECKOUT_REFUSALS): the field it is about (None:
+    the order as a whole) and what to do, in the page's language. ("", "") for anything else."""
+    ar = lang == "ar"
+    if error == "phone":
+        from app.platform.settings.countries import phone
+        return "phone", phone.invalid_message(lang, (_PAGE_CTX.get() or {}).get("country"))
+    if error == "name":
+        return "name", "اكتب اسمك." if ar else "Write your name."
+    if error == "address":
+        return "address", _DELIVERY_ERRORS["address"][0 if ar else 1]
+    if error == "zone":
+        return "delivery", _DELIVERY_ERRORS["zone"][0 if ar else 1]
+    if error == "checkout_stock":
+        return None, ("الكمية المطلوبة أكتر من المتاح في المخزن." if ar
+                      else "The requested quantity is more than we have in stock.")
+    if error == "busy":
+        return None, ("حاولت كتير ورا بعض. استنى دقيقة وجرّب تاني." if ar
+                      else "Too many tries in a row. Wait a minute and try again.")
+    return None, ""
 
 
 def _phone_notice(lang: str) -> str:
@@ -592,19 +634,14 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     from the visitor's request, so nothing here is reflected input.
 
     `code` is which refusal this block answers for: "stock" is an add or a
-    quantity change ("checkout_stock" is a refused checkout). One refusal gets
-    one notice: the block that holds the button the visitor pressed says it, and
-    the other blocks on the page stay quiet instead of repeating it.
+    quantity change. One refusal gets one notice: the block that holds the button
+    the visitor pressed says it, and the other blocks on the page stay quiet
+    instead of repeating it. A refused checkout answers on its own form
+    (`_checkout_error`).
     """
     if not isinstance(cart, dict):
         return ""
     error = cart.get("error")
-    # The checkout's own refusals about delivery (ADR-020 P2-D4) answer on the checkout form.
-    if code == "checkout_stock" and error == "phone":
-        return _phone_notice(lang)
-    if code == "checkout_stock" and error in _DELIVERY_ERRORS:
-        message = _DELIVERY_ERRORS[error][0 if lang == "ar" else 1]
-        return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
     if error != code:
         return ""
     message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"
@@ -1419,7 +1456,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ('<div class="mz-form mz-checkout mz-checkout-done">' + "".join(parts)
                     + f'<p class="mz-form-success" role="status">{_esc(success)}</p>'
                     + f'<p class="mz-checkout-orderno">{_esc(order_label)}: {_esc(ordered)}</p></div>')
-        parts.append(_cart_notice(cart, lang, "checkout_stock"))
+        bad_field, bad_text = _checkout_error(cart.get("error") if isinstance(cart, dict) else None, lang)
         fields = [("name", _label(lang, c.get("name_label"), "checkout", "name_label"), "text", 128, True),
                   ("phone", _label(lang, c.get("phone_label"), "checkout", "phone_label"), "tel", 32, True),
                   ("address", _label(lang, c.get("address_label"), "checkout", "address_label"), "textarea", 1000, False),
@@ -1429,12 +1466,31 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         prefill = checkout.get("prefill") if isinstance(checkout, dict) else None
         if not isinstance(prefill, dict):
             prefill = {}
+        # A refused checkout comes back with what the visitor sent (sf7 trial), over any prefill.
+        draft = checkout.get("draft") if isinstance(checkout, dict) else None
+        if not isinstance(draft, dict):
+            draft = {}
+        prefill = {**prefill, **{k: v for k, v in draft.items() if k != "delivery"}}
         delivery = checkout.get("delivery") if isinstance(checkout, dict) else None
+        if bad_field == "delivery" and not isinstance(delivery, dict):
+            bad_field = None  # no choices drawn to point at: the summary says it
+        if bad_field:
+            # One short line on top for screen readers and a link to the field; the reason itself
+            # sits beside the field, which takes the focus.
+            target = f"mz-f-{node_id}-delivery-0" if bad_field == "delivery" else f"mz-f-{node_id}-{bad_field}"
+            label = (("هتستلم إزاي" if lang == "ar" else "How you get it") if bad_field == "delivery"
+                     else next(f[1] for f in fields if f[0] == bad_field))
+            lead = "الطلب ما اتبعتش. راجع:" if lang == "ar" else "Your order wasn't sent. Check:"
+            parts.append(f'<div class="mz-form-error mz-form-summary" role="alert">{_esc(lead)} '
+                         f'<a href="#{_esc(target)}">{_esc(label)}</a></div>')
+        elif bad_text:
+            parts.append(f'<p class="mz-form-error" role="alert">{_esc(bad_text)}</p>')
         stepped = bool((_PAGE_CTX.get() or {}).get("storefront"))
         fields_at = len(parts)
         for fname, flabel, fkind, fmax, frequired in fields:
             if fname == "address" and isinstance(delivery, dict):
-                parts.append(_delivery_choices(delivery, lang, node_id))
+                parts.append(_delivery_choices(delivery, lang, node_id, draft.get("delivery"),
+                                               bad_text if bad_field == "delivery" else None))
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             req = " required" if frequired else ""
@@ -1442,6 +1498,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             # A value that would not fit the field whole is dropped rather than
             # truncated: half a phone number is a wrong number.
             value = value if isinstance(value, str) and len(value) <= fmax else ""
+            said = ""
+            if fname == bad_field:
+                # The refused field: marked, described by its reason, and focused on load.
+                req += f' aria-invalid="true" aria-describedby="{_esc(field_id)}-err" autofocus'
+                said = f'<p class="mz-form-error mz-field-error" id="{_esc(field_id)}-err">{_esc(bad_text)}</p>'
             if fkind == "textarea":
                 control = (f'<textarea class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
                            f'maxlength="{fmax}" rows="3"{req}>{_esc(value)}</textarea>')
@@ -1449,7 +1510,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 filled = f' value="{_esc(value)}"' if value else ""
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
                            f'{_input_type(fkind)} maxlength="{fmax}"{req}{filled}>')
-            parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
+            parts.append(f'<div class="mz-form-field">{label_html}{control}{said}</div>')
         aside = ""
         if stepped:
             # The storefront's checkout (ADR-020 P2-D3): three numbered steps and a summary aside.
@@ -3056,4 +3117,5 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
+                                 + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout else "")
                                  + (f"<style>{device_css}</style>" if device_css else ""), body=body)

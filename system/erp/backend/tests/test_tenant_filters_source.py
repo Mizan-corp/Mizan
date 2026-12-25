@@ -25,6 +25,9 @@ SOURCES = ("system/core/backend/app", "system/erp/backend", "website/backend/web
 ALLOWED = {
     "system/core/backend/app/framework/idempotency.py:DELETE:idempotency_keys":
         "the nightly cleanup (idempotency_cleanup job): runs with no workspace bound, over every workspace",
+    "system/core/backend/app/platform/site/checkout_draft.py:UPDATE:site_carts":
+        "purge_expired, the nightly cleanup (idempotency_cleanup job): clears refused checkouts' drafts "
+        "older than 30 minutes, under app.bypass with no workspace bound, over every workspace",
     "system/core/backend/app/framework/files.py:DELETE:workspace_file_blobs":
         "delete_prefix: a deleted workspace's uploads under app.bypass, by a path prefix that names the "
         "workspace (files._prefix: t/<tenant_id>/)",
