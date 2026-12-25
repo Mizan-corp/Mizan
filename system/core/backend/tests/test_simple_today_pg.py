@@ -166,7 +166,7 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
 
         order = next(i for i in out['items'] if i['ref'] == 'ORD-202612-1001')
         self.assertEqual((order['status'], order['next'], order['amount'], order['name'], order['wa']),
-                         ('pending', 'confirmed', 1855.0, 'منى علي', '201012345678'))
+                         ('pending', 'confirmed', '1855.00', 'منى علي', '201012345678'))
         # Both names of each line (E1-06); these products have no English name.
         self.assertEqual(order['lines'], [{'name': 'رامة 8 جيجا', 'name_en': None, 'qty': 1},
                                           {'name': 'ماوس M90', 'name_en': None, 'qty': 1}])

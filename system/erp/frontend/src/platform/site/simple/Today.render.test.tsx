@@ -270,13 +270,15 @@ describe('«اللي وصلك من موقعك»',()=>{
   // The card's lines take their direction from the products («رامة 8 جيجا»): an English delivery
   // line inside that right-to-left paragraph read «Delivery to “50 :”داخل السويس EGP».
   setUILang('en');rememberSimpleLang('en');
-  const zoned:Today={...full,items:[{...order,delivery:'delivery',zone:'داخل السويس',zone_en:null,fee:50}]};
+  const zoned:Today={...full,items:[{...order,delivery:'delivery',zone:'داخل السويس',zone_en:null,fee:'50.00'}]};
   routes['GET /site/simple/today']=(_b,q)=>({json:q.includes('items=false')?{...zoned,items:null}:zoned});
   render(h(SimpleStudio,{apiBase:'/api',initialState:live}));
   fireEvent.click(within(await screen.findByRole('region',{name:'What came in from your site'})).getByRole('button',{name:'Open orders and messages'}));
   const o=within(await screen.findByRole('list',{name:'What came in from your site'})).getAllByRole('listitem')[0];
   const line=within(o).getByText('Delivery to “\u2068داخل السويس\u2069”: 50 EGP');
   expect(line.getAttribute('dir')).toBe('ltr');
+  // The total from the API's exact text, in the interface's language (sf5 follow-up 2).
+  expect(within(o).getByText('1,855 EGP')).toBeTruthy();
  });
 
  it('hides what the account may not see and says who to ask, in English too',async()=>{

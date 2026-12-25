@@ -6,6 +6,7 @@ import type { PageNode } from '../studio/pagetree';
 import type { ThemeSpec } from '../studio/treerender';
 import type { ChoiceProduct, Lang } from './simpleApi';
 import { langList, namesFor, paletteColors, readableOn, type Answers } from './wizardModel';
+import { moneyText } from '../money';
 
 const L = (ar: string, en: string) => ({ ar, en });
 
@@ -36,10 +37,7 @@ export function peekTheme(a: Answers): ThemeSpec {
 }
 
 function money(price: string | null, lang: Lang): string {
-  const n = Number(price);
-  if (price === null || !Number.isFinite(n)) return '';
-  const v = n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-  return lang === 'ar' ? `${v} ج.م` : `${v} EGP`;
+  return moneyText(price, lang);
 }
 
 export function peekTree(a: Answers, products: ChoiceProduct[], lang: Lang): PageNode {

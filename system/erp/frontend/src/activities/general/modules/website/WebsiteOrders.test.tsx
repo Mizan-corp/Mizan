@@ -22,7 +22,7 @@ vi.mock("./siteOrders", () => ({
   }),
 }));
 
-import WebsiteOrders, { money } from "./WebsiteOrders";
+import WebsiteOrders from "./WebsiteOrders";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 
@@ -38,16 +38,16 @@ const order = {
   delivery_address: "عنوان",
   table_number: null,
   notes: null,
-  subtotal: 100,
-  delivery_fee: 30,
-  discount_amount: 0,
+  subtotal: "100.00",
+  delivery_fee: "30.00",
+  discount_amount: "0.00",
   coupon_code: null,
-  total_amount: 130,
+  total_amount: "130.00",
   status: "pending",
   payment_method: "cod",
   payment_status: "unpaid",
   created_at: "2026-11-25T12:00:00+00:00",
-  items: [{ product_name: "عصير", unit_price: 25, quantity: 2, total_price: 50, notes: null }],
+  items: [{ product_name: "عصير", unit_price: "25.00", quantity: 2, total_price: "50.00", notes: null }],
 };
 
 afterEach(() => {
@@ -100,7 +100,7 @@ describe("WebsiteOrders", () => {
     expect(summary.className).toContain("sm:hidden");
     expect(within(summary).getByText("عميل تجريبي")).toBeTruthy();
     expect(within(summary).getByText("01000000000")).toBeTruthy();
-    expect(within(summary).getByText(money(130))).toBeTruthy();
+    expect(within(summary).getByText("130 ج.م")).toBeTruthy();
     expect(within(summary).getByText("غير مدفوع")).toBeTruthy();
     // What a 390 px screen shows: the order and its status; the other columns are for wider screens.
     const cells = Array.from(cell.closest("tr")!.children) as HTMLElement[];
@@ -110,6 +110,38 @@ describe("WebsiteOrders", () => {
     expect(within(phone[1]).getByRole("combobox", { name: "حالة الطلب WEB-1001" })).toBeTruthy();
     const heads = Array.from(document.querySelectorAll("thead th")) as HTMLElement[];
     expect(heads.filter((c) => !/(^|\s)hidden(\s|$)/.test(c.className)).map((c) => c.textContent)).toEqual(["الطلب", "الحالة"]);
+  });
+
+  it("writes each total as the shop does: exact, Latin digits, piastres only when there are some (sf5)", async () => {
+    // The Wirya orders: 265.00 and 315.00 came as 265.0 and read «٢٦٥ ج.م».
+    const wirya = [
+      { ...order, id: "w1", order_number: "ORD-202612-6951", total_amount: "265.00", delivery_type: "pickup" },
+      { ...order, id: "w2", order_number: "ORD-202612-4383", total_amount: "315.00", zone_name: "داخل السويس", delivery_fee: "50.00" },
+      { ...order, id: "w3", order_number: "ORD-202612-0001", total_amount: "315.50" },
+    ];
+    state.listOrders.mockResolvedValue({ items: wirya, page: 1, page_size: 50, statuses: STATUSES });
+    render(<WebsiteOrders apiBase="/api" />);
+    await screen.findByText("ORD-202612-6951");
+    expect(screen.getAllByText("265 ج.م").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("315 ج.م").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("315.50 ج.م").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("توصيل لـ «داخل السويس»: 50 ج.م").length).toBeGreaterThan(0);
+    // Every amount in Latin digits (the dates' digits are E1-06b's).
+    const amounts = screen.getAllByText(/ج\.م/).map((el) => el.textContent ?? "");
+    expect(amounts.length).toBeGreaterThan(0);
+    expect(amounts.filter((text) => /[\u0660-\u0669]/.test(text))).toEqual([]);
+    cleanup();
+
+    setUILang("en");
+    try {
+      render(<WebsiteOrders apiBase="/api" />);
+      await screen.findByText("ORD-202612-6951");
+      expect(screen.getAllByText("265 EGP").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("315 EGP").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("315.50 EGP").length).toBeGreaterThan(0);
+    } finally {
+      setUILang("ar");
+    }
   });
 
   it("says why a change was refused instead of snapping back silently (round 6: 403 CSRF)", async () => {

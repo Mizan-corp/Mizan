@@ -1087,10 +1087,17 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ('<div class="mz-form mz-orders">' + title_html
                     + '<p class="mz-form-note">'
                     + _esc(_label(lang, c.get("empty_text"), "account_orders", "empty_text")) + '</p></div>')
+        from app.platform.settings.countries import money
+
         rows = []
         for order in orders:
             total = order.get("total_amount")
-            total_text = f"{float(total):.2f}" if isinstance(total, (int, float, Decimal)) else ""
+            # Written as the shop writes money ("265 ج.م", "265.50 EGP"; sf5): the order keeps no
+            # currency, so the workspace country's.
+            try:
+                total_text = money.format(total, lang) if isinstance(total, (int, float, Decimal)) else ""
+            except ValueError:
+                total_text = ""
             renamed = (order.get("status_names") or {}).get("ar" if str(lang).split("-")[0] == "ar" else "en")
             rows.append(order_row(str(order.get("order_number") or ""),
                                   renamed or status_label(order.get("status_shown") or order.get("status")),

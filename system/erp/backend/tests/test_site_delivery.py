@@ -94,7 +94,8 @@ async def test_the_order_carries_its_zone_into_the_website_tab_and_today():
                                'pending', 'cod', 'unpaid')""", id=oid, t=env["tenant_id"], z=uuid.uuid4())
     async with _client() as c:
         orders = (await c.get("/site/orders", headers=h)).json()["items"]
-    assert (orders[0]["zone_name"], orders[0]["delivery_fee"], orders[0]["total_amount"]) == ("السويس", 50.0, 250.0)
+    # Exact decimal text (sf5 follow-up 2), as the zones' own fees.
+    assert (orders[0]["zone_name"], orders[0]["delivery_fee"], orders[0]["total_amount"]) == ("السويس", "50.00", "250.00")
 
 
 async def test_a_zone_keeps_its_delivery_days_and_the_order_its_english_name():

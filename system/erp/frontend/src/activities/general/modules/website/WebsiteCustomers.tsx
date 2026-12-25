@@ -284,7 +284,7 @@ function CustomerRows({
                       {order.order_number}
                     </span>
                     <span className="text-muted-foreground">{orderDate(order.created_at)}</span>
-                    <span>{money(order.total_amount)}</span>
+                    <span>{money(order.total_amount, lang)}</span>
                     <Badge variant="secondary">{stageLabel(stages, order.status, lang)}</Badge>
                   </li>
                 ))}

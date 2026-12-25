@@ -34,6 +34,7 @@ from app.dependencies import require_perm, verify_warehouse_access
 from app.framework import stages as S
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
+from app.platform.settings.countries import money
 from app.platform.site.order_names import english_today, line_english, zone_english
 
 orders_router = APIRouter(prefix="/site/orders", tags=["Site orders"])
@@ -153,11 +154,12 @@ def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}
         "zone_name_en": zone_english(o, english[1]),
         "table_number": o.table_number,
         "notes": o.notes,
-        "subtotal": o.subtotal,
-        "delivery_fee": o.delivery_fee,
-        "discount_amount": o.discount_amount,
+        # Money as its exact decimal text ("265.00"), never a JSON number (sf5).
+        "subtotal": money.exact(o.subtotal),
+        "delivery_fee": money.exact(o.delivery_fee),
+        "discount_amount": money.exact(o.discount_amount),
         "coupon_code": o.coupon_code,
-        "total_amount": o.total_amount,
+        "total_amount": money.exact(o.total_amount),
         "status": o.status,
         "moves": _moves(stages, o.status) if stages is not None else [],
         "payment_method": o.payment_method,
@@ -167,9 +169,9 @@ def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}
             {
                 "product_name": itm.product_name,
                 "product_name_en": line_english(itm, english[0]),
-                "unit_price": itm.unit_price,
+                "unit_price": money.exact(itm.unit_price),
                 "quantity": itm.quantity,
-                "total_price": itm.total_price,
+                "total_price": money.exact(itm.total_price),
                 "notes": itm.notes,
             }
             for itm in o.items

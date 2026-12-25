@@ -148,8 +148,11 @@ describe('the words',()=>{
   expect(whenText(new Date('2026-12-23T11:35:00').toISOString(),now,'en')).toBe('25 min ago');
  });
  it('shows money and the order lines plainly',()=>{
-  expect(money(1855,'ar')).toBe('1,855 ج.م');
-  expect(money(1855.5,'en')).toBe('1,855.5 EGP');
+  expect(money('1855.00','ar')).toBe('1,855 ج.م');
+  // The API's exact text (sf5 follow-up 2): the piastres in two digits when there are some.
+  expect(money('1855.50','en')).toBe('1,855.50 EGP');
+  expect(money('265.00','en')).toBe('265 EGP');
+  expect(money('315.00','ar')).toBe('315 ج.م');
   setUILang('ar');
   expect(linesText(order.lines)).toBe('رامة 8 جيجا، ماوس M90 × 2');
   expect(linesText([...order.lines,{name:'فلاشة',qty:1},{name:'شاحن',qty:1}])).toBe('رامة 8 جيجا، ماوس M90 × 2، فلاشة و1 كمان');

@@ -35,6 +35,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
+from app.platform.settings.countries import money
 from app.platform.site.order_names import english_today, line_english, zone_english
 
 from .kit import whatsapp_digits
@@ -200,9 +201,11 @@ def _order(o, since, stages: list[dict], names: dict[str, dict], stage_note: str
         # The next taps' stages, and the names the screen must use for any it can't name itself.
         "path": path, "names": names,
         "waiting": at is not None and at["kind"] not in CLOSED,
-        "amount": float(o.total_amount or 0), "payment": o.payment_method, "paid": o.payment_status == "paid",
+        # Money as its exact decimal text ("265.00"), never a JSON number (sf5).
+        "amount": money.exact(o.total_amount or 0), "payment": o.payment_method, "paid": o.payment_status == "paid",
         # What the total is made of when a delivery fee applies (ADR-020 P2-D4).
-        "subtotal": float(o.subtotal or 0), "fee": float(o.delivery_fee or 0), "zone": getattr(o, "zone_name", None),
+        "subtotal": money.exact(o.subtotal or 0), "fee": money.exact(o.delivery_fee or 0),
+        "zone": getattr(o, "zone_name", None),
         "zone_en": zone_english(o, english[1]),
         "name": o.customer_name or "", "phone": o.customer_phone or "", "wa": wa_digits(o.customer_phone),
         # The customer's own note from the checkout, and the team's note on the latest move.

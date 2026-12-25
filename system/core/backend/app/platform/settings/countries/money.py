@@ -28,6 +28,22 @@ def _symbol(currency: str, lang: str) -> str:
     return _ARABIC_NAMES.get(currency, currency) if lang == "ar" else currency
 
 
+def exact(amount) -> str | None:
+    """`amount` the way an API sends money: its decimal text with two places ("265.00"), None for
+    none. JSON numbers lost it (265.0, 265.5; sf5). Never rounds: more places than two is a
+    ValueError unless they are zeros."""
+    if amount is None:
+        return None
+    try:
+        value = amount if isinstance(amount, Decimal) else Decimal(str(amount))
+        cents = value.quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError):
+        raise ValueError(f"not an amount: {amount!r}") from None
+    if cents != value:
+        raise ValueError(f"not an amount in cents: {amount!r}")
+    return f"{cents:.2f}"
+
+
 def format(amount, lang: str | None = "ar", currency: str | None = None, country: str | None = None) -> str:  # noqa: A001
     """`amount` (a Decimal or its text) in `currency` (the country's own when None), for a page in
     `lang`."""

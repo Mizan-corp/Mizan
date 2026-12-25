@@ -5,11 +5,12 @@
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
 import { stockWarehouseCalls } from "@app/platform/site/simple/orderWarehouse";
 
+/** Money is the API's exact decimal text ("265.00"), never a float (sf5). */
 export type SiteOrderItem = {
   product_name: string;
-  unit_price: number;
+  unit_price: string;
   quantity: number;
-  total_price: number;
+  total_price: string;
   notes: string | null;
 };
 
@@ -25,11 +26,11 @@ export type SiteOrder = {
   zone_name?: string | null;
   table_number: string | null;
   notes: string | null;
-  subtotal: number;
-  delivery_fee: number;
-  discount_amount: number;
+  subtotal: string;
+  delivery_fee: string;
+  discount_amount: string;
   coupon_code: string | null;
-  total_amount: number;
+  total_amount: string;
   status: string;
   /** Where the order may move (its stages' rules, ERP-GAPS G3); a "back" move needs a note. */
   moves?: OrderMove[];
