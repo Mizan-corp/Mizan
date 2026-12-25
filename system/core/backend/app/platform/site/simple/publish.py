@@ -33,7 +33,7 @@ from app.platform.site import service as site_service
 from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.tenancy.context import current_tenant_id
 
-from . import contact_phone, kit, menu, titles
+from . import contact_phone, kit, menu, search, titles
 from .service import MSG_STALE, Snapshot, _marks, load_snapshot, state_token
 
 log = logging.getLogger(__name__)
@@ -498,9 +498,11 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
     unlinked = [page for page, role in sv.live_pages
                 if (role or (page.slug if page.slug in menu.JOIN_ROLES else None)) in menu.JOIN_ROLES
                 and "/" + page.slug not in reachable]
+    # The draft can hold «يظهر في جوجل» alone: that is not a change to the menu.
+    menu_draft = sv.chrome == "pending" and search.without_seo(chrome) != search.without_seo(snap.settings_value)
     items.append(_item("menu", "must" if sv.chrome == "conflict" else "can_wait",
                        sv.chrome != "conflict" and not unlinked, count=len(header_links),
-                       draft=sv.chrome == "pending", conflict=sv.chrome == "conflict",
+                       draft=menu_draft, conflict=sv.chrome == "conflict",
                        unlinked=[(p.titles or {}).get("ar") or (p.titles or {}).get("en") or p.slug for p in unlinked],
                        fix=SIMPLE_MENU))
 
@@ -528,6 +530,13 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
         ok = snap.has_helpdesk and offered > 0 and snap.helpdesk_catalog_on
         items.append(_item("services", "must", ok, count=offered, catalog=snap.helpdesk_catalog_on,
                            fix=ERP_HELPDESK))
+
+    # «يظهر في جوجل» (search.py): the owner's choice, off by default, so never a warning. `on` is
+    # what «انشر» puts out, `live_on` what visitors get now.
+    on = site_service.search_indexable(chrome)
+    live_on = site_service.search_indexable(snap.settings_value)
+    items.append(_item("google", "can_wait", True, on=on, draft=snap.live and on != live_on,
+                       fix={"kind": "action", "action": "google"}))
     return items
 
 

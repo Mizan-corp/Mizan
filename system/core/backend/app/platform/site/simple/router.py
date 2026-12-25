@@ -14,7 +14,7 @@ from app.platform.auth.models.user import User
 
 from . import contact_phone, menu
 from . import publish as publisher
-from . import sections
+from . import search, sections
 from . import service
 from . import titles
 from . import translate
@@ -108,6 +108,13 @@ async def add_contact_phone(data: contact_phone.ContactPhoneIn, db: AsyncSession
                             user: User = Depends(require_enabled)):
     """«ضيف خانة الموبايل»: the phone field on in every contact form's draft. Answers the checklist."""
     return await contact_phone.add_phone(db, data, user)
+
+
+@router.put("/google")
+async def put_google(data: search.GoogleIn, db: AsyncSession = Depends(get_db),
+                     user: User = Depends(require_enabled)):
+    """«يظهر في جوجل» from the publish list: a draft on a live site, like the menu. Answers the checklist."""
+    return await search.put_google(db, data, user)
 
 
 @router.get("/translations")

@@ -140,17 +140,21 @@ async def app(scope, receive, send):
     if scope["type"] == "http" and scope["path"] == "/healthz":  # liveness; readiness is /api/health
         await _respond(send, 200, {"status": "ok"})
         return
-    if scope["type"] == "http":
+    host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"host"), "")
+    bare = host.split(":")[0].lower()
+    target = BY_LABEL.get(bare.split(".")[0])
+    # A shop site's host answers search engines itself, per site (the owner's «يظهر في جوجل»,
+    # website_api/routers/public_robots.py): its robots.txt and X-Robots-Tag come from the website
+    # app. Every other host is an API and says noindex here.
+    shop_site = target is None and _public_workspace_label(bare) is not None
+    if scope["type"] == "http" and not shop_site:
         send = _noindex(send)
         if scope["path"] == "/robots.txt":
             await send({"type": "http.response.start", "status": 200,
                         "headers": [(b"content-type", b"text/plain; charset=utf-8"), (b"content-length", str(len(ROBOTS)).encode())]})
             await send({"type": "http.response.body", "body": ROBOTS})
             return
-    host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"host"), "")
-    bare = host.split(":")[0].lower()
-    target = BY_LABEL.get(bare.split(".")[0])
-    if target is None and _public_workspace_label(bare) is not None:
+    if shop_site:
         target = APPS["website"]
     if target is None:
         if scope["type"] == "http":

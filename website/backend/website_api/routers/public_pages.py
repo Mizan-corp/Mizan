@@ -153,7 +153,11 @@ def _public_host(request: Request) -> str | None:
     """Normalized exact host, or None when malformed. Ports, duplicates and
     odd encodings are rejected; client-supplied tenant hints
     (X-Forwarded-Host and friends) are never read."""
-    host = (request.headers.get("host") or "").strip().lower()
+    return _normalized_host(request.headers.get("host"))
+
+
+def _normalized_host(raw: str | None) -> str | None:
+    host = (raw or "").strip().lower()
     if not host or "," in host or ":" in host or not _HOST_RE.fullmatch(host):
         return None
     return host
@@ -933,7 +937,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          track: dict | None = None, account: dict | None = None,
                          site_root: str | None = None, listing_page: int | None = None,
                          pagination_base: str | None = None, form_error: str | None = None,
-                         categories: list | None = None, shop_params=None, shop_extra: dict | None = None) -> str:
+                         categories: list | None = None, shop_params=None, shop_extra: dict | None = None,
+                         indexable: bool = False) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -1049,7 +1054,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                          functional=True)
     meta = {"canonical": canonical, "titles": titles,
             "descriptions": {lang: description} if description else {}, "languages": languages,
-            "default_language": default_lang}
+            "default_language": default_lang, ("index" if indexable else "noindex"): True}
     # A paged listing: page one is the canonical address and the series is described by
     # rel=prev/next, so the later pages never read as duplicates of it.
     pagination = None
@@ -1366,6 +1371,13 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # snapshot; the tenant's shared site_settings are never read on this anonymous
         # route. Read here so the missing-record notice below wears the same chrome.
         theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
+        # «يظهر في جوجل», as this page's snapshot carries it; one site per host, so a literal host
+        # stays noindex (public_robots.py). A visitor's own page (the cart, checkout, account,
+        # repair tracking) is never for search engines.
+        from app.platform.site.render import visitor_only_page
+        from app.platform.site.service import search_indexable
+        indexable = (_workspace_label(host) is not None and search_indexable(theme)
+                     and not visitor_only_page(page.published_tree))
         lang_q = request.query_params.get("lang")
         lang_suffix = f"?lang={lang_q}" if isinstance(lang_q, str) and PAGE_LANGUAGE.fullmatch(lang_q) else ""
 
@@ -1577,6 +1589,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 categories=await _shop_categories(db, host, slug, row.tid, theme),
                 shop_params=request.query_params,
                 shop_extra=shop_extra,
+                indexable=indexable,
             )
         except RouteRecordUnavailable:
             return notice()
@@ -1584,6 +1597,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # The client response stays opaque on purpose; the operator needs the reason.
             logger.warning("public page render unavailable: %s: %s", type(exc).__name__, exc)
             raise _unavailable() from None
+        if indexable:
+            from .public_robots import allow_indexing
+            allow_indexing(request)
         return HTMLResponse(html, headers=_HEADERS)
     finally:
         current_tenant_id.set(None)

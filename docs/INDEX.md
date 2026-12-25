@@ -63,6 +63,7 @@ The canon. Code, reviews and designs are measured against these.
 - [builder/studio-inspector-labels.md](builder/studio-inspector-labels.md) — the inspector's setting labels and token words, one map with a raw-key fallback
 - [branding-onboarding-design.md](branding-onboarding-design.md) — workspace branding and onboarding redesign
 - [core-site-reflection-scope.md](core-site-reflection-scope.md) — shared core website reflection scope
+- [shop-search-indexing.md](shop-search-indexing.md) — «يظهر في جوجل»: the per-site switch for search engines, off by default
 
 ## Help Desk
 

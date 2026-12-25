@@ -8,8 +8,9 @@ export type MenuLink={href:string;labels:Labels};
 export type MenuPage={id:string;slug:string;titles:Labels;status:string;is_home:boolean};
 /** «المحل»: the name each language's visitors read in the header, the logo, and whether the name
     shows next to the logo (without a logo the name is the header's, always). */
-/** `storefront`: «شكل المتجر الجديد» (ADR-020) is on in the chrome visitors get after «انشر». */
-export type ShopView={name:Labels;logo:string|null;show_name:boolean;storefront?:boolean};
+/** `storefront`: «شكل المتجر الجديد» (ADR-020) is on in the chrome visitors get after «انشر».
+    `google`: «يظهر في جوجل» is on likewise (search engines may index the site; off by default). */
+export type ShopView={name:Labels;logo:string|null;show_name:boolean;storefront?:boolean;google?:boolean};
 export type MenuView={
  live:boolean;built:boolean;draft:boolean;conflict:boolean;token:string;languages:('ar'|'en')[];
  shop?:ShopView;
@@ -188,7 +189,7 @@ export function createMenuClient(options:{baseUrl:string;fetchImpl?:FetchLike}){
  };
 }
 export type MenuClient=ReturnType<typeof createMenuClient>;
-export type ShopBody={token:string;name:Labels;logo:string|null;show_name:boolean;storefront?:boolean};
+export type ShopBody={token:string;name:Labels;logo:string|null;show_name:boolean;storefront?:boolean;google?:boolean};
 
 /** The header's brand as render.py draws it: the language's name, the logo, and the name next to
     the logo only when asked (without a logo the name always shows). */

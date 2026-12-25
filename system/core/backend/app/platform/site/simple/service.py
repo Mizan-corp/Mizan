@@ -191,8 +191,9 @@ def kit_state(page, marks: dict) -> str:
 
 
 def _pristine(value: dict) -> bool:
-    """Settings nobody designed yet: empty, or the new-workspace default."""
-    return not (set(value) - {"follow_workspace"})
+    """Settings nobody designed yet: empty, or the new-workspace default («يظهر في جوجل» is not
+    design)."""
+    return not (set(value) - {"follow_workspace", "seo"})
 
 
 def state_view(snap: Snapshot, user) -> dict:
@@ -491,6 +492,9 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
     if follows_flag is not False:
         proposed = site_service.check_settings(menu.follow(proposed) or proposed)
     current = menu.effective(snap)
+    # «يظهر في جوجل» stays the owner's: a header and footer the kit writes again keep it.
+    if "seo" in current:
+        proposed = {**proposed, "seo": current["seo"]}
     settings_value = None
     draft_value = None
     if snap.live:

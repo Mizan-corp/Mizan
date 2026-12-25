@@ -937,7 +937,15 @@ def check_settings(value) -> dict:
         if not isinstance(follow, bool):
             raise HTTPException(422, "إعدادات الموقع غير صالحة")
         out["follow_workspace"] = follow
-    unknown = set(value) - {"colors", "typography", "shape", "header", "footer", "follow_workspace", "storefront"}
+    seo = value.get("seo")
+    if seo is not None:
+        if not isinstance(seo, dict) or set(seo) - {"index"} or not isinstance(seo.get("index", False), bool):
+            raise HTTPException(422, "إعدادات الموقع غير صالحة")
+        # «يظهر في جوجل» is off unless stored on: off is the key's absence, never {"index": false}.
+        if seo.get("index") is True:
+            out["seo"] = {"index": True}
+    unknown = set(value) - {"colors", "typography", "shape", "header", "footer", "follow_workspace", "storefront",
+                            "seo"}
     if unknown:
         raise HTTPException(422, "إعدادات الموقع تحتوي مفاتيح غير معروفة")
     return out
@@ -1503,10 +1511,19 @@ def _merge_site_settings(base: dict, explicit: dict) -> dict:
         out["header"] = {**(base.get("header") or {}), **explicit["header"]}
     if "footer" in explicit:
         out["footer"] = explicit["footer"]
-    # The storefront opt-in (ADR-020) belongs to the site, never to the workspace base.
-    if "storefront" in explicit:
-        out["storefront"] = explicit["storefront"]
+    # The storefront opt-in (ADR-020) and «يظهر في جوجل» belong to the site, never to the
+    # workspace base.
+    for key in ("storefront", "seo"):
+        if key in explicit:
+            out[key] = explicit[key]
     return out
+
+
+def search_indexable(value) -> bool:
+    """«يظهر في جوجل»: whether a settings value (or an activation's snapshot of it) asks search
+    engines to index the site. Off unless the owner turned it on."""
+    seo = value.get("seo") if isinstance(value, dict) else None
+    return isinstance(seo, dict) and seo.get("index") is True
 
 
 async def resolved_settings(db: AsyncSession) -> dict:

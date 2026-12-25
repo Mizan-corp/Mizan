@@ -233,7 +233,7 @@ class Checklist(Base):
         pages = [page('home', bound('/shop', '/category/c/1')), page('shop', bound()), page('product', bound()),
                  page('category', bound()), page('contact')]
         items = await self.items(pages)
-        self.assertEqual(list(items), ['products', 'translation', 'phone', 'pages', 'links', 'menu'])
+        self.assertEqual(list(items), ['products', 'translation', 'phone', 'pages', 'links', 'menu', 'google'])
         self.assertTrue(all(i['ok'] for i in items.values()), items)
         self.assertEqual(items['phone']['wa'], '201067790350')
         self.assertEqual(items['pages']['count'], 5)

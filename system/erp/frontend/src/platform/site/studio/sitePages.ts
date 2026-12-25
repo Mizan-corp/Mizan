@@ -170,6 +170,9 @@ export type SiteSettingsValue = {
   follow_workspace?: boolean;
   /** ADR-020: the storefront chrome opt-in (version 1, optional tabs and trust rows). */
   storefront?: import('./storefrontChrome').StorefrontSettings;
+  /** «يظهر في جوجل»: search engines may index the site. Off is the key's absence; the Simple
+      Studio sets it, this editor round-trips it untouched. */
+  seo?: { index: true };
 };
 
 export function settingsPayload(project: Project): SiteSettingsValue {
@@ -192,6 +195,7 @@ export function mergeSiteSettings(base: SiteSettingsValue | undefined, explicit:
   if (e.footer) out.footer = e.footer;
   // Mirrors the server: the storefront opt-in belongs to the site, never to the workspace base.
   if (e.storefront) out.storefront = e.storefront;
+  if (e.seo) out.seo = e.seo;
   return out;
 }
 

@@ -50,6 +50,8 @@ VOID_TAGS = ("br", "img", "hr")
 DROP_CONTENT = ("script", "style", "iframe", "object", "embed", "template", "svg", "math")
 
 RTL = ("ar", "he", "fa", "ur")
+# The robots meta of a page whose site asks to be indexed (meta["index"]).
+INDEX_ROBOTS = "index, follow, max-image-preview:large"
 
 # An address written into page copy, with or without a mailto: link around it. Used only to decide
 # whether a text block needs Cloudflare's email opt-out markers.
@@ -2356,6 +2358,21 @@ STOREFRONT_CSS = _minify_css(STOREFRONT_CSS_PATH.read_text(encoding="utf-8"))
 SHOP_CSS = _minify_css((STOREFRONT_CSS_PATH.parent / "shop.css").read_text(encoding="utf-8"))
 
 
+# Blocks that make a page the visitor's own: what they put in the cart, their order, their account,
+# their repair. Such a page says noindex even on a site whose owner asked search engines in
+# («يظهر في جوجل», website_api/routers/public_robots.py).
+VISITOR_ONLY_TYPES = ("cart", "checkout", "account", "account_addresses", "account_orders", "account_wishlist",
+                      "maintenance_track")
+
+
+def visitor_only_page(tree) -> bool:
+    def has(node):
+        if not isinstance(node, dict):
+            return False
+        return node.get("type") in VISITOR_ONLY_TYPES or any(has(k) for k in node.get("children") or [])
+    return has(tree)
+
+
 def uses_shop_css(tree, storefront: bool) -> bool:
     def has(node, types):
         if not isinstance(node, dict):
@@ -2805,7 +2822,9 @@ def _shop_head(head: list, ctx: dict) -> list:
                  f'<meta property="og:description" content="{_esc(description)}">']
     if isinstance(ctx.get("og_image"), str):
         head.append(f'<meta property="og:image" content="{_esc(ctx["og_image"])}">')
-    if ctx.get("noindex") and not any(h.startswith('<meta name="robots"') for h in head):
+    if ctx.get("noindex") and not any(h.startswith('<meta name="robots" content="noindex') for h in head):
+        # A filtered listing is never indexed, also on a site that asks to be (render_document).
+        head = [h for h in head if not h.startswith('<meta name="robots"')]
         head.append('<meta name="robots" content="noindex,follow">')
     if ctx.get("jsonld"):
         head.append(shop_render.jsonld_html(ctx["jsonld"]))
@@ -2889,6 +2908,9 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
             f"<title>{_esc(title)}</title>"]
     if meta.get("noindex") is True:
         head.append('<meta name="robots" content="noindex">')
+    elif meta.get("index") is True:
+        # «يظهر في جوجل» on (site/simple/search.py): the same words the Mizan website's own pages use.
+        head.append(f'<meta name="robots" content="{INDEX_ROBOTS}">')
     if description:
         head.append(f'<meta name="description" content="{_esc(description)}">')
     if canonical:

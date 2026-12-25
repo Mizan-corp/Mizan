@@ -424,7 +424,8 @@ def view(snap, languages: list[str]) -> dict:
         "conflict": conflict(snap),
         "token": token(snap),
         "languages": languages,
-        "shop": {**shop_view(header), "storefront": isinstance(value.get("storefront"), dict)},
+        "shop": {**shop_view(header), "storefront": isinstance(value.get("storefront"), dict),
+                 "google": site_service.search_indexable(value)},
         "header": {"links": _links_view(header.get("links")), "bar_links": _links_view(header.get("bar_links"))},
         # `follows`: the page bottom shows the menu's links first, and `links` are its own after them.
         "footer": {"lines": lines, "links": _links_view(footer_links), "groups": groups, "follows": follows},
@@ -460,6 +461,8 @@ class ShopIn(BaseModel):
     # «شكل المتجر الجديد» (ADR-020 D9): true turns the storefront chrome on, false off, left out
     # leaves it as it is.
     storefront: bool | None = None
+    # «يظهر في جوجل» (search.py): the same three ways.
+    google: bool | None = None
 
 
 def storefront_for_site(value: dict, slugs: set[str], languages) -> dict:
@@ -580,6 +583,9 @@ async def put_shop(db, body: ShopIn, user) -> dict:
             shaped = site_service.check_settings(storefront_for_site(shaped, slugs, languages))
         elif body.storefront is False:
             shaped.pop("storefront", None)
+        if body.google is not None:
+            from .search import with_google
+            shaped = with_google(shaped, body.google)
         value = unless_same(shaped, effective(snap))
     except HTTPException:
         await db.rollback()
@@ -592,7 +598,8 @@ async def put_shop(db, body: ShopIn, user) -> dict:
     await audit.log(db, "site_simple_shop", outcome, user.id, getattr(user, "full_name", None), changes={
         "names": sorted(shop_view(value["header"])["name"]), "logo": bool(value["header"].get("logo")),
         "show_name": value["header"].get("show_brand_with_logo") is True, "live": snap.live,
-        "storefront": isinstance(value.get("storefront"), dict)})
+        "storefront": isinstance(value.get("storefront"), dict),
+        "google": site_service.search_indexable(value)})
     await db.commit()
     fresh = await load_snapshot(db)
     out = view(fresh, site_languages(fresh, [p for p in fresh.pages if p.status != "archived"]))

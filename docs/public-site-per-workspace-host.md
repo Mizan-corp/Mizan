@@ -35,6 +35,10 @@ setting. `.` and `*.` prefixes are only shorthand for `{slug}.` in front.
 - The deploy dispatcher (`deploy/server/asgi.py`) sends pattern hosts to the website
   backend. Labels already used by the four APIs (`api`, `owner-api`, `web-api`,
   `admin-api`) keep their meaning.
+- Search engines: a pattern host does not get the APIs' `noindex` from the dispatcher. The
+  website backend answers per site by the owner's «يظهر في جوجل» (off by default), and
+  everything that is not a published page stays `noindex`. A literal host is always `noindex`.
+  See [shop-search-indexing.md](shop-search-indexing.md).
 
 ## Choosing a shape
 
