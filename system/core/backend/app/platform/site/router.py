@@ -253,6 +253,10 @@ router.include_router(simple_opt_in_router)
 from .simple.preview import router as simple_preview_router
 router.include_router(simple_preview_router)
 
+# Section types for schema-2 documents (ADR-021 D3): the registry as JSON Schema for the editor.
+from .sections.router import sections_router
+router.include_router(sections_router)
+
 # Site media library (studio image upload/list/delete).
 from .media import media_router
 router.include_router(media_router)
