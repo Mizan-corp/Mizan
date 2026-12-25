@@ -105,8 +105,11 @@ ensure_npm() {
 
 ensure_playwright() {
   # The browser: in the cache volume. Its system libraries: in this container (root, apt).
-  if ls "$PLAYWRIGHT_BROWSERS_PATH"/chromium-* >/dev/null 2>&1; then say chromium cached; else
-    say chromium installing; timed python -m playwright install chromium >/dev/null; fi
+  # Always ask Playwright: it is a no-op when this version's browser revision is in the cache, and it
+  # fetches the right one when a rebuilt venv brought a newer Playwright (any older chromium-* folder
+  # in the cache does not count).
+  say chromium "checking (Playwright $(python -m playwright --version | cut -d' ' -f2))"
+  timed python -m playwright install chromium >/dev/null
   if [ -f $CACHE/markers/playwright-deps ]; then say "chromium libs" present; else
     say "chromium libs" installing
     timed $SUDO env "PATH=$PATH" python -m playwright install-deps chromium >/dev/null
