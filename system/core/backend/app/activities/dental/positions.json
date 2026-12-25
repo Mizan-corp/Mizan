@@ -1,0 +1,34 @@
+[
+  {
+    "code": "clinic_manager",
+    "name": "مدير العيادة",
+    "name_en": "Clinic Manager",
+    "suggested_roles": [
+      "manager"
+    ]
+  },
+  {
+    "code": "dentist",
+    "name": "طبيب أسنان",
+    "name_en": "Dentist",
+    "suggested_roles": [
+      "doctor"
+    ]
+  },
+  {
+    "code": "dental_specialist",
+    "name": "أخصائي أسنان",
+    "name_en": "Dental Specialist",
+    "suggested_roles": [
+      "doctor"
+    ]
+  },
+  {
+    "code": "dental_assistant",
+    "name": "مساعد طبيب أسنان",
+    "name_en": "Dental Assistant",
+    "suggested_roles": [
+      "nurse"
+    ]
+  }
+]

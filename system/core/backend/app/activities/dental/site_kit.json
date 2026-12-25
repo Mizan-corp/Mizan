@@ -1,0 +1,48 @@
+{
+  "schema": "mizan.site-kit.experimental.v0",
+  "activity": "dental",
+  "banner_line": {
+    "ar": "علاج وتجميل الأسنان. كلّمنا ونحدد ميعادك.",
+    "en": "Dental care and cosmetic dentistry. Get in touch and we set your appointment."
+  },
+  "why_title": {"ar": "ليه تتعالج عندنا", "en": "Why choose our clinic"},
+  "why": [
+    {"icon": "Stethoscope", "ar": "كشف وخطة علاج واضحة", "en": "An examination and a clear treatment plan"},
+    {"icon": "Banknote", "ar": "بتعرف التكلفة قبل ما نبدأ", "en": "You know the cost before we start"},
+    {"icon": "MessageCircle", "ar": "كلّمنا ونحدد ميعادك", "en": "Get in touch and we set your appointment"}
+  ],
+  "sells": {"products": false, "services": true, "track": false, "accounts": false},
+  "labels": {
+    "services": {"ar": "العلاجات", "en": "Treatments"}
+  },
+  "policies": {
+    "returns": {
+      "title": {"ar": "الإلغاء وتغيير الميعاد", "en": "Cancelling or moving an appointment"},
+      "body": {
+        "ar": "لو محتاج تلغي ميعادك أو تغيّره، بلغنا قبلها بوقت كافي عشان نقدر نرتب ميعاد تاني.",
+        "en": "If you need to cancel or move your appointment, tell us in good time so we can arrange another one."
+      }
+    },
+    "shipping": {
+      "title": {"ar": "تحديد الميعاد", "en": "Setting an appointment"},
+      "body": {
+        "ar": "المواعيد بتتحدد معانا بالتليفون أو على واتساب. الطلب أو الاستفسار من الموقع مش حجز، وبنتواصل معاك نتفق على الميعاد.",
+        "en": "Appointments are set with us by phone or on WhatsApp. A request or enquiry on the site is not a booking; we contact you to agree the time."
+      }
+    },
+    "warranty": {
+      "title": {"ar": "الشروط", "en": "Terms"},
+      "body": {
+        "ar": "المعلومات في الموقع للتعريف بعلاجاتنا ولا تغني عن الكشف. الأسعار المعروضة تبدأ من، والتكلفة النهائية بتتحدد بعد الكشف وقبل ما نبدأ العلاج.",
+        "en": "The information on this site introduces our treatments and does not replace an examination. Prices shown are starting prices; the final cost is set after the examination and before treatment starts."
+      }
+    },
+    "privacy": {
+      "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
+      "body": {
+        "ar": "نجمع الاسم ورقم الهاتف وما تكتبه في طلبك عشان نتواصل معاك ونرتب ميعادك. بياناتك الصحية سرية، ولا نبيع بياناتك ولا نشاركها لأغراض تسويقية.",
+        "en": "We collect your name, phone number and what you write in your request to contact you and arrange your appointment. Your health information is confidential, and we do not sell your data or share it for marketing."
+      }
+    }
+  }
+}

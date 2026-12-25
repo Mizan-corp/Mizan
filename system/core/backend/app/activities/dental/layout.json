@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "home": "/clinic",
+  "menu": [
+    {
+      "id": "clinic",
+      "label": "العيادة والمرضى",
+      "label_en": "Clinic and patients",
+      "items": [
+        {
+          "screen": "healthcare_clinic.clinic",
+          "label": "لوحة العيادة",
+          "label_en": "Clinic dashboard"
+        },
+        {
+          "screen": "healthcare_clinic.clinic_appointments"
+        },
+        {
+          "screen": "healthcare_clinic.clinic_patients"
+        },
+        {
+          "screen": "healthcare_clinic.clinic_emr"
+        },
+        {
+          "screen": "healthcare_clinic.clinic_rx_labs"
+        },
+        {
+          "screen": "healthcare_clinic.clinic_labs"
+        },
+        {
+          "screen": "healthcare_clinic.clinic_referrals"
+        },
+        {
+          "screen": "healthcare_clinic.clinic_scheduling"
+        }
+      ]
+    },
+    {
+      "id": "treatments",
+      "label": "العلاجات والموقع",
+      "label_en": "Treatments and the site",
+      "items": [
+        {
+          "screen": "helpdesk.catalog",
+          "label": "العلاجات وأسعارها",
+          "label_en": "Treatments and prices"
+        },
+        {
+          "screen": "website.pages",
+          "label": "موقع العيادة",
+          "label_en": "Clinic website"
+        }
+      ]
+    },
+    {
+      "id": "supplies",
+      "label": "مستلزمات العيادة",
+      "label_en": "Clinic supplies",
+      "items": [
+        {
+          "screen": "inventory.inventory",
+          "label": "مخزون المستلزمات",
+          "label_en": "Supplies stock"
+        },
+        {
+          "screen": "inventory.purchases",
+          "label": "طلبيات المستلزمات",
+          "label_en": "Supply orders"
+        }
+      ]
+    },
+    {
+      "id": "money",
+      "label": "المالية والفوترة",
+      "label_en": "Finance and billing",
+      "items": [
+        {
+          "screen": "healthcare_clinic.clinic_billing"
+        },
+        {
+          "screen": "healthcare_clinic.clinic_claims"
+        },
+        {
+          "screen": "finance.customers",
+          "label": "حسابات المرضى والتأمين",
+          "label_en": "Patient accounts and insurance"
+        },
+        {
+          "screen": "finance.suppliers",
+          "label": "الموردون ومعامل الأسنان",
+          "label_en": "Suppliers and dental labs"
+        },
+        {
+          "screen": "finance.finance",
+          "label": "الخزينة والإيرادات",
+          "label_en": "Cash box and revenue"
+        },
+        {
+          "screen": "accounting.journal"
+        },
+        {
+          "screen": "accounting.accounts"
+        },
+        {
+          "screen": "accounting.reports"
+        },
+        {
+          "screen": "accounting.periods"
+        },
+        {
+          "screen": "reporting.reports",
+          "label": "التقارير",
+          "label_en": "Reports"
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "label": "الفريق والإدارة",
+      "label_en": "Team and management",
+      "items": [
+        {
+          "screen": "hr.hr",
+          "label": "الأطباء والمساعدين",
+          "label_en": "Dentists and assistants"
+        },
+        {
+          "screen": "core.users",
+          "label": "المستخدمون والصلاحيات",
+          "label_en": "Users and permissions"
+        },
+        {
+          "screen": "core.settings",
+          "label": "إعدادات العيادة",
+          "label_en": "Clinic settings"
+        },
+        {
+          "screen": "core.modules",
+          "label": "الوحدات",
+          "label_en": "Modules"
+        }
+      ]
+    }
+  ],
+  "roles": {}
+}

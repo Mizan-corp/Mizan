@@ -28,6 +28,7 @@ import {
   Warehouse,
   Globe,
   Stethoscope,
+  Smile,
   Plane,
   Hotel,
   Dumbbell,
@@ -146,6 +147,7 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
   // Health & Wellness
   pharmacy: { category: "health", icon: Pill, badge: "تشغيلات وصلاحية", popular: true },
   healthcare: { category: "health", icon: Stethoscope, badge: "ملفات وتأمين", popular: true },
+  dental: { category: "health", icon: Smile, badge: "مرضى ومواعيد" },
   gym: { category: "health", icon: Dumbbell, badge: "بوابات واشتراكات" },
   salon: { category: "health", icon: Sparkles, badge: "خدمات ومواعيد" },
 

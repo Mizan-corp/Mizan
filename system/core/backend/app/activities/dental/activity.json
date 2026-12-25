@@ -1,0 +1,45 @@
+{
+  "id": "dental",
+  "family": "health",
+  "order": 37,
+  "offered": false,
+  "name": "عيادة أسنان",
+  "name_en": "Dental clinic",
+  "description": "ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة",
+  "branding": {
+    "themes": [
+      "teal",
+      "cyan",
+      "ocean"
+    ],
+    "fonts": {
+      "body": "Tajawal",
+      "display": "Cairo"
+    },
+    "note": "نظافة وهدوء يطمّنوا المريض."
+  },
+  "modules": [
+    "healthcare_clinic",
+    "helpdesk",
+    "finance",
+    "hr",
+    "website",
+    "site"
+  ],
+  "variants": {
+    "healthcare_clinic": "dental",
+    "helpdesk": "dental"
+  },
+  "optional": [],
+  "terms": {
+    "customer": "مريض",
+    "customers": "مرضى",
+    "booking": "موعد",
+    "bookings": "مواعيد",
+    "staff": "طبيب",
+    "service": "علاج",
+    "services": "علاجات"
+  },
+  "positions": [],
+  "settings": {}
+}

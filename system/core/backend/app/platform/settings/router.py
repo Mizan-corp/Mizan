@@ -255,7 +255,8 @@ async def update_product_options(data: dict, db: AsyncSession = Depends(get_db),
 
 @router.get("/workspace-profile")
 async def workspace_profile(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
-    """What the app adapts to: the activity, its variants, its words and the records' fields."""
+    """What the app adapts to: the activity, its variants, its words, the records' fields and the
+    defaults its variants set for their modules' settings (a dental clinic's 30-minute slot)."""
     from app.framework import fields as F
     from app.framework import variants
     from app.framework.hooks import workspace_activity
@@ -270,6 +271,7 @@ async def workspace_profile(db: AsyncSession = Depends(get_db), _: User = Depend
         "activity_name": act.get("name"),
         "variants": variants.variants_for(activity_id),
         "terms": variants.terms_for(activity_id),
+        "settings": {m: s for m in variants.variants_for(activity_id) if (s := variants.setting_defaults(m, activity_id))},
         "fields": {r: await F.fields_for(db, r, activity_id) for r in F.RECORDS},
     }
 

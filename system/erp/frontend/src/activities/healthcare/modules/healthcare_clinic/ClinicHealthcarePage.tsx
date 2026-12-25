@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { sound } from "@/lib/sound";
+import { useWorkspaceProfile } from "@app/lib/workspace";
+import { hasWards } from "./clinicSettings";
 import { ClinicProvider, type ClinicContextValue, type ClinicDialog, type PagingControl } from "./ClinicContext";
 import { HEALTHCARE_MODULES_MAP } from "./healthcareModules";
 import { useClinicPerms } from "./permissions";
@@ -47,6 +49,7 @@ export default function ClinicHealthcarePage() {
   const { moduleSlug } = useParams<{ moduleSlug?: string }>();
   const navigate = useNavigate();
   const perms = useClinicPerms();
+  const wards = hasWards(useWorkspaceProfile().data?.settings);
   const actions = useClinicActions();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search.trim(), 300);
@@ -65,7 +68,7 @@ export default function ClinicHealthcarePage() {
 
   const tabParam = searchParams.get("tab");
   const activeModuleKey = moduleSlug || (tabParam && HEALTHCARE_MODULES_MAP[tabParam] ? tabParam : null);
-  const validTabs = ["appointments", "patients", "emr", "rx_labs", "labs", "beds",
+  const validTabs = ["appointments", "patients", "emr", "rx_labs", "labs", ...(wards ? ["beds"] : []),
     ...(perms.billing ? ["billing", "claims"] : []), ...(perms.privacy ? ["privacy"] : []), ...(perms.manage ? ["scheduling"] : []),
     ...(perms.doctor || perms.manage ? ["referrals"] : [])];
   const tab: ClinicTab = tabParam && validTabs.includes(tabParam)
@@ -94,7 +97,7 @@ export default function ClinicHealthcarePage() {
   });
   const q = search.trim().toLowerCase();
   const ctx: ClinicContextValue = {
-    perms, data, actions, tab, handleTabChange, search,
+    perms, wards, data, actions, tab, handleTabChange, search,
     paging: { patients: control(patientsPaging, setPatientsPaging), appointments: control(appointmentsPaging, setAppointmentsPaging) },
     openDialog: setDialog,
     filteredEncounters: data.encounters.filter((e) =>
@@ -116,8 +119,10 @@ export default function ClinicHealthcarePage() {
           <>
             <ClinicHeader />
             <ClinicKpis />
-            <HealthcareSuiteNav activeModuleKey={activeModuleKey} onSelect={handleSelectModule}
-              activeCategory={activeCategory} onCategoryChange={setActiveCategory} />
+            {wards && (
+              <HealthcareSuiteNav activeModuleKey={activeModuleKey} onSelect={handleSelectModule}
+                activeCategory={activeCategory} onCategoryChange={setActiveCategory} />
+            )}
             <ClinicTabsBar onSearch={setSearch} />
             <TabView />
           </>
