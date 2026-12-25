@@ -70,16 +70,21 @@ async def test_an_upgraded_database_has_rls_on_every_tenant_scoped_table():
                 await conn.execute(text(f'ALTER TABLE "{table}" NO FORCE ROW LEVEL SECURITY'))
                 await conn.execute(text(f'ALTER TABLE "{table}" DISABLE ROW LEVEL SECURITY'))
                 await conn.execute(text(f'DROP POLICY IF EXISTS tenant_isolation ON "{table}"'))
-            assert await rls_gaps(conn), "the previous release's state was not reproduced"
+            short = {gap.split(":")[0] for gap in await rls_gaps(conn)}
+            assert short, "the previous release's state was not reproduced"
             for _, sql in upgrade:
                 if sql.startswith("python:"):
                     await _run_python(conn, sql.removeprefix("python:"))
                 else:
                     await _execute_script(conn, sql)
             gaps = await rls_gaps(conn)
+            recorded = {r.table_name: (r.enabled, r.forced, r.policy) for r in (await conn.execute(text(
+                "SELECT table_name, enabled, forced, policy FROM rls_v164_changes WHERE reverted_at IS NULL"))).all()}
         finally:
             await tx.rollback()
     assert gaps == [], f"{len(gaps)} TenantScoped tables short of RLS after the upgrade: {gaps}"
+    # v164 keeps what it changed, so that exactly that can be undone (the break-glass revert).
+    assert {t: recorded.get(t) for t in short} == {t: (True, True, True) for t in short}
 
 
 @needs_db

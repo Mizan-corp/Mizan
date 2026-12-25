@@ -5944,12 +5944,17 @@ MIGRATIONS.append(("v163_schema_convergence", """
 # (platform tables, storefront_configs, storefront_coupons) are not touched. Only what is short is
 # altered, a table this database does not have is skipped (a later release may drop one), and a lock
 # that does not come within 10 s fails the release rather than queueing the live slot's requests.
+# What it changed, table by table, is kept in rls_v164_changes, so that exactly that can be undone if
+# production breaks (the break-glass revert, a separate draft pull request).
 MIGRATIONS.append(("v164_tenant_scoped_rls", """
     SET LOCAL lock_timeout = '10s';
     DO $$
     DECLARE
         tbl text;
         rel oid;
+        enabled boolean;
+        forced boolean;
+        policy boolean;
     BEGIN
         -- Jobs, platform pages and the panels run without a workspace, as the login role. FORCE
         -- would hide every row of these tables from them unless that role ignores RLS, as the
@@ -5958,6 +5963,15 @@ MIGRATIONS.append(("v164_tenant_scoped_rls", """
             RAISE EXCEPTION 'v164 refused: the login role % is neither a superuser nor BYPASSRLS, so row-level security would hide these tables from everything that runs without a workspace', current_user
                 USING HINT = format('ALTER ROLE %I BYPASSRLS (as a superuser), then migrate again.', current_user);
         END IF;
+        CREATE TABLE IF NOT EXISTS rls_v164_changes (
+            table_name text PRIMARY KEY,
+            enabled boolean NOT NULL,
+            forced boolean NOT NULL,
+            policy boolean NOT NULL,
+            changed_at timestamptz NOT NULL DEFAULT now(),
+            reverted_at timestamptz
+        );
+        COMMENT ON TABLE rls_v164_changes IS 'What v164_tenant_scoped_rls changed: RLS enabled, forced, the tenant_isolation policy created';
         FOREACH tbl IN ARRAY ARRAY[
             'acc_accounts', 'acc_draft_lines', 'acc_drafts', 'acc_entries', 'acc_lines',
             'acc_money_accounts', 'acc_settings', 'accounting_periods', 'agency_capacity_members',
@@ -6043,14 +6057,21 @@ MIGRATIONS.append(("v164_tenant_scoped_rls", """
         ] LOOP
             rel := to_regclass(format('public.%I', tbl));
             CONTINUE WHEN rel IS NULL;
-            IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = rel) THEN
+            SELECT NOT relrowsecurity, NOT relforcerowsecurity INTO enabled, forced FROM pg_class WHERE oid = rel;
+            policy := NOT EXISTS (SELECT 1 FROM pg_policies
+                                  WHERE schemaname = 'public' AND tablename = tbl AND policyname = 'tenant_isolation');
+            CONTINUE WHEN NOT (enabled OR forced OR policy);
+            INSERT INTO rls_v164_changes (table_name, enabled, forced, policy) VALUES (tbl, enabled, forced, policy)
+            ON CONFLICT (table_name) DO UPDATE SET enabled = rls_v164_changes.enabled OR excluded.enabled,
+                forced = rls_v164_changes.forced OR excluded.forced, policy = rls_v164_changes.policy OR excluded.policy,
+                reverted_at = NULL;
+            IF enabled THEN
                 EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
             END IF;
-            IF NOT (SELECT relforcerowsecurity FROM pg_class WHERE oid = rel) THEN
+            IF forced THEN
                 EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', tbl);
             END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_policies
-                           WHERE schemaname = 'public' AND tablename = tbl AND policyname = 'tenant_isolation') THEN
+            IF policy THEN
                 EXECUTE format('CREATE POLICY tenant_isolation ON public.%I '
                     'USING (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid '
                     'OR current_setting(''app.bypass'', true) = ''on'') '
