@@ -82,6 +82,7 @@ unreachable over Tailscale **and** Cloudflare (the witness) shows no tunnel conn
 3 minutes; it writes `primary=latitude` to a KV flag first. homie's guard owns homie's tunnel: it stops
 it after 90 s without Cloudflare, and keeps homie fenced (no tunnel, no API, no releases) while the flag
 says latitude. Switching back is manual. Details and runbook: `deploy/failover/README.md`.
+The automatic promotion was turned off on 2026-12-25 (below).
 
 ### Scheduled jobs run from the server (2026-11-16)
 GitHub's scheduler is best effort: it fired the five schedules (about 30 runs a day) only 4 to 10 times a
@@ -97,3 +98,38 @@ to the R2 bucket `mizan-backups` (Eastern Europe) with a key scoped to that buck
 each object for 30 days, so even a compromised homie cannot delete recent backups; objects are deleted
 after 35 days. At about 0.5 MB a night this stays far inside R2's free tier. Restore runbook in
 `deploy/server/README.md`.
+
+### Automatic promotion turned off (2026-12-25)
+Owner decision (2026-12-25, after the system review's R9): production stays on homie for now;
+automatic failover promotion into a cluster that cannot serve is turned off; a rented VM comes before
+the site builder's acceptance run (M5).
+
+Why, from the repo:
+- A promotion moved only the database: the `primary=latitude` flag, `pg_promote` on the standby and
+  the k3s `postgres` Service (`deploy/failover/mizan-db-watchdog.sh`). It started nothing that serves.
+  The cluster's `api` and `tunnel` were at 0 replicas on 2026-12-10, on an image tag applied by hand
+  that no release updates (`deploy/k3s/README.md`).
+- Since 2026-12-10 the public path is proxied A records to homie's IP, not the tunnel (amendment
+  above), so even a running cluster would get no traffic without a DNS change.
+- After a promotion, homie's guard reads the flag and fences homie: API and tunnel stopped, releases
+  refused until the manual switch-back. An outage of homie longer than three minutes (the power cut of
+  2026-11-13 lasted hours) would have stayed an outage after homie came back.
+
+What changed:
+- latitude's watchdog emails when homie looks gone and when it is back, and changes nothing
+  (`AUTO_PROMOTE=0`, the default). Promotion is a manual command (`mizan-db-watchdog.sh --promote
+  --yes`) inside the "Manual failover" runbook in `deploy/failover/README.md`.
+- `deploy/k3s/mizan.yaml` carries `api`, `web` and `tunnel` at 0 replicas, so applying it never puts an
+  untracked release behind the tunnel. The edge guard on latitude has nothing to guard and is to be
+  disabled.
+- Kept: the streaming standby on latitude and the `pg-bridge` it replicates through (the newest
+  off-machine copy of the database, next to the nightly encrypted dump in R2), and homie's guard (it
+  only acts on the flag, which now only a manual promotion writes).
+
+What the repo cannot show: whether the watchdog and the edge guard are enabled on latitude, what
+`/etc/mizan-failover.env` holds, the cluster's replicas today and the KV flag. Those are checked and
+changed on the hosts (`deploy/failover/README.md`, "Install").
+
+Automatic promotion comes back only when the standby side serves the current release as part of
+every release and the public DNS reaches it when homie is gone; the rented VM is where that is
+expected to happen.

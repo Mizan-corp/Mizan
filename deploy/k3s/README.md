@@ -33,13 +33,20 @@ one replica that never became ready. With no connector, homie's compose is the o
 for the `mizan-homie` tunnel - which is why the cutover to slots on homie is the whole site, not half
 of it.
 
+Since 2026-12-25 (ADR-011, "Automatic promotion turned off") this is the recorded state, not an
+accident: production stays on homie, latitude's watchdog no longer promotes by itself, and
+`mizan.yaml` carries `api`, `web` and `tunnel` at 0 replicas, so applying it never puts an untracked
+release behind the tunnel. `pg-bridge` stays at 1: it is how latitude's standby streams from homie.
+
 The manifest stays because it is how the cluster comes back if homie is lost, and that is a hand
-operation, not a release:
+operation, not a release (the whole sequence, with the promotion and the DNS change, is "Manual
+failover" in `deploy/failover/README.md`):
 
 ```bash
 export KUBECONFIG=~/.kube/mizan-k3s          # on homie (or a copy of latitude's k3s.yaml)
 kubectl -n mizan get deploy,pods -o wide
 sed "s/:MIZAN_TAG/:<commit>/" deploy/k3s/mizan.yaml | kubectl apply -f -   # the tag is a hand choice
+kubectl -n mizan scale deploy/api deploy/web --replicas=1
 kubectl -n mizan rollout status deploy/api
 kubectl -n mizan scale deploy/tunnel --replicas=1    # only then is latitude a connector again
 ```

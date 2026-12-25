@@ -1,9 +1,14 @@
-# Mizan production on the k3s cluster (deploy/k3s/README.md, ADR-011).
-# Applied by .github/workflows/deploy-server.yml after homie's release, with MIZAN_TAG replaced by
-# the commit. Secrets (Secret mizan-env, from homie's /srv/mizan/mizan.env) and the image pull
-# secret (ghcr, made from the release job's token) are created outside this file.
-# The tunnel routes to http://api:8000 and http://web:8080, the same names as on homie's compose,
-# so a connector here and homie's serve the same tunnel.
+# Mizan on the k3s cluster (deploy/k3s/README.md, ADR-011).
+#
+# NOT SERVING (2026-12-25, ADR-011 "Automatic promotion turned off"): production is homie's compose.
+# No release applies this file (deploy-server.yml has no kubectl step); a hand apply with MIZAN_TAG
+# replaced is the only way it runs, so api, web and tunnel are at 0 replicas here and an apply never
+# puts an untracked release behind the tunnel. Bringing them up is the manual failover in
+# deploy/failover/README.md. pg-bridge stays at 1: latitude's standby streams from homie through it.
+#
+# Secrets (Secret mizan-env, from homie's /srv/mizan/mizan.env) and the image pull secret (ghcr) are
+# created outside this file. The tunnel routes to http://api:8000 and http://web:8080, the same names
+# as on homie's compose, so a connector here and homie's serve the same tunnel.
 
 # The database stays on homie (compose, published on 127.0.0.1:15432); this bridge, on homie's
 # network, forwards to it from homie's Tailscale address only (never the public interface).
@@ -29,8 +34,9 @@ spec:
           resources: {requests: {memory: 8Mi}, limits: {memory: 32Mi}}
 ---
 # latitude's side of the database, used only after a failover (deploy/failover): forwards to the
-# standby container (promoted to primary) on latitude. The watchdog scales it to 1 and points the
-# Service's selector at it; releases don't run while homie is fenced, so this file doesn't undo that.
+# standby container (promoted to primary) on latitude. A promotion (by hand since 2026-12-25:
+# mizan-db-watchdog.sh --promote --yes) scales it to 1 and points the Service's selector at it;
+# releases don't run while homie is fenced, so this file doesn't undo that.
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: pg-bridge-latitude, namespace: mizan}
@@ -106,7 +112,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: api, namespace: mizan}
 spec:
-  replicas: 1
+  replicas: 0   # not serving (header); the manual failover scales it up on homie's current tag
   selector: {matchLabels: {app: api}}
   strategy: {rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
   template:
@@ -151,7 +157,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: web, namespace: mizan}
 spec:
-  replicas: 1
+  replicas: 0   # not serving (header)
   selector: {matchLabels: {app: web}}
   strategy: {rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
   template:
@@ -180,7 +186,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: tunnel, namespace: mizan}
 spec:
-  replicas: 1
+  replicas: 0   # not serving (header): a connector here with no api would answer the tunnel's traffic with errors
   selector: {matchLabels: {app: tunnel}}
   template:
     metadata: {labels: {app: tunnel}}
