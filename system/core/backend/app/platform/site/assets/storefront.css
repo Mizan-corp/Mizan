@@ -55,11 +55,12 @@
 .mz-sf .mz-header-menu nav a:hover,.mz-sf .mz-header-menu nav a[aria-current=page]{background:color-mix(in srgb,currentColor 8%,transparent)}
 .mz-sf .mz-locale-short{display:none}
 @media (max-width:768px){
-  .mz-sf .mz-header-rich .mz-header-main{min-height:60px;padding:8px 16px;gap:8px}
+  .mz-sf .mz-header-rich .mz-header-main{min-height:60px;padding:8px 16px;gap:8px;flex-wrap:wrap}
   .mz-sf .mz-site-logo{height:28px}
-  /* The name keeps one line; the search gives way (a long name ends in an ellipsis). */
-  .mz-sf .mz-site-brand{font-size:18px;flex:none;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .mz-sf .mz-header-search{order:2;flex:1 1 auto;flex-basis:auto;min-width:0;min-height:44px;max-width:none}
+  /* The name keeps one line (a long one ends in an ellipsis). The search takes a row of its own:
+     beside the name and the icons it was ~90px wide and its words were cut («ابحـ», sf2 trial). */
+  .mz-sf .mz-site-brand{font-size:18px;flex:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mz-sf .mz-header-search{order:9;flex:1 1 100%;min-width:0;min-height:44px;max-width:none}
   .mz-sf .mz-header-search input{font-size:15px;min-height:42px}
   .mz-sf .mz-header-search button{width:40px;height:40px}
   .mz-sf .mz-header-icons{order:3}

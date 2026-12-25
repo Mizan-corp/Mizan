@@ -5238,3 +5238,9 @@ MIGRATIONS.append(("v151_site_delivery_days", """
         CHECK (days_max IS NULL OR days_max BETWEEN 0 AND 60);
     ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS zone_name_en varchar(128);
 """))
+
+# A product's own warranty line on its website page (sf2 trial gap c), over the shop's line.
+MIGRATIONS.append(("v152_product_warranty", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS warranty varchar(160);
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS warranty_en varchar(160);
+"""))

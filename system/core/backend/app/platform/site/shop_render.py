@@ -12,6 +12,8 @@ buy form through the `form` attribute. No script.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 from decimal import Decimal, InvalidOperation
@@ -30,6 +32,13 @@ _COPY = {
     "add": ("أضف", "Add"),
     "add_to_cart": ("أضف للسلة", "Add to cart"),
     "add_named": ("أضف للسلة: ", "Add to cart: "),
+    "buy_now": ("اشترِ الآن", "Buy now"),
+    "buy_now_named": ("اشترِ الآن: ", "Buy now: "),
+    "policies": ("السياسات", "Policies"),
+    "share": ("شارك", "Share"),
+    "share_named": ("شارك المنتج", "Share this product"),
+    "copy_link": ("انسخ الرابط", "Copy the link"),
+    "link_copied": ("اتنسخ الرابط", "Link copied"),
     "ask": ("اسأل", "Ask"),
     "ask_back": ("عايز أعرف إمتى يتوفر: ", "When will this be back: "),
     "ask_back_label": ("اسأل عن التوفر على واتساب", "Ask on WhatsApp when it is back"),
@@ -119,7 +128,24 @@ _GLYPHS = {
     "pin": R._ICON_MARKUP["MapPin"],
     "box": R._ICON_MARKUP["Package"],
     "arrow": '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+    "shield": R._ICON_MARKUP["ShieldCheck"],
+    "returns": '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    "share": ('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>'
+              '<path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/>'),
 }
+
+# The product page's share button (sf2 trial gap d), the one script a shop page carries: the
+# phone's own share sheet (Web Share API) or, where there is none, the link copied. Without it the
+# button opens a plain menu of share links and the address to copy by hand. Pinned by its hash in
+# the public pages' Content-Security-Policy (SHARE_SCRIPT_HASH), so no other script runs.
+SHARE_SCRIPT = (
+    'document.addEventListener("click",function(e){var s=e.target.closest&&e.target.closest("[data-mz-share]");'
+    'if(!s)return;var u=s.getAttribute("data-mz-share"),d=s.parentNode,n=s.querySelector(".mz-share-done");'
+    'if(navigator.share){e.preventDefault();navigator.share({title:document.title,url:u}).catch(function(){});}'
+    'else if(navigator.clipboard&&window.isSecureContext){e.preventDefault();navigator.clipboard.writeText(u).then('
+    'function(){if(n){n.textContent=s.getAttribute("data-mz-copied");setTimeout(function(){n.textContent=""},2500)}},'
+    'function(){d.open=true})}});')
+SHARE_SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(SHARE_SCRIPT.encode()).digest()).decode()
 _LATIN_RUN = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+/×″\"'-]*(?:[ ,][A-Za-z0-9][A-Za-z0-9.+/×″\"'-]*)*")
 
 
@@ -574,6 +600,18 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
             f'{_pager(data, lang)}{note}</div></div>')
 
 
+def repeats_specs(description: str, name: str, specs: list) -> bool:
+    """True when a short description says only what the specs table and the name above it already
+    say ("24 in · IPS · 1920 × 1080" under that very table, sf2 trial): the section would repeat
+    them under «الوصف», so the page leaves it out. A description with anything of its own stays."""
+    text = (description or "").strip()
+    if not text or len(text) > 160 or not specs:
+        return False
+    seen = " | ".join([str(name or "")] + [f'{x.get("value", "")}' for x in specs]).casefold()
+    parts = [x.strip().casefold() for x in re.split(r"[·•|،,\n]+", text) if x.strip()]
+    return bool(parts) and all(part in seen for part in parts)
+
+
 def _listing_seo(data: dict, items: list) -> None:
     ctx = _ctx()
     if [k for k, _ in items]:
@@ -699,13 +737,54 @@ def free_above_text(zone: dict, lang: str, currency: str = "EGP") -> str:
     return f"مجاني للطلبات من {amount}" if _is_ar(lang) else f"Free on orders from {amount}"
 
 
-def _delivery_box(lang: str) -> str:
+def _promise_rows(lang: str, p: dict | None) -> list[str]:
+    """The shop's warranty and returns lines (a product's own warranty over the shop's), each only
+    when the owner wrote one, with a link to the policies page when the site has one."""
+    shop = _shop()
+    lines = (shop.get("promises") if shop else None) or {}
+    en = not _is_ar(lang)
+    pick = (lambda k: (lines.get(k + "_en") if en and lines.get(k + "_en") else lines.get(k)) or None)
+    own = (p or {}).get("warranty") if isinstance((p or {}).get("warranty"), str) else None
+    rows = []
+    for icon, text in (("shield", own or pick("warranty")), ("returns", pick("returns"))):
+        if isinstance(text, str) and text.strip():
+            rows.append(f'<div class="mz-pd-row">{_g(icon)}<p dir="auto">{R._esc(text.strip())}</p></div>')
+    href = shop.get("policies_href") if shop else None
+    if rows and isinstance(href, str) and href.startswith("/"):
+        rows[-1] = rows[-1].replace("</p></div>", f' <a class="mz-lnk" href="{R._esc(_link(href))}">'
+                                    f'{R._esc(_t(lang, "policies"))}</a></p></div>')
+    return rows
+
+
+def _share(p: dict, lang: str) -> str:
+    """The share button: the phone's share sheet or the link copied (SHARE_SCRIPT); without script,
+    a menu of share links and the address itself."""
+    ctx = _ctx()
+    href = _product_href(p)
+    if not href or not ctx.get("origin"):
+        return ""
+    url = ctx["origin"] + href
+    q = quote(url, safe="")
+    links = (("WhatsApp", f"https://wa.me/?text={q}"), ("Facebook", f"https://www.facebook.com/sharer/sharer.php?u={q}"),
+             ("Telegram", f"https://t.me/share/url?url={q}"), ("X", f"https://x.com/intent/post?url={q}"))
+    ctx["share"] = True
+    return (f'<details class="mz-share"><summary data-mz-share="{R._esc(url)}" data-mz-copied="{R._esc(_t(lang, "link_copied"))}" '
+            f'aria-label="{R._esc(_t(lang, "share_named"))}">{_g("share")}<span>{R._esc(_t(lang, "share"))}</span>'
+            f'<span class="mz-share-done" role="status"></span></summary><div class="mz-share-menu">'
+            + "".join(f'<a href="{R._esc(u)}" target="_blank" rel="noopener noreferrer">{n}</a>' for n, u in links)
+            + f'<label><span>{R._esc(_t(lang, "copy_link"))}</span><input class="mz-in" readonly dir="ltr" value="{R._esc(url)}"></label>'
+            '</div></details>')
+
+
+def _delivery_box(lang: str, p: dict | None = None) -> str:
     shop = _shop()
     info = shop.get("delivery") if shop else {
         "zones": 1, "from": "50", "pickup": True,
         "list": [{"name": "داخل المدينة", "name_en": "Inside the city", "fee": "50.00", "days_min": 1, "days_max": 2}]}
     if not isinstance(info, dict):
-        return ""
+        rows = _promise_rows(lang, p)
+        return (f'<section class="mz-pd-box" aria-label="{R._esc(_t(lang, "delivery_box"))}">{"".join(rows)}</section>'
+                if rows else "")
     currency = (_ctx().get("currency") or "EGP")
     rows = []
     zones = [z for z in info.get("list") or [] if isinstance(z, dict)]
@@ -733,6 +812,7 @@ def _delivery_box(lang: str) -> str:
         rows.append(f'<div class="mz-pd-row">{_g("store")}<p>{R._esc(_t(lang, "pickup"))}'
                     + (f'<small dir="auto">{R._esc(address)}</small>' if address else "") + '</p></div>')
     rows.append(f'<div class="mz-pd-row">{_g("cash")}<p>{R._esc(_t(lang, "cod"))}</p></div>')
+    rows += _promise_rows(lang, p)
     return f'<section class="mz-pd-box" aria-label="{R._esc(_t(lang, "delivery_box"))}">{"".join(rows)}</section>'
 
 
@@ -790,6 +870,11 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
     avail = _avail_html(p.get("availability"), lang)
     form_id = f"mz-buy-{nid}"
     buy = _add_control(p, lang, big=True, form_id=form_id, qty=True)
+    # «اشترِ الآن» (sf2 trial gap b): the same add, then straight on to the checkout.
+    buy_now = ""
+    if '<form class="mz-addform"' in buy:
+        buy_now = (f'<button class="mz-btn mz-btn-buy" type="submit" form="{form_id}" name="go" value="checkout" '
+                   f'aria-label="{R._esc(_t(lang, "buy_now_named") + name)}"><span>{R._esc(_t(lang, "buy_now"))}</span></button>')
     wa_order = ""
     if s.get("whatsapp") is not False and p.get("availability") != "out_of_stock":
         url = (ctx.get("origin") or "") + (_product_href(p) or "")
@@ -814,7 +899,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
         table = (f'<section class="mz-pd-sec"><h2>{R._esc(_t(lang, "specs"))}</h2>'
                  f'<div class="mz-pd-tbl"><table class="mz-specs">{rows}</table></div></section>')
     desc = ""
-    if isinstance(p.get("description"), str) and p["description"].strip():
+    if isinstance(p.get("description"), str) and p["description"].strip() and not repeats_specs(p["description"], name, specs):
         paragraphs = "".join(f"<p dir=\"auto\">{R._esc(x.strip())}</p>" for x in p["description"].split("\n") if x.strip())
         desc = f'<section class="mz-pd-sec mz-pd-desc"><h2>{R._esc(_t(lang, "description"))}</h2>{paragraphs}</section>'
     related = ""
@@ -827,8 +912,10 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
     if live and now is not None:
         bar_btn = ""
         if p.get("availability") != "out_of_stock" and ctx.get("cart_add_base"):
-            bar_btn = (f'<button class="mz-btn mz-btn-primary" type="submit" form="{form_id}">{_g("cart_plus")}'
-                       f'<span>{R._esc(_t(lang, "add"))}</span></button>')
+            # With «اشترِ الآن» beside it the add is its icon, so both fit a phone's width.
+            bar_btn = (f'<button class="mz-btn mz-btn-primary{" mz-btn-icon" if buy_now else ""}" type="submit" '
+                       f'form="{form_id}" aria-label="{R._esc(_t(lang, "add_to_cart"))}">{_g("cart_plus")}'
+                       f'<span>{R._esc(_t(lang, "add"))}</span></button>' + buy_now)
         bar = (f'<div class="mz-pd-bar"><p class="mz-pd-bar-price"><bdi>{R._esc(_money(p["price"], lang))}</bdi></p>'
                + (wa_order.replace("mz-btn mz-btn-wa", "mz-btn mz-btn-wa mz-btn-icon") if wa_order else "")
                + bar_btn + '</div>')
@@ -839,7 +926,8 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
             f'<div class="mz-pd-gal"><div class="mz-pd-track">{figs}</div>{thumbs}</div>'
             f'<div class="mz-pd-info">{brand}<h1 dir="auto">{name_html(name, lang)}</h1>{chips}{price}'
             + (f'<p class="mz-pd-avail">{avail}</p>' if avail else "")
-            + _cart_notices([p]) + f'<div class="mz-pd-buy">{buy}{wa_order}</div>{_delivery_box(lang)}</div></div>'
+            + _cart_notices([p]) + f'<div class="mz-pd-buy">{buy}{buy_now}{wa_order}</div>{_delivery_box(lang, p)}'
+            + (_share(p, lang) if live else "") + '</div></div>'
             f'{table}{desc}{related}{bar}</div>')
 
 

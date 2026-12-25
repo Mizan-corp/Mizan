@@ -36,6 +36,7 @@ from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
+from app.platform.site.shop_render import SHARE_SCRIPT_HASH
 from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import current_tenant_id, bind_tenant
 
@@ -59,8 +60,14 @@ _HEADERS = {
     # HTML plus inline theme <style> blocks; images are https/same-origin only;
     # the only frames the manifest can emit are allow-listed YouTube/Maps embeds; the
     # theme's web fonts are self-hosted (/site/assets/fonts, render._font_faces).
+    # The one console error on a live page is Cloudflare Web Analytics' beacon
+    # (static.cloudflareinsights.com/beacon.min.js), which Cloudflare's proxy adds to HTML
+    # on its own. Blocking it costs the site nothing; "no-transform" would stop the
+    # injection but also Cloudflare's brotli. Turn the analytics' automatic setup off in
+    # the Cloudflare dashboard instead of widening script-src. The one script allowed is
+    # the product page's share button, pinned by its hash.
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; "
+        "default-src 'none'; script-src '" + SHARE_SCRIPT_HASH + "'; style-src 'unsafe-inline'; img-src 'self' https:; "
         "frame-src https://www.youtube.com https://www.youtube-nocookie.com "
         "https://www.google.com https://maps.google.com; "
         "font-src 'self'; "
@@ -1018,7 +1025,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             extra = shop_extra or {}
             shop = await resolve_shop(db, resolved, ctx, shop_params, route_kind=route_kind,
                                       wished=extra.get("wished") or (), account_href=extra.get("account_href"),
-                                      shop_path=extra.get("shop_path"), category_path=extra.get("category_path"))
+                                      shop_path=extra.get("shop_path"), category_path=extra.get("category_path"),
+                                      policies_href=extra.get("policies_href"))
         else:
             shop = {"blocks": {}}
     if route_kind == "p" and route_item is not None:
@@ -1477,7 +1485,10 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 shop_extra = {"wished": wished,
                               "account_href": await _function_page_path(db, host, slug, row.tid, "account"),
                               "shop_path": await _shop_page_path(db, host, slug, row.tid),
-                              "category_path": await _category_page_path(db, host, slug, row.tid)}
+                              "category_path": await _category_page_path(db, host, slug, row.tid),
+                              # The product page's warranty and returns lines link to the policies.
+                              "policies_href": "/policies" if kind == "p" and await _activation(
+                                  db, host, slug, "policies") is not None else None}
         # The services catalogue is not account data: it is the merchant's published
         # selection, so it reads in connected scope only (a synthetic activation has
         # no connected data by definition) and needs no session.

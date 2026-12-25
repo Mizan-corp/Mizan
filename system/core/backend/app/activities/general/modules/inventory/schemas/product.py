@@ -78,6 +78,9 @@ class ProductCreate(BaseModel):
     # The brand and the shop's own previous price (ADR-020 P2-D1).
     brand_id: uuid.UUID | None = None
     compare_at_price: Decimal | None = Field(None, gt=0, le=PRICE_MAX)
+    # The product's own warranty line on its website page, over the shop's.
+    warranty: str | None = Field(None, max_length=160)
+    warranty_en: str | None = Field(None, max_length=160)
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
     extra: dict = Field(default_factory=dict)
 
@@ -119,6 +122,9 @@ class ProductUpdate(BaseModel):
     clear_brand: bool = False
     compare_at_price: Decimal | None = Field(None, gt=0, le=PRICE_MAX)
     clear_compare_at: bool = False
+    # The product's own warranty line on its website page; "" clears it.
+    warranty: str | None = Field(None, max_length=160)
+    warranty_en: str | None = Field(None, max_length=160)
     description: str | None = Field(None, max_length=5000)
     tax_code: TaxCode | None = None
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
@@ -158,6 +164,8 @@ class ProductOut(BaseModel):
     tax_code: str = "standard"
     brand_id: uuid.UUID | None = None
     compare_at_price: Decimal | None = None
+    warranty: str | None = None
+    warranty_en: str | None = None
     created_at: datetime
     updated_at: datetime
     extra: dict = Field(default_factory=dict)

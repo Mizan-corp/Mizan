@@ -11,6 +11,9 @@ export type DeliveryZone={id:string;name:string;name_en:string|null;fee:string;f
  days_min?:number|null;days_max?:number|null};
 export type Pickup={enabled:boolean;address:string|null;address_en:string|null};
 export type DeliveryView={zones:DeliveryZone[];pickup:Pickup};
+/** The shop's warranty and returns lines on every product page (empty: not shown). */
+export type Promises={warranty:string|null;warranty_en:string|null;returns:string|null;returns_en:string|null};
+export const PROMISE_MAX=160;
 export type ZoneDraft={name:string;name_en:string;fee:string;free_above:string;active:boolean;days_min?:string;days_max?:string};
 export const EMPTY_ZONE:ZoneDraft={name:'',name_en:'',fee:'',free_above:'',active:true,days_min:'',days_max:''};
 const DAYS=/^\d{1,2}$/;
@@ -96,6 +99,9 @@ export function createDeliveryClient(options:{baseUrl:string;fetchImpl?:FetchLik
   deleteZone:(id:string)=>call<DeliveryView>('DELETE',`/site/delivery/zones/${id}`),
   orderZones:(ids:string[])=>call<DeliveryView>('PUT','/site/delivery/zones/order',{ids}),
   putPickup:(p:Pickup)=>call<DeliveryView>('PUT','/site/delivery/pickup',{enabled:p.enabled,address:p.address||null,address_en:p.address_en||null}),
+  promises:()=>call<Promises>('GET','/site/delivery/promises'),
+  putPromises:(p:Promises)=>call<Promises>('PUT','/site/delivery/promises',{warranty:p.warranty?.trim()||null,
+   warranty_en:p.warranty_en?.trim()||null,returns:p.returns?.trim()||null,returns_en:p.returns_en?.trim()||null}),
  };
 }
 export type DeliveryClient=ReturnType<typeof createDeliveryClient>;

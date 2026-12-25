@@ -377,3 +377,41 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+BUY_NOW = make_form([("product", PRODUCT), ("website", ""), ("go", "checkout")])
+
+
+class BuyNow(unittest.IsolatedAsyncioTestCase):
+    """«اشترِ الآن» (sf2 trial gap b): the same add, then on to the checkout page."""
+
+    setUp = PublicCartTests.setUp
+    tearDown = PublicCartTests.tearDown
+
+    async def test_buy_now_adds_and_opens_the_checkout(self):
+        db = db_scripted(add_script() + [None, None])
+        m1, m2 = patched()
+        onward = AsyncMock(return_value="/checkout")
+        with m1, m2, patch("website_api.routers.public_pages._function_page_path", new=onward):
+            res = await pc.cart_add("site", "product", make_request(form=BUY_NOW, query={"lang": "en"}), db)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers["location"], "/site/site/checkout?lang=en")
+        self.assertEqual(onward.await_args.args[-1], "checkout")
+        self.assertTrue(any("INSERT INTO site_carts" in str(c.args[0]) for c in db.execute.await_args_list))
+
+    async def test_without_a_checkout_page_it_opens_the_cart_and_without_either_it_stays(self):
+        for pages, where in (([None, "/cart"], "/site/site/cart?lang=en"),
+                             ([None, None], f"/site/site/shop?cart_added={PRODUCT}&lang=en")):
+            pc._cart_hits.clear()
+            db = db_scripted(add_script() + [None, None, None])
+            m1, m2 = patched()
+            with m1, m2, patch("website_api.routers.public_pages._function_page_path", new=AsyncMock(side_effect=pages)):
+                res = await pc.cart_add("site", "shop", make_request(form=BUY_NOW, query={"lang": "en"}), db)
+            self.assertEqual(res.headers["location"], where)
+
+    async def test_anything_else_in_go_is_refused(self):
+        for bad in ("cart", "https://evil.example"):
+            db = db_scripted(add_script())
+            with self.assertRaises(pc.HTTPException) as cm:
+                await pc.cart_add("site", "shop", make_request(form=make_form([("product", PRODUCT), ("website", ""), ("go", bad)])), db)
+            self.assertEqual(cm.exception.status_code, 400)

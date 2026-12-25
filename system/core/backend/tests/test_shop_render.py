@@ -13,6 +13,7 @@
 """
 import re
 import uuid
+from pathlib import Path
 
 from app.activities.general.modules.inventory.storefront.catalog import ListingQuery
 from app.platform.site import render
@@ -314,3 +315,64 @@ def test_money_reads_the_same_way_in_both_languages():
     assert money_display(money_value("43200", "EGP"), "en") == "43,200 EGP"
     assert money_display(money_value("43200", "EGP"), "ar") == "43,200 ج.م"
     assert money_display(money_value("265.50", "EGP"), "en") == "265.50 EGP"
+
+
+def _pd(lang="ar", shop=None, **extra):
+    detail = {**card(P1, "شاشة بنكيو 24 بوصة IPS", "5255.00"), "gallery": [], "related": [], "currency": "EGP",
+              "category": None, "description": None,
+              "specs": [{"name": "مقاس الشاشة", "value": "24 in"}, {"name": "الدقة", "value": "1920 × 1080"}], **extra}
+    data = {"blocks": {"n_detl01": detail}, "product_page": True, "delivery": None, **(shop or {})}
+    return doc(page(node("n_detl01", "product_detail")), data, route_kind="p", lang=lang)
+
+
+def test_buy_now_adds_and_goes_on_to_the_checkout_from_the_page_and_the_bar():
+    # sf2 trial gap b.
+    html = _pd()
+    assert html.count('name="go" value="checkout"') == 2 and html.count('form="mz-buy-n_detl01"') >= 2
+    assert "اشترِ الآن" in html and "Buy now" in _pd("en")
+    assert 'name="go"' not in _pd(availability="out_of_stock")
+
+
+def test_the_description_that_only_repeats_the_specs_is_left_out():
+    # sf2 trial: «الوصف» said "24 in · IPS · 1920 × 1080" under the specs table that says it.
+    assert 'class="mz-pd-sec mz-pd-desc"' not in _pd(description="24 in · IPS · 1920 × 1080")
+    assert 'class="mz-pd-sec mz-pd-desc"' in _pd(description="24 in · IPS · مثالية للألعاب")
+    from app.platform.site.shop_render import repeats_specs
+    assert not repeats_specs("أي حاجة", "x", [])
+
+
+def test_warranty_and_returns_lines_with_the_policies_link():
+    # sf2 trial gap c: hidden when empty; the product's own warranty wins; English when written.
+    promises = {"warranty": "ضمان سنة من الوكيل", "warranty_en": "1-year agent warranty",
+                "returns": "استرجاع خلال 14 يوم", "returns_en": None}
+    shop = {"promises": promises, "policies_href": "/policies"}
+    ar = _pd(shop=shop)
+    assert "ضمان سنة من الوكيل" in ar and "استرجاع خلال 14 يوم" in ar
+    assert '<a class="mz-lnk" href="/site/s/policies">السياسات</a>' in ar
+    en = _pd("en", shop=shop)
+    assert "1-year agent warranty" in en and "استرجاع خلال 14 يوم" in en and ">Policies</a>" in en
+    own = _pd(warranty="ضمان سنتين", shop=shop)
+    assert "ضمان سنتين" in own and "ضمان سنة من الوكيل" not in own
+    assert 'class="mz-pd-box"' not in _pd()
+
+
+def test_the_share_button_and_its_one_pinned_script():
+    # sf2 trial gap d: the phone's share sheet or the link copied; a plain menu without script.
+    import base64
+    import hashlib
+    from app.platform.site.shop_render import SHARE_SCRIPT, SHARE_SCRIPT_HASH
+    html = _pd()
+    assert 'data-mz-share="https://shop.example/site/s/product/' in html and 'data-mz-copied="اتنسخ الرابط"' in html
+    assert re.findall(r"<script>(.*?)</script>", html, re.S) == [SHARE_SCRIPT]
+    assert "https://wa.me/?text=https%3A%2F%2Fshop.example" in html and 'readonly dir="ltr"' in html
+    assert SHARE_SCRIPT_HASH == "sha256-" + base64.b64encode(hashlib.sha256(SHARE_SCRIPT.encode()).digest()).decode()
+    plain = doc(page(node("n_head01", "heading", {"level": 1}, {"text": "مرحبا"})), None)
+    assert "<script" not in plain
+
+
+def test_the_phone_gallery_and_header_search_fit():
+    # sf2 trial: a sliver of the next photo; «ابحـ» in a 90px search box.
+    assert ".mz-pd-track figure{position:relative;flex:0 0 100%;min-width:0;" in render.SHOP_CSS
+    css = (Path(render.__file__).parent / "assets" / "storefront.css").read_text()
+    assert ".mz-sf .mz-header-search{order:9;flex:1 1 100%;" in css
+    assert ".mz-sf .mz-header-rich .mz-header-main{min-height:60px;padding:8px 16px;gap:8px;flex-wrap:wrap}" in css

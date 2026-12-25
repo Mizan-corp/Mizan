@@ -2985,6 +2985,9 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                 f'{header_html}<main id="mz-main">{page_html}</main>{_trust_strip(sf, lang)}{footer_html}{tabs}</div>')
     else:
         body = header_html + page_html + footer_html
+    if page_ctx.get("share"):
+        from app.platform.site.shop_render import SHARE_SCRIPT
+        body += f"<script>{SHARE_SCRIPT}</script>"
     # The tree's own per-device rules go last so a declared tablet/mobile value wins over the
     # base stylesheet and the theme, and over the desktop token the body carries as a class.
     device_css = _device_override_css(tree)

@@ -462,6 +462,49 @@ Moved to Phase 3:
 
 Phase 2 offers cash on delivery, and cash at the shop for pickup.
 
+### Phase 2 fixes from the owner trial (addendum, 2026-12-24)
+The owner-style trial on the live Phase 2 shop (sf2) changed these contracts. Each item names the
+pull request of the stack that carries it.
+
+- **One availability rule** (`inventory/storefront/stock.py`, `availability`; availability PR). A
+  product with stock above zero is «متوفر» / InStock. A product whose stock is not counted, or at
+  zero or below with «السماح بالبيع عند نفاد المخزون» on, is «متاح بالطلب» / "Available to order"
+  / BackOrder and can be ordered. Anything else is «غير متوفر حاليًا» / OutOfStock with a WhatsApp
+  question, and the cart and checkout refuse it. The label, the JSON-LD, the add button, the cart
+  and the checkout all read this one function. The switch stays per product; no shop-level switch
+  was added. Completing an order that takes stock below zero is still allowed, and «اللي وصلك»
+  says which products went below zero.
+- **Delivery days and English zone names (v151; delivery PR).**
+  `site_delivery_zones.days_min/days_max` (0–60, both empty when the shop doesn't say) are shown
+  on the product page, the cart and the checkout. `storefront_orders.zone_name_en` keeps the
+  zone's English name with the order, for the English confirmation and «اللي وصلك».
+- **The checkout summary** (delivery PR) lists the items, the delivery line and the total for each
+  delivery choice, all priced on the server. The chosen one shows through CSS `:has()` on the
+  radio. The order is still priced again on the server when it is placed.
+- **One money format** (delivery PR). `storefront_values.money_display` groups thousands and drops
+  a whole amount's ".00" in both languages ("43,200 EGP", «43,200 ج.م»).
+- **Listing addresses** (filter PR). A brand or category is written as a word from its name
+  (`catalog.facet_slug`, `?brand=logitech`) and read back by name, so nothing is stored. Old id
+  links keep working, and a word two records share is never written. A request carrying the empty
+  fields a GET form sends is redirected (302) to the same address without them. Filtered pages
+  stay noindex.
+- **Warranty and returns (v152; product page PR).** The shop's lines live in the store setting
+  `site_promises` (`/site/delivery/promises`, `site.manage`). A product's own `products.warranty`
+  / `warranty_en` (v5 consent, like the specs) wins over the shop's warranty line. Each line shows
+  in the product page's delivery box only when written, with a link to `/policies` when that page
+  is live.
+- **«اشترِ الآن»** (product page PR) posts the same add with `go=checkout`. The cart route then
+  answers with the site's checkout page, else its cart page, else the usual add redirect. `go`
+  takes no other value.
+- **The first script** (product page PR). The product page's share button uses the Web Share API,
+  or copies the link where the API is missing. This is the only script a public page carries, and
+  the Content-Security-Policy pins it by its SHA-256 (`script-src 'sha256-…'`). Without it, the
+  button opens a plain menu of share links and the address itself.
+- **Cloudflare's analytics beacon** is the one console error on a live page. It is blocked by
+  this policy on purpose, and the analytics' automatic setup should be turned off in the
+  Cloudflare dashboard. `Cache-Control: no-transform` would stop the injection, but it would also
+  stop Cloudflare's compression, so it is not used.
+
 ## Consequences
 - Sites get a header, a phone tab bar, a title band and a footer that read like a shop, with no
   per-business code and no new data.

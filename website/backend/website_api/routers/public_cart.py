@@ -69,7 +69,7 @@ _CART_COOKIE = "mizan_cart"
 _CART_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _CART_COOKIE_MAX_AGE = 30 * 24 * 60 * 60
 
-_POST_KEYS = {"product", "qty"}
+_POST_KEYS = {"product", "qty", "go"}
 
 
 def _cart_rate_ok(key: str) -> bool:
@@ -220,6 +220,10 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             raise HTTPException(400, "Invalid cart submission") from None
     if qty is None or qty < 0 or qty > _MAX_QTY or (mode == "add" and qty == 0):
         raise HTTPException(400, "Invalid cart submission")
+    # «اشترِ الآن» (sf2 trial gap b): the add, then on to the checkout instead of back.
+    go = posted.get("go")
+    if go is not None and (go != "checkout" or mode != "add"):
+        raise HTTPException(400, "Invalid cart submission")
 
     row = await _activation(db, host, slug, page_path)
     if row is None or row.tstatus != "active":
@@ -333,7 +337,21 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
         # An accepted add says so: the redirect names the product it added, and the page
         # confirms it beside that product's own add button with a link to the cart. The
         # value is the canonical uuid this handler just validated, never request text.
-        if mode == "add":
+        onward = None
+        if mode == "add" and go == "checkout":
+            # The site's checkout page, else its cart page; with neither, back as any add.
+            from .public_pages import _function_page_path
+            for block in ("checkout", "cart"):
+                try:
+                    await bind_tenant(db, row.tid)
+                    onward = await _function_page_path(db, host, slug, row.tid, block)
+                except Exception:
+                    onward = None
+                if onward:
+                    break
+        if onward:
+            back = RedirectResponse(f"/site/{slug}{onward}{lang_suffix}", status_code=303)
+        elif mode == "add":
             target = f"/site/{slug}/{page_path}"
             if page_path == "product":
                 try:

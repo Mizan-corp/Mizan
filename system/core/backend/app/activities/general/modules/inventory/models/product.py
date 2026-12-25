@@ -88,6 +88,10 @@ class Product(TenantScoped, Base):
     # The shop's own previous price (ADR-020 P2-D1), shown struck through next to the price only
     # while it is above it. Never another shop's price.
     compare_at_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # This product's warranty as its website page says it ("ضمان سنتين من الوكيل"), over the
+    # shop's own warranty line; empty: the shop's line, if any.
+    warranty: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    warranty_en: Mapped[str | None] = mapped_column(String(160), nullable=True)
     # Extra descriptive fields from the original system
     company: Mapped[str | None] = mapped_column(String(128), nullable=True)
     size: Mapped[str | None] = mapped_column(String(64), nullable=True)

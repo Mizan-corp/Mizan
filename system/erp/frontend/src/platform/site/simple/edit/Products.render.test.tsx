@@ -187,3 +187,26 @@ describe('the product form\'s rules',()=>{
   expect(updateBody({...f,price:'٣٠٠',category_id:'c2'},f)).toEqual({retail_price:'300',category_id:'c2'});
  });
 });
+
+describe('«الضمان والاسترجاع»',()=>{
+ afterEach(()=>{cleanup();vi.unstubAllGlobals()});
+ it('saves the shop\'s warranty and returns lines, empty as none (sf2 trial gap c)',async()=>{
+  setUILang('ar');
+  const {PromisesCard}=await import('./Products');
+  const {createDeliveryClient}=await import('../deliveryModel');
+  const sent:unknown[]=[];
+  const fetchImpl=vi.fn(async(_url:string,init?:RequestInit)=>{
+   if(init?.method==='PUT'){const b=JSON.parse(String(init.body));sent.push(b);return json(200,b)}
+   return json(200,{warranty:null,warranty_en:null,returns:null,returns_en:null});
+  });
+  render(h(PromisesCard,{client:createDeliveryClient({baseUrl:'',fetchImpl:fetchImpl as never})}));
+  const box=await screen.findByLabelText('الضمان');
+  const save=screen.getByRole('button',{name:'احفظ'}) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.change(box,{target:{value:'ضمان سنة من الوكيل'}});
+  fireEvent.change(screen.getByLabelText('الاسترجاع بالإنجليزي (اختياري)'),{target:{value:'  '}});
+  fireEvent.click(save);
+  await waitFor(()=>expect(sent).toEqual([{warranty:'ضمان سنة من الوكيل',warranty_en:null,returns:null,returns_en:null}]));
+  expect(await screen.findByText('اتحفظ ✓')).toBeTruthy();
+ });
+});
