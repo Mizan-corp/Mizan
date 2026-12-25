@@ -8,7 +8,7 @@ import ProductPicker from './ProductPicker';
 import {t,tf} from './simpleStrings';
 import {peekTheme,peekTree} from './peek';
 import {colorsFromImage} from './logoColors';
-import {pageName,pendingFromPlan,pendingRows,roleTitle,wantedRoles,type Kind,type PageNames,type Row} from './plan';
+import {pageName,pendingFromPlan,pendingRows,replaceOffers,roleTitle,wantedRoles,type Kind,type PageNames,type Row} from './plan';
 import {ACTIVITIES,PALETTES,STEPS,buildBody,initialAnswers,sellsFor,stepProblem,type Answers,type LangChoice,type SiteLook,type StepProblem} from './wizardModel';
 import type {BuildBody,BuildResult,ChoiceProduct,PlanItem,ProductSwitches,Role,SimpleClient,SimpleState} from './simpleApi';
 
@@ -163,9 +163,11 @@ export default function Wizard(p:WizardProps){
   try{
    const preview=await client.preview(body());
    setPlanned(preview.plan);
-   const mine=preview.plan.filter(x=>x.action==='keep'&&x.reason==='owner_page');
-   const ownChrome=preview.chrome?.action==='keep'&&preview.chrome.reason==='owner_settings';
-   if((mine.length||ownChrome)&&!p.rebuild){setOwner(mine);setOwnerChrome(ownChrome);setPhase('idle');setStep(REPLACE_STEP);inFlight.current=false;return}
+   // Every page the owner made or edited that the kit has a newer page for is offered, on a
+   // re-run too: «حدّث من بياناتي» never keeps them all without asking (sf2 trial).
+   const mine=replaceOffers(preview.plan);
+   const ownChrome=!p.rebuild&&preview.chrome?.action==='keep'&&preview.chrome.reason==='owner_settings';
+   if(mine.length||ownChrome){setOwner(mine);setOwnerChrome(ownChrome);setPhase('idle');setStep(REPLACE_STEP);inFlight.current=false;return}
    await build(body());
   }catch(e){fail(e)}
  }
@@ -205,7 +207,7 @@ export default function Wizard(p:WizardProps){
   if(step<STEPS){setStep(step+1);scrollTo?.(0,0);return}
   void start();
  }
- function back(){if(busy)return;setProblem('');if(step===REPLACE_STEP){setStep(STEPS);return}if(step>1)setStep(step-1)}
+ function back(){if(busy)return;setProblem('');if(step===REPLACE_STEP){if(p.rebuild){p.onCancel?.();return}setStep(STEPS);return}if(step>1)setStep(step-1)}
 
  const titles=['',t('اسم المحل'),t('الشعار'),t('الألوان'),t('بتبيع إيه؟'),t('اللغات')];
  const peekNote=<><div className="sm-peek"><Peek answers={a} products={p.products}/></div><p className="sm-peek-cap">{t('كده هيبان أول الموقع على الموبايل.')}</p></>;
@@ -296,11 +298,11 @@ export default function Wizard(p:WizardProps){
   </>;
  }else if(step===REPLACE_STEP){
   main=<>
-   <h1>{t('عندك صفحات عملتها بنفسك')}</h1>
+   <h1>{p.rebuild?t('فيه صفحات جديدة مكان صفحات عملتها أو عدّلتها'):t('عندك صفحات عملتها بنفسك')}</h1>
    <p className="sm-lead">{t('الصفحات دي ليها نفس العناوين. هنسيبها زي ما هي، إلا لو اخترت تبدّلها بالجديدة. النسخة القديمة بتتحفظ، والموقع اللي الناس شايفاه مش بيتغيّر لحد ما تنشر.')}</p>
    <div className="sm-panel">
     {owner.map(x=><Toggle key={x.slug} id={'sm-rep-'+x.slug} on={a.replace.includes(x.role)} title={pageName(names.get(x.slug))||roleTitle(x.role,a.activity)}
-     desc={<><bdi dir="ltr">/{x.slug}</bdi> · {a.replace.includes(x.role)?t('هتتبدّل بصفحة جديدة'):t('هتفضل زي ما هي')}</>} onChange={v=>flipReplace(x.role,v)}/>)}
+     desc={<><bdi dir="ltr">/{x.slug}</bdi> · {x.reason==='owner_edited'?t('إنت عدّلت فيها')+' · ':''}{a.replace.includes(x.role)?t('هتتبدّل بصفحة جديدة'):t('هتفضل زي ما هي')}</>} onChange={v=>flipReplace(x.role,v)}/>)}
     {ownerChrome&&<Toggle id="sm-rep-chrome" on={a.replace.includes('chrome')} title={t('الألوان والشعار والقائمة')} desc={<>{t('إنت عاملها بنفسك')} · {a.replace.includes('chrome')?t('هتتبدّل بالجديدة'):t('هتفضل زي ما هي')}</>} onChange={v=>flipReplace('chrome',v)}/>}
    </div>
    <p className="sm-hint">{t('شغّل «استبدلها بالجديدة» جنب أي صفحة عايز الموقع الجديد ياخد مكانها.')}</p>
@@ -335,6 +337,7 @@ export default function Wizard(p:WizardProps){
  </Shell>;
 }
 
-export function ReadyBox({live}:{live:boolean}){
+export function ReadyBox({live,made=true}:{live:boolean;made?:boolean}){
+ if(!made)return <div className="sm-ready" role="status"><b>{t('مفيش صفحات جديدة')}</b><span>{t('كل صفحاتك فضلت زي ما هي، ومفيش حاجة محتاجة تتنشر من التحديث ده.')}</span></div>;
  return <div className="sm-ready" role="status"><b>{live?t('صفحاتك الجديدة جاهزة كمسودات'):t('موقعك جاهز، ولسه مش منشور')}</b><span>{live?t('موقعك الشغّال زي ما هو لحد ما تنشر الصفحات الجديدة.'):t('محدش يشوفه غيرك لحد ما تنشره.')}</span></div>;
 }

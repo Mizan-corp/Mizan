@@ -105,8 +105,22 @@ export function pendingRows(roles: Role[], info: { products: number | null; cate
 /** The build list while it runs, once the preview said what will happen: the owner's pages that
     stay are named as theirs, never described with what the kit would have put there. */
 export function pendingFromPlan(plan: PlanItem[], names: PageNames, info: { products: number | null; categories: string[]; activity: string }, replace: string[] = []): Row[] {
-  return planRows(plan.map(x => (x.action === 'keep' && x.reason === 'owner_page' && replace.includes(x.role) ? { ...x, action: 'replace' } : x)), names, info)
+  return planRows(plan.map(x => (x.action === 'keep' && (x.reason === 'owner_page' || x.reason === 'owner_edited') && replace.includes(x.role) ? { ...x, action: 'replace' } : x)), names, info)
     .map(r => ({ ...r, status: '', kind: 'pending' as const }));
+}
+
+/** The owner's pages a build would keep although the kit has a newer page for them: the ones the
+    replace step offers, on a first build and on «حدّث من بياناتي» alike. A server without `newer`
+    (older) offers every page the owner made, as before. */
+export function replaceOffers(plan: PlanItem[]): PlanItem[] {
+  return plan.filter(x => x.action === 'keep' && (x.reason === 'owner_page' || x.reason === 'owner_edited') && x.newer !== false);
+}
+
+/** Whether a build wrote anything the owner has to publish: a page made, refreshed or replaced, or
+    the header and footer. Only then may the ready box speak of new drafts. */
+export function madeDrafts(plan: PlanItem[], chrome?: { action: string } | null): boolean {
+  return plan.some(x => x.action === 'create' || x.action === 'refresh' || x.action === 'replace')
+    || (!!chrome && ['create', 'refresh', 'replace'].includes(chrome.action));
 }
 
 /** Rows for the site as it is (coming back later): every page by its own name and address. */

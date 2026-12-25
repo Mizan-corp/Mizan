@@ -7,7 +7,7 @@ import Wizard,{MARKS,PlanList,ReadyBox,reducedMotion,type Blocked} from './Wizar
 import DraftPreview from './DraftPreview';
 import Editor from './edit/Editor';
 import {simpleDefaultLang,t} from './simpleStrings';
-import {chromeRow,pageName,pageRank,pageRows,planRows,productsRow,roleTitle,type PageNames} from './plan';
+import {chromeRow,madeDrafts,pageName,pageRank,pageRows,planRows,productsRow,roleTitle,type PageNames} from './plan';
 import {switchMode} from './studioMode';
 import Publish,{LiveBox,usePublishState,type SimpleFix} from './Publish';
 import Menu,{MenuSummary} from './Menu';
@@ -187,7 +187,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
   sideLabel={t('موقعك وهو بيتعمل، بمنتجاتك الحقيقية')}>
   <h1>{fresh?(done?t('خلصنا'):t('بنجهّز موقعك…')):t('موقعك')}</h1>
   {done&&<>
-   {pub.state?.published&&!changeCount(pub.state)?<LiveBox state={pub.state}/>:<ReadyBox live={!!state.live}/>}
+   {pub.state?.published&&!changeCount(pub.state)?<LiveBox state={pub.state}/>:<ReadyBox live={!!state.live} made={!fresh||madeDrafts(fresh.plan,fresh.result.chrome)}/>}
    {state.built&&<Tour key={tourKey} menu={menuApi} switches={switches} hasInventory={state.prefill?.has_inventory!==false&&!switchesDenied} publish={pub.state} live={!!state.live} name={shopName(state)}
     onStep={step=>{
      if(step==='shop'||step==='logo')setShopOpen(n=>n+1);
@@ -211,6 +211,6 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
    <button type="button" className="mz-btn ghost" onClick={()=>{setFresh(null);setView('rebuild')}}>{t('حدّث من بياناتي')}</button>
    <button type="button" className="mz-btn ghost" onClick={()=>{setFresh(null);setView('wizard')}}>{t('غيّر إجاباتك')}</button>
   </div>}
-  {done&&<p className="sm-hint">{t('«حدّث من بياناتي» بيحدّث الفئات في الصفحات اللي ما عدّلتش فيها. الصفحات اللي عدّلتها بنفسك مش بتتلمس.')}</p>}
+  {done&&<p className="sm-hint">{t('«حدّث من بياناتي» بيحدّث الفئات في الصفحات اللي ما عدّلتش فيها. لو فيه صفحة جديدة مكان صفحة عدّلتها بنفسك، بنسألك الأول.')}</p>}
  </Shell></ShellActions.Provider>;
 }

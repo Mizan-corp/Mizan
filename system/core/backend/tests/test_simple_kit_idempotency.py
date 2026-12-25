@@ -174,6 +174,25 @@ class PageRules(Base):
         self.assertEqual(actions(p)['shop'], ('replace', None))
         self.assertEqual(p.record['pages'][str(mine.id)]['role'], 'shop')
 
+    def test_a_kept_page_says_whether_the_kit_has_a_newer_one_to_offer(self):
+        # The refresh offers the replace choice from `newer` (sf2 trial: «حدّث من بياناتي» kept
+        # every hand-built page and never asked).
+        snap = applied(snapshot(settings={}), plan(snapshot(settings={})))
+        home = next(x for x in snap.pages if x.slug == 'home')
+        home.draft_tree = dict(home.draft_tree, settings={'desktop': {'max_width': 'narrow'}})
+        view = {i['role']: i for i in simple.plan_view(plan(snap), with_ids=False)}
+        self.assertEqual((view['home']['reason'], view['home']['newer']), ('owner_edited', False))
+        view = {i['role']: i for i in simple.plan_view(plan(snap, name={'ar': 'اسم جديد'}), with_ids=False)}
+        self.assertEqual((view['home']['reason'], view['home']['newer']), ('owner_edited', True))
+        self.assertNotIn('newer', view['shop'])
+        mine = page('shop', published={'id': 'n_owner1', 'type': 'section', 'children': []}, status='published')
+        view = {i['role']: i for i in simple.plan_view(plan(snapshot(pages=[mine], settings={})), with_ids=False)}
+        self.assertEqual((view['shop']['reason'], view['shop']['newer']), ('owner_page', True))
+        built = next(e['built'] for e in plan(snapshot(settings={})).entries if e['role'] == 'cart')
+        same = page('cart', tree=json.loads(json.dumps(built['tree'])), titles=dict(built['titles']))
+        view = {i['role']: i for i in simple.plan_view(plan(snapshot(pages=[same], settings={})), with_ids=False)}
+        self.assertEqual((view['cart']['reason'], view['cart']['newer']), ('owner_page', False))
+
     def test_archived_pages_are_kept(self):
         snap = applied(snapshot(settings={}), plan(snapshot(settings={})))
         next(x for x in snap.pages if x.slug == 'contact').status = 'archived'

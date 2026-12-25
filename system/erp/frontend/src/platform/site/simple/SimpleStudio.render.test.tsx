@@ -215,6 +215,33 @@ describe('the start wizard',()=>{
   expect(body.name).toEqual({ar:'وريا',en:'Wirya'});
   expect(body.services).toBeUndefined();
  });
+
+ it('asks on a re-run before keeping pages the kit has newer ones for, and never claims drafts it did not make',async()=>{
+  // sf2 trial: «حدّث من بياناتي» kept every hand-built page, skipped the choice and still said
+  // «صفحاتك الجديدة جاهزة كمسودات».
+  lang('ar');
+  routes['GET /site/module-settings/inventory/simple']=()=>({json:{...switches,recorded_schema:'mizan.inventory-website-cards.experimental.v5',show_prices:true,show_images:true,currency:'EGP',counts:{active:12,on_site:12,no_photo:0}}});
+  const keepAll=(b:BuildBody)=>plan(b).map(x=>x.role==='product'?{...x,action:'keep',reason:'owner_edited',newer:true}:x.role==='cart'?{...x,action:'keep',reason:'owner_page',newer:false}:{...x,action:'keep',reason:'owner_page',newer:true});
+  routes['POST /site/simple/build/preview']=b=>({json:{plan:keepAll(b as BuildBody),pages:[],settings:null}});
+  routes['POST /site/simple/build']=b=>{const r=(b as BuildBody).replace;return {json:{plan:keepAll(b as BuildBody).map(x=>r.includes(x.role)?{role:x.role,slug:x.slug,action:'replace'}:x),state_token:'b'.repeat(64),settings:null}}};
+  const built:SimpleState={...wirya,built:true,live:true,answers:{name:{ar:'وريا',en:'Wirya'},whatsapp:'+201067790350',logo:{kind:'name',style:'cairo'},colors:{primary:'#B3412A',dark:'#2B1712',background:'#FFFFFF',card:'#FBEDE8',foreground:'#2B1712'},languages:['ar','en'],activity:'retail',sells:{products:true,services:false,track:false,accounts:false}},pages:[]};
+  render(h(SimpleStudio,{apiBase:'/api',initialState:built}));
+  await screen.findByRole('heading',{name:'موقعك'});
+  await waitFor(()=>expect(calls.some(c=>c.path==='/site/module-settings/inventory/simple')).toBe(true));
+  await new Promise(r=>setTimeout(r,0));
+  fireEvent.click(screen.getByRole('button',{name:'حدّث من بياناتي'}));
+  expect(await screen.findByRole('heading',{name:'فيه صفحات جديدة مكان صفحات عملتها أو عدّلتها'})).toBeTruthy();
+  expect(calls.some(c=>c.path==='/site/simple/build')).toBe(false);
+  // The edited product page is offered; the cart, which the kit would not change, is not.
+  expect(document.getElementById('sm-rep-product')).toBeTruthy();
+  expect(document.getElementById('sm-rep-cart')).toBeNull();
+  // Keep them all: nothing was made, so the ready box does not speak of new drafts.
+  fireEvent.click(screen.getByRole('button',{name:'اعمل الموقع'}));
+  await waitFor(()=>expect(screen.getByRole('heading',{name:'خلصنا'})).toBeTruthy());
+  expect((calls.find(c=>c.path==='/site/simple/build')!.body as BuildBody).replace).toEqual([]);
+  expect(screen.getByText('مفيش صفحات جديدة')).toBeTruthy();
+  expect(screen.queryByText('صفحاتك الجديدة جاهزة كمسودات')).toBeNull();
+ });
 });
 
 describe('what the site already has, and the preview',()=>{

@@ -450,7 +450,10 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
                 if slug in replace:
                     entry["action"] = "replace"
                 else:
-                    entry.update(action="keep", reason="owner_edited")
+                    # `newer`: the kit's page moved on since the owner's edit, so there is a
+                    # page to offer in its place (the refresh asks, ADR-020 P2-D6).
+                    entry.update(action="keep", reason="owner_edited",
+                                 newer=new_hash != new_marks[str(page.id)].get("hash"))
             elif current == new_hash:
                 entry["action"] = "unchanged"
             else:
@@ -458,7 +461,8 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
         elif slug in replace:
             entry["action"] = "replace"
         else:
-            entry.update(action="keep", reason="owner_page")
+            entry.update(action="keep", reason="owner_page",
+                         newer=new_hash != kit.page_hash(page.draft_tree, page.titles))
         entry["built"] = built
         entries.append(entry)
     for pid, mark in sorted(new_marks.items()):
@@ -570,6 +574,8 @@ def plan_view(plan: Plan, *, with_ids: bool) -> list[dict]:
         item = {"role": entry["role"], "slug": entry["slug"], "action": entry["action"]}
         if "reason" in entry:
             item["reason"] = entry["reason"]
+        if "newer" in entry:
+            item["newer"] = bool(entry["newer"])
         if with_ids:
             item["page_id"] = entry.get("new_id") or (str(entry["page"].id) if entry["page"] is not None else None)
         out.append(item)
