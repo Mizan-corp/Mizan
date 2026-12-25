@@ -5282,3 +5282,15 @@ MIGRATIONS.append(("v154_site_document_kinds", """
     CREATE UNIQUE INDEX IF NOT EXISTS uq_site_pages_template
         ON site_pages (tenant_id, kind, template) WHERE kind <> 'page';
 """))
+
+# The site document (ADR-021 D7): theme, identity, languages, analytics ids, shell defaults and
+# menus, drafted and published like the pages as one site_pages row of kind 'site' per workspace,
+# so it shares their revisions, draft snapshots and the one-transaction publish. Additive.
+MIGRATIONS.append(("v155_site_document", """
+    ALTER TABLE site_pages DROP CONSTRAINT IF EXISTS ck_site_pages_kind;
+    ALTER TABLE site_pages ADD CONSTRAINT ck_site_pages_kind CHECK (
+        (kind = 'page' AND template IS NULL AND slug IS NOT NULL)
+        OR (kind IN ('template', 'group') AND template IS NOT NULL AND slug IS NULL AND NOT is_home)
+        OR (kind = 'site' AND template IS NULL AND slug IS NULL AND NOT is_home));
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_site_pages_site ON site_pages (tenant_id) WHERE kind = 'site';
+"""))

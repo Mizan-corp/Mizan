@@ -26,16 +26,20 @@ class SitePage(TenantScoped, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "slug", name="uq_site_pages_slug"),
         CheckConstraint("(kind = 'page' AND template IS NULL AND slug IS NOT NULL) OR (kind IN ('template', 'group') "
-                        "AND template IS NOT NULL AND slug IS NULL AND NOT is_home)", name="ck_site_pages_kind"),
+                        "AND template IS NOT NULL AND slug IS NULL AND NOT is_home) OR (kind = 'site' "
+                        "AND template IS NULL AND slug IS NULL AND NOT is_home)", name="ck_site_pages_kind"),
         Index("uq_site_pages_template", "tenant_id", "kind", "template", unique=True,
               postgresql_where=text("kind <> 'page'")),
+        Index("uq_site_pages_site", "tenant_id", unique=True, postgresql_where=text("kind = 'site'")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    # page | template | group (ADR-021 D6). A template is the page of one system route (its name in
-    # `template`: product, cart, …) and a group a part of every page (header, phone, footer,
-    # overlays); neither has an address of its own, so only pages have a slug. One template and one
-    # group of each name per site (a partial unique index, v154).
+    # page | template | group (ADR-021 D6) | site (D7). A template is the page of one system route
+    # (its name in `template`: product, cart, …) and a group a part of every page (header, phone,
+    # footer, overlays); neither has an address of its own, so only pages have a slug. One template
+    # and one group of each name per site (a partial unique index, v154). The site document holds
+    # what belongs to the whole site (theme, identity, languages, menus; site_document.py), one per
+    # site (v155).
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="page", server_default=text("'page'"))
     template: Mapped[str | None] = mapped_column(String(32), nullable=True)
     slug: Mapped[str | None] = mapped_column(String(80), nullable=True)

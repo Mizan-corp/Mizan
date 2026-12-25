@@ -27,6 +27,7 @@ from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.site.documents import clean_document, document_problems, is_schema2, place_problems
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
+from app.platform.site.site_document import SITE_KIND, default_site_document, languages_of, site_document_problems
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
@@ -34,7 +35,7 @@ SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _HOST_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")
 LANGUAGES = ("ar", "en")  # ADR-015 D7: Arabic and English first.
 MAX_TREE_BYTES = 200_000  # the bound the studio's preview bridge enforces
-MAX_REVISIONS = 50  # per page; the oldest stay (history is never rewritten)
+MAX_REVISIONS = 50  # per document; a publish prunes the oldest past the cap (R15)
 MAX_DRAFT_SNAPSHOTS = 30  # per page; the oldest are pruned on write (a draft is not history)
 
 
@@ -94,25 +95,52 @@ async def _other_section_ids(db: AsyncSession, page_id: uuid.UUID | None) -> set
     return out
 
 
-async def check_document(db: AsyncSession, tree, *, kind: str, template: str | None,
-                         page_id: uuid.UUID | None = None, languages=None, publish: bool = False) -> dict:
-    """A schema-2 document (ADR-021 D2, D6) checked for a save or a publish; returns it as stored,
-    rich text cleaned. A save is refused on a wrong shape, a publish also on what is missing in
-    the page's languages (`must`). Run here, never when a visitor opens the page."""
+async def _section_types(db: AsyncSession) -> dict:
+    """The section types this workspace may use: the platform's and its active modules'."""
     from app.framework.activation import get_active_modules
 
     from .sections import registry
 
-    types = registry().available(await get_active_modules(db))
+    return registry().available(await get_active_modules(db))
+
+
+async def document_check(db: AsyncSession, tree, *, kind: str, template: str | None,
+                         page_id: uuid.UUID | None = None, languages=None, publish: bool = False,
+                         types: dict | None = None) -> tuple:
+    """A schema-2 document (ADR-021 D2, D6) or the site document (D7) as a save or a publish
+    would store it (rich text cleaned), with every problem found."""
+    if kind == SITE_KIND:
+        return tree, site_document_problems(tree, publish=publish)
+    types = types if types is not None else await _section_types(db)
     if is_schema2(tree) and isinstance(tree.get("sections"), list) and not publish:
         tree = clean_document(tree, types)
-    problems = document_problems(tree, kind=kind, template=template, types=types, site_languages=languages,
-                                 publish=publish, other_ids=await _other_section_ids(db, page_id))
+    return tree, document_problems(tree, kind=kind, template=template, types=types, site_languages=languages,
+                                   publish=publish, other_ids=await _other_section_ids(db, page_id))
+
+
+async def check_document(db: AsyncSession, tree, *, kind: str, template: str | None,
+                         page_id: uuid.UUID | None = None, languages=None, publish: bool = False) -> dict:
+    """The document checked for a save or a publish; returns it as stored. A save is refused on
+    a wrong shape, a publish also on what is missing in the site's languages (`must`). Run here,
+    never when a visitor opens the page."""
+    tree, problems = await document_check(db, tree, kind=kind, template=template, page_id=page_id,
+                                          languages=languages, publish=publish)
     blocking = [p for p in problems if p.level != "can_wait"]
     if blocking:
+        what = "إعدادات الموقع" if kind == SITE_KIND else "الصفحة"
         raise HTTPException(422, _problem_detail(
-            "الصفحة ناقصة ومش ممكن تتنشر كده" if publish else "محتوى الصفحة غير صالح", blocking))
+            f"{what} ناقصة ومش ممكن تتنشر كده" if publish else f"محتوى {what} غير صالح", blocking))
     return tree
+
+
+async def site_languages(db: AsyncSession, *, draft: bool = False) -> tuple[str, ...] | None:
+    """The site's languages from its site document (ADR-021 D11), the default first: the draft's
+    for the «انشر» press, which publishes it too, the live one otherwise. None without one."""
+    q = select(SitePage.draft_tree if draft else SitePage.published_tree).where(SitePage.kind == SITE_KIND)
+    tid = current_tenant_id.get()
+    if tid is not None:
+        q = q.where(SitePage.tenant_id == tid)
+    return languages_of(await db.scalar(q))
 
 
 async def check_page_tree(db: AsyncSession, page: SitePage | None, tree, *, kind: str = "page",
@@ -175,15 +203,26 @@ async def list_pages(db: AsyncSession, kind: str = "page") -> list[SitePage]:
 
 async def create_page(db: AsyncSession, *, slug: str | None, titles: dict, tree: dict | None = None,
                       kind: str = "page", template: str | None = None) -> SitePage:
-    """A page (with its address), or a site's template or group (ADR-021 D6: one of each name)."""
-    problems = place_problems(kind, template)
-    if problems:
-        raise HTTPException(422, _problem_detail("نوع الصفحة غير صالح", problems))
-    if kind == "page":
-        slug = check_slug(slug)
-    elif slug is not None:
-        raise HTTPException(422, "القوالب والأجزاء المشتركة ليس لها رابط")
-    page = SitePage(slug=slug, titles=check_titles(titles), kind=kind, template=template)
+    """A page (with its address), a site's template or group (ADR-021 D6: one of each name), or
+    its site document (D7: one per site, started from the workspace's name when no tree is given)."""
+    if kind == SITE_KIND:
+        if slug is not None or template is not None:
+            raise HTTPException(422, "إعدادات الموقع ليس لها رابط ولا اسم قالب")
+        titles = check_titles(titles) if titles else {}
+        if tree is None:
+            tid = current_tenant_id.get()
+            tree = default_site_document(await db.scalar(select(Tenant.name).where(Tenant.id == tid))
+                                         if tid is not None else None)
+    else:
+        problems = place_problems(kind, template)
+        if problems:
+            raise HTTPException(422, _problem_detail("نوع الصفحة غير صالح", problems))
+        if kind == "page":
+            slug = check_slug(slug)
+        elif slug is not None:
+            raise HTTPException(422, "القوالب والأجزاء المشتركة ليس لها رابط")
+        titles = check_titles(titles)
+    page = SitePage(slug=slug, titles=titles, kind=kind, template=template)
     if tree is not None:
         page.draft_tree = await check_page_tree(db, None, tree, kind=kind, template=template)
     db.add(page)
@@ -191,8 +230,8 @@ async def create_page(db: AsyncSession, *, slug: str | None, titles: dict, tree:
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(409, "يوجد صفحة بهذا الرابط بالفعل" if kind == "page"
-                            else "الموقع فيه القالب ده بالفعل") from None
+        raise HTTPException(409, {"page": "يوجد صفحة بهذا الرابط بالفعل", SITE_KIND: "الموقع له إعدادات بالفعل"}
+                            .get(kind, "الموقع فيه القالب ده بالفعل")) from None
     return page
 
 
@@ -232,8 +271,9 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
     if page.draft_tree is None:
         raise HTTPException(409, "لا توجد مسودة للنشر")
     if page.kind != "page" or is_schema2(page.draft_tree):
+        languages = await site_languages(db) or tuple(page.titles or {})
         await check_document(db, page.draft_tree, kind=page.kind, template=page.template, page_id=page.id,
-                             languages=tuple(page.titles or {}), publish=True)
+                             languages=languages, publish=True)
         return await _write_publish(db, page, user_id, commit=commit)
     await check_bound_tree(db, page.draft_tree)
     # Bound (dynamic) trees: the visitor runtime resolves them per request under
@@ -287,6 +327,9 @@ async def _write_publish(db: AsyncSession, page: SitePage, user_id: uuid.UUID | 
     )
     db.add(SitePageRevision(page_id=page.id, number=number, tree=page.draft_tree, titles=page.titles,
                             created_by=user_id))
+    # Retention (R15): the newest MAX_REVISIONS revisions of each document stay restorable.
+    await db.execute(text("DELETE FROM site_page_revisions WHERE page_id = :p AND number <= :n"),
+                     {"p": page.id, "n": number - MAX_REVISIONS})
     page.published_tree = page.draft_tree
     page.published_titles = dict(page.titles or {})
     page.status = "published"
@@ -304,6 +347,53 @@ async def _write_publish(db: AsyncSession, page: SitePage, user_id: uuid.UUID | 
     # an expired-attribute read after commit is implicit IO and breaks under async.
     await db.refresh(page)
     return page
+
+
+def _document_ref(page: SitePage) -> dict:
+    return {"id": str(page.id), "kind": page.kind, "template": page.template, "slug": page.slug}
+
+
+async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_name: str | None = None) -> dict:
+    """«انشر» for a schema-2 site (ADR-021 D7): every changed page, template, group and the site
+    document in one transaction, one revision each and one audit row.
+
+    Every changed document is checked first, in the languages of the site document as it will be
+    published; one refusal publishes nothing and lists every problem with its document. What can
+    wait (missing alt text, a name not yet translated) is published and listed. Schema-1
+    pages are not touched: they keep their own publish. Pages that are drafts only are published
+    too; making them public is a separate step."""
+    from app.platform.audit import service as audit
+
+    rows = (await db.execute(
+        select(SitePage).where(SitePage.status != "archived").order_by(SitePage.created_at, SitePage.id)
+        .with_for_update().execution_options(populate_existing=True))).scalars().all()
+    changed = [p for p in rows if (p.kind != "page" or is_schema2(p.draft_tree)) and p.draft_tree is not None
+               and (p.draft_tree != p.published_tree or (p.titles or {}) != (p.published_titles or {}))]
+    if not changed:
+        await db.rollback()
+        return {"result": "nothing_to_publish", "documents": []}
+    site = next((p for p in rows if p.kind == SITE_KIND), None)
+    languages = languages_of(site.draft_tree) if site is not None else None
+    types = await _section_types(db)
+    found = []
+    for page in changed:
+        _, problems = await document_check(db, page.draft_tree, kind=page.kind, template=page.template,
+                                           page_id=page.id, publish=True, types=types,
+                                           languages=languages or tuple(page.titles or {}))
+        found += [{"document": _document_ref(page), "path": p.path, "message": p.message, "level": p.level}
+                  for p in problems]
+    blocking = [p for p in found if p["level"] != "can_wait"]
+    if blocking:
+        await db.rollback()
+        raise HTTPException(422, {"message": "في حاجات ناقصة، ومفيش حاجة اتنشرت", "problems": blocking[:100]})
+    done = []
+    for page in changed:
+        await _write_publish(db, page, user_id, commit=False)
+        number = await db.scalar(select(func.max(SitePageRevision.number)).where(SitePageRevision.page_id == page.id))
+        done.append({**_document_ref(page), "revision": number})
+    await audit.log(db, "site_publish", "publish", user_id, user_name, changes={"documents": done})
+    await db.commit()
+    return {"result": "published", "documents": done, "can_wait": found[:100]}
 
 
 async def list_revisions(db: AsyncSession, page_id: uuid.UUID) -> list[SitePageRevision]:
@@ -449,6 +539,8 @@ async def archive(db: AsyncSession, page_id: uuid.UUID) -> SitePage:
     """Archive instead of delete (docs/MODULE_STANDARD.md); the public site stops serving
     the page, the draft and the revisions stay."""
     page = await get_page(db, page_id, locked=True)
+    if page.kind == SITE_KIND:
+        raise HTTPException(409, "إعدادات الموقع مش ممكن تتأرشف")
     page.status = "archived"
     await db.commit()
     # func.now() onupdate leaves updated_at expired; refresh it inside the session,

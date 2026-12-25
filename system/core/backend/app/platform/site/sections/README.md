@@ -39,3 +39,9 @@ holding exactly one core section) and groups (header, phone, footer, overlays), 
 `site_pages` with `kind` and `template`. `service.check_document` runs the checks when a document
 is saved (shape, rich text cleaned, section ids unique in the site) and when it is published (also
 what is missing in the page's languages).
+
+The **site document** (`site/site_document.py`, ADR-021 D7) holds what belongs to the whole site:
+theme, identity, languages, analytics ids, phone shell defaults and menus. It is the one
+`site_pages` row of kind `site`, so it is drafted, published, snapshotted and restored like a
+page. `POST /site/publish` («انشر») publishes every changed schema-2 document and the site
+document in one transaction, after checking all of them in the site document's languages.

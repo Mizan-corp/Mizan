@@ -22,14 +22,16 @@ from app.platform.site.documents import is_schema2
 
 pages_router = APIRouter(prefix="/site/pages", tags=["Site pages"])
 settings_router = APIRouter(prefix="/site/settings", tags=["Site settings"])
+site_router = APIRouter(prefix="/site", tags=["Site pages"])
 
 
 class PageIn(BaseModel):
-    # A page has an address; a template or a group (ADR-021 D6) has a name in `template` instead.
+    # A page has an address; a template or a group (ADR-021 D6) has a name in `template` instead;
+    # the site document (D7) has neither, and no titles.
     slug: str | None = Field(default=None, min_length=1, max_length=80)
-    titles: dict[str, str]
+    titles: dict[str, str] = Field(default_factory=dict)
     tree: dict | None = None
-    kind: Literal["page", "template", "group"] = "page"
+    kind: Literal["page", "template", "group", "site"] = "page"
     template: str | None = Field(default=None, max_length=32)
 
 
@@ -79,7 +81,7 @@ def _revision(rev) -> dict:
 
 
 @pages_router.get("")
-async def list_pages(kind: Literal["page", "template", "group"] = "page", db: AsyncSession = Depends(get_db),
+async def list_pages(kind: Literal["page", "template", "group", "site"] = "page", db: AsyncSession = Depends(get_db),
                      user: User = Depends(require_perm("site.manage"))):
     return {"items": [_summary(p) for p in await service.list_pages(db, kind)]}
 
@@ -109,6 +111,12 @@ async def save_draft(page_id: uuid.UUID, data: DraftIn, db: AsyncSession = Depen
 async def publish(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                   user: User = Depends(require_perm("site.manage"))):
     return _detail(await service.publish(db, page_id, user.id))
+
+
+@site_router.post("/publish")
+async def publish_site(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+    """«انشر»: every changed schema-2 document and the site document in one transaction (ADR-021 D7)."""
+    return await service.publish_site(db, user.id, getattr(user, "full_name", None))
 
 
 @pages_router.put("/{page_id}/titles")
@@ -232,6 +240,7 @@ async def put_settings(data: SettingsIn, db: AsyncSession = Depends(get_db),
 router = APIRouter()
 router.include_router(pages_router)
 router.include_router(settings_router)
+router.include_router(site_router)
 
 # Experimental authenticated provider discovery and native preview.
 from .storefront.router import router as storefront_data_router
