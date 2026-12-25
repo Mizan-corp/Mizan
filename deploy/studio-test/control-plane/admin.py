@@ -3,12 +3,11 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.factory import create_app
-from app.platform.auth.routes import auth
-from admin_api.routers import activity, activity_changes, billing, marketplace, overview, owners, system, team, workspaces
+from admin_api.routers import activity, activity_changes, billing, marketplace, overview, owners, session, system, team, workspaces
 
 _service = create_app(
     title="Mizan isolated test platform admin API",
-    routers=[auth.router, overview.router, workspaces.router, owners.router, billing.router,
+    routers=[session.router, overview.router, workspaces.router, owners.router, billing.router,
              activity.router, activity_changes.router, marketplace.router, team.router, system.router],
     create_tables=False,
 )

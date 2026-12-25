@@ -238,22 +238,30 @@ async def test_sec_01_backdoor_superadmin_elimination():
         res_system = await c.get("/admoon/overview", headers=env["h_super"])
         assert res_system.status_code == 404
 
-    # HTTP endpoint test via /admoon/overview on the admin API
+    # HTTP endpoint test via /admoon/overview on the admin API, which takes only the admin panel's
+    # session cookie (E1-12): an ERP bearer token is no session there, whoever holds it.
+    from app.platform.auth import admin_session
+
+    def panel(user) -> dict:
+        return {"Cookie": f"{admin_session.COOKIE}={admin_session.issue(user)}"}
+
     async with AsyncClient(transport=ASGITransport(app=_load_admin_app()), base_url="http://test") as c:
         # ammar must be rejected
-        res_ammar = await c.get("/admoon/overview", headers=env["a_ammar"])
+        res_ammar = await c.get("/admoon/overview", headers=panel(env["u_ammar"]))
         assert res_ammar.status_code == 403
 
         # admoon must be rejected
-        res_admoon = await c.get("/admoon/overview", headers=env["a_admoon"])
+        res_admoon = await c.get("/admoon/overview", headers=panel(env["u_admoon"]))
         assert res_admoon.status_code == 403
 
-        # real superadmin gets 200
-        res_super = await c.get("/admoon/overview", headers=env["a_super"])
+        # real superadmin gets 200, with the panel's session only
+        res_super = await c.get("/admoon/overview", headers=panel(env["u_super"]))
         assert res_super.status_code == 200
 
-        # an ERP session does not open the control plane, not even a superadmin's
+        # an ERP session does not open the control plane, not even a superadmin's; nor does a bearer
+        # token signed with the admin API's key: the session is the cookie only
         assert (await c.get("/admoon/overview", headers=env["h_super"])).status_code == 401
+        assert (await c.get("/admoon/overview", headers=env["a_super"])).status_code == 401
 
 
 @pytest.mark.asyncio

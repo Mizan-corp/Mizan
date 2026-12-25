@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from admin_api.common import record
 from app.db.base import get_db
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.auth.models.user import User
 from app.platform.developers.models import DeveloperTeam
 from app.platform.marketplace import listings
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/admoon/marketplace", tags=["admin: marketplace"])
 
 
 @router.get("/submissions")
-async def submissions(status: str | None = "in_review", db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def submissions(status: str | None = "in_review", db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     stmt = (select(MarketplaceVersion, DeveloperTeam.handle).join(DeveloperTeam, DeveloperTeam.id == MarketplaceVersion.team_id)
             .order_by(MarketplaceVersion.submitted_at.desc()).limit(200))
     if status:
@@ -38,7 +38,7 @@ async def _version(db: AsyncSession, version_id: uuid.UUID) -> MarketplaceVersio
 
 
 @router.get("/submissions/{version_id}")
-async def submission(version_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def submission(version_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     """What the reviewer needs: the manifest, what it adds and may access, its files, earlier versions."""
     from app.framework import package as mzm
     from app.platform.community import service as community
@@ -102,7 +102,7 @@ class Decision(BaseModel):
 
 @router.post("/submissions/{version_id}/approve")
 async def approve(version_id: uuid.UUID, body: Decision, request: Request, db: AsyncSession = Depends(get_db),
-                  admin: User = Depends(require_superadmin)):
+                  admin: User = Depends(require_admin)):
     v = await _version(db, version_id)
     item = await listings.approve(db, v, admin.id, body.note)
     await db.commit()
@@ -120,7 +120,7 @@ async def approve(version_id: uuid.UUID, body: Decision, request: Request, db: A
 
 @router.post("/submissions/{version_id}/reject")
 async def reject(version_id: uuid.UUID, body: Decision, request: Request, db: AsyncSession = Depends(get_db),
-                 admin: User = Depends(require_superadmin)):
+                 admin: User = Depends(require_admin)):
     v = await _version(db, version_id)
     await listings.reject(db, v, admin.id, body.note or "")
     await db.commit()
@@ -129,7 +129,7 @@ async def reject(version_id: uuid.UUID, body: Decision, request: Request, db: As
 
 
 @router.get("/items")
-async def items(db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def items(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     rows = (await db.execute(select(MarketplaceItem, DeveloperTeam.handle).join(DeveloperTeam, DeveloperTeam.id == MarketplaceItem.team_id)
                              .order_by(MarketplaceItem.updated_at.desc()))).all()
     return {"items": [listings.item_out(i, h) for i, h in rows]}
@@ -137,7 +137,7 @@ async def items(db: AsyncSession = Depends(get_db), _: User = Depends(require_su
 
 @router.post("/items/{item_id}/{action}")
 async def set_listed(item_id: str, action: str, body: Decision, request: Request, db: AsyncSession = Depends(get_db),
-                     admin: User = Depends(require_superadmin)):
+                     admin: User = Depends(require_admin)):
     """delist (hide from the store; installs stay) or relist."""
     if action not in ("delist", "relist"):
         raise HTTPException(404, "Unknown action")
