@@ -28,6 +28,8 @@ OTHER = uuid.UUID("b2b975ac-32ac-4813-9b35-e43069616c5f")
 LOGO_PATH = f"t/{TID}/logo/file-abc123.png"
 PO_PATH = f"t/{TID}/po_invoice/{uuid.uuid4()}-deadbeef.pdf"
 IMG_PATH = f"t/{TID}/product_image/{uuid.uuid4()}-deadbeef.png"
+# An extra photo: stored under its product (owner "<product>/<photo>"), one folder deeper.
+EXTRA_PATH = f"t/{TID}/product_image/{uuid.uuid4()}/2d4adc1412a8-96d765e7296b.webp"
 
 
 class FakeDB:
@@ -72,7 +74,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self._dir = tempfile.TemporaryDirectory()
         self._saved = settings.UPLOAD_DIR
         settings.UPLOAD_DIR = self._dir.name
-        for rel in (LOGO_PATH, PO_PATH, IMG_PATH):
+        for rel in (LOGO_PATH, PO_PATH, IMG_PATH, EXTRA_PATH):
             full = os.path.join(self._dir.name, rel)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "wb") as fh:
@@ -125,6 +127,25 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                    new=AsyncMock(return_value=user_with(()))):
             resp = await ur.serve_workspace_upload(IMG_PATH, request_anon(), db)
         self.assertEqual(resp.status_code, 200)
+
+    async def test_extra_product_photo_serves_to_workspace_member(self):
+        # sf2 trial: the product form's extra-photo thumbnails were 404 because the path pattern
+        # allowed one level only; the public site served the same files.
+        db = FakeDB(file_row(EXTRA_PATH))
+        with patch("app.dependencies.get_current_user",
+                   new=AsyncMock(return_value=user_with(()))):
+            resp = await ur.serve_workspace_upload(EXTRA_PATH, request_anon(), db)
+        self.assertEqual(resp.status_code, 200)
+        with self.assertRaises(HTTPException) as ctx:
+            await ur.serve_workspace_upload(EXTRA_PATH, request_anon(), FakeDB(file_row(EXTRA_PATH)))
+        self.assertEqual(ctx.exception.status_code, 401)
+
+    async def test_deeper_paths_still_404(self):
+        for rel in (f"t/{TID}/product_image/a/b/c.png", f"t/{TID}/product_image/a//c.png",
+                    f"t/{TID}/product_image/../x.png"):
+            with self.subTest(rel=rel), self.assertRaises(HTTPException) as ctx:
+                await ur.serve_workspace_upload(rel, request_anon(), FakeDB(file_row(rel)))
+            self.assertEqual(ctx.exception.status_code, 404)
 
     async def test_other_workspace_file_never_served(self):
         db = FakeDB(file_row(IMG_PATH))

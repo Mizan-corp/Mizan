@@ -32,9 +32,11 @@ from app.framework.files import WorkspaceFile
 
 router = APIRouter(tags=["Workspace uploads"])
 
-# t/{tenant uuid}/{kind}/{filename}; one level each, matching what the local
-# backend writes (framework.files._prefix + random suffix).
-_PATH = re.compile(r"^t/([0-9a-fA-F-]{36})/([a-z0-9_]{1,32})/([^/]{1,300})$")
+# t/{tenant uuid}/{kind}/{filename}, matching what the local backend writes
+# (framework.files._prefix + random suffix). The filename may sit one folder deeper:
+# a product's extra photo is stored under its product (owner "<product>/<photo>",
+# inventory.services.catalog.image_owner), so its URL has one more segment.
+_PATH = re.compile(r"^t/([0-9a-fA-F-]{36})/([a-z0-9_]{1,32})/([^/]{1,300}(?:/[^/]{1,300})?)$")
 
 # Sign-in page display kinds: anonymous ONLY while the file is the workspace's
 # current sign-in branding (a StoreSetting value the public tenant-resolution
@@ -84,7 +86,7 @@ async def _serve(db: AsyncSession, url: str, content_type: str | None):
 @router.get("/uploads/{path:path}")
 async def serve_workspace_upload(path: str, request: Request, db: AsyncSession = Depends(get_db)):
     match = _PATH.match(path)
-    if not match:
+    if not match or ".." in path:
         raise HTTPException(404, "Not found")
     tenant_id, kind, _filename = match.groups()
     url = _URL_PREFIX + path
