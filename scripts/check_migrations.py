@@ -10,8 +10,9 @@ The command under test is the one deploy/server/deploy.sh runs in a release:
       second must find nothing pending;
   (b) the previous release's database: <commit> (the pull request's base) builds a database the way
       that release builds a new one (app.onprem.setup.build_schema, its own code from a worktree)
-      and boots on it the way production did (create_all over the API's models, after the
-      migrations, so a table no migration creates has no row-level security); then this checkout's
+      and, for a release from before v164, boots on it the way production did then (create_all
+      over the API's models, after the migrations, so a table no migration creates has no
+      row-level security; since v164 a production boot creates no tables); then this checkout's
       migrations are applied on top, with no create_all after them.
 
   (c) the schema (a) built, the way a new install builds it (the models' tables first), against one
@@ -58,6 +59,12 @@ async def build():
     import main  # noqa: F401
     from app.db.base import Base, engine
     from app.db.migrations import MIGRATIONS
+    if "v164_tenant_scoped_rls" in dict(MIGRATIONS):
+        # Its production boot made no tables (app.factory.prepare_tables), and v164 gave RLS to the
+        # ones earlier boots had made: the database is what its migrations left.
+        await engine.dispose()
+        print("previous release's boot: no create_all (v164 and later)")
+        return
     made = set(creates.findall((Path(app.__file__).parent / "db" / "baseline_schema.sql").read_text()))
     for _, sql in MIGRATIONS:
         made |= set(creates.findall(sql))
