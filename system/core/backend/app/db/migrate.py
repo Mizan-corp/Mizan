@@ -225,9 +225,20 @@ def tenant_scoped_tables() -> list[str]:
                    if issubclass(m.class_, TenantScoped) and m.local_table is not None})
 
 
+async def reverted_by_break_glass(conn: AsyncConnection) -> dict[str, tuple[bool, bool, bool]]:
+    """What v199_break_glass_revert_v164 took off again, by table: (RLS, FORCE RLS, tenant_isolation)."""
+    if not (await conn.execute(text("SELECT to_regclass('public.rls_v164_changes') IS NOT NULL"))).scalar():
+        return {}
+    rows = await conn.execute(text("SELECT table_name, enabled, forced, policy FROM rls_v164_changes"
+                                   " WHERE reverted_at IS NOT NULL"))
+    return {name: (enabled, forced, policy) for name, enabled, forced, policy in rows}
+
+
 async def rls_gaps(conn: AsyncConnection) -> list[str]:
     """TenantScoped tables short of v45's state - row-level security enabled and forced, and a
-    tenant_isolation policy - as "table: what is missing" (SYSTEM-REVIEW R4)."""
+    tenant_isolation policy - as "table: what is missing" (SYSTEM-REVIEW R4). What the break-glass
+    revert of v164 took off is known and not a gap (reverted_by_break_glass)."""
+    reverted = await reverted_by_break_glass(conn)
     rows = await conn.execute(text("""
         SELECT t.name, c.relrowsecurity, c.relforcerowsecurity,
                EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public'
@@ -237,8 +248,10 @@ async def rls_gaps(conn: AsyncConnection) -> list[str]:
         ORDER BY 1"""), {"names": tenant_scoped_tables()})
     gaps = []
     for name, enabled, forced, policy in rows:
+        undone = reverted.get(name, (False, False, False))
         lacks = (["table"] if enabled is None else
-                 [what for what, ok in (("RLS", enabled), ("FORCE RLS", forced), ("tenant_isolation", policy)) if not ok])
+                 [what for what, ok, off in zip(("RLS", "FORCE RLS", "tenant_isolation"), (enabled, forced, policy), undone)
+                  if not ok and not off])
         if lacks:
             gaps.append(f"{name}: no {', no '.join(lacks)}")
     return gaps
@@ -255,9 +268,14 @@ async def _main(args: argparse.Namespace) -> int:
         if args.check_rls:
             async with engine.connect() as conn:
                 gaps = await rls_gaps(conn)
+                reverted = await reverted_by_break_glass(conn)
+            if reverted:
+                print(f"{len(reverted)} table(s) short of row-level security by the break-glass revert of v164 "
+                      f"(v199, known): {', '.join(sorted(reverted))}", file=sys.stderr)
             for gap in gaps:
                 print(f"  ✘ {gap}", file=sys.stderr)
             print(f"{len(gaps)} TenantScoped table(s) short of row-level security." if gaps else
+                  "Every other TenantScoped table has RLS enabled and forced and a tenant_isolation policy." if reverted else
                   "Every TenantScoped table has RLS enabled and forced and a tenant_isolation policy.")
             return RLS_EXIT if gaps else 0
         applied = await migrate(engine, foundation=args.foundation)

@@ -6093,3 +6093,34 @@ MIGRATIONS.append(("v171_site_cart_customer", """
     ALTER TABLE site_carts ADD COLUMN IF NOT EXISTS customer_id uuid
         REFERENCES site_customers(id) ON DELETE SET NULL;
 """))
+
+# BREAK-GLASS: do not merge unless production breaks after v164 (#514). v199 is the number reserved
+# for break-glass reverts; it never becomes a normal migration number. It undoes exactly what v164
+# changed, table by table, as rls_v164_changes recorded it: the tenant_isolation policy v164 created
+# is dropped, FORCE and RLS are turned off where v164 turned them on. Nothing else is touched, and
+# a table v164 found already secured keeps its RLS. Each undone table is stamped reverted_at, which
+# app.db.migrate --check-rls reads as a known gap. Once production is fixed, a new migration (not a
+# revert of this one) brings RLS back.
+MIGRATIONS.append(("v199_break_glass_revert_v164", """
+    SET LOCAL lock_timeout = '10s';
+    DO $$
+    DECLARE
+        r record;
+    BEGIN
+        FOR r IN SELECT table_name, enabled, forced, policy FROM rls_v164_changes
+                 WHERE reverted_at IS NULL ORDER BY table_name LOOP
+            IF to_regclass(format('public.%I', r.table_name)) IS NOT NULL THEN
+                IF r.policy THEN
+                    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON public.%I', r.table_name);
+                END IF;
+                IF r.forced THEN
+                    EXECUTE format('ALTER TABLE public.%I NO FORCE ROW LEVEL SECURITY', r.table_name);
+                END IF;
+                IF r.enabled THEN
+                    EXECUTE format('ALTER TABLE public.%I DISABLE ROW LEVEL SECURITY', r.table_name);
+                END IF;
+            END IF;
+            UPDATE rls_v164_changes SET reverted_at = now() WHERE table_name = r.table_name;
+        END LOOP;
+    END $$;
+"""))
