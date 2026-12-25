@@ -574,3 +574,48 @@ def test_pickup_without_a_readiness_time_when_the_owner_says_so():
                                "summary": {"lines": [{"name": "x", "qty": 1, "total": "265 EGP"}], "total": "265 EGP"}})
     assert re.search(r'class="mz-dopt-1".*?شارع الجيش · هنبلغك لما طلبك يجهز', html, re.S)
     assert re.search(r"mz-co-sum-opt-1\">.*?هنبلغك لما طلبك يجهز", html) and "جاهز للاستلام" not in html
+
+
+def test_the_product_page_says_the_day_count_under_the_dates():
+    # sf8 trial: allwirya.live shows «يصلك خلال 2–5 أيام» under «يصلك بين الأحد، 27 ديسمبر والأربعاء، 30
+    # ديسمبر»; ours showed the dates alone. Both, dates first, each its own muted line.
+    lead = {"days_min": 1, "days_max": 3}            # 1–3 to get ready + 1–2 on the road = 2–5
+    one = {**ONE_ZONE, "list": [{**ZONE, "calendar": CAL}]}
+    ar = _pdp(one, lead=lead)
+    assert ("<small>يصلك بين الأحد، 27 ديسمبر والأربعاء، 30 ديسمبر</small>"
+            '<small class="mz-pd-days">يصلك خلال 2\u20135 أيام</small>') in ar
+    en = _pdp(one, "en", lead=lead)
+    assert ("<small>Arrives Sunday 27 December \u2013 Wednesday 30 December</small>"
+            '<small class="mz-pd-days">Arrives in 2\u20135 days</small>') in en
+    # In stock: the zone's own 1–2 days.
+    assert '<small class="mz-pd-days">يصلك خلال 1\u20132 أيام</small>' in _pdp(one)
+    # Counted in calendar days to the dates, as the cart's line counts them (Friday off: Sat–Sun).
+    closed = {**ONE_ZONE, "list": [{**ZONE, "calendar": {"today": "2026-12-24", "closed": ["fri"]}}]}
+    assert '<small class="mz-pd-days">يصلك خلال 2\u20133 أيام</small>' in _pdp(closed)
+    # Several zones: each its dates, then its count.
+    two = {"zones": 2, "from": "30.00", "pickup": False,
+           "list": [{**ZONE, "calendar": CAL}, {**ZONE, "id": "z2", "name": "الإسماعيلية", "fee": "80.00",
+                                                 "days_min": 2, "days_max": 3, "calendar": CAL}]}
+    html = _pdp(two)
+    assert '<small class="mz-pd-days" dir="auto">يصلك خلال 1\u20132 أيام</small>' in html
+    assert '<small class="mz-pd-days" dir="auto">يصلك خلال 2\u20133 أيام</small>' in html
+
+
+def test_no_count_where_it_would_repeat_or_promise_a_day():
+    from app.platform.site.delivery import zone_count_text
+    # The date confirmed by phone: unchanged, no day promised.
+    lead = {"unknown": True}
+    html = _pdp({**ONE_ZONE, "list": [{**ZONE, "calendar": CAL}]}, lead=lead)
+    assert "ميعاد التوصيل" in html and "mz-pd-days" not in html
+    # No calendar: the line is the count already. Today: «يصلك النهارده» says it.
+    assert "mz-pd-days" not in _pdp(ONE_ZONE)
+    assert zone_count_text({**ZONE, "days_min": 0, "days_max": 0, "calendar": CAL}, "ar") == ""
+    assert zone_count_text({**ZONE, "days_min": 0, "days_max": 1, "calendar": CAL}, "ar") == "يصلك في نفس اليوم أو تاني يوم"
+    # The cart's short line reads the same count.
+    from app.platform.site.delivery import zone_days_text
+    assert zone_days_text({**ZONE, "days_min": 2, "days_max": 5, "calendar": CAL}, "ar", short=True) == \
+        "يصلك خلال 2\u20135 أيام (27\u201330 ديسمبر)"
+    # The gallery's own counter keeps its class (`.mz-pd-count`, the badge on the photo).
+    two_photos = [{"src": "/uploads/a.png", "alt": "a"}, {"src": "/uploads/b.png", "alt": "b"}]
+    html = _pdp({**ONE_ZONE, "list": [{**ZONE, "calendar": CAL}]}, gallery=two_photos)
+    assert '<span class="mz-pd-count"><bdi>1 / 2</bdi></span>' in html

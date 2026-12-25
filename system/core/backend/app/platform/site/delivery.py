@@ -380,7 +380,23 @@ def zone_days_text(zone: dict, lang: str, short: bool = False) -> str:
         return dates_text(today, a, b, lang)
     if a == b == today:
         return "يصلك النهارده" if _ar(lang) else "Arrives today"
-    return f"{days_text((a - today).days, (b - today).days, lang)} ({short_dates(a, b, lang)})"
+    return f"{zone_count_text(zone, lang)} ({short_dates(a, b, lang)})"
+
+
+def zone_count_text(zone: dict, lang: str) -> str:
+    """The day count under a zone's dates on the product page, as allwirya.live shows it (sf8
+    trial): «يصلك خلال 2–5 أيام», counted in calendar days to the dates. "" when the date is
+    confirmed by phone, when the zone has no calendar (its line is the count already) and when it
+    arrives today («يصلك النهارده» says it)."""
+    if zone.get("by_phone"):
+        return ""
+    win = window_dates(zone)
+    if win is None:
+        return ""
+    today, a, b = win
+    if a == b == today:
+        return ""
+    return days_text((a - today).days, (b - today).days, lang)
 
 
 def pickup_days_text(lead: dict | None, lang: str, pickup: dict | None = None) -> str:
