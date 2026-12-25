@@ -55,8 +55,18 @@ their workspace a paid plan for free, and the payment webhook accepted unsigned 
 
 - **Signup** asks for the owner's email and phone (both required) and emails a 6-digit code to
   verify the address. The owner panel shows a banner until it is verified; existing owners add
-  and verify their address there (account page). Changing the address clears the verification.
-  An address can be verified on one owner account only.
+  and verify their address there (account page). An address can be verified on one owner
+  account only.
+- **Changing the address** (security fix, 2026-12-25) needs the current password (5 wrong ones in
+  15 minutes per owner, then 429). The new address is pending (`owner_email_changes`) until its
+  code proves it; until then the verified address stays in force for everything (reset codes,
+  receipts, reminders), and verifying swaps it in. The verified address being replaced gets a
+  notice with an undo link (signed for `owner-email-undo`, its own key; 48 hours; single use;
+  in the fragment, so no server logs it; the panel's signed-out `/email-undo` page asks before
+  acting). Undo restores that address as verified, drops the pending one, ends every session of
+  the owner and their workspace logins, and voids the password: whoever made the change knew it,
+  so the owner chooses a new one through "forgot password" to the restored address. A pending
+  address lapses after 24 hours. Owners can resend its code or withdraw it.
 - **Codes** (`owner_codes`): 6 digits, 15 minutes, single use, 5 wrong tries, at most one a minute
   and three an hour per owner and purpose; only an HMAC of the code is stored.
 - **Forgot password** on the owner panel's sign-in page (system API `POST /account/password/forgot`
@@ -64,8 +74,14 @@ their workspace a paid plan for free, and the payment webhook accepted unsigned 
   verified address only, by username or by that address; the answer is the same whether the
   account exists or not. Resetting sets the owner's and every linked workspace login's
   password, ends every session and signs the owner in.
-- **The admin panel** can email an owner a reset code (verified address only) or set a
-  temporary password; both now update the linked workspace logins too.
+- **Accounts linked to platform staff** (a linked login with `is_superadmin` or the `superadmin`
+  role, the admin panel's IS_STAFF) are never reset by mailbox: their password is a staff
+  password. Forgot password sends them no code, only a note (at most hourly) that reset is off
+  and a teammate or the operator can help, with the same answer as any other login; reset
+  refuses them (403) even with a code issued earlier. An undo keeps their password and only
+  ends the sessions.
+- **The admin panel** can email an owner a reset code (verified address only, not to a
+  staff-linked account) or set a temporary password; both update the linked workspace logins.
 - **Receipts** are emailed (with the PDF) when a payment is applied, online or marked paid by
   the team; **reminders** go out daily (`owner_billing_reminders`): trials 3 days before and at
   the end, paid periods 7 days before and at the end. Each once (`owner_email_log`), to

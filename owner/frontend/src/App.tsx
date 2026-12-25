@@ -13,13 +13,19 @@ const Invoices = lazy(() => import("@app/pages/Invoices"));
 const Account = lazy(() => import("@app/pages/Account"));
 const Payment = lazy(() => import("@app/pages/Payment"));
 const Login = lazy(() => import("@app/pages/Login"));
+const EmailUndo = lazy(() => import("@app/pages/EmailUndo"));
 const PaymentReturn = lazy(() => import("@app/pages/Payment").then((m) => ({ default: m.PaymentReturn })));
 const LayoutStudio = lazy(() => import("@app/pages/layoutStudio/LayoutStudioPage"));
 
 export default function App() {
-  // The sign-in page is the only one shown signed out.
-  if (useLocation().pathname === "/login") {
+  // Shown signed out: the sign-in page, and the undo link mailed to the old address when the
+  // email is changed (whoever reads that mailbox may be signed out).
+  const path = useLocation().pathname;
+  if (path === "/login") {
     return <Suspense fallback={<PageSkeleton />}><Login /></Suspense>;
+  }
+  if (path === "/email-undo") {
+    return <Suspense fallback={<PageSkeleton />}><EmailUndo /></Suspense>;
   }
   return <SignedIn />;
 }

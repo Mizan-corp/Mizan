@@ -57,6 +57,36 @@ def code_email(name: str, code: str, purpose: str, minutes: int) -> tuple[str, s
     return subject, _layout(title, body), text
 
 
+def email_change_email(name: str, login: str, new_email: str, undo_url: str, hours: int) -> tuple[str, str, str]:
+    """To the verified address an owner is moving away from, with the link that undoes it."""
+    first = escape((name or "").split(" ")[0] or "")
+    subject = "طلب تغيير البريد الإلكتروني لحسابك على ميزان"
+    body = (f"<p>مرحبًا {first}،</p>"
+            f"<p>طُلب تغيير البريد الإلكتروني لحسابك على ميزان (<span dir='ltr'>{escape(login)}</span>) إلى "
+            f"<b dir='ltr'>{escape(new_email)}</b>.</p>"
+            "<p>يبقى هذا البريد هو المعتمد لحسابك، تصله الإيصالات ورمز استعادة كلمة المرور، حتى يُؤكَّد البريد الجديد بالرمز الذي أرسلناه إليه.</p>"
+            "<p>إن كنتَ أنت من طلب التغيير فلا تفعل شيئًا.</p>"
+            f"<p><b>إن لم تطلبه</b> فاضغط «تراجع عن التغيير» خلال {hours} ساعة: يعود حسابك إلى هذا البريد، "
+            "وتنتهي كل الجلسات المفتوحة في لوحة المالك ومساحات العمل، ثم تختار كلمة مرور جديدة من «نسيت كلمة المرور».</p>")
+    text = (f"مرحبًا {name},\n\nطُلب تغيير البريد الإلكتروني لحسابك على ميزان ({login}) إلى {new_email}.\n"
+            "يبقى هذا البريد هو المعتمد حتى يُؤكَّد البريد الجديد.\n"
+            f"إن لم تطلب ذلك فافتح هذا الرابط خلال {hours} ساعة للتراجع؛ تنتهي كل الجلسات ثم تختار كلمة مرور جديدة:\n"
+            f"{undo_url}\n\nميزان · allmizan.live")
+    return subject, _layout("طلب تغيير البريد الإلكتروني", body, ("تراجع عن التغيير", undo_url)), text
+
+
+def reset_off_email(name: str, login: str) -> tuple[str, str, str]:
+    """Instead of a reset code, to an owner account linked to platform staff."""
+    first = escape((name or "").split(" ")[0] or "")
+    subject = "استعادة كلمة المرور غير متاحة لهذا الحساب"
+    intro = (f"طُلبت استعادة كلمة مرور حسابك على ميزان ({login}). هذا الحساب مرتبط بحساب في فريق ميزان، "
+             "فلا تُستعاد كلمة مروره برمز في البريد.")
+    help_ = "اطلب من زميل في الفريق أو من مشغّل المنصة أن يساعدك. إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك لم تتغير."
+    body = f"<p>مرحبًا {first}،</p><p>{escape(intro)}</p><p>{help_}</p>"
+    text = f"مرحبًا {name},\n\n{intro}\n{help_}\n\nميزان · allmizan.live"
+    return subject, _layout("استعادة كلمة المرور غير متاحة", body), text
+
+
 def receipt_email(name: str, workspace: str, ref: str, amount: str, plan: str, period: str, url: str) -> tuple[str, str, str]:
     subject = f"إيصال دفع ميزان {ref}"
     rows = "".join(f'<tr><td style="padding:6px 0;color:{MUTE}">{k}</td><td style="padding:6px 0;font-weight:bold">{escape(v)}</td></tr>'

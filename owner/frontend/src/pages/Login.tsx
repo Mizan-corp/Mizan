@@ -135,13 +135,14 @@ function Forgot({ initial, onBack, onDone }: { initial: string; onBack: () => vo
 
 export default function Login() {
   const [params] = useSearchParams();
-  const [login, setLogin] = useState("");
+  // ?forgot=1&login=…: straight to "forgot password" (after undoing an email change).
+  const [login, setLogin] = useState(params.get("login") ?? "");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ slug: string } | null>(null);
-  const [forgot, setForgot] = useState(false);
+  const [forgot, setForgot] = useState(params.get("forgot") === "1");
   const enter = (token: string) =>
     // Through the website, so it knows the owner is signed in, then back here.
     openWithSession("website", `/session?next=${encodeURIComponent(safeNext(params.get("next")))}`, token);
