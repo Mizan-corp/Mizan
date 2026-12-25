@@ -106,7 +106,8 @@ these flows pass through.
   - a record type declares its **stage set** in its module's standard variant; an activity variant can
     replace it (`variant.json` key `stages`, below);
   - each stage: `id`, `name` / `name_en`, `kind` (`open`, `active`, `waiting`, `done`, `cancelled`),
-    `public` (the step of the visitor's status rail it maps to, or `null` to hide it from visitors),
+    `public` (the step of the visitor's status rail it maps to, or `null` to hide it from visitors;
+    customers always see a closed stage, `done` or `cancelled`),
     `notify` (send the customer message for this stage, G7), `required` (cannot be hidden);
   - transitions: forward to any later visible stage, back one stage with a note, cancel from any open
     stage; anything else is refused; every move writes an event (who, when, public note, internal note);

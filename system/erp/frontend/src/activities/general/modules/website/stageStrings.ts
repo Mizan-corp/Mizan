@@ -16,6 +16,10 @@ addStrings({
   "سجل المراحل": "Stage history",
   "اتقال للعميل: {note}": "Told the customer: {note}",
   "لسه متحركش من مرحلته الأولى": "It has not moved from its first stage yet",
+  // An order older than the stage history (Wirya acceptance of #497, sf7).
+  "دلوقتي:": "Now:",
+  "سجل المراحل بيبدأ من {date}": "Stage history starts on {date}",
+  "مفيش تحركات متسجلة": "No moves recorded",
   "بنجيب السجل…": "Getting the history…",
   "مقدرناش نجيب السجل.": "We could not load the history.",
 });

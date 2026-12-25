@@ -1063,6 +1063,7 @@ _COPY.update({
     "free": ("مجاني", "Free"),
     "order_done": ("طلبك وصلنا", "We have your order"),
     "order_number": ("رقم الطلب", "Order number"),
+    "order_stage": ("حالة الطلب", "Order status"),
     "next_title": ("اللي هيحصل بعد كده", "What happens next"),
     "next_1": ("هنكلمك نأكد الطلب والعنوان.", "We call you to confirm the order and the address."),
     "next_2": ("بنجهّز الطلب ونبعته مع المندوب، أو تستلمه من المحل.", "We prepare it and send it with the courier, or you pick it up at the shop."),
@@ -1189,17 +1190,26 @@ def confirmation_html(conf: dict, c: dict, lang: str) -> str:
               + (f'<p><span>{R._esc(_t(lang, "delivery_fee"))}' + (f' · <span dir="auto">{R._esc(where)}</span>' if where else "")
                  + f'</span><bdi>{R._esc(fee if fee else _t(lang, "free"))}</bdi></p>')
               + f'<p class="mz-co-sum-total"><span>{R._esc(_t(lang, "total"))}</span><bdi>{R._esc(conf.get("total") or "")}</bdi></p>')
+    stage = conf.get("stage") if isinstance(conf.get("stage"), dict) else None
+    stage_name = ((stage.get("name_en") if not _is_ar(lang) and stage.get("name_en") else stage.get("name"))
+                  if stage else None)
+    stage_html = (f'<p class="mz-order-stage">{R._esc(_t(lang, "order_stage"))}: '
+                  f'<b dir="auto">{R._esc(stage_name)}</b></p>') if stage_name else ""
+    # What happens next (and the shop's thank-you, which says it) is over once the order is done or cancelled.
+    closed = bool(stage) and stage.get("kind") in ("done", "cancelled")
     nxt = "".join(f'<li>{_g("check")}<span>{R._esc(_t(lang, k))}</span></li>' for k in ("next_1", "next_2", "next_3"))
+    nxt_html = "" if closed else f'<h3>{R._esc(_t(lang, "next_title"))}</h3><ul class="mz-order-next">{nxt}</ul>'
     wa = _wa(_t(lang, "ask_order_text", n=conf.get("number")))
     ask = (f'<a class="mz-btn mz-btn-wa" href="{R._esc(wa)}">{_g("whatsapp")}<span>{R._esc(_t(lang, "ask_order"))}</span></a>'
            if wa else "")
-    success = c.get("success_message") if isinstance(c.get("success_message"), str) and c.get("success_message") else ""
+    success = c.get("success_message") if isinstance(c.get("success_message"), str) and not closed else ""
     return (f'<div class="mz-form mz-checkout mz-checkout-done mz-order-done" role="status">'
             f'<span class="mz-order-mark">{_g("check")}</span><h2>{R._esc(_t(lang, "order_done"))}</h2>'
             + (f'<p class="mz-form-success">{R._esc(success)}</p>' if success else "")
             + f'<p class="mz-checkout-orderno">{R._esc(_t(lang, "order_number"))}: <bdi>{R._esc(conf.get("number") or "")}</bdi></p>'
-            f'<ul class="mz-order-lines">{rows}</ul><div class="mz-order-totals">{totals}</div>'
-            f'<h3>{R._esc(_t(lang, "next_title"))}</h3><ul class="mz-order-next">{nxt}</ul>{ask}</div>')
+            + stage_html
+            + f'<ul class="mz-order-lines">{rows}</ul><div class="mz-order-totals">{totals}</div>'
+            f'{nxt_html}{ask}</div>')
 
 
 def block_html(ntype: str, node: dict, s: dict, c: dict, lang: str) -> str:

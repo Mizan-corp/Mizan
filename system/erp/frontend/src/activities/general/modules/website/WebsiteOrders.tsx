@@ -28,7 +28,7 @@ import {
   type StockWarehouseChoice,
   type WarehouseFix,
 } from "@app/platform/site/simple/orderWarehouse";
-import { createSiteOrdersClient, type OrderStage, type SiteOrder, type StageEvent } from "./siteOrders";
+import { createSiteOrdersClient, type OrderStage, type SiteOrder, type StageHistory } from "./siteOrders";
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   pending: "جديد",
@@ -76,19 +76,32 @@ export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | 
   return `توصيل لـ «${o.zone_name}»: ${o.delivery_fee > 0 ? money(o.delivery_fee) : "مجاني"}`;
 }
 
+/** The day a record's stage history starts, in the screen's language ("" when unknown). */
+export function historyStart(iso: string | null | undefined, lang: "ar" | "en"): string {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(lang === "en" ? "en-GB" : "ar-EG", { day: "numeric", month: "long", year: "numeric" });
+}
+
 export function money(amount: number): string {
   return `${amount.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
 }
 
 /** An order's details: what was ordered, where it goes, the customer's note and every stage move
  * with who made it and the team's note (Wirya trial of #488, sf5). */
-function OrderDetails({ order, history, stageName, onRetry }: {
+function OrderDetails({ order, history, stageName, firstStage, onRetry }: {
   order: SiteOrder;
-  history: StageEvent[] | "loading" | "error";
+  history: StageHistory | "loading" | "error";
   stageName: (id: string) => string;
+  firstStage?: string;
   onRetry: () => void;
 }) {
   const where = [deliveryLine(order), order.delivery_address].filter(Boolean);
+  const moves = typeof history === "object" ? history.items : null;
+  // An order older than the stage history has no moves from before it (one placed before #497 has
+  // none at all): say where it is and when the history starts, never that it hasn't moved.
+  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, getUILang()) : "";
+  const before = startsOn ? tf("سجل المراحل بيبدأ من {date}", { date: startsOn }) : "";
   return (
     <div role="region" aria-label={tf("تفاصيل الطلب {order}", { order: order.order_number })}
       className="grid gap-4 py-1 text-sm md:grid-cols-2">
@@ -127,10 +140,15 @@ function OrderDetails({ order, history, stageName, onRetry }: {
             <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onRetry}>{t("جرّب تاني")}</Button>
           </p>
         )}
-        {Array.isArray(history) && !history.length && <p className="m-0 text-muted-foreground">{t("لسه متحركش من مرحلته الأولى")}</p>}
-        {Array.isArray(history) && history.length > 0 && (
+        {moves && !moves.length && (before || order.status !== firstStage ? (
+          <p className="m-0 flex flex-col gap-0.5">
+            <span className="font-medium">{t("دلوقتي:")} <bdi>{stageName(order.status)}</bdi></span>
+            <span className="text-xs text-muted-foreground">{before || t("مفيش تحركات متسجلة")}</span>
+          </p>
+        ) : <p className="m-0 text-muted-foreground">{t("لسه متحركش من مرحلته الأولى")}</p>)}
+        {moves && moves.length > 0 && (
           <ol aria-label={t("سجل المراحل")} className="m-0 flex list-none flex-col gap-2 p-0">
-            {history.map((h, n) => (
+            {moves.map((h, n) => (
               <li key={n} className="flex flex-col gap-0.5 border-s-2 border-border ps-3">
                 {/* Each stage's name is isolated so the arrow points the way the move went in both languages. */}
                 <span className="font-medium" dir={getUILang() === "en" ? "ltr" : "rtl"}>
@@ -144,6 +162,7 @@ function OrderDetails({ order, history, stageName, onRetry }: {
             ))}
           </ol>
         )}
+        {moves && moves.length > 0 && before && <p className="m-0 mt-2 text-xs text-muted-foreground">{before}</p>}
       </div>
     </div>
   );
@@ -189,7 +208,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
   // (Wirya trial of #488, sf5: the list's dropdown cancelled at once).
   const [cancel, setCancel] = useState<{ order: SiteOrder; next: string; note: string } | null>(null);
   // The order whose details are open, and its stage history once loaded.
-  const [open, setOpen] = useState<{ id: string; history: StageEvent[] | "loading" | "error" } | null>(null);
+  const [open, setOpen] = useState<{ id: string; history: StageHistory | "loading" | "error" } | null>(null);
   const stageName = (id: string) => stages.find((s) => s.id === id)?.name ?? statusLabel(id);
   // The order's stage and where it may go, in the stages' own order.
   const choices = (o: SiteOrder) => {
@@ -202,7 +221,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
     setOpen({ id, history: "loading" });
     try {
       const out = await api.history(id);
-      setOpen((now) => (now?.id === id ? { id, history: out.items } : now));
+      setOpen((now) => (now?.id === id ? { id, history: out } : now));
     } catch {
       setOpen((now) => (now?.id === id ? { id, history: "error" } : now));
     }
@@ -472,7 +491,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
               {open?.id === o.id && (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={6} className="whitespace-normal bg-card">
-                    <OrderDetails order={o} history={open.history} stageName={stageName}
+                    <OrderDetails order={o} history={open.history} stageName={stageName} firstStage={stages[0]?.id}
                       onRetry={() => void loadHistory(o.id)} />
                   </TableCell>
                 </TableRow>

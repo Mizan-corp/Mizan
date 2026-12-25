@@ -269,12 +269,17 @@ async def order_history(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_perm("site.orders")),
 ):
-    """The order's moves between stages, newest first: who, when, and both notes."""
-    found = await db.scalar(select(StorefrontOrder.id).where(StorefrontOrder.id == order_id,
-                                                             StorefrontOrder.tenant_id == _tenant_id(user)))
+    """The order's moves between stages, newest first: who, when, and both notes. `since`: when this
+    database began recording moves; `older`: the order is older than that, so its moves before it
+    aren't in the list (an order placed before #497 has none)."""
+    found = (await db.execute(select(StorefrontOrder.id, StorefrontOrder.created_at).where(
+        StorefrontOrder.id == order_id, StorefrontOrder.tenant_id == _tenant_id(user)))).first()
     if found is None:
         raise HTTPException(status_code=404, detail="الطلب غير موجود")
-    return {"items": await S.history(db, RECORD, order_id, stages=await _stages(db))}
+    since = await S.history_start(db, RECORD)
+    return {"items": await S.history(db, RECORD, order_id, stages=await _stages(db)),
+            "since": since.isoformat() if since else None,
+            "older": bool(since and found.created_at and found.created_at < since)}
 
 
 @orders_router.get("/stock-warehouse")

@@ -1,7 +1,8 @@
 /**
  * Settings › Stages (ERP-GAPS G3): the stages a record moves through come with the activity; the
  * owner renames them (Arabic and English), hides the ones that aren't required and chooses which
- * ones customers see on the site. The order and the moves allowed stay the activity's.
+ * ones customers see on the site; a closed one (done, cancelled) they always see. The order and the
+ * moves allowed stay the activity's.
  * /settings/stages.
  */
 import { useState } from "react";
@@ -26,7 +27,7 @@ const S = {
     rename: "تغيير الاسم", hide: "إخفاء", show: "إظهار", reset: "رجّعها زي النشاط", required: "أساسية", hidden: "مخفية",
     seen: "العميل يشوفها", notSeen: "مش ظاهرة للعميل", notify: "بنبلّغ العميل", was: "اسمها في النشاط:",
     name: "الاسم", nameEn: "الاسم بالإنجليزي", customerSees: "العميل يشوف المرحلة دي في صفحة طلبه",
-    customerHint: "لو مش ظاهرة، العميل يفضل شايف آخر مرحلة قبلها.", hideIt: "إخفاء المرحلة من الشاشات",
+    customerHint: "لو مش ظاهرة، العميل يفضل شايف آخر مرحلة قبلها.", alwaysSeen: "العميل بيشوفها دايمًا، عشان يعرف إن الموضوع خلص أو اتلغى.", hideIt: "إخفاء المرحلة من الشاشات",
     requiredHint: "مرحلة أساسية في نشاطك: ماينفعش تتخفى.", hiddenHint: "الطلبات بتعدّيها، وماحدش يقدر ينقل طلب ليها.",
     save: "حفظ", cancel: "إلغاء", resetTitle: "رجوع لإعداد النشاط؟", resetBody: "الاسم والظهور يرجعوا زي ما نشاطك محددهم.",
     error: "تعذر تحميل المراحل.", none: "مفيش مراحل في نشاطك لسه",
@@ -37,13 +38,16 @@ const S = {
     rename: "Rename", hide: "Hide", show: "Show", reset: "Reset to the activity's", required: "Required", hidden: "Hidden",
     seen: "Customers see it", notSeen: "Not shown to customers", notify: "Customer is told", was: "Activity's name:",
     name: "Name", nameEn: "English name", customerSees: "Customers see this stage on their order page",
-    customerHint: "When it's not shown, customers keep seeing the last stage before it.", hideIt: "Hide the stage from the screens",
+    customerHint: "When it's not shown, customers keep seeing the last stage before it.", alwaysSeen: "Customers always see it, so they know it's done or cancelled.", hideIt: "Hide the stage from the screens",
     requiredHint: "A required stage of your activity: it can't be hidden.", hiddenHint: "Records skip it, and nobody can move a record to it.",
     save: "Save", cancel: "Cancel", resetTitle: "Back to the activity's setup?", resetBody: "Its names and visibility go back to what your activity defines.",
     error: "Could not load the stages.", none: "Your activity has no stages yet",
     kinds: { open: "Start", active: "In progress", waiting: "Waiting", done: "Done", cancelled: "Cancelled" },
   },
 };
+
+/** Customers always see a closed stage: it's how they learn how things ended (Wirya acceptance of #497). */
+const closed = (st: Stage) => st.kind === "done" || st.kind === "cancelled";
 
 const KIND_TONE: Record<Kind, "muted" | "brand" | "warning" | "success" | "danger"> = {
   open: "muted", active: "brand", waiting: "warning", done: "success", cancelled: "danger",
@@ -125,7 +129,7 @@ export default function StagesSettings() {
                     <Badge tone={KIND_TONE[st.kind]}>{t.kinds[st.kind]}</Badge>
                     {st.required && <Badge>{t.required}</Badge>}
                     {st.hidden && <Badge tone="warning">{t.hidden}</Badge>}
-                    {st.kind !== "cancelled" && <Badge tone={st.public !== null ? "success" : "muted"}>{st.public !== null ? t.seen : t.notSeen}</Badge>}
+                    <Badge tone={st.public !== null ? "success" : "muted"}>{st.public !== null ? t.seen : t.notSeen}</Badge>
                     {st.notify && <Badge tone="muted">{t.notify}</Badge>}
                   </div>
                 </div>
@@ -153,7 +157,12 @@ export default function StagesSettings() {
               <Input className="mt-1" dir="ltr" maxLength={64} value={d.name_en} onChange={(e) => set({ name_en: e.target.value })} />
             </label>
             <fieldset className="space-y-2 rounded-xl border border-border p-3">
-              {editing.stage.kind !== "cancelled" && (
+              {closed(editing.stage) ? (
+                <p className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" aria-labelledby="stage-sees" className="mt-0.5 size-4 accent-primary" checked disabled readOnly />
+                  <span id="stage-sees">{t.customerSees}<span className="block text-xs text-muted-foreground">{t.alwaysSeen}</span></span>
+                </p>
+              ) : (
                 <label className="flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={d.customer_sees} onChange={(e) => set({ customer_sees: e.target.checked })} />
                   <span>{t.customerSees}<span className="block text-xs text-muted-foreground">{t.customerHint}</span></span>

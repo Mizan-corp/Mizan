@@ -72,6 +72,10 @@ export type StageEvent = {
   at: string | null;
 };
 
+/** An order's stage history: its moves, when this database began recording moves (`since`) and
+ * whether the order is older than that (`older`), so its moves before it aren't listed. */
+export type StageHistory = { items: StageEvent[]; since?: string | null; older?: boolean };
+
 export async function siteJsonRequest<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
   const headers = siteRequestHeaders(baseUrl, method, body !== undefined, typeof document === "undefined" ? "" : document.cookie);
   const response = await fetch(`${baseUrl}${path}`, {
@@ -98,7 +102,7 @@ export function createSiteOrdersClient({ baseUrl }: { baseUrl: string }) {
     listOrders: () => siteJsonRequest<SiteOrdersList>(baseUrl, "GET", "/site/orders"),
     updateStatus: (orderId: string, status: string, notes?: { note?: string; internal_note?: string }) =>
       siteJsonRequest<StatusResult>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status, ...notes }),
-    history: (orderId: string) => siteJsonRequest<{ items: StageEvent[] }>(baseUrl, "GET", `/site/orders/${orderId}/history`),
+    history: (orderId: string) => siteJsonRequest<StageHistory>(baseUrl, "GET", `/site/orders/${orderId}/history`),
     ...stockWarehouseCalls(<T>(method: string, path: string, body?: unknown) => siteJsonRequest<T>(baseUrl, method, path, body)),
   };
 }
