@@ -5448,3 +5448,48 @@ MIGRATIONS.append(("v157_workspace_country", """
     END $$;
     ALTER TABLE site_delivery_zones ADD COLUMN IF NOT EXISTS region varchar(16);
 """))
+
+
+# Stages (ERP-GAPS G3, app/framework/stages.py): a workspace's changes to its activity's stages
+# (renamed, hidden, seen by customers) and every move of a record between stages, with who, when
+# and the notes. Additive; RLS like every workspace table. Website orders keep their status ids.
+MIGRATIONS.append(("v158_record_stages", """
+    CREATE TABLE IF NOT EXISTS workspace_stages (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        record varchar(32) NOT NULL,
+        stage_id varchar(32) NOT NULL,
+        name varchar(64),
+        name_en varchar(64),
+        hidden boolean NOT NULL DEFAULT false,
+        customer_sees boolean,
+        updated_at timestamptz DEFAULT now(),
+        CONSTRAINT uq_workspace_stages_stage UNIQUE (tenant_id, record, stage_id)
+    );
+    ALTER TABLE workspace_stages ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE workspace_stages FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON workspace_stages;
+    CREATE POLICY tenant_isolation ON workspace_stages
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+    CREATE TABLE IF NOT EXISTS record_stage_events (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        record varchar(32) NOT NULL,
+        record_id uuid NOT NULL,
+        from_stage varchar(32),
+        to_stage varchar(32) NOT NULL,
+        user_id uuid,
+        user_name varchar(128),
+        public_note text,
+        internal_note text,
+        created_at timestamptz DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS ix_record_stage_events_record ON record_stage_events (tenant_id, record, record_id, created_at);
+    ALTER TABLE record_stage_events ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE record_stage_events FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON record_stage_events;
+    CREATE POLICY tenant_isolation ON record_stage_events
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

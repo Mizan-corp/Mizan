@@ -1,8 +1,9 @@
 """Offline tests for the Website tab's orders surface (app/platform/site/orders.py):
 the list stays inside the caller's workspace, an unknown status filter is a 422, a
 foreign or missing order is a 404, completing a COD order marks it paid, and stock moves
-when an order is taken on and comes back when it is cancelled. The same flow against a
-real database: system/erp/backend/tests/test_site_order_warehouse.py."""
+when an order is taken on and comes back when it is cancelled, and an order moves only as its
+stages allow (ERP-GAPS G3). The same flow against a real database:
+system/erp/backend/tests/test_site_order_warehouse.py and test_order_stages.py."""
 
 import os
 import sys
@@ -25,11 +26,30 @@ load_all_models()  # mapper configuration cascades across the full registry
 from app.activities.general.modules.storefront import service
 from app.activities.general.modules.storefront.service import apply_order_status_transition
 from app.core.exceptions import BusinessError
+from app.framework import stages as S
 from app.platform.site import orders
 from app.platform.site.orders import OrderStatusIn
 
 TID = uuid.uuid4()
 OTHER_TID = uuid.uuid4()
+ORDER_STATUSES = service.ORDER_STATUSES
+
+
+def standard_stages(**changes) -> list[dict]:
+    """The standard website order stages as a workspace runs them; `changes` per stage id."""
+    out = []
+    for st in S.declared("website_order", None):
+        out.append({**st, "hidden": False, "changed": False,
+                    "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
+                    **changes.get(st["id"], {})})
+    return out
+
+
+def setUpModule():
+    # These sessions are mocks: the workspace's stages come from the activity, unchanged.
+    stages = patch.object(orders, "_stages", new=AsyncMock(side_effect=lambda db: standard_stages()))
+    stages.start()
+    unittest.addModuleCleanup(stages.stop)
 
 
 def make_order(**over):
@@ -50,6 +70,7 @@ def make_order(**over):
 
 def db_returning(value, mode="all"):
     db = AsyncMock()
+    db.add = MagicMock()
     result = MagicMock()
     if mode == "all":
         result.scalars.return_value.all.return_value = value
@@ -67,7 +88,9 @@ class ListOrdersTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(out["items"]), 1)
         self.assertEqual(out["items"][0]["order_number"], "WEB-1001")
         self.assertEqual(out["items"][0]["items"][0]["product_name"], "عصير")
-        self.assertEqual(out["statuses"], list(orders.ORDER_STATUSES))
+        self.assertEqual(out["statuses"], list(ORDER_STATUSES))
+        self.assertEqual([m["id"] for m in out["items"][0]["moves"]],
+                         ["confirmed", "preparing", "out_for_delivery", "completed", "cancelled"])
         # The workspace filter is on the statement, not applied in Python.
         compiled = str(db.execute.call_args[0][0].compile(compile_kwargs={"literal_binds": True}))
         self.assertIn(TID.hex, compiled.replace("-", ""))
@@ -119,7 +142,61 @@ class UpdateStatusTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_status_values_are_whitelisted(self):
         with self.assertRaises(Exception):
-            OrderStatusIn(status="hacked")
+            OrderStatusIn(status="Robert'); DROP")
+        order = make_order()
+        db = db_returning(order, mode="one")
+        with self.assertRaises(HTTPException) as ctx:
+            await orders.update_order_status(order.id, OrderStatusIn(status="hacked"), db=db,
+                                             user=SimpleNamespace(tenant_id=TID))
+        self.assertEqual(ctx.exception.status_code, 422)
+        self.assertEqual(order.status, "pending")
+
+    async def test_illegal_moves_are_refused_before_anything_changes(self):
+        user = SimpleNamespace(tenant_id=TID)
+        for current, target, note, code in (
+                ("out_for_delivery", "confirmed", "سبب", 409),   # two stages back
+                ("preparing", "confirmed", None, 422),           # one back, without a note
+                ("cancelled", "confirmed", "سبب", 409),          # a cancelled order stays cancelled
+                ("completed", "cancelled", None, 409),           # a done order isn't cancelled
+                ("confirmed", "confirmed", None, 409)):          # where it already is
+            order = make_order(status=current)
+            db = db_returning(order, mode="one")
+            with self.assertRaises(HTTPException) as ctx:
+                await orders.update_order_status(order.id, OrderStatusIn(status=target, internal_note=note),
+                                                 db=db, user=user)
+            self.assertEqual(ctx.exception.status_code, code, (current, target))
+            self.assertEqual(order.status, current)
+            db.add.assert_not_called()
+            db.commit.assert_not_awaited()
+
+    async def test_a_move_writes_its_event_and_back_one_takes_a_note(self):
+        order = make_order(status="preparing")
+        db = db_returning(order, mode="one")
+        user = SimpleNamespace(tenant_id=TID, id=uuid.uuid4(), full_name="منى")
+        await orders.update_order_status(order.id, OrderStatusIn(status="confirmed", internal_note="العميل غيّر العنوان"),
+                                         db=db, user=user)
+        self.assertEqual(order.status, "confirmed")
+        event = db.add.call_args[0][0]
+        self.assertIsInstance(event, S.StageEvent)
+        self.assertEqual((event.record, event.record_id, event.from_stage, event.to_stage, event.user_name,
+                          event.internal_note), ("website_order", order.id, "preparing", "confirmed", "منى",
+                                                 "العميل غيّر العنوان"))
+
+    async def test_a_hidden_stage_is_skipped_not_entered(self):
+        hidden = standard_stages(preparing={"hidden": True})
+        with patch.object(orders, "_stages", new=AsyncMock(return_value=hidden)):
+            order = make_order(status="confirmed")
+            db = db_returning(order, mode="one")
+            with self.assertRaises(HTTPException) as ctx:
+                await orders.update_order_status(order.id, OrderStatusIn(status="preparing"), db=db,
+                                                 user=SimpleNamespace(tenant_id=TID))
+            self.assertEqual(ctx.exception.status_code, 409)
+            await orders.update_order_status(order.id, OrderStatusIn(status="out_for_delivery"), db=db,
+                                             user=SimpleNamespace(tenant_id=TID))
+            self.assertEqual(order.status, "out_for_delivery")
+            # Back one from there skips the hidden stage too.
+            self.assertEqual([m for m in orders._moves(hidden, "out_for_delivery") if m["how"] == "back"],
+                             [{"id": "confirmed", "how": "back"}])
 
 
 class DomainTransitionTests(unittest.TestCase):
@@ -127,7 +204,7 @@ class DomainTransitionTests(unittest.TestCase):
     controller delegates to it (parent 19:00: no new site-controller business logic)."""
 
     def test_documented_statuses_accepted(self):
-        for s in orders.ORDER_STATUSES:
+        for s in ORDER_STATUSES:
             order = make_order(payment_method="fawry")
             apply_order_status_transition(order, s)
             self.assertEqual(order.status, s)

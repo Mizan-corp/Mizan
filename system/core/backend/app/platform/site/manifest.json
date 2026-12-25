@@ -8,6 +8,7 @@
   "version": "0.1.0",
   "icon": "Globe",
   "description": "باني المواقع: صفحات الموقع ومسوداتها ونشرها ومراجعاتها (ADR-015، الخطوة S2).",
+  "variants": ["standard"],
   "dependencies": [
     "core"
   ],

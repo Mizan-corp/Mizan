@@ -1,6 +1,8 @@
 // «اللي وصلك من موقعك»'s words (ADR-017 A1; first called «النهارده في موقعك»), Arabic first with English beside it. They join
 // SIMPLE_STRINGS (simpleStrings.ts), so the language switch and the coverage test are the same.
 export const TODAY_STRINGS:Record<string,string>={
+ // an order's stages as the shop named them (ERP-GAPS G3, Settings › Stages)
+ 'انقله لـ «{stage}»':'Move it to “{stage}”','اتنقل الطلب':'Order moved',
  // delivery zones (ADR-020 P2-D4)
  'استلام من المحل':'Pickup at the shop','التوصيل مجاني':'Free delivery','التوصيل لـ «{zone}»: {fee}':'Delivery to “{zone}”: {fee}',
  // the screen and its card

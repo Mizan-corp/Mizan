@@ -15,7 +15,10 @@ export type Lang='ar'|'en';
 type Base={id:string;ref:string|null;at:string|null;new:boolean;status:string;next:string|null;waiting:boolean;name:string;phone:string;wa:string|null;lang?:Lang|null};
 export type OrderItem=Base&{kind:'order';amount:number;payment:string;paid:boolean;address:string|null;note:string|null;lines:{name:string;qty:number}[];delivery?:string;
  /** ADR-020 P2-D4: the subtotal, the delivery fee and the zone the visitor chose. */
- subtotal?:number;fee?:number;zone?:string|null;zone_en?:string|null};
+ subtotal?:number;fee?:number;zone?:string|null;zone_en?:string|null;
+ /** ERP-GAPS G3: the stages tap after tap takes it through (hidden ones skipped), and the shop's
+     names for the stages these words can't name (renamed in Settings › Stages, or the activity's own). */
+ path?:string[];names?:Record<string,{name:string;name_en:string|null}>};
 export type RequestItem=Base&{kind:'request';service:string;note:string};
 export type MessageItem=Base&{kind:'message';email:string;message:string;page:string|null};
 export type TrackingItem=Base&{kind:'tracking';device:string;times:number;request_id:string};
@@ -86,7 +89,14 @@ export const ASK_OWNER:Record<SectionName,string>={
  tracking:'متابعة الصيانة مش ظاهرة للحساب ده. اطلب من صاحب المحل.',
 };
 
+/** A stage's name as the shop set it, in the screen's language; null when these words name it. */
+function shopName(i:OrderItem,id:string):string|null{
+ const n=i.names?.[id];
+ return n?(getUILang()==='en'&&n.name_en)||n.name:null;
+}
+
 export function statusText(i:TodayItem):string{
+ if(i.kind==='order'){const own=shopName(i,i.status);if(own)return own;}
  const map=i.kind==='order'?ORDER_STATUS:i.kind==='request'?REQUEST_STATUS:i.kind==='message'?MESSAGE_STATUS:TRACK_STEP;
  return map[i.status]?t(map[i.status]):i.status;
 }
@@ -102,6 +112,7 @@ export function statusTone(i:TodayItem):'act'|'busy'|'done'|'off'{
 export function nextAction(i:TodayItem):{to:string;label:string;done:string}|null{
  if(!i.next)return null;
  if(i.kind==='order'&&ORDER_NEXT[i.next])return {to:i.next,label:t(ORDER_NEXT[i.next]),done:NEXT_DONE[i.next]};
+ if(i.kind==='order'&&shopName(i,i.next))return {to:i.next,label:tf('انقله لـ «{stage}»',{stage:shopName(i,i.next)!}),done:'اتنقل الطلب'};
  if(i.kind==='request'&&i.next==='contacted')return {to:'contacted',label:t('اتكلمت معاه'),done:NEXT_DONE.contacted};
  if(i.kind==='message'&&i.next==='read')return {to:'read',label:t('علّمها اتقرت'),done:NEXT_DONE.read};
  return null;
@@ -126,7 +137,8 @@ export function belowZeroLine(list:BelowZero[]|undefined):string{
 export function afterStep(i:TodayItem,to:string):TodayItem{
  if(i.kind==='order'){
   const after:Record<string,string|null>={confirmed:'preparing',preparing:i.delivery&&i.delivery!=='delivery'?'completed':'out_for_delivery',out_for_delivery:'completed',completed:null};
-  return {...i,new:false,status:to,next:after[to]??null,waiting:to!=='completed'&&to!=='cancelled',paid:i.paid||(to==='completed'&&i.payment==='cod')};
+  const rest=i.path?(i.path.includes(to)?i.path.slice(i.path.indexOf(to)+1):[]):undefined;
+  return {...i,new:false,status:to,next:rest?rest[0]??null:after[to]??null,path:rest,waiting:to!=='completed'&&to!=='cancelled',paid:i.paid||(to==='completed'&&i.payment==='cod')};
  }
  if(i.kind==='request')return {...i,new:false,status:to,next:null,waiting:false};
  if(i.kind==='message')return {...i,new:false,status:'read',next:null,waiting:false};

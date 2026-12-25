@@ -67,7 +67,23 @@ async def read_orders(db: AsyncSession, phone_e164: str | None,
     rows = (await db.execute(_ORDERS_SQL, {
         "c": customer_id, "digits": digits or None, "limit": ORDER_LIMIT,
     })).all()
-    return [dict(row._mapping) for row in rows]
+    if not rows:
+        return []
+    # The stage the visitor reads (ERP-GAPS G3): a stage the shop keeps from customers shows as the
+    # last one before it they see, and a stage the shop renamed shows its new name.
+    from app.framework.stages import for_customer, stages_for
+
+    stages = await stages_for(db, "website_order")
+    out = []
+    for row in rows:
+        order = dict(row._mapping)
+        shown = for_customer(stages, order.get("status"))
+        if shown is not None:
+            order["status_shown"] = shown["id"]
+            if shown["renamed"]:
+                order["status_names"] = {"ar": shown["name"], "en": shown["name_en"] or shown["name"]}
+        out.append(order)
+    return out
 
 
 async def claim_orders(db: AsyncSession, customer_id, phone_e164: str | None) -> int:

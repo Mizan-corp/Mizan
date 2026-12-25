@@ -36,11 +36,22 @@ class TodayRules(unittest.TestCase):
         self.assertIsNone(next_order_step('completed', 'delivery'))
         self.assertIsNone(next_order_step('cancelled', 'delivery'))
 
-    def test_every_next_step_is_a_status_the_orders_endpoint_takes(self):
-        from app.activities.general.modules.storefront.service import ORDER_STATUSES
-        from app.platform.site.simple.today import NEXT_STEP, ORDER_WAITING
-        self.assertTrue(set(NEXT_STEP) | set(NEXT_STEP.values()) <= set(ORDER_STATUSES))
-        self.assertTrue(set(ORDER_WAITING) <= set(ORDER_STATUSES))
+    def test_every_next_step_is_a_move_the_orders_endpoint_takes(self):
+        from app.framework.stages import check_move, declared
+        from app.platform.site.simple.today import next_order_step
+        stages = [{**st, "hidden": False} for st in declared('website_order', None)]
+        for st in stages:
+            for delivery in ('delivery', 'pickup'):
+                nxt = next_order_step(st['id'], delivery, stages)
+                if nxt is not None:
+                    self.assertEqual(check_move(stages, st['id'], nxt), 'forward', (st['id'], nxt))
+
+    def test_the_next_step_skips_a_stage_the_shop_hid(self):
+        from app.framework.stages import declared
+        from app.platform.site.simple.today import next_order_step
+        stages = [{**st, "hidden": st['id'] == 'preparing'} for st in declared('website_order', None)]
+        self.assertEqual(next_order_step('confirmed', 'delivery', stages), 'out_for_delivery')
+        self.assertEqual(next_order_step('confirmed', 'pickup', stages), 'completed')
 
     def test_the_customers_language_is_the_one_they_wrote_in(self):
         from app.platform.site.simple.today import customer_lang

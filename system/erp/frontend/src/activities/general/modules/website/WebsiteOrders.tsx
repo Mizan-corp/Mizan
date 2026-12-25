@@ -18,7 +18,8 @@ import {
   TableRow,
 } from "@/components/kit/table";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
-import { t } from "@app/platform/site/simple/simpleStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import "./stageStrings";
 import {
   needsWarehouse,
   orderErrorText,
@@ -26,7 +27,7 @@ import {
   type StockWarehouseChoice,
   type WarehouseFix,
 } from "@app/platform/site/simple/orderWarehouse";
-import { createSiteOrdersClient, type SiteOrder } from "./siteOrders";
+import { createSiteOrdersClient, type OrderStage, type SiteOrder } from "./siteOrders";
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   pending: "جديد",
@@ -81,6 +82,8 @@ export function money(amount: number): string {
 export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
   const [orders, setOrders] = useState<SiteOrder[] | null>(null);
   const [statuses, setStatuses] = useState<string[]>([]);
+  // The workspace's stages (ERP-GAPS G3): their names as the owner set them in Settings › Stages.
+  const [stages, setStages] = useState<OrderStage[]>([]);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
   const [savingId, setSavingId] = useState<string | null>(null);
   const api = createSiteOrdersClient({ baseUrl: apiBase });
@@ -91,6 +94,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
       const out = await api.listOrders();
       setOrders(out.items);
       setStatuses(out.statuses);
+      setStages(out.stages ?? []);
       setStatus("ready");
     } catch {
       setOrders(null);
@@ -109,23 +113,39 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
   const [fix, setFix] = useState<{ order: SiteOrder; next: string; fix: WarehouseFix } | null>(null);
   const [picked, setPicked] = useState("");
 
-  const applyStatus = async (order: SiteOrder, next: string) => {
-    const out = await api.updateStatus(order.id, next);
+  // Moving an order back a stage asks why first (the stage rules need a note).
+  const [back, setBack] = useState<{ order: SiteOrder; next: string; note: string } | null>(null);
+  const stageName = (id: string) => stages.find((s) => s.id === id)?.name ?? statusLabel(id);
+  // The order's stage and where it may go, in the stages' own order.
+  const choices = (o: SiteOrder) => {
+    if (!o.moves) return statuses;
+    const at = (id: string) => stages.findIndex((s) => s.id === id);
+    return [o.status, ...o.moves.map((m) => m.id)].sort((a, b) => at(a) - at(b));
+  };
+
+  const applyStatus = async (order: SiteOrder, next: string, note?: string) => {
+    const out = note ? await api.updateStatus(order.id, next, { internal_note: note }) : await api.updateStatus(order.id, next);
     setOrders((prev) =>
       (prev ?? []).map((o) =>
-        o.id === order.id ? { ...o, status: out.status, payment_status: out.payment_status } : o,
+        o.id === order.id ? { ...o, status: out.status, payment_status: out.payment_status, moves: out.moves ?? o.moves } : o,
       ),
     );
     setFix(null);
+    setBack(null);
   };
 
-  const changeStatus = async (order: SiteOrder, next: string) => {
+  const changeStatus = async (order: SiteOrder, next: string, note?: string) => {
     if (next === order.status) return;
+    if (!note && order.moves?.find((m) => m.id === next)?.how === "back") {
+      setProblem(null);
+      setBack({ order, next, note: "" });
+      return;
+    }
     setSavingId(order.id);
     setProblem(null);
     setFix(null);
     try {
-      await applyStatus(order, next);
+      await applyStatus(order, next, note);
     } catch (e) {
       if (needsWarehouse(e)) {
         try {
@@ -205,6 +225,21 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
           )}
         </div>
       )}
+      {back && (
+        <form role="group" aria-label={t("سبب الرجوع")} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-sm"
+          onSubmit={(e) => { e.preventDefault(); if (back.note.trim()) void changeStatus(back.order, back.next, back.note.trim()); }}>
+          <label className="flex flex-col gap-1">
+            <span>{tf("رجوع {order} من «{from}» لـ «{to}»: اكتب السبب",
+              { order: back.order.order_number, from: stageName(back.order.status), to: stageName(back.next) })}</span>
+            <input className="website-order-status" required maxLength={1000} autoFocus value={back.note}
+              onChange={(e) => setBack({ ...back, note: e.target.value })} />
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" disabled={!back.note.trim() || savingId === back.order.id}>{t("رجّعه")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setBack(null)}>{t("إلغاء")}</Button>
+          </div>
+        </form>
+      )}
       {problem && (
         <p role="alert" className="m-0 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
           <b dir="ltr">{orders?.find((o) => o.id === problem.id)?.order_number}</b> · {problem.text}
@@ -276,9 +311,9 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                     disabled={savingId === o.id}
                     onChange={(e) => void changeStatus(o, e.target.value)}
                   >
-                    {statuses.map((s) => (
+                    {choices(o).map((s) => (
                       <option key={s} value={s}>
-                        {statusLabel(s)}
+                        {stageName(s)}
                       </option>
                     ))}
                   </select>

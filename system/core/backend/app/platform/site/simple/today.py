@@ -44,18 +44,43 @@ WINDOW_DAYS = 7
 PER_KIND = 40
 SEEN_PREFIX = "site.simple_today_seen."
 
-# One tap moves an order to the next step of the lifecycle the Website tab already has
-# (storefront ORDER_STATUSES). Only a delivery goes out for delivery.
-NEXT_STEP = {"pending": "confirmed", "confirmed": "preparing", "preparing": "out_for_delivery",
-             "out_for_delivery": "completed"}
-ORDER_WAITING = ("pending", "confirmed", "preparing", "out_for_delivery")
+# One tap moves an order to its next visible stage (the workspace's stages of website orders,
+# ERP-GAPS G3), never to a cancelled one. Only a delivery goes out for delivery.
+PICKUP_SKIPS = "out_for_delivery"
 
 
-def next_order_step(status: str, delivery_type: str | None) -> str | None:
-    step = NEXT_STEP.get(status)
-    if step == "out_for_delivery" and (delivery_type or "delivery") != "delivery":
-        return "completed"
-    return step
+def next_order_step(status: str, delivery_type: str | None, stages: list[dict] | None = None) -> str | None:
+    """The stage one tap moves the order to; None once it is closed or at the last stage."""
+    from app.framework.stages import CLOSED, declared
+
+    stages = stages if stages is not None else declared("website_order", None)
+    ids = [st["id"] for st in stages]
+    if status not in ids or stages[ids.index(status)]["kind"] in CLOSED:
+        return None
+    for st in stages[ids.index(status) + 1:]:
+        if st.get("hidden") or st["kind"] == "cancelled":
+            continue
+        if st["id"] == PICKUP_SKIPS and (delivery_type or "delivery") != "delivery":
+            continue
+        return st["id"]
+    return None
+
+
+def stage_names(stages: list[dict]) -> dict[str, dict]:
+    """The stages the screen can't name in its own words: the ones the workspace renamed
+    (Settings › Stages), and those of an activity's set the screen doesn't know."""
+    from app.activities.general.modules.storefront.service import ORDER_STATUSES
+
+    return {st["id"]: {"name": st["name"], "name_en": st["name_en"]} for st in stages
+            if st["id"] not in ORDER_STATUSES or st.get("declared", {}).get("name", st["name"]) != st["name"]}
+
+
+def order_path(status: str, delivery_type: str | None, stages: list[dict]) -> list[str]:
+    """The stages one tap after another takes the order through, from where it is."""
+    path, at = [], status
+    while (at := next_order_step(at, delivery_type, stages)) is not None and at not in path:
+        path.append(at)
+    return path
 
 
 def wa_digits(phone: str | None) -> str | None:
@@ -141,13 +166,19 @@ async def last_seen(db: AsyncSession, tid: uuid.UUID, user: User) -> datetime | 
     return _parse_seen(value)
 
 
-def _order(o, since) -> dict:
+def _order(o, since, stages: list[dict], names: dict[str, dict]) -> dict:
+    from app.framework.stages import CLOSED
+
     lines = [{"name": i.product_name, "qty": i.quantity} for i in (o.items or [])]
+    path = order_path(o.status, o.delivery_type, stages)
+    at = next((st for st in stages if st["id"] == o.status), None)
     return {
         "kind": "order", "id": str(o.id), "ref": o.order_number, "at": _iso(o.created_at),
         "new": _is_new(o.created_at, since), "status": o.status,
-        "next": next_order_step(o.status, o.delivery_type),
-        "waiting": o.status in ORDER_WAITING,
+        "next": path[0] if path else None,
+        # The next taps' stages, and the names the screen must use for any it can't name itself.
+        "path": path, "names": names,
+        "waiting": at is not None and at["kind"] not in CLOSED,
         "amount": float(o.total_amount or 0), "payment": o.payment_method, "paid": o.payment_status == "paid",
         # What the total is made of when a delivery fee applies (ADR-020 P2-D4).
         "subtotal": float(o.subtotal or 0), "fee": float(o.delivery_fee or 0), "zone": getattr(o, "zone_name", None),
@@ -218,14 +249,19 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
 
     if manage:
         from app.activities.general.modules.storefront.models import StorefrontOrder as O
+        from app.framework.stages import CLOSED, stages_for
+
+        stages = await stages_for(db, "website_order")
+        open_ids = [st["id"] for st in stages if st["kind"] not in CLOSED]
         base = select(O.id).where(O.tenant_id == tid)
         sections["orders"] = {"allowed": True, "can_act": True,
                               "new": await _count(db, base.where(O.created_at > since)),
-                              "waiting": await _count(db, base.where(O.status == "pending"))}
+                              "waiting": await _count(db, base.where(O.status == stages[0]["id"]))}
         if with_items:
-            rows = (await db.execute(select(O).where(O.tenant_id == tid, or_(O.created_at >= start, O.status.in_(ORDER_WAITING)))
+            rows = (await db.execute(select(O).where(O.tenant_id == tid, or_(O.created_at >= start, O.status.in_(open_ids)))
                                      .order_by(O.created_at.desc()).limit(PER_KIND))).scalars().all()
-            items += [_order(o, since) for o in rows]
+            names = stage_names(stages)
+            items += [_order(o, since, stages, names) for o in rows]
     else:
         sections["orders"] = {"allowed": False}
 

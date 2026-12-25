@@ -18,8 +18,10 @@ export function stockWarehouseCalls(call:Call){
  };
 }
 
-/** The server's word for "no warehouse known for this change" (storefront/service.NEEDS_WAREHOUSE). */
-export function needsWarehouse(e:unknown):boolean{return e instanceof SiteApiError&&e.status===409}
+/** The server's word for "no warehouse known for this change" (storefront/service.NEEDS_WAREHOUSE).
+ * Other 409s are a move the order's stages refuse (ERP-GAPS G3): they're said as they are. */
+export const NEEDS_WAREHOUSE='حدد المخزن اللي بضاعة طلبات الموقع بتطلع منه الأول';
+export function needsWarehouse(e:unknown):boolean{return e instanceof SiteApiError&&e.status===409&&e.detail===NEEDS_WAREHOUSE}
 
 /** What the screen offers when an order needs a warehouse first. */
 export type WarehouseFix=

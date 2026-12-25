@@ -74,10 +74,10 @@ async def _order(env, fee="57") -> uuid.UUID:
     return oid
 
 
-async def _move(env, oid, status):
+async def _move(env, oid, status, expect=200, **notes):
     async with _client() as c:
-        r = await c.post(f"/site/orders/{oid}/status", json={"status": status}, headers=env["h"])
-    assert r.status_code == 200, r.text
+        r = await c.post(f"/site/orders/{oid}/status", json={"status": status, **notes}, headers=env["h"])
+    assert r.status_code == expect, r.text
     return r.json()
 
 
@@ -122,8 +122,8 @@ async def test_a_completed_order_posts_revenue_vat_fee_and_cost_once():
         await bind_tenant(s, env["tenant_id"])
         total = await s.scalar(text("SELECT total_amount FROM storefront_orders WHERE id = :id"), {"id": oid})
     assert D(str(total)) == D("335")
-    # Completing again (the same step twice) posts nothing more.
-    await _move(env, oid, "completed")
+    # Completing again (the same stage twice) is refused and posts nothing more.
+    await _move(env, oid, "completed", expect=409)
     assert len(await _entries(env)) == 1
 
 
@@ -131,14 +131,17 @@ async def test_taking_a_completed_order_back_reverses_and_completing_again_posts
     env = await _shop()
     oid = await _order(env)
     await _move(env, oid, "completed")
-    await _move(env, oid, "out_for_delivery")
+    await _move(env, oid, "out_for_delivery", internal_note="العميل رجّع الطلب")
     entries = await _entries(env)
     assert [e.event for e in entries] == ["complete", "reverse"] and entries[1].reverses_id == entries[0].id
     assert await _balances(env) == {}
     await _move(env, oid, "completed")
     assert [e.event for e in await _entries(env)] == ["complete", "reverse", "complete"]
     assert (await _balances(env))["cod_receivable"] == D("335.00")
-    # A cancel after delivery: the reversal, and the goods come back into stock.
+    # A cancel after delivery: a done order steps back first (the reversal), then is cancelled
+    # (ERP-GAPS G3) and the goods come back into stock.
+    await _move(env, oid, "cancelled", expect=409)
+    await _move(env, oid, "out_for_delivery", internal_note="مرتجع")
     await _move(env, oid, "cancelled")
     assert await _balances(env) == {}
     async with AsyncSessionLocal() as s:
