@@ -157,8 +157,8 @@ async def test_cancel_from_any_taken_step_puts_the_goods_back_and_keeps_untracke
             r = await c.post(f"/site/orders/{oid}/status", json={"status": "cancelled"}, headers=admin)
             assert r.status_code == 200 and r.json()["status"] == "cancelled", r.text
             assert await _balance(env, "mouse", wid) == Decimal("0"), path
-            # A second cancel restores nothing.
-            assert (await c.post(f"/site/orders/{oid}/status", json={"status": "cancelled"}, headers=admin)).status_code == 200
+            # A second cancel is refused (it's cancelled already: ERP-GAPS G3) and restores nothing.
+            assert (await c.post(f"/site/orders/{oid}/status", json={"status": "cancelled"}, headers=admin)).status_code == 409
             assert await _balance(env, "mouse", wid) == Decimal("0"), path
         status = await _q(env, "SELECT stock_status FROM products WHERE id = :p", p=env["mouse"])
         assert status[0][0] == "untracked"

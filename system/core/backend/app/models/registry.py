@@ -53,6 +53,7 @@ def load_all_models() -> None:
     import app.platform.marketplace.listings
     import app.platform.auth.services.owner_mail
     import app.framework.fields  # workspace_fields
+    import app.framework.stages  # workspace_stages, record_stage_events
     import app.framework.layouts  # workspace_layouts
     import app.framework.files  # workspace_files
     import app.framework.composition  # module_retention

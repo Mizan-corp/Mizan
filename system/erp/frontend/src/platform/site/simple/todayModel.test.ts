@@ -93,6 +93,21 @@ describe('one tap to the next step',()=>{
   expect([o.next,o.paid,o.waiting,statusText(o)]).toEqual([null,true,false,'اتسلّم']);
   expect(nextAction(o)).toBeNull();
  });
+ it('follows the shop’s stages: a hidden one is skipped and a renamed one reads its new name (ERP-GAPS G3)',()=>{
+  const names={confirmed:{name:'اتأكد',name_en:'Accepted'},ready:{name:'جاهز للاستلام',name_en:'Ready for pickup'}};
+  const own={...order,path:['confirmed','ready','completed'],names} as OrderItem;
+  setUILang('ar');
+  let o=afterStep(own,'confirmed') as OrderItem;
+  expect([o.status,o.next,statusText(o)]).toEqual(['confirmed','ready','اتأكد']);
+  expect(nextAction(o)).toEqual({to:'ready',label:'انقله لـ «جاهز للاستلام»',done:'اتنقل الطلب'});
+  setUILang('en');
+  expect(statusText(o)).toBe('Accepted');
+  expect(nextAction(o)?.label).toBe('Move it to “Ready for pickup”');
+  setUILang('ar');
+  o=afterStep(afterStep(o,'ready'),'completed') as OrderItem;
+  expect([o.next,o.path,o.waiting]).toEqual([null,[],false]);
+  expect(afterStep(own,'cancelled').next).toBeNull();
+ });
  it('records a call on a request and a read message, and offers nothing on a tracking check',()=>{
   setUILang('ar');
   expect(nextAction(request)?.label).toBe('اتكلمت معاه');

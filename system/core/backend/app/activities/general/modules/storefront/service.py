@@ -13,8 +13,9 @@ from fastapi import HTTPException
 
 logger = logging.getLogger(__name__)
 
-# The lifecycle the checkout writes and the order tracker reports. The Website tab's
-# orders surface (app/platform/site/orders.py) uses these; it must not invent its own.
+# The standard stage ids of a website order (platform/site/variants/standard, ERP-GAPS G3): the
+# checkout writes the first. The Website tab's orders surface (app/platform/site/orders.py) moves
+# orders through the workspace's stages (app/framework/stages.py); it must not invent its own.
 ORDER_STATUSES = ("pending", "confirmed", "preparing", "out_for_delivery", "completed", "cancelled")
 
 # Where the money stands, apart from the order's own status (ERP-GAPS G2): cash on delivery starts
@@ -67,38 +68,50 @@ def new_access_token() -> str:
 NEEDS_WAREHOUSE = "حدد المخزن اللي بضاعة طلبات الموقع بتطلع منه الأول"
 
 
-def apply_order_status_transition(order, new_status: str) -> None:
-    """Move a site-origin order along its lifecycle (the domain rule the suspended
-    storefront admin router carried inline): any documented status is accepted, and
-    completing a cash-on-delivery order settles its payment. The caller owns tenant
-    scoping and the transaction."""
-    if new_status not in ORDER_STATUSES:
+def _stage(stages: list[dict] | None, status: str | None) -> dict | None:
+    """A stage of the website orders' set: the workspace's (passed in), else the standard one."""
+    from app.framework.stages import by_id, declared
+
+    return by_id(stages if stages is not None else declared("website_order", None), status)
+
+
+def apply_order_status_transition(order, new_status: str, stages: list[dict] | None = None) -> None:
+    """Move a site-origin order to one of its stages (the caller checked the move): reaching a
+    done stage settles a cash-on-delivery order's payment. The caller owns tenant scoping and
+    the transaction."""
+    stage = _stage(stages, new_status)
+    if stage is None:
         raise HTTPException(status_code=422, detail="حالة الطلب غير معروفة")
     order.status = new_status
-    if new_status == "completed" and order.payment_method == "cod":
+    if stage["kind"] == "done" and order.payment_method == "cod":
         order.payment_status = "paid"
 
 
-# The statuses in which an order's goods have left stock: confirmed and every step after it.
-STOCK_OUT_STATUSES = ("confirmed", "preparing", "out_for_delivery", "completed")
+# The kinds of stage in which an order's goods have left stock: taken on, and every stage after.
+STOCK_OUT_KINDS = ("active", "waiting", "done")
 
 
-def order_stock_change(order, new_status: str) -> str | None:
-    """What a status change does to stock: "out" when the order is taken on (from new or
-    cancelled to confirmed or any later step, also when a step is skipped), "back" when an
-    order whose goods left is cancelled, None otherwise (also when no line has a product
-    left to move)."""
-    if new_status in STOCK_OUT_STATUSES and order.status not in STOCK_OUT_STATUSES:
+def order_stock_change(order, new_status: str, stages: list[dict] | None = None) -> str | None:
+    """What a stage change does to stock: "out" when the order is taken on (from its first stage
+    to any taken stage, also when a stage is skipped), "back" when an order whose goods left is
+    cancelled, None otherwise (also when no line has a product left to move)."""
+    new, old = _stage(stages, new_status), _stage(stages, order.status)
+
+    def taken(st: dict | None) -> bool:
+        return st is not None and st["kind"] in STOCK_OUT_KINDS
+
+    if taken(new) and not taken(old):
         if any(item.product_id is not None and item.unit_cost is None for item in order.items):
             return "out"
         return None
-    if new_status == "cancelled" and order.status != "cancelled" and any(
+    if new is not None and new["kind"] == "cancelled" and not (old and old["kind"] == "cancelled") and any(
             item.product_id is not None and item.unit_cost is not None for item in order.items):
         return "back"
     return None
 
 
-async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, user_id) -> None:
+async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, user_id,
+                                   stages: list[dict] | None = None) -> None:
     """Stock effect of a Website tab status change (store commerce D5). Taking an order on
     (confirming it, or moving a new order straight to a later step) takes its lines out of
     stock through Inventory's one movement path, at the product's average cost, which is kept
@@ -115,7 +128,7 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
     from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
     from app.activities.general.modules.inventory.services.stock import apply_movement
 
-    change = order_stock_change(order, new_status)
+    change = order_stock_change(order, new_status, stages)
     if change == "out":
         for item in order.items:
             if item.product_id is None or item.unit_cost is not None:

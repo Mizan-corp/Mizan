@@ -1091,8 +1091,9 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         for order in orders:
             total = order.get("total_amount")
             total_text = f"{float(total):.2f}" if isinstance(total, (int, float, Decimal)) else ""
+            renamed = (order.get("status_names") or {}).get("ar" if str(lang).split("-")[0] == "ar" else "en")
             rows.append(order_row(str(order.get("order_number") or ""),
-                                  status_label(order.get("status")),
+                                  renamed or status_label(order.get("status_shown") or order.get("status")),
                                   total_text, when(order.get("created_at")), False))
         return '<div class="mz-form mz-orders">' + title_html + "".join(rows) + '</div>'
     if ntype == "wishlist_toggle":

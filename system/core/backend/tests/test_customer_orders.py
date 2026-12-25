@@ -9,7 +9,7 @@ import sys
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.0.1/unused")
 os.environ.setdefault("SECRET_KEY", "offline-test-not-used-for-signing")
@@ -101,8 +101,34 @@ class ReadOrdersTests(unittest.IsolatedAsyncioTestCase):
         out = AsyncMock()
         out.all = lambda: [Row()]
         db.execute = AsyncMock(return_value=out)
-        rows = await co.read_orders(db, "+201012345678")
+        with patch("app.framework.stages.stages_for", new=AsyncMock(return_value=_stages())):
+            rows = await co.read_orders(db, "+201012345678")
         self.assertEqual(rows[0]["order_number"], "ORD-2026-1042")
+        self.assertEqual(rows[0]["status_shown"], "pending")
+        self.assertNotIn("status_names", rows[0])
+
+    async def test_the_visitor_reads_the_shops_names_and_only_stages_they_see(self):
+        # ERP-GAPS G3: «مؤكد» renamed, «بيتحضّر» kept from customers.
+        db = AsyncMock()
+
+        class Row:
+            _mapping = {"order_number": "ORD-2026-1043", "status": "preparing"}
+
+        out = AsyncMock()
+        out.all = lambda: [Row()]
+        db.execute = AsyncMock(return_value=out)
+        stages = _stages(confirmed={"name": "اتأكد", "name_en": "Accepted"}, preparing={"public": None})
+        with patch("app.framework.stages.stages_for", new=AsyncMock(return_value=stages)):
+            rows = await co.read_orders(db, "+201012345678")
+        self.assertEqual(rows[0]["status_shown"], "confirmed")
+        self.assertEqual(rows[0]["status_names"], {"ar": "اتأكد", "en": "Accepted"})
+
+
+def _stages(**changes) -> list[dict]:
+    from app.framework.stages import declared
+
+    return [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
+             **changes.get(st["id"], {})} for st in declared("website_order", None)]
 
 
 class ClaimOrdersTests(unittest.IsolatedAsyncioTestCase):

@@ -31,10 +31,23 @@ export type SiteOrder = {
   coupon_code: string | null;
   total_amount: number;
   status: string;
+  /** Where the order may move (its stages' rules, ERP-GAPS G3); a "back" move needs a note. */
+  moves?: OrderMove[];
   payment_method: string;
   payment_status: string;
   created_at: string | null;
   items: SiteOrderItem[];
+};
+
+export type OrderMove = { id: string; how: "forward" | "back" | "cancel" };
+
+/** A stage of the workspace's website orders, named as the workspace names it. */
+export type OrderStage = {
+  id: string;
+  name: string;
+  name_en: string | null;
+  kind: "open" | "active" | "waiting" | "done" | "cancelled";
+  hidden: boolean;
 };
 
 export type SiteOrdersList = {
@@ -42,6 +55,21 @@ export type SiteOrdersList = {
   page: number;
   page_size: number;
   statuses: string[];
+  stages?: OrderStage[];
+};
+
+export type StatusResult = { ok: boolean; status: string; payment_status: string; moves?: OrderMove[] };
+
+/** One move in an order's stage history (GET /site/orders/{id}/history), newest first. */
+export type StageEvent = {
+  to: string;
+  from: string | null;
+  name: string;
+  name_en: string | null;
+  public_note: string | null;
+  internal_note?: string | null;
+  user_name?: string | null;
+  at: string | null;
 };
 
 export async function siteJsonRequest<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
@@ -68,8 +96,9 @@ export async function siteJsonRequest<T>(baseUrl: string, method: string, path: 
 export function createSiteOrdersClient({ baseUrl }: { baseUrl: string }) {
   return {
     listOrders: () => siteJsonRequest<SiteOrdersList>(baseUrl, "GET", "/site/orders"),
-    updateStatus: (orderId: string, status: string) =>
-      siteJsonRequest<{ ok: boolean; status: string; payment_status: string }>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status }),
+    updateStatus: (orderId: string, status: string, notes?: { note?: string; internal_note?: string }) =>
+      siteJsonRequest<StatusResult>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status, ...notes }),
+    history: (orderId: string) => siteJsonRequest<{ items: StageEvent[] }>(baseUrl, "GET", `/site/orders/${orderId}/history`),
     ...stockWarehouseCalls(<T>(method: string, path: string, body?: unknown) => siteJsonRequest<T>(baseUrl, method, path, body)),
   };
 }

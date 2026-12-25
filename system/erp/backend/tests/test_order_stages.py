@@ -1,0 +1,229 @@
+"""Website orders on stages (ERP-GAPS G3, E1-05), against the database.
+
+- Settings › Stages (`settings`): the owner renames «مؤكد», hides a stage that isn't required and
+  keeps one from customers; a required stage can't be hidden; another workspace sees none of it.
+- The orders list names the stages as the workspace does and offers only the moves allowed.
+- Moves: forward (skipping the hidden stage), back one with a note, never two back, never out of
+  a cancelled order; every move is an event with who and the notes.
+- The visitor's own orders read the shop's new name.
+"""
+import os
+
+import pytest
+
+from app.framework import stages as S
+from app.models.registry import load_all_models
+from app.platform.tenancy.context import current_tenant_id, install_tenancy_events
+from tests.test_reporting import _auth, _client
+from tests.test_site_order_warehouse import _order, _q, _shop
+
+load_all_models()
+install_tenancy_events()
+
+pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+
+
+@pytest.fixture(autouse=True)
+async def cleanup_db_connections():
+    from app.db.base import engine
+    await engine.dispose()
+    yield
+    await engine.dispose()
+    current_tenant_id.set(None)
+
+
+def _by_id(items, sid):
+    return next(i for i in items if i["id"] == sid)
+
+
+async def test_the_owner_renames_hides_and_keeps_stages_from_customers():
+    env = await _shop()
+    admin, clerk = _auth(env["admin"], env["tenant_id"]), _auth(env["clerk"], env["tenant_id"])
+    async with _client() as c:
+        r = await c.get("/settings/stages", headers=admin)
+        assert r.status_code == 200, r.text
+        record = next(x for x in r.json()["records"] if x["record"] == "website_order")
+        assert [s["id"] for s in record["stages"]] == ["pending", "confirmed", "preparing", "out_for_delivery",
+                                                        "completed", "cancelled"]
+        assert record["label_en"] == "Website orders"
+
+        r = await c.put("/settings/stages/website_order/confirmed", json={"name": "اتأكد", "name_en": "Accepted"},
+                        headers=admin)
+        assert r.status_code == 200, r.text
+        assert (r.json()["name"], r.json()["name_en"], r.json()["declared"]["name"]) == ("اتأكد", "Accepted", "مؤكد")
+        r = await c.put("/settings/stages/website_order/preparing", json={"hidden": True}, headers=admin)
+        assert r.status_code == 200 and r.json()["hidden"] is True
+        r = await c.put("/settings/stages/website_order/out_for_delivery", json={"customer_sees": False}, headers=admin)
+        assert r.status_code == 200 and r.json()["public"] is None
+
+        # Required stages stay visible; unknown ones are 404; the clerk has no `settings`.
+        assert (await c.put("/settings/stages/website_order/confirmed", json={"hidden": True},
+                            headers=admin)).status_code == 422
+        assert (await c.put("/settings/stages/website_order/shipped", json={}, headers=admin)).status_code == 404
+        assert (await c.put("/settings/stages/repairs/x", json={}, headers=admin)).status_code == 404
+        assert (await c.get("/settings/stages", headers=clerk)).status_code == 403
+        assert (await c.put("/settings/stages/website_order/confirmed", json={"name": "x"},
+                            headers=clerk)).status_code == 403
+
+        # The orders list uses the workspace's names and hides the hidden stage from the moves.
+        oid = await _order(env, "mouse")
+        await c.post("/site/orders/stock-warehouse", json={"create": True}, headers=admin)
+        listing = (await c.get("/site/orders", headers=clerk)).json()
+        assert _by_id(listing["stages"], "confirmed")["name"] == "اتأكد"
+        assert _by_id(listing["stages"], "preparing")["hidden"] is True
+        assert "preparing" not in listing["statuses"]
+        order = next(o for o in listing["items"] if o["id"] == str(oid))
+        assert [m["id"] for m in order["moves"]] == ["confirmed", "out_for_delivery", "completed", "cancelled"]
+
+        # Reset: the activity's own again.
+        assert (await c.delete("/settings/stages/website_order/confirmed", headers=admin)).status_code == 204
+        stages = (await c.get("/settings/stages", headers=admin)).json()["records"][0]["stages"]
+        assert _by_id(stages, "confirmed")["name"] == "مؤكد" and _by_id(stages, "confirmed")["changed"] is False
+
+    # Another workspace runs the activity's stages untouched.
+    other = await _shop()
+    async with _client() as c:
+        stages = (await c.get("/settings/stages", headers=_auth(other["admin"], other["tenant_id"]))).json()
+    assert not any(s["hidden"] or s["changed"] for s in stages["records"][0]["stages"])
+
+
+async def test_orders_move_only_as_the_stages_allow_and_each_move_is_an_event():
+    env = await _shop()
+    admin, clerk = _auth(env["admin"], env["tenant_id"]), _auth(env["clerk"], env["tenant_id"])
+    oid = await _order(env, "mouse")
+    async with _client() as c:
+        await c.post("/site/orders/stock-warehouse", json={"create": True}, headers=admin)
+        await c.put("/settings/stages/website_order/preparing", json={"hidden": True}, headers=admin)
+
+        async def move(status, headers=clerk, **notes):
+            return await c.post(f"/site/orders/{oid}/status", json={"status": status, **notes}, headers=headers)
+
+        assert (await move("confirmed", note="جهّزنا طلبك")).status_code == 200
+        r = await move("preparing")
+        assert r.status_code == 409 and r.json()["detail"] == S.HIDDEN
+        assert (await move("out_for_delivery")).status_code == 200
+        # Two stages back is refused; one back needs a note.
+        r = await move("pending", internal_note="غلط")
+        assert r.status_code == 409 and r.json()["detail"] == S.ONE_BACK
+        r = await move("confirmed")
+        assert r.status_code == 422 and r.json()["detail"] == S.NOTE_NEEDED
+        r = await move("confirmed", internal_note="المندوب رجع، العنوان ناقص")
+        assert r.status_code == 200 and r.json()["status"] == "confirmed"
+        assert (await move("cancelled", note="اتلغى بناءً على طلبك")).status_code == 200
+        # A cancelled order stays cancelled; cancelling it again changes nothing.
+        r = await move("confirmed", internal_note="رجّعه")
+        assert r.status_code == 409 and r.json()["detail"] == S.FINAL
+        assert (await move("cancelled")).status_code == 409
+
+        history = (await c.get(f"/site/orders/{oid}/history", headers=clerk)).json()["items"]
+        assert [(h["from"], h["to"]) for h in history] == [
+            ("confirmed", "cancelled"), ("out_for_delivery", "confirmed"), ("confirmed", "out_for_delivery"),
+            ("pending", "confirmed")]
+        assert history[1]["internal_note"] == "المندوب رجع، العنوان ناقص" and history[1]["user_name"] == "Clerk"
+        assert history[3]["public_note"] == "جهّزنا طلبك"
+        foreign = await _shop()
+        assert (await c.get(f"/site/orders/{oid}/history",
+                            headers=_auth(foreign["admin"], foreign["tenant_id"]))).status_code == 404
+
+    # The goods went out once and came back once.
+    moves = await _q(env, "SELECT ref_type FROM stock_movements WHERE ref_id = :o ORDER BY created_at", o=oid)
+    assert [m[0] for m in moves] == ["site_order", "site_order_cancel"]
+    events = await _q(env, "SELECT count(*) FROM record_stage_events WHERE record_id = :o", o=oid)
+    assert events[0][0] == 4
+
+
+async def test_the_visitor_reads_the_shops_name_for_a_stage():
+    from app.db.base import AsyncSessionLocal
+    from app.platform.site.customer_orders import read_orders
+    from app.platform.tenancy.context import bind_tenant
+
+    env = await _shop()
+    admin = _auth(env["admin"], env["tenant_id"])
+    oid = await _order(env, "mouse")
+    async with _client() as c:
+        await c.post("/site/orders/stock-warehouse", json={"create": True}, headers=admin)
+        await c.put("/settings/stages/website_order/confirmed", json={"name": "اتأكد", "name_en": "Accepted"},
+                    headers=admin)
+        await c.put("/settings/stages/website_order/preparing", json={"customer_sees": False}, headers=admin)
+        for step in ("confirmed", "preparing"):
+            assert (await c.post(f"/site/orders/{oid}/status", json={"status": step}, headers=admin)).status_code == 200
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        rows = await read_orders(s, "+201012345678")
+    number = (await _q(env, "SELECT order_number FROM storefront_orders WHERE id = :o", o=oid))[0][0]
+    mine = next(r for r in rows if r["order_number"] == number)
+    # «بيتحضّر» is kept from customers: they read the stage before it, by its new name.
+    assert mine["status_shown"] == "confirmed"
+    assert mine["status_names"] == {"ar": "اتأكد", "en": "Accepted"}
+
+
+async def test_the_customers_note_and_the_cancel_reason_reach_the_owner():
+    """Wirya trial of #488 (sf5): the checkout note was saved but shown nowhere, and a cancel took no
+    reason. The orders list carries the note; a cancel's reason is an event note in the history; the
+    Studio's «اللي وصلك» card gets both."""
+    import json
+
+    from sqlalchemy import text
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.settings.models import StoreSetting
+    from app.platform.tenancy.context import bind_tenant
+
+    env = await _shop()
+    admin = _auth(env["admin"], env["tenant_id"])
+    oid = await _order(env, "mouse")
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        await s.execute(text("UPDATE storefront_orders SET notes = :n WHERE id = :o"),
+                        {"n": "اتصل قبل ما توصل، الجرس بايظ", "o": oid})
+        s.add(StoreSetting(tenant_id=env["tenant_id"], key="site.simple_studio", value=json.dumps({"enabled": True})))
+        await s.commit()
+    async with _client() as c:
+        listed = (await c.get("/site/orders", headers=admin)).json()["items"]
+        assert next(o for o in listed if o["id"] == str(oid))["notes"] == "اتصل قبل ما توصل، الجرس بايظ"
+        r = await c.post(f"/site/orders/{oid}/status", json={"status": "cancelled", "internal_note": "العميل لغى بالتليفون"},
+                         headers=admin)
+        assert r.status_code == 200, r.text
+        history = (await c.get(f"/site/orders/{oid}/history", headers=admin)).json()["items"]
+        assert history[0]["to"] == "cancelled" and history[0]["internal_note"] == "العميل لغى بالتليفون"
+
+        r = await c.get("/site/simple/today", headers=admin)
+        assert r.status_code == 200, r.text
+        card = next(i for i in r.json()["items"] if i["kind"] == "order" and i["id"] == str(oid))
+        assert card["note"] == "اتصل قبل ما توصل، الجرس بايظ"
+        assert card["status"] == "cancelled" and card["stage_note"] == "العميل لغى بالتليفون"
+
+
+async def test_raw_sql_writes_stage_rows_as_the_app_role_without_naming_the_workspace():
+    """M0-03: a new install, a local stack and CI make these tables from the models before v158 runs.
+    Its defaults must hold there too: with RLS forced, a row written by raw SQL as mizan_app with no
+    tenant_id and no id gets the bound workspace and a new id, and another workspace never sees it."""
+    import uuid
+
+    from sqlalchemy import text
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.tenancy.context import bind_tenant
+
+    env, other = await _shop(), await _shop()
+    tid, oid = env["tenant_id"], uuid.uuid4()
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, tid)
+        assert await s.scalar(text("SELECT current_user")) == "mizan_app"
+        stage = await s.execute(text(
+            "INSERT INTO workspace_stages (record, stage_id, name) VALUES ('website_order', 'confirmed', 'اتأكد') "
+            "RETURNING id, tenant_id, hidden, updated_at"))
+        event = await s.execute(text(
+            "INSERT INTO record_stage_events (record, record_id, from_stage, to_stage) "
+            "VALUES ('website_order', :o, 'pending', 'confirmed') RETURNING id, tenant_id, created_at"), {"o": oid})
+        for row in (stage.one(), event.one()):
+            assert row.id is not None and row.tenant_id == tid and row[-1] is not None
+        await s.commit()
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, other["tenant_id"])
+        assert await s.scalar(text("SELECT count(*) FROM workspace_stages WHERE tenant_id = :t"), {"t": tid}) == 0
+        assert await s.scalar(text("SELECT count(*) FROM record_stage_events WHERE record_id = :o"), {"o": oid}) == 0
+        flags = (await s.execute(text(
+            "SELECT bool_and(relrowsecurity), bool_and(relforcerowsecurity) FROM pg_class "
+            "WHERE relname IN ('workspace_stages', 'record_stage_events')"))).one()
+        assert flags == (True, True)

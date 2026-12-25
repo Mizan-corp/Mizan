@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   updateStatus: vi.fn(),
   stockWarehouse: vi.fn(),
   setStockWarehouse: vi.fn(),
+  history: vi.fn(),
 }));
 
 vi.mock("./siteOrders", () => ({
@@ -17,6 +18,7 @@ vi.mock("./siteOrders", () => ({
     updateStatus: state.updateStatus,
     stockWarehouse: state.stockWarehouse,
     setStockWarehouse: state.setStockWarehouse,
+    history: state.history,
   }),
 }));
 
@@ -128,6 +130,9 @@ describe("WebsiteOrders", () => {
       state.updateStatus.mockRejectedValue(new SiteApiError(403, "ليس لديك صلاحية لهذه العملية"));
       render(<WebsiteOrders apiBase="/api" />);
       fireEvent.change(await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" }), { target: { value: "cancelled" } });
+      const ask = await screen.findByRole("group", { name: "Cancel the order" });
+      expect(within(ask).getByLabelText("Reason for cancelling (optional)")).toBeTruthy();
+      fireEvent.click(within(ask).getByRole("button", { name: "Yes, cancel it" }));
       expect((await screen.findByRole("alert")).textContent).toBe(
         "WEB-1001 · This account may not change site orders. Ask the shop owner for the Website permission.");
     } finally {
@@ -157,7 +162,7 @@ describe("WebsiteOrders", () => {
   it("with warehouses but no default, picks one inline", async () => {
     state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
     state.updateStatus
-      .mockRejectedValueOnce(new SiteApiError(409, "x"))
+      .mockRejectedValueOnce(new SiteApiError(409, "حدد المخزن اللي بضاعة طلبات الموقع بتطلع منه الأول"))
       .mockResolvedValueOnce({ ok: true, status: "confirmed", payment_status: "unpaid" });
     state.stockWarehouse.mockResolvedValue({ warehouse: null, any_warehouse: true, can_create: false, suggested_name: "المحل",
       warehouses: [{ id: "a", name: "فرع أ" }, { id: "b", name: "فرع ب" }] });
@@ -168,6 +173,125 @@ describe("WebsiteOrders", () => {
     fireEvent.click(screen.getByRole("button", { name: "استخدمه وكمّل" }));
     await waitFor(() => expect(state.setStockWarehouse).toHaveBeenCalledWith({ warehouse_id: "b" }));
     await waitFor(() => expect(state.updateStatus).toHaveBeenCalledTimes(2));
+  });
+
+  it("names the stages as the shop does, offers only the moves allowed and asks why before going back (ERP-GAPS G3)", async () => {
+    const stages = [
+      { id: "pending", name: "جديد", name_en: "New", kind: "open", hidden: false },
+      { id: "confirmed", name: "اتأكد", name_en: "Accepted", kind: "active", hidden: false },
+      { id: "preparing", name: "بيتحضّر", name_en: "Preparing", kind: "active", hidden: true },
+      { id: "out_for_delivery", name: "في الطريق", name_en: "On the way", kind: "active", hidden: false },
+      { id: "completed", name: "مكتمل", name_en: "Completed", kind: "done", hidden: false },
+      { id: "cancelled", name: "ملغي", name_en: "Cancelled", kind: "cancelled", hidden: false },
+    ];
+    const moving = { ...order, status: "out_for_delivery",
+      moves: [{ id: "confirmed", how: "back" }, { id: "completed", how: "forward" }, { id: "cancelled", how: "cancel" }] };
+    state.listOrders.mockResolvedValue({ items: [moving], page: 1, page_size: 50, statuses: STATUSES, stages });
+    state.updateStatus.mockResolvedValue({ ok: true, status: "confirmed", payment_status: "unpaid",
+      moves: [{ id: "out_for_delivery", how: "forward" }, { id: "completed", how: "forward" }, { id: "cancelled", how: "cancel" }] });
+    render(<WebsiteOrders apiBase="/api" />);
+    const select = (await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" })) as HTMLSelectElement;
+    expect(within_options(select)).toEqual(["confirmed", "out_for_delivery", "completed", "cancelled"]);
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["اتأكد", "في الطريق", "مكتمل", "ملغي"]);
+    fireEvent.change(select, { target: { value: "confirmed" } });
+    const why = await screen.findByRole("group", { name: "سبب الرجوع" });
+    expect(state.updateStatus).not.toHaveBeenCalled();
+    fireEvent.change(within(why).getByRole("textbox"), { target: { value: "العنوان ناقص" } });
+    fireEvent.click(within(why).getByRole("button", { name: "رجّعه" }));
+    await waitFor(() => expect(state.updateStatus).toHaveBeenCalledWith("o1", "confirmed", { internal_note: "العنوان ناقص" }));
+    await waitFor(() => expect(select.value).toBe("confirmed"));
+    expect(within_options(select)).toEqual(["confirmed", "out_for_delivery", "completed", "cancelled"]);
+    expect(screen.queryByRole("group", { name: "سبب الرجوع" })).toBeNull();
+  });
+
+  it("says a move the stages refuse as it is, without offering a warehouse", async () => {
+    state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+    state.updateStatus.mockRejectedValue(new SiteApiError(409, "الرجوع مرحلة واحدة بس"));
+    render(<WebsiteOrders apiBase="/api" />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" }), { target: { value: "confirmed" } });
+    expect((await screen.findByRole("alert")).textContent).toBe("WEB-1001 · الرجوع مرحلة واحدة بس");
+    expect(state.stockWarehouse).not.toHaveBeenCalled();
+  });
+
+  // Wirya trial of #488 (sf5): the list's dropdown cancelled at once, while the Studio asked first.
+  it("asks before cancelling, with an optional reason that goes with the move", async () => {
+    state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+    state.updateStatus.mockResolvedValue({ ok: true, status: "cancelled", payment_status: "unpaid", moves: [] });
+    render(<WebsiteOrders apiBase="/api" />);
+    const select = (await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" })) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "cancelled" } });
+    let ask = await screen.findByRole("group", { name: "الغِ الطلب" });
+    expect(within(ask).getByText("تلغي الطلب ده؟ لو البضاعة كانت طلعت من المخزن هترجع له.")).toBeTruthy();
+    expect(select.value).toBe("pending");
+    fireEvent.click(within(ask).getByRole("button", { name: "لأ" }));
+    expect(screen.queryByRole("group", { name: "الغِ الطلب" })).toBeNull();
+    expect(state.updateStatus).not.toHaveBeenCalled();
+
+    fireEvent.change(select, { target: { value: "cancelled" } });
+    ask = await screen.findByRole("group", { name: "الغِ الطلب" });
+    fireEvent.change(within(ask).getByLabelText("سبب الإلغاء (اختياري)"), { target: { value: "  العميل لغى بالتليفون " } });
+    fireEvent.click(within(ask).getByRole("button", { name: "أيوه، الغيه" }));
+    await waitFor(() => expect(state.updateStatus).toHaveBeenCalledWith("o1", "cancelled", { internal_note: "العميل لغى بالتليفون" }));
+    await waitFor(() => expect(select.value).toBe("cancelled"));
+    expect(screen.queryByRole("group", { name: "الغِ الطلب" })).toBeNull();
+  });
+
+  it("cancels without a reason when none is given", async () => {
+    state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+    state.updateStatus.mockResolvedValue({ ok: true, status: "cancelled", payment_status: "unpaid" });
+    render(<WebsiteOrders apiBase="/api" />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" }), { target: { value: "cancelled" } });
+    fireEvent.click(within(await screen.findByRole("group", { name: "الغِ الطلب" })).getByRole("button", { name: "أيوه، الغيه" }));
+    await waitFor(() => expect(state.updateStatus).toHaveBeenCalledWith("o1", "cancelled"));
+  });
+
+  // sf5: the customer's checkout note was saved on the order but shown nowhere.
+  it("shows the customer's note on the order, and in its details with the stage history and its notes", async () => {
+    const noted = { ...order, status: "cancelled", notes: "اتصل قبل ما توصل، الجرس بايظ", moves: [],
+      items: [{ product_name: "عصير", unit_price: 25, quantity: 2, total_price: 50, notes: "من غير سكر" }] };
+    state.listOrders.mockResolvedValue({ items: [noted], page: 1, page_size: 50, statuses: STATUSES });
+    state.history.mockResolvedValue({ items: [
+      { to: "cancelled", from: "pending", name: "ملغي", name_en: "Cancelled", public_note: null,
+        internal_note: "العميل لغى بالتليفون", user_name: "صاحب المحل", at: "2026-11-25T13:00:00+00:00" },
+    ] });
+    render(<WebsiteOrders apiBase="/api" />);
+    await screen.findByText("WEB-1001");
+    expect(screen.getAllByText("اتصل قبل ما توصل، الجرس بايظ").length).toBeGreaterThan(0);
+    expect(state.history).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
+    const details = await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1001" });
+    expect(state.history).toHaveBeenCalledWith("o1");
+    expect(within(details).getByText("عصير × 2")).toBeTruthy();
+    expect(within(details).getByText("من غير سكر")).toBeTruthy();
+    expect(within(details).getByText("عنوان")).toBeTruthy();
+    expect(within(details).getByText("اتصل قبل ما توصل، الجرس بايظ")).toBeTruthy();
+    const moves = await within(details).findByRole("list", { name: "سجل المراحل" });
+    expect(within(moves).getAllByRole("listitem")[0].textContent).toContain("جديد ← ملغي");
+    expect(within(moves).getByText("العميل لغى بالتليفون")).toBeTruthy();
+    expect(within(moves).getByText(/صاحب المحل/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
+    expect(screen.queryByRole("region", { name: "تفاصيل الطلب WEB-1001" })).toBeNull();
+  });
+
+  it("points the history's arrow the way the move went in English too", async () => {
+    setUILang("en");
+    try {
+      state.listOrders.mockResolvedValue({ items: [{ ...order, status: "cancelled", moves: [] }], page: 1, page_size: 50, statuses: STATUSES });
+      state.history.mockResolvedValue({ items: [
+        { to: "cancelled", from: "pending", name: "ملغي", name_en: "Cancelled", public_note: null, internal_note: null,
+          user_name: "Owner", at: null },
+      ] });
+      render(<WebsiteOrders apiBase="/api" />);
+      fireEvent.click(await screen.findByRole("button", { name: "Order WEB-1001 details" }));
+      const moves = await screen.findByRole("list", { name: "Stage history" });
+      const move = within(moves).getAllByRole("listitem")[0];
+      expect(move.textContent).toContain("جديد → ملغي");
+      expect(move.querySelector("[dir=ltr]")).toBeTruthy();
+    } finally {
+      setUILang("ar");
+    }
   });
 
   it("shows the empty state when there are no orders", async () => {

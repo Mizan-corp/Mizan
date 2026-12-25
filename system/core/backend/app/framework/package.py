@@ -277,4 +277,9 @@ def known_catalogue() -> dict:
         themes = {t for t, v in file_themes().items() if v["source"] == "mizan"}
     except Exception:  # noqa: BLE001 (themes engine unavailable: don't block verification)
         themes = None
-    return {"modules": set(business), "screens": screens, "widgets": widgets, "records": records, "themes": themes}
+    # Records that move through stages: those a module's standard variant declares (framework/stages.py).
+    stage_records: dict[str, set] = {}
+    for mid, variants in all_variants().items():
+        stage_records.setdefault(mid, set()).update(((variants.get("standard") or {}).get("stages") or {}).keys())
+    return {"modules": set(business), "screens": screens, "widgets": widgets, "records": records, "themes": themes,
+            "stage_records": stage_records}

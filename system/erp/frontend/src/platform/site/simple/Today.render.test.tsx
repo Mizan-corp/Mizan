@@ -230,6 +230,27 @@ describe('«اللي وصلك من موقعك»',()=>{
   expect(within(o).queryByRole('button',{name:'أكّد الطلب'})).toBeNull();
  });
 
+ // Wirya trial of #488 (sf5): the reason goes with the move, into the order's stage history.
+ it('cancels with the reason the owner gives, and the card shows it',async()=>{
+  const o=await openOrder();
+  fireEvent.click(within(o).getByRole('button',{name:'الغِ الطلب'}));
+  const ask=within(o).getByRole('group',{name:'الغِ الطلب'});
+  fireEvent.change(within(ask).getByLabelText('سبب الإلغاء (اختياري)'),{target:{value:' العميل لغى بالتليفون '}});
+  fireEvent.click(within(ask).getByRole('button',{name:'أيوه، الغيه'}));
+  await waitFor(()=>expect(within(o).getByText('ملغي')).toBeTruthy());
+  expect(calls.filter(c=>c.path==='/site/orders/o1/status').map(c=>c.body)).toEqual([{status:'cancelled',internal_note:'العميل لغى بالتليفون'}]);
+  expect(within(o).getByText('سبب الإلغاء: العميل لغى بالتليفون')).toBeTruthy();
+ });
+
+ // sf5: the customer's checkout note was saved but neither the ERP nor the Studio showed it.
+ it('shows the customer\'s checkout note and the last move\'s note on the order card',async()=>{
+  const noted={...order,note:'اتصل قبل ما توصل، الجرس بايظ',status:'confirmed',next:'preparing',stage_note:'اتأكد بالتليفون'};
+  routes['GET /site/simple/today']=(_b,q)=>({json:q.includes('items=false')?{...full,items:null}:{...full,items:[tracking,message,request,noted]}});
+  const o=await openOrder();
+  expect(within(o).getByText('ملاحظة العميل: اتصل قبل ما توصل، الجرس بايظ')).toBeTruthy();
+  expect(within(o).getByText('ملاحظة الفريق: اتأكد بالتليفون')).toBeTruthy();
+ });
+
  it('makes the first warehouse «Shop» in English',async()=>{
   setUILang('en');rememberSimpleLang('en');
   let made=false;
