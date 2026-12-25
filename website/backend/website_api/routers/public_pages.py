@@ -41,7 +41,7 @@ from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, 
 from app.platform.settings import countries
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.site.visitor_session import read_visitor
-from app.platform.tenancy.context import current_tenant_id, bind_tenant
+from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
 
 from .. import ratelimit
 
@@ -1156,25 +1156,27 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
     holder of the order's secret token (E1-01, ADR-021 D15: the address the checkout redirects to).
     A number in an address alone reveals nothing."""
     from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
+    tid = bound_tenant_id()  # the site's workspace (bound by the caller); codes repeat across shops
     by_cookie = False
     if isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
-        number = await db.scalar(text("SELECT order_number FROM site_carts WHERE token_hash = :h"),
-                                 {"h": _token_hash(cookie_token)})
+        number = await db.scalar(text("SELECT order_number FROM site_carts WHERE tenant_id = :t AND token_hash = :h"),
+                                 {"t": tid, "h": _token_hash(cookie_token)})
         by_cookie = bool(number) and number == ordered
     by_token = isinstance(order_token, str) and _ORDER_TOKEN_RE.fullmatch(order_token) is not None
     if not by_cookie and not by_token:
         return None
     order = (await db.execute(text(
         "SELECT id, order_number, access_token, subtotal, delivery_fee, total_amount, delivery_type, zone_name,"
-        " zone_name_en FROM storefront_orders WHERE order_number = :n LIMIT 1"), {"n": ordered})).first()
+        " zone_name_en FROM storefront_orders WHERE tenant_id = :t AND order_number = :n LIMIT 1"),
+        {"t": tid, "n": ordered})).first()
     if order is None:
         return None
     if not by_cookie and not hmac.compare_digest(str(order.access_token or ""), order_token):
         return None
     from decimal import Decimal
     items = (await db.execute(text(
-        "SELECT product_name, quantity, total_price FROM storefront_order_items WHERE order_id = :o"
-        " ORDER BY product_name"), {"o": order.id})).all()
+        "SELECT product_name, quantity, total_price FROM storefront_order_items WHERE tenant_id = :t AND order_id = :o"
+        " ORDER BY product_name"), {"t": tid, "o": order.id})).all()
     currency = "EGP"
     money = (lambda v: _money(Decimal(str(v or 0)), currency, language))
     fee = Decimal(str(order.delivery_fee or 0))

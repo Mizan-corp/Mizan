@@ -58,11 +58,17 @@ class BothSidesUseItTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("= :digits", sql)
 
     async def test_the_visitor_order_read_binds_the_shared_digits(self):
+        from app.platform.tenancy.context import current_tenant_id
+
         db = AsyncMock()
         out = AsyncMock()
         out.all = lambda: []
         db.execute = AsyncMock(return_value=out)
-        await customer_orders.read_orders(db, "+201012345678")
+        bound = current_tenant_id.set(uuid.uuid4())  # the page binds the site's workspace first
+        try:
+            await customer_orders.read_orders(db, "+201012345678")
+        finally:
+            current_tenant_id.reset(bound)
         self.assertEqual(db.execute.await_args.args[1]["digits"], phone_digits("01012345678"))
 
     async def test_the_panel_matches_the_same_digits(self):

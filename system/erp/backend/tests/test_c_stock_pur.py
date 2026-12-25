@@ -236,7 +236,7 @@ async def test_reorder_alerts_follow_the_setting():
         assert (await c.post("/notifications/generate-system-alerts", headers=env["h"]["manager"])).status_code == 200
     assert await alerts() == 0
 
-    await _exec(env, "UPDATE store_settings SET value = :v WHERE key = 'mod_settings_inventory'",
+    await _exec(env, "UPDATE store_settings SET value = :v WHERE tenant_id = :t AND key = 'mod_settings_inventory'",
                 v=json.dumps({"enable_reorder_alerts": True}))
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])

@@ -60,7 +60,21 @@ class OwnerConditionTests(unittest.TestCase):
         self.assertIn("customer_id", text)
 
 
-class ReadOrdersTests(unittest.IsolatedAsyncioTestCase):
+class _BoundShop(unittest.IsolatedAsyncioTestCase):
+    """The routes read and claim with the shop's workspace bound."""
+
+    async def asyncSetUp(self):
+        from app.platform.tenancy.context import current_tenant_id
+
+        self._bound = current_tenant_id.set(uuid.uuid4())
+
+    async def asyncTearDown(self):
+        from app.platform.tenancy.context import current_tenant_id
+
+        current_tenant_id.reset(self._bound)
+
+
+class ReadOrdersTests(_BoundShop):
     async def test_a_short_phone_reads_nothing_and_never_queries(self):
         db = AsyncMock()
         self.assertEqual(await co.read_orders(db, "123"), [])
@@ -131,17 +145,24 @@ def _stages(**changes) -> list[dict]:
              **changes.get(st["id"], {})} for st in declared("website_order", None)]
 
 
-class ClaimOrdersTests(unittest.IsolatedAsyncioTestCase):
+class ClaimOrdersTests(_BoundShop):
     async def test_it_claims_only_unlinked_orders_with_the_same_phone(self):
+        from app.platform.tenancy.context import current_tenant_id
+
         db = AsyncMock()
         db.execute = AsyncMock(return_value=type("R", (), {"rowcount": 2})())
-        claimed = await co.claim_orders(db, CID, "01012345678")
+        tid = uuid.uuid4()
+        bound = current_tenant_id.set(tid)
+        try:
+            claimed = await co.claim_orders(db, CID, "01012345678")
+        finally:
+            current_tenant_id.reset(bound)
         sql, params = db.execute.await_args.args[0].text, db.execute.await_args.args[1]
         self.assertEqual(claimed, 2)
         self.assertIn("UPDATE storefront_orders SET customer_id = :c", sql)
-        self.assertIn("customer_id IS NULL", sql)
+        self.assertIn("tenant_id = :t AND customer_id IS NULL", sql)  # this shop's orders only, RLS or not
         self.assertIn("right(regexp_replace(customer_phone, '[^0-9]', '', 'g'), 10) = :digits", sql)
-        self.assertEqual(params, {"c": CID, "digits": "1012345678"})
+        self.assertEqual(params, {"t": tid, "c": CID, "digits": "1012345678"})
 
     async def test_a_second_sign_in_has_nothing_left_to_claim(self):
         db = AsyncMock()
@@ -152,6 +173,23 @@ class ClaimOrdersTests(unittest.IsolatedAsyncioTestCase):
         db = AsyncMock()
         self.assertEqual(await co.claim_orders(db, CID, "123"), 0)
         db.execute.assert_not_called()
+
+
+class UnboundTests(unittest.IsolatedAsyncioTestCase):
+    async def test_with_no_workspace_bound_it_raises_instead_of_matching_nothing(self):
+        # tenant_id = NULL would match no row: the visitor would silently see and claim nothing.
+        from app.platform.tenancy.context import current_tenant_id
+
+        unbound = current_tenant_id.set(None)
+        try:
+            db = AsyncMock()
+            with self.assertRaisesRegex(RuntimeError, r"read_orders\(\) needs a bound workspace"):
+                await co.read_orders(db, "+201012345678", CID)
+            with self.assertRaisesRegex(RuntimeError, r"claim_orders\(\) needs a bound workspace"):
+                await co.claim_orders(db, CID, "+201012345678")
+            db.execute.assert_not_called()
+        finally:
+            current_tenant_id.reset(unbound)
 
 
 if __name__ == "__main__":

@@ -46,6 +46,7 @@ from app.platform.imports.engine import Row, summary_of
 from app.platform.imports.spec import Column, Msg, Option
 from app.platform.imports.values import normalize_name, to_ascii_digits
 from app.platform.permissions.access import can
+from app.platform.tenancy.context import bound_tenant_id
 
 OPENING_NOTE = "رصيد افتتاحي — استيراد من ملف"
 DEFAULT_UNIT = "قطعة"
@@ -686,13 +687,13 @@ class ProductImporter:
         touched = sorted({r.product_id for r in existing}, key=str)
         if touched:
             await db.execute(text("""
-                DELETE FROM warehouse_product_status s WHERE s.product_id = ANY(:ids)
+                DELETE FROM warehouse_product_status s WHERE s.tenant_id = :tid AND s.product_id = ANY(:ids)
                   AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = s.product_id AND m.warehouse_id = s.warehouse_id)
-            """), {"ids": touched})
+            """), {"tid": bound_tenant_id(), "ids": touched})
             await db.execute(text("""
-                DELETE FROM stock_balances b WHERE b.product_id = ANY(:ids) AND b.qty = 0
+                DELETE FROM stock_balances b WHERE b.tenant_id = :tid AND b.product_id = ANY(:ids) AND b.qty = 0
                   AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = b.product_id AND m.warehouse_id = b.warehouse_id)
-            """), {"ids": touched})
+            """), {"tid": bound_tenant_id(), "ids": touched})
             for pid in touched:
                 await stock_service.recompute_avg_cost(db, pid)
             off = [uuid.UUID(e.get("created") or e["product"]) for e in items if e.get("tracking_was_off")]
@@ -743,8 +744,10 @@ class ProductImporter:
                 continue
             try:
                 async with db.begin_nested():
-                    await db.execute(text("DELETE FROM stock_balances WHERE product_id = :p"), {"p": pid})
-                    await db.execute(text("DELETE FROM warehouse_product_status WHERE product_id = :p"), {"p": pid})
+                    scope = {"tid": bound_tenant_id(), "p": pid}
+                    await db.execute(text("DELETE FROM stock_balances WHERE tenant_id = :tid AND product_id = :p"), scope)
+                    await db.execute(text("DELETE FROM warehouse_product_status WHERE tenant_id = :tid AND product_id = :p"),
+                                     scope)
                     await db.execute(text("DELETE FROM products WHERE id = :p"), {"p": pid})
                 removed += 1
             except (IntegrityError, DBAPIError):

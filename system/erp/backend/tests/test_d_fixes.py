@@ -133,7 +133,7 @@ async def test_saving_one_setting_keeps_the_others_and_values_are_checked():
         assert (await c.post("/modules/pos/settings", json={"settings": {"allow_price_override": False}},
                              headers=env["h"]["cashier"])).status_code == 403
     # Keys a module no longer declares are neither shown nor sent back (they would be refused).
-    await _sql(env, "UPDATE store_settings SET value = :v WHERE key = 'mod_settings_pos'",
+    await _sql(env, "UPDATE store_settings SET value = :v WHERE tenant_id = :t AND key = 'mod_settings_pos'", t=env["tenant_id"],
                v='{"allow_price_override": true, "valuation_method": "fifo"}')
     async with _client() as c:
         got = (await c.get("/modules/pos/settings", headers=h)).json()["values"]
@@ -327,7 +327,7 @@ async def test_entry_numbers_come_from_the_workspace_counter():
     first = await _post(tid, a, b)
     last = int(first.removeprefix("JE-"))
     assert await _one(env, "SELECT last_value FROM doc_counters WHERE doc_type = 'JE'") == last
-    await _sql(env, "UPDATE doc_counters SET last_value = 41 WHERE doc_type = 'JE'")
+    await _sql(env, "UPDATE doc_counters SET last_value = 41 WHERE tenant_id = :t AND doc_type = 'JE'", t=tid)
     assert await _post(tid, a, b) == "JE-000042"
 
     # Two posts at once: distinct, consecutive numbers.
@@ -357,7 +357,7 @@ async def test_the_counters_start_after_the_numbers_already_used():
     a, b = await _two_accounts(tid)
     for _ in range(3):
         last = await _post(tid, a, b)
-    await _sql(env, "DELETE FROM doc_counters WHERE doc_type = 'JE'")
+    await _sql(env, "DELETE FROM doc_counters WHERE tenant_id = :t AND doc_type = 'JE'", t=tid)
     assert await _post(tid, a, b) == f"JE-{int(last.removeprefix('JE-')) + 1:06d}"
     assert await _one(env, "SELECT last_value FROM doc_counters WHERE doc_type = 'JE'") == int(last.removeprefix("JE-")) + 1
 

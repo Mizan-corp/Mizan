@@ -86,8 +86,8 @@ async def _consent(env, *, show_image: bool) -> None:
     current_tenant_id.set(env["tenant_id"])
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
-        await s.execute(text("DELETE FROM store_settings WHERE key IN (:a, :b)"),
-                        {"a": provider.SETTING_KEY, "b": cards.SETTING_KEY})
+        await s.execute(text("DELETE FROM store_settings WHERE tenant_id = :t AND key IN (:a, :b)"),
+                        {"t": env["tenant_id"], "a": provider.SETTING_KEY, "b": cards.SETTING_KEY})
         s.add(StoreSetting(key=provider.SETTING_KEY, value=json.dumps(
             {"schema": provider.SCHEMA, "products": [pid], "categories": []})))
         s.add(StoreSetting(key=cards.SETTING_KEY, value=json.dumps(

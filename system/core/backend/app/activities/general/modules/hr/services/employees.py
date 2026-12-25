@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.hr.services.audit import audit, changes
 from app.activities.general.modules.hr.services.payroll import ensure_month_open, month_of
+from app.platform.tenancy.context import bound_tenant_id
 
 EMPLOYEE_FIELDS = ("name", "user_id", "position", "monthly_salary", "shift_schedule", "shift_id", "hire_date",
                    "is_active", "ignore_lateness", "max_lateness_before_overtime_cancellation")
@@ -118,7 +119,8 @@ async def save_attendance(db: AsyncSession, employee_id, work_date: date, check_
         co += timedelta(days=1)  # a night shift ends the next morning
     before = (await db.execute(text(
         "SELECT check_in, check_out, status, notes, shift_override FROM hr_attendance "
-        "WHERE employee_id = :eid AND work_date = :dt FOR UPDATE"), {"eid": employee_id, "dt": work_date})).mappings().first()
+        "WHERE tenant_id = :tid AND employee_id = :eid AND work_date = :dt FOR UPDATE"),
+        {"tid": bound_tenant_id(), "eid": employee_id, "dt": work_date})).mappings().first()
     after = {"check_in": ci, "check_out": co, "status": status, "notes": notes or "", "shift_override": shift_override}
     att_id = (await db.execute(text("""
         INSERT INTO hr_attendance (employee_id, work_date, check_in, check_out, status, notes, edited, edited_by,

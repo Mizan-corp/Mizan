@@ -93,6 +93,13 @@ def activation_row():
     return types.SimpleNamespace(tid=TID, tstatus="active")
 
 
+async def _bind_context(_db, tid):
+    # bind_tenant without the database: the workspace the route's queries filter on (its finally unbinds).
+    from app.platform.tenancy.context import current_tenant_id
+
+    current_tenant_id.set(tid)
+
+
 class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         def no_db():
@@ -113,7 +120,7 @@ class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
     async def _post(self, db, path, pairs, **kw):
         req = make_request(form=make_form(pairs), **kw)
         with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
-                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock()):
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock(side_effect=_bind_context)):
             fn = pa.account_code if path == "code" else pa.account_verify
             res = await fn("site", "account", req, db)
         return res
@@ -315,7 +322,7 @@ class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
     async def _post(self, db, pairs, **kw):
         req = make_request(form=make_form(pairs), **kw)
         with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
-                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock()):
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock(side_effect=_bind_context)):
             return await pa.account_verify("site", "account", req, db)
 
     def _pending(self, code="123456", attempts=0):
@@ -430,7 +437,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
     async def _post(self, db, path, pairs, **kw):
         req = make_request(form=make_form(pairs), **kw)
         with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
-                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock()):
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock(side_effect=_bind_context)):
             fn = {"code": pa.account_code, "verify": pa.account_verify,
                   "signout": pa.account_signout}[path]
             return await fn("site", "account", req, db)

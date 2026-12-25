@@ -74,11 +74,18 @@ class DbBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(a, b)  # random suffix, like Blob and disk
 
     async def test_delete_only_upload_urls(self):
-        with patch.dict(os.environ, SERVERLESS):
-            await files.backend().delete(["/uploads/t/x/site_image/a.png", "https://blob.example/x"], db=self.db)
+        from app.platform.tenancy.context import current_tenant_id
+
+        tid = uuid.uuid4()
+        bound = current_tenant_id.set(tid)  # files.remove runs in the workspace's request
+        try:
+            with patch.dict(os.environ, SERVERLESS):
+                await files.backend().delete(["/uploads/t/x/site_image/a.png", "https://blob.example/x"], db=self.db)
+        finally:
+            current_tenant_id.reset(bound)
         stmt = str(self.db.execute.await_args.args[0])
-        self.assertIn("DELETE FROM workspace_file_blobs", stmt)
-        self.assertEqual(self.db.execute.await_args.args[1]["urls"], ["/uploads/t/x/site_image/a.png"])
+        self.assertIn("DELETE FROM workspace_file_blobs WHERE tenant_id = :tid", stmt)
+        self.assertEqual(self.db.execute.await_args.args[1], {"urls": ["/uploads/t/x/site_image/a.png"], "tid": tid})
 
     async def test_read_returns_bytes_and_clears_bypass(self):
         result = MagicMock()

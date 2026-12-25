@@ -136,13 +136,16 @@ def keeps_data(module_id: str) -> bool:
 
 
 async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str], activity_id: str | None = None) -> dict:
+    from app.platform.tenancy.context import bound_tenant_id
+
     manifests = _manifests()
     going = [module_id, *dependents(module_id, active)]
     data = []
     for mid in going:
         for table in module_tables(mid):
             if "tenant_id" in table.c:
-                rows = await db.scalar(text(f"SELECT count(*) FROM {table.name}"))
+                rows = await db.scalar(text(f"SELECT count(*) FROM {table.name} WHERE tenant_id = :t"),
+                                       {"t": bound_tenant_id()})
                 if rows:
                     data.append({"module": mid, "table": table.name, "rows": rows})
     granted = {p.get("id") if isinstance(p, dict) else p for mid in going for p in manifests.get(mid, {}).get("permissions", [])}
@@ -174,18 +177,21 @@ async def _export(db: AsyncSession, tenant_id, module_ids: list[str]) -> bytes:
     dump: dict = {"tenant_id": str(tenant_id), "exported_at": datetime.now(UTC).isoformat(), "tables": {}}
     for mid in module_ids:
         for table in module_tables(mid):
-            rows = (await db.execute(text(f"SELECT * FROM {table.name}"))).mappings().all()
+            if "tenant_id" not in table.c:
+                continue
+            rows = (await db.execute(text(f"SELECT * FROM {table.name} WHERE tenant_id = :t"),
+                                     {"t": tenant_id})).mappings().all()
             dump["tables"][table.name] = [{k: _json(v) for k, v in r.items()} for r in rows]
     return gzip.compress(json.dumps(dump, ensure_ascii=False).encode())
 
 
-async def _delete_data(db: AsyncSession, module_ids: list[str]) -> None:
+async def _delete_data(db: AsyncSession, tenant_id, module_ids: list[str]) -> None:
     for mid in module_ids:
         if keeps_data(mid):
             continue
         for table in module_tables(mid):
             if "tenant_id" in table.c:
-                await db.execute(text(f"DELETE FROM {table.name}"))  # RLS: this workspace's rows only
+                await db.execute(text(f"DELETE FROM {table.name} WHERE tenant_id = :t"), {"t": tenant_id})
 
 
 async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id) -> dict:
@@ -204,9 +210,10 @@ async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id
     export = None
     if mode == "delete":
         export = await _export(db, tenant.id, going)
-        await _delete_data(db, going)
+        await _delete_data(db, tenant.id, going)
     for mid in going:
-        await db.execute(text("DELETE FROM module_retention WHERE module_id = :m AND mode = 'kept'"), {"m": mid})
+        await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = :m AND mode = 'kept'"),
+                         {"t": tenant.id, "m": mid})
         db.add(ModuleRetention(
             module_id=mid, mode="deleted" if mode == "delete" else "kept", removed_by=user_id,
             purge_after=None if mode == "delete" else now + timedelta(days=KEEP_DAYS), export=export if mid == module_id else None,
@@ -216,15 +223,17 @@ async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id
 
 async def restore_on_install(db: AsyncSession, module_id: str) -> bool:
     """Reinstalling within 30 days brings the kept data back (it was only hidden)."""
+    from app.platform.tenancy.context import bound_tenant_id
+
     res = await db.execute(text(
-        "UPDATE module_retention SET mode = 'restored' WHERE module_id = :m AND mode = 'kept' RETURNING id"
-    ), {"m": module_id})
+        "UPDATE module_retention SET mode = 'restored' WHERE tenant_id = :t AND module_id = :m AND mode = 'kept' RETURNING id"
+    ), {"t": bound_tenant_id(), "m": module_id})
     return res.first() is not None
 
 
 async def purge_due(db: AsyncSession) -> int:
     """Delete kept data whose 30 days are over (all workspaces; run by the nightly job)."""
-    from app.platform.tenancy.context import bind_tenant
+    from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
     due = (await db.execute(text(
         "SELECT id, tenant_id, module_id FROM module_retention WHERE mode = 'kept' AND purge_after < now()"
@@ -233,7 +242,8 @@ async def purge_due(db: AsyncSession) -> int:
         await bind_tenant(db, tid)
         active = await db.scalar(text("SELECT active_modules FROM tenants WHERE id = :t"), {"t": tid}) or []
         if mid not in active:  # reinstalled meanwhile: nothing to purge
-            await _delete_data(db, [mid])
+            await _delete_data(db, tid, [mid])
         await db.execute(text("UPDATE module_retention SET mode = 'purged' WHERE id = :r"), {"r": rid})
     await db.commit()
+    current_tenant_id.set(None)  # unbound again, as the other nightly jobs end
     return len(due)
