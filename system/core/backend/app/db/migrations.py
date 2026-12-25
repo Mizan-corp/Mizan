@@ -5294,3 +5294,110 @@ MIGRATIONS.append(("v155_site_document", """
         OR (kind = 'site' AND template IS NULL AND slug IS NULL AND NOT is_home));
     CREATE UNIQUE INDEX IF NOT EXISTS uq_site_pages_site ON site_pages (tenant_id) WHERE kind = 'site';
 """))
+
+# Website orders, exact and tenant-safe (E1-01; ERP-GAPS G2, SYSTEM-REVIEW R8).
+# - Money from double precision to numeric(14,2) and quantities to numeric(12,3): a float holds about
+#   15 significant digits, so x::numeric keeps those and round() drops the binary noise below the
+#   cent (0.30000000000000004 -> 0.30); no stored amount changes by a cent or more.
+# - Lines get their order's workspace and both tables RLS like every workspace table.
+# - A code is unique in its workspace. Random codes repeated before this: the first order (by time)
+#   keeps its code, later ones get "-2", "-3"… (the ERP shows the new code; journal memos keep the old).
+# - Every order gets a 128-bit token for its public links; rows inserted without one get it from
+#   the column default. payment_status takes four values (anything else was never written by the
+#   live checkout and becomes 'unpaid').
+# Idempotent: it also runs on tables create_all made from the new models (CI, local stacks).
+MIGRATIONS.append(("v156_site_orders_exact", """
+    ALTER TABLE storefront_orders
+        ALTER COLUMN subtotal TYPE numeric(14,2) USING round(subtotal::numeric, 2),
+        ALTER COLUMN delivery_fee TYPE numeric(14,2) USING round(delivery_fee::numeric, 2),
+        ALTER COLUMN discount_amount TYPE numeric(14,2) USING round(discount_amount::numeric, 2),
+        ALTER COLUMN total_amount TYPE numeric(14,2) USING round(total_amount::numeric, 2),
+        ALTER COLUMN subtotal SET DEFAULT 0,
+        ALTER COLUMN delivery_fee SET DEFAULT 0,
+        ALTER COLUMN discount_amount SET DEFAULT 0,
+        ALTER COLUMN total_amount SET DEFAULT 0;
+    ALTER TABLE storefront_order_items
+        ALTER COLUMN unit_price TYPE numeric(14,2) USING round(unit_price::numeric, 2),
+        ALTER COLUMN unit_cost TYPE numeric(14,2) USING round(unit_cost::numeric, 2),
+        ALTER COLUMN total_price TYPE numeric(14,2) USING round(total_price::numeric, 2),
+        ALTER COLUMN quantity TYPE numeric(12,3) USING round(quantity::numeric, 3);
+    ALTER TABLE IF EXISTS storefront_configs
+        ALTER COLUMN delivery_fee TYPE numeric(14,2) USING round(delivery_fee::numeric, 2),
+        ALTER COLUMN free_delivery_above TYPE numeric(14,2) USING round(free_delivery_above::numeric, 2),
+        ALTER COLUMN min_order_amount TYPE numeric(14,2) USING round(min_order_amount::numeric, 2);
+    ALTER TABLE IF EXISTS storefront_coupons
+        ALTER COLUMN discount_percent TYPE numeric(5,2) USING round(discount_percent::numeric, 2),
+        ALTER COLUMN discount_amount TYPE numeric(14,2) USING round(discount_amount::numeric, 2),
+        ALTER COLUMN min_order_amount TYPE numeric(14,2) USING round(min_order_amount::numeric, 2);
+
+    ALTER TABLE storefront_order_items ADD COLUMN IF NOT EXISTS tenant_id uuid REFERENCES tenants(id) ON DELETE CASCADE;
+    UPDATE storefront_order_items i SET tenant_id = o.tenant_id FROM storefront_orders o
+        WHERE o.id = i.order_id AND i.tenant_id IS DISTINCT FROM o.tenant_id;
+    ALTER TABLE storefront_order_items
+        ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        ALTER COLUMN tenant_id SET NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_storefront_order_items_tenant_id ON storefront_order_items (tenant_id);
+    ALTER TABLE storefront_orders
+        ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    ALTER TABLE storefront_orders ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE storefront_orders FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON storefront_orders;
+    CREATE POLICY tenant_isolation ON storefront_orders
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+    ALTER TABLE storefront_order_items ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE storefront_order_items FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON storefront_order_items;
+    CREATE POLICY tenant_isolation ON storefront_order_items
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+
+    WITH repeated AS (
+        SELECT id, row_number() OVER (PARTITION BY tenant_id, order_number ORDER BY created_at, id) AS n
+        FROM storefront_orders
+    )
+    UPDATE storefront_orders o SET order_number = o.order_number || '-' || r.n
+        FROM repeated r WHERE r.id = o.id AND r.n > 1;
+    -- A converted cart names its order by code, and the cart cookie opens that order's confirmation.
+    -- Where a code repeated, the cart follows the order it became: the checkout converts the cart and
+    -- inserts the order in one transaction, so the cart's updated_at is that order's created_at. A
+    -- cart no single order matches forgets the code, so it never opens another visitor's order.
+    WITH followed AS (
+        SELECT c.id, (
+            SELECT CASE WHEN count(*) = 1 THEN min(o.order_number) END FROM storefront_orders o
+            WHERE o.tenant_id = c.tenant_id AND o.created_at = c.updated_at
+              AND (o.order_number = c.order_number
+                   OR (left(o.order_number, length(c.order_number) + 1) = c.order_number || '-'
+                       AND substring(o.order_number from length(c.order_number) + 2) ~ '^[0-9]+$'))
+        ) AS code
+        FROM site_carts c
+        WHERE c.order_number IS NOT NULL AND EXISTS (
+            SELECT 1 FROM storefront_orders r
+            WHERE r.tenant_id = c.tenant_id
+              AND left(r.order_number, length(c.order_number) + 1) = c.order_number || '-'
+              AND substring(r.order_number from length(c.order_number) + 2) ~ '^[0-9]+$')
+    )
+    UPDATE site_carts c SET order_number = f.code FROM followed f
+        WHERE f.id = c.id AND c.order_number IS DISTINCT FROM f.code;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_storefront_orders_tenant_code ON storefront_orders (tenant_id, order_number);
+
+    ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS access_token varchar(64);
+    UPDATE storefront_orders SET access_token = md5(gen_random_uuid()::text || gen_random_uuid()::text)
+        WHERE access_token IS NULL;
+    ALTER TABLE storefront_orders
+        ALTER COLUMN access_token SET DEFAULT md5(gen_random_uuid()::text || gen_random_uuid()::text),
+        ALTER COLUMN access_token SET NOT NULL;
+
+    UPDATE storefront_orders SET payment_status = 'unpaid'
+        WHERE payment_status IS NULL OR payment_status NOT IN ('unpaid', 'awaiting_payment', 'paid', 'refunded');
+    ALTER TABLE storefront_orders
+        ALTER COLUMN payment_status SET DEFAULT 'unpaid',
+        ALTER COLUMN payment_status SET NOT NULL;
+    DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'storefront_orders'::regclass
+                       AND conname = 'ck_storefront_orders_payment_status') THEN
+            ALTER TABLE storefront_orders ADD CONSTRAINT ck_storefront_orders_payment_status
+                CHECK (payment_status IN ('unpaid', 'awaiting_payment', 'paid', 'refunded'));
+        END IF;
+    END $$;
+"""))

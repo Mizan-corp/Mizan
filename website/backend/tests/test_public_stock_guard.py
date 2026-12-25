@@ -320,6 +320,11 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(counter.stop)
         ratelimit._degraded = True
         self.addCleanup(setattr, ratelimit, "_degraded", False)
+        # The order's code (E1-01) is pinned against the database in system/erp/backend/tests.
+        codes = patch("app.activities.general.modules.storefront.service.next_order_code",
+                      new=AsyncMock(return_value="ORD-2612-0001"))
+        codes.start()
+        self.addCleanup(codes.stop)
         pc._cart_hits.clear()
         pc._checkout_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST

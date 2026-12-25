@@ -100,6 +100,19 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
+# The cart and the order it became, with that order's secret token (E1-01): the confirmation
+# address carries the token, so it opens in any browser, not only the one holding the cart cookie.
+_CART_WITH_ORDER = (
+    "SELECT c.id, c.items, c.status, c.order_number, o.access_token FROM site_carts c"
+    " LEFT JOIN storefront_orders o ON o.tenant_id = c.tenant_id AND o.order_number = c.order_number")
+
+
+def _ordered(cart) -> str:
+    """The confirmation's query for a converted cart: its order's code, and its token when known."""
+    token = getattr(cart, "access_token", None)
+    return f"ordered={cart.order_number}" + (f"&t={token}" if isinstance(token, str) and token else "")
+
+
 async def _record_target(db: AsyncSession, slug: str, page_path: str, tenant_id,
                         product_id: str | None) -> str:
     """Where a cart action on a product page should land: the record's own address.
@@ -413,6 +426,8 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     order is created COD/unpaid/pending (stock moves on merchant confirm, by
     design), and the cart flips open -> converted so a repeated submit
     redirects to the same confirmation instead of duplicating the order.
+    The order takes the workspace's next code and keeps exact money (E1-01);
+    the confirmation address carries its code and its secret token.
     A signed-in visitor's order carries their customer_id (design D7); a guest
     order leaves it NULL, and guest checkout is otherwise untouched.
     Lines that stopped being exposable drop out silently; a cart whose lines
@@ -505,14 +520,14 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
         # row, never from the posted form.
         visitor = await _visitor(db, request, slug)
         cart = (await db.execute(text(
-            "SELECT id, items, status, order_number FROM site_carts WHERE token_hash = :h"
+            f"{_CART_WITH_ORDER} WHERE c.token_hash = :h"
         ), {"h": _token_hash(token)})).first()
         if cart is None:
             return back
         if cart.status == "converted":
             # One order per cart: a repeated submit lands on the same
             # confirmation, never a second order.
-            return back_to(f"ordered={cart.order_number}") if cart.order_number else back
+            return back_to(_ordered(cart)) if cart.order_number else back
         items = [dict(i) for i in (cart.items if isinstance(cart.items, list) else [])
                  if isinstance(i, dict) and isinstance(i.get("p"), str) and isinstance(i.get("q"), int)
                  and 0 < i["q"] <= _MAX_QTY]
@@ -527,10 +542,10 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
         ), {"id": cart.id})).rowcount
         if not claimed:
             other = (await db.execute(text(
-                "SELECT order_number FROM site_carts WHERE id = :id"
+                f"{_CART_WITH_ORDER} WHERE c.id = :id"
             ), {"id": cart.id})).first()
             await db.commit()
-            return back_to(f"ordered={other.order_number}") if other and other.order_number else back
+            return back_to(_ordered(other)) if other and other.order_number else back
 
         from decimal import Decimal, InvalidOperation
         from app.activities.general.modules.inventory.storefront import cards as inventory_cards
@@ -602,16 +617,20 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             await db.rollback()
             return back_to("cart_error=address")
 
-        import random
-        from datetime import datetime, timezone
+        from app.activities.general.modules.storefront import service as orders
         from app.activities.general.modules.storefront.models import (
             StorefrontOrder, StorefrontOrderItem)
-        order_number = f"ORD-{datetime.now(timezone.utc):%Y%m}-{random.randint(1000, 9999)}"
-        total = subtotal
-        fee = charge["fee"]
+        # The workspace's next code in its activity's format (E1-01), counted in this transaction:
+        # a checkout that fails from here on gives its code back.
+        order_number = await orders.next_order_code(db, row.tid)
+        access_token = orders.new_access_token()
+        cent = Decimal("0.01")
+        total = subtotal.quantize(cent)
+        fee = Decimal(charge["fee"]).quantize(cent)
         order = StorefrontOrder(
             tenant_id=row.tid,
             order_number=order_number,
+            access_token=access_token,
             customer_name=name,
             customer_phone=phone,
             customer_id=visitor["customer_id"] if visitor else None,
@@ -621,24 +640,24 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             zone_name=charge["zone_name"],
             zone_name_en=charge.get("zone_name_en"),
             notes=notes or None,
-            subtotal=float(total),
-            delivery_fee=float(fee),
-            discount_amount=0.0,
-            total_amount=float(total + fee),
+            subtotal=total,
+            delivery_fee=fee,
+            discount_amount=Decimal("0.00"),
+            total_amount=total + fee,
             status="pending",
             payment_method="cod",
             payment_status="unpaid",
         )
         order.items = [StorefrontOrderItem(
-            product_id=l["product_id"], product_name=l["name"],
-            unit_price=float(l["unit"]), quantity=l["qty"],
-            total_price=float(l["unit"] * l["qty"])) for l in lines]
+            tenant_id=row.tid, product_id=l["product_id"], product_name=l["name"],
+            unit_price=l["unit"].quantize(cent), quantity=l["qty"],
+            total_price=(l["unit"] * l["qty"]).quantize(cent)) for l in lines]
         db.add(order)
         await db.execute(text(
             "UPDATE site_carts SET order_number = :n, items = CAST('[]' AS jsonb),"
             " updated_at = now() WHERE id = :id"
         ), {"id": cart.id, "n": order_number})
         await db.commit()
-        return back_to(f"ordered={order_number}")
+        return back_to(f"ordered={order_number}&t={access_token}")
     finally:
         current_tenant_id.set(None)

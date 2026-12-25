@@ -16,6 +16,7 @@ from __future__ import annotations
 import html as _html
 import re
 from contextvars import ContextVar
+from decimal import Decimal
 
 import nh3
 from jinja2 import StrictUndefined
@@ -24,8 +25,10 @@ from jinja2.sandbox import SandboxedEnvironment
 from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
 from app.platform.site.outside_links import trusted_web_link
 
-# Order numbers the checkout block echoes on its confirmation state.
-ORDER_NUMBER = re.compile(r"^ORD-\d{6}-\d{4}$")
+# Order codes the checkout block echoes on its confirmation state: what numbering.code_series gives
+# (ORD-2612-0001, an activity's WO-2612-0001), older random codes (ORD-202612-4919) and those v156
+# suffixed because they repeated (ORD-202612-4919-2). At most 32 characters, the column's size.
+ORDER_NUMBER = re.compile(r"^(?=.{2,32}$)[A-Z](?:[A-Z0-9]|-(?=[A-Z0-9]))*[0-9]$")
 
 # Maintenance tracking (design D5): the fixed bilingual step ladder the visitor sees. Keys
 # mirror app.platform.site.models.MAINTENANCE_STEPS (a test pins the match).
@@ -1070,7 +1073,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         rows = []
         for order in orders:
             total = order.get("total_amount")
-            total_text = f"{float(total):.2f}" if isinstance(total, (int, float)) else ""
+            total_text = f"{float(total):.2f}" if isinstance(total, (int, float, Decimal)) else ""
             rows.append(order_row(str(order.get("order_number") or ""),
                                   status_label(order.get("status")),
                                   total_text, when(order.get("created_at")), False))
