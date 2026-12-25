@@ -61,7 +61,16 @@ runtime's core loads on the page (`system/site-runtime`, PLAN M1-13).
 Adding an optional field or a variant keeps the version. Renaming, splitting, removing or retyping a
 field raises `version` by one and adds `migrations[old] = up_old_to_new`, a pure function over one
 section dict; a removed field moves into `retired`. A removed variant stays declared with
-`replaced_by`.
+`replaced_by`. Keep the old fixture and add `fixtures/v<new>.json`: `tests/test_site_versions.py`
+runs every fixture through its chain and checks that each migration is pure.
+
+A release moves the stored documents (`site/versions.py`, deploy/server/deploy.sh): right after
+`db migrate`, `manage.py site upgrade-documents --dry-run` runs every stored section's chain,
+revisions and snapshots included, and a failure stops the release; once the new release serves,
+`site upgrade-documents` writes drafts and published documents (each changed draft snapshotted
+first, each page audited). Until then, and for anything saved by the previous release meanwhile,
+the renderer upgrades in memory. A restored revision or snapshot is upgraded as it goes back into
+the draft. Before removing a variant or a type, `manage.py site census` shows what still uses it.
 
 ## Documents
 

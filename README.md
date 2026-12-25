@@ -328,13 +328,14 @@ dev     [system|website|owner|admin|all]    build [system|website|owner|admin|al
 test    [unit|backend|e2e|browser|all]      lint | check
 module  new <activity> <id> "<name>" | scaffold | check | catalog
 cron    [--job NAME]
-site    seed-bench <name>
+site    seed-bench <name> | upgrade-documents [--tenant] [--dry-run] | census [--json]
 ```
 
 - **`stack update`** backs up, rebuilds, restarts and migrates without losing data. **`db reset`** wipes everything.
 - **`db baseline`** refreshes the baseline schema from your database (structure only, never data).
 - **`db export`** writes master data (no transactions) to `backups/`, which git ignores.
 - **`site seed-bench bench-electronics`** creates an example electronics shop for tests and browser checks, or puts it back to its file. It prints the admin's password once; set `MIZAN_BENCH_PASSWORD` to choose it.
+- **`site upgrade-documents`** moves every stored page section to its type's current version (a release runs it); `--dry-run` only checks. **`site census`** counts the section types, versions and variants in use, before anything is removed from a type.
 - **`check`** runs what CI runs except e2e: ruff, TypeScript, unit and backend tests, and every build.
 - `--yes` skips confirmations, `--verbose` prints every command. Only the Python standard library is needed.
 

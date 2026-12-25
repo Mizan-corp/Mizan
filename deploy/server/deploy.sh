@@ -75,10 +75,22 @@ else
   { cat .env 2>/dev/null || true; echo "MIZAN_TAG=$TAG"; } > .env.next
 fi
 
+release_manage() {   # release_manage <args>: manage.py of this release against production, in its own container
+  docker compose --env-file .env.next run --rm --no-deps -T \
+    -e MIZAN_PROD_DATABASE_URL="postgresql://mizan:$(sed -n 's/^POSTGRES_PASSWORD=//p' mizan.env)@postgres:5432/mizan" \
+    "api-$NEXT" python manage.py "$@"
+}
+
 echo "== migrate $TAG"
-docker compose --env-file .env.next run --rm --no-deps -T \
-  -e MIZAN_PROD_DATABASE_URL="postgresql://mizan:$(sed -n 's/^POSTGRES_PASSWORD=//p' mizan.env)@postgres:5432/mizan" \
-  "api-$NEXT" python manage.py db migrate --production --yes --no-backup
+release_manage db migrate --production --yes --no-backup
+
+# Section versions (ADR-021 D5): every stored section's chain to this release's types runs in
+# memory and the result must pass the save checks, or the release stops here like a failed
+# migration. Nothing is written yet: the slot still serving cannot read a newer section version
+# and would drop those sections. The census lists the types, versions and variants in use.
+echo "== check the site documents against $TAG"
+release_manage site upgrade-documents --production --dry-run
+release_manage site census --production
 
 # An earlier attempt that was cut off - an SSH session closing takes this script with it, and
 # abandon() never runs - can leave the idle slot running mid-boot. The next attempt would then
@@ -196,5 +208,15 @@ for repo in mizan-api mizan-web; do
     while read -r old; do docker rmi "ghcr.io/mizan-corp/$repo:$old" >/dev/null || true; done
 done
 docker image prune -f >/dev/null
+
+# The documents move to this release's section versions now that it serves; until they do it
+# upgrades older sections in memory. A failure here leaves the site serving this release as it is,
+# and the command is safe to run again.
+echo "== upgrade the site documents to $TAG"
+if ! release_manage site upgrade-documents --production; then
+  echo "Deployed $TAG, but the site documents were not upgraded (above): pages are upgraded in memory meanwhile." >&2
+  echo "Run it again with MIZAN_PROD_DATABASE_URL set: docker compose run --rm --no-deps -T -e MIZAN_PROD_DATABASE_URL api-$NEXT python manage.py site upgrade-documents --production" >&2
+  exit 1
+fi
 
 echo "Deployed $TAG (rollback: deploy.sh ${PREV:-none})"

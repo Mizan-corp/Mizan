@@ -28,10 +28,12 @@ OLD = "0" * 39 + "1"
 NEW = "0" * 39 + "2"
 
 DOCKER_STUB = """#!/usr/bin/env python3
-import os, sys
+import os, re, sys
 args = sys.argv[1:]
 with open(os.environ.get("STUB_LOG", "/dev/null"), "a") as fh:
     fh.write("docker " + " ".join(args) + "\\n")
+if os.environ.get("STUB_FAIL") and re.search(os.environ["STUB_FAIL"], " ".join(args)):
+    sys.exit(1)
 missing = [x for x in os.environ.get("STUB_MISSING", "").split(",") if x]
 stopped = [x for x in os.environ.get("STUB_STOPPED", "").split(",") if x]
 if args[:1] == ["inspect"] and "-f" in args and "IPAddress" in " ".join(args):
@@ -208,6 +210,42 @@ class Release(unittest.TestCase):
         self.assertFalse([c for c in calls if "stop api-a" in c], calls)
         self.assertTrue([c for c in calls if "stop api-b web-b" in c], calls)
         self.assertFalse([c for c in calls if "nginx -s reload" in c], calls)
+
+    def test_the_site_documents_are_checked_before_the_slot_starts_and_upgraded_once_it_serves(self):
+        result = self.run_deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        migrated = self.index("manage.py db migrate --production --yes --no-backup")
+        checked = self.index("manage.py site upgrade-documents --production --dry-run")
+        census = self.index("manage.py site census --production")
+        started = self.index("up -d --no-deps api-b web-b")
+        stopped = self.index("stop api-a web-a")
+        upgraded = [i for i, c in enumerate(self.calls()) if c.endswith("site upgrade-documents --production")]
+        self.assertEqual(len(upgraded), 1, self.calls())
+        self.assertLess(migrated, checked)
+        self.assertLess(checked, census)
+        self.assertLess(census, started)
+        self.assertLess(stopped, upgraded[0])
+        for i in (migrated, checked, census, upgraded[0]):
+            call = self.calls()[i]
+            self.assertIn("--env-file .env.next run --rm --no-deps -T", call)
+            self.assertIn("MIZAN_PROD_DATABASE_URL=postgresql://mizan:secret@postgres:5432/mizan api-b python manage.py", call)
+
+    def test_a_failed_check_of_the_site_documents_stops_the_release_before_the_slot_starts(self):
+        result = self.run_deploy(STUB_FAIL="--dry-run$")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse([c for c in self.calls() if "up -d --no-deps" in c or "census" in c], self.calls())
+        self.assertIn("api-a:8000", self.active())
+        self.assertEqual((self.root / "active-slot").read_text().strip(), "a")
+        self.assertIn(f"MIZAN_TAG={OLD}", (self.root / ".env").read_text())
+
+    def test_a_failed_upgrade_once_the_release_serves_leaves_it_serving_and_says_so(self):
+        result = self.run_deploy(STUB_FAIL="upgrade-documents --production$")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("the site documents were not upgraded", result.stderr)
+        self.assertIn("api-b:8000", self.active())
+        self.assertEqual((self.root / "active-slot").read_text().strip(), "b")
+        self.assertIn(f"MIZAN_TAG={NEW}", (self.root / ".env").read_text())
+        self.assertEqual((self.root / "prev-tag").read_text().strip(), OLD)
 
     def test_a_version_that_does_not_match_puts_the_edge_back(self):
         result = self.run_deploy(STUB_VERSION=OLD)
