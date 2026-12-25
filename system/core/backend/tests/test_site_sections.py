@@ -174,8 +174,13 @@ class SectionProblemTests(unittest.TestCase):
         s['show_on'] = ['tablet']
         self.assertProblem(s, 'show_on: must list phone, computer or both')
         s = fixture('faq')
+        s['languages'] = ['ar', 'fr']
+        self.assertEqual(problems(s, publish=True), [], 'a language the site dropped is kept, not refused')
         s['languages'] = ['fr']
-        self.assertProblem(s, "fr isn't a site language")
+        self.assertEqual(problems(s), [])
+        self.assertProblem(s, "languages: the section appears in none of the site's languages", publish=True)
+        s['languages'] = ['FR']
+        self.assertProblem(s, 'languages: must list the languages the section appears in')
         s = fixture('faq')
         s['motion'] = {'entrance': 'tilt'}
         self.assertProblem(s, 'motion.entrance: must be theme, off or one of rise, fade')

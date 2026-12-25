@@ -12,7 +12,7 @@ import re
 from collections.abc import Mapping
 
 from .declare import BINDING_MODES, SectionType, Variant
-from .kinds import ITEM_ID, LANGUAGE, SECTION_ID, SOURCE, Check, List, Problem, _exact_keys, _join
+from .kinds import CAN_WAIT, ERROR, ITEM_ID, LANGUAGE, SECTION_ID, SOURCE, Check, List, Problem, _exact_keys, _join
 
 SECTION_KEYS = ("id", "type", "type_version", "variant", "variant_phone", "content", "data", "settings",
                 "show_on", "languages", "motion", "origin", "retired")
@@ -137,9 +137,12 @@ def _languages(section: dict, site_languages, path: str) -> tuple[tuple[str, ...
             and all(isinstance(x, str) and LANGUAGE.match(x) for x in value)):
         return None, [Problem(path, "must list the languages the section appears in, at least one")]
     if site_languages is not None:
-        extra = [x for x in value if x not in site_languages]
-        if extra:
-            return None, [Problem(path, f"{', '.join(extra)} isn't a site language")]
+        # A language the site no longer offers is kept, as copy is: switching it back on restores
+        # the section there. Only the site's languages are checked for copy.
+        shown = tuple(x for x in value if x in site_languages)
+        if not shown:
+            return (), [Problem(path, "the section appears in none of the site's languages", CAN_WAIT)]
+        return shown, []
     return tuple(value), []
 
 
@@ -176,7 +179,7 @@ def section_problems(section, types: Mapping[str, SectionType], *, site_language
             out.append(Problem(_join(path, "variant_phone"), "is the same as the variant"))
 
     languages, bad = _languages(section, site_languages, _join(path, "languages"))
-    out += bad
+    out += [p for p in bad if publish or p.level == ERROR]
     drawn = set(v.renders if v else ()) | set(phone_v.renders if phone_v else ())
     content = section.get("content", {})
     if not isinstance(content, dict):
