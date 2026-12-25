@@ -433,6 +433,20 @@ async def _function_page_path(db: AsyncSession, host: str, slug: str, tenant_id,
     return None
 
 
+async def _served_paths(db: AsyncSession, host: str, slug: str, tenant_id) -> set[str]:
+    """The page paths this site serves on this host: the pages a link may lead to without a 404.
+    Unbound platform lookup under the request-local bypass, like _activation."""
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    try:
+        rows = (await db.execute(text(
+            "SELECT page_path FROM site_activation"
+            " WHERE host = :h AND slug = :s AND tenant_id = :t AND enabled IS TRUE"
+        ), {"h": host, "s": slug, "t": tenant_id})).scalars().all()
+    finally:
+        await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
+    return {p for p in rows if isinstance(p, str)}
+
+
 async def _shop_categories(db: AsyncSession, host: str, slug: str, tenant_id, theme) -> list | None:
     """The shop's categories for a storefront site's header bar and footer (ADR-020 D3), as chrome
     links to the site's category page: only when the site opted in, its header names no bar links
@@ -1380,6 +1394,26 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                      and not visitor_only_page(page.published_tree))
         lang_q = request.query_params.get("lang")
         lang_suffix = f"?lang={lang_q}" if isinstance(lang_q, str) and PAGE_LANGUAGE.fullmatch(lang_q) else ""
+        from app.platform.site.documents import is_schema2
+        if is_schema2(page.published_tree):
+            # A page built from sections (ADR-021) is drawn by the page assembler (PLAN M1-04). It has
+            # no record routes yet, and in synthetic scope it reads no business data: its data
+            # sections draw empty.
+            from app.platform.site.assemble import public_html
+            from app.platform.site.render import _whatsapp_href
+            if route_item is not None or route_slug is not None:
+                return await _site_not_found(db, host, slug, request)
+            path = f"/site/{slug}" if at_root else f"/site/{slug}/{page_path}"
+            whatsapp = _whatsapp_href(theme)
+            html = await public_html(db, tenant_id=row.tid, page_row=page, lang=lang_q, link_base=f"/site/{slug}",
+                                     path=path, canonical=f"https://{host}{path}",
+                                     contacts={"whatsapp": whatsapp} if whatsapp else {},
+                                     served=await _served_paths(db, host, slug, row.tid),
+                                     allow_data=bool(row.allow_data), indexable=indexable)
+            if indexable:
+                from .public_robots import allow_indexing
+                allow_indexing(request)
+            return HTMLResponse(html, headers=_HEADERS)
 
         def notice(**wording) -> HTMLResponse:
             return HTMLResponse(_route_notice_document(page.titles, lang_q, theme, f"/site/{slug}",

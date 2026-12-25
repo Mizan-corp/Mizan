@@ -1,0 +1,13 @@
+{#- The status rail of an order, a repair or a request: steps in order, the current one marked. -#}
+{% macro status_rail(steps, current) -%}
+{% if steps %}
+<ol class="mz-rail">
+{%- for step in steps %}
+{%- set state = "done" if loop.index0 < current else ("current" if loop.index0 == current else "todo") %}
+<li class="mz-rail-step mz-rail-step--{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}>
+<span class="mz-rail-dot" aria-hidden="true"></span><span class="mz-rail-label">{{ step.label | tx }}</span>
+{%- if step.get("at") %}<span class="mz-rail-at">{{ step.at }}</span>{% endif %}</li>
+{%- endfor %}
+</ol>
+{%- endif %}
+{%- endmacro %}

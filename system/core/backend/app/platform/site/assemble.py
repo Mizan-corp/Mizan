@@ -1,0 +1,656 @@
+"""The page assembler for schema-2 documents (ADR-021 D2, D3, D6, D11, D17; PLAN M1-04).
+
+A page is drawn from its sections: each section is upgraded in memory to its type's current
+version (D5, never written back), drawn by its variant's Jinja template in a sandboxed, autoescaped
+environment, and placed in the platform's skeleton with the site's groups around it:
+
+    skip link · header group · <main id="mz-main"> (one h1) · footer · phone bars · overlays
+
+Rules the platform owns, not the section templates:
+- **What a variant draws.** A template receives only the content fields its variant `renders`; the
+  rest stays stored and is never drawn (D2 «مش ظاهر في الشكل ده»). Lists are cut to the variant's
+  capacity.
+- **Headings.** One h1 per page: the first section's title on a page, the core section's on a
+  template; without one, the page title is the h1 for screen readers. Section titles are h2 and
+  item titles h3, one level up in the section that holds the h1. A section with a phone variant
+  carries its headings in both copies, and CSS shows one copy per device.
+- **Languages.** Copy is drawn in the page's language. On another language's page, copy missing
+  there shows the default language's, marked with its `lang` and `dir`; on the default language's
+  page, copy that exists only in another language is not shown (D11).
+- **Devices.** `show_on` and `variant_phone` are drawn on the server for every device and switched
+  by CSS at 768 px, so one HTML serves phones and computers (D2, D16).
+- **Links** are resolved here, at render: a page by its id, a template by its route, a record by
+  its provider's address, WhatsApp, phone, email and map from the shop's contacts, outside
+  addresses only from the trusted list. A target that does not resolve is not drawn.
+
+`render_page` is pure; `public_html` reads what a visitor's page needs and calls it.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import quote
+
+import nh3
+from jinja2 import FunctionLoader, StrictUndefined, TemplateNotFound, pass_context
+from jinja2.sandbox import SandboxedEnvironment
+from markupsafe import Markup, escape
+
+from .documents import TEMPLATES, is_schema2
+from .outside_links import allowed_outside
+from .sections.declare import SectionType, Variant
+from .sections.kinds import TEMPLATE_ROUTES, UPLOAD, List, RichText
+from .sections.registry import SECTIONS_DIR
+from .sections.validate import UpgradeError, live_variant, upgrade_section
+from .site_document import languages_of
+
+log = logging.getLogger(__name__)
+
+RTL = frozenset({"ar", "fa", "he", "ur"})
+GROUPS = ("header", "phone", "footer", "overlays")
+LANGUAGE_NAMES = {"ar": "العربية", "en": "English", "fr": "Français", "it": "Italiano", "de": "Deutsch",
+                  "es": "Español", "tr": "Türkçe"}
+UI = {
+    "skip": {"ar": "انتقل إلى المحتوى", "en": "Skip to content"},
+    "languages": {"ar": "اللغة", "en": "Language"},
+    "read_more": {"ar": "اقرأ المزيد", "en": "Read more"},
+    "read_less": {"ar": "اقرأ أقل", "en": "Read less"},
+    "was": {"ar": "بدلًا من", "en": "Was"},
+    "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
+}
+_TAG = re.compile(r"<[^>]*>")
+_HEADING = re.compile(r"<(h[34])>")
+_SPACE = re.compile(r"\s+")
+DESCRIPTION_MAX = 160
+_RICH_TAGS = set(RichText(long=True).tags)
+
+
+def direction(lang: str) -> str:
+    return "rtl" if lang in RTL else "ltr"
+
+
+# ---- The template environment ----------------------------------------------------------------
+
+def _load(name: str):
+    """Templates by name: `partials/<file>` from the shared partials, otherwise the absolute path
+    of a registered type's variant template (built by the assembler, never from a document)."""
+    if name.startswith("partials/"):
+        path = SECTIONS_DIR / "_partials" / name.removeprefix("partials/")
+    else:
+        path = Path(name)
+        if not path.is_absolute():
+            raise TemplateNotFound(name)
+    if path.suffix != ".html" or not path.is_file():
+        raise TemplateNotFound(name)
+    return path.read_text(encoding="utf-8"), str(path), lambda: True
+
+
+def _page(context) -> "PageRender":
+    return context["P"]
+
+
+@pass_context
+def _tx(context, value):
+    return _page(context).text(value)
+
+
+@pass_context
+def _rich(context, value, anchors=None):
+    return _page(context).rich(value, anchors)
+
+
+@pass_context
+def _plain(context, value):
+    return _page(context).plain(value)
+
+
+@pass_context
+def _shown(context, value):
+    return _page(context).shown(value)
+
+
+@pass_context
+def _resolve(context, link):
+    return _page(context).link(link)
+
+
+@pass_context
+def _ui(context, key, **values):
+    return _page(context).ui(key, **values)
+
+
+@pass_context
+def _money(context, amount, currency):
+    return _page(context).money(amount, currency)
+
+
+@pass_context
+def _media_file(context, media):
+    return _page(context).media_file(media)
+
+
+def _focal(media) -> str:
+    x, y = media["focal"]
+    return f"{round(x * 100, 2)}% {round(y * 100, 2)}%"
+
+
+def _stars(value):
+    try:
+        number = round(float(value), 1)
+    except (TypeError, ValueError):
+        return None
+    return number if 0 <= number <= 5 else None
+
+
+@lru_cache(maxsize=1)
+def environment() -> SandboxedEnvironment:
+    env = SandboxedEnvironment(loader=FunctionLoader(_load), autoescape=True, undefined=StrictUndefined,
+                               trim_blocks=True, lstrip_blocks=True, auto_reload=False)
+    env.filters.update(tx=_tx, rich=_rich, plain=_plain)
+    env.tests["shown"] = _shown
+    env.globals.update(resolve=_resolve, ui=_ui, money=_money, media_file=_media_file, focal=_focal,
+                       stars=_stars)
+    return env
+
+
+@lru_cache(maxsize=256)
+def _css_file(path: str) -> str:
+    p = Path(path)
+    return p.read_text(encoding="utf-8").strip() if p.is_file() else ""
+
+
+def _type_css(t: SectionType, v: Variant) -> list[str]:
+    if t.folder is None:
+        return []
+    return [css for css in (_css_file(str(t.folder / "section.css")), _css_file(str(t.folder / f"{v.id}.css"))) if css]
+
+
+# ---- One page's render ----------------------------------------------------------------------
+
+@dataclass
+class PageRender:
+    """What drawing one page in one language needs. `pages`: published page id → its address
+    path ("" for the home page); `served`: the paths a visitor can open, so a template's link is
+    drawn only once its route answers (None: every route, for the gallery and tests); `contacts`:
+    the shop's whatsapp (a wa.me link), phone, email and map link; `record_href(source, id)`: a
+    record's address, when a provider gives one; `data`: section id → slot → resolved rows."""
+    lang: str
+    languages: tuple[str, ...]
+    link_base: str = ""
+    path: str = "/"
+    pages: Mapping[str, str] = field(default_factory=dict)
+    served: frozenset[str] | None = None
+    contacts: Mapping[str, str] = field(default_factory=dict)
+    record_href: Callable[[str, str], str | None] | None = None
+    data: Mapping[str, Mapping[str, list]] = field(default_factory=dict)
+    css: list[str] = field(default_factory=list)
+    runtime: set[str] = field(default_factory=set)
+
+    @property
+    def default(self) -> str:
+        return self.languages[0]
+
+    # Copy ------------------------------------------------------------------------------------
+    def pick(self, value, rich: bool = False) -> tuple[str, str | None] | None:
+        """(copy, the language it is in when it is a fallback) for this page, or None."""
+        if isinstance(value, str):  # provider rows are already in the page's language
+            return (value, None) if value.strip() else None
+
+        def has(lang):
+            text = value.get(lang)
+            return isinstance(text, str) and (_TAG.sub("", text) if rich else text).strip()
+
+        if not isinstance(value, dict):
+            return None
+        if has(self.lang):
+            return value[self.lang], None
+        if self.lang != self.default and has(self.default):
+            return value[self.default], self.default
+        return None
+
+    def shown(self, value) -> bool:
+        return self.pick(value, rich=True) is not None
+
+    def text(self, value) -> Markup:
+        found = self.pick(value)
+        if found is None:
+            return Markup("")
+        copy, other = found
+        if other is None:
+            return escape(copy)
+        return Markup('<span lang="{}" dir="{}">{}</span>').format(other, direction(other), copy)
+
+    def plain(self, value) -> str:
+        found = self.pick(value)
+        return found[0] if found else ""
+
+    def rich(self, value, anchors: str | None = None) -> Markup:
+        """Written copy, cleaned. `anchors`: an id prefix that gives the headings inside ids
+        (`<prefix>-1`, `-2`, …), for a table of contents or a link to a part of the text."""
+        found = self.pick(value, rich=True)
+        if found is None:
+            return Markup("")
+        cleaned = self._clean(found[0])
+        if anchors:
+            numbers = iter(range(1, 1000))
+            cleaned = _HEADING.sub(lambda m: f'<{m[1]} id="{escape(anchors)}-{next(numbers)}">', cleaned)
+        markup = Markup(cleaned)
+        if found[1] is None:
+            return markup
+        return Markup('<div lang="{}" dir="{}">{}</div>').format(found[1], direction(found[1]), markup)
+
+    def _clean(self, markup: str) -> str:
+        """Rich text is sanitized when it is saved; it is sanitized again here, and links inside
+        it to the site's own pages are placed under this site's address."""
+        def attribute(tag, name, val):
+            if name == "href" and val.startswith("/") and not val.startswith("//"):
+                return self.internal(val)
+            return val
+
+        return nh3.clean(markup, tags=_RICH_TAGS, attributes={"a": {"href"}},
+                         attribute_filter=attribute, url_schemes={"https", "http", "mailto", "tel"},
+                         link_rel="noopener", strip_comments=True)
+
+    def ui(self, key: str, **values) -> str:
+        words = UI[key]
+        text = words.get(self.lang) or words["en"]
+        return text.format(**values) if values else text
+
+    def money(self, amount, currency) -> str:
+        from app.framework.storefront_values import money_display, money_value
+        try:
+            return money_display(money_value(str(amount), currency), self.lang)
+        except Exception:  # a value a provider should never send: drawn as nothing, not an error page
+            return ""
+
+    def media_file(self, media) -> str | None:
+        if not isinstance(media, dict):
+            return None
+        by_lang = media.get("by_lang") if isinstance(media.get("by_lang"), dict) else {}
+        own = by_lang.get(self.lang)
+        file = own["file"] if isinstance(own, dict) and isinstance(own.get("file"), str) else media.get("file")
+        return file if isinstance(file, str) and UPLOAD.match(file) and ".." not in file else None
+
+    # Links -----------------------------------------------------------------------------------
+    def internal(self, path: str) -> str:
+        """A path of this site as a visitor's address: under the site's base, in this language.
+        Until clean addresses (PLAN M1-09), languages other than the default ride on ?lang=."""
+        path = path if path.startswith("/") else "/" + path
+        out = (self.link_base.rstrip("/") + ("" if path == "/" else path)) or "/"
+        if self.lang != self.default:
+            out += ("&" if "?" in out else "?") + "lang=" + self.lang
+        return out
+
+    def href(self, to) -> tuple[str, bool] | None:
+        """(address, is outside the site) for a link target, or None when it does not resolve."""
+        if not isinstance(to, dict):
+            return None
+        kind = to.get("kind")
+        if kind == "page":
+            path = self.pages.get(to.get("page"))
+            return (self.internal("/" + path if path else "/"), False) if path is not None else None
+        if kind == "template":
+            route = TEMPLATE_ROUTES.get(to.get("template"))
+            if not route or (self.served is not None and route != "/" and route.strip("/") not in self.served):
+                return None
+            return self.internal(route), False
+        if kind == "record":
+            found = self.record_href(to.get("source"), to.get("id")) if self.record_href else None
+            return (found, False) if found else None
+        if kind == "anchor":
+            return ("#" + to["section"], False) if isinstance(to.get("section"), str) else None
+        if kind == "whatsapp":
+            base = self.contacts.get("whatsapp")
+            if not (isinstance(base, str) and allowed_outside(base)):
+                return None
+            message = self.plain(to.get("text"))
+            if message:
+                base += ("&" if "?" in base else "?") + "text=" + quote(message)
+            return base, True
+        if kind == "phone":
+            number = to.get("number") or self.contacts.get("phone")
+            return ("tel:" + re.sub(r"[^+\d]", "", number), False) if isinstance(number, str) and number else None
+        if kind == "email":
+            address = to.get("address") or self.contacts.get("email")
+            return ("mailto:" + address, False) if isinstance(address, str) and address else None
+        if kind == "map":
+            url = self.contacts.get("map")
+            return (url, True) if isinstance(url, str) and allowed_outside(url) else None
+        if kind == "outside":
+            url = to.get("url")
+            return (url, True) if allowed_outside(url) else None
+        return None
+
+    def link(self, value) -> dict | None:
+        if not isinstance(value, dict):
+            return None
+        target = self.href(value.get("to"))
+        label = self.text(value.get("label"))
+        if target is None or not label:
+            return None
+        return {"href": target[0], "external": target[1], "label": label, "style": value.get("style") or "link"}
+
+
+# ---- Sections ---------------------------------------------------------------------------------
+
+def _normal(kind, value):
+    """A stored value as a template reads it: lists as items with every declared field (None when
+    missing), so a template never meets a missing key."""
+    if isinstance(kind, List):
+        if not isinstance(value, list):
+            return []
+        return [{"id": it.get("id"), **{k: _normal(sub, it.get(k)) for k, sub in kind.item.items()}}
+                for it in value if isinstance(it, dict)]
+    return value
+
+
+def _headings(t: SectionType, has_h1: bool) -> dict[str, str]:
+    """The heading tags this section draws with: as declared, one level up in the h1 section."""
+    out = {}
+    for path, tag in t.headings.items():
+        level = int(tag[1]) - (1 if has_h1 else 0)
+        out[path] = f"h{max(1, level)}"
+    return out
+
+
+def _draws_title(t: SectionType, v: Variant, section: dict, page: PageRender) -> bool:
+    return "title" in v.renders and "title" in t.headings and page.shown((section.get("content") or {}).get("title"))
+
+
+@dataclass
+class _Section:
+    type: SectionType
+    section: dict
+    variant: Variant
+    phone: Variant | None
+
+
+def _prepare(section, types: Mapping[str, SectionType], page: PageRender) -> _Section | None:
+    """The section as it will be drawn on this page, or None when it is not drawn at all: its type
+    is not offered (a module switched off), it is not in this language, or it cannot be upgraded."""
+    if not isinstance(section, dict):
+        return None
+    t = types.get(section.get("type"))
+    if t is None:
+        return None
+    if section.get("type_version") != t.version:
+        try:
+            section = upgrade_section(t, section)
+        except (UpgradeError, KeyError, TypeError, ValueError) as err:
+            log.warning("section %s cannot be upgraded: %s", section.get("id"), err)
+            return None
+    languages = section.get("languages")
+    if isinstance(languages, list) and page.lang not in languages:
+        return None
+    v = live_variant(t, section.get("variant"))
+    if v is None:
+        return None
+    phone = live_variant(t, section.get("variant_phone")) if section.get("variant_phone") else None
+    if phone is not None and (not phone.phone_alternative or phone.id == v.id):
+        phone = None
+    return _Section(t, section, v, phone)
+
+
+def _draw_variant(s: _Section, v: Variant, page: PageRender, *, uid: str, has_h1: bool) -> str:
+    t, section = s.type, s.section
+    stored = section.get("content") if isinstance(section.get("content"), dict) else {}
+    content = {}
+    for key, kind in t.content.items():
+        value = _normal(kind, stored.get(key)) if key in v.renders else None
+        if isinstance(kind, List) and value:
+            cap = v.capacity(key)
+            value = value[:cap] if cap else value
+        content[key] = value
+    settings = {k: None for k in t.settings}
+    settings.update(t.settings_defaults())
+    settings.update({k: val for k, val in (section.get("settings") or {}).items() if k in t.settings})
+    for css in _type_css(t, v):
+        if css not in page.css:
+            page.css.append(css)
+    page.runtime.update(v.runtime)
+    template = environment().get_template(str(t.folder / f"{v.id}.html"))
+    return template.render(
+        P=page, c=content, h=_headings(t, has_h1), ids={"base": uid, "title": uid + "-title"},
+        s={"id": section["id"], "type": t.id, "variant": v.id, "settings": settings,
+           "data": page.data.get(section["id"], {})})
+
+
+def _motion(s: _Section) -> str:
+    stored = s.section.get("motion") if isinstance(s.section.get("motion"), dict) else {}
+    return " ".join(f"{slot}:{stored.get(slot, 'theme')}" for slot in s.variant.motion.slots)
+
+
+def draw_section(s: _Section, page: PageRender, *, has_h1: bool = False) -> str:
+    sid = s.section["id"]
+    show_on = s.section.get("show_on") or ["phone", "computer"]
+    surface = (s.section.get("settings") or {}).get("surface") or s.type.settings_defaults().get("surface")
+    classes = ["mz-s", f"mz-s--{s.type.id}", f"mz-v--{s.variant.id}"]
+    if surface:
+        classes.append(f"mz-surface-{surface}")
+    if show_on == ["phone"]:
+        classes.append("mz-only-phone")
+    elif show_on == ["computer"]:
+        classes.append("mz-only-computer")
+    inner = _draw_variant(s, s.variant, page, uid=sid, has_h1=has_h1)
+    if s.phone is not None:
+        inner = (f'<div class="mz-v-computer">{inner}</div><div class="mz-v-phone">'
+                 f'{_draw_variant(s, s.phone, page, uid=sid + "-p", has_h1=has_h1)}</div>')
+    attrs = [f'id="{escape(sid)}"', f'class="{escape(" ".join(classes))}"',
+             f'data-mz-type="{escape(s.type.id)}"', f'data-mz-variant="{escape(s.variant.id)}"']
+    if _draws_title(s.type, s.variant, s.section, page):
+        attrs.append(f'aria-labelledby="{escape(sid)}-title"')
+    motion = _motion(s)
+    if motion:
+        attrs.append(f'data-mz-motion="{escape(motion)}"')
+    return f"<section {' '.join(attrs)}>{inner}</section>"
+
+
+def _plain_text(markup: str) -> str:
+    return _SPACE.sub(" ", _TAG.sub(" ", markup)).strip()
+
+
+def _description(sections: list[_Section], page: PageRender) -> str:
+    """The first words of the page's own copy, for search results and shares."""
+    for s in sections:
+        stored = s.section.get("content") or {}
+        for key in ("lead", "body", "items"):
+            value = stored.get(key)
+            if key == "items" and isinstance(value, list) and value:
+                value = value[0].get("a") if isinstance(value[0], dict) else None
+            found = page.pick(value, rich=True)
+            if found:
+                text = _plain_text(found[0])
+                return text if len(text) <= DESCRIPTION_MAX else text[:DESCRIPTION_MAX - 1].rsplit(" ", 1)[0] + "…"
+    return ""
+
+
+_DOCUMENT = (
+    '<!doctype html>\n<html lang="{lang}" dir="{dir}"{runtime}>\n<head>\n<meta charset="utf-8">\n'
+    '<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>{title}</title>\n{head}'
+    '<style>{css}</style>\n</head>\n<body class="mz-site mz-theme-{theme}">\n'
+    '<a class="mz-skip" href="#mz-main">{skip}</a>\n{header}\n<main id="mz-main" tabindex="-1">{h1}{main}</main>\n'
+    '{footer}{phone}{overlays}</body>\n</html>\n')
+
+
+def _fallback_header(site: dict, page: PageRender, home: str | None) -> str:
+    """The header while a site has no header group yet: its name or logo, and its languages."""
+    identity = site.get("identity") if isinstance(site.get("identity"), dict) else {}
+    logo = page.media_file(identity.get("logo"))
+    name = page.text(identity.get("name"))
+    brand = (Markup('<img src="{}" alt="{}">').format(logo, page.plain(identity.get("name"))) if logo else name)
+    if not brand:
+        brand_html = Markup("<span></span>")  # keeps the languages at the end of the bar
+    elif home is not None:
+        brand_html = Markup('<a class="mz-brand" href="{}">{}</a>').format(home, brand)
+    else:
+        brand_html = Markup('<span class="mz-brand">{}</span>').format(brand)
+    links = []
+    for lang in page.languages:
+        if lang == page.lang:
+            continue
+        href = page.path + ("" if lang == page.default else ("&" if "?" in page.path else "?") + "lang=" + lang)
+        links.append(Markup('<a href="{}" hreflang="{}" lang="{}" dir="{}">{}</a>').format(
+            href, lang, lang, direction(lang), LANGUAGE_NAMES.get(lang, lang)))
+    nav = (Markup('<nav class="mz-langs" aria-label="{}">{}</nav>').format(page.ui("languages"), Markup("").join(links))
+           if links else Markup(""))
+    return str(Markup('<header class="mz-g mz-g--header"><div class="mz-wrap mz-bar">{}{}</div></header>')
+               .format(brand_html, nav))
+
+
+def _group(name: str, doc, types, page: PageRender) -> str:
+    sections = [s for s in (_prepare(x, types, page) for x in (doc or {}).get("sections") or []) if s]
+    if not sections:
+        return ""
+    tag = {"header": "header", "footer": "footer"}.get(name, "div")
+    return f'<{tag} class="mz-g mz-g--{name}">' + "".join(draw_section(s, page) for s in sections) + f"</{tag}>"
+
+
+def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType], title: dict | None = None,
+                site: dict | None = None, groups: Mapping[str, dict] | None = None, canonical: str | None = None,
+                home: str | None = None, indexable: bool = False) -> str:
+    """The whole HTML document for one schema-2 page, template or group in `page.lang`.
+    `indexable`: «يظهر في جوجل» is on for this site and page (the visitor route decides, as it
+    does for schema-1 pages); otherwise the page says noindex."""
+    site = site if isinstance(site, dict) else {}
+    groups = groups or {}
+    sections = [s for s in (_prepare(x, types, page) for x in doc.get("sections") or []) if s]
+    owner = None
+    if doc.get("kind") == "template":
+        core = TEMPLATES.get(doc.get("template"))
+        owner = next((s for s in sections if s.type.id == core), None)
+    elif sections:
+        owner = sections[0]
+    h1_owner = owner if owner is not None and _draws_title(owner.type, owner.variant, owner.section, page) else None
+    main = "".join(draw_section(s, page, has_h1=s is h1_owner) for s in sections)
+
+    identity = site.get("identity") if isinstance(site.get("identity"), dict) else {}
+    page_title = page.plain(title) or page.plain(identity.get("name"))
+    site_name = page.plain(identity.get("name"))
+    h1 = "" if h1_owner is not None else str(Markup('<h1 class="mz-sr">{}</h1>').format(page_title))
+    header = _group("header", groups.get("header"), types, page) or _fallback_header(site, page, home)
+    parts = {name: _group(name, groups.get(name), types, page) for name in ("footer", "phone", "overlays")}
+
+    head = []
+    from .render import INDEX_ROBOTS
+    head.append(Markup('<meta name="robots" content="{}">\n').format(INDEX_ROBOTS if indexable else "noindex"))
+    description = _description(sections, page)
+    if description:
+        head.append(Markup('<meta name="description" content="{}">\n').format(description))
+    if canonical:
+        # `canonical` is the default language's address; each language is its own page.
+        def in_lang(lang):
+            return canonical if lang == page.default else canonical + ("&" if "?" in canonical else "?") + "lang=" + lang
+        head.append(Markup('<link rel="canonical" href="{}">\n').format(in_lang(page.lang)))
+        if len(page.languages) > 1:
+            head += [Markup('<link rel="alternate" hreflang="{}" href="{}">\n').format(lang, in_lang(lang))
+                     for lang in page.languages]
+            head.append(Markup('<link rel="alternate" hreflang="x-default" href="{}">\n').format(canonical))
+        head.append(Markup('<meta property="og:url" content="{}">\n').format(in_lang(page.lang)))
+    icon = page.media_file(identity.get("icon"))
+    if icon:
+        head.append(Markup('<link rel="icon" href="{}">\n').format(icon))
+    full_title = page_title if not site_name or site_name == page_title else f"{page_title} · {site_name}"
+    head.append(Markup('<meta property="og:type" content="website">\n<meta property="og:title" content="{}">\n')
+                .format(full_title))
+    if description:
+        head.append(Markup('<meta property="og:description" content="{}">\n').format(description))
+    if site_name:
+        head.append(Markup('<meta property="og:site_name" content="{}">\n').format(site_name))
+    base_css = _css_file(str(SECTIONS_DIR / "_base.css"))
+    from .render import _font_faces  # the self-hosted faces of today's renderer, until M1-11's list
+    css = _font_faces("plex-arabic") + base_css + "".join(page.css)
+    runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
+    theme = (site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None
+    return _DOCUMENT.format(
+        lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
+        head="".join(head), css=css.replace("</", "<\\/"), theme=escape(theme or "classic"),
+        skip=escape(page.ui("skip")), header=header, h1=h1, main=main, **parts)
+
+
+# ---- Data -----------------------------------------------------------------------------------
+
+async def resolve_data(runtime, context, sections, link_base: str = "") -> dict[str, dict[str, list[dict]]]:
+    """Each section's `data` bindings read through the module providers (D19): section id →
+    slot → rows. `query` reads the source's own order, `pick` the owner's ids in the owner's
+    order; `route` and `context` bindings arrive with the record templates (PLAN M2). A source
+    that is not offered (its module switched off) leaves its slot empty."""
+    from app.framework.storefront_runtime import SourceUnavailable
+
+    out: dict[str, dict[str, list[dict]]] = {}
+    for section in sections:
+        data = section.get("data") if isinstance(section, dict) else None
+        for slot, binding in (data or {}).items():
+            rows: list[dict] = []
+            module, _, source = str(binding.get("source", "")).partition(".")
+            mode = binding.get("mode")
+            if mode in ("query", "pick"):
+                try:
+                    declared = runtime.declaration(context, module, source)
+                    limit = declared["max_items"] if mode == "pick" else min(binding.get("limit") or declared["max_items"],
+                                                                             declared["max_items"])
+                    items = await runtime.items(context, module, source, limit)
+                    links = await runtime.item_links(context, module, source, items)
+                except SourceUnavailable as err:
+                    log.info("section %s slot %s: %s", section.get("id"), slot, err)
+                    items, links = (), {}
+                for item in items:
+                    target = links.get(item.key)
+                    href = None
+                    if isinstance(target, str) and target:
+                        href = link_base.rstrip("/") + (target if target.startswith("/") else "/" + target)
+                    rows.append({"key": item.key, **dict(item.values), "href": href})
+                if mode == "pick":
+                    by_key = {r["key"]: r for r in rows}
+                    rows = [by_key[k] for k in binding.get("ids") or [] if k in by_key]
+            out.setdefault(section["id"], {})[slot] = rows
+    return out
+
+
+def has_data_bindings(doc) -> bool:
+    """Whether a schema-2 document reads ERP records anywhere."""
+    return is_schema2(doc) and any(isinstance(s, dict) and s.get("data") for s in doc.get("sections") or [])
+
+
+# ---- A visitor's page -------------------------------------------------------------------------
+
+async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: str, path: str,
+                      canonical: str | None, contacts: Mapping[str, str] | None = None,
+                      served: set[str] | None = None, allow_data: bool = False, indexable: bool = False) -> str:
+    """A published schema-2 page for an anonymous visitor: the site document, the groups and the
+    page map as published, the page drawn in the requested language when the site has it.
+    `served`: the page paths a visitor can open on this host; links to other pages are not drawn."""
+    from sqlalchemy import text
+
+    from app.framework.activation import get_active_modules
+
+    from .sections import registry
+
+    rows = (await db.execute(text(
+        "SELECT id, kind, template, slug, is_home, published_tree FROM site_pages"
+        " WHERE tenant_id = :t AND kind <> 'template' AND status = 'published' AND published_tree IS NOT NULL"
+    ), {"t": tenant_id})).all()
+    site = next((r.published_tree for r in rows if r.kind == "site"), None)
+    groups = {r.template: r.published_tree for r in rows if r.kind == "group"}
+    served = served if served is not None else {r.slug for r in rows if r.kind == "page"}
+    pages = {str(r.id): ("" if r.is_home else r.slug) for r in rows if r.kind == "page" and r.slug in served}
+    has_home = any(r.kind == "page" and r.is_home and r.slug in served for r in rows)
+    titles = page_row.titles if isinstance(page_row.titles, dict) else {}
+    languages = languages_of(site) or tuple(k for k in titles if isinstance(k, str)) or ("ar",)
+    chosen = lang if lang in languages else languages[0]
+    types = registry().available(await get_active_modules(db))
+    page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, pages=pages,
+                      served=frozenset(served), contacts=dict(contacts or {}))
+    doc = page_row.published_tree
+    if allow_data and chosen in ("ar", "en") and has_data_bindings(doc):
+        from app.framework.storefront_runtime import SourceContext
+
+        from .storefront.registry import collection_registry
+        context = SourceContext(tenant_id, chosen, frozenset(await get_active_modules(db)), audience="public")
+        page.data = await resolve_data(collection_registry(db), context, doc["sections"], link_base)
+    home = page.internal("/") if has_home else None
+    return render_page(doc, page, types=types, title=titles, site=site, groups=groups, canonical=canonical, home=home,
+                       indexable=indexable)

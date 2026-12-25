@@ -19,11 +19,34 @@ platform type or in `<module>/site/sections/` for a module's (offered only while
 
 - `__init__.py` (empty) and `section.py` defining `SECTION = SectionType(...)`;
 - `presets/<id>.json`: `{name: {ar, en}, variant, content, settings}`, at least one;
-- `fixtures/v<version>.json`: one whole section per schema version, kept when the version goes up.
+- `fixtures/v<version>.json`: one whole section per schema version, kept when the version goes up;
+- `<variant>.html`: one Jinja template per current variant (a missing one makes the type broken),
+  plus optional `section.css` and `<variant>.css` written against the `--mz-*` tokens.
 
 `tests/test_site_sections.py` checks every type: its declaration, that each fixture upgrades to the
 current version and passes the publish checks, that each preset is publishable and stored clean,
 and that switching to any variant and back keeps the content byte for byte.
+`tests/test_site_assemble.py` draws every variant of every type in Arabic and English.
+
+## Variant templates
+
+The page assembler (`site/assemble.py`) renders a template in a sandboxed, autoescaped Jinja
+environment with undefined names refused. A template receives:
+
+| Name | Holds |
+|---|---|
+| `c` | The content fields, `None` for those the variant does not render; lists cut to its `items_max`. |
+| `s` | `id`, `type`, `variant`, `settings` (defaults filled in) and `data` (slot → provider rows). |
+| `h` | The heading tag of each declared heading (`h.title`, `h["items.q"]`), one level up in the section that holds the page's `h1`. |
+| `ids` | `base` and `title`: ids unique on the page (the phone variant gets its own). |
+
+Copy goes through `| tx` (text), `| rich` (written copy, cleaned again) and `| plain` (an
+attribute); `x is shown` says whether a field has copy in the page's language. Links go through
+`partials/link.html`, which draws nothing when the target does not resolve. The shared partials in
+`_partials/` (heading, link, media, price, rating, status rail, product card) are imported
+`with context`. The platform draws the `<section>` around the template, the skip link, `<main>` and
+the groups; `_base.css` holds the skeleton, the surfaces and the `classic` tokens. Templates never
+carry a `<script>`: behaviour comes from the runtime modules a variant names (PLAN M1-13).
 
 ## Changing a type
 

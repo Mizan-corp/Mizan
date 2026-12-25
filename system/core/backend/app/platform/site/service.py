@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework.manifest import page_problems, page_url
 from app.platform.site.data_reads import data_read_sources, has_data_reads
+from app.platform.site.assemble import has_data_bindings
 from app.platform.site.documents import clean_document, document_problems, is_schema2, place_problems
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
@@ -1231,8 +1232,12 @@ async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, ena
     page = await get_page(db, page_id, locked=True)
     if page.status != "published" or page.published_tree is None:
         raise HTTPException(409, "Publish the page before changing connected-data access")
-    if enabled and (page.kind != "page" or is_schema2(page.published_tree)):
-        raise HTTPException(409, "This page is built from sections, which the public site can't show yet")
+    if enabled and page.kind != "page":
+        raise HTTPException(409, "Only pages have an address; templates, groups and the site document are part of every page")
+    if enabled and is_schema2(page.published_tree):
+        # Data approvals for pages built from sections move to the site with the «انشر» press
+        # (ADR-021 D7, PLAN M1-31); until then they read no business data in public.
+        raise HTTPException(409, "Connected data for pages built from sections comes with the site-wide publish")
     slug = await _site_slug(db)
     host = _require_public_host(slug)
     if enabled:
@@ -1352,10 +1357,12 @@ async def set_public_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bo
     page = await get_page(db, page_id, locked=True)
     if enabled and (page.status != "published" or page.published_tree is None):
         raise HTTPException(409, "Publish the page before making it public")
-    if enabled and (page.kind != "page" or is_schema2(page.published_tree)):
-        # Schema-2 documents are served by the section renderer (ADR-021, PLAN M1-04); until it
-        # lands, the schema-1 visitor route must never be pointed at one.
-        raise HTTPException(409, "This page is built from sections, which the public site can't show yet")
+    if enabled and page.kind != "page":
+        raise HTTPException(409, "Only pages have an address; templates, groups and the site document are part of every page")
+    if enabled and has_data_bindings(page.published_tree):
+        # The page assembler serves sections in synthetic scope only without ERP records, like
+        # the bound nodes of schema-1 pages below.
+        raise HTTPException(409, "Pages that read business data cannot be made public in synthetic scope")
     if enabled and _has_bound_node(page.published_tree):
         # publish() already refuses bound trees; this guards pages published
         # before that rule or through any other path. Synthetic scope serves
@@ -1388,7 +1395,9 @@ async def set_public_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bo
                                     "The ordinary availability toggle cannot change a managed activation; its current state is unchanged.")
             raise HTTPException(409, "This address has a managed connected-data activation, currently disabled. "
                                 "Re-enabling public access needs the separately approved operation; the ordinary toggle leaves it unchanged.")
-        problems = synthetic_scope_violations(page.published_tree, host)
+        # Sections hold only uploaded files and outside addresses from the trusted list (checked at
+        # save and publish), and the assembler resolves every link again when it draws the page.
+        problems = [] if is_schema2(page.published_tree) else synthetic_scope_violations(page.published_tree, host)
         if problems:
             raise HTTPException(422, "This page cannot be made public: it references " + ", ".join(problems)
                                 + f". Public pages in synthetic scope only allow addresses on {host} or relative links. "

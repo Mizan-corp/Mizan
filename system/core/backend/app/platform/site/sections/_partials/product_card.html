@@ -1,0 +1,14 @@
+{#- One product as a card (CATALOGUE §2): photo, name, price and a badge. `p` is a provider row:
+    name, href, media, price {amount, currency, compare_at}, badge, rating, reviews. -#}
+{% from "partials/media.html" import media with context %}
+{% from "partials/price.html" import price with context %}
+{% from "partials/rating.html" import rating with context %}
+{% macro product_card(p, tag="h3") -%}
+<article class="mz-card mz-product-card">
+{%- if p.get("media") %}<div class="mz-card-media">{{ media(p.media, decorative=true) }}</div>{% endif %}
+{%- if p.get("badge") is shown %}<span class="mz-badge">{{ p.badge | tx }}</span>{% endif %}
+<{{ tag }} class="mz-card-title">{% if p.get("href") %}<a class="mz-card-link" href="{{ p.href }}">{{ p.name | tx }}</a>{% else %}{{ p.name | tx }}{% endif %}</{{ tag }}>
+{%- if p.get("rating") is not none %}{{ rating(p.rating, p.get("reviews")) }}{% endif %}
+{%- if p.get("price") %}{{ price(p.price.amount, p.price.currency, p.price.get("compare_at")) }}{% endif %}
+</article>
+{%- endmacro %}

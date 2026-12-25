@@ -1,0 +1,6 @@
+{#- The heading in one column and the prose in the other; stacked on phones. -#}
+{% from "partials/heading.html" import section_heading with context %}
+<div class="mz-wrap mz-rt mz-rt--split">
+{{ section_heading(c, h.title, ids.title) }}
+{%- if c.body is shown %}<div class="mz-prose">{{ c.body | rich(ids.base if s.settings.anchors else none) }}</div>{% endif %}
+</div>

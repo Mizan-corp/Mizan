@@ -1,0 +1,11 @@
+{#- allwirya.live's guides FAQ: every answer open under its question. -#}
+{% from "partials/heading.html" import section_heading with context %}
+<div class="mz-wrap mz-faq mz-faq--open{% if s.settings.columns == 2 %} mz-faq--two{% endif %}">
+{{ section_heading(c, h.title, ids.title) }}
+<dl class="mz-faq-items">
+{%- for item in c["items"] or [] %}
+<div class="mz-faq-item"><dt class="mz-faq-q"><{{ h["items.q"] }} class="mz-faq-qtext">{{ item.q | tx }}</{{ h["items.q"] }}></dt>
+<dd class="mz-faq-a mz-prose">{{ item.a | rich }}</dd></div>
+{%- endfor %}
+</dl>
+</div>

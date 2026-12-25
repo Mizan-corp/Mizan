@@ -2,7 +2,8 @@
 
 Platform types live in `site/sections/<type>/`; a module's types in
 `<module folder>/site/sections/<type>/` and are offered only while that module is active in the
-workspace. A folder holds `section.py` (SECTION = SectionType(...)), `presets/*.json` and
+workspace. A folder holds `section.py` (SECTION = SectionType(...)), one `<variant>.html` Jinja
+template per current variant, optional `section.css` and `<variant>.css`, `presets/*.json` and
 `fixtures/v<version>.json`. A type that fails its declaration checks is left out and reported in
 `errors`, the way the module registry reports a broken manifest; the tests fail on any entry.
 """
@@ -75,12 +76,17 @@ def load(folders: list[tuple[str | None, str, Path]] | None = None) -> Registry:
         except (OSError, ValueError) as err:
             problems.append(f"{dotted}: cannot read presets or fixtures ({err})")
             presets, fixtures = [], {}
+        if not problems:
+            # The assembler draws every current variant; a missing template is a broken type.
+            problems += [f"{dotted}: variant {v.id!r} has no template {v.id}.html"
+                         for v in t.live_variants if not (folder / f"{v.id}.html").is_file()]
         if problems:
             reg.errors += problems
             continue
         t.module = module_id
         t.presets = [{"id": stem, **data} for stem, data in presets]
         t.fixtures = fixtures
+        t.folder = folder
         reg.types[t.id] = t
     return reg
 

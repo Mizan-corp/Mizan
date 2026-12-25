@@ -2,6 +2,7 @@
 groups saved, checked and published by the same draft, publish and revision machinery as schema-1
 pages. Needs the database (DATABASE_URL), like test_site_storage.py."""
 import copy
+import json
 import os
 import uuid
 
@@ -166,16 +167,43 @@ async def test_templates_and_groups(workspace):
 
 
 @pytestmark_db
-async def test_a_schema2_page_cannot_be_made_public_before_its_renderer(workspace):
+async def test_a_schema2_page_is_made_public_without_business_data(workspace, monkeypatch):
+    """The page assembler serves sections (PLAN M1-04): a page built from them can be made
+    public. A page that reads ERP records cannot in synthetic scope, and connected data for
+    sections waits for the site-level approvals (PLAN M1-31)."""
     from fastapi import HTTPException
+    from sqlalchemy import text
 
+    from app.core.config import settings
     from app.platform.site import service
 
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "sites-docs.example")
     db = workspace
-    page = await service.create_page(db, slug="faq", titles=TITLES, tree=document(fixture("faq", "s_publicfaq01")))
-    await service.publish(db, page.id, None)
+    slug = f"faq-{uuid.uuid4().hex[:8]}"
+    page = await service.create_page(db, slug=slug, titles=TITLES, tree=document(fixture("faq", "s_publicfaq01")))
+    page_id = page.id
+    await service.publish(db, page_id, None)
+    out = await service.set_public_access(db, page_id, enabled=True, commit=False)
+    assert out["enabled"] and out["url"].endswith(f"/{slug}")
     with pytest.raises(HTTPException) as exc:
-        await service.set_public_access(db, page.id, enabled=True)
+        await service.set_connected_data_access(db, page_id, enabled=True, commit=False,
+                                                audience_version=service.AUDIENCE_POLICY_CONNECTED)
+    assert exc.value.status_code == 409
+
+    bound = document(dict(fixture("faq", "s_publicfaq01"), data={"items": {"source": "inventory.products", "mode": "query"}}))
+    await db.execute(text("UPDATE site_pages SET published_tree = CAST(:t AS jsonb) WHERE id = :id"),
+                     {"t": json.dumps(bound), "id": page_id})
+    db.expire_all()
+    with pytest.raises(HTTPException) as exc:
+        await service.set_public_access(db, page_id, enabled=True, commit=False)
+    assert exc.value.status_code == 409 and "business data" in exc.value.detail
+
+    footer = await service.create_page(db, slug=None, titles={"ar": "الفوتر"}, kind="group", template="footer")
+    footer_id = footer.id
+    await service.save_draft(db, footer_id, tree=document(kind="group", template="footer"))
+    await service.publish(db, footer_id, None)
+    with pytest.raises(HTTPException) as exc:
+        await service.set_public_access(db, footer_id, enabled=True, commit=False)
     assert exc.value.status_code == 409
 
 

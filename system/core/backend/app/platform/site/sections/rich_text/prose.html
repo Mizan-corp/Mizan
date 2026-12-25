@@ -1,0 +1,7 @@
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/link.html" import link_to with context %}
+<div class="mz-wrap mz-rt mz-rt--{{ s.settings.width }}">
+{{ section_heading(c, h.title, ids.title) }}
+{%- if c.body is shown %}<div class="mz-prose">{{ c.body | rich(ids.base if s.settings.anchors else none) }}</div>{% endif %}
+{%- if c.links %}<p class="mz-actions">{% for it in c.links %}{{ link_to(it.link) }}{% endfor %}</p>{% endif %}
+</div>

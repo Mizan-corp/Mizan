@@ -1,0 +1,10 @@
+{#- A price in the shop's currency, with the old price struck through when there is one. -#}
+{% macro price(amount, currency, compare_at=none) -%}
+{% set now = money(amount, currency) %}
+{%- if now -%}
+<span class="mz-price"><bdi class="mz-price-now">{{ now }}</bdi>
+{%- set was = money(compare_at, currency) if compare_at else none %}
+{%- if was %} <s class="mz-price-was"><span class="mz-sr">{{ ui("was") }} </span><bdi>{{ was }}</bdi></s>{% endif -%}
+</span>
+{%- endif -%}
+{%- endmacro %}
