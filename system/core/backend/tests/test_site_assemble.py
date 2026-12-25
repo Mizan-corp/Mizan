@@ -28,7 +28,7 @@ from app.platform.site.sections.kinds import List, RichText, Text
 
 PAGE_ID = '0b6f3c1e-8a3d-4f7e-9a51-2c1d4e5f6a7b'
 SITE = {'schema': 2, 'theme': {'id': 'classic', 'overrides': {}},
-        'identity': {'name': {'ar': 'متجر الوريا', 'en': 'Allwirya'}},
+        'identity': {'name': {'ar': 'متجر تجريبي', 'en': 'Example shop'}},
         'languages': {'list': ['ar', 'en'], 'default': 'ar'}}
 TITLE = {'ar': 'عن المتجر', 'en': 'About us'}
 
@@ -120,7 +120,7 @@ class EveryVariantTests(unittest.TestCase):
         html = draw(doc(fixture('faq', variant='open-list')), 'en')
         self.assertNotIn('Before you order', html)
         self.assertNotIn('Ask on WhatsApp', html)
-        self.assertIn('Is the check-up paid?', html)
+        self.assertIn('Do you check the device first?', html)
         html = draw(doc(fixture('faq')), 'en')
         self.assertIn('Before you order', html)
         self.assertIn('Ask on WhatsApp', html)
@@ -133,7 +133,7 @@ class SkeletonTests(unittest.TestCase):
 
     def test_document_language_direction_and_title(self):
         self.assertTrue(self.html.startswith('<!doctype html>\n<html lang="ar" dir="rtl"'))
-        self.assertIn('<title>عن المتجر · متجر الوريا</title>', self.html)
+        self.assertIn('<title>عن المتجر · متجر تجريبي</title>', self.html)
         en = draw(doc(fixture('faq')), 'en')
         self.assertTrue(en.startswith('<!doctype html>\n<html lang="en" dir="ltr"'))
         self.assertIn('<meta name="description" content="If your question isn', en)
@@ -167,7 +167,7 @@ class SkeletonTests(unittest.TestCase):
         self.assertIn('class="mz-s mz-s--faq mz-v--accordion mz-surface-soft"', self.html)
 
     def test_the_header_without_a_header_group(self):
-        self.assertIn('<a class="mz-brand" href="/site/acme">متجر الوريا</a>', self.html)
+        self.assertIn('<a class="mz-brand" href="/site/acme">متجر تجريبي</a>', self.html)
         self.assertIn('<a href="/site/acme/about?lang=en" hreflang="en" lang="en" dir="ltr">English</a>', self.html)
         en = draw(doc(fixture('faq')), 'en')
         self.assertIn('<a href="/site/acme/about" hreflang="ar" lang="ar" dir="rtl">العربية</a>', en)
@@ -184,7 +184,7 @@ class SkeletonTests(unittest.TestCase):
         self.assertIn('<link rel="alternate" hreflang="ar" href="https://acme.example/site/acme/about">', html)
         self.assertIn('<link rel="alternate" hreflang="en" href="https://acme.example/site/acme/about?lang=en">', html)
         self.assertIn('<link rel="alternate" hreflang="x-default" href="https://acme.example/site/acme/about">', html)
-        self.assertIn('<meta property="og:title" content="About us · Allwirya">', html)
+        self.assertIn('<meta property="og:title" content="About us · Example shop">', html)
 
     def test_css_is_the_base_and_the_types_on_the_page(self):
         css = self.html[self.html.index('<style>'):self.html.index('</style>')]
@@ -207,8 +207,8 @@ class LanguageTests(unittest.TestCase):
         s['content']['items'][0]['q'].pop('en')
         s['content']['items'][0]['a'].pop('en')
         html = draw(doc(s), 'en')
-        self.assertIn('<span lang="ar" dir="rtl">الفحص بفلوس؟</span>', html)
-        self.assertIn('<div lang="ar" dir="rtl"><p>الفحص مجاني لو صلّحت عندنا.</p></div>', html)
+        self.assertIn('<span lang="ar" dir="rtl">بتفحصوا الجهاز الأول؟</span>', html)
+        self.assertIn('<div lang="ar" dir="rtl"><p>أيوه، وبنقولك السعر قبل أي تصليح.</p></div>', html)
 
     def test_english_only_copy_is_not_shown_on_the_arabic_page(self):
         s = fixture('faq')
