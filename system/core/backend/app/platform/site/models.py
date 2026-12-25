@@ -12,7 +12,8 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, func, text
+from sqlalchemy import (Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text,
+                        UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,10 +23,22 @@ from app.platform.tenancy.context import TenantScoped
 
 class SitePage(TenantScoped, Base):
     __tablename__ = "site_pages"
-    __table_args__ = (UniqueConstraint("tenant_id", "slug", name="uq_site_pages_slug"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "slug", name="uq_site_pages_slug"),
+        CheckConstraint("(kind = 'page' AND template IS NULL AND slug IS NOT NULL) OR (kind IN ('template', 'group') "
+                        "AND template IS NOT NULL AND slug IS NULL AND NOT is_home)", name="ck_site_pages_kind"),
+        Index("uq_site_pages_template", "tenant_id", "kind", "template", unique=True,
+              postgresql_where=text("kind <> 'page'")),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    # page | template | group (ADR-021 D6). A template is the page of one system route (its name in
+    # `template`: product, cart, …) and a group a part of every page (header, phone, footer,
+    # overlays); neither has an address of its own, so only pages have a slug. One template and one
+    # group of each name per site (a partial unique index, v154).
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="page", server_default=text("'page'"))
+    template: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    slug: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Titles per language, e.g. {"ar": "…", "en": "…"} (ADR-015 D7).
     titles: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     # draft (studio only) | published (public) | archived (kept, not served; never hard-deleted)

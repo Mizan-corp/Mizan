@@ -31,3 +31,11 @@ Adding an optional field or a variant keeps the version. Renaming, splitting, re
 field raises `version` by one and adds `migrations[old] = up_old_to_new`, a pure function over one
 section dict; a removed field moves into `retired`. A removed variant stays declared with
 `replaced_by`.
+
+## Documents
+
+Sections live in schema-2 documents (`site/documents.py`): pages, templates (one per system route,
+holding exactly one core section) and groups (header, phone, footer, overlays), all rows of
+`site_pages` with `kind` and `template`. `service.check_document` runs the checks when a document
+is saved (shape, rich text cleaned, section ids unique in the site) and when it is published (also
+what is missing in the page's languages).

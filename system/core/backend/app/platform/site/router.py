@@ -7,6 +7,7 @@ workspace-scoped by the tenancy layer (TenantScoped + RLS).
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -17,15 +18,19 @@ from app.dependencies import require_perm
 from app.framework.manifest import page_card_language_gaps
 from app.platform.auth.models.user import User
 from app.platform.site import service
+from app.platform.site.documents import is_schema2
 
 pages_router = APIRouter(prefix="/site/pages", tags=["Site pages"])
 settings_router = APIRouter(prefix="/site/settings", tags=["Site settings"])
 
 
 class PageIn(BaseModel):
-    slug: str = Field(min_length=1, max_length=80)
+    # A page has an address; a template or a group (ADR-021 D6) has a name in `template` instead.
+    slug: str | None = Field(default=None, min_length=1, max_length=80)
     titles: dict[str, str]
     tree: dict | None = None
+    kind: Literal["page", "template", "group"] = "page"
+    template: str | None = Field(default=None, max_length=32)
 
 
 class TitlesIn(BaseModel):
@@ -40,7 +45,8 @@ class DraftIn(BaseModel):
 
 def _summary(page) -> dict:
     return {
-        "id": str(page.id), "slug": page.slug, "titles": page.titles, "status": page.status,
+        "id": str(page.id), "kind": page.kind, "template": page.template, "slug": page.slug,
+        "titles": page.titles, "status": page.status,
         "has_draft": page.draft_tree is not None, "published": page.published_tree is not None,
         "is_home": bool(page.is_home),
         "created_at": page.created_at.isoformat() if page.created_at else None,
@@ -52,7 +58,8 @@ def _detail(page) -> dict:
     # card_language_gaps: what the studio's publish dialog warns about before the saved draft
     # goes live. Publish copies the draft titles, so they are the languages the page will offer.
     return {**_summary(page), "draft_tree": page.draft_tree, "published_tree": page.published_tree, "edit_token": service.page_token(page),
-            "card_language_gaps": page_card_language_gaps(page.draft_tree, tuple(page.titles or {}))}
+            "card_language_gaps": [] if is_schema2(page.draft_tree)
+            else page_card_language_gaps(page.draft_tree, tuple(page.titles or {}))}
 
 
 def _draft_snapshot(snapshot) -> dict:
@@ -72,14 +79,16 @@ def _revision(rev) -> dict:
 
 
 @pages_router.get("")
-async def list_pages(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
-    return {"items": [_summary(p) for p in await service.list_pages(db)]}
+async def list_pages(kind: Literal["page", "template", "group"] = "page", db: AsyncSession = Depends(get_db),
+                     user: User = Depends(require_perm("site.manage"))):
+    return {"items": [_summary(p) for p in await service.list_pages(db, kind)]}
 
 
 @pages_router.post("", status_code=201)
 async def create_page(data: PageIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(require_perm("site.manage"))):
-    page = await service.create_page(db, slug=data.slug, titles=data.titles, tree=data.tree)
+    page = await service.create_page(db, slug=data.slug, titles=data.titles, tree=data.tree,
+                                     kind=data.kind, template=data.template)
     return _detail(page)
 
 

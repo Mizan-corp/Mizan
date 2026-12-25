@@ -63,7 +63,7 @@ def test_malformed_trees_report_nothing_instead_of_raising():
 
 
 def test_the_page_detail_carries_the_gaps_of_the_saved_draft():
-    row = SimpleNamespace(id=uuid.uuid4(), slug="shop", titles={"ar": "المتجر", "en": "Shop"}, status="published",
+    row = SimpleNamespace(id=uuid.uuid4(), kind="page", template=None, slug="shop", titles={"ar": "المتجر", "en": "Shop"}, status="published",
                           draft_tree=page({"ar": PLAN}), published_tree=None, is_home=False,
                           created_at=None, updated_at=None)
     assert _detail(row)["card_language_gaps"] == [{"node": "n_cardcol", "missing": "en", "fallback": "ar"}]

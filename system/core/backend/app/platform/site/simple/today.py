@@ -280,7 +280,7 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
         from app.platform.site.models import SitePage
 
         from . import contact_phone
-        pages = (await db.execute(select(SitePage).where(SitePage.tenant_id == tid,
+        pages = (await db.execute(select(SitePage).where(SitePage.tenant_id == tid, SitePage.kind == "page",
                                                          SitePage.status != "archived"))).scalars().all()
         found = contact_phone.survey(pages)
         if found is not None:
