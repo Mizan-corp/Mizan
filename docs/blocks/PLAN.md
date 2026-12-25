@@ -15,7 +15,7 @@ Paths use the abbreviations of the other documents: `site/` = `system/core/backe
 `website/backend/website_api/routers/`, `FE/` = `system/erp/frontend/src/`.
 
 Ids from the other documents: **D1–D20** are ADR-021's decisions, **C1–C41** the capabilities in
-[CATALOGUE.md](CATALOGUE.md) §9, **G1–G34** the gaps in [ERP-GAPS.md](ERP-GAPS.md), **R1–R26** the findings in [SYSTEM-REVIEW.md](SYSTEM-REVIEW.md).
+[CATALOGUE.md](CATALOGUE.md) §9, **G1–G35** the gaps in [ERP-GAPS.md](ERP-GAPS.md), **R1–R26** the findings in [SYSTEM-REVIEW.md](SYSTEM-REVIEW.md).
 **Q1–Q14** are the owner's answers (§11).
 
 ## 0. Conventions
@@ -329,7 +329,7 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
   - `cart`, `checkout`, `order-status`, `saved-products`, `comparison-table`;
   - `cart-drawer`, `search-overlay`, `action-bar`, `payment-chips`, `policy`.
 - **Runtime:** `cart`, `listing`, `search`, `gallery`, `carousel`, `saved`, `share`.
-- **ERP:** G21, G11, G10, G12, G13, G14, G18, G7 (orders), G9 (model only) and G15 (settings).
+- **ERP:** G21, G11, G10, G12, G35, G13, G14, G18, G7 (orders), G9 (model only) and G15 (settings).
 - **ERP screens:** Website orders, the product page, categories, delivery and payments.
 
 | Slice | What | Browser check |
@@ -337,8 +337,9 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 | M2-01 | **What is on the site (G21, Q3).** A per-record flag on products and categories with an "everything" option; the 200 cap goes. | Untick a product and it leaves the listing and search. A bench with 500 products pages correctly. |
 | M2-02 | **Categories, brands, tags, product type (G11, C29),** with the ERP categories screen: image upload, English name, slug, order, featured. | Upload a category photo in the ERP. The `category-nav` photo strip shows it. |
 | M2-03 | **Typed attributes and facets (G10, C10).** | Set RAM to 16 on two laptops. The shop's «RAM 16» facet shows both, with a count of 2. |
-| M2-04 | **Stock states (G12, C39):** low-stock threshold, lead days, the warehouses that feed the site. Public pages never show a raw count. | A product with 2 left shows «باقي 2». Lead days of 3 change the delivery estimate. |
-| M2-05 | **`product-listing` and the `listing` runtime.** Filters, sort, chips, count and pager modes, without reload, with state in the URL. Infinite scroll on phones with scroll restore. The no-JavaScript form path stays. Covers the shop, category and brand templates. | Filter, sort and page on phone and desktop; back restores the scroll position. With JavaScript off, the filters still work. (CI) |
+| M2-04 | **Stock states (G12, C39):** low-stock threshold and the warehouses that feed the site. Public pages never show a raw count. | A product with 2 left shows «باقي 2». |
+| M2-19 | **Lead time for products sold to order (G35, C39).** `lead_days_min` and `lead_days_max` per product with a shop default for «متاح بالطلب», in the ERP product form. One delivery-window function for the product page, cart, checkout and order confirmation: the zone's days, plus the lead time for lines sold to order (the longest one for a cart); the order keeps the window it promised. | A product sold to order with 2–4 days, in a zone of 1–2 days: the product page and the checkout say 3–6 days, an in-stock product in the same zone says 1–2, and a cart holding both says 3–6. Changing the zone updates the window. The order page keeps 3–6 after the lead time is edited. Phone and desktop, Arabic and English. |
+| M2-05 | **`product-listing` and the `listing` runtime.** Filters, sort, chips, count and pager modes, without reload, with state in the URL. Infinite scroll on phones with scroll restore. The no-JavaScript form path stays, and both write one address per state (fixes the `sort=new` defect below). Covers the shop, category and brand templates. | Filter, sort and page on phone and desktop; back restores the scroll position. With JavaScript off, the filters still work. (CI) |
 | M2-06 | **Product card partial, `product-rail`, `category-nav` and the `carousel` runtime.** | Rails swipe on phone and use arrows on desktop. Card hover zoom works. A card's photo morphs into the product page. |
 | M2-07a | **`product-main` `split` and its parts.** Title, price, availability, spec chips, quantity, the wishlist / compare / share row, delivery estimate, payment methods, policy summary, trust badges, WhatsApp order, and related rows (C17). Covers the product template; a new shop starts with the `cart` buy box («أضف للسلة») and the `buy-bar` on phones. | The product page in Arabic and English. The buy bar on phone opens a sheet. |
 | M2-07b | **The `gallery` runtime:** thumbnails, magnifier, lightbox with pinch and swipe. | The magnifier on desktop; pinch and swipe in the lightbox on phone. |
@@ -354,6 +355,18 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 | M2-17 | **Product variants, model only (G9, Q10).** Child products, option sets, the matrix generator in the product form, and per-variant SKU, price, stock and photos. Cart and order lines carry the variant, and POS scans resolve to it. The site picker comes in M8. | Create a 2 × 3 product in the ERP and set stock per variant. Scanning a variant's barcode at the POS adds that variant. |
 | M2-18 | **The ERP product page (ERP-GAPS §4).** One page in sections: identity, prices, stock, photos, variants, attributes, site. The description is rich text in Arabic and English. The editor links here instead of keeping its own product form (`FE/platform/site/simple/edit/Products.tsx`). | Edit a product's English description. The English product page shows it. |
 
+**Known defects to fix in M2:**
+- **The phone filter sheet adds `sort=new` to the address** (M2-05). Applying filters in the sheet on phones
+  gives `/shop?sort=new&brand=logitech`; the desktop side panel gives `/shop?brand=logitech` for the same
+  listing. The sheet's form carries the sort `<select>` (`site/shop_render.py:399-408`, `sort_select=True`),
+  and its default option «الأحدث» (`new`) is selected and submitted with the form (`:443-447`). The desktop
+  panel has no sort field, and the links the page builds drop the default (`:382`). One listing then has
+  two addresses, which splits caching (D16), canonical links and analytics. The fix: the default sort is
+  never written to the address, whichever form or runtime path sets it (an empty value for the default
+  option, and the listing answers a request that spells out a default with a redirect to the address
+  without it). A test that the phone sheet and the desktop panel give the same address for the same
+  choices.
+
 **Done when:**
 - On `bench-electronics`, the shop, category, product, search, cart, checkout, order, wishlist and
   compare pages have allwirya.live's sections in its order ([CATALOGUE.md](CATALOGUE.md) §7) with its variants: phone
@@ -361,6 +374,8 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 - A cash order and a manual-payment order go from the site through the ERP to the ledger, with
   sequential codes and exact money.
 - With JavaScript off, browsing, filtering, adding to the cart and checking out still work.
+- The same filters give the same address on phone and desktop; no default value appears in it.
+- Every delivery promise for a product sold to order includes its lead time.
 - The benchmark meets the D16 target on the home, shop, category, product, cart and checkout pages.
 - The ERP screens listed above are fixed.
 

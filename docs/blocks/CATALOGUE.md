@@ -798,7 +798,7 @@ Parts and their styles:
   form with governorate and live fee), `buy-bar` (phones: `action-bar`); a new shop starts with `cart` and
   `buy-bar` (owner, 25 Dec 2026)
 - secondary: wishlist, compare, share, WhatsApp order, size guide link
-- delivery estimate (zone fee and days, AW), payment methods, policy summary (warranty, returns), trust
+- delivery estimate (zone fee and days, plus the product's lead time when it is sold to order, AW; ERP-GAPS G35), payment methods, policy summary (warranty, returns), trust
   badges (`trust-strip` style), short description
 - details: `collapsible` (AW specs table, box contents, description; accordions on phones, open on desktop),
   `accordion-card` (ZY), `tabs-accordion` (JZ: tabs ≥ 960 px)
@@ -1030,7 +1030,7 @@ Each row names the custom items it replaces, where it lives, and what exists in 
 | C36 | Assistant with booking actions | DT chatbot | later module | **no** |
 | C37 | Before and after comparison | DT composite PNG | `before-after` type | **no** |
 | C38 | Presentation flags on records (featured, popular, flagship, spotlight, icon, call-only, show on home, home order) | AW slug slots; DT `booking_mode`, `show_on_home` | Help Desk services fields | **partial**: publication consent on offerings (`GEN/helpdesk/storefront/provider.py`) |
-| C39 | Stock states: low stock thresholds, lead days, on-order dates | JZ «باقي N»; AW delivery estimate | inventory | **partial**: one rule for in stock / available to order / out of stock (`INV/storefront/stock.py:25-41`) |
+| C39 | Stock states: low stock thresholds, lead days for products sold to order (ERP-GAPS G35), on-order dates | JZ «باقي N»; AW delivery estimate | inventory | **partial**: one rule for in stock / available to order / out of stock (`INV/storefront/stock.py:25-41`) |
 | C40 | Quick view and order-now (a compact product core in a sheet; inline cash-on-delivery form) | JZ quick view; the Egyptian order-now pattern | `product-main` parts | **no** |
 | C41 | System strings the owner can edit per language | JZ rewrites "cart" to "bag" with a script | site document | **no** |
 

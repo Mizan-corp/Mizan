@@ -34,8 +34,9 @@ these flows pass through.
 | G9 | Product variants (options × values) | ZY JZ (AW formats) | none | L | G2 | M2 (model), M8 |
 | G10 | Typed attributes per category, facets | AW JZ | untyped specs | M | G4 | M2 |
 | G11 | Categories, brands, tags, product type | AW ZY JZ | two levels, no English, no image UI | S–M | G5 | M2 |
-| G12 | Stock states: low stock, lead days, notify-me | AW JZ ZY | in / on order / out | S–M | G7 | M2 |
-| G13 | Delivery by region with days and limits | AW ZY JZ | zones with fee and free-above | S | G1 | M2 |
+| G12 | Stock states: low stock, notify-me, the warehouses that feed the site | AW JZ ZY | in / on order / out | S–M | G7 | M2 |
+| G35 | Lead time for products sold to order («متاح بالطلب») in the delivery window | AW | zone days only | S–M | G12, G13 | M2 |
+| G13 | Delivery by region with days and limits | AW ZY JZ | zones with fee, free-above and days | S | G1 | M2 |
 | G14 | Payment methods: manual methods, confirmation, per-method discount | AW JZ | cash on delivery hard-coded | M | G2 | M2 |
 | G15 | Returns, exchange and warranty settings; return requests | AW ZY JZ | static policy copy | S (settings), M (requests) | G3 | M2, M8 |
 | G16 | Promotions and coupons | JZ | suspended coupon model | M (site), L (with POS) | G2, G9 | M9 |
@@ -214,9 +215,9 @@ these flows pass through.
 - **Today:** one rule (`INV/storefront/stock.py:25-41`): in stock, available to order (stock not counted, or
   backorder allowed per product) and out of stock; stock is the
   sum of all warehouses (`INV/storefront/stock.py:59-77`); `reorder_level` is internal.
-- **Add:** a low-stock threshold (site shows «باقي N» at ≤ 3 by default, JZ), lead days per product for
-  "arrives in N days" (AW delivery estimate), which warehouses feed the site, notify-me lists per product
+- **Add:** a low-stock threshold (site shows «باقي N» at ≤ 3 by default, JZ), which warehouses feed the site, notify-me lists per product
   or variant (ZY back-in-stock; AW books «نبّهني»), never raw stock counts in public pages (JZ exposes them).
+  The lead time of products sold to order is G35.
 - **Effort:** S, and M for notify-me (needs G7).
 
 ### G13. Delivery by region
@@ -226,7 +227,7 @@ these flows pass through.
 - **Add:** zones made of governorates from the country profile (JZ: 6 groups from 45 to 75 EGP; ZY 80 EGP,
   3–5 days; AW a home zone of 50 EGP and 120 elsewhere), a shop-wide free-delivery
   threshold (ZY 1,999, JZ 1,500), a minimum order, cash on delivery allowed per zone and up to a maximum
-  total, lead days added to the estimate (G12).
+  total; a product's lead time is added to the zone's days (G35).
 - **Effort:** S.
 
 ### G14. Payment methods
@@ -414,6 +415,31 @@ these flows pass through.
   text.
 - **Effort:** S.
 
+### G35. Lead time for products sold to order («متاح بالطلب»)
+- **Today:** a product without counted stock, or one allowed to backorder, is «متاح بالطلب» (BackOrder) by
+  the one availability rule (`INV/storefront/stock.py:25-41`), but products carry no lead time. The only
+  days Mizan knows are the delivery zone's (`days_min`, `days_max`, v151, #475; `site/models.py:158-159`).
+  The product page's delivery line (`site/shop_render.py:1122`) and the checkout's options (`:1181`) print
+  those zone days through `days_text` (`:684`), so a product that must first be ordered from a supplier
+  promises the same 1–2 days as one on the shelf.
+- **allwirya.live:** each product sold to order has its own lead time (`leadTimeDaysMin/Max`, shown as
+  2–4 or 2–5 days), used instead of the shop's in-stock days; out of stock shows no promise
+  ([allwirya-blocks/INVENTORY.md](https://github.com/Mizan-corp/mizan-design/blob/0348b7a/allwirya-blocks/INVENTORY.md) §6.1, "Lead time", and the product page's delivery date range).
+- **Add:**
+  - `lead_days_min` and `lead_days_max` on products (0–60, nullable, one may stand for the other), with
+    a shop default for products sold to order; a child product (G9) may set its own. The ERP product
+    form labels it as the time to get the item ready to ship («مدة تجهيز المنتج لو مش موجود»).
+  - One function, beside `availability()`, that every public path calls: an in-stock line promises the
+    zone's days; a line sold to order promises the zone's days plus its lead time (minimum plus
+    minimum, maximum plus maximum); out of stock promises nothing. A cart ships as one order, so the
+    cart and checkout promise the zone's days plus the longest lead time among the lines sold to order.
+  - The product page shows the window for the zone the visitor chose, or "from N days" until one is
+    chosen; the checkout recomputes it when the zone changes; the order stores the promised window, so
+    editing a lead time later never changes what a customer was told.
+  - When copying allwirya.live (M5), its figures are the whole wait inside Suez; the lead time entered
+    is that wait minus the home zone's days, or the promise grows by the zone's days.
+- **Effort:** S–M.
+
 ### G34. Assistant (later)
 - DT's chatbot answers from services, hours and FAQ and books inside the chat. It needs G25 and a
   retrieval and actions layer; it is not part of the milestones in [PLAN.md](PLAN.md).
@@ -538,10 +564,10 @@ Missing before it is real: G2, G3, G4, G9, G11, G12, G13, G14, G15, G16 (JZ), G1
 
 ## 5. Order
 
-Slice by slice in [PLAN.md](PLAN.md) (E1-01…07, M2-01…18, M3-01…14, M4-01…09).
+Slice by slice in [PLAN.md](PLAN.md) (E1-01…07, M2-01…19, M3-01…14, M4-01…09).
 
 1. **E1, beside the site foundation:** G2, G6, G1 (profile and site readers), G4, G3, G5, G33.
-2. **M2 commerce:** G21 (after the owner's answer), G11, G10, G12, G13, G14, G7 (orders), G18, G15 settings,
+2. **M2 commerce:** G21, G11, G10, G12, G35, G13, G14, G7 (orders), G18, G15 settings,
    G9 (the model; the picker ships with ZAYMO).
 3. **M3 services:** G22, G23, G24, G7 (tickets and requests), G27, G20, G25 (engine) with G26.
 4. **M4 content and accounts:** G28, G29, G30, G19, G31, G32.
