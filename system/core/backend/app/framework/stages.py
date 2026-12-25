@@ -42,7 +42,7 @@ CLOSED = ("done", "cancelled")
 # The records that move through stages, with their names on the settings screen.
 RECORD_LABELS = {
     "website_order": ("طلبات الموقع", "Website orders"),
-    "repair_ticket": ("أجهزة الصيانة", "Repair tickets"),
+    "repair_ticket": ("تذاكر الصيانة", "Repair tickets"),
     "service_request": ("طلبات الخدمة", "Service requests"),
     "appointment": ("المواعيد", "Appointments"),
     "return_request": ("طلبات الإرجاع", "Return requests"),
@@ -59,7 +59,7 @@ NOTE_NEEDED = "اكتب سبب الرجوع في ملاحظة"
 ALWAYS_SEEN = "العميل لازم يشوف المرحلة دي، عشان يعرف إن الموضوع خلص أو اتلغى"
 
 # The migration that began recording each record's moves; its row in the migrations ledger says when.
-HISTORY_FROM = {"website_order": "v158_record_stages"}
+HISTORY_FROM = {"website_order": "v158_record_stages", "repair_ticket": "v167_repair_ticket_stages"}
 
 
 # The same tables v158 makes (M0-03): the ids' database default is declared here; tenant_id's comes

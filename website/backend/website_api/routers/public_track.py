@@ -17,8 +17,9 @@ and the phone never appear in a URL, a log or browser history. The block rendere
 (next slice) reads the result through consume_lookup, which spends the token: a
 refreshed or shared link shows nothing.
 
-Nothing but the public minimum ever leaves: device label, step position, public note
-and the last update date. Customer name, phone, internal note and every other column
+Nothing but the public minimum ever leaves: device label, the step it reached on the
+workspace's repair ticket stages as visitors see them (position, total and name), public
+note and the last update date. Customer name, phone, internal note and every other column
 stay on the server.
 """
 import hashlib
@@ -34,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.client_ip import client_ip
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
-from app.platform.site.models import MAINTENANCE_STEPS
+from app.framework import stages as S
 from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
 
 from .. import ratelimit
@@ -93,19 +94,24 @@ def _has_block(node) -> bool:
     return False
 
 
-def public_view(step: int, cancelled: bool, device_label: str, public_note, updated_at) -> dict:
-    """The only shape a visitor ever receives (D4)."""
-    total = len(MAINTENANCE_STEPS)
-    if cancelled:
-        step_key, position = "cancelled", None
-    else:
-        idx = step if 0 <= step < total else 0
-        step_key, position = MAINTENANCE_STEPS[idx], idx + 1
+def public_view(stages: list[dict], stage: str, cancelled: bool, device_label: str, public_note,
+                updated_at, tracking_code: str | None = None) -> dict:
+    """The only shape a visitor ever receives (D4). The step is the workspace's repair ticket
+    stages as visitors see them (app/framework/stages.py): the rail's steps, the one reached,
+    and the name of the stage they read (renamed in Settings › Stages, or the activity's own).
+    The ticket's code, which the visitor typed, tells two devices apart."""
+    rail = S.rail(stages, stage)
+    shown = S.for_customer(stages, stage)
+    cancelled = cancelled or rail["cancelled"]
+    position = next((i + 1 for i, st in enumerate(rail["steps"]) if st["current"]), None)
     return {
         "device_label": device_label,
-        "step_key": step_key,
-        "step_position": position,
-        "step_total": total,
+        "tracking_code": tracking_code,
+        "step_key": "cancelled" if cancelled else (shown["id"] if shown else stage),
+        "step_name": shown["name"] if shown else None,
+        "step_name_en": shown["name_en"] if shown else None,
+        "step_position": None if cancelled else position,
+        "step_total": len(rail["steps"]),
         "public_note": public_note or None,
         "updated_on": updated_at.date().isoformat() if updated_at else None,
     }
@@ -127,13 +133,13 @@ async def consume_lookup(db: AsyncSession, token) -> dict | None:
     if spent is None:
         return None
     row = (await db.execute(text(
-        "SELECT step, cancelled_at, device_label, public_note, updated_at, created_at"
+        "SELECT tracking_code, stage, cancelled_at, device_label, public_note, updated_at, created_at"
         " FROM site_maintenance_requests WHERE id = :id"
     ), {"id": spent.request_id})).first()
     if row is None:
         return None
-    return public_view(row.step, row.cancelled_at is not None, row.device_label,
-                       row.public_note, row.updated_at or row.created_at)
+    return public_view(await S.stages_for(db, "repair_ticket"), row.stage, row.cancelled_at is not None,
+                       row.device_label, row.public_note, row.updated_at or row.created_at, row.tracking_code)
 
 
 @router.post("/track/{slug}/{page_path}")

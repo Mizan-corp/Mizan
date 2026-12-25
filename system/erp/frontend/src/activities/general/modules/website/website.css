@@ -28,7 +28,7 @@
 .website-maint-search{max-width:520px}
 .website-maint-search input{width:100%}
 .website-maint-current{display:block;line-height:1.5}
-.website-maint-ladder{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}
+.website-maint-ladder{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-top:6px}
 .website-maint-seg{height:8px;border-radius:999px;background:var(--border,#e6e0ef)}
 .website-maint-seg[data-done="true"]{background:var(--primary,#5b1533)}
 .website-maint-choice{display:flex;align-items:center;gap:10px;border:1px solid var(--border,#d9cbea);border-radius:8px;background:var(--background,#fff);padding:9px 12px;font-size:13px;cursor:pointer}

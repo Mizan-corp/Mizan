@@ -30,8 +30,9 @@ from app.platform.site.outside_links import trusted_web_link
 # suffixed because they repeated (ORD-202612-4919-2). At most 32 characters, the column's size.
 ORDER_NUMBER = re.compile(r"^(?=.{2,32}$)[A-Z](?:[A-Z0-9]|-(?=[A-Z0-9]))*[0-9]$")
 
-# Maintenance tracking (design D5): the fixed bilingual step ladder the visitor sees. Keys
-# mirror app.platform.site.models.MAINTENANCE_STEPS (a test pins the match).
+# Maintenance tracking (design D5): the standard ladder's bilingual words, the site's standard
+# repair ticket stages' names (a test pins the match). A result names its step itself when the
+# workspace renamed it or its activity ships its own stages (step_name / step_name_en).
 TRACK_STEP_LABELS = {
     "ar": {"received": "تم الاستلام", "diagnosis": "الفحص والتشخيص", "waiting_parts": "بانتظار قطع غيار",
            "repairing": "جارٍ الإصلاح", "ready": "جاهز للاستلام", "delivered": "تم التسليم",
@@ -41,6 +42,7 @@ TRACK_STEP_LABELS = {
            "cancelled": "Cancelled"},
 }
 _TRACK_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_TRACK_CODE = re.compile(r"^MNT-[0-9A-HJKMNP-TV-Z]{8}$")
 
 # Rich text (the text block) may use these; the html block adds EXTRA_TAGS. No inline styles,
 # no event handlers, no scripts: the runtime CSP forbids them, so the sanitizer drops them.
@@ -1597,21 +1599,32 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # Repair tracking lookup (design D4/D6). Live POST form only when a hosting
         # runtime passes the track dict (the public visitor route); previews and
         # exports render the same fields inert so it can never post anywhere. A
-        # spent lookup token shows only the public view: device label, step
-        # position, public note and update date.
+        # spent lookup token shows only the public view: device label with the
+        # ticket's code, step position, public note and update date.
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
         labels = TRACK_STEP_LABELS.get(lang) or TRACK_STEP_LABELS["en"]
         ar = lang == "ar"
         parts = [_block_copy(node, lang, "title", "mz-form-title")]
         result = track.get("result") if isinstance(track, dict) else None
-        if isinstance(result, dict) and result.get("step_key") in labels and isinstance(result.get("device_label"), str):
-            key = result["step_key"]
+        name = None
+        if isinstance(result, dict):
+            own, own_en = (v if isinstance(v, str) and v.strip() else None
+                           for v in (result.get("step_name"), result.get("step_name_en")))
+            ladder = labels.get(result["step_key"]) if isinstance(result.get("step_key"), str) else None
+            # The workspace's name for the stage; in English its English name, else the ladder's
+            # English words, else its Arabic name.
+            name = (own or ladder) if ar else (own_en or ladder or own)
+        if isinstance(result, dict) and name and isinstance(result.get("device_label"), str):
+            key = result.get("step_key")
             pos, total = result.get("step_position"), result.get("step_total")
-            step_text = labels[key]
+            step_text = name
             if (key != "cancelled" and isinstance(pos, int) and not isinstance(pos, bool)
                     and isinstance(total, int) and not isinstance(total, bool) and 1 <= pos <= total <= 20):
-                step_text = (f"الخطوة {pos} من {total}" if ar else f"Step {pos} of {total}") + f" · {labels[key]}"
-            parts.append(f'<p class="mz-track-device">{_esc(result["device_label"])}</p>')
+                step_text = (f"الخطوة {pos} من {total}" if ar else f"Step {pos} of {total}") + f" · {name}"
+            code = result.get("tracking_code")
+            code_html = (f' <span class="mz-track-code" dir="ltr">· {_esc(code)}</span>'
+                         if isinstance(code, str) and _TRACK_CODE.fullmatch(code) else "")
+            parts.append(f'<p class="mz-track-device">{_esc(result["device_label"])}{code_html}</p>')
             parts.append(f'<p class="mz-track-step" role="status">{_esc(step_text)}</p>')
             note = result.get("public_note")
             if isinstance(note, str) and note:
@@ -2027,7 +2040,7 @@ _BASE_CSS += (".mz-services{display:flex;flex-direction:column;gap:14px;max-widt
               ".mz-service-price{margin:0;font-weight:650}"
               ".mz-services-empty,.mz-services-note{color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent)}"
               ".mz-services-inert .mz-service-price{opacity:.7}")
-_BASE_CSS += ".mz-track{max-width:520px}.mz-track-device{font-weight:650;margin:0 0 6px}.mz-track-step{margin:0 0 6px}.mz-track-note,.mz-track-updated{margin:0 0 6px;opacity:.8}"
+_BASE_CSS += ".mz-track{max-width:520px}.mz-track-device{font-weight:650;margin:0 0 6px}.mz-track-code{font-weight:500;color:color-mix(in srgb,var(--foreground,#262321) 72%,transparent);white-space:nowrap}.mz-track-step{margin:0 0 6px}.mz-track-note,.mz-track-updated{margin:0 0 6px;opacity:.8}"
 _BASE_CSS += ".mz-site-logo{height:32px;width:auto}.mz-site-footer a{color:inherit;text-decoration:none}.mz-footer-groups{display:flex;gap:32px;flex-wrap:wrap}.mz-footer-group{display:flex;flex-direction:column;gap:10px}.mz-footer-group-title{font-weight:650}.mz-footer-socials{display:flex;gap:14px;align-items:center}.mz-footer-social{display:inline-flex;align-items:center;min-height:44px}.mz-footer-social svg{width:20px;height:20px}"
 for _token, _size in _SPACER_PX.items():
     _BASE_CSS += (f".mz-padding-{_token}{{padding:{_size}px}}.mz-gap-{_token}{{gap:{_size}px}}"

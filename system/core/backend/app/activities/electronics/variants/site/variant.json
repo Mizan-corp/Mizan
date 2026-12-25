@@ -1,0 +1,232 @@
+{
+  "id": "electronics",
+  "module": "site",
+  "status": "active",
+  "description": "Repair & electronics shop (ERP-GAPS §3.1): a repair ticket records the device as it came in (type, brand, model, serial or IMEI, its condition, what came with it, the data that matters, how it was handed over and its password, kept from roles without the privacy permission), and moves through a bench repair's stages, with the customer's approval of the cost.",
+  "screens": {},
+  "fields": {
+    "repair_ticket": [
+      {
+        "key": "device_type",
+        "label": "نوع الجهاز",
+        "label_en": "Device type",
+        "type": "choice",
+        "options": [
+          {
+            "value": "laptop",
+            "label": "لابتوب",
+            "label_en": "Laptop"
+          },
+          {
+            "value": "desktop",
+            "label": "كمبيوتر مكتبي",
+            "label_en": "Desktop"
+          },
+          {
+            "value": "phone",
+            "label": "موبايل",
+            "label_en": "Phone"
+          },
+          {
+            "value": "tablet",
+            "label": "تابلت",
+            "label_en": "Tablet"
+          },
+          {
+            "value": "printer",
+            "label": "طابعة",
+            "label_en": "Printer"
+          },
+          {
+            "value": "other",
+            "label": "جهاز آخر",
+            "label_en": "Other"
+          }
+        ]
+      },
+      {
+        "key": "brand",
+        "label": "الماركة",
+        "label_en": "Brand",
+        "type": "text"
+      },
+      {
+        "key": "model",
+        "label": "الموديل",
+        "label_en": "Model",
+        "type": "text"
+      },
+      {
+        "key": "serial",
+        "label": "السيريال أو IMEI",
+        "label_en": "Serial or IMEI",
+        "type": "text",
+        "searchable": true
+      },
+      {
+        "key": "device_condition",
+        "label": "حالة الجهاز عند الاستلام",
+        "label_en": "Condition when received",
+        "type": "long_text"
+      },
+      {
+        "key": "accessories",
+        "label": "المستلم مع الجهاز",
+        "label_en": "Received with the device",
+        "type": "multi_choice",
+        "options": [
+          {
+            "value": "charger",
+            "label": "شاحن",
+            "label_en": "Charger"
+          },
+          {
+            "value": "bag",
+            "label": "شنطة",
+            "label_en": "Bag"
+          },
+          {
+            "value": "battery",
+            "label": "بطارية",
+            "label_en": "Battery"
+          },
+          {
+            "value": "cable",
+            "label": "كابل",
+            "label_en": "Cable"
+          },
+          {
+            "value": "box",
+            "label": "علبة",
+            "label_en": "Box"
+          }
+        ]
+      },
+      {
+        "key": "important_data",
+        "label": "بيانات مهمة على الجهاز",
+        "label_en": "Data that matters on the device",
+        "type": "long_text"
+      },
+      {
+        "key": "handover",
+        "label": "طريقة الاستلام",
+        "label_en": "Handover",
+        "type": "choice",
+        "options": [
+          {
+            "value": "dropoff",
+            "label": "العميل سلّمه في المحل",
+            "label_en": "Dropped off at the shop"
+          },
+          {
+            "value": "pickup",
+            "label": "استلمناه من عند العميل",
+            "label_en": "Picked up from the customer"
+          }
+        ]
+      },
+      {
+        "key": "device_password",
+        "label": "باسورد الجهاز",
+        "label_en": "Device password",
+        "type": "text",
+        "sensitive": true
+      }
+    ]
+  },
+  "uses": [],
+  "terms": {},
+  "settings": {"device_label_from": ["brand", "model"]},
+  "permissions": [],
+  "templates": {},
+  "widgets": [],
+  "stages": {
+    "repair_ticket": [
+      {
+        "id": "received",
+        "name": "تم الاستلام",
+        "name_en": "Received",
+        "kind": "open",
+        "public": 1,
+        "required": true
+      },
+      {
+        "id": "diagnosing",
+        "name": "جارٍ الفحص",
+        "name_en": "Diagnosing",
+        "kind": "active",
+        "public": 2
+      },
+      {
+        "id": "quote_sent",
+        "name": "بانتظار موافقتك على التكلفة",
+        "name_en": "Waiting for your approval of the cost",
+        "kind": "waiting",
+        "public": 3,
+        "notify": true
+      },
+      {
+        "id": "approved",
+        "name": "تمت الموافقة على التكلفة",
+        "name_en": "Cost approved",
+        "kind": "active",
+        "public": 3
+      },
+      {
+        "id": "declined",
+        "name": "تم رفض التكلفة",
+        "name_en": "Cost declined",
+        "kind": "active",
+        "public": 3
+      },
+      {
+        "id": "waiting_parts",
+        "name": "بانتظار قطع غيار",
+        "name_en": "Waiting for parts",
+        "kind": "waiting",
+        "public": 4
+      },
+      {
+        "id": "repairing",
+        "name": "جارٍ الإصلاح",
+        "name_en": "Repairing",
+        "kind": "active",
+        "public": 4
+      },
+      {
+        "id": "ready",
+        "name": "جاهز للاستلام",
+        "name_en": "Ready for pickup",
+        "kind": "active",
+        "public": 5,
+        "notify": true,
+        "required": true
+      },
+      {
+        "id": "delivered",
+        "name": "تم التسليم",
+        "name_en": "Delivered",
+        "kind": "done",
+        "public": 6,
+        "required": true
+      },
+      {
+        "id": "returned_unrepaired",
+        "name": "تم التسليم دون إصلاح",
+        "name_en": "Returned unrepaired",
+        "kind": "done",
+        "public": 6,
+        "notify": true
+      },
+      {
+        "id": "cancelled",
+        "name": "ملغي",
+        "name_en": "Cancelled",
+        "kind": "cancelled",
+        "public": null,
+        "required": true
+      }
+    ]
+  }
+}
