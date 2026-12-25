@@ -79,13 +79,16 @@ async def list_suppliers(type: SupplierType | None = None, include_inactive: boo
                          inactive_with_balance: bool = False,
                          search: str | None = Query(None, max_length=128),
                          page: int = Query(1, ge=1), page_size: int = Query(200, ge=1, le=1000),
-                         db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases", "finance", "accounting:view"))):
+                         db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases", "finance", "accounting:view"))):
     """Suppliers with their balances: for purchasing, finance and the ledger's party picker (which
     loads up to 1,000). `search`: part of the name or the phone."""
+    from app.framework.fields import masker
+
     where, params = _filters(type, include_inactive, search, inactive_with_balance)
     total = (await db.execute(text(f"SELECT COUNT(*) FROM suppliers {where}"), params)).scalar()
     r = await db.execute(text(f"SELECT * FROM suppliers {where} ORDER BY name OFFSET :offset LIMIT :limit"), {**params, "offset": (page - 1) * page_size, "limit": page_size})
-    items = [dict(row._mapping) for row in r.fetchall()]
+    mask = await masker(db, "supplier", user)
+    items = [{**row._mapping, "extra": mask(row._mapping["extra"])} for row in r.fetchall()]
     return Page(items=items, total=total, page=page, size=page_size, pages=-( -total // page_size))
 
 
@@ -124,7 +127,7 @@ async def create_supplier(data: SupplierIn, db: AsyncSession = Depends(get_db), 
     return dict(r.fetchone()._mapping)
 
 @router.put("/{sid}")
-async def update_supplier(sid: uuid.UUID, data: SupplierIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):
+async def update_supplier(sid: uuid.UUID, data: SupplierIn, db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases"))):
     payload = data.model_dump()
     current = await db.scalar(text("SELECT extra FROM suppliers WHERE id=:id"), {"id": sid})
     payload["extra"] = json.dumps(await _clean_extra(db, payload.get("extra"), current=current or {}, partial=data.extra is None))
@@ -135,7 +138,9 @@ async def update_supplier(sid: uuid.UUID, data: SupplierIn, db: AsyncSession = D
     row = r.fetchone()
     if not row:
         raise HTTPException(404, SUPPLIER_NOT_FOUND)
-    return dict(row._mapping)
+    from app.framework.fields import masker
+
+    return {**row._mapping, "extra": (await masker(db, "supplier", user))(row._mapping["extra"])}
 
 @router.delete("/{sid}", status_code=204)
 async def delete_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):

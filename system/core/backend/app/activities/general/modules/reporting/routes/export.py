@@ -96,36 +96,59 @@ def _download(data: bytes, filename: str) -> StreamingResponse:
     return StreamingResponse(io.BytesIO(data), media_type=XLSX, headers={"Content-Disposition": f"attachment; filename={filename}"})
 
 
-async def _sheet(db: AsyncSession, sql: str, params: dict, sheet_name: str, record: str | None = None) -> bytes:
+async def _sheet(db: AsyncSession, sql: str, params: dict, sheet_name: str, record: str | None = None,
+                 user: User | None = None) -> bytes:
     """The query's rows as a sheet; with `record`, plus one column per custom field of the record."""
     result = await db.execute(text(sql), params)
     keys = list(result.keys())
     rows = [dict(r) for r in result.mappings().fetchall()]
     if record:
-        rows, keys = await _with_fields(db, record, rows, keys)
+        rows, keys = await _with_fields(db, record, rows, keys, user)
     return await _to_excel(rows, sheet_name, keys)
 
 
-async def _with_fields(db: AsyncSession, record: str, rows: list[dict], keys: list[str]) -> tuple[list[dict], list[str]]:
+async def _with_fields(db: AsyncSession, record: str, rows: list[dict], keys: list[str],
+                       user: User | None = None) -> tuple[list[dict], list[str]]:
     """The rows with one column per custom field of the record (titled by its label), taken from
-    the row's `extra` (ADR-006 phase 5: custom fields are usable in reports), and the columns."""
-    from app.framework.fields import fields_for
+    the row's `extra` (ADR-006 phase 5: custom fields are usable in reports), and the columns.
+    Sensitive fields read «••••» for a user without `privacy` (ERP-GAPS G4, R19)."""
+    from app.framework.fields import fields_for, masker
     from app.framework.hooks import workspace_activity
 
-    fields = await fields_for(db, record, await workspace_activity(db))
+    activity_id = await workspace_activity(db)
+    fields = await fields_for(db, record, activity_id)
+    mask = await masker(db, record, user, activity_id)
     keys = [k for k in keys if k != "extra"]
-    titles = []
+    titles, kinds = [], {f["key"]: f["type"] for f in fields}
     for f in fields:
         title = f.get("label") or f["key"]
         titles.append((f["key"], title if title not in keys and title not in [t for _, t in titles] else f"{title} ({f['key']})"))
     out = []
     for row in rows:
-        extra = row.pop("extra", None) or {}
+        extra = mask(row.pop("extra", None) or {}) or {}
         for key, title in titles:
-            value = extra.get(key)
-            row[title] = ("نعم" if value else "لا") if isinstance(value, bool) else value
+            row[title] = _field_cell(extra.get(key), kinds[key])
         out.append(row)
     return out, keys + [t for _, t in titles]
+
+
+def _field_cell(value, kind: str):
+    """A custom field's value as a cell: yes/no, lists joined, numbers and money as numbers."""
+    if isinstance(value, bool):
+        return "نعم" if value else "لا"
+    if isinstance(value, list):
+        return "، ".join(str(v) for v in value)
+    if isinstance(value, dict):
+        import json
+
+        return json.dumps(value, ensure_ascii=False)
+    if kind in ("number", "money") and isinstance(value, str):
+        try:
+            d = Decimal(value)
+        except ArithmeticError:
+            return value
+        return int(d) if kind == "number" and d == d.to_integral_value() else d
+    return value
 
 
 def _dates(column: str, from_date: date | None, to_date: date | None, params: dict, local: bool = True) -> str:
@@ -160,7 +183,7 @@ async def export_products(db: AsyncSession = Depends(get_db), user: User = Depen
         LEFT JOIN subcategories s ON s.id = p.subcategory_id
         LEFT JOIN categories c ON c.id = COALESCE(p.category_id, s.category_id)
         ORDER BY p.name LIMIT :lim
-    """, {"lim": EXPORT_LIMIT}, "المنتجات", "product")
+    """, {"lim": EXPORT_LIMIT}, "المنتجات", "product", user)
     return _download(data, "products.xlsx")
 
 
@@ -181,7 +204,7 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
         LEFT JOIN warehouses w ON w.id = s.warehouse_id
         WHERE {where}
         ORDER BY s.created_at DESC LIMIT :lim
-    """, params, "المبيعات", "sale")
+    """, params, "المبيعات", "sale", user)
     return _download(data, "sales.xlsx")
 
 
@@ -200,25 +223,25 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession =
         LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = w.id
         WHERE p.stock_status = 'tracked'{scope.sql('w.id', params)}
         ORDER BY p.name, w.name LIMIT :lim
-    """, params, "المخزون", "product")
+    """, params, "المخزون", "product", user)
     return _download(data, "stock.xlsx")
 
 
 @router.get("/customers")
-async def export_customers(db: AsyncSession = Depends(get_db), _=Depends(require_perm("customers"))):
+async def export_customers(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("customers"))):
     require_workspace()
     data = await _sheet(db, """
         SELECT c.name, c.phone, c.balance, c.credit_limit, c.extra FROM customers c ORDER BY c.name LIMIT :lim
-    """, {"lim": EXPORT_LIMIT}, "العملاء", "customer")
+    """, {"lim": EXPORT_LIMIT}, "العملاء", "customer", user)
     return _download(data, "customers.xlsx")
 
 
 @router.get("/suppliers")
-async def export_suppliers(db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):
+async def export_suppliers(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("purchases"))):
     require_workspace()
     data = await _sheet(db, """
         SELECT s.name, s.phone, s.balance, s.extra FROM suppliers s ORDER BY s.name LIMIT :lim
-    """, {"lim": EXPORT_LIMIT}, "الموردون", "supplier")
+    """, {"lim": EXPORT_LIMIT}, "الموردون", "supplier", user)
     return _download(data, "suppliers.xlsx")
 
 

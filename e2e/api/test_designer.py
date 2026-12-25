@@ -1,4 +1,5 @@
-"""Role screens (ADR-006 phase 5). The designer and custom-field editing endpoints were removed in steps 8d and 8f."""
+"""Role screens (ADR-006 phase 5). The designer was removed in step 8d; the owner's field editor
+(removed in 8f) is back in Settings › Fields behind `settings` (ERP-GAPS G4)."""
 
 def _screen_ids(api) -> set[str]:
     return {s["id"] for s in api.ok(api.get("/settings/screens"))["screens"]}
@@ -18,8 +19,11 @@ def test_screens_follow_the_acting_role(admin_api, cashier_api):
     assert {w["id"] for w in admin["dashboard"]} >= {"reporting.sales_today", "pos.shift_status"}
 
 
-def test_the_designer_and_field_editing_apis_are_gone(admin_api):
-    # Removed in steps 8d and 8f: layouts and fields are authored by developers and in Studio.
-    for path in ("/settings/designer", "/settings/designer/shell", "/settings/fields/product"):
+def test_the_designer_is_gone_and_fields_need_settings(admin_api, cashier_api):
+    # The designer was removed in step 8d: layouts are authored by developers and in Studio.
+    for path in ("/settings/designer", "/settings/designer/shell"):
         assert admin_api.get(path).status_code in (404, 405), path
-    assert admin_api.put("/settings/fields/product/x", json={"definition": {"label": "x"}}).status_code in (404, 405)
+    records = {r["record"] for r in admin_api.ok(admin_api.get("/settings/fields"))["records"]}
+    assert {"product", "customer"} <= records
+    assert cashier_api.get("/settings/fields").status_code == 403
+    assert admin_api.put("/settings/fields/product/no_such_field", json={"label": "x"}).status_code == 404

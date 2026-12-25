@@ -50,6 +50,11 @@
       "id": "supervise",
       "name": "الإشراف على كل الفروع والورديات",
       "name_en": "Supervise every branch and shift"
+    },
+    {
+      "id": "privacy",
+      "name": "رؤية البيانات الحساسة (حقول مثل الرقم القومي وكلمة سر الجهاز)",
+      "name_en": "See sensitive fields (such as national IDs and device passwords)"
     }
   ],
   "screens": [

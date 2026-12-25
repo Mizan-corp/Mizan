@@ -36,7 +36,8 @@
         "key": "patient_national_id",
         "label": "الرقم القومي للمريض",
         "label_en": "Patient national ID",
-        "type": "text"
+        "type": "text",
+        "sensitive": true
       }
     ],
     "sale_line": [

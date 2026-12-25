@@ -19,7 +19,7 @@ interface FieldReport {
 
 function show(value: string | null, type: string): string {
   if (value === null || value === "") return "بدون قيمة";
-  if (type === "boolean") return value === "true" ? "نعم" : "لا";
+  if (type === "bool" || type === "boolean") return value === "true" ? "نعم" : "لا";
   return value;
 }
 
@@ -69,7 +69,7 @@ export function CustomFieldReport({ from, to, onFrom, onTo, Field }: {
       ) : profile.isError ? (
         <ErrorBox message={(profile.error as Error).message} onRetry={() => profile.refetch()} />
       ) : !current ? (
-        <Empty text={`لا توجد حقول مخصصة على ${RECORDS[record]}`} hint="أضف حقولًا من مصمم الشاشات والنماذج لتظهر هنا." />
+        <Empty text={`لا توجد حقول مخصصة على ${RECORDS[record]}`} hint="أضف حقولًا من الإعدادات › الحقول لتظهر هنا." />
       ) : report.isError ? (
         <ErrorBox message={(report.error as Error).message} onRetry={() => report.refetch()} />
       ) : !report.data?.rows.length ? (

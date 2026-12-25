@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from sqlalchemy import Boolean, CheckConstraint, DateTime, Numeric, String, Text, func, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 from app.platform.tenancy.context import TenantScoped
@@ -70,6 +70,8 @@ class HelpdeskEnquiry(TenantScoped, Base):
     work_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     work_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     work_reference: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Values of the fields variants and the workspace add (app/framework/fields.py).
+    extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (CheckConstraint("status IN ('new','contacted','closed')", name="helpdesk_enquiry_status_check"),
                       CheckConstraint("(work_source IS NULL) = (work_id IS NULL) AND (work_id IS NULL) = (work_reference IS NULL)",

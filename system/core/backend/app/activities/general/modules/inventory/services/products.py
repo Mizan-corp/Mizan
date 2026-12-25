@@ -47,11 +47,14 @@ def sees_costs(user: User | None) -> bool:
     return user is not None and can(user, *COST_PERMISSIONS)
 
 
-def for_viewer(out, user: User | None):
-    """A product schema as `user` may see it: without costs unless they hold a cost permission."""
+def for_viewer(out, user: User | None, mask=None):
+    """A product schema as `user` may see it: without costs unless they hold a cost permission, and
+    with sensitive fields masked by `mask` (framework.fields.masker)."""
     if not sees_costs(user):
         out.cost_price = None
         out.avg_cost = None
+    if mask is not None:
+        out.extra = mask(out.extra)
     return out
 
 
@@ -253,9 +256,12 @@ async def list_products(
 
     from app.activities.general.modules.inventory.schemas.product import ProductOutWithBalance
 
+    from app.framework.fields import masker
+
+    mask = await masker(db, "product", current_user)
     items_out: list[ProductOutWithBalance] = []
     for p in products:
-        items_out.append(for_viewer(ProductOutWithBalance.model_validate(p), current_user))
+        items_out.append(for_viewer(ProductOutWithBalance.model_validate(p), current_user, mask))
 
     product_ids = [p.id for p in products]
     if product_ids:

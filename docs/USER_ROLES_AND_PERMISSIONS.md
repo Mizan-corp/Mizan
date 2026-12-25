@@ -80,6 +80,16 @@ and `manager` hold it. The clinical roles hold their own permissions only.
   `v84_clinic_role_separation` removed the umbrella `clinic` from the copies of the five clinical
   roles (keeping `clinic:view`).
 
+## 1b. Sensitive fields (`privacy`)
+
+A field an activity's variant or the workspace marks `sensitive` (a patient's national ID on a
+pharmacy sale, a device password on a repair ticket) reads `••••` in lists, record answers and Excel
+exports for a role without `privacy` (ERP-GAPS G4, SYSTEM-REVIEW R19); the custom-field report refuses
+such a field (403). Saving a form that sends `••••` back keeps the stored value, so these users can
+still edit the record and type a new value. `admin` holds `privacy` (every permission); other standard
+roles and workspaces' own roles get it only when granted. Fields are edited in Settings › Fields
+(`settings`).
+
 ## 2a. Sales and the POS
 
 | Permission | Who holds it by default | What it allows |

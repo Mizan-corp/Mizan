@@ -135,7 +135,7 @@ async def by_custom_field(record: str, key: str,
     """How many records have each value of a custom field. For sales: confirmed sales in the
     user's branches (optionally in a date range) and their net total without VAT, less the returns
     made in the range (counted under their sale's value). Records without a value are grouped as null."""
-    from app.framework.fields import fields_for
+    from app.framework.fields import fields_for, sees_sensitive
     from app.framework.hooks import workspace_activity
 
     if record not in _FIELD_REPORT_TABLES:
@@ -143,6 +143,8 @@ async def by_custom_field(record: str, key: str,
     field = next((f for f in await fields_for(db, record, await workspace_activity(db), include_hidden=True) if f["key"] == key), None)
     if field is None:
         raise HTTPException(404, "حقل غير معروف")
+    if field["sensitive"] and not sees_sensitive(user):
+        raise HTTPException(403, "حقل حساس: يحتاج صلاحية رؤية البيانات الحساسة")
     params: dict = {"k": key}
     if record != "sale":
         rows = (await db.execute(text(f"""
