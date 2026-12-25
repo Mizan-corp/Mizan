@@ -94,3 +94,28 @@ async def test_signup_offers_only_finished_activities(inbox):
     assert inbox == []
     async with AsyncSessionLocal() as db:
         assert await db.scalar(text("SELECT count(*) FROM owner_accounts WHERE login = :l"), {"l": f"su_{tag}"}) == 0
+
+
+async def test_signup_never_gives_a_workspace_a_shop_sites_host(inbox, monkeypatch):
+    """With shop sites at {slug}-c.allmizan.live, a business called "Shop C" must not get the URL
+    name `shop-c`: shop-c.allmizan.live is the shop site of the workspace `shop`."""
+    from app.core.config import settings
+    from app.db.base import AsyncSessionLocal
+
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}-c.allmizan.live")
+    tag = uuid.uuid4().hex[:8]
+    body = {"company_name": f"Shop{tag} C", "sector": "retail", "scale": "small", "owner_username": f"suc_{tag}",
+            "owner_password": "longpass1", "owner_full_name": "مالك الاختبار", "owner_email": f"suc-{tag}@example.com",
+            "owner_phone": "01001234567"}
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            r = await c.post("/platform/signup", json=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["tenant"]["slug"] == f"shop{tag}-c-2"
+    finally:
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            await db.execute(text("DELETE FROM tenants WHERE owner_account_id IN (SELECT id FROM owner_accounts WHERE login = :l)"),
+                             {"l": f"suc_{tag}"})
+            await db.execute(text("DELETE FROM owner_accounts WHERE login = :l"), {"l": f"suc_{tag}"})
+            await db.commit()

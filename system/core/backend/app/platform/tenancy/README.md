@@ -1,6 +1,6 @@
 # tenancy
 
-Workspaces: `service.py` creates them (signup, owner and admin panels, on-site setup). Isolation (the workspace in context, the ORM filter, RLS binding): `context.py`.
+Workspaces: `service.py` creates them (signup, owner and admin panels, on-site setup) and decides which URL names a workspace may take (`check_slug`: a DNS label, not reserved, not a shop site's host). Isolation (the workspace in context, the ORM filter, RLS binding): `context.py`.
 
 The workspace's clock (`clock.py`, PLAT-8): the time zone every workspace works in (Africa/Cairo; no
 setting yet, and when one comes it is read there only). `today()`, `current_month()`,

@@ -31,13 +31,59 @@ RESERVED_SLUGS = frozenset({
 })
 SLUG_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$")
 
+# (English, Arabic): the admin panel shows English, the owner panel Arabic.
+SLUG_INVALID = ("The URL name must be 3–48 lowercase letters, digits or hyphens, not starting or ending with a hyphen",
+                "الرابط من 3 إلى 48 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة (-)، ولا يبدأ أو ينتهي بشرطة.")
+SLUG_RESERVED = ("This URL name is reserved; choose another", "هذا الاسم محجوز لميزان؛ اختر غيره.")
+SLUG_SITE_HOST = ("This URL name is reserved for shop sites; choose another",
+                  "هذا الاسم محجوز لمواقع المتاجر؛ اختر غيره.")
 
-def check_slug(slug: str) -> str:
-    """A URL name a workspace may take (422 otherwise)."""
+
+def site_host_label(slug: str) -> bool:
+    """Whether `slug` as a workspace's subdomain (<slug>.allmizan.live, ADR-008) would be a shop
+    site's host instead.
+
+    Shop sites live at PUBLIC_SITE_HOST, read the way the hosts read it (the visitor route's
+    `_public_host_pattern`; deploy/server/asgi.py and the web image's storefront block take the
+    same shape): one literal host, or a pattern with `{slug}`, where `.x` and `*.x` stand for
+    `{slug}.x`. A workspace subdomain is one label, so it collides when it fills the first label
+    of a shop host: with `{slug}-c.allmizan.live`, every name ending in `-c` (`shop-c` would be
+    the shop site of `shop`). Without PUBLIC_SITE_HOST there are no shop hosts.
+    """
+    from app.core.config import settings
+    from app.platform.site.service import _public_host_pattern
+
+    value = (settings.PUBLIC_SITE_HOST or "").strip().lower()
+    if not value:
+        return False
+    pattern = _public_host_pattern()
+    if pattern is None:  # one literal host: its own first label
+        return slug == value.split(".", 1)[0]
+    before, after = pattern
+    if "." in before:  # the first label is fixed text, not the workspace's name
+        return slug == before.split(".", 1)[0]
+    rest = after.split(".", 1)[0]  # what follows {slug} in the first label
+    if not before and not rest:  # {slug}.x: a shop host carries its own workspace's name only
+        return False
+    return len(slug) > len(before) + len(rest) and slug.startswith(before) and slug.endswith(rest)
+
+
+def slug_problem(slug: str) -> tuple[str, str] | None:
+    """Why a workspace may not take `slug` as its URL name, (English, Arabic); None if it may."""
     if not SLUG_LABEL.match(slug or ""):
-        raise HTTPException(422, "The URL name must be 3–48 lowercase letters, digits or hyphens, not starting or ending with a hyphen")
+        return SLUG_INVALID
     if slug in RESERVED_SLUGS:
-        raise HTTPException(422, "This URL name is reserved; choose another")
+        return SLUG_RESERVED
+    if site_host_label(slug):
+        return SLUG_SITE_HOST
+    return None
+
+
+def check_slug(slug: str, lang: str = "en") -> str:
+    """A URL name a workspace may take (422 otherwise, in English or `lang="ar"`)."""
+    problem = slug_problem(slug)
+    if problem:
+        raise HTTPException(422, problem[1] if lang == "ar" else problem[0])
     return slug
 
 
@@ -47,20 +93,31 @@ def slugify(name: str) -> str:
     return slug if len(slug) >= 3 else f"workspace-{uuid.uuid4().hex[:6]}"
 
 
+def _derived(base: str):
+    yield base
+    for n in range(2, 100):
+        yield f"{base}-{n}"
+    for _ in range(20):  # a shop-host prefix (site-{slug}) refuses every number above
+        yield f"workspace-{uuid.uuid4().hex[:8]}"
+
+
 async def unique_slug(db: AsyncSession, wanted: str | None, name: str) -> str:
-    """`wanted` must be free (409 otherwise); without it, derive one from the name."""
-    slug = (wanted or "").strip("-") or slugify(name)
+    """`wanted` must be a URL name a workspace may take (422) and free (409). Without it, the first
+    free one derived from the name that a workspace may take: never a reserved name or a shop
+    site's host ("Shop C" gets `shop-c-2`, not `shop-c`)."""
+    wanted = (wanted or "").strip("-")
     if wanted:
-        check_slug(slug)
-    elif slug in RESERVED_SLUGS:
-        slug = f"{slug}-workspace"
-    base, n = slug, 1
-    while await db.scalar(select(Tenant.id).where(Tenant.slug == slug)):
-        if wanted:
+        check_slug(wanted)
+        if await db.scalar(select(Tenant.id).where(Tenant.slug == wanted)):
             raise HTTPException(status_code=409, detail="Another workspace already uses this URL name")
-        n += 1
-        slug = f"{base}-{n}"
-    return slug
+        return wanted
+    base = slugify(name)
+    if base in RESERVED_SLUGS:
+        base = f"{base}-workspace"
+    for slug in _derived(base):
+        if slug_problem(slug) is None and not await db.scalar(select(Tenant.id).where(Tenant.slug == slug)):
+            return slug
+    raise HTTPException(status_code=409, detail="Choose a URL name for this workspace")
 
 
 async def create_workspace(

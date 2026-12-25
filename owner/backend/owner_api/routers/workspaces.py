@@ -195,13 +195,7 @@ async def update_workspace(tenant_id: uuid.UUID, data: WorkspaceSettings, db: As
     if data.name is not None:
         t.name = data.name.strip()
     if data.slug is not None and data.slug != t.slug:
-        slug = data.slug.strip().lower()
-        try:
-            check_slug(slug)
-        except HTTPException as e:
-            reserved = "reserved" in str(e.detail)
-            raise HTTPException(422, "هذا الاسم محجوز لميزان؛ اختر غيره." if reserved else
-                                "الرابط من 3 إلى 48 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة (-)، ولا يبدأ أو ينتهي بشرطة.") from None
+        slug = check_slug(data.slug.strip().lower(), lang="ar")
         if await db.scalar(select(Tenant.id).where(Tenant.slug == slug, Tenant.id != t.id)):
             raise HTTPException(status_code=409, detail="هذا الرابط مستخدم لمساحة عمل أخرى. اختر غيره.")
         t.slug = slug

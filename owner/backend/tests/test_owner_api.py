@@ -582,6 +582,24 @@ async def test_owners_rename_and_readdress_their_workspaces():
         assert (await c.patch(f"/account/workspaces/{other_ws.id}", headers=h, json={"name": "x" * 3})).status_code == 404
 
 
+async def test_a_workspace_can_not_take_a_shop_sites_host_as_its_url_name(monkeypatch):
+    """With shop sites at {slug}-c.allmizan.live, the address shop-c.allmizan.live is the shop
+    site of the workspace `shop`: no workspace may be renamed to it (the message in Arabic)."""
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}-c.allmizan.live")
+    owner, tenant, _ = await make_owner()
+    tag = uuid.uuid4().hex[:6]
+    async with client() as c:
+        h = await login(c, owner)
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": f"shop{tag}-c"})
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"] == "هذا الاسم محجوز لمواقع المتاجر؛ اختر غيره."
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": f"shop{tag}-c2"})
+        assert r.status_code == 200 and r.json()["workspace"]["slug"] == f"shop{tag}-c2"
+        # The earlier messages stay as they were.
+        assert (await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": "admin"})).json()["detail"] \
+            == "هذا الاسم محجوز لميزان؛ اختر غيره."
+
+
 async def test_owners_delete_only_unpaid_trials():
     owner, tenant, _ = await make_owner()
     async with client() as c:
