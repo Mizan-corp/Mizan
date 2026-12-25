@@ -5244,3 +5244,24 @@ MIGRATIONS.append(("v152_product_warranty", """
     ALTER TABLE products ADD COLUMN IF NOT EXISTS warranty varchar(160);
     ALTER TABLE products ADD COLUMN IF NOT EXISTS warranty_en varchar(160);
 """))
+
+
+# One typed field system (ERP-GAPS G4, PLAN E1-04): the records the site and service modules keep
+# get an `extra` column for their fields, and every field a variant marks searchable gets an
+# expression index named ix_<table>_extra_<key> (tests/test_record_fields.py checks each one).
+# Additive; pg_trgm (v102) gives the scientific name's contains-search an index when present.
+MIGRATIONS.append(("v153_record_fields", """
+    ALTER TABLE site_maintenance_requests ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE helpdesk_enquiries ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE site_customers ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}'::jsonb;
+    CREATE INDEX IF NOT EXISTS ix_products_extra_scale_code ON products (tenant_id, (extra ->> 'scale_code'));
+    CREATE INDEX IF NOT EXISTS ix_products_extra_scientific_name ON products (tenant_id, lower(extra ->> 'scientific_name'));
+    DO $$
+    BEGIN
+        IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+            CREATE INDEX IF NOT EXISTS ix_products_extra_scientific_name_trgm
+                ON products USING gin ((extra ->> 'scientific_name') gin_trgm_ops);
+        END IF;
+    END $$;
+"""))

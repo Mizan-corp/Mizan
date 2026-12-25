@@ -1,17 +1,36 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
+/** A field's type (framework/fields.py TYPES; ERP-GAPS G4). */
+export type FieldType = "text" | "long_text" | "number" | "money" | "date" | "bool" | "choice" | "multi_choice"
+  | "reference" | "structured";
+/** A choice: a plain value, or a value with its Arabic and English names. */
+export type FieldOption = string | { value: string; label: string; label_en?: string };
+
 /** A field the activity's variants or the workspace add to a record (ADR-006 phase 4). */
 export interface FieldDef {
   key: string;
   label?: string;
   label_en?: string;
-  type: "text" | "number" | "date" | "boolean" | "select";
+  type: FieldType;
   required?: boolean;
-  options?: string[];
+  options?: FieldOption[] | null;
   readonly?: boolean;
   searchable?: boolean;
+  /** Shown as MASK to a role without the `privacy` permission; sending MASK back keeps it. */
+  sensitive?: boolean;
+  /** May be shown on the site. */
+  public?: boolean;
+  hidden?: boolean;
+  source?: string;
 }
+
+/** What the server shows instead of a sensitive value. */
+export const MASK = "••••";
+
+export const optionValue = (o: FieldOption): string => (typeof o === "string" ? o : o.value);
+export const optionLabel = (o: FieldOption, locale: "ar" | "en" = "ar"): string =>
+  typeof o === "string" ? o : (locale === "en" && o.label_en) || o.label;
 
 /** What the app adapts to: the workspace's activity, its variants, words and fields. */
 export interface WorkspaceProfile {

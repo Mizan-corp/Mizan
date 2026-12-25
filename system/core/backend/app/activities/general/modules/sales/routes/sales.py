@@ -96,7 +96,11 @@ async def list_drafts(limit: int = Query(100, ge=1, le=200), offset: int = Query
     if branches is not None:
         q = q.where(Sale.warehouse_id.in_(branches))
     result = await db.execute(q.order_by(Sale.created_at.desc()).limit(limit).offset(offset))
-    return result.scalars().all()
+    from app.framework.fields import masker
+
+    mask = await masker(db, "sale", current_user)
+    drafts = [SaleOut.model_validate(s).model_dump() for s in result.scalars().all()]
+    return [{**d, "extra": mask(d.get("extra"))} for d in drafts]
 
 
 @router.put("/{sale_id}/confirm", response_model=SaleOut)
@@ -166,8 +170,12 @@ async def _filters(db: AsyncSession, user: User, *, from_date=None, to_date=None
     return where
 
 
-async def _rows_out(db: AsyncSession, rows) -> list[dict]:
-    """The listed sales with their customer, creator and product names (one query each)."""
+async def _rows_out(db: AsyncSession, rows, user=None) -> list[dict]:
+    """The listed sales with their customer, creator and product names (one query each), sensitive
+    fields masked for a user without `privacy`."""
+    from app.framework.fields import masker
+
+    mask = await masker(db, "sale", user)
     user_ids = list({sale.created_by for sale, _ in rows if sale.created_by})
     user_names: dict = {}
     if user_ids:
@@ -181,6 +189,7 @@ async def _rows_out(db: AsyncSession, rows) -> list[dict]:
     result = []
     for sale, cname in rows:
         d = SaleOut.model_validate(sale).model_dump()
+        d["extra"] = mask(d.get("extra"))
         d["customer_name"] = cname
         d["created_by_name"] = user_names.get(sale.created_by, "")
         for item in d.get("items") or []:
@@ -224,7 +233,7 @@ async def list_sales(
                            search=search)
     q = (_listing(where).options(selectinload(Sale.items))
          .order_by(Sale.created_at.desc(), Sale.id.desc()).limit(limit).offset(offset))
-    return await _rows_out(db, (await db.execute(q)).all())
+    return await _rows_out(db, (await db.execute(q)).all(), current_user)
 
 
 @router.get("/page", response_model=SalesPage)
@@ -253,7 +262,7 @@ async def page_sales(
                               .outerjoin(Customer, Sale.customer_id == Customer.id).where(*where))).scalar_one()
     q = (_listing(where).options(selectinload(Sale.items))
          .order_by(Sale.created_at.desc(), Sale.id.desc()).limit(page_size).offset((page - 1) * page_size))
-    return {"items": await _rows_out(db, (await db.execute(q)).all()), "total": total, "page": page,
+    return {"items": await _rows_out(db, (await db.execute(q)).all(), current_user), "total": total, "page": page,
             "page_size": page_size}
 
 
@@ -419,6 +428,9 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
     if not sale:
         raise NotFoundError("الفاتورة غير موجودة")
     result = dict(sale._mapping)
+    from app.framework.fields import masker
+
+    result["extra"] = (await masker(db, "sale", current_user))(result.get("extra"))
     # Get payments linked to this sale
     payments = (await db.execute(
         select(CustomerPayment).where(CustomerPayment.sale_id == sale_id).order_by(CustomerPayment.created_at.desc())

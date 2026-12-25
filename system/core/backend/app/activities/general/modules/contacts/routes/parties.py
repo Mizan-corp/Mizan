@@ -66,7 +66,10 @@ async def list_customers(search: Annotated[str | None, Query(max_length=128)] = 
         LIMIT :limit OFFSET :offset
     """), {**params, "limit": limit, "offset": offset})
     if can(user, *FULL_CUSTOMER_READERS):
-        return [dict(r._mapping) for r in rows.fetchall()]
+        from app.framework.fields import masker
+
+        mask = await masker(db, "customer", user)
+        return [{**r._mapping, "extra": mask(r._mapping["extra"])} for r in rows.fetchall()]
     return [{k: r._mapping[k] for k in PICKER_FIELDS} for r in rows.fetchall()]
 
 
@@ -114,7 +117,7 @@ async def create_customer(data: CustomerCreate, db: AsyncSession = Depends(get_d
 
 
 @router.put("/customers/{cid}")
-async def update_customer(cid: uuid.UUID, data: CustomerUpdate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("customers"))):
+async def update_customer(cid: uuid.UUID, data: CustomerUpdate, db: AsyncSession = Depends(get_db), user=Depends(require_perm("customers"))):
     """Change only the fields sent. The balance changes through payments and adjustments only."""
     result = await db.execute(select(Customer).where(Customer.id == cid))
     c = result.scalar_one_or_none()
@@ -127,7 +130,10 @@ async def update_customer(cid: uuid.UUID, data: CustomerUpdate, db: AsyncSession
         setattr(c, k, v)
     await db.commit()
     await db.refresh(c)
-    return c
+    from app.framework.fields import masker
+
+    out = {k: v for k, v in vars(c).items() if not k.startswith("_sa")}
+    return {**out, "extra": (await masker(db, "customer", user))(out.get("extra"))}
 
 
 @router.get("/customers/{cid}/account")

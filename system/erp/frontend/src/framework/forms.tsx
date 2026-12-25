@@ -9,18 +9,16 @@ import { api } from "@/lib/api";
 import { Input, Select } from "@/components/ui";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Switch } from "@/components/kit/switch";
+import { Textarea } from "@/components/kit/textarea";
 import { cn } from "@/lib/utils";
+import { MASK, optionLabel, optionValue, type FieldDef } from "@app/lib/workspace";
 
-export type FieldType = "text" | "number" | "date" | "boolean" | "select";
-export interface FormField {
-  key: string;
+export type { FieldType } from "@app/lib/workspace";
+export interface FormField extends Omit<FieldDef, "type" | "label"> {
   label: string;
   builtin: boolean;
   locked: boolean;
-  type?: FieldType;
-  options?: string[] | null;
-  required?: boolean;
-  readonly?: boolean;
+  type?: FieldDef["type"];
 }
 export interface FormSection { id: string; label: string; fields: FormField[] }
 export interface RecordForm { record: string; label: string; custom: boolean; sections: FormSection[]; hidden: FormField[] }
@@ -42,35 +40,61 @@ export function cleanExtra(values: ExtraValues): ExtraValues {
 /** Required custom fields still empty (their labels), to block saving early. */
 export function missingRequired(form: RecordForm | undefined, values: ExtraValues): string[] {
   return (form?.sections ?? []).flatMap((s) => s.fields)
-    .filter((f) => !f.builtin && f.required && !f.readonly && (values[f.key] === undefined || values[f.key] === ""))
+    .filter((f) => !f.builtin && f.required && !f.readonly
+      && (values[f.key] === undefined || values[f.key] === "" || (Array.isArray(values[f.key]) && !(values[f.key] as unknown[]).length)))
     .map((f) => f.label);
 }
 
+/** A custom field's control by its type. A sensitive value the server masked shows empty with a
+ * hint; it is sent back as MASK (the server keeps the stored value) until the user types a new one. */
 export function CustomFieldInput({ field, value, onChange, id }: {
   field: FormField; value: unknown; onChange: (v: unknown) => void; id: string;
 }) {
   const disabled = !!field.readonly;
+  const masked = field.sensitive && value === MASK;
+  const text = masked ? "" : ((value as string | number | undefined) ?? "");
+  const hint = masked ? "•••• محفوظ ومخفي، اكتب لتغييره" : undefined;
   switch (field.type) {
-    case "boolean":
+    case "bool":
       return (
         <div className="flex h-9 items-center">
           <Switch id={id} checked={value === true} onCheckedChange={(v: boolean) => onChange(v)} disabled={disabled} />
         </div>
       );
-    case "select":
+    case "choice":
       return (
-        <Select id={id} value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-          <option value="">— اختر —</option>
-          {(field.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+        <Select id={id} value={masked ? "" : (value as string) ?? ""} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+          <option value="">{masked ? MASK : "— اختر —"}</option>
+          {(field.options ?? []).map((o) => <option key={optionValue(o)} value={optionValue(o)}>{optionLabel(o)}</option>)}
         </Select>
       );
+    case "multi_choice": {
+      const picked = Array.isArray(value) ? (value as string[]) : [];
+      return (
+        <div id={id} role="group" className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
+          {(field.options ?? []).map((o) => (
+            <label key={optionValue(o)} className="inline-flex items-center gap-1.5 text-sm">
+              <input type="checkbox" className="size-4 accent-primary" disabled={disabled} checked={picked.includes(optionValue(o))}
+                     onChange={(e) => onChange(e.target.checked ? [...picked, optionValue(o)] : picked.filter((v) => v !== optionValue(o)))} />
+              {optionLabel(o)}
+            </label>
+          ))}
+        </div>
+      );
+    }
     case "number":
-      return <Input id={id} className="num" inputMode="decimal" dir="ltr" value={(value as string | number) ?? ""} disabled={disabled}
-                    onChange={(e) => onChange(e.target.value)} />;
+    case "money":
+      return <Input id={id} className="num" inputMode="decimal" dir="ltr" value={text} placeholder={hint ?? (field.type === "money" ? "0.00" : undefined)}
+                    disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
     case "date":
-      return <Input id={id} type="date" className="num" value={(value as string) ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+      return <Input id={id} type="date" className="num" value={text} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+    case "long_text":
+      return <Textarea id={id} rows={3} maxLength={4000} value={text} placeholder={hint} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+    case "reference":
+    case "structured":
+      return null; // edited by the screen the variant ships, never as raw text
     default:
-      return <Input id={id} value={(value as string) ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+      return <Input id={id} maxLength={500} value={text} placeholder={hint} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 
@@ -106,9 +130,11 @@ export function RecordFormFields({ record, builtin, required = [], wide = [], ex
                 <CustomFieldInput id={`f-${record}-${f.key}`} field={f} value={extra[f.key]} onChange={(v) => onExtra({ ...extra, [f.key]: v })} />
               );
               if (control === undefined) return null; // a built-in field this page doesn't edit
+              if (!f.builtin && (f.type === "reference" || f.type === "structured")) return null;
               const star = f.builtin ? required.includes(f.key) : f.required && !f.readonly;
+              const full = wide.includes(f.key) || f.key === "name" || f.type === "long_text" || f.type === "multi_choice";
               return (
-                <div key={f.key} className={cn((wide.includes(f.key) || f.key === "name") && "sm:col-span-2")}>
+                <div key={f.key} className={cn(full && "sm:col-span-2")}>
                   <label htmlFor={`f-${record}-${f.key}`} className="mb-1.5 block text-xs font-semibold text-foreground">
                     {f.label}{star && " *"}
                   </label>

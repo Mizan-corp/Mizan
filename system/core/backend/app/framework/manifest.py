@@ -397,7 +397,9 @@ FAMILIES = ("general", "commerce", "food_hospitality", "health", "education", "s
 ACTIVITY_KEYS = {"id", "name", "name_en", "version", "kind", "family", "description", "icon", "modules", "optional",
                  "terms", "home", "theme", "branding", "settings", "positions", "menu", "dashboard", "roles"}
 VARIANT_KEYS = {"module", "description", "fields", "terms", "settings"}
-VARIANT_FIELD_TYPES = ("text", "number", "date", "boolean", "select")
+# framework/fields.py TYPES, and the names used before it (boolean, select).
+VARIANT_FIELD_TYPES = ("text", "long_text", "number", "money", "date", "bool", "choice", "multi_choice", "reference",
+                       "structured", "boolean", "select")
 ROLE_CODE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 BUILT_IN_SCREEN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")  # pos.pos
 OWN_SCREEN = re.compile(r"^([a-z][a-z0-9_]{1,31}\.[a-z][a-z0-9_]{1,47})/([a-z][a-z0-9_]{0,47})$")  # acme.orders/order
@@ -546,7 +548,9 @@ def activity_package_problems(files: dict[str, bytes], known: dict | None = None
             for f in fields if isinstance(fields, list) else [None]:
                 ok = (isinstance(f, dict) and KEY.match(str(f.get("key", ""))) and _text(f.get("label"))
                       and f.get("type", "text") in VARIANT_FIELD_TYPES
-                      and (f.get("type") != "select" or (isinstance(f.get("options"), list) and f["options"])))
+                      and (f.get("type") not in ("select", "choice", "multi_choice")
+                           or (isinstance(f.get("options"), list) and f["options"]))
+                      and not (f.get("sensitive") and f.get("public")))
                 if not ok:
                     p.append(f"{name}: fields.{record}: each is {{key, label, type ({', '.join(VARIANT_FIELD_TYPES)})}}")
 

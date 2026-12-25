@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.framework.fields import masker
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.activities.general.modules.inventory.schemas.product import (
@@ -117,18 +118,20 @@ async def get_by_barcode(barcode: str, db: AsyncSession = Depends(get_db), curre
     if len(barcode) > 64:
         raise HTTPException(404, product_service.NO_ACTIVE_PRODUCT_FOR_BARCODE)
     p = await product_service.get_product_by_barcode(db, barcode)
-    return for_viewer(ProductOut.model_validate(p), current_user)
+    return for_viewer(ProductOut.model_validate(p), current_user, await masker(db, "product", current_user))
 
 
 @router.get("/products/{product_id}", response_model=ProductWithBarcodes)
 async def get_product(product_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(can_read)):
     p = await product_service.get_product(db, product_id)
-    return for_viewer(ProductWithBarcodes.model_validate(p), current_user)
+    return for_viewer(ProductWithBarcodes.model_validate(p), current_user, await masker(db, "product", current_user))
 
 
 @router.put("/products/{product_id}", response_model=ProductOut)
 async def update_product(product_id: uuid.UUID, data: ProductUpdate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory"))):
-    return await product_service.update_product(db, product_id, data, current_user)
+    out = ProductOut.model_validate(await product_service.update_product(db, product_id, data, current_user))
+    out.extra = (await masker(db, "product", current_user))(out.extra)
+    return out
 
 
 @router.delete("/products/{product_id}", status_code=204)

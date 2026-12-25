@@ -17,7 +17,7 @@
         "key": "dosage_form",
         "label": "الشكل الدوائي",
         "label_en": "Dosage form",
-        "type": "select",
+        "type": "choice",
         "options": [
           "أقراص",
           "كبسولات",
@@ -41,13 +41,13 @@
         "key": "requires_prescription",
         "label": "يُصرف بروشتة",
         "label_en": "Prescription required",
-        "type": "boolean"
+        "type": "bool"
       },
       {
         "key": "is_controlled",
         "label": "مادة مراقبة (جدول)",
         "label_en": "Controlled substance",
-        "type": "boolean"
+        "type": "bool"
       }
     ]
   },

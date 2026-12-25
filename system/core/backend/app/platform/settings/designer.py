@@ -1,9 +1,8 @@
 """What every screen reads at runtime (ADR-006 D4): the acting role's home, menu and dashboard
 (/settings/screens) and a record's form for this workspace (/settings/forms/<record>). The editing
 endpoints (/settings/designer/*) were removed in step 8d: layouts are authored by developers and
-in Studio, not by the owner. Stored layouts keep applying. The custom-field editing API
-(/settings/fields) and the `designer` permission were removed in step 8f; fields declared by
-activities and modules still apply, and workspace_fields rows already stored still show."""
+in Studio, not by the owner. Stored layouts keep applying. The `designer` permission was removed
+in step 8f; the owner's field editor came back in E1-04 as Settings › Fields (fields_router.py)."""
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 

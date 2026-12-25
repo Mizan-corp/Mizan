@@ -4,8 +4,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -85,6 +85,8 @@ class StorefrontOrder(Base):
     payment_method: Mapped[str] = mapped_column(String(32), default="cod")
     payment_status: Mapped[str] = mapped_column(String(32), default="unpaid")
     fawry_ref: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Values of the fields variants and the workspace add (app/framework/fields.py).
+    extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
 
     items: Mapped[list[StorefrontOrderItem]] = relationship(
         "StorefrontOrderItem", back_populates="order", cascade="all, delete-orphan", lazy="selectin"

@@ -161,15 +161,17 @@ _NO = {"0", "false", "no", "n", "لا", "لأ", "خطا"}
 
 def _field_value(col: Column, raw, text: str):
     """A custom field's cell in the shape fields.clean_extra expects (it checks it again)."""
-    kind = (col.definition or {}).get("type", "text")
+    from app.framework.fields import LIMITS, option_values, type_of
+
+    kind = type_of(col.definition or {})
     bad = Msg(f"«{col.label}» قيمة مش صالحة: «{text}»", f"«{col.label_en}» has an invalid value: «{text}»")
-    if kind == "number":
+    if kind in ("number", "money"):
         try:
             n = parse_number(raw)
         except ValueError:
             return None, Msg(f"«{col.label}» مش رقم: «{text}»", f"«{col.label_en}» is not a number: «{text}»")
-        return (int(n) if n == n.to_integral_value() else float(n)), None
-    if kind == "boolean":
+        return str(n), None
+    if kind == "bool":
         n = normalize_header(text)
         if n in _YES:
             return True, None
@@ -188,8 +190,13 @@ def _field_value(col: Column, raw, text: str):
             except ValueError:
                 continue
         return None, bad
-    if kind == "select":
-        options = (col.definition or {}).get("options") or []
-        match = next((o for o in options if normalize_header(o) == normalize_header(text)), None)
-        return (match, None) if match is not None else (None, bad)
-    return text[:500], None
+    if kind in ("choice", "multi_choice"):
+        options = option_values(col.definition or {})
+        found = []
+        for part in ([text] if kind == "choice" else re.split(r"[،,]", text)):
+            match = next((o for o in options if normalize_header(str(o)) == normalize_header(part)), None)
+            if match is None:
+                return None, bad
+            found.append(match)
+        return (found[0] if kind == "choice" else found), None
+    return text[:LIMITS.get(kind, 500)], None
