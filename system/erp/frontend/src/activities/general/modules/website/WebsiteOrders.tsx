@@ -18,8 +18,9 @@ import {
   TableRow,
 } from "@/components/kit/table";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
-import { useUILang } from "@app/platform/site/studio/uiStrings";
+import { getUILang, useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import { moneyText, type MoneyLang } from "@app/platform/site/money";
 import "./stageStrings";
 import {
   needsWarehouse,
@@ -61,7 +62,8 @@ export function orderDate(iso: string | null): string {
 export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | "delivery_fee">): string {
   if (o.delivery_type === "pickup") return "استلام من المحل";
   if (!o.zone_name) return "";
-  return `توصيل لـ «${o.zone_name}»: ${o.delivery_fee > 0 ? money(o.delivery_fee) : "مجاني"}`;
+  // The sentence is still Arabic (E1-06b translates it), so its fee is written the Arabic way.
+  return `توصيل لـ «${o.zone_name}»: ${Number(o.delivery_fee) > 0 ? money(o.delivery_fee, "ar") : "مجاني"}`;
 }
 
 /** The day a record's stage history starts, in the screen's language ("" when unknown). */
@@ -71,8 +73,9 @@ export function historyStart(iso: string | null | undefined, lang: "ar" | "en"):
   return d.toLocaleDateString(lang === "en" ? "en-GB" : "ar-EG", { day: "numeric", month: "long", year: "numeric" });
 }
 
-export function money(amount: number): string {
-  return `${amount.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
+/** An order's money as the shop writes it, in the screen's language: «265 ج.م», "265.50 EGP" (sf5). */
+export function money(amount: string | number, lang: MoneyLang = getUILang()): string {
+  return moneyText(amount, lang);
 }
 
 /** An order's details: what was ordered, where it goes, the customer's note and every stage move
@@ -101,7 +104,7 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
             {order.items.map((i, n) => (
               <li key={n} className="flex flex-wrap items-baseline gap-x-3">
                 <span dir="auto">{`${i.product_name} × ${i.quantity}`}</span>
-                <span className="text-muted-foreground">{money(i.total_price)}</span>
+                <span className="text-muted-foreground">{money(i.total_price, lang)}</span>
                 {i.notes && <span className="basis-full text-xs text-muted-foreground" dir="auto">{i.notes}</span>}
               </li>
             ))}
@@ -423,7 +426,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                     <span className="font-medium">{o.customer_name}</span>
                     <span className="self-start text-muted-foreground" dir="ltr">{o.customer_phone}</span>
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">{money(o.total_amount)}</span>
+                      <span className="font-semibold">{money(o.total_amount, lang)}</span>
                       {deliveryLine(o) && <span className="text-xs text-muted-foreground">{deliveryLine(o)}</span>}
                       <PaymentBadge state={o.payment_status} />
                     </span>
@@ -440,7 +443,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                 </TableCell>
                 <TableCell className="hidden sm:table-cell">
                   <div className="flex flex-col">
-                    <span>{money(o.total_amount)}</span>
+                    <span>{money(o.total_amount, lang)}</span>
                     {deliveryLine(o) && <span className="text-muted-foreground text-xs">{deliveryLine(o)}</span>}
                   </div>
                 </TableCell>

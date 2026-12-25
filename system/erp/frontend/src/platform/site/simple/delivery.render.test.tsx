@@ -43,19 +43,21 @@ describe('the delivery model',()=>{
  });
  it('names the zone and its fee on an order in «اللي وصلك»',()=>{
   setUILang('ar');
-  const base={kind:'order' as const,id:'o',ref:'ORD',at:null,new:true,status:'pending',next:null,waiting:true,amount:250,payment:'cod',paid:false,name:'',phone:'',wa:null,address:null,note:null,lines:[]};
-  expect(deliveryText({...base,zone:'السويس',fee:50},'ar')).toBe('التوصيل لـ «\u2068السويس\u2069»: 50 ج.م');
+  const base={kind:'order' as const,id:'o',ref:'ORD',at:null,new:true,status:'pending',next:null,waiting:true,amount:'250.00',payment:'cod',paid:false,name:'',phone:'',wa:null,address:null,note:null,lines:[]};
+  expect(deliveryText({...base,zone:'السويس',fee:'50.00'},'ar')).toBe('التوصيل لـ «\u2068السويس\u2069»: 50 ج.م');
   expect(deliveryText({...base,delivery:'pickup'},'ar')).toBe('استلام من المحل');
+  expect(deliveryText({...base,zone:'السويس',fee:'12.50'},'ar')).toBe('التوصيل لـ «\u2068السويس\u2069»: 12.50 ج.م');
+  expect(deliveryText({...base,zone:'السويس',fee:'0.00'},'ar')).toBe('التوصيل لـ «\u2068السويس\u2069»: التوصيل مجاني');
   expect(deliveryText(base,'ar')).toBe('');
   // The English name on an English screen (sf2 trial).
-  expect(deliveryText({...base,zone:'داخل السويس',zone_en:'Inside Suez',fee:50},'en')).toContain('Inside Suez');
+  expect(deliveryText({...base,zone:'داخل السويس',zone_en:'Inside Suez',fee:'50.00'},'en')).toContain('Inside Suez');
  });
  it('keeps a zone with no English name from reordering the English line around it (sf5)',()=>{
   // «Delivery to “50 :”داخل السويس EGP»: the Arabic name took the fee into its own run. Isolated,
   // the name reads right to left inside a line that stays left to right.
   setUILang('en');
-  const base={kind:'order' as const,id:'o',ref:'ORD',at:null,new:true,status:'pending',next:null,waiting:true,amount:250,payment:'cod',paid:false,name:'',phone:'',wa:null,address:null,note:null,lines:[]};
-  expect(deliveryText({...base,zone:'داخل السويس',zone_en:null,fee:50},'en')).toBe('Delivery to “\u2068داخل السويس\u2069”: 50 EGP');
+  const base={kind:'order' as const,id:'o',ref:'ORD',at:null,new:true,status:'pending',next:null,waiting:true,amount:'250.00',payment:'cod',paid:false,name:'',phone:'',wa:null,address:null,note:null,lines:[]};
+  expect(deliveryText({...base,zone:'داخل السويس',zone_en:null,fee:'50.00'},'en')).toBe('Delivery to “\u2068داخل السويس\u2069”: 50 EGP');
  });
 });
 

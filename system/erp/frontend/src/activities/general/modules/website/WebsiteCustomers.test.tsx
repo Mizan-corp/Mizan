@@ -55,11 +55,11 @@ const order = {
   delivery_address: "عنوان",
   table_number: null,
   notes: null,
-  subtotal: 100,
-  delivery_fee: 30,
-  discount_amount: 0,
+  subtotal: "100.00",
+  delivery_fee: "30.00",
+  discount_amount: "0.00",
   coupon_code: null,
-  total_amount: 130,
+  total_amount: "130.00",
   status: "confirmed",
   payment_method: "cod",
   payment_status: "unpaid",
@@ -98,6 +98,7 @@ describe("WebsiteCustomers", () => {
     await waitFor(() => expect(state.customerOrders).toHaveBeenCalledWith("cu1"));
     expect(await screen.findByText("WEB-1001")).toBeTruthy();
     expect(screen.getByText("مؤكد")).toBeTruthy();
+    expect(screen.getByText("130 ج.م")).toBeTruthy();
     // Collapsing drops the order list again.
     fireEvent.click(screen.getByRole("button", { name: "طلبات +201012345678" }));
     await waitFor(() => expect(screen.queryByText("WEB-1001")).toBeNull());

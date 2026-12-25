@@ -10,7 +10,7 @@ vi.mock("@app/platform/site/simple/deliveryModel", async (importOriginal) => ({
 }));
 
 import WebsiteDelivery from "./WebsiteDelivery";
-import { deliveryLine, money } from "./WebsiteOrders";
+import { deliveryLine } from "./WebsiteOrders";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 
 const SUEZ = { id: "z1", name: "السويس", name_en: "Suez", fee: "50.00", free_above: null, active: true, position: 1 };
@@ -124,8 +124,10 @@ describe("Website tab delivery", () => {
   });
 
   it("an order says its zone and fee in the orders list", () => {
-    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: 50 })).toBe(`توصيل لـ «السويس»: ${money(50)}`);
-    expect(deliveryLine({ delivery_type: "pickup", zone_name: null, delivery_fee: 0 })).toBe("استلام من المحل");
-    expect(deliveryLine({ delivery_type: "delivery", zone_name: null, delivery_fee: 0 })).toBe("");
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "50.00" })).toBe("توصيل لـ «السويس»: 50 ج.م");
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "12.50" })).toBe("توصيل لـ «السويس»: 12.50 ج.م");
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "0.00" })).toBe("توصيل لـ «السويس»: مجاني");
+    expect(deliveryLine({ delivery_type: "pickup", zone_name: null, delivery_fee: "0.00" })).toBe("استلام من المحل");
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: null, delivery_fee: "0.00" })).toBe("");
   });
 });

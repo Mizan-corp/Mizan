@@ -78,7 +78,7 @@ class SignedInTests(unittest.TestCase):
         html = render(self.account())
         self.assertIn("ORD-2026-1042", html)
         self.assertIn("Out for delivery", html)
-        self.assertIn("249.50", html)
+        self.assertIn("249.50 EGP", html)
         self.assertIn("ORD-2026-1038", html)
         self.assertIn("Completed", html)
 
@@ -87,7 +87,20 @@ class SignedInTests(unittest.TestCase):
         from decimal import Decimal
 
         orders = [dict(ORDERS[0], total_amount=Decimal("1855.10"))]
-        self.assertIn("1855.10", render(self.account(orders=orders)))
+        self.assertIn("1,855.10 EGP", render(self.account(orders=orders)))
+
+    def test_a_total_reads_as_the_shop_writes_money(self):
+        # sf5 follow-up 2: the list wrote "265.00" with no currency. The Wirya orders are 265.00 and
+        # 315.00; the piastres show only when there are some (money.format, E1-03).
+        from decimal import Decimal
+
+        orders = [dict(ORDERS[0], total_amount=Decimal("265.00")), dict(ORDERS[1], total_amount=Decimal("315.00"))]
+        english = render(self.account(orders=orders))
+        self.assertIn('<span class="mz-order-total">265 EGP</span>', english)
+        self.assertIn('<span class="mz-order-total">315 EGP</span>', english)
+        self.assertNotIn("265.00", english)
+        arabic = render_page(tree(), lang="ar", validate=False, account=self.account(orders=orders))
+        self.assertIn('<span class="mz-order-total">265 ج.م</span>', arabic)
 
     def test_it_shows_the_date_the_order_was_placed(self):
         html = render(self.account())
