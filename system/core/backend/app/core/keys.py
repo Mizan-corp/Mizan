@@ -26,8 +26,11 @@ ADMIN_SESSION = "mizan/jwt/admin/v1"        # admin API: platform staff signed i
 OWNER_SESSION = "mizan/jwt/owner/v1"        # owner API: owner accounts
 DEVELOPER_SESSION = "mizan/jwt/developer/v1"  # developer portal (website API)
 PRINT_TOKEN = "mizan/jwt/print/v1"          # 60-second print tokens, which travel in URLs
+ADMIN_STEP = "mizan/jwt/admin-step/v1"      # the admin sign-in's challenge between password and code (E1-12)
 # Other secrets.
 ADMIN_CSRF = "mizan/admin-csrf/v1"          # the admin panel's CSRF token, an HMAC of its session's id (E1-12)
+ADMIN_TWO_STEP = "mizan/admin-two-step/v1"  # seals admins' authenticator keys (Fernet)
+ADMIN_RECOVERY = "mizan/admin-recovery/v1"  # keyed hash of admins' recovery codes
 OWNER_CODE = "mizan/owner-code/v1"          # keyed hash of the codes emailed to owners
 SIGNED_LINK = "mizan/signed-link/v1/"       # + the link's purpose (app/framework/signed.py)
 DEV_LICENCE = "mizan/dev-licence/v1"        # licences of stacks without LICENSE_SIGNING_KEY (never production)

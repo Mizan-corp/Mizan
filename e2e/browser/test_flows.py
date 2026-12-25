@@ -6,7 +6,7 @@ import re
 import uuid
 
 import httpx
-from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, owner_sign_in, retry_after, skip_tour, workspace_url
+from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, owner_sign_in, retry_after, skip_tour, totp_code, workspace_url
 from playwright.sync_api import Page, expect
 
 
@@ -104,6 +104,8 @@ def test_a_suspended_workspace_cannot_sign_in_until_reactivated(page: Page, work
     page.goto(f"{ADMIN}/")
     page.locator("input").nth(0).fill(platform_admin["login"])
     page.locator("input[type=password]").fill(platform_admin["password"])
+    page.locator("button[type=submit]").click()
+    page.get_by_label("Code").fill(totp_code(platform_admin["secret"], ahead=1))  # the second step (E1-12)
     page.locator("button[type=submit]").click()
     expect(page.get_by_text("Overview").first).to_be_visible(timeout=30_000)
 

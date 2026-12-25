@@ -5434,3 +5434,19 @@ MIGRATIONS.append(("v161_notification_user_states", """
     CREATE POLICY tenant_isolation ON notification_user_states
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+# The admin panel's second step (E1-12): a code from an authenticator app after the password. One row
+# per platform admin who has started setting it up (app/platform/auth/admin_two_step.py, raw SQL: no
+# model, so this migration alone makes the table on every install). The app's key is sealed with its
+# own key (keys.ADMIN_TWO_STEP); recovery codes are kept as HMACs. A platform table like
+# revoked_tokens: no tenant_id, so no row-level security.
+MIGRATIONS.append(("v165_admin_two_step", """
+    CREATE TABLE IF NOT EXISTS admin_two_step (
+        user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        secret text NOT NULL,
+        enabled_at timestamptz,
+        last_step bigint NOT NULL DEFAULT 0,
+        recovery_codes jsonb NOT NULL DEFAULT '[]'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+"""))

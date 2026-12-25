@@ -237,6 +237,8 @@ export interface Person {
   created_at: string;
   last_action_at: string | null;
   is_staff: boolean;
+  /** The admin panel's second step is set up (E1-12). */
+  two_step?: boolean;
 }
 
 export interface SystemHealth {
@@ -379,4 +381,6 @@ export const actions = {
   licenceKey: (id: string) => api.post<{ licence_key: string; valid_until: string }>(`/admoon/tenants/${id}/licence/key`),
   grant: (userId: string) => api.post("/admoon/team", { user_id: userId }),
   revoke: (userId: string) => api.del(`/admoon/team/${userId}`),
+  resetTwoStep: (v: { id: string; code: string }) => api.post(`/admoon/team/${v.id}/two-step/reset`, { code: v.code }),
+  newRecoveryCodes: (code: string) => api.post<{ recovery_codes: string[] }>("/auth/recovery-codes", { code }),
 };
