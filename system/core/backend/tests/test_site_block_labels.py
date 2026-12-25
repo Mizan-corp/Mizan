@@ -53,10 +53,14 @@ class TheArabicPagePrintsArabicChrome(unittest.TestCase):
             self.assertIn(label, out)
 
     def test_a_checkout_confirmation_is_arabic(self):
-        checkout = {"ordered": "ORD-260104-0042", "post_base": "/cart/x/y/checkout"}
+        checkout = {"ordered": "ORD-260104-0042", "post_base": "/cart/x/y/checkout",
+                    "confirmation": {"number": "ORD-260104-0042"}}
         out = render._render_node(_node("checkout"), "ar", "desktop", checkout=checkout)
         self.assertIn("تم استلام طلبك بنجاح!", out)
         self.assertIn("رقم الطلب", out)
+        # Without its order, the note is Arabic too (sf5 trial).
+        out = render._render_node(_node("checkout"), "ar", "desktop", checkout={**checkout, "confirmation": None})
+        self.assertIn("لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب.", out)
 
     def test_a_cart_counts_in_arabic(self):
         self.assertIn("<span>الإجمالي</span>", _render("cart", "ar"))
