@@ -13,8 +13,9 @@ export function useLowStock(warehouseId: string | null | undefined) {
   });
 }
 
-export interface Category { id: string; name: string; code: string | null }
-export interface Subcategory { id: string; name: string; code: string | null; category_id: string }
+/** name_en is the English site's name (E1-06); none shows the Arabic there. */
+export interface Category { id: string; name: string; name_en?: string | null; code: string | null }
+export interface Subcategory { id: string; name: string; name_en?: string | null; code: string | null; category_id: string }
 
 export interface WarehouseRow {
   id: string;

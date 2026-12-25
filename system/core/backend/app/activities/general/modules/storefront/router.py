@@ -15,6 +15,7 @@ from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.framework import rich_text
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from app.db.base import get_db
 from app.dependencies import require_perm
@@ -289,7 +290,9 @@ async def get_public_store_products(
             "unit": p.unit,
             "retail_price": float(p.retail_price or 0.0),
             "image_url": img,
-            "description": p.description,
+            # What a visitor reads: descriptions may hold the editor's HTML (E1-06), and this
+            # page prints text.
+            "description": rich_text.to_text(p.description) or None,
             "category_name": p.subcategory.category.name if p.subcategory and p.subcategory.category else None,
             "category_id": str(p.subcategory.category_id) if p.subcategory else None,
         })
@@ -378,6 +381,7 @@ async def storefront_checkout(
         order_items_to_create.append({
             "product_id": prod.id,
             "product_name": prod.name,
+            "product_name_en": prod.name_en or None,  # both names, like the zone's (E1-06)
             "unit_price": price,
             "quantity": item.quantity,
             "total_price": line_total,
@@ -456,6 +460,7 @@ async def storefront_checkout(
             order_id=order.id,
             product_id=oi["product_id"],
             product_name=oi["product_name"],
+            product_name_en=oi["product_name_en"],
             unit_price=oi["unit_price"],
             quantity=oi["quantity"],
             total_price=oi["total_price"],
@@ -524,6 +529,7 @@ async def get_public_order_tracking(
     items = [
         {
             "product_name": i.product_name,
+            "product_name_en": i.product_name_en,
             "unit_price": i.unit_price,
             "quantity": i.quantity,
             "total_price": i.total_price,
@@ -708,6 +714,7 @@ async def get_storefront_admin_orders(
             "items": [
                 {
                     "product_name": itm.product_name,
+                    "product_name_en": itm.product_name_en,
                     "unit_price": itm.unit_price,
                     "quantity": itm.quantity,
                     "total_price": itm.total_price,

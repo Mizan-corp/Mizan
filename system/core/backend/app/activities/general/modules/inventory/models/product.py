@@ -15,6 +15,8 @@ class Category(TenantScoped, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    # The English page's name (E1-06); empty means it shows `name`.
+    name_en: Mapped[str | None] = mapped_column(String(128), nullable=True)
     code: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
@@ -29,6 +31,7 @@ class Subcategory(TenantScoped, Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     category_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("categories.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(128), nullable=True)
     code: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -103,7 +106,9 @@ class Product(TenantScoped, Base):
     material: Mapped[str | None] = mapped_column(String(64), nullable=True)
     shelf_number: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)
     image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Plain text or sanitized HTML (app/framework/rich_text.py), in Arabic and English (E1-06).
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

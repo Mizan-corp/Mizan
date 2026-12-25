@@ -17,6 +17,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote, urlencode
 
+from app.framework import rich_text
 from app.framework.storefront_values import money_display
 from app.platform.site import render as R
 
@@ -869,9 +870,15 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
         table = (f'<section class="mz-pd-sec"><h2>{R._esc(_t(lang, "specs"))}</h2>'
                  f'<div class="mz-pd-tbl"><table class="mz-specs">{rows}</table></div></section>')
     desc = ""
-    if isinstance(p.get("description"), str) and p["description"].strip() and not repeats_specs(p["description"], name, specs):
-        paragraphs = "".join(f"<p dir=\"auto\">{R._esc(x.strip())}</p>" for x in p["description"].split("\n") if x.strip())
-        desc = f'<section class="mz-pd-sec mz-pd-desc"><h2>{R._esc(_t(lang, "description"))}</h2>{paragraphs}</section>'
+    text = rich_text.to_text(p.get("description"))
+    if text and not repeats_specs(text, name, specs):
+        # Plain text or the editor's sanitized HTML (E1-06). In another language than the page's
+        # (an English page whose product has only the Arabic), it says so (ADR-021 D11).
+        body = rich_text.to_html(p["description"])
+        written = p.get("description_lang")
+        if isinstance(written, str) and written in ("ar", "en") and written != lang:
+            body = f'<div class="mz-pd-rich" lang="{written}">{body}</div>'
+        desc = f'<section class="mz-pd-sec mz-pd-desc"><h2>{R._esc(_t(lang, "description"))}</h2>{body}</section>'
     related = ""
     rel = [x for x in p.get("related") or [] if isinstance(x, dict)]
     if rel and s.get("related") is not False:
@@ -901,13 +908,18 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
             f'{table}{desc}{related}{bar}</div>')
 
 
+def _seo_text(description) -> str:
+    """What a visitor reads, on one line: search engines get the text, never the markup."""
+    return " ".join(rich_text.to_text(description).split())
+
+
 def _detail_seo(p: dict, trail) -> None:
     ctx = _ctx()
     origin = ctx.get("origin") or ""
     url = origin + (_product_href(p) or "")
     images = [origin + g["src"] if g["src"].startswith("/") else g["src"] for g in p.get("gallery") or []]
     product = {"@context": "https://schema.org", "@type": "Product", "name": p.get("name"), "url": url or None,
-               "image": images or None, "description": (p.get("description") or "")[:500] or None,
+               "image": images or None, "description": _seo_text(p.get("description"))[:500] or None,
                "brand": {"@type": "Brand", "name": p["brand"]} if p.get("brand") else None}
     if isinstance(p.get("price"), dict):
         availability = {"in_stock": "InStock", "on_order": "BackOrder", "out_of_stock": "OutOfStock"}.get(
@@ -921,7 +933,7 @@ def _detail_seo(p: dict, trail) -> None:
                 "item": (origin + href if href and href.startswith("/") else href) or None})
         for i, (label, href) in enumerate(trail)]})
     ctx["doc_title"] = p.get("name")
-    description = (p.get("description") or "").strip()
+    description = _seo_text(p.get("description"))
     if description:
         cut = description[:155]
         if len(description) > 155 and " " in cut:

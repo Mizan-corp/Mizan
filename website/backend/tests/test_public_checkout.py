@@ -240,6 +240,23 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         final = db.executed[-1][1]
         self.assertEqual(final["n"], order.order_number)
 
+    async def test_a_line_keeps_both_of_the_products_names(self):
+        # E1-06: the line keeps the product's name and its English name, as the order keeps its
+        # zone's, whatever page it was bought on; a product with no English keeps none.
+        items = [{"p": PRODUCT_A, "q": 1}, {"p": PRODUCT_B, "q": 1}]
+        db = db_scripted(script(cart=cart_row(items)))
+        reader = AsyncMock(side_effect=[
+            {"name": "Lens", "names": {"name": "عدسة", "name_en": "Lens"}, "price": price("12.50")},
+            {"name": "حزام", "names": {"name": "حزام", "name_en": None}, "price": price("5.00")},
+        ])
+        p1, p2, p3, p4 = patched(reader)
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(query={"lang": "en"}), db)
+        self.assertEqual(res.status_code, 303)
+        order = db.add.call_args.args[0]
+        self.assertEqual([(i.product_name, i.product_name_en) for i in order.items], [("عدسة", "Lens"), ("حزام", None)])
+        self.assertEqual(reader.await_args_list[0].args[3], ("name", "names", "price"))
+
     async def test_a_signed_in_checkout_links_the_order_to_the_account(self):
         # D7: the customer id comes from the session cookie's row, never the form.
         customer_id = uuid.uuid4()

@@ -30,7 +30,7 @@ def audit(db, user, row, action, details):
 
 def project(row):
     return {"id": str(row.id), "name": row.name, "name_en": row.name_en or "",
-            "description": row.description,
+            "description": row.description, "description_en": row.description_en or "",
             "starting_amount": str(row.starting_amount), "currency": row.currency,
             "price_kind": "starting_at", "is_active": row.is_active}
 
@@ -137,8 +137,8 @@ async def update_offering(offering_id: UUID,payload: OfferingUpdate,
     if row is None:raise HTTPException(404,'Service not found')
     # name_en reads as "" in the projection, so a legacy NULL row must compare equal to it
     # or every edit of an offering created before the column would fail the 409 guard.
-    before={key:(getattr(row,key) or '') if key=='name_en' else getattr(row,key)
-            for key in ['name','name_en','description','starting_amount','currency']}
+    before={key:(getattr(row,key) or '') if key in ('name_en','description_en') else getattr(row,key)
+            for key in ['name','name_en','description','description_en','starting_amount','currency']}
     desired=payload.values.model_dump()
     if before==desired:return project(row)
     if before!=payload.expected.model_dump():raise HTTPException(409,'Service changed; reload before editing')

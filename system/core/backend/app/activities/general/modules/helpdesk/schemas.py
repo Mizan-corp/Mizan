@@ -8,6 +8,8 @@ class OfferingCreate(BaseModel):
     name: str = Field(min_length=1, max_length=256)
     name_en: str = Field(default="", max_length=256)
     description: str = Field(default="", max_length=5000)
+    # The English page's description (E1-06); "" means it shows `description`.
+    description_en: str = Field(default="", max_length=5000)
     starting_amount: Decimal = Field(ge=0, max_digits=14, decimal_places=2, allow_inf_nan=False)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
 

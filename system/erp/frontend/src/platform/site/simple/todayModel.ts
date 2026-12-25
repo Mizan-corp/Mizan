@@ -13,7 +13,7 @@ export type TodayKind='order'|'request'|'message'|'tracking';
 export type Lang='ar'|'en';
 /** `lang`: the language the customer wrote in (today.customer_lang), null when they wrote no letters. */
 type Base={id:string;ref:string|null;at:string|null;new:boolean;status:string;next:string|null;waiting:boolean;name:string;phone:string;wa:string|null;lang?:Lang|null};
-export type OrderItem=Base&{kind:'order';amount:number;payment:string;paid:boolean;address:string|null;note:string|null;lines:{name:string;qty:number}[];delivery?:string;
+export type OrderItem=Base&{kind:'order';amount:number;payment:string;paid:boolean;address:string|null;note:string|null;lines:OrderLine[];delivery?:string;
  /** ADR-020 P2-D4: the subtotal, the delivery fee and the zone the visitor chose. */
  subtotal?:number;fee?:number;zone?:string|null;zone_en?:string|null;
  /** ERP-GAPS G3: the stages tap after tap takes it through (hidden ones skipped), and the shop's
@@ -197,8 +197,11 @@ export function whenText(at:string|null,now:Date,lang:'ar'|'en'):string{
 }
 
 /** What one order holds, short: «رامة 8 جيجا، ماوس M90 × 2». */
-export function linesText(lines:{name:string;qty:number}[],max=3):string{
- const shown=lines.slice(0,max).map(l=>l.qty>1?`${l.name} × ${l.qty}`:l.name).join(getUILang()==='ar'?'، ':', ');
+/** An order line: the product's name and its English name, as the order kept them (E1-06). */
+export type OrderLine={name:string;name_en?:string|null;qty:number};
+export function linesText(lines:OrderLine[],max=3):string{
+ const en=getUILang()==='en';
+ const shown=lines.slice(0,max).map(l=>{const name=en&&l.name_en?l.name_en:l.name;return l.qty>1?`${name} × ${l.qty}`:name}).join(en?', ':'، ');
  return lines.length>max?tf('{items} و{n} كمان',{items:shown,n:lines.length-max}):shown;
 }
 

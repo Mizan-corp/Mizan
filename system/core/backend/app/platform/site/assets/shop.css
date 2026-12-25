@@ -210,6 +210,9 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
 .mz-specs tr:last-child th,.mz-specs tr:last-child td{border-bottom:0}
 .mz-specs th{width:35%;color:var(--sf-muted);font-weight:600;background:#FAFAF9}
 .mz-pd-desc p{margin:0 0 10px;line-height:1.8}
+.mz-pd-desc :is(ul,ol){margin:0 0 10px;padding-inline-start:1.4em;line-height:1.8}
+.mz-pd-desc :is(h3,h4){margin:16px 0 8px;font-size:17px}
+.mz-pd-desc blockquote{margin:0 0 10px;padding-inline-start:12px;border-inline-start:3px solid var(--sf-line);color:var(--sf-muted)}
 .mz-pd-bar{display:none}
 @media (max-width:768px){
   .mz-pd{gap:18px}

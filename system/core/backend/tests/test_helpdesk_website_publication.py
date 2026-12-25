@@ -329,12 +329,36 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
         from decimal import Decimal
         stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
                              'show_description': True, 'show_starting_price': True})
-        items, db = await self._run(stored, [(A, 'دعم فني', None, 'دعم عن بعد', Decimal('1500.00'), 'EGP')])
+        items, db = await self._run(stored, [(A, 'دعم فني', None, 'دعم عن بعد', 'Remote support', Decimal('1500.00'), 'EGP')])
         sql = str(db.execute.call_args.args[0])
         for col in ['description', 'starting_amount', 'currency']:
             self.assertIn(col, sql)
-        self.assertEqual(dict(items[0].values), {'name': 'دعم فني', 'description': 'دعم عن بعد',
+        # An English page, the offering with no English name: its own name, the English description (E1-06).
+        self.assertEqual(dict(items[0].values), {'name': 'دعم فني', 'description': 'Remote support',
                                                  'starting_price': '1,500 EGP'})
+
+    async def test_a_description_with_no_english_shows_its_own_on_an_english_page(self):
+        stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
+                             'show_description': True, 'show_starting_price': False})
+        for english in ('', '   ', None):
+            items, _ = await self._run(stored, [(A, 'دعم فني', 'Support', 'دعم عن بعد', english)])
+            self.assertEqual(items[0].values['description'], 'دعم عن بعد')
+
+    async def test_an_arabic_page_keeps_the_arabic_description(self):
+        stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
+                             'show_description': True, 'show_starting_price': False})
+        db = AsyncMock()
+        db.scalar.return_value = stored
+        result = MagicMock()
+        result.all.return_value = [(A, 'دعم فني', 'Support', 'دعم عن بعد', 'Remote support')]
+        db.execute.return_value = result
+        runtime = CollectionRuntime(prov.helpdesk_providers(db))
+        token = current_tenant_id.set(A)
+        try:
+            items = await runtime.items(SourceContext(A, 'ar', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
+        finally:
+            current_tenant_id.reset(token)
+        self.assertEqual(dict(items[0].values)['description'], 'دعم عن بعد')
 
     async def test_over_bound_description_fails_closed(self):
         from decimal import Decimal
@@ -342,7 +366,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
                              'show_description': True, 'show_starting_price': True})
         from app.framework.storefront_collections import ProjectionInvalid
         with self.assertRaises((SourceUnavailable, ProjectionInvalid)):
-            await self._run(stored, [(A, 'دعم فني', None, 'x' * 201, Decimal('1.00'), 'EGP')])
+            await self._run(stored, [(A, 'دعم فني', None, 'x' * 201, '', Decimal('1.00'), 'EGP')])
 
 
 class V1RouterTests(unittest.IsolatedAsyncioTestCase):

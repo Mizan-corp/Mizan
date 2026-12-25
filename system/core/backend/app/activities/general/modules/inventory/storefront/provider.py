@@ -59,12 +59,10 @@ def inventory_providers(db):
                 from app.activities.general.modules.inventory.storefront.cards import display_consent
                 consent=await display_consent(db,context)
             # Do not even select optional fields before explicit v1 opt-in.
-            columns=[model.id,model.name]
-            if kind=='products':
-                # The product name prints in the page language: its other
-                # language travels with the name, not with the display opt-ins
-                # (docs/studio-consent-scope-v4-name-languages.md).
-                columns.append(model.name_en)
+            # The name prints in the page language: its other language travels
+            # with the name, not with the display opt-ins
+            # (docs/studio-consent-scope-v4-name-languages.md); categories too (E1-06).
+            columns=[model.id,model.name,model.name_en]
             if consent is not None and consent['show_price']:columns.append(Product.retail_price)
             if consent is not None and consent['show_image']:columns.append(Product.image_url)
             query=select(*columns).where(model.tenant_id==context.tenant_id,model.id.in_(selected))
@@ -77,9 +75,8 @@ def inventory_providers(db):
                 if not isinstance(name,str) or not name.strip() or len(name)>200:
                     raise SourceUnavailable('Selected catalog text exceeds reviewed bound.')
                 extra=list(row[2:])
-                if kind=='products':
-                    from app.framework.storefront_values import product_name_for_language
-                    name=product_name_for_language(name,extra.pop(0),context.language)
+                from app.framework.storefront_values import product_name_for_language
+                name=product_name_for_language(name,extra.pop(0),context.language)
                 item={'item_key':str(key),'name':name}
                 if kind=='products':
                     item['price']=None

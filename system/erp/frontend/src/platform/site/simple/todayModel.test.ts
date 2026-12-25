@@ -155,6 +155,11 @@ describe('the words',()=>{
   expect(linesText([...order.lines,{name:'فلاشة',qty:1},{name:'شاحن',qty:1}])).toBe('رامة 8 جيجا، ماوس M90 × 2، فلاشة و1 كمان');
   setUILang('en');
   expect(linesText(order.lines)).toBe('رامة 8 جيجا, ماوس M90 × 2');
+  // E1-06: a line's English name on the English screen; a line with none keeps its name.
+  const both=[{name:'رامة 8 جيجا',name_en:'8 GB RAM',qty:1},{name:'ماوس M90',name_en:null,qty:2}];
+  expect(linesText(both)).toBe('8 GB RAM, ماوس M90 × 2');
+  setUILang('ar');
+  expect(linesText(both)).toBe('رامة 8 جيجا، ماوس M90 × 2');
  });
  it('gives every word its own English',()=>{
   setUILang('en');

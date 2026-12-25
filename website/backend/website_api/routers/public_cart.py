@@ -556,10 +556,9 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
 
         from decimal import Decimal, InvalidOperation
         from app.activities.general.modules.inventory.storefront import cards as inventory_cards
-        # The order record keeps the product name in the language the shopper
-        # bought in: an Arabic shop's order line used to carry the English name
-        # because this reader was pinned to "en", and the merchant reads that
-        # line back in the ERP.
+        # Lines are read (consent, price) in the language the shopper bought in: an
+        # Arabic shop's order line used to carry the English name because this reader
+        # was pinned to "en". The line then keeps both of the product's names (E1-06).
         order_lang = lang if isinstance(lang, str) and _SLUG_RE.fullmatch(lang) else "en"
         ctx = SourceContext(row.tid, order_lang, frozenset(await get_active_modules(db)),
                             audience="public")
@@ -570,7 +569,7 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
                 item = await inventory_cards.read_route_item(
                     db, SourceContext(row.tid, order_lang, ctx.active_modules,
                                       audience="public", route_item=i["p"]),
-                    i["p"], ("name", "price"))
+                    i["p"], ("name", "names", "price"))
             except (SourceUnavailable, ValueError):
                 item = None
             if item is None or not isinstance(item.get("price"), dict)                     or not isinstance(item.get("name"), str):
@@ -604,7 +603,13 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
                 # only block that says so: its own code keeps the notice from
                 # also landing above an add button on the same page.
                 return back_to("cart_error=checkout_stock")
-            lines.append({"product_id": product_id, "name": item["name"][:255],
+            # The product's name and its English name, as the order keeps its zone's (E1-06): the
+            # confirmation, the shop's screens and the books each show their own language's.
+            names = item.get("names") if isinstance(item.get("names"), dict) else {}
+            own, own_en = names.get("name"), names.get("name_en")
+            lines.append({"product_id": product_id,
+                          "name": (own if isinstance(own, str) and own.strip() else item["name"]).strip()[:255],
+                          "name_en": own_en.strip()[:255] if isinstance(own_en, str) and own_en.strip() else None,
                           "unit": unit, "qty": i["q"]})
         if not lines or currency is None:
             await db.rollback()
@@ -656,7 +661,7 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             payment_status="unpaid",
         )
         order.items = [StorefrontOrderItem(
-            tenant_id=row.tid, product_id=l["product_id"], product_name=l["name"],
+            tenant_id=row.tid, product_id=l["product_id"], product_name=l["name"], product_name_en=l.get("name_en"),
             unit_price=l["unit"].quantize(cent), quantity=l["qty"],
             total_price=(l["unit"] * l["qty"]).quantize(cent)) for l in lines]
         db.add(order)

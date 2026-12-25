@@ -2,9 +2,11 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, model_validator
+
+from app.framework import rich_text
 
 # VAT codes (ADR-014 D6); the rates are in app/platform/settings/vat.py.
 TaxCode = Literal["standard", "zero", "exempt"]
@@ -35,9 +37,22 @@ class _LeadDays(BaseModel):
         return self
 
 
+def _rich(value: str | None) -> str | None:
+    """A description (E1-06): the limit counts what a visitor reads, and markup is sanitized."""
+    if value is not None and rich_text.visible_length(value) > rich_text.MAX_TEXT:
+        raise ValueError(f"الوصف أطول من {rich_text.MAX_TEXT} حرف")
+    return rich_text.clean(value)
+
+
+# Plain text or the ERP editor's HTML (app/framework/rich_text.py).
+RichText = Annotated[str | None, Field(max_length=rich_text.MAX_MARKUP), AfterValidator(_rich)]
+
+
 class CategoryCreate(BaseModel):
     model_config = _TRIM
     name: str = Field(..., min_length=1, max_length=128)
+    # The English page's name (E1-06). Not sent: an edit keeps it; "" clears it.
+    name_en: str | None = Field(None, max_length=128)
     code: str | None = Field(None, max_length=32)
     image_url: str | None = Field(None, max_length=512)
 
@@ -45,6 +60,7 @@ class CategoryCreate(BaseModel):
 class CategoryOut(BaseModel):
     id: uuid.UUID
     name: str
+    name_en: str | None = None
     code: str | None = None
     image_url: str | None = None
     model_config = {"from_attributes": True}
@@ -54,6 +70,7 @@ class SubcategoryCreate(BaseModel):
     model_config = _TRIM
     category_id: uuid.UUID
     name: str = Field(..., min_length=1, max_length=128)
+    name_en: str | None = Field(None, max_length=128)
     code: str | None = Field(None, max_length=32)
 
 
@@ -61,6 +78,7 @@ class SubcategoryOut(BaseModel):
     id: uuid.UUID
     category_id: uuid.UUID
     name: str
+    name_en: str | None = None
     code: str | None = None
     model_config = {"from_attributes": True}
 
@@ -87,7 +105,8 @@ class ProductCreate(_LeadDays):
     product_type: str | None = Field(None, max_length=64)
     material: str | None = Field(None, max_length=64)
     image_url: str | None = Field(None, max_length=512)
-    description: str | None = Field(None, max_length=5000)
+    description: RichText = None
+    description_en: RichText = None
     shelf_number: str | None = Field(None, max_length=32)
     reorder_point: Decimal = Field(default=Decimal("0"), ge=0, le=QTY_MAX)
     reorder_qty: Decimal = Field(default=Decimal("0"), ge=0, le=QTY_MAX)
@@ -147,7 +166,8 @@ class ProductUpdate(_LeadDays):
     warranty_en: str | None = Field(None, max_length=160)
     # lead_days_* null keep the preparation time; this takes it off.
     clear_lead_days: bool = False
-    description: str | None = Field(None, max_length=5000)
+    description: RichText = None
+    description_en: RichText = None
     tax_code: TaxCode | None = None
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
     extra: dict | None = None
@@ -178,6 +198,7 @@ class ProductOut(BaseModel):
     is_active: bool
     image_url: str | None = None
     description: str | None = None
+    description_en: str | None = None
     reorder_point: Decimal
     reorder_qty: Decimal
     reorder_level: int = 5

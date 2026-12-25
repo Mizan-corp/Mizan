@@ -285,3 +285,46 @@ describe('HelpdeskPage enquiry to work request', () => {
     expect(state.post.mock.calls[1][1].operation_id).toBe(state.post.mock.calls[0][1].operation_id);
   });
 });
+
+describe('services in two languages (E1-06)', () => {
+  const service = {id: 's1', name: 'صيانة تكييف', name_en: 'AC repair', description: 'كشف وتنظيف', description_en: '',
+    starting_amount: '150.00', currency: 'EGP', price_kind: 'starting_at', is_active: true};
+
+  function serve() {
+    state.perms = new Set(['helpdesk:view', 'helpdesk:manage']);
+    state.get.mockImplementation((url: string) =>
+      url === '/helpdesk/offerings' ? Promise.resolve({items: [service], limit: 50}) : Promise.reject(new Error('unexpected ' + url)));
+  }
+
+  it('adds a service with its name and description in Arabic and English side by side', async () => {
+    serve();
+    state.post.mockResolvedValue({});
+    mount();
+    await screen.findByText('صيانة تكييف');
+    fireEvent.change(screen.getByLabelText('اسم الخدمة'), {target: {value: 'سباكة'}});
+    fireEvent.change(screen.getByLabelText('اسم الخدمة بالإنجليزية'), {target: {value: 'Plumbing'}});
+    const en = screen.getByLabelText('وصف الخدمة بالإنجليزية') as HTMLTextAreaElement;
+    expect([en.tagName, en.dir, en.lang]).toEqual(['TEXTAREA', 'ltr', 'en']);
+    fireEvent.change(screen.getByLabelText('وصف الخدمة'), {target: {value: 'كشف تسريب'}});
+    fireEvent.change(en, {target: {value: 'Leak check'}});
+    fireEvent.change(screen.getByLabelText('السعر يبدأ من'), {target: {value: '200'}});
+    fireEvent.change(screen.getByLabelText('العملة'), {target: {value: 'EGP'}});
+    fireEvent.click(screen.getByRole('button', {name: 'إضافة الخدمة'}));
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith('/helpdesk/offerings', expect.objectContaining({
+      name: 'سباكة', name_en: 'Plumbing', description: 'كشف تسريب', description_en: 'Leak check', starting_amount: '200', currency: 'EGP'})));
+  });
+
+  it('edits the English description, guarding against what the form opened with', async () => {
+    serve();
+    state.patch.mockResolvedValue({});
+    mount();
+    fireEvent.click(await screen.findByRole('button', {name: 'تعديل الخدمة'}));
+    const en = screen.getByLabelText('وصف الخدمة المعدّل بالإنجليزية') as HTMLTextAreaElement;
+    expect(en.value).toBe('');
+    fireEvent.change(en, {target: {value: 'Check-up and cleaning'}});
+    fireEvent.click(screen.getByRole('button', {name: 'حفظ تعديل الخدمة'}));
+    await waitFor(() => expect(state.patch).toHaveBeenCalledWith('/helpdesk/offerings/s1', {
+      expected: {name: 'صيانة تكييف', name_en: 'AC repair', description: 'كشف وتنظيف', description_en: '', starting_amount: '150.00', currency: 'EGP'},
+      values: {name: 'صيانة تكييف', name_en: 'AC repair', description: 'كشف وتنظيف', description_en: 'Check-up and cleaning', starting_amount: '150.00', currency: 'EGP'}}));
+  });
+});
