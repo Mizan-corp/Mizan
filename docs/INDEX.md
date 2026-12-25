@@ -16,6 +16,7 @@ Files stay where they are for now: `MODULE_STANDARD.md` alone has ~280 inbound r
 - [decisions/](decisions/) — architecture decision records (ADR-001 through ADR-020; 013 was never used)
 - [deploy-homie.md](deploy-homie.md) — deploying to the production server
 - [homie-maintenance.md](homie-maintenance.md) — the production server: backups, health checks, housekeeping
+- [uploads-offsite-restore-drill.md](uploads-offsite-restore-drill.md) — the off-site copy of uploads: setup, restore, the drill, cost
 
 ## Standards
 

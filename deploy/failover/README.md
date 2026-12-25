@@ -47,6 +47,8 @@ volume is NFS from homie.
 | a release is running (`/srv/mizan/deploy.lock` held) | the guard starts nothing: the release is moving traffic between the two API slots, and a `docker start` in the middle of that is what logged "marked for removal" |
 
 Still on homie only: uploads (NFS) and mail. After a failover they're unavailable until homie is back.
+Once configured, the uploads also have a nightly encrypted copy off the machine; getting them back from
+it is a manual restore (`docs/uploads-offsite-restore-drill.md`).
 
 ## Install
 

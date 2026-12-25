@@ -9,12 +9,16 @@ when, where it lands, and what to check when something feels off. See
 | What | Schedule | Where | Kept |
 | --- | --- | --- | --- |
 | Mizan database | 00:30 nightly (mizan-backup.timer) | `/mnt/media/backups/mizan` + off-site copy | newest 14 |
+| Mizan uploads (`/srv/data/mizan/uploads`, `private_uploads`) | 02:15 nightly (mizan-uploads-offsite.timer), once configured | encrypted, in the off-site bucket `mizan-uploads` ([setup, restore and drill](uploads-offsite-restore-drill.md)) | full every 28 days + nightly changes; each object locked 35 days, deleted after 63 |
 | Wirya database + uploads | 00:50 nightly (wirya-backup.timer) | `/mnt/media/backups/wirya` | newest 14 |
 | Service configuration (this repo's deploy dir, `/srv/stack`, `/srv/wirya/app`, `~/SECRETS.txt`) | 03:40 nightly (ammar's cron, `~/bin/homie-config-backup.sh`) | `/mnt/media/backups/configs`, files chmod 600 | newest 14 |
 
 The configuration backup runs its tar through sudo: several env and key files are
 root-readable only. Databases are dumped with `pg_dump -Fc`; uploads are tarred.
-All of it stays on the second partition (`/mnt/media`) plus Mizan's off-site copy.
+All of it stays on the second partition (`/mnt/media`) plus Mizan's off-site copies. Until
+`/srv/mizan/uploads-offsite.env` and `/srv/mizan/uploads.passphrase` exist, Mizan's uploads exist only on
+homie's disk (latitude mounts them over NFS, which is not a copy): the timer logs
+`uploads-offsite: off, not configured` each night.
 
 ## Health
 
