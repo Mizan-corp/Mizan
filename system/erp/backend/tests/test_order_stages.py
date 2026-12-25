@@ -193,3 +193,37 @@ async def test_the_customers_note_and_the_cancel_reason_reach_the_owner():
         assert card["note"] == "اتصل قبل ما توصل، الجرس بايظ"
         assert card["status"] == "cancelled" and card["stage_note"] == "العميل لغى بالتليفون"
 
+
+async def test_raw_sql_writes_stage_rows_as_the_app_role_without_naming_the_workspace():
+    """M0-03: a new install, a local stack and CI make these tables from the models before v158 runs.
+    Its defaults must hold there too: with RLS forced, a row written by raw SQL as mizan_app with no
+    tenant_id and no id gets the bound workspace and a new id, and another workspace never sees it."""
+    import uuid
+
+    from sqlalchemy import text
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.tenancy.context import bind_tenant
+
+    env, other = await _shop(), await _shop()
+    tid, oid = env["tenant_id"], uuid.uuid4()
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, tid)
+        assert await s.scalar(text("SELECT current_user")) == "mizan_app"
+        stage = await s.execute(text(
+            "INSERT INTO workspace_stages (record, stage_id, name) VALUES ('website_order', 'confirmed', 'اتأكد') "
+            "RETURNING id, tenant_id, hidden, updated_at"))
+        event = await s.execute(text(
+            "INSERT INTO record_stage_events (record, record_id, from_stage, to_stage) "
+            "VALUES ('website_order', :o, 'pending', 'confirmed') RETURNING id, tenant_id, created_at"), {"o": oid})
+        for row in (stage.one(), event.one()):
+            assert row.id is not None and row.tenant_id == tid and row[-1] is not None
+        await s.commit()
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, other["tenant_id"])
+        assert await s.scalar(text("SELECT count(*) FROM workspace_stages WHERE tenant_id = :t"), {"t": tid}) == 0
+        assert await s.scalar(text("SELECT count(*) FROM record_stage_events WHERE record_id = :o"), {"o": oid}) == 0
+        flags = (await s.execute(text(
+            "SELECT bool_and(relrowsecurity), bool_and(relforcerowsecurity) FROM pg_class "
+            "WHERE relname IN ('workspace_stages', 'record_stage_events')"))).one()
+        assert flags == (True, True)

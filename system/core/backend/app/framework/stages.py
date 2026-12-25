@@ -53,12 +53,15 @@ ONE_BACK = "الرجوع مرحلة واحدة بس"
 NOTE_NEEDED = "اكتب سبب الرجوع في ملاحظة"
 
 
+# The same tables v158 makes (M0-03): the ids' database default is declared here; tenant_id's comes
+# from v158, since the TenantScoped mixin can't declare one.
 class WorkspaceStage(TenantScoped, Base):
     """A workspace's change to one of its activity's stages: a name, hidden, or seen by customers."""
     __tablename__ = "workspace_stages"
     __table_args__ = (UniqueConstraint("tenant_id", "record", "stage_id", name="uq_workspace_stages_stage"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
     record: Mapped[str] = mapped_column(String(32), nullable=False)
     stage_id: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str | None] = mapped_column(String(64))
@@ -74,7 +77,8 @@ class StageEvent(TenantScoped, Base):
     __tablename__ = "record_stage_events"
     __table_args__ = (Index("ix_record_stage_events_record", "tenant_id", "record", "record_id", "created_at"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
     record: Mapped[str] = mapped_column(String(32), nullable=False)
     record_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     from_stage: Mapped[str | None] = mapped_column(String(32))

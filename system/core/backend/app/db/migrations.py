@@ -5453,6 +5453,9 @@ MIGRATIONS.append(("v157_workspace_country", """
 # Stages (ERP-GAPS G3, app/framework/stages.py): a workspace's changes to its activity's stages
 # (renamed, hidden, seen by customers) and every move of a record between stages, with who, when
 # and the notes. Additive; RLS like every workspace table. Website orders keep their status ids.
+# One shape however the tables were made (M0-03): a new install, a local stack and CI make them from
+# the models first, so the CREATE TABLE below is skipped there; the ALTERs and indexes after each
+# table give those the same defaults (raw SQL inserts rely on tenant_id's) and the models' indexes.
 MIGRATIONS.append(("v158_record_stages", """
     CREATE TABLE IF NOT EXISTS workspace_stages (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -5464,9 +5467,12 @@ MIGRATIONS.append(("v158_record_stages", """
         name_en varchar(64),
         hidden boolean NOT NULL DEFAULT false,
         customer_sees boolean,
-        updated_at timestamptz DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
         CONSTRAINT uq_workspace_stages_stage UNIQUE (tenant_id, record, stage_id)
     );
+    ALTER TABLE workspace_stages ALTER COLUMN id SET DEFAULT gen_random_uuid();
+    ALTER TABLE workspace_stages ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_workspace_stages_tenant_id ON workspace_stages (tenant_id);
     ALTER TABLE workspace_stages ENABLE ROW LEVEL SECURITY;
     ALTER TABLE workspace_stages FORCE ROW LEVEL SECURITY;
     DROP POLICY IF EXISTS tenant_isolation ON workspace_stages;
@@ -5484,8 +5490,11 @@ MIGRATIONS.append(("v158_record_stages", """
         user_name varchar(128),
         public_note text,
         internal_note text,
-        created_at timestamptz DEFAULT now()
+        created_at timestamptz NOT NULL DEFAULT now()
     );
+    ALTER TABLE record_stage_events ALTER COLUMN id SET DEFAULT gen_random_uuid();
+    ALTER TABLE record_stage_events ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_record_stage_events_tenant_id ON record_stage_events (tenant_id);
     CREATE INDEX IF NOT EXISTS ix_record_stage_events_record ON record_stage_events (tenant_id, record, record_id, created_at);
     ALTER TABLE record_stage_events ENABLE ROW LEVEL SECURITY;
     ALTER TABLE record_stage_events FORCE ROW LEVEL SECURITY;
