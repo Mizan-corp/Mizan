@@ -12,6 +12,7 @@
 - **One command for everything:** `python manage.py check` runs what CI runs except e2e; `test backend` covers the system, website, owner, admin, installer and SDK suites.
 - **Migrations and models build one schema:** CI compares a database built from the models with one built migration by migration (`app/db/schema_diff.py`); a model change comes with the migration that gives the server the same, and a difference that has to stay goes in `ALLOWED` with its reason.
 - **Models match migrations:** a model declares its migration's primary key and database defaults (`create_all` builds local, CI and on-site tables before migrations run).
+- **A new table comes from a migration:** production never runs `create_all` and refuses to boot when a model's table is missing. A `TenantScoped` table's migration also enables and forces row-level security and creates its `tenant_isolation` policy; CI checks every `TenantScoped` table from the migrations' text (`test_rls_by_migration.py`) and on an upgraded database (`scripts/check_migrations.py`).
 - **Migrations are strict:** one executor (`app/db/migrate.py`) applies every migration in its own transaction and stops at the first error, on every path (release, local, CI, on site). Make a migration idempotent with its SQL (`IF NOT EXISTS`, `DROP … IF EXISTS` first), never by catching errors. CI runs the release's step on an empty database and on the base commit's (`scripts/check_migrations.py`).
 
 ## 3. Component Architecture

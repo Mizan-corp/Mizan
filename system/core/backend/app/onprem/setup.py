@@ -40,7 +40,11 @@ async def build_schema(workspace_id: uuid.UUID, workspace_name: str) -> list[str
     load_all_models()
     await bootstrap(engine)  # a new install: the baseline schema and the models' tables
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)  # an update: tables of models added since
+        # An update: tables of models added since. Unlike production (app.factory.prepare_tables),
+        # on-site databases were built from the models and about 170 model tables are created by no
+        # migration, so an older install gets them here. Their row-level security comes from the
+        # migrations below (v164, then each new table's own migration, which CI checks).
+        await conn.run_sync(Base.metadata.create_all)
         await conn.execute(text("ALTER TYPE doc_type_enum ADD VALUE IF NOT EXISTS 'safe_deposit'"))
         # Our workspace first, so the foundation step doesn't add a default one.
         await conn.execute(text("SELECT set_config('app.bypass', 'on', true)"))

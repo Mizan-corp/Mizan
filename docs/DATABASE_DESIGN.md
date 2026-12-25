@@ -238,4 +238,27 @@ licence and installation identity live in files under the data folder
   from the models (`create_all`) before migrations run, so a model declares the same primary key
   and database defaults (`server_default`, e.g. `gen_random_uuid()`) as its migration; otherwise
   those databases differ from production.
+- **Production never runs `create_all`** (SYSTEM-REVIEW R4). A production boot (`APP_ENV=production`,
+  the server's API slots) checks that every table the models declare exists and refuses to start
+  when one is missing (`app.factory.prepare_tables`); the release's migrate step refuses first
+  (`--check-drift` covers missing tables as well as columns). A new model's table therefore comes
+  from a migration, and so does its row-level security: a `TenantScoped` table's migration enables
+  and forces RLS and creates the `tenant_isolation` policy, as v45 did for the tables of its day.
+  Before this, a boot made such tables after the migrations had run, with no RLS; v164 brought every
+  `TenantScoped` table to v45's state. CI checks it twice, in the Unit tests job:
+  - **from the migrations' text** (`system/erp/backend/tests/test_rls_by_migration.py`): every
+    `TenantScoped` table is named by a migration that enables and forces RLS and creates the policy,
+    after the migration that creates the table. v45's loop over the catalog doesn't count: a database
+    built from empty runs it after `create_all`, so there it secures every table and a missing RLS
+    migration never shows;
+  - **on a database** the base commit built and booted, then upgraded by the branch's migrations
+    (`scripts/check_migrations.py`, `python -m app.db.migrate --check-rls`).
+
+  Known exceptions, owned by E1-01:
+  `storefront_configs` and `storefront_coupons` carry `tenant_id` but are not `TenantScoped`.
+- Local stacks and CI still create missing tables at boot, and on-site setup runs `create_all`
+  before the migrations on every install and update: on-site databases were built from the models,
+  not only from migrations, and about 170 model tables are created by no migration, so an update
+  from an older version gets them that way. Their RLS comes from the migrations that run after it
+  (v164 for the tables up to it, a new table's own migration after that).
 - Platform tables (no `tenant_id`) are written only outside a bound workspace (#112).

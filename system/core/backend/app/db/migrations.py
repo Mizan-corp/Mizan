@@ -5933,3 +5933,153 @@ MIGRATIONS.append(("v163_schema_convergence", """
     DROP FUNCTION pg_temp.attr, pg_temp.add_column, pg_temp.retype, pg_temp.set_default, pg_temp.drop_not_null,
         pg_temp.index_columns, pg_temp.add_index, pg_temp.add_constraint, pg_temp.drop_constraint;
 """))
+
+
+# Row-level security on every TenantScoped table, in the state v45 left the tables that existed then:
+# enabled, forced, and a tenant_isolation policy (SYSTEM-REVIEW R4). Until this release a cloud boot
+# ran create_all after the release's migrations, so a model added without a migration got its table
+# at boot with no RLS; production boots never create tables now (app.factory.prepare_tables). The
+# list is the TenantScoped tables of this release; later tables get RLS in the migration that makes
+# them. CI checks both: from the migrations' text (system/erp/backend/tests/test_rls_by_migration.py)
+# and on an upgraded database (scripts/check_migrations.py). Tables with tenant_id that are not TenantScoped
+# (platform tables, storefront_configs, storefront_coupons) are not touched. Only what is short is
+# altered, a table this database does not have is skipped (a later release may drop one), and a lock
+# that does not come within 10 s fails the release rather than queueing the live slot's requests.
+# What it changed, table by table, is kept in rls_v164_changes, so that exactly that can be undone if
+# production breaks (the break-glass revert, a separate draft pull request).
+MIGRATIONS.append(("v164_tenant_scoped_rls", """
+    SET LOCAL lock_timeout = '10s';
+    DO $$
+    DECLARE
+        tbl text;
+        rel oid;
+        enabled boolean;
+        forced boolean;
+        policy boolean;
+    BEGIN
+        -- Jobs, platform pages and the panels run without a workspace, as the login role. FORCE
+        -- would hide every row of these tables from them unless that role ignores RLS, as the
+        -- server's superuser does (deploy/server/compose.yaml). Refuse rather than empty them.
+        IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+            RAISE EXCEPTION 'v164 refused: the login role % is neither a superuser nor BYPASSRLS, so row-level security would hide these tables from everything that runs without a workspace', current_user
+                USING HINT = format('ALTER ROLE %I BYPASSRLS (as a superuser), then migrate again.', current_user);
+        END IF;
+        CREATE TABLE IF NOT EXISTS rls_v164_changes (
+            table_name text PRIMARY KEY,
+            enabled boolean NOT NULL,
+            forced boolean NOT NULL,
+            policy boolean NOT NULL,
+            changed_at timestamptz NOT NULL DEFAULT now(),
+            reverted_at timestamptz
+        );
+        COMMENT ON TABLE rls_v164_changes IS 'What v164_tenant_scoped_rls changed: RLS enabled, forced, the tenant_isolation policy created';
+        FOREACH tbl IN ARRAY ARRAY[
+            'acc_accounts', 'acc_draft_lines', 'acc_drafts', 'acc_entries', 'acc_lines',
+            'acc_money_accounts', 'acc_settings', 'accounting_periods', 'agency_capacity_members',
+            'agency_projects', 'agency_retainers', 'agency_translation_orders',
+            'agr_chemical_spray_logs', 'agr_crop_seasons', 'agr_farm_plots', 'agr_harvest_batches',
+            'agr_livestock_animals', 'archived_documents', 'attribute_defs', 'audit_log',
+            'batches_lot_movements', 'batches_lots', 'bnk_accounts', 'bnk_compliance_alerts',
+            'bnk_loan_applications', 'bnk_transactions', 'brands', 'categories',
+            'clinic_access_grants', 'clinic_access_log', 'clinic_appointments', 'clinic_care_team',
+            'clinic_consent_forms', 'clinic_departments', 'clinic_doctor_schedules',
+            'clinic_encounters', 'clinic_images', 'clinic_inpatient_beds',
+            'clinic_insurance_claims', 'clinic_invoices', 'clinic_lab_orders', 'clinic_patients',
+            'clinic_prescriptions', 'clinic_referrals', 'clinic_rooms', 'collection_items',
+            'community_modules', 'community_webhook_deliveries', 'consulting_engagements',
+            'consulting_statutory_deadlines', 'consulting_timesheets', 'cst_boq_items',
+            'cst_change_orders', 'cst_heavy_machinery_logs', 'cst_ipc_certificates',
+            'cst_letters_of_guarantee', 'cst_projects', 'customer_adjustments', 'customer_payments',
+            'customers', 'device_tokens', 'doc_counters', 'drawer_transactions',
+            'ecom_abandoned_carts', 'ecom_channel_stores', 'ecom_cod_reconciliations',
+            'ecom_order_fulfillments', 'ecom_return_requests', 'employees', 'eng_hse_incidents',
+            'eng_permits_to_work', 'eng_power_assets', 'eng_ppa_billings', 'eng_telemetry_logs',
+            'ent_concession_orders', 'ent_event_sessions', 'ent_gaming_cards', 'ent_tickets',
+            'expense_vendors', 'expenses', 'ext_records', 'financial_categories',
+            'fod_batch_orders', 'fod_haccp_logs', 'fod_qa_lab_samples', 'fod_recipe_ingredients',
+            'fod_recipes', 'fod_traceability_recalls', 'fsm_equipment_assets', 'fsm_technicians',
+            'fsm_van_inventory', 'fsm_work_orders', 'gov_beneficiary_aids',
+            'gov_budget_commitments', 'gov_funds', 'gov_public_tenders', 'gym_access_logs',
+            'gym_body_assessments', 'gym_group_classes', 'gym_memberships', 'gym_pt_packages',
+            'helpdesk_enquiries', 'helpdesk_execution_revisions', 'helpdesk_offerings',
+            'hlt_alerts', 'hlt_appointments', 'hlt_biomedical_devices', 'hlt_clinical_credentials',
+            'hlt_clinical_encounters', 'hlt_cost_centers', 'hlt_daily_metrics', 'hlt_departments',
+            'hlt_emergency_admissions', 'hlt_facilities', 'hlt_hospital_beds', 'hlt_hospital_wards',
+            'hlt_inpatient_admissions', 'hlt_insurance_claims', 'hlt_lab_catalog',
+            'hlt_lab_specimens', 'hlt_mar_records', 'hlt_medical_items', 'hlt_medical_staff',
+            'hlt_patient_allergies', 'hlt_patient_invoices', 'hlt_patient_vitals', 'hlt_patients',
+            'hlt_pharmacy_formulary', 'hlt_portal_requests', 'hlt_prescription_dispense',
+            'hlt_radiology_orders', 'hlt_surgical_cases', 'hlt_teleconsultations',
+            'hotel_banquet_events', 'hotel_folio_items', 'hotel_housekeeping_tasks',
+            'hotel_night_audits', 'hotel_reservations', 'hotel_rooms', 'hr_advances',
+            'hr_attendance', 'hr_audit_log', 'hr_employees', 'hr_payroll', 'hr_payroll_entries',
+            'hr_payroll_periods', 'hr_settings', 'hr_shifts', 'hr_sync_log', 'idempotency_keys',
+            'import_batches', 'ins_claims', 'ins_policies', 'ins_reinsurance_treaties',
+            'ins_surveys', 'kitchen_tickets', 'law_cases', 'law_conflict_checks', 'law_hearings',
+            'law_time_entries', 'law_trust_transactions', 'logistics_cargo_claims',
+            'logistics_consignments', 'logistics_drivers', 'logistics_fuel_logs',
+            'logistics_route_trips', 'logistics_vehicles', 'mfg_bom_items', 'mfg_boms',
+            'mfg_oee_logs', 'mfg_production_orders', 'mfg_quality_inspections',
+            'mfg_routing_operations', 'mfg_work_centers', 'module_retention',
+            'notification_user_states', 'notifications', 'oil_daily_productions',
+            'oil_drilling_reports', 'oil_jv_cash_calls', 'oil_tank_farms', 'oil_wells',
+            'patient_access_assignments', 'payment_wallets', 'payroll_entries', 'payroll_periods',
+            'pharmacy_batches', 'pharmacy_controlled_logs', 'pharmacy_drugs',
+            'pharmacy_prescriptions', 'phm_cip_logs', 'phm_deviations_capa',
+            'phm_electronic_batch_records', 'phm_master_formulas', 'phm_qp_releases',
+            'phm_stability_studies', 'pos_hardware_profiles', 'prn_finishing_logs',
+            'prn_imposition_plans', 'prn_ink_formulas', 'prn_job_dockets', 'prn_press_machines',
+            'product_attributes', 'product_barcodes', 'product_collections', 'product_images',
+            'products', 'purchase_order_items', 'purchase_orders', 'purchase_price_history',
+            'purchase_receipt_items', 'purchase_receipts', 'purchase_return_items',
+            'purchase_returns', 'rec_lease_contracts', 'rec_maintenance_tickets', 'rec_pdc_cheques',
+            'rec_properties', 'rec_units', 'record_stage_events', 'restaurant_recipe_items',
+            'restaurant_recipes', 'restaurant_tables', 'restaurant_waste_logs', 'safe_deposits',
+            'safe_transactions', 'safes', 'sale_items', 'sale_payments', 'sales',
+            'salon_appointments', 'salon_beauty_formulas', 'salon_services', 'salon_stylists',
+            'school_academic_terms', 'school_attendance', 'school_grade_records', 'school_payments',
+            'school_students', 'shifts', 'site_carts', 'site_customer_addresses',
+            'site_customer_codes', 'site_customer_sessions', 'site_customer_wishlist_items',
+            'site_customers', 'site_delivery_zones', 'site_form_submissions',
+            'site_maintenance_lookups', 'site_maintenance_requests', 'site_page_draft_snapshots',
+            'site_page_revisions', 'site_pages', 'site_settings', 'stock_balances',
+            'stock_movements', 'store_settings', 'storefront_order_items', 'storefront_orders',
+            'subcategories', 'supplier_prices', 'supplier_transactions', 'suppliers',
+            'temporary_access_grants', 'travel_bookings', 'travel_packages', 'travel_passengers',
+            'travel_visas', 'user_access_audits', 'user_facility_assignments',
+            'user_permission_overrides', 'user_positions', 'user_role_assignments', 'users',
+            'wallet_transactions', 'warehouse_product_status', 'warehouses', 'whatsapp_message_log',
+            'wholesale_credit_exposures', 'wholesale_distributor_rebates',
+            'wholesale_drop_shipments', 'wholesale_landed_costs', 'wholesale_packaging_hierarchy',
+            'wholesale_price_lists', 'wholesale_tiered_prices', 'wms_billing_invoices',
+            'wms_bin_locations', 'wms_client_accounts', 'wms_cross_dock_orders',
+            'wms_inbound_receipts', 'wms_picking_waves', 'workspace_branding_profiles',
+            'workspace_fields', 'workspace_file_blobs', 'workspace_files', 'workspace_layouts',
+            'workspace_stages', 'workspace_themes'
+        ] LOOP
+            rel := to_regclass(format('public.%I', tbl));
+            CONTINUE WHEN rel IS NULL;
+            SELECT NOT relrowsecurity, NOT relforcerowsecurity INTO enabled, forced FROM pg_class WHERE oid = rel;
+            policy := NOT EXISTS (SELECT 1 FROM pg_policies
+                                  WHERE schemaname = 'public' AND tablename = tbl AND policyname = 'tenant_isolation');
+            CONTINUE WHEN NOT (enabled OR forced OR policy);
+            INSERT INTO rls_v164_changes (table_name, enabled, forced, policy) VALUES (tbl, enabled, forced, policy)
+            ON CONFLICT (table_name) DO UPDATE SET enabled = rls_v164_changes.enabled OR excluded.enabled,
+                forced = rls_v164_changes.forced OR excluded.forced, policy = rls_v164_changes.policy OR excluded.policy,
+                reverted_at = NULL;
+            IF enabled THEN
+                EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
+            END IF;
+            IF forced THEN
+                EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', tbl);
+            END IF;
+            IF policy THEN
+                EXECUTE format('CREATE POLICY tenant_isolation ON public.%I '
+                    'USING (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid '
+                    'OR current_setting(''app.bypass'', true) = ''on'') '
+                    'WITH CHECK (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid '
+                    'OR current_setting(''app.bypass'', true) = ''on'')', tbl);
+            END IF;
+        END LOOP;
+    END $$;
+"""))

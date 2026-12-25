@@ -452,7 +452,7 @@ def migrate_production(opts: argparse.Namespace) -> None:
         step("Migrations")
     res = _migrator(url, "--check-drift")
     if res.returncode == 3:
-        die("Columns the code expects are missing from the database (above): write a migration first, don't deploy.")
+        die("Tables or columns the code expects are missing from the database (above): write a migration first, don't deploy.")
     if res.returncode != 0:
         restore = (f"docker run --rm -i {PG_IMAGE} pg_restore --clean -d <url> < {out}" if out
                    else "the release's backup (deploy/server/backup.sh)")

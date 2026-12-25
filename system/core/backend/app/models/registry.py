@@ -103,6 +103,7 @@ def load_all_models() -> None:
     import app.activities.petroleum.modules.oil_gas.models
     import app.activities.general.modules.storefront.models
     import app.integrations.pos_hardware.models
+    import app.integrations.whatsapp_gateway.models  # whatsapp_message_log
     import app.platform.automation_worker.models
     import app.platform.core.models
     import app.activities.general.modules.inventory.models

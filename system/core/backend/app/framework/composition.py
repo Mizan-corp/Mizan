@@ -245,5 +245,7 @@ async def purge_due(db: AsyncSession) -> int:
             await _delete_data(db, tid, [mid])
         await db.execute(text("UPDATE module_retention SET mode = 'purged' WHERE id = :r"), {"r": rid})
     await db.commit()
-    current_tenant_id.set(None)  # unbound again, as the other nightly jobs end
+    # Unbound again, as the other nightly jobs end: the runner then updates its log (tenant_id NULL),
+    # which a transaction still bound to the last workspace cannot see where that table has RLS.
+    current_tenant_id.set(None)
     return len(due)
