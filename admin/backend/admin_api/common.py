@@ -8,6 +8,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
 from app.platform.tenancy.models import PlatformAuditLog, Tenant
 from app.platform.auth.models.user import User
 
@@ -45,7 +46,7 @@ async def record(
         platform_user_id=actor.id,
         tenant_id=tenant_id,
         action=action,
-        ip_address=request.client.host if request and request.client else None,
+        ip_address=client_ip(request) if request and request.client else None,
         user_agent=request.headers.get("user-agent") if request else None,
         details={k: v for k, v in details.items() if v is not None},
     ))

@@ -26,6 +26,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
+from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.platform.site.models import SiteFormSubmission
@@ -38,7 +40,7 @@ router = APIRouter(tags=["Public site forms"])
 
 _FORM_RATE_WINDOW_SECONDS = 60
 _FORM_RATE_MAX_REQUESTS = 10
-_form_hits: dict[str, list[float]] = {}
+_form_hits = BoundedHits()
 
 # A rendered form posts a few short fields: under ~2.5 KB. Anything larger is
 # not a visitor message; the bound is enforced on the declared length before
@@ -115,7 +117,7 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
-    client = request.client.host if request.client else "unknown"
+    client = client_ip(request)
     visitor_key = f"{client}:{host}:{slug}:{page_path}:{node_id}"
     if not await ratelimit.allow(visitor_key, _FORM_RATE_WINDOW_SECONDS, _FORM_RATE_MAX_REQUESTS,
                                  lambda: _form_rate_ok(visitor_key)):

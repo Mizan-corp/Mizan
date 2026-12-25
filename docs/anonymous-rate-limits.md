@@ -6,6 +6,28 @@ instance, a restart or a serverless cold start handed every caller a fresh
 allowance. They now count in the database, in `site_rate_hits`, so every
 instance shares one count (migration `v138_site_rate_hits`).
 
+## Whose address
+
+A "visitor" in the keys below is `client_ip(request)` (`app/core/client_ip.py`),
+the one answer every API uses, the ERP's sign-in limits included
+(`app/core/ratelimit.py`). The production path is Cloudflare, then Traefik, then
+the edge nginx, then uvicorn (`deploy/server/README.md`):
+
+- uvicorn trusts `X-Forwarded-For` only from the private networks the proxies run
+  on (`FORWARDED_ALLOW_IPS` in `deploy/server/Dockerfile.api`) and reads it from the
+  right, so `request.client.host` is the first address outside them: the Cloudflare
+  edge that connected, or whoever reached the server without Cloudflare. The
+  left-most entries, which the client writes, are never used. Until 2026-12-25 the
+  image trusted every peer (`--forwarded-allow-ips "*"`), which made the left-most
+  entry the address, so one forged header per request was a fresh allowance.
+- When that address is in Cloudflare's published ranges (vendored in
+  `app/core/cloudflare_ranges.py`, with the date they were fetched) and the
+  deployment sets `MIZAN_BEHIND_CLOUDFLARE`, the visitor is `CF-Connecting-IP`,
+  which Cloudflare sets on every request it forwards. From any other address
+  that header is ignored.
+- Local development and on-site installs have no proxy and no Cloudflare: the
+  address is the connection's own.
+
 ## The table
 
 | column | meaning |
@@ -28,7 +50,7 @@ therefore two of a class's windows:
 
 | class | window | retention | rows per key |
 | --- | --- | --- | --- |
-| visitor bursts (forms, cart, checkout, track, service request) | 60 s | 2 minutes | 2 |
+| visitor bursts (pages, forms, cart, checkout, track, service request) | 60 s | 2 minutes | 2 |
 | site-wide service request cap | 1 hour | 2 hours | 2 |
 | per-phone code verification | 24 h | 2 days | 2 |
 
@@ -43,12 +65,16 @@ with the index. The one-hour class adds one row per active site per hour. The
 The limit falls back to the process's in-memory counter, so a database problem
 never blocks real visitors. That is logged once when it starts and once when it
 recovers, never per request. The fallback is per instance, which is weaker than
-the shared count but never weaker than the behaviour before this change.
+the shared count but never weaker than the behaviour before this change. Each
+fallback store holds at most 4,096 keys (`BoundedHits` in `app/core/ratelimit.py`,
+which the ERP's in-memory limiter uses too) and drops the least recently written
+key beyond that, so a flood of distinct addresses costs a fixed amount of memory.
 
 ## Which routes are covered
 
 | route | window and limit |
 | --- | --- |
+| site pages and unknown site addresses (`public_pages.py`) | 60 per 60 s per visitor and host |
 | service request (`public_requests.py`) | 5 per 60 s per visitor, 60 per hour per site |
 | visitor forms (`public_forms.py`) | 10 per 60 s per visitor, page and node |
 | cart mutations and checkout (`public_cart.py`) | 20 per 60 s per visitor; checkout 5 per 60 s per visitor and per cart token |
@@ -56,5 +82,8 @@ the shared count but never weaker than the behaviour before this change.
 | code verification (`public_accounts.py`) | 30 per 24 h per phone and site |
 | maintenance tracking (`public_track.py`) | 5 per 60 s per visitor |
 
-Page rendering keeps its in-memory limit on purpose: it is the hottest path and a
-shared counter there would put a database write in front of every page view.
+Page rendering joined the shared count on 2026-12-25. It had kept an in-memory
+limit to spare the hottest path a database write, but that dictionary never
+dropped a key, so every new address grew the process for as long as it ran. A
+page view already makes several database reads; the upsert is one more short
+statement on its own connection.

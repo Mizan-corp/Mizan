@@ -29,7 +29,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
 from app.core.config import settings
+from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.framework.activation import get_active_modules
@@ -40,6 +42,8 @@ from app.platform.site.shop_render import SHARE_SCRIPT_HASH
 from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import current_tenant_id, bind_tenant
 
+from .. import ratelimit
+
 router = APIRouter(tags=["Public site pages"])
 
 _HOST_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")
@@ -47,11 +51,12 @@ _SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
 _ABS_URL_RE = re.compile(r"^(https?://|mailto:|tel:)", re.IGNORECASE)
 _BOUND_KEYS = ("bindings", "card", "repeat")
 
-# Anonymous rate limit: fixed window per (client IP, host). In-memory, so on
-# serverless this is per-instance; it blunts abuse, it is not a global quota.
+# Anonymous rate limit: fixed window per (client address, host), counted in
+# site_rate_hits like the other public routes (docs/anonymous-rate-limits.md);
+# the bounded in-memory store is only the fallback while the database is down.
 _RATE_WINDOW_SECONDS = 60
 _RATE_MAX_REQUESTS = 60
-_rate_hits: dict[str, list[float]] = {}
+_rate_hits = BoundedHits()
 
 _HEADERS = {
     "Cache-Control": "private, no-store",
@@ -295,6 +300,12 @@ def _rate_ok(key: str) -> bool:
     hits.append(now)
     _rate_hits[key] = hits
     return True
+
+
+async def _page_rate_ok(request: Request, host: str) -> bool:
+    key = f"{client_ip(request)}:{host}"
+    return await ratelimit.allow(f"page:{key}", _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS,
+                                 lambda: _rate_ok(key))
 
 
 def _not_found() -> HTTPException:
@@ -1297,8 +1308,7 @@ async def _unknown_address(slug: str, request: Request, db: AsyncSession) -> HTM
     _workspace_gate(host, slug)
     if not _SLUG_RE.fullmatch(slug):
         raise _not_found()
-    client = request.client.host if request.client else "unknown"
-    if not _rate_ok(f"{client}:{host}"):
+    if not await _page_rate_ok(request, host):
         raise _not_found()
     return await _site_not_found(db, host, slug, request)
 
@@ -1323,8 +1333,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         page_path = home
     if not _SLUG_RE.fullmatch(slug):
         raise _not_found()
-    client = request.client.host if request.client else "unknown"
-    if not _rate_ok(f"{client}:{host}"):
+    if not await _page_rate_ok(request, host):
         raise _not_found()
     if not _SLUG_RE.fullmatch(page_path):
         return await _site_not_found(db, host, slug, request)

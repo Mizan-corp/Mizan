@@ -45,7 +45,14 @@ COPY deploy/server/startup_clock.py /srv/mizan/startup_clock.py
 USER mizan
 WORKDIR /srv/mizan
 EXPOSE 8000
-# One worker: the box has 2 GB. --proxy-headers: the client's address comes from the proxy.
+# --proxy-headers trusts X-Forwarded-For only from the proxies in front of this port: the edge,
+# Traefik and the web slot (mizan_default), the tunnel connector, k3s pods - all on private
+# networks. uvicorn reads the header from the right and stops at the first address outside these,
+# so the client's own left-most entries never become request.client.host. With "*" they did.
+# app/core/client_ip.py takes it from there (CF-Connecting-IP when that address is Cloudflare's).
+# Override per host in compose's environment if the proxies' subnet is known to be narrower.
+ENV FORWARDED_ALLOW_IPS=127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+# One worker: the box has 2 GB.
 # --timeout-graceful-shutdown bounds how long uvicorn waits for open connections to close on
 # SIGTERM. Unset, that wait has no limit. Whatever proxies to this port keeps pooled keep-alive
 # connections open - Traefik today (mizan-api -> http://api:8000 in /srv/stack/traefik/routes.yaml),
@@ -64,5 +71,5 @@ EXPOSE 8000
 # raised, this bound stays where it is: the point is to be shorter than the grace, not to be
 # proportional to keep-alive.
 CMD ["uvicorn", "asgi:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", \
-     "--proxy-headers", "--forwarded-allow-ips", "*", "--timeout-keep-alive", "30", \
+     "--proxy-headers", "--timeout-keep-alive", "30", \
      "--timeout-graceful-shutdown", "3"]

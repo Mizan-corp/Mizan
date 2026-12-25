@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.licensing.keys import LicenceError, verify
+from app.core.client_ip import client_ip
 from app.core.ratelimit import RateLimiter
 from app.db.base import get_db
 from app.platform.licensing.models import Installation, Licence
@@ -59,7 +60,7 @@ async def check_in(data: CheckIn, request: Request, db: AsyncSession = Depends(g
         inst = Installation(id=data.installation_id, tenant_id=tenant.id, licence_id=lic.id, mode=lic.mode, first_seen_at=now)
         db.add(inst)
     inst.hostname, inst.os, inst.app_version = data.hostname, data.os, data.app_version
-    inst.last_ip = request.client.host if request.client else None
+    inst.last_ip = client_ip(request) if request.client else None
     inst.last_seen_at = now
     if data.last_backup_at:
         inst.last_backup_at = data.last_backup_at
