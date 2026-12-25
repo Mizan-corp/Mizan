@@ -12,6 +12,11 @@ Sign in with a platform account. On a fresh database `python manage.py db migrat
 creates `platform` / `changeme` (override with `MIZAN_PLATFORM_USERNAME` /
 `MIZAN_PLATFORM_PASSWORD`). Give teammates access from the Team page.
 
+The session is an httpOnly cookie on this API (`__Host-mizan_admin`), never a token in the
+page; writes carry the session's CSRF token (`docs/SECURITY_STANDARDS.md` §1a). The API takes
+no bearer token and no ERP session. The cookie is `Secure`, which browsers accept over plain http
+only on `localhost`: open the local panel at http://localhost:5175, not at a LAN address.
+
 ## Pages
 
 | Page | What it's for |

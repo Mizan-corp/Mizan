@@ -55,7 +55,7 @@ def created(db: DB):
 
 @pytest.fixture(scope="session")
 def platform_admin(db: DB, created) -> dict:
-    """A platform admin (in a throwaway workspace of its own): login, password and an API token."""
+    """A platform admin (in a throwaway workspace of its own): login, password and the headers of an admin session."""
     import bcrypt
 
     tag = uuid.uuid4().hex[:8]
@@ -69,7 +69,10 @@ def platform_admin(db: DB, created) -> dict:
     )
     r = httpx.post(f"{ADMIN_API}/auth/login", json={"username": login, "password": PASSWORD}, timeout=30)
     r.raise_for_status()
-    return {"login": login, "password": PASSWORD, "token": r.json()["access_token"]}
+    # The admin session is a Secure, httpOnly cookie and writes carry its CSRF token (E1-12). httpx
+    # keeps a Secure cookie off plain http, so the cookie goes in by hand.
+    cookie = next(v.split(";")[0] for k, v in r.headers.multi_items() if k == "set-cookie" and v.startswith("__Host-mizan_admin="))
+    return {"login": login, "password": PASSWORD, "headers": {"Cookie": cookie, "X-CSRF-Token": r.json()["csrf_token"]}}
 
 
 @pytest.fixture()
@@ -78,7 +81,7 @@ def workspace(platform_admin) -> dict:
     tag = uuid.uuid4().hex[:8]
     login = f"e2e-own-{tag}"
     r = httpx.post(f"{ADMIN_API}/admoon/tenants", timeout=60,
-                   headers={"Authorization": f"Bearer {platform_admin['token']}"},
+                   headers=platform_admin["headers"],
                    json={"company_name": f"متجر المتصفح {tag}", "sector": "retail", "owner_full_name": "مالك اختبار",
                          "owner_username": login, "owner_password": PASSWORD})
     assert r.status_code == 201, r.text

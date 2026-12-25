@@ -126,6 +126,36 @@ environment secret) and runs `deploy.sh`. No GitHub runner lives on homie. Detai
 (`postgresql+asyncpg://mizan:<password>@postgres:5432/mizan`), `CRON_SECRET` (also the GitHub
 secret the scheduled jobs use), `PAYMOB_*`, `MIZAN_INSTALLERS`, `TUNNEL_TOKEN`.
 
+## Content-Security-Policy
+
+nginx sends one on every app host (`nginx.conf`, `mizan-common.conf`, `mizan-panel-headers.conf`;
+E1-12). The website, the owner panel and the admin panel share one origin (ADR-008). There are three
+policies:
+
+- **ERP:** `<workspace>.allmizan.live`, `app.` and custom domains.
+- **Website:** `allmizan.live` and `dev.`, including the application pages `/signup` and `/login`.
+- **Panels:** `/owner/` and `/admin/`.
+
+The shop hosts keep the API's own policy (`public_pages.py`). Tests:
+`deploy/server/tests/test_csp.py`.
+
+| Allowed | Where | Why |
+|---|---|---|
+| `script-src 'self'` only | ERP, panels | Vite builds have no inline scripts. |
+| the build's inline-code hashes (`$mizan_site_inline`) | website | The pre-rendered pages carry three kinds of inline code: the deferred app loader, React's streaming runtime (`$RC`, `$RB`, `$RV`), and beasties' `onload="this.rel='stylesheet'"` (allowed with `'unsafe-hashes'`). `scripts/prerender.mjs` hashes them all into `conf.d/mizan-site-scripts.conf` at build time, and `nginx -t` checks it in the image. That is about 20 hashes, about 1 KB. |
+| `https://www.googletagmanager.com` scripts; `*.google-analytics.com`, `*.analytics.google.com`, `*.googletagmanager.com` connections | website | GA4, loaded only after the visitor consents (`src/analytics/ga4.ts`). These are Google's documented sources. The panels do not get them. |
+| `style-src 'unsafe-inline'` | all | The pre-rendered pages inline their critical CSS (beasties) and carry style attributes from React. The apps and their libraries (sonner, motion) inject styles at run time. |
+| `https://fonts.googleapis.com` styles, `https://fonts.gstatic.com` fonts | ERP, panels | Google Fonts in `index.html`. The website hosts its own fonts. |
+| `https://api.allmizan.live` fonts | ERP | The workspace theme's fonts (`/api/themes/assets/fonts/...`, ADR-010 D3). |
+| `img-src https: data: blob:` | all | Logos, product photos and site images are addresses people enter. Previews and uploads use `blob:` and `data:`. |
+| `connect-src` the app's API | each | ERP: `api.` (the hosted Studio too). Website: `web-api.`, `owner-api.` and `api.`. Panels: `owner-api.`, `admin-api.` and `api.`. Each is read from the app's `.env.production` in the test. |
+| `frame-src` YouTube, Vimeo, Google Maps | ERP | The Studio's video and map blocks (`treerender.tsx` allows only these). The ERP also frames its own Studio preview (`'self'`). |
+| `frame-ancestors 'none'` / `'self'` | panels / others | The same as their `X-Frame-Options`. |
+
+Always: `object-src 'none'`, `base-uri 'self'` and `form-action 'self'`. A new third-party script,
+API host or embed needs its own line in `nginx.conf`, and the browser console names what it
+blocked.
+
 ## Notes
 
 - Uploads: `/srv/data/mizan/uploads` (`UPLOAD_DIR`), served by the system API at `/uploads`.

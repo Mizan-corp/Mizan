@@ -8,6 +8,33 @@ nothing. Details: [`USER_ROLES_AND_PERMISSIONS.md`](USER_ROLES_AND_PERMISSIONS.m
 sweep (§7) fails on a route that checks no permission and is on no reviewed list; the only
 exception is a fixed, shrinking list of today's activity prototypes.
 
+## 1a. The admin panel (E1-12)
+- **Its session is a cookie the page cannot read.** The admin panel signs in on its own API and
+  keeps no token. The session is the cookie `__Host-mizan_admin` on `admin-api.allmizan.live`,
+  set as Secure, HttpOnly, SameSite=Strict, Path=/ and with no Domain. The token inside is
+  signed with the admin API's key (`mizan/jwt/admin/v1`, §3) and has scope `admin`.
+  - The ERP, website and owner APIs neither verify it nor take scoped tokens. The scope also
+    keeps out what `SECRET_KEY` itself signed before (§3, until `LEGACY_UNTIL`).
+  - The admin API takes nothing else: no bearer token and no `access_token` cookie, so a
+    superadmin's ERP session does not open it.
+  - Code: `app/platform/auth/admin_session.py` and `admin/backend/admin_api/routers/session.py`.
+- **CSRF.** Every write carries `X-CSRF-Token`, an HMAC of the session's id under its own key
+  (`mizan/admin-csrf/v1`). The panel gets it in the sign-in answer and from `GET /auth/me`, and
+  keeps it in memory only. `app/middleware.py` checks it on every write that carries the admin
+  cookie, whatever other headers the request has. A double-submit cookie would not do here: a
+  sibling host could plant one.
+- **Origins.** The admin session is taken only from a request with no `Origin` header, or from an
+  origin listed in `CORS_ORIGINS` (in production, the apex and `dev.`). An origin that only
+  `CORS_ORIGIN_REGEX` admits, such as a workspace's host, is refused.
+- **Limits.** The panel still shares its origin with the website and the owner panel (ADR-008).
+  A script that runs there can use the session while the panel is open, but it can no longer
+  carry the token away. The Content-Security-Policy limits which scripts run there. A separate
+  origin for the panel would close the rest.
+- **Content-Security-Policy.** nginx sends one for every app: `deploy/server/nginx.conf`. What
+  each app allows, and why, is in `deploy/server/README.md`. Scripts come only from the app's
+  own files. On the website they also come from the inline code of the build, by hash, and from
+  Google's tag after consent.
+
 ## 2. Clinical Isolation
 - Medical records are enforced **per patient** on the server, in the clinic module (`/clinic/*`,
   #113): a doctor or nurse reads and writes only the records of patients whose care team they are
@@ -31,17 +58,18 @@ exception is a fixed, shrinking list of today's activity prototypes.
 - **One key per purpose** (`app/core/keys.py`). `SECRET_KEY` itself signs nothing: each purpose has
   its own 256-bit key, HKDF-SHA256 of `SECRET_KEY` with a fixed label (`mizan/jwt/erp/v1`,
   `mizan/jwt/admin/v1`, `mizan/jwt/owner/v1`, `mizan/jwt/developer/v1`, `mizan/jwt/print/v1`,
-  `mizan/owner-code/v1`, `mizan/signed-link/v1/<purpose>`, `mizan/dev-licence/v1`). What is made
+  `mizan/owner-code/v1`, `mizan/signed-link/v1/<purpose>`, `mizan/dev-licence/v1`,
+  `mizan/admin-csrf/v1`). What is made
   for one purpose never verifies for another, and one key reveals neither `SECRET_KEY` nor the
   others. Labels never change; rotating `SECRET_KEY` changes every key (everyone signs in again).
   Until `keys.LEGACY_UNTIL` (1 Feb 2027) what `SECRET_KEY` itself signed before still verifies,
   never signs; after it, the fallbacks are dead code to delete.
 - Session tokens are JWTs signed with HMAC-SHA256, with the key of their API: workspace sessions
   (the system API, also those the owner and admin panels hand over), the admin API's own sessions
-  (signed in there; a superadmin's ERP session does not open it, nor the other way round), owner
+  (its cookie, §1a; a superadmin's ERP session does not open it, nor the other way round), owner
   sessions, developer sessions and print tokens. They carry a token id: signing out revokes it
   (`revoked_tokens`) and a password change ends every earlier session (#77). Tokens also carry a
-  scope (workspace, `owner`, `developer`, `print`) and each API refuses the others'. A print token
+  scope (workspace, `admin`, `owner`, `developer`, `print`) and each API refuses the others'. A print token
   opens only documents, and each document still checks its own permission and branch
   (`app/platform/printing`); every text a document prints is HTML-escaped.
 - Machine tokens (installation tokens `mzx_`, CLI tokens `mzd_`) are random, shown once, and

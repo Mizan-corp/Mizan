@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from admin_api.common import iso, record, tenant_names
 from app.db.base import get_db
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.billing.models import BillingInvoice
 from app.platform.auth.models.user import User
 from app.platform.billing.services.subscriptions import activate_invoice, plan_name, revenue_breakdown
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/admoon/billing", tags=["admin: billing"])
 async def billing_overview(
     status: Literal["pending", "paid", "failed"] | None = None,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_superadmin),
+    _: User = Depends(require_admin),
 ):
     month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     pending_count, pending_total = (await db.execute(
@@ -68,7 +68,7 @@ async def mark_invoice_paid(
     body: MarkPaid,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     invoice = (await db.execute(select(BillingInvoice).where(BillingInvoice.invoice_ref == ref))).scalar_one_or_none()
     if not invoice:
@@ -87,7 +87,7 @@ async def mark_invoice_paid(
 
 @router.post("/invoices/{ref}/check-paymob")
 async def check_paymob(ref: str, request: Request, db: AsyncSession = Depends(get_db),
-                       admin: User = Depends(require_superadmin)):
+                       admin: User = Depends(require_admin)):
     """Ask Paymob about a pending invoice whose callback never came, and apply the answer (#67)."""
     from app.integrations.paymob.reconcile import reconcile_invoice
 
@@ -103,7 +103,7 @@ async def check_paymob(ref: str, request: Request, db: AsyncSession = Depends(ge
 
 
 @router.get("/invoices/{ref}/receipt.pdf")
-async def invoice_receipt(ref: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def invoice_receipt(ref: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     """A paid invoice's receipt, as the owner downloads it (#69)."""
     from fastapi.responses import Response
 

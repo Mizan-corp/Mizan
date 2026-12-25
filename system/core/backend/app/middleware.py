@@ -8,6 +8,10 @@ header/cookie pair can't be forged.
 Requests authenticated by an Authorization header (Bearer) are exempt: they do
 not rely on ambient cookie auth and are not CSRF-forgeable.
 
+The admin panel's session cookie (app/platform/auth/admin_session.py) is the
+exception: its writes carry a token bound to that session instead, whatever
+other headers they have.
+
 The token is stateless — no server-side session store — so it works unchanged
 behind multi-worker/multi-instance deployments.
 """
@@ -19,6 +23,8 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.status import HTTP_403_FORBIDDEN
+
+from app.platform.auth import admin_session
 
 CSRF_COOKIE = "csrf_token"
 CSRF_HEADER = "X-CSRF-Token"
@@ -128,14 +134,19 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             or _ANON_PUBLIC_TRACK_RE.fullmatch(rel_path)
             or _ANON_PUBLIC_REQUEST_RE.fullmatch(rel_path))
 
+        admin = admin_session.payload_of(request.cookies.get(admin_session.COOKIE))
         needs_check = (
             request.method in MUTATING_METHODS
             and not _is_exempt(path)
             and not anon_public_form
-            and not request.headers.get("Authorization")  # header-auth is not CSRF-forgeable
+            # header-auth is not CSRF-forgeable; the admin session is checked whatever comes with it
+            and (admin is not None or not request.headers.get("Authorization"))
         )
 
-        if needs_check:
+        if needs_check and admin is not None:
+            if not admin_session.csrf_ok(admin, request.headers.get(CSRF_HEADER)):
+                return JSONResponse(status_code=HTTP_403_FORBIDDEN, content={"detail": "CSRF token missing or invalid"})
+        elif needs_check:
             header_token = request.headers.get(CSRF_HEADER, "")
             if not cookie_token or not header_token or not secrets.compare_digest(header_token, cookie_token):
                 return JSONResponse(

@@ -21,7 +21,7 @@ from app.catalog.sectors import SECTORS
 from app.platform.auth.security import hash_password
 from app.platform.tenancy.context import bind_tenant
 from app.db.base import get_db
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.billing.models import BillingInvoice
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale
@@ -75,7 +75,7 @@ async def list_workspaces(
     status: Literal["active", "suspended", "trial", "paying"] | None = None,
     sector: str | None = None,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_superadmin),
+    _: User = Depends(require_admin),
 ):
     stmt = select(Tenant).order_by(Tenant.created_at.desc())
     if q:
@@ -119,7 +119,7 @@ async def list_workspaces(
 async def get_workspace(
     tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_superadmin),
+    _: User = Depends(require_admin),
 ):
     t = await get_tenant(db, tenant_id)
     users = (await db.execute(select(User).where(User.tenant_id == t.id).order_by(User.created_at))).scalars().all()
@@ -209,7 +209,7 @@ class ExtendLicence(BaseModel):
 @router.post("/tenants/{tenant_id}/licence/extend")
 async def extend_licence(
     tenant_id: uuid.UUID, body: ExtendLicence, request: Request,
-    db: AsyncSession = Depends(get_db), admin: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin),
 ):
     t = await _on_premise(db, tenant_id)
     lic = await ensure_licence(db, t)
@@ -229,7 +229,7 @@ class RevokeLicence(BaseModel):
 @router.post("/tenants/{tenant_id}/licence/revoke")
 async def revoke_licence(
     tenant_id: uuid.UUID, body: RevokeLicence, request: Request,
-    db: AsyncSession = Depends(get_db), admin: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin),
 ):
     t = await _on_premise(db, tenant_id)
     lic = await ensure_licence(db, t)
@@ -243,7 +243,7 @@ async def revoke_licence(
 @router.post("/tenants/{tenant_id}/licence/key")
 async def licence_key(
     tenant_id: uuid.UUID, request: Request,
-    db: AsyncSession = Depends(get_db), admin: User = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin),
 ):
     """A key to type into an install that's never online."""
     t = await _on_premise(db, tenant_id)
@@ -278,7 +278,7 @@ async def create_workspace(
     data: CreateWorkspace,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     data.sector = canonical_activity(data.sector)
     if data.sector not in SECTORS:
@@ -321,7 +321,7 @@ async def update_workspace(
     data: UpdateWorkspace,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     t = await get_tenant(db, tenant_id)
     changes = {}
@@ -353,7 +353,7 @@ async def set_status(
     body: SetStatus,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     t = await get_tenant(db, tenant_id)
     old, t.status = t.status, body.status
@@ -375,7 +375,7 @@ async def set_plan(
     body: SetPlan,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     if body.plan not in PLANS_CONFIG:
         raise HTTPException(status_code=422, detail="Unknown plan")
@@ -399,7 +399,7 @@ async def extend_trial(
     body: ExtendTrial,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     t = await get_tenant(db, tenant_id)
     if t.plan != "trial":
@@ -425,7 +425,7 @@ def module_catalog() -> list[dict]:
 
 
 @router.get("/modules")
-async def list_modules(_: User = Depends(require_superadmin)):
+async def list_modules(_: User = Depends(require_admin)):
     return {"items": module_catalog()}
 
 
@@ -439,7 +439,7 @@ async def set_modules(
     body: SetModules,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     body.active_modules = canonical_modules(body.active_modules)
     known = {m["id"] for m in module_catalog()}
@@ -476,7 +476,7 @@ async def open_as_owner(
     tenant_id: uuid.UUID,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     t = await get_tenant(db, tenant_id)
     owner = (await db.execute(
@@ -501,7 +501,7 @@ async def delete_workspace(
     request: Request,
     confirm: str = Query(..., description="The workspace's slug, typed to confirm"),
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_admin),
 ):
     t = await get_tenant(db, tenant_id)
     if confirm != (t.slug or str(t.id)):

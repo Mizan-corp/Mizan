@@ -152,10 +152,18 @@ async def test_an_admin_api_session_opens_only_the_admin_api():
     async with _client(admin_app) as admin_api, _client(app) as erp:
         signed_in = await admin_api.post("/auth/login", json={"username": people["staff"].username, "password": PASSWORD})
         assert signed_in.status_code == 200
-        token = signed_in.json()["access_token"]
-        assert (await admin_api.get("/admoon/overview", headers=_bearer(token))).status_code == 200
-        r = await erp.get("/auth/me", headers=_bearer(token))
-        assert r.status_code == 401, "a session signed in to the admin API opened the ERP"
+        # The admin API's session is an httpOnly cookie, never a token in the answer (E1-12).
+        from app.core import keys
+        from app.platform.auth import admin_session
+
+        token = signed_in.cookies[admin_session.COOKIE]
+        cookie = {"Cookie": f"{admin_session.COOKIE}={token}"}
+        assert (await admin_api.get("/admoon/overview", headers=cookie)).status_code == 200
+        for where in (_bearer(token), {"Cookie": f"access_token={token}"}):
+            r = await erp.get("/auth/me", headers=where)
+            assert r.status_code == 401, "a session signed in to the admin API opened the ERP"
+        with pytest.raises(JWTError):
+            jwt.decode(token, keys.derive(keys.ERP_SESSION), algorithms=[settings.ALGORITHM])
 
 
 @needs_db
