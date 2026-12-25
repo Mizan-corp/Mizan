@@ -5,11 +5,16 @@ A record type declares its stage set in its module's standard variant (`variant.
 Each stage: `id`, `name` / `name_en`, `kind` (open, active, waiting, done, cancelled), `public`
 (the step of the visitor's status rail it shows as, or null to keep it from visitors), `notify`
 (the customer is told when a record reaches it, G7) and `required` (can't be hidden; the first
-stage, where records start, is always required).
+stage, where records start, is always required). A closed stage (done, cancelled) is always seen by
+customers, since it is how they learn how things ended: declared null, it has no step of its own
+and reads as the step before it.
 
-The workspace renames stages (AR/EN), hides those that aren't required and chooses which ones its
-customers see (workspace_stages). It doesn't build pipelines, and ids never change, so reports and
-the public rail stay stable.
+The workspace renames stages (AR/EN), hides those that aren't required and chooses which of the
+others its customers see (workspace_stages). It doesn't build pipelines, and ids never change, so
+reports and the public rail stay stable.
+
+A record's history starts when its moves began to be recorded on this database (HISTORY_FROM): a
+record older than that has no moves from before it, and the screens say so instead of guessing.
 
 Moves: forward to any later visible stage; back one visible stage, with a note; cancel from any
 stage that isn't closed (done or cancelled). Anything else is refused. Every move writes an event
@@ -51,6 +56,10 @@ CLOSED_MOVE = "اتقفل خلاص: يرجع مرحلة واحدة بس، بمل
 FINAL = "اتلغى خلاص، مايتحركش تاني"
 ONE_BACK = "الرجوع مرحلة واحدة بس"
 NOTE_NEEDED = "اكتب سبب الرجوع في ملاحظة"
+ALWAYS_SEEN = "العميل لازم يشوف المرحلة دي، عشان يعرف إن الموضوع خلص أو اتلغى"
+
+# The migration that began recording each record's moves; its row in the migrations ledger says when.
+HISTORY_FROM = {"website_order": "v158_record_stages"}
 
 
 # The same tables v158 makes (M0-03): the ids' database default is declared here; tenant_id's comes
@@ -114,7 +123,11 @@ def declared(record: str, activity_id: str | None) -> list[dict]:
         return []
     chosen = (variants.variant(module_id, activity_id).get("stages") or {}).get(record)
     standard = ((variants.all_variants()[module_id].get("standard") or {}).get("stages") or {}).get(record)
-    return [_normal(s, i) for i, s in enumerate(chosen or standard or [])]
+    out = [_normal(s, i) for i, s in enumerate(chosen or standard or [])]
+    for i, s in enumerate(out):
+        if s["kind"] in CLOSED and s["public"] is None:
+            s["public"] = next((p["public"] for p in reversed(out[:i]) if p["public"] is not None), 1)
+    return out
 
 
 def _normal(s: dict, i: int) -> dict:
@@ -124,6 +137,9 @@ def _normal(s: dict, i: int) -> dict:
 
 def _effective_step(stages: list[dict], i: int, sees: bool | None) -> int | None:
     declared_step = stages[i]["public"]
+    if stages[i].get("kind") in CLOSED:
+        # Always seen: a workspace's "not seen" stored before that was refused doesn't count.
+        sees = True
     if sees is None:
         return declared_step
     if not sees:
@@ -217,6 +233,16 @@ async def move(db: AsyncSession, record: str, record_id: uuid.UUID, current: str
     await notify("stage.moved", db, record=record, record_id=record_id, stage=stage, previous=current, how=how,
                  public_note=_trim(public_note), user_id=getattr(user, "id", None))
     return {**stage, "how": how}
+
+
+async def history_start(db: AsyncSession, record: str) -> datetime | None:
+    """When this database began recording the record's moves (None when the ledger doesn't say)."""
+    from app.models.schema_migration import SchemaMigration
+
+    migration = HISTORY_FROM.get(record)
+    if migration is None:
+        return None
+    return await db.scalar(select(SchemaMigration.applied_at).where(SchemaMigration.id == migration))
 
 
 async def history(db: AsyncSession, record: str, record_id: uuid.UUID, *, for_customer: bool = False,

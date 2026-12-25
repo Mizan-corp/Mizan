@@ -1,7 +1,7 @@
 """Settings › Stages: the owner's changes to the stages their activity ships (ERP-GAPS G3).
 
 The owner renames a stage (Arabic and English), hides one that isn't required, and chooses whether
-customers see it on the site. The set itself, its order and the moves allowed come with the activity
+customers see it on the site; a closed stage (done, cancelled) they always see. The set itself, its order and the moves allowed come with the activity
 (app/framework/stages.py); ids never change. Permission: `settings`."""
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -53,11 +53,15 @@ def _stage(record: str, stage_id: str, activity_id: str | None) -> dict:
 @router.put("/stages/{record}/{stage_id}")
 async def save_stage(record: str, stage_id: str, data: StageIn, db: AsyncSession = Depends(get_db),
                      _=Depends(require_perm("settings"))):
-    """Rename a stage, hide it, or choose whether customers see it. A required stage stays visible."""
+    """Rename a stage, hide it, or choose whether customers see it. A required stage stays visible, and
+    customers always see a closed one."""
     activity_id = await workspace_activity(db)
     stage = _stage(record, stage_id, activity_id)
     if data.hidden and stage["required"]:
         raise HTTPException(422, "المرحلة دي أساسية في نشاطك، ماينفعش تتخفى")
+    closed = stage["kind"] in S.CLOSED
+    if closed and data.customer_sees is False:
+        raise HTTPException(422, S.ALWAYS_SEEN)
     row = (await S.overrides(db, record)).get(stage_id)
     if row is None:
         row = S.WorkspaceStage(record=record, stage_id=stage_id)
@@ -66,7 +70,7 @@ async def save_stage(record: str, stage_id: str, data: StageIn, db: AsyncSession
     row.name = name if name and name != stage["name"] else None
     row.name_en = name_en if name_en and name_en != (stage["name_en"] or "") else None
     row.hidden = data.hidden
-    row.customer_sees = data.customer_sees
+    row.customer_sees = None if closed else data.customer_sees
     await db.commit()
     return S.by_id(await S.stages_for(db, record, activity_id), stage_id)
 

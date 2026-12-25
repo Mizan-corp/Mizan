@@ -19,7 +19,7 @@ const listing = {records: [{record: 'website_order', label: 'طلبات المو
   stage('pending', 'جديد', {kind: 'open', required: true}),
   stage('confirmed', 'مؤكد', {required: true, notify: true}),
   stage('preparing', 'بيتحضّر'),
-  stage('cancelled', 'ملغي', {kind: 'cancelled', public: null, required: true}),
+  stage('cancelled', 'ملغي', {kind: 'cancelled', required: true}),
 ]}]};
 
 function mount() {
@@ -50,6 +50,21 @@ describe('StagesSettings', () => {
     fireEvent.click(within(rows[2]).getByRole('button', {name: 'إخفاء'}));
     await waitFor(() => expect(state.put).toHaveBeenLastCalledWith('/settings/stages/website_order/preparing',
       {name: '', name_en: '', hidden: true, customer_sees: null}));
+  });
+
+  it('always shows a closed stage to customers: no way to keep «ملغي» from them', async () => {
+    state.get.mockResolvedValue(listing);
+    state.put.mockResolvedValue({});
+    mount();
+    const rows = await screen.findAllByRole('listitem');
+    expect(within(rows[3]).getByText('العميل يشوفها')).toBeTruthy();
+    fireEvent.click(within(rows[3]).getByRole('button', {name: 'تغيير الاسم'}));
+    const sees = screen.getByRole('checkbox', {name: /العميل يشوف/}) as HTMLInputElement;
+    expect(sees.checked && sees.disabled).toBe(true);
+    expect(screen.getByText(/العميل بيشوفها دايمًا/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'حفظ'}));
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith('/settings/stages/website_order/cancelled',
+      {name: '', name_en: '', hidden: false, customer_sees: null}));
   });
 
   it('keeps a stage from customers and resets a changed one', async () => {

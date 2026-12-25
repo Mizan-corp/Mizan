@@ -6,6 +6,9 @@
 - Moves: forward (skipping the hidden stage), back one with a note, never two back, never out of
   a cancelled order; every move is an event with who and the notes.
 - The visitor's own orders read the shop's new name.
+- Customers always see how an order ended (sf7): «ملغي» and «مكتمل» can't be kept from them, and a
+  "not seen" stored before doesn't count.
+- An order older than the stage history says when the history starts (sf7).
 """
 import os
 
@@ -227,3 +230,73 @@ async def test_raw_sql_writes_stage_rows_as_the_app_role_without_naming_the_work
             "SELECT bool_and(relrowsecurity), bool_and(relforcerowsecurity) FROM pg_class "
             "WHERE relname IN ('workspace_stages', 'record_stage_events')"))).one()
         assert flags == (True, True)
+
+
+async def test_customers_always_see_how_an_order_ended():
+    """Wirya acceptance of #497 (sf7): «ملغي» shipped as kept from customers, and «مكتمل» could be kept
+    from them, so the account page kept the stage before. The API refuses it, a "not seen" stored
+    before doesn't count, and the customer's own history has the cancel and its note."""
+    from sqlalchemy import text
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.site.customer_orders import read_orders
+    from app.platform.tenancy.context import bind_tenant
+
+    env = await _shop()
+    admin = _auth(env["admin"], env["tenant_id"])
+    done, gone = await _order(env, "mouse"), await _order(env, "mouse")
+    async with _client() as c:
+        await c.post("/site/orders/stock-warehouse", json={"create": True}, headers=admin)
+        for stage_id in ("completed", "cancelled"):
+            r = await c.put(f"/settings/stages/website_order/{stage_id}", json={"customer_sees": False}, headers=admin)
+            assert r.status_code == 422 and r.json()["detail"] == S.ALWAYS_SEEN, r.text
+        r = await c.put("/settings/stages/website_order/cancelled", json={"name_en": "Called off", "customer_sees": True},
+                        headers=admin)
+        assert r.status_code == 200 and r.json()["public"] is not None
+        stages = (await c.get("/settings/stages", headers=admin)).json()["records"][0]["stages"]
+        assert all(_by_id(stages, sid)["public"] is not None for sid in ("completed", "cancelled"))
+        for step in ("confirmed", "completed"):
+            assert (await c.post(f"/site/orders/{done}/status", json={"status": step}, headers=admin)).status_code == 200
+        r = await c.post(f"/site/orders/{gone}/status", json={"status": "cancelled", "note": "المنتج خلص"}, headers=admin)
+        assert r.status_code == 200, r.text
+    numbers = dict(await _q(env, "SELECT id, order_number FROM storefront_orders WHERE id IN (:a, :b)", a=done, b=gone))
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        # What a workspace may have stored before the API refused it.
+        await s.execute(text("UPDATE workspace_stages SET customer_sees = false WHERE tenant_id = :t"
+                             " AND record = 'website_order' AND stage_id = 'cancelled'"), {"t": env["tenant_id"]})
+        await s.execute(text("INSERT INTO workspace_stages (record, stage_id, customer_sees)"
+                             " VALUES ('website_order', 'completed', false)"))
+        await s.commit()
+        shown = {r["order_number"]: r["status_shown"] for r in await read_orders(s, "+201012345678")}
+        seen = await S.history(s, "website_order", gone, for_customer=True)
+    assert shown[numbers[done]] == "completed" and shown[numbers[gone]] == "cancelled"
+    assert [(h["to"], h["public_note"]) for h in seen] == [("cancelled", "المنتج خلص")]
+
+
+async def test_an_order_older_than_the_stage_history_says_when_it_starts():
+    """sf7: an order placed before #497 has no moves recorded, and its details said it had never left
+    its first stage. The history says when this database began recording moves (v158 in the
+    migrations ledger) and whether the order is older than that."""
+    from datetime import timedelta
+
+    from sqlalchemy import text
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.tenancy.context import bind_tenant
+
+    env = await _shop()
+    admin = _auth(env["admin"], env["tenant_id"])
+    old, new = await _order(env, "mouse"), await _order(env, "mouse")
+    since = (await _q(env, "SELECT applied_at FROM schema_migrations WHERE id = 'v158_record_stages'"))[0][0]
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        await s.execute(text("UPDATE storefront_orders SET created_at = :at, status = 'completed'"
+                             " WHERE tenant_id = :t AND id = :o"),
+                        {"at": since - timedelta(days=30), "t": env["tenant_id"], "o": old})
+        await s.commit()
+    async with _client() as c:
+        before = (await c.get(f"/site/orders/{old}/history", headers=admin)).json()
+        after = (await c.get(f"/site/orders/{new}/history", headers=admin)).json()
+    assert before == {"items": [], "since": since.isoformat(), "older": True}
+    assert after == {"items": [], "since": since.isoformat(), "older": False}

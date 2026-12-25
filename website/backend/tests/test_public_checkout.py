@@ -539,7 +539,17 @@ class DeliveryCheckoutTests(unittest.IsolatedAsyncioTestCase):
 
 class OrderConfirmationTests(unittest.IsolatedAsyncioTestCase):
     """The confirmation opens for the browser whose cart placed the order (its cookie), or for anyone
-    holding the order's secret token (E1-01, ADR-021 D15): the address the checkout redirects to."""
+    holding the order's secret token (E1-01, ADR-021 D15): the address the checkout redirects to. It
+    says where the order is now, as the customer's account page does (sf7)."""
+
+    def setUp(self):
+        from app.framework import stages as S
+
+        shipped = [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]}}
+                   for st in S.declared("website_order", None)]
+        stages = patch("app.framework.stages.stages_for", AsyncMock(return_value=shipped))
+        stages.start()
+        self.addCleanup(stages.stop)
 
     async def asyncSetUp(self):
         from app.platform.tenancy.context import current_tenant_id
@@ -560,11 +570,19 @@ class OrderConfirmationTests(unittest.IsolatedAsyncioTestCase):
         db.execute = AsyncMock(return_value=found)
         return db
 
-    def _order(self, number=CODE, token=ORDER_TOKEN):
+    def _order(self, number=CODE, token=ORDER_TOKEN, status="pending"):
         return types.SimpleNamespace(id=uuid.uuid4(), order_number=number, access_token=token,
                                      subtotal=Decimal("30.00"), delivery_fee=Decimal("0.00"),
                                      total_amount=Decimal("30.00"), delivery_type="delivery",
-                                     zone_name=None, zone_name_en=None)
+                                     zone_name=None, zone_name_en=None, status=status)
+
+    async def test_it_says_where_the_order_is_cancelled_and_completed_included(self):
+        for status, stage in (("pending", ("جديد", "New", "open")), ("cancelled", ("ملغي", "Cancelled", "cancelled")),
+                              ("completed", ("مكتمل", "Completed", "done"))):
+            with self.subTest(status=status):
+                conf = await pp._order_confirmation(self._db(None, self._order(status=status)), None, CODE, "en",
+                                                    ORDER_TOKEN)
+                self.assertEqual(conf["stage"], dict(zip(("name", "name_en", "kind"), stage)))
 
     async def test_the_cart_cookie_opens_it_as_before(self):
         conf = await pp._order_confirmation(self._db(CODE, self._order()), TOKEN, CODE, "en")

@@ -146,7 +146,44 @@ class Customers(unittest.TestCase):
                 {"id": "done", "name": "خلص", "kind": "done", "public": 2}]
         self.assertEqual(S._effective_step(base, 1, None), None)
         self.assertEqual(S._effective_step(base, 1, True), 1)
-        self.assertEqual(S._effective_step(base, 2, False), None)
+        # A closed stage is always seen, whatever the workspace stored (sf7).
+        self.assertEqual(S._effective_step(base, 2, False), 2)
+
+    def test_customers_always_see_how_a_record_ended(self):
+        """Wirya acceptance of #497 (sf7): «ملغي» shipped as kept from customers, and «مكتمل» could be
+        kept from them. A closed stage is always seen; declared null, it reads as the step before it,
+        and the rail still shows a cancelled record as cancelled, not as a step."""
+        st = run()
+        self.assertEqual(S.by_id(st, "cancelled")["public"], 5)
+        self.assertEqual(S.by_id(st, "completed")["public"], 5)
+        rail = S.rail(st, "cancelled")
+        self.assertEqual([s["step"] for s in rail["steps"]], [1, 2, 3, 4, 5])
+        self.assertTrue(rail["cancelled"])
+        self.assertEqual(rail["label"]["name"], "ملغي")
+        self.assertEqual(S.for_customer(st, "completed")["id"], "completed")
+        base = [{"id": "new", "name": "جديد", "kind": "open", "public": None},
+                {"id": "dropped", "name": "اتلغى", "kind": "cancelled", "public": None}]
+        self.assertEqual(S._effective_step(base, 1, False), 1)
+
+    def test_the_order_confirmation_says_where_the_order_is(self):
+        """The confirmation address opened again later: «ملغي» or «مكتمل» with nothing left to happen
+        next; a new order keeps the next steps."""
+        from app.platform.site.shop_render import confirmation_html
+
+        conf = {"number": "ORD-2612-0001", "lines": [], "subtotal": "30.00 EGP", "total": "30.00 EGP"}
+        for kind, name, name_en in (("cancelled", "ملغي", "Cancelled"), ("done", "مكتمل", "Completed")):
+            stage = {"name": name, "name_en": name_en, "kind": kind}
+            html = confirmation_html({**conf, "stage": stage}, {"success_message": "هنكلمك نأكد الطلب"}, "ar")
+            self.assertIn(f'حالة الطلب: <b dir="auto">{name}</b>', html)
+            self.assertNotIn("mz-order-next", html)
+            self.assertNotIn("هنكلمك نأكد الطلب", html)
+            self.assertIn(f'Order status: <b dir="auto">{name_en}</b>', confirmation_html({**conf, "stage": stage}, {}, "en"))
+        fresh = confirmation_html({**conf, "stage": {"name": "جديد", "name_en": "New", "kind": "open"}},
+                                  {"success_message": "We will call you"}, "en")
+        self.assertIn('Order status: <b dir="auto">New</b>', fresh)
+        self.assertIn("mz-order-next", fresh)
+        self.assertIn("We will call you", fresh)
+        self.assertNotIn("mz-order-stage", confirmation_html(conf, {}, "en"))
 
     def test_a_renamed_stage_shows_on_the_account_orders_block(self):
         from app.platform.site.render import render_page

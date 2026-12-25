@@ -1167,7 +1167,7 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
         return None
     order = (await db.execute(text(
         "SELECT id, order_number, access_token, subtotal, delivery_fee, total_amount, delivery_type, zone_name,"
-        " zone_name_en FROM storefront_orders WHERE tenant_id = :t AND order_number = :n LIMIT 1"),
+        " zone_name_en, status FROM storefront_orders WHERE tenant_id = :t AND order_number = :n LIMIT 1"),
         {"t": tid, "n": ordered})).first()
     if order is None:
         return None
@@ -1185,8 +1185,15 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
         from app.platform.site.delivery import pickup
         shop = await pickup(db)
         where = (shop.get("address_en") if language != "ar" and shop.get("address_en") else shop.get("address")) or None
+    # The stage the customer reads, as on their account page: a link opened again later says where the
+    # order is now, cancelled or completed included.
+    from app.framework.stages import by_id, for_customer, stages_for
+    stages = await stages_for(db, "website_order")
+    shown = for_customer(stages, order.status)
+    stage = None if shown is None else {"name": shown["name"], "name_en": shown["name_en"],
+                                        "kind": (by_id(stages, shown["id"]) or {}).get("kind")}
     return {"number": order.order_number, "pickup_address": where, "delivery_type": order.delivery_type, "zone_name": order.zone_name,
-            "zone_name_en": order.zone_name_en,
+            "zone_name_en": order.zone_name_en, "stage": stage,
             "lines": [{"name": i.product_name, "qty": int(i.quantity), "total": money(i.total_price)} for i in items],
             "subtotal": money(order.subtotal), "fee": money(fee) if fee else None, "total": money(order.total_amount)}
 

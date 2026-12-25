@@ -401,7 +401,7 @@ VARIANT_KEYS = {"module", "description", "fields", "terms", "settings", "stages"
 VARIANT_FIELD_TYPES = ("text", "long_text", "number", "money", "date", "bool", "choice", "multi_choice", "reference",
                        "structured", "boolean", "select")
 # A variant's stage sets (ERP-GAPS G3, app/framework/stages.py): {"<record>": [{id, name, name_en,
-# kind, public (rail step 1-9 or null), notify, required}]}.
+# kind, public (rail step 1-9 or null; a closed stage is seen even when null), notify, required}]}.
 STAGE_KINDS = ("open", "active", "waiting", "done", "cancelled")
 STAGE_KEYS = {"id", "name", "name_en", "kind", "public", "notify", "required"}
 ROLE_CODE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")

@@ -275,6 +275,54 @@ describe("WebsiteOrders", () => {
     expect(screen.queryByRole("region", { name: "تفاصيل الطلب WEB-1001" })).toBeNull();
   });
 
+  // sf7 (Wirya acceptance of #497): an order placed before the stage history began has no moves
+  // recorded, and its details said it had never left its first stage.
+  it("says where an order older than the stage history is and when the history starts", async () => {
+    const stages = ["pending", "confirmed", "completed", "cancelled"].map((id, i) => (
+      { id, name: ["جديد", "مؤكد", "مكتمل", "ملغي"][i], name_en: null, kind: "active", hidden: false }));
+    const old = { ...order, status: "completed", moves: [] };
+    const fresh = { ...order, id: "o2", order_number: "WEB-1002", status: "pending", moves: [] };
+    state.listOrders.mockResolvedValue({ items: [old, fresh], page: 1, page_size: 50, statuses: STATUSES, stages });
+    state.history.mockResolvedValue({ items: [], since: "2026-12-25T02:14:15+00:00", older: true });
+    render(<WebsiteOrders apiBase="/api" />);
+    fireEvent.click(await screen.findByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
+    const details = await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1001" });
+    await within(details).findByText(/سجل المراحل بيبدأ من/);
+    expect(details.textContent).toContain("دلوقتي: مكتمل");
+    expect(details.textContent).toContain("سجل المراحل بيبدأ من ٢٥ ديسمبر ٢٠٢٦");
+    expect(details.textContent).not.toContain("لسه متحركش");
+
+    // Moves since then are listed, and the line under them still says where the history starts.
+    state.history.mockResolvedValue({ since: "2026-12-25T02:14:15+00:00", older: true, items: [
+      { to: "completed", from: "confirmed", name: "مكتمل", name_en: null, public_note: null, internal_note: null,
+        user_name: "Owner", at: null }] });
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
+    const again = await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1001" });
+    await within(again).findByRole("list", { name: "سجل المراحل" });
+    expect(again.textContent).toContain("سجل المراحل بيبدأ من ٢٥ ديسمبر ٢٠٢٦");
+
+    // A new order still at its first stage hasn't moved, and says so.
+    state.history.mockResolvedValue({ items: [], since: "2026-12-25T02:14:15+00:00", older: false });
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل الطلب WEB-1002" }));
+    const mine = await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1002" });
+    expect(await within(mine).findByText("لسه متحركش من مرحلته الأولى")).toBeTruthy();
+  });
+
+  it("says when the stage history starts in English", async () => {
+    setUILang("en");
+    try {
+      state.listOrders.mockResolvedValue({ items: [{ ...order, status: "cancelled", moves: [] }], page: 1, page_size: 50, statuses: STATUSES });
+      state.history.mockResolvedValue({ items: [], since: "2026-12-25T02:14:15+00:00", older: true });
+      render(<WebsiteOrders apiBase="/api" />);
+      fireEvent.click(await screen.findByRole("button", { name: "Order WEB-1001 details" }));
+      expect(await screen.findByText("Stage history starts on 25 December 2026")).toBeTruthy();
+      expect(screen.getByText(/^Now:/)).toBeTruthy();
+    } finally {
+      setUILang("ar");
+    }
+  });
+
   it("points the history's arrow the way the move went in English too", async () => {
     setUILang("en");
     try {
