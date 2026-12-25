@@ -137,7 +137,7 @@ async def app(scope, receive, send):
     if scope["type"] == "lifespan":
         await _lifespan(receive, send)
         return
-    if scope["type"] == "http" and scope["path"] == "/healthz":
+    if scope["type"] == "http" and scope["path"] == "/healthz":  # liveness; readiness is /api/health
         await _respond(send, 200, {"status": "ok"})
         return
     if scope["type"] == "http":

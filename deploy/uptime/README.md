@@ -1,9 +1,10 @@
 # Uptime (ADR-011)
 
 A Cloudflare Worker, `mizan-uptime`, checks production from outside the server every 5 minutes:
-the five apps (200), the four APIs' `/health` (`"status":"ok"`, so a disconnected database counts
-as down) and the mail server's ports 587 and 993 (Workers can't open port 25). A failing check is
-retried once after 5 s.
+the five apps (200), the four APIs' `/health` (200 with `"status":"ok"`; it answers 503 when the
+database is down, lacks a migration or the workspace role is unusable, so those count as down) and
+the mail server's ports 587 and 993 (Workers can't open port 25). A failing check is retried once
+after 5 s.
 
 - **Alerts** by email through Brevo to `ALERT_TO` (default `ammar0xf@gmail.com`, off the server so
   they arrive when it is down): when something goes down, every hour while it stays down (or when

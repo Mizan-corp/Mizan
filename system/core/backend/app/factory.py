@@ -248,13 +248,12 @@ def create_app(
 
     @app.get("/health")
     async def health():
-        from app.db.base import AsyncSessionLocal
+        """Readiness (app/db/readiness.py): 200 with "status": "ok" when the database answers, has
+        every migration this code carries and the workspace role is usable; otherwise 503 with a
+        body naming what is not ready. A release moves traffic only on a 200 (deploy/server/deploy.sh)."""
+        from app.db.readiness import check
 
-        try:
-            async with AsyncSessionLocal() as sess:
-                await sess.execute(text("SELECT 1"))
-            return {"status": "ok", "database": "connected"}
-        except Exception:
-            return {"status": "degraded", "database": "disconnected"}
+        ready, body = await check()
+        return JSONResponse(status_code=200 if ready else 503, content=body)
 
     return app

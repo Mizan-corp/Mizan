@@ -63,18 +63,30 @@ jobs:
       - name: Dependencies (cached on the runner)
         run: bash .github/ci-deps.sh python=3.12 py=e2e node=24 npm playwright weasyprint
 
-      - name: Wait for health
+      - name: Wait for the APIs to answer
+        # /health is readiness (app/db/readiness.py): 503 until the migrations below have run, so
+        # this waits for any answer, and the step after the migrations waits for 200.
         run: |
           for port in 8000 8001 8002 8003; do
             for i in $(seq 1 45); do
-              curl -sf http://localhost:$port/health && break
+              [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/health)" != 000 ] && break
               sleep 2
             done
-            curl -sf http://localhost:$port/health
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/health)" != 000 ] || { echo "nothing answers on $port"; exit 1; }
           done
 
       - name: Apply migrations
         run: python manage.py db migrate
+
+      - name: Ready (/health answers 200 once migrated)
+        run: |
+          for port in 8000 8001 8002 8003; do
+            for i in $(seq 1 15); do
+              curl -sf http://localhost:$port/health >/dev/null && break
+              sleep 2
+            done
+            curl -sS --fail-with-body http://localhost:$port/health; echo
+          done
 
       - name: Run e2e suite
         working-directory: e2e
@@ -121,18 +133,30 @@ jobs:
       - name: Dependencies (cached on the runner)
         run: bash .github/ci-deps.sh python=3.12 py=e2e node=24 npm playwright weasyprint
 
-      - name: Wait for health
+      - name: Wait for the APIs to answer
+        # /health is readiness (app/db/readiness.py): 503 until the migrations below have run, so
+        # this waits for any answer, and the step after the migrations waits for 200.
         run: |
           for port in 8000 8001 8002 8003; do
             for i in $(seq 1 45); do
-              curl -sf http://localhost:$port/health && break
+              [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/health)" != 000 ] && break
               sleep 2
             done
-            curl -sf http://localhost:$port/health
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/health)" != 000 ] || { echo "nothing answers on $port"; exit 1; }
           done
 
       - name: Apply migrations
         run: python manage.py db migrate
+
+      - name: Ready (/health answers 200 once migrated)
+        run: |
+          for port in 8000 8001 8002 8003; do
+            for i in $(seq 1 15); do
+              curl -sf http://localhost:$port/health >/dev/null && break
+              sleep 2
+            done
+            curl -sS --fail-with-body http://localhost:$port/health; echo
+          done
 
       - name: Start the four dev servers (browser flows)
         run: |

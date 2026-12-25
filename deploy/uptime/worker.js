@@ -31,7 +31,7 @@ async function checkApi(url) {
   const r = await withTimeout(fetch(url, { headers: { "user-agent": "mizan-uptime" } }), 15000);
   const body = await r.text();
   if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-  if (!body.includes('"status":"ok"')) throw new Error("degraded (database?)");  // 200 even when the DB is down
+  if (!body.includes('"status":"ok"')) throw new Error("degraded (database?)");  // /health is 503 when not ready; kept as a second guard
 }
 
 async function checkPort([host, port]) {

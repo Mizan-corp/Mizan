@@ -388,7 +388,7 @@ The admin panel must support technical management and support for tenants across
 | SYS-04 | Backup and disaster recovery | Must | Neon automated backups; tested restore procedure |
 | SYS-05 | Encryption in transit | Must | TLS only; no plaintext traffic |
 | SYS-06 | Authentication | Must | JWT httpOnly cookie + Bearer fallback; CSRF double-submit |
-| SYS-07 | Performance monitoring | Must | `/health` returns `{"status":"ok","database":"connected"}`; Sentry error tracking |
+| SYS-07 | Performance monitoring | Must | `/health` returns 200 `{"status":"ok","database":"connected",...}` when ready, 503 naming what is not (database, migrations, app role); Sentry error tracking |
 | SYS-08 | Automated testing | Must | 107 e2e tests in CI; 9 vitest unit tests; `tsc --noEmit`; build |
 | SYS-09 | Configurable business rules | Should | Module feature flags per tenant stored in DB |
 | SYS-10 | Data migration | Must | All migrations in `system/core/backend/app/db/migrations.py`; idempotent; tracked by version |
