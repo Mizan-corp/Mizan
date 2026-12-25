@@ -22,7 +22,7 @@ from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
 from app.activities.general.modules.inventory.services.stock import record_movement
-from app.platform.tenancy.context import current_tenant_id
+from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
 
@@ -278,7 +278,7 @@ async def update_purchase(
 
     if data.items is not None:
         await db.execute(text("DELETE FROM purchase_order_items WHERE tenant_id = :tid AND po_id=:id"),
-                         {"tid": current_tenant_id.get(), "id": po_id})
+                         {"tid": bound_tenant_id(), "id": po_id})
         for item in data.items:
             db.add(PurchaseOrderItem(
                 po_id=po.id,
@@ -861,7 +861,7 @@ async def list_purchase_returns(db: AsyncSession, po_id: uuid.UUID) -> dict[str,
         raise NotFoundError(ORDER_NOT_FOUND)
     rets = (await db.execute(text(
         "SELECT * FROM purchase_returns WHERE tenant_id = :tid AND po_id = :po ORDER BY created_at DESC"),
-        {"tid": current_tenant_id.get(), "po": po_id})).mappings().all()
+        {"tid": bound_tenant_id(), "po": po_id})).mappings().all()
     items = (await db.execute(text("""
         SELECT i.*, p.name AS product_name FROM purchase_return_items i JOIN products p ON p.id = i.product_id
         WHERE i.return_id = ANY(:ids)

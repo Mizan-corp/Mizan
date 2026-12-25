@@ -35,7 +35,7 @@ from app.core.client_ip import client_ip
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.platform.site.models import MAINTENANCE_STEPS
-from app.platform.tenancy.context import bind_tenant, current_tenant_id
+from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
 
 from .. import ratelimit
 from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
@@ -123,7 +123,7 @@ async def consume_lookup(db: AsyncSession, token) -> dict | None:
         "UPDATE site_maintenance_lookups SET used_at = now()"
         " WHERE tenant_id = :tid AND token_hash = :h AND used_at IS NULL AND expires_at > now()"
         " RETURNING request_id"
-    ), {"tid": current_tenant_id.get(), "h": _token_hash(token)})).first()
+    ), {"tid": bound_tenant_id(), "h": _token_hash(token)})).first()
     if spent is None:
         return None
     row = (await db.execute(text(

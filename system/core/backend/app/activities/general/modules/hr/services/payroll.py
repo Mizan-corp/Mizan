@@ -26,7 +26,7 @@ from app.framework.events import notify
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
 from app.activities.general.modules.hr.services.payroll_engine import effective_settings
-from app.platform.tenancy.context import current_tenant_id
+from app.platform.tenancy.context import bound_tenant_id
 
 LOCKED_STATUSES = ("approved", "paid")
 EDITABLE_STATUSES = ("draft", "review")
@@ -51,28 +51,28 @@ def next_month(month: str) -> str:
 async def get_or_create_period(db: AsyncSession, month: str) -> str:
     """The workspace's payroll period for `month` (created as a draft if missing)."""
     find = text("SELECT id FROM hr_payroll_periods WHERE tenant_id = :tid AND month=:m")
-    period_id = (await db.execute(find, {"tid": current_tenant_id.get(), "m": month})).scalar_one_or_none()
+    period_id = (await db.execute(find, {"tid": bound_tenant_id(), "m": month})).scalar_one_or_none()
     if period_id is None:
         # tenant_id comes from the session (app.tenant_id); (tenant_id, month) is unique.
         await db.execute(
             text("INSERT INTO hr_payroll_periods (month, status) VALUES (:m, 'draft') ON CONFLICT DO NOTHING"),
             {"m": month},
         )
-        period_id = (await db.execute(find, {"tid": current_tenant_id.get(), "m": month})).scalar_one()
+        period_id = (await db.execute(find, {"tid": bound_tenant_id(), "m": month})).scalar_one()
     return period_id
 
 
 async def get_period(db: AsyncSession, month: str) -> dict:
     """The month's period, read only: a month nobody has touched is a draft without an id."""
     row = (await db.execute(text("SELECT * FROM hr_payroll_periods WHERE tenant_id = :tid AND month=:m"),
-                                 {"tid": current_tenant_id.get(), "m": month})).mappings().first()
+                                 {"tid": bound_tenant_id(), "m": month})).mappings().first()
     return dict(row) if row else {"id": None, "month": month, "status": "draft"}
 
 
 async def get_period_status(db: AsyncSession, month: str) -> str | None:
     """Get status of a payroll period."""
     return (await db.execute(
-        text("SELECT status FROM hr_payroll_periods WHERE tenant_id = :tid AND month=:m"), {"tid": current_tenant_id.get(), "m": month}
+        text("SELECT status FROM hr_payroll_periods WHERE tenant_id = :tid AND month=:m"), {"tid": bound_tenant_id(), "m": month}
     )).scalar_one_or_none()
 
 
@@ -80,7 +80,7 @@ async def _lock_period(db: AsyncSession, month: str, *, create: bool = False) ->
     if create:
         await get_or_create_period(db, month)
     row = (await db.execute(text("SELECT * FROM hr_payroll_periods WHERE tenant_id = :tid AND month=:m FOR UPDATE"),
-                                 {"tid": current_tenant_id.get(), "m": month})).mappings().first()
+                                 {"tid": bound_tenant_id(), "m": month})).mappings().first()
     return dict(row) if row else None
 
 
@@ -89,7 +89,7 @@ async def ensure_month_open(db: AsyncSession, month: str, what: str = "سجلا�
     SHARE until the caller commits, so the month can't be approved in between."""
     status = (await db.execute(
         text("SELECT status FROM hr_payroll_periods WHERE tenant_id = :tid AND month=:m FOR SHARE"),
-        {"tid": current_tenant_id.get(), "m": month}
+        {"tid": bound_tenant_id(), "m": month}
     )).scalar_one_or_none()
     if status == "paid":
         raise ConflictError(f"تم صرف رواتب شهر {month} — لا يمكن تعديل {what}")
@@ -403,7 +403,7 @@ async def update_period_status(
             UPDATE hr_payroll_entries SET status=:st
             WHERE tenant_id = :tid AND period_id = (SELECT id FROM hr_payroll_periods WHERE tenant_id = :tid AND month=:m)
         """),
-        {"tid": current_tenant_id.get(), "st": new_status, "m": month},
+        {"tid": bound_tenant_id(), "st": new_status, "m": month},
     )
     await db.commit()
 
@@ -426,7 +426,7 @@ async def _payroll_total(db: AsyncSession, month: str) -> Decimal:
             JOIN hr_payroll_periods p ON pe.period_id = p.id
             WHERE p.tenant_id = :tid AND pe.tenant_id = :tid AND p.month = :m
         """),
-        {"tid": current_tenant_id.get(), "m": month},
+        {"tid": bound_tenant_id(), "m": month},
     )).scalar()
     return Decimal(str(total or 0))
 
@@ -532,7 +532,7 @@ async def _cancel_carried(db: AsyncSession, period_id, month: str, user_id) -> N
     await db.execute(text("""
         UPDATE hr_advances SET status='cancelled', cancelled_at=now(), cancelled_by=:by, cancel_reason=:reason, updated_at=now()
         WHERE tenant_id = :tid AND carried_from_period_id = :p AND status <> 'cancelled'
-    """), {"tid": current_tenant_id.get(), "p": period_id, "by": user_id or None, "reason": f"إعادة فتح رواتب شهر {month}"})
+    """), {"tid": bound_tenant_id(), "p": period_id, "by": user_id or None, "reason": f"إعادة فتح رواتب شهر {month}"})
 
 
 async def pay_payroll_period(db: AsyncSession, month: str, current_user_id: str, *,
@@ -607,7 +607,7 @@ async def reopen_payroll_period(db: AsyncSession, month: str, current_user_id: s
         WHERE id=:p
     """), {"p": period["id"]})
     await db.execute(text("UPDATE hr_payroll_entries SET status='draft' WHERE tenant_id = :tid AND period_id=:p"),
-                     {"tid": current_tenant_id.get(), "p": period["id"]})
+                     {"tid": bound_tenant_id(), "p": period["id"]})
     await audit(db, "reopen", "payroll_period", month, current_user_id, "إعادة فتح شهر الرواتب",
                 {"month": month, "from": status, "to": "draft",
                  "approved_amount": str(period["approved_amount"]) if period.get("approved_amount") is not None else None})

@@ -136,7 +136,7 @@ def keeps_data(module_id: str) -> bool:
 
 
 async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str], activity_id: str | None = None) -> dict:
-    from app.platform.tenancy.context import current_tenant_id
+    from app.platform.tenancy.context import bound_tenant_id
 
     manifests = _manifests()
     going = [module_id, *dependents(module_id, active)]
@@ -145,7 +145,7 @@ async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str],
         for table in module_tables(mid):
             if "tenant_id" in table.c:
                 rows = await db.scalar(text(f"SELECT count(*) FROM {table.name} WHERE tenant_id = :t"),
-                                       {"t": current_tenant_id.get()})
+                                       {"t": bound_tenant_id()})
                 if rows:
                     data.append({"module": mid, "table": table.name, "rows": rows})
     granted = {p.get("id") if isinstance(p, dict) else p for mid in going for p in manifests.get(mid, {}).get("permissions", [])}
@@ -223,11 +223,11 @@ async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id
 
 async def restore_on_install(db: AsyncSession, module_id: str) -> bool:
     """Reinstalling within 30 days brings the kept data back (it was only hidden)."""
-    from app.platform.tenancy.context import current_tenant_id
+    from app.platform.tenancy.context import bound_tenant_id
 
     res = await db.execute(text(
         "UPDATE module_retention SET mode = 'restored' WHERE tenant_id = :t AND module_id = :m AND mode = 'kept' RETURNING id"
-    ), {"t": current_tenant_id.get(), "m": module_id})
+    ), {"t": bound_tenant_id(), "m": module_id})
     return res.first() is not None
 
 

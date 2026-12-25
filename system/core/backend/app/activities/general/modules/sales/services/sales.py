@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import BusinessError
-from app.platform.tenancy.context import current_tenant_id
+from app.platform.tenancy.context import bound_tenant_id
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift
 from app.activities.general.modules.inventory.models.stock import MovementType
@@ -285,7 +285,7 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
             await checks.check_prices(db, data.items, row.sale_mode,
                                       data.discount_amount if "discount_amount" in sent else row.discount_amount, actor)
             await db.execute(text("DELETE FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
-                             {"tid": current_tenant_id.get(), "id": sale_id})
+                             {"tid": bound_tenant_id(), "id": sale_id})
             for item in data.items:
                 db.add(SaleItem(sale_id=sale_id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
                                 unit_cost=item.unit_cost, discount=item.discount))

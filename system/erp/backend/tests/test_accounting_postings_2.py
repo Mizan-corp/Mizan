@@ -312,7 +312,8 @@ async def test_new_chart_accounts_reach_existing_workspaces_once():
         await chart.ensure_chart(s, tid)
         await bind_tenant(s, tid)
         # A workspace whose chart was copied before these accounts existed.
-        await s.execute(text("DELETE FROM acc_accounts WHERE role IN ('inventory_loss', 'insurance_receivables')"))
+        await s.execute(text("DELETE FROM acc_accounts WHERE tenant_id = :t AND role IN ('inventory_loss', 'insurance_receivables')"),
+                        {"t": tid})
         await s.commit()
     async with AsyncSessionLocal() as s:
         acc = await chart.account_by_role(s, tid, "inventory_loss")  # added on demand, under expenses
@@ -408,7 +409,8 @@ async def test_reopening_an_approved_month_reverses_its_entry_once_and_it_can_be
     assert await _count("SELECT count(*) FROM acc_entries WHERE event = 'reverse'") == 1
 
     async with AsyncSessionLocal() as s:  # reviewed and approved again: a new approval, its own entry
-        await s.execute(text("UPDATE hr_payroll_periods SET status = 'review' WHERE month = :m"), {"m": month})
+        await s.execute(text("UPDATE hr_payroll_periods SET status = 'review' WHERE tenant_id = :t AND month = :m"),
+                        {"t": env["tenant_id"], "m": month})
         await s.commit()
     async with AsyncSessionLocal() as s:
         await payroll.approve_payroll_period(s, month, actor)

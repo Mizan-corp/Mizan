@@ -38,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.platform.tenancy.context import TenantScoped, current_tenant_id
+from app.platform.tenancy.context import TenantScoped, bound_tenant_id, current_tenant_id
 
 log = logging.getLogger("files")
 
@@ -176,10 +176,8 @@ class _DB:
         if urls:
             if db is None:
                 raise RuntimeError("the database backend needs the caller's session")
-            # The bound workspace's blobs only; with none bound (platform code), the URLs alone.
-            await db.execute(text("DELETE FROM workspace_file_blobs WHERE url = ANY(:urls)"
-                                  " AND (CAST(:tid AS uuid) IS NULL OR tenant_id = :tid)"),
-                             {"urls": urls, "tid": current_tenant_id.get()})
+            await db.execute(text("DELETE FROM workspace_file_blobs WHERE tenant_id = :tid AND url = ANY(:urls)"),
+                             {"urls": urls, "tid": bound_tenant_id()})
 
     async def delete_prefix(self, prefix: str) -> int:
         # Called from workspace purge with no session or bound workspace: open one and bypass RLS

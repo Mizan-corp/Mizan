@@ -36,9 +36,9 @@ COPIED = ("vendor_id", "category_id", "warehouse_id", "amount", "tax_amount", "d
 async def create_due(db: AsyncSession, today: date) -> int:
     """The next occurrences due by `today` in the bound workspace. Returns how many were made.
     The caller commits."""
-    from app.platform.tenancy.context import current_tenant_id
+    from app.platform.tenancy.context import bound_tenant_id
 
-    tid = current_tenant_id.get()
+    tid = bound_tenant_id()
     made = 0
     for _ in range(MAX_ROUNDS):
         due = (await db.execute(text(f"""

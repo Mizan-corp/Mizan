@@ -541,6 +541,16 @@ class OrderConfirmationTests(unittest.IsolatedAsyncioTestCase):
     """The confirmation opens for the browser whose cart placed the order (its cookie), or for anyone
     holding the order's secret token (E1-01, ADR-021 D15): the address the checkout redirects to."""
 
+    async def asyncSetUp(self):
+        from app.platform.tenancy.context import current_tenant_id
+
+        self._bound = current_tenant_id.set(uuid.uuid4())  # the page binds the site's workspace first
+
+    async def asyncTearDown(self):
+        from app.platform.tenancy.context import current_tenant_id
+
+        current_tenant_id.reset(self._bound)
+
     def _db(self, cart_number, order):
         db = AsyncMock()
         db.scalar = AsyncMock(return_value=cart_number)

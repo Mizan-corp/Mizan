@@ -41,7 +41,7 @@ from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, 
 from app.platform.settings import countries
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.site.visitor_session import read_visitor
-from app.platform.tenancy.context import current_tenant_id, bind_tenant
+from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
 
 from .. import ratelimit
 
@@ -1156,7 +1156,7 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
     holder of the order's secret token (E1-01, ADR-021 D15: the address the checkout redirects to).
     A number in an address alone reveals nothing."""
     from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
-    tid = current_tenant_id.get()  # the site's workspace (bound by the caller); codes repeat across shops
+    tid = bound_tenant_id()  # the site's workspace (bound by the caller); codes repeat across shops
     by_cookie = False
     if isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
         number = await db.scalar(text("SELECT order_number FROM site_carts WHERE tenant_id = :t AND token_hash = :h"),

@@ -14,6 +14,7 @@ Scripts and migrations run with no context and see everything.
 import logging
 import os
 import re
+import sys
 import time
 import uuid
 from contextvars import ContextVar
@@ -25,6 +26,15 @@ from sqlalchemy.pool import Pool
 from sqlalchemy.orm import Mapped, Session, declared_attr, mapped_column, with_loader_criteria
 
 current_tenant_id: ContextVar[uuid.UUID | None] = ContextVar("current_tenant_id", default=None)
+
+
+def bound_tenant_id() -> uuid.UUID:
+    """The bound workspace, for an explicit `tenant_id = :t` filter. Raises when none is bound: a
+    filter on NULL matches nothing, so the caller would silently read and change nothing."""
+    tid = current_tenant_id.get()
+    if tid is None:
+        raise RuntimeError(f"{sys._getframe(1).f_code.co_name}() needs a bound workspace (bind_tenant), and none is bound")
+    return tid
 
 
 class TenantScoped:

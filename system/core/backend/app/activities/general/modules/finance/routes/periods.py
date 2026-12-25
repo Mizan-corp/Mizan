@@ -94,7 +94,7 @@ async def reopen_period(month: str, data: ReopenRequest, db: AsyncSession = Depe
         UPDATE accounting_periods SET status='open', closed_by=NULL, closed_at=NULL, updated_at=now(),
             reopened_by=:by, reopened_at=now(), reopen_reason=:reason
         WHERE tenant_id = :tid AND month=:m
-    """), {"m": month, "by": current_user.id, "reason": reason})
+    """), {"tid": current_user.tenant_id, "m": month, "by": current_user.id, "reason": reason})
     await audit_log(db, "accounting_period", "reopen", current_user.id, current_user.full_name, None,
                     {"month": month, "reason": reason}, f"إعادة فتح شهر {month}: {reason}")
     await db.commit()

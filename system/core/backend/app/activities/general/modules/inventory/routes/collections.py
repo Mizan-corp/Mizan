@@ -13,7 +13,7 @@ from app.dependencies import require_perm, verify_warehouse_access
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.schemas.collection import CollectionCreate, CollectionUpdate
 from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS, sees_costs
-from app.platform.tenancy.context import current_tenant_id
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/collections", tags=["collections"])
 
@@ -104,7 +104,7 @@ async def update_collection(cid: uuid.UUID, data: CollectionUpdate, db: AsyncSes
         raise NotFoundError(COLLECTION_NOT_FOUND)
     # Replace items
     await db.execute(text("DELETE FROM collection_items WHERE tenant_id = :tid AND collection_id=:id"),
-                     {"tid": current_tenant_id.get(), "id": cid})
+                     {"tid": bound_tenant_id(), "id": cid})
     await _insert_items(db, cid, data)
     await db.commit()
     return {"ok": True}

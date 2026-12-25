@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.audit.service import log as audit_log
-from app.platform.tenancy.context import current_tenant_id
+from app.platform.tenancy.context import bound_tenant_id
 
 RESET_LIMIT = 1000
 
@@ -133,7 +133,7 @@ async def reset_stock(db: AsyncSession, warehouse_id: uuid.UUID, user) -> int:
     products = sorted({r.product_id for r in rows}, key=str)
     for table in ("stock_movements", "stock_balances", "warehouse_product_status"):
         await db.execute(text(f"DELETE FROM {table} WHERE tenant_id = :tid AND warehouse_id = :wid"),
-                         {"tid": current_tenant_id.get(), "wid": warehouse_id})
+                         {"tid": bound_tenant_id(), "wid": warehouse_id})
     for pid in products:
         await recompute_avg_cost(db, pid)
     if products:

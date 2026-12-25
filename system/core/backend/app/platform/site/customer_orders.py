@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.storefront.models import StorefrontOrder
 from app.platform.site.phone_match import phone_digits, phone_tail_expr, phone_tail_sql
-from app.platform.tenancy.context import current_tenant_id
+from app.platform.tenancy.context import bound_tenant_id
 
 ORDER_LIMIT = 20
 
@@ -67,7 +67,7 @@ async def read_orders(db: AsyncSession, phone_e164: str | None,
     # A phone too short to match binds NULL, so the tail comparison is never true
     # and only the customer_id arm can match.
     rows = (await db.execute(_ORDERS_SQL, {
-        "t": current_tenant_id.get(), "c": customer_id, "digits": digits or None, "limit": ORDER_LIMIT,
+        "t": bound_tenant_id(), "c": customer_id, "digits": digits or None, "limit": ORDER_LIMIT,
     })).all()
     if not rows:
         return []
@@ -100,5 +100,5 @@ async def claim_orders(db: AsyncSession, customer_id, phone_e164: str | None) ->
     digits = phone_digits(phone_e164)
     if not digits:
         return 0
-    result = await db.execute(_CLAIM_SQL, {"t": current_tenant_id.get(), "c": customer_id, "digits": digits})
+    result = await db.execute(_CLAIM_SQL, {"t": bound_tenant_id(), "c": customer_id, "digits": digits})
     return int(result.rowcount or 0)
