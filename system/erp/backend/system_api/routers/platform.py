@@ -1,11 +1,10 @@
-"""Tenant-side platform endpoints: subscription requests, workspace info,
-demo-data wipe and offline license verification. Schema migrations are never run over
-HTTP: releases, local stacks and on-site installs run app.db.migrate.
+"""Tenant-side platform endpoints: subscription requests, workspace info and demo-data wipe.
+Schema migrations are never run over HTTP: releases, local stacks and on-site installs run
+app.db.migrate.
 """
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -115,20 +114,3 @@ async def wipe_demo(
             "suppliers": len(del_suppliers),
         },
     }
-
-
-class VerifyLicenseRequest(BaseModel):
-    license_key: str
-    hardware_fingerprint: str | None = None
-
-
-@router.post("/verify-license")
-async def verify_license(data: VerifyLicenseRequest):
-    """Verifies a digital offline/standalone license key."""
-    from app.platform.licensing.services.licensing import LicensingService, LicenseVerificationError
-
-    try:
-        payload = LicensingService.verify_license(data.license_key, data.hardware_fingerprint)
-        return {"valid": True, "payload": payload}
-    except LicenseVerificationError as err:
-        raise HTTPException(status_code=400, detail=str(err))
