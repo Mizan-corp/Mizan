@@ -36,7 +36,12 @@ is about 24,000 rows in the 60 second class (about 3 MB with the index), and the
 
 If the database cannot be reached the limit falls back to the caller's in-memory
 counter, so a database problem never blocks real visitors. That is logged once when
-it starts and once when it recovers, never per request.
+it starts and once when it recovers, never per request. Each fallback store is an
+app.core.ratelimit.BoundedHits, so it holds a fixed number of keys however many
+addresses call.
+
+Callers key on app.core.client_ip.client_ip(request), never on a forwarding header
+the client can write.
 """
 import hashlib
 import logging

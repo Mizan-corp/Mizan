@@ -111,7 +111,13 @@ secret the scheduled jobs use), `PAYMOB_*`, `MIZAN_INSTALLERS`, `TUNNEL_TOKEN`.
 - Uploads: `/srv/data/mizan/uploads` (`UPLOAD_DIR`), served by the system API at `/uploads`.
   Private files (clinical images, consent signatures): `/srv/data/mizan/private_uploads`
   (`PRIVATE_UPLOAD_DIR`), never served by URL; only authenticated routes read them.
-- The rate limiter trusts `CF-Connecting-IP` only with `MIZAN_BEHIND_CLOUDFLARE=1`.
+- The client's address (rate limits, `app/core/client_ip.py`): uvicorn trusts `X-Forwarded-For`
+  only from the private networks in `FORWARDED_ALLOW_IPS` (`Dockerfile.api`; the edge, Traefik,
+  the web slots and the tunnel connector all live there) and reads it from the right, so the
+  client's own entries never count. `CF-Connecting-IP` is read only with `MIZAN_BEHIND_CLOUDFLARE=1`
+  and only when that address is in Cloudflare's published ranges (`app/core/cloudflare_ranges.py`).
+  To narrow the trusted networks to this host's real subnet, set `FORWARDED_ALLOW_IPS` in the api
+  slots' environment. Details: [`docs/anonymous-rate-limits.md`](../../docs/anonymous-rate-limits.md).
 - Memory (measured): API ~190 MB, PostgreSQL ~60 MB, nginx ~5 MB.
 
 ## Restoring from the off-site copy

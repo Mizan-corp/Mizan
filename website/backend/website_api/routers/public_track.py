@@ -31,6 +31,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
+from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.platform.site.models import MAINTENANCE_STEPS
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
@@ -44,7 +46,7 @@ BLOCK_TYPE = "maintenance_track"
 
 _TRACK_RATE_WINDOW_SECONDS = 60
 _TRACK_RATE_MAX_REQUESTS = 5
-_track_hits: dict[str, list[float]] = {}
+_track_hits = BoundedHits()
 
 # A lookup posts a code and a phone: well under 1 KB.
 _MAX_BODY_BYTES = 2048
@@ -152,7 +154,7 @@ async def track_lookup(slug: str, page_path: str, request: Request,
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
-    client = request.client.host if request.client else "unknown"
+    client = client_ip(request)
     track_key = f"track:{client}:{host}:{slug}"
     if not await ratelimit.allow(track_key, _TRACK_RATE_WINDOW_SECONDS, _TRACK_RATE_MAX_REQUESTS,
                                  lambda: _track_rate_ok(f"{client}:{host}:{slug}")):

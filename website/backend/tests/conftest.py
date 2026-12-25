@@ -8,6 +8,26 @@ def pytest_collection_modifyitems(items):
 
 
 @pytest.fixture(autouse=True)
+def _offline_rate_counter():
+    """The public routes count in site_rate_hits through their own session (website_api/ratelimit.py).
+    A shared counter would carry one test's hits into the next, so here it is unreachable and every
+    route uses its in-memory fallback, which the tests reset. A test that drives the counter patches
+    `_open_session` itself (test_site_ratelimit.py)."""
+    from unittest.mock import patch
+
+    from website_api import ratelimit
+
+    def offline():
+        raise ConnectionRefusedError("unit tests do not share a rate counter")
+
+    degraded = ratelimit._degraded
+    ratelimit._degraded = True  # already "logged": no warning per test
+    with patch.object(ratelimit, "_open_session", offline):
+        yield
+    ratelimit._degraded = degraded
+
+
+@pytest.fixture(autouse=True)
 def _no_delivery_zones(request):
     """The checkout reads the workspace's delivery zones (ADR-020 P2-D4). These unit tests script
     their database calls one by one, so the zones read answers "none set up" (the checkout as it

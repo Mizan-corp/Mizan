@@ -6,12 +6,35 @@ import logging
 import os
 import time
 import uuid
+from collections import OrderedDict
 
 from fastapi import HTTPException, Request
+
+from app.core.client_ip import client_ip
 
 logger = logging.getLogger(__name__)
 
 _redis = None
+
+MEMORY_KEYS = 4096
+
+
+class BoundedHits(OrderedDict):
+    """An in-memory counter's store (key -> attempt times) that holds at most `limit` keys.
+
+    A key that is written moves to the end; past the limit the least recently written keys are
+    dropped. A flood of distinct keys then costs a fixed amount of memory and at worst forgets an
+    old count, instead of growing until the process is killed."""
+
+    def __init__(self, limit: int = MEMORY_KEYS):
+        super().__init__()
+        self.limit = limit
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        self.move_to_end(key)
+        while len(self) > self.limit:
+            self.popitem(last=False)
 
 
 def _get_redis():
@@ -35,23 +58,10 @@ class RateLimiter:
     def __init__(self, max_requests: int = 5, window_seconds: int = 60):
         self.max_requests = max_requests
         self.window_seconds = window_seconds
-        self._attempts: dict[str, list[float]] = {}
+        self._attempts: BoundedHits = BoundedHits()
 
     def _get_client_key(self, request: Request) -> str:
-        """Extract client identifier - handles proxies via X-Forwarded-For."""
-        # Behind Cloudflare (the self-hosted server, reachable only through its tunnel) the
-        # client's address is CF-Connecting-IP; X-Forwarded-For's first entry can be forged there.
-        cf = request.headers.get("CF-Connecting-IP") if os.environ.get("MIZAN_BEHIND_CLOUDFLARE") else None
-        if cf:
-            return f"rl:{cf.strip()}"
-        # Check X-Forwarded-For first (set by nginx/load balancer)
-        xff = request.headers.get("X-Forwarded-For")
-        if xff:
-            # Take the first IP in the chain (original client)
-            client_ip = xff.split(",")[0].strip()
-        else:
-            client_ip = request.client.host if request.client else "unknown"
-        return f"rl:{client_ip}"
+        return f"rl:{client_ip(request)}"
 
     async def __call__(self, request: Request):
         key = self._get_client_key(request)
@@ -91,7 +101,9 @@ class RateLimiter:
             pipe.expire(key, self.window_seconds)
             await pipe.execute()
         else:
-            self._attempts.setdefault(key, []).append(now)
+            attempts = self._attempts.get(key, [])
+            attempts.append(now)
+            self._attempts[key] = attempts
 
     async def reset(self, key: str) -> None:
         key = f"rl:{key}"

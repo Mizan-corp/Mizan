@@ -9,7 +9,7 @@ description = "Mizan domain kernel shared by the system, website and admin servi
 requires-python = ">=3.12"
 dependencies = [
     "fastapi==0.115.0",
-    "uvicorn[standard]==0.30.6",
+    "uvicorn[standard]==0.31.1",
     "sqlalchemy[asyncio]==2.0.36",
     "asyncpg==0.30.0",
     "psycopg2-binary==2.9.10",

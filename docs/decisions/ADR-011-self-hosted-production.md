@@ -53,7 +53,8 @@ HDD, home connection with a changing IP), the first node of a future cluster.
 - **Cloudflare** for DNS (nameservers moved from Vercel; Hostinger stays the registrar), TLS
   for `allmizan.live` and `*.allmizan.live`, and a **Cloudflare Tunnel** as the only way in: no
   open ports, the changing home IP doesn't matter. The rate limiter trusts `CF-Connecting-IP`
-  only when `MIZAN_BEHIND_CLOUDFLARE` is set.
+  only when `MIZAN_BEHIND_CLOUDFLARE` is set (since 2026-12-25 also only from Cloudflare's
+  published ranges: `docs/anonymous-rate-limits.md`).
 - **Releases stay push-to-deploy** (`.github/workflows/deploy-server.yml`): images build on
   GitHub while CI runs and go to GHCR (private); when CI passes, a GitHub runner on the server
   (label `homie`, only this job) pulls the changed layers, backs up, migrates, switches, and keeps

@@ -34,6 +34,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
+from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
@@ -48,7 +50,7 @@ _RATE_WINDOW_SECONDS = 60
 _RATE_MAX_REQUESTS = 5
 _TENANT_WINDOW_SECONDS = 3600
 _TENANT_MAX_REQUESTS = 60
-_hits: dict[str, list[float]] = {}
+_hits = BoundedHits()
 
 _MAX_BODY_BYTES = 16384
 _FIELD_CAPS = {"name": 120, "phone": 40, "note": 2000}
@@ -114,7 +116,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
-    client = request.client.host if request.client else "unknown"
+    client = client_ip(request)
     visitor_key = f"{client}:{host}:{slug}:{page_path}:{node_id}"
     if not await ratelimit.allow(visitor_key, _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS,
                                  lambda: _rate_ok(visitor_key, _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS)):

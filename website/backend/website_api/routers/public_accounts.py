@@ -35,6 +35,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
+from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.platform.site.code_sender import build_code_sender
 from app.platform.site.customer_orders import claim_orders
@@ -50,7 +52,7 @@ router = APIRouter(tags=["Public site accounts"])
 # Per (client IP, host, slug): a visitor cannot grind code requests.
 _CODE_RATE_WINDOW_SECONDS = 300
 _CODE_RATE_MAX_REQUESTS = 5
-_code_hits: dict[str, list[float]] = {}
+_code_hits = BoundedHits()
 
 # Per (host, slug, phone): wrong guesses against one number, counted in
 # site_rate_hits so every instance shares the count. Thirty attempts a day per
@@ -59,7 +61,7 @@ _code_hits: dict[str, list[float]] = {}
 # this one stops a visitor being ground through code after code.
 _VERIFY_WINDOW_SECONDS = 24 * 60 * 60
 _VERIFY_MAX_REQUESTS = 30
-_verify_hits: dict[str, list[float]] = {}
+_verify_hits = BoundedHits()
 
 # Per (host, slug, phone), checked against the rows themselves rather than in
 # memory: a distributed burst must not multiply a phone's daily allowance.
@@ -173,7 +175,7 @@ async def _gate(slug: str, page_path: str, request: Request) -> tuple[str, Redir
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
-    client = request.client.host if request.client else "unknown"
+    client = client_ip(request)
     code_key = f"code:{client}:{host}:{slug}"
     if not await ratelimit.allow(code_key, _CODE_RATE_WINDOW_SECONDS, _CODE_RATE_MAX_REQUESTS,
                                  lambda: _rate_ok(f"{client}:{host}:{slug}")):

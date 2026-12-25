@@ -32,6 +32,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
+from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
@@ -45,12 +47,12 @@ router = APIRouter(tags=["Public site cart"])
 
 _CART_RATE_WINDOW_SECONDS = 60
 _CART_RATE_MAX_REQUESTS = 20
-_cart_hits: dict[str, list[float]] = {}
+_cart_hits = BoundedHits()
 
 # Checkout is the expensive write (it creates an order): a tighter window per
 # (client IP, host, slug) and per cart token, on top of the cart limit above.
 _CHECKOUT_RATE_MAX_REQUESTS = 5
-_checkout_hits: dict[str, list[float]] = {}
+_checkout_hits = BoundedHits()
 
 # A cart post is a product id plus a small integer: well under 1 KB. The bound
 # is enforced on the declared length before the body is read at all, then on
@@ -172,7 +174,7 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
-    client = request.client.host if request.client else "unknown"
+    client = client_ip(request)
     visitor_key = f"{client}:{host}:{slug}"
     if not await ratelimit.allow(f"cart:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
                                  _CART_RATE_MAX_REQUESTS, lambda: _cart_rate_ok(visitor_key)):
@@ -432,7 +434,7 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
-    client = request.client.host if request.client else "unknown"
+    client = client_ip(request)
     visitor_key = f"{client}:{host}:{slug}"
     if (not await ratelimit.allow(f"cart:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
                                   _CART_RATE_MAX_REQUESTS, lambda: _cart_rate_ok(visitor_key))
