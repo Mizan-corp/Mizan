@@ -69,4 +69,5 @@ a text too long, a number out of range) is a 400 or 409 with an Arabic message, 
   servers) and its webhooks are documented at `dev.allmizan.live/docs` and change only with
   deprecation (ADR-007). Internal app APIs aren't versioned; the app and API ship together.
 - Webhooks to developers' servers: `POST` JSON with `Mizan-Event`, `Mizan-Delivery`,
-  `Mizan-Timestamp`, `Mizan-Signature: sha256=<HMAC-SHA256 of "<timestamp>.<body>">`.
+  `Mizan-Timestamp`, `Mizan-Signature: sha256=<HMAC-SHA256 of "<timestamp>.<body>">`, to a public
+  HTTPS address only; redirects are not followed (`docs/SECURITY_STANDARDS.md`).

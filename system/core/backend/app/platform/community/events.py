@@ -11,19 +11,26 @@ A delivery is a POST of
 with headers Mizan-Event, Mizan-Delivery, Mizan-Timestamp and
   Mizan-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>" with the webhook secret>.
 Receivers should reject timestamps older than five minutes.
+
+The address is the module's, so it is treated as hostile (SSRF). Its name is resolved once; every
+address must be public (`public_ip`: no loopback, private, link-local, shared, metadata or
+multicast address, also not hidden in an IPv4-mapped, NAT64, 6to4 or Teredo IPv6 address), and the
+POST goes to one of exactly those addresses, with TLS and the Host header still for the name.
+Redirects are not followed: a 3xx is a failed attempt. There is no egress proxy yet; the checks
+above are the boundary.
 """
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import hmac
+import http.client
 import ipaddress
 import json
 import logging
 import socket
+import ssl
 import time
-import urllib.error
-import urllib.request
 import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
@@ -92,29 +99,100 @@ def sign(secret: str, timestamp: str, body: bytes) -> str:
     return "sha256=" + hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
 
 
-def safe_url(url: str) -> bool:
-    """HTTPS to a public address only (no localhost, private or link-local networks)."""
-    parts = urlsplit(url)
-    if parts.scheme != "https" or not parts.hostname:
-        return False
-    try:
-        infos = socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)
-    except OSError:
-        return False
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+UNSAFE = "Webhook address must be HTTPS on a public host"
+# Addresses inside these IPv6 prefixes carry an IPv4 address in their last 32 bits (NAT64, and the
+# old IPv4-compatible form, which also holds :: and ::1); they are judged by that IPv4 address.
+_EMBEDS_IPV4 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("::/96"))
+# Cloud metadata endpoints that are not in a private range (Azure's wire server). The others
+# (169.254.169.254, fd00:ec2::254, 100.100.100.200) are link-local, private or shared space.
+_METADATA = frozenset({ipaddress.ip_address("168.63.129.16")})
+
+
+class UnsafeAddress(Exception):
+    """The webhook address is not HTTPS, does not resolve, or resolves to a non-public address."""
+
+
+def public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Globally routable unicast, and nothing private hidden inside an IPv6 address."""
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return public_ip(ip.ipv4_mapped)
+        if ip.sixtofour is not None or ip.teredo is not None:
             return False
+        for net in _EMBEDS_IPV4:
+            if ip in net:
+                return public_ip(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+    return ip.is_global and not ip.is_multicast and ip not in _METADATA
+
+
+def resolve_public(url: str) -> tuple[str, int, str, list[str]]:
+    """(host, port, path, addresses) for an HTTPS URL, resolved once.
+
+    Every address the name resolves to must be public, and these are the only addresses the
+    delivery may connect to: resolving again when connecting would let the name point somewhere
+    else in between (DNS rebinding)."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port or 443
+    except ValueError:
+        raise UnsafeAddress(UNSAFE) from None
+    if parts.scheme != "https" or not parts.hostname:
+        raise UnsafeAddress(UNSAFE)
+    try:
+        infos = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError):
+        raise UnsafeAddress(UNSAFE) from None
+    addresses = list(dict.fromkeys(info[4][0] for info in infos))
+    if not addresses or not all(public_ip(ipaddress.ip_address(a.split("%")[0])) for a in addresses):
+        raise UnsafeAddress(UNSAFE)
+    path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    return parts.hostname, port, path, addresses
+
+
+def safe_url(url: str) -> bool:
+    """HTTPS to a public address only (no localhost, private, link-local or metadata addresses)."""
+    try:
+        resolve_public(url)
+    except UnsafeAddress:
+        return False
     return True
 
 
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS to one already-validated address. The certificate is still checked against the URL's
+    host name (SNI and hostname check), and the Host header carries that name."""
+
+    def __init__(self, host: str, address: str, port: int):
+        super().__init__(host, port, timeout=TIMEOUT, context=ssl.create_default_context())
+        self._address = address
+
+    def connect(self):
+        sock = socket.create_connection((self._address, self.port), self.timeout)
+        try:
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+        except BaseException:
+            sock.close()
+            raise
+
+
 def _post(url: str, body: bytes, headers: dict) -> int:
-    req = urllib.request.Request(url, data=body, method="POST", headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
-            return res.status
-    except urllib.error.HTTPError as e:
-        return e.code
+    """POST to the webhook and return the status. Redirects are not followed: a 3xx is the answer."""
+    host, port, path, addresses = resolve_public(url)
+    failure: Exception = UnsafeAddress(UNSAFE)
+    for address in addresses:  # the next validated address only if this one cannot be reached
+        conn = _PinnedHTTPSConnection(host, address, port)
+        try:
+            conn.connect()
+        except OSError as e:
+            conn.close()
+            failure = e
+            continue
+        try:
+            conn.request("POST", path, body=body, headers=headers)
+            return conn.getresponse().status
+        finally:
+            conn.close()
+    raise failure
 
 
 async def deliver_due(ids: list[uuid.UUID] | None = None, limit: int = 100) -> dict:
@@ -143,13 +221,14 @@ async def deliver_due(ids: list[uuid.UUID] | None = None, limit: int = 100) -> d
                        "Mizan-Event": d.event, "Mizan-Delivery": str(d.id), "Mizan-Timestamp": ts,
                        "Mizan-Signature": sign(m.webhook_secret, ts, body)}
             code, error = None, None
-            if not await asyncio.to_thread(safe_url, url):
-                error = "Webhook address must be HTTPS on a public host"
-            else:
-                try:
-                    code = await asyncio.to_thread(_post, url, body, headers)
-                except (urllib.error.URLError, TimeoutError, OSError) as e:
-                    error = str(e)[:300]
+            try:
+                code = await asyncio.to_thread(_post, url, body, headers)
+            except UnsafeAddress as e:
+                error = str(e)
+            except (OSError, http.client.HTTPException) as e:
+                error = str(e)[:300] or type(e).__name__
+            if code is not None and 300 <= code < 400:
+                error = "Redirects are not followed: the webhook address must answer itself"
             d.last_status_code, d.last_error = code, error
             if code is not None and 200 <= code < 300:
                 d.status, d.delivered_at = "delivered", datetime.now(UTC)

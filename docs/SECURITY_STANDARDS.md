@@ -92,9 +92,15 @@ nothing. Details: [`USER_ROLES_AND_PERMISSIONS.md`](USER_ROLES_AND_PERMISSIONS.m
   scope says otherwise.
 - **Installation tokens** reach one workspace and its approved scopes only (`/ext/v1`, 240/min);
   issuing a new one or uninstalling ends the old one at once.
-- **Webhooks** go only to public HTTPS hosts (private, loopback and link-local addresses are
-  refused, against SSRF), signed with the installation's secret and a timestamp (replays older
-  than five minutes are to be rejected by the receiver; `mizan_sdk.verify_webhook` does).
+- **Webhooks** go only to public HTTPS hosts, signed with the installation's secret and a
+  timestamp (replays older than five minutes are to be rejected by the receiver;
+  `mizan_sdk.verify_webhook` does). Against SSRF (`app/platform/community/events.py`): the name is
+  resolved once and every address must be public (no loopback, private, link-local, shared
+  `100.64.0.0/10`, cloud metadata or multicast address, also not inside an IPv4-mapped, NAT64,
+  6to4 or Teredo IPv6 address); the POST connects to one of exactly those addresses, with TLS and
+  `Host` still for the name, so a name that changes its answer cannot redirect the connection;
+  redirects are not followed (a 3xx is a failed attempt). There is no egress proxy: these checks
+  are the boundary.
 - **Themes can't inject code or break layouts**: only known tokens, strict colour, font and length
   formats, readable contrast; values are checked again in the browser before becoming CSS. A
   theme reaches no data.

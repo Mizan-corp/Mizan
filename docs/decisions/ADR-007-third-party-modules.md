@@ -130,7 +130,8 @@ manifest declares and roles hold (ADR-006 D4): scopes limit the module, permissi
   stock, sales, employees and branches by scope. CSRF-exempt (bearer only).
 - **Webhooks** (`events.py`): recorded in the transaction that made the change, sent after the
   commit, retried 1m/5m/30m/2h/6h/12h by the hourly `community_webhooks` job, HTTPS to public
-  hosts only, `Mizan-Signature: sha256=` HMAC over `"<timestamp>.<body>"`.
+  hosts only (resolved once and sent to the validated address, no redirects;
+  `docs/SECURITY_STANDARDS.md`), `Mizan-Signature: sha256=` HMAC over `"<timestamp>.<body>"`.
 - **Developer portal** (`app/platform/developers/`, v72; router `website_api/routers/developers.py`):
   developer accounts (email login, separate from owners), teams (the handle is the module
   namespace; some handles are reserved), members (owner/member; added by the email of an

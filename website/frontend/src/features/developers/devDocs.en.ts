@@ -375,7 +375,7 @@ export const EN: DocSection[] = [
               id: "request",
               title: "The request",
               body:
-                "A POST with a JSON body to a public HTTPS address (no local or private addresses), with the headers Mizan-Event, Mizan-Delivery, Mizan-Timestamp and Mizan-Signature. Answer with any 2xx within 5 seconds.",
+                "A POST with a JSON body to a public HTTPS address (no local or private addresses), with the headers Mizan-Event, Mizan-Delivery, Mizan-Timestamp and Mizan-Signature. Answer with any 2xx within 5 seconds. Redirects are not followed: a 3xx counts as a failed attempt, so webhooks.url must be the address that answers.",
               codeBlock: { language: "json", code: PAYLOAD },
             },
             {
