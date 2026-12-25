@@ -70,7 +70,7 @@ class LeadDaysTests(unittest.IsolatedAsyncioTestCase):
         await self.sql("UPDATE products SET allow_backorder = true WHERE id = :p", p=self.b)
         with patch('app.core.config.settings.SIMPLE_STUDIO_WORKSPACES', self.slug):
             seen = await self.call('GET', '/backorder')
-            self.assertEqual(seen.json(), {'products': 4, 'allowed': 1, 'tracked': 1, 'with_days': 0})
+            self.assertEqual(seen.json(), {'products': 4, 'allowed': 1, 'tracked': 1, 'with_days': 0, 'lead_days': []})
             out = (await self.call('PUT', '/backorder', {})).json()
             self.assertEqual((out['changed'], out['allowed']), (3, 4))
             self.assertEqual((await self.call('PUT', '/backorder', {})).json()['changed'], 0)
@@ -88,6 +88,17 @@ class LeadDaysTests(unittest.IsolatedAsyncioTestCase):
         audit = await self.sql("SELECT details FROM audit_log WHERE tenant_id = :t AND action_type = 'bulk_backorder'",
                                t=self.tid)
         self.assertEqual(len(audit), 4)
+
+    async def test_the_card_reads_back_what_is_set(self):
+        # sf6 trial: after a save the boxes went empty and the owner could not see that 5 differ.
+        await self.sql("UPDATE products SET lead_days_min = 1, lead_days_max = 2 WHERE id IN (:a, :b)", a=self.a, b=self.b)
+        await self.sql("UPDATE products SET lead_days_min = 1, lead_days_max = 3 WHERE id = :c", c=self.c)
+        await self.sql("UPDATE products SET lead_days_min = 4, lead_days_max = 4 WHERE id = :d", d=self.d)  # inactive
+        with patch('app.core.config.settings.SIMPLE_STUDIO_WORKSPACES', self.slug):
+            seen = (await self.call('GET', '/backorder')).json()
+        self.assertEqual(seen['lead_days'], [{'days_min': 1, 'days_max': 2, 'count': 2},
+                                             {'days_min': 1, 'days_max': 3, 'count': 1}])
+        self.assertEqual((seen['products'], seen['with_days']), (4, 3))
 
     async def test_it_needs_the_simple_studio(self):
         with patch('app.core.config.settings.SIMPLE_STUDIO_WORKSPACES', 'other'):

@@ -777,7 +777,7 @@ def _delivery_box(lang: str, p: dict | None = None) -> str:
                     f'<ul>{"".join(items)}</ul></details></div>')
     if info.get("pickup"):
         address = info.get("pickup_address_en") if not _is_ar(lang) and info.get("pickup_address_en") else info.get("pickup_address")
-        ready = pickup_days_text(lead, lang)
+        ready = pickup_days_text(lead, lang, {"show_ready": info.get("pickup_show_ready") is not False})
         rows.append(f'<div class="mz-pd-row">{_g("store")}<p>{R._esc(_t(lang, "pickup"))}'
                     + (f'<small dir="auto">{R._esc(address)}</small>' if address else "")
                     + (f'<small>{R._esc(ready)}</small>' if ready else "") + '</p></div>')
@@ -1090,7 +1090,7 @@ def cart_summary(cart: dict, lang: str) -> str:
     if isinstance(one, dict):
         from app.platform.site.delivery import zone_days_text
         text = zone_line(one, lang, cart.get("currency") or "EGP")
-        small = zone_days_text(one, lang)
+        small = zone_days_text(one, lang, short=True)
     elif isinstance(fee, str) and fee:
         text = _t(lang, "delivery_from", fee=fee)
     elif cart.get("delivery_choice"):
@@ -1150,7 +1150,8 @@ def _summary_aside(summary: dict | None, lang: str, delivery=None) -> str:
         fee = (_t(lang, "free") if charge == 0
                else _money({"schema": MONEY, "amount": f"{charge:.2f}", "currency": currency}, lang))
         total = _money({"schema": MONEY, "amount": f"{subtotal + charge:.2f}", "currency": currency}, lang)
-        days = (pickup_days_text(delivery.get("lead"), lang) if ch.get("pickup") else zone_days_text(ch, lang))
+        days = (pickup_days_text(delivery.get("lead"), lang, delivery.get("pickup")) if ch.get("pickup")
+                else zone_days_text(ch, lang))
         blocks.append(f'<div class="mz-co-sum-opt mz-co-sum-opt-{i}">'
                       f'<p class="mz-co-sum-fee"><span dir="auto">{R._esc(label)}'
                       + (f'<small>{R._esc(days)}</small>' if days else "")

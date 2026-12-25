@@ -195,6 +195,8 @@ export function createSimpleClient(options: { baseUrl: string; fetchImpl?: Fetch
 }
 
 /** Active products; those allowed to sell without stock; those counting stock; those with a preparation time. */
-export type BackorderView = { products: number; allowed: number; tracked: number; with_days: number };
+export type BackorderView = { products: number; allowed: number; tracked: number; with_days: number;
+  /** How many active products take each preparation time, most first (absent on older servers). */
+  lead_days?: { days_min: number; days_max: number; count: number }[] };
 
 export type SimpleClient = ReturnType<typeof createSimpleClient>;

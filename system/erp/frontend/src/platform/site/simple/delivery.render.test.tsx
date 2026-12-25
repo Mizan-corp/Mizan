@@ -78,8 +78,40 @@ describe('«التوصيل» on the ready screen',()=>{
   fireEvent.change(within(sheet).getByLabelText('عنوان المحل'),{target:{value:'شارع الجيش'}});
   fireEvent.change(within(sheet).getByLabelText('العنوان بالإنجليزي (اختياري)'),{target:{value:'El Geish St'}});
   fireEvent.click(within(sheet).getByRole('button',{name:'احفظ الاستلام'}));
-  await waitFor(()=>expect(calls.find(c=>c.path==='/site/delivery/pickup')?.body).toEqual({enabled:true,address:'شارع الجيش',address_en:'El Geish St'}));
+  await waitFor(()=>expect(calls.find(c=>c.path==='/site/delivery/pickup')?.body).toEqual({enabled:true,address:'شارع الجيش',address_en:'El Geish St',show_ready:true}));
   fireEvent.click(within(sheet).getByRole('button',{name:'خلاص'}));
   expect(await within(card).findByText('التوصيل لـ «السويس» · الاستلام من المحل')).toBeTruthy();
+ });
+ it('turns the pickup readiness time off and keeps the days with no delivery (sf6 trial)',async()=>{
+  setUILang('ar');
+  let view:DeliveryView={zones:[{...SUEZ,days_min:1,days_max:2}],pickup:{enabled:true,address:'شارع الجيش',address_en:null,show_ready:true},closed_days:[]};
+  const calls:{method:string;path:string;body:unknown}[]=[];
+  vi.stubGlobal('fetch',vi.fn(async(input:string,init?:RequestInit)=>{
+   const path=String(input).replace(/^\/api/,''),method=init?.method??'GET',body=init?.body?JSON.parse(String(init.body)):undefined;
+   calls.push({method,path,body});
+   if(method==='PUT'&&path==='/site/delivery/pickup'){view={...view,pickup:body}}
+   if(method==='PUT'&&path==='/site/delivery/calendar'){view={...view,closed_days:(body as {closed_days:DeliveryView['closed_days']}).closed_days}}
+   return json(200,view);
+  }));
+  render(h(DeliverySummary,{client:createDeliveryClient({baseUrl:'/api'})}));
+  const card=await screen.findByRole('region',{name:'التوصيل'});
+  fireEvent.click(within(card).getByRole('button',{name:'غيّر التوصيل'}));
+  const sheet=await screen.findByRole('dialog',{name:'التوصيل'});
+  const ready=within(sheet).getByRole('switch',{name:/اعرض مدة التجهيز للاستلام/}) as HTMLInputElement;
+  expect(ready.checked).toBe(true);
+  expect(within(sheet).getByText(/جاهز للاستلام خلال 1–3 أيام/)).toBeTruthy();
+  fireEvent.click(ready);
+  expect(within(sheet).getByText(/هنبلغك لما طلبك يجهز/)).toBeTruthy();
+  fireEvent.click(within(sheet).getByRole('button',{name:'احفظ الاستلام'}));
+  await waitFor(()=>expect(calls.find(c=>c.path==='/site/delivery/pickup')?.body).toEqual({enabled:true,address:'شارع الجيش',address_en:null,show_ready:false}));
+  // Friday off: the delivery dates skip it. Saved in the week's order, Saturday first on screen.
+  const days=within(sheet).getByRole('group',{name:'أيام من غير توصيل'});
+  expect(within(days).getAllByRole('button').map(b=>b.textContent)).toEqual(['السبت','الأحد','الاتنين','التلات','الأربع','الخميس','الجمعة']);
+  fireEvent.click(within(days).getByRole('button',{name:'الجمعة'}));
+  fireEvent.click(within(days).getByRole('button',{name:'السبت'}));
+  expect(within(days).getByRole('button',{name:'الجمعة'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(within(sheet).getByRole('button',{name:'احفظ الأيام'}));
+  await waitFor(()=>expect(calls.find(c=>c.path==='/site/delivery/calendar')?.body).toEqual({closed_days:['sat','fri']}));
+  await waitFor(()=>expect(within(sheet).queryByRole('button',{name:'احفظ الأيام'})).toBeNull());
  });
 });

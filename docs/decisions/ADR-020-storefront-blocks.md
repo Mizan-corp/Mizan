@@ -422,7 +422,12 @@ and other pages are unchanged. The canvas copy is generated with it (`shop.gener
 
 #### P2-D4. Delivery zones (Website)
 - `site_delivery_zones(id, name, name_en?, fee numeric(12,2) ≥ 0, free_above numeric?, active, position)`.
-- Store setting `site_pickup`: `{enabled, address?, address_en?}`.
+- Store setting `site_pickup`: `{enabled, address?, address_en?, show_ready?}`. `show_ready` (absent:
+  on) is «اعرض مدة التجهيز للاستلام»; off, pickup reads «هنبلغك لما طلبك يجهز» instead of a time.
+- Store setting `site_delivery_calendar`: `{closed_days: ["fri", ...]}`, the weekdays the shop doesn't
+  deliver (at most six). A zone's days print as dates counted from today in the time zone of the
+  workspace's country profile (Egypt: Africa/Cairo), skipping those days: «يصلك بين الأحد، 27 ديسمبر
+  والأربعاء، 30 ديسمبر». The cart line keeps the day count with the dates in brief.
 - `storefront_orders` gains `zone_id` (no FK; the zone may be deleted later) and `zone_name` (the
   name at the time of the order).
 

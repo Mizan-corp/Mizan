@@ -472,7 +472,13 @@ async def backorder_view(db: AsyncSession, tid: uuid.UUID) -> dict:
         func.count().filter(Product.stock_status == "tracked"),
         func.count().filter(Product.lead_days_min.is_not(None)),
     ).where(*where))).one()
-    return {"products": int(row[0]), "allowed": int(row[1]), "tracked": int(row[2]), "with_days": int(row[3])}
+    # What is set now (sf6 trial: after a save the boxes went empty, and the owner could not see
+    # that 5 products differ): how many active products take each preparation time, most first.
+    groups = (await db.execute(select(Product.lead_days_min, Product.lead_days_max, func.count()).where(
+        *where, Product.lead_days_min.is_not(None)).group_by(Product.lead_days_min, Product.lead_days_max)
+        .order_by(func.count().desc(), Product.lead_days_min, Product.lead_days_max))).all()
+    return {"products": int(row[0]), "allowed": int(row[1]), "tracked": int(row[2]), "with_days": int(row[3]),
+            "lead_days": [{"days_min": int(lo), "days_max": int(hi), "count": int(n)} for lo, hi, n in groups]}
 
 
 @router.get("/backorder")

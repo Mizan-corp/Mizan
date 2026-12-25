@@ -543,7 +543,7 @@ def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
         from app.platform.site.delivery import pickup_days_text
         options.append(("pickup", "استلام من المحل" if ar else "Pickup at the shop",
                         "من غير مصاريف" if ar else "No fee",
-                        " · ".join(n for n in (where, pickup_days_text(delivery.get("lead"), lang)) if n)))
+                        " · ".join(n for n in (where, pickup_days_text(delivery.get("lead"), lang, shop)) if n)))
     if not options:
         return ""
     legend = "هتستلم إزاي؟" if ar else "How do you get it?"
