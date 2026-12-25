@@ -1,0 +1,30 @@
+{
+  "id": "s_faqfixture01",
+  "type": "faq",
+  "type_version": 1,
+  "variant": "accordion",
+  "variant_phone": null,
+  "content": {
+    "eyebrow": {"ar": "قبل ما تطلب", "en": "Before you order"},
+    "title": {"ar": "أسئلة بتتكرر", "en": "Common questions"},
+    "lead": {"ar": "<p>لو سؤالك <strong>مش هنا</strong>، كلّمنا.</p>", "en": "<p>If your question <strong>isn't here</strong>, ask us.</p>"},
+    "link": {"label": {"ar": "كل الخدمات", "en": "All services"}, "to": {"kind": "template", "template": "services"}, "style": "link"},
+    "items": [
+      {"id": "i_a1b2", "q": {"ar": "الفحص بفلوس؟", "en": "Is the check-up paid?"},
+       "a": {"ar": "<p>الفحص مجاني لو صلّحت عندنا.</p>", "en": "<p>The check-up is free if we do the repair.</p>"}, "icon": "Wrench"},
+      {"id": "i_c3d4", "q": {"ar": "التصليح بياخد قد إيه؟", "en": "How long does a repair take?"},
+       "a": {"ar": "<p>من ساعة لثلاث أيام حسب العطل.</p>", "en": "<p>From an hour to three days, depending on the fault.</p>"}},
+      {"id": "i_e5f6", "q": {"ar": "فيه ضمان؟", "en": "Is there a warranty?"},
+       "a": {"ar": "<p>ضمان <a href=\"/warranty\">٩٠ يوم</a> على كل تصليح.</p>", "en": "<p>A <a href=\"/warranty\">90-day warranty</a> on every repair.</p>"}}
+    ],
+    "cta": {"label": {"ar": "اسأل على واتساب", "en": "Ask on WhatsApp"},
+            "to": {"kind": "whatsapp", "text": {"ar": "عندي سؤال", "en": "I have a question"}}, "style": "primary"}
+  },
+  "data": {},
+  "settings": {"exclusive": true, "columns": 1, "surface": "soft", "faq_schema": true},
+  "show_on": ["phone", "computer"],
+  "languages": ["ar", "en"],
+  "motion": {"entrance": "rise", "stagger": "items"},
+  "origin": {"kit": "store-from-data", "role": "services.faq", "hash": "fixture"},
+  "retired": {}
+}

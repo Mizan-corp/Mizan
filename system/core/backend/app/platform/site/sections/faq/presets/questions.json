@@ -1,0 +1,22 @@
+{
+  "name": {"ar": "أسئلة الطلب والتوصيل", "en": "Ordering and delivery"},
+  "variant": "accordion",
+  "content": {
+    "title": {"ar": "أسئلة بتتكرر", "en": "Common questions"},
+    "items": [
+      {"id": "i_q1dlvr",
+       "q": {"ar": "التوصيل بياخد قد إيه؟", "en": "How long does delivery take?"},
+       "a": {"ar": "<p>من يومين لخمسة أيام حسب منطقتك. هتلاقي المدة والمصاريف في صفحة الدفع قبل ما تأكد.</p>",
+             "en": "<p>Two to five days depending on your area. The checkout shows the time and the fee before you confirm.</p>"}},
+      {"id": "i_q2pay0",
+       "q": {"ar": "أقدر أدفع إزاي؟", "en": "How can I pay?"},
+       "a": {"ar": "<p>كاش عند الاستلام، أو بأي طريقة دفع ظاهرة في صفحة الدفع.</p>",
+             "en": "<p>Cash on delivery, or any payment method shown at checkout.</p>"}},
+      {"id": "i_q3rtrn",
+       "q": {"ar": "لو المنتج فيه مشكلة؟", "en": "What if something is wrong with my order?"},
+       "a": {"ar": "<p>كلّمنا على واتساب وهنحلها معاك حسب سياسة الاسترجاع.</p>",
+             "en": "<p>Message us on WhatsApp and we will sort it out under our returns policy.</p>"}}
+    ]
+  },
+  "settings": {"exclusive": true}
+}

@@ -1,0 +1,10 @@
+{
+  "name": {"ar": "عن المحل", "en": "About the shop"},
+  "variant": "split-heading",
+  "content": {
+    "title": {"ar": "مين إحنا", "en": "Who we are"},
+    "body": {"ar": "<p>محل صغير بيهتم بكل عميل. اكتب هنا قصتك، وإيه اللي بيميّزك، وإزاي الناس توصلك.</p>",
+             "en": "<p>A small shop that looks after every customer. Tell your story here, what sets you apart and how people reach you.</p>"}
+  },
+  "settings": {"width": "normal"}
+}

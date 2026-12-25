@@ -1,0 +1,26 @@
+{
+  "id": "s_richtextfix01",
+  "type": "rich-text",
+  "type_version": 1,
+  "variant": "prose",
+  "variant_phone": "clamp-on-phone",
+  "content": {
+    "eyebrow": {"ar": "الضمان", "en": "Warranty"},
+    "title": {"ar": "سياسة الضمان", "en": "Warranty policy"},
+    "lead": {"ar": "<p>اللي يغطيه الضمان واللي ما يغطيهوش.</p>", "en": "<p>What the warranty covers and what it doesn't.</p>"},
+    "body": {
+      "ar": "<h3>المدة</h3><p>٩٠ يوم من يوم الاستلام.</p><ul><li>قطع الغيار</li><li>المصنعية</li></ul><blockquote>احتفظ بالفاتورة.</blockquote>",
+      "en": "<h3>Length</h3><p>90 days from the day you collect your device.</p><ul><li>Parts</li><li>Labour</li></ul><blockquote>Keep your receipt.</blockquote>"
+    },
+    "links": [
+      {"id": "i_lnk1", "link": {"label": {"ar": "احجز صيانة", "en": "Book a repair"}, "to": {"kind": "template", "template": "booking"}, "style": "primary"}},
+      {"id": "i_lnk2", "link": {"label": {"ar": "اتصل بينا", "en": "Call us"}, "to": {"kind": "phone"}, "style": "secondary"}}
+    ]
+  },
+  "data": {},
+  "settings": {"width": "narrow", "surface": "paper", "anchors": true},
+  "show_on": ["phone", "computer"],
+  "languages": ["ar", "en"],
+  "motion": {"entrance": "line-reveal"},
+  "retired": {}
+}
