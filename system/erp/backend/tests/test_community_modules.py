@@ -281,7 +281,6 @@ async def test_webhooks_are_signed_retried_and_given_up(monkeypatch):
     sent: list[tuple[str, bytes, dict]] = []
     answer = {"code": 200}
     monkeypatch.setattr(events, "deliver_soon", lambda ids: None)  # the test delivers explicitly
-    monkeypatch.setattr(events, "safe_url", lambda url: True)
     monkeypatch.setattr(events, "_post", lambda url, body, headers: sent.append((url, body, headers)) or answer["code"])
 
     key, cert = developer()

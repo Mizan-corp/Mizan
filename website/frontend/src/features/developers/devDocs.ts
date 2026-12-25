@@ -382,7 +382,7 @@ const AR: DocSection[] = [
               id: "request",
               title: "الطلب",
               body:
-                "POST بمحتوى JSON إلى عنوان HTTPS عام (لا عناوين محلية أو خاصة)، مع الترويسات Mizan-Event و Mizan-Delivery و Mizan-Timestamp و Mizan-Signature. ردّ بأي رمز 2xx خلال 5 ثوانٍ.",
+                "POST بمحتوى JSON إلى عنوان HTTPS عام (لا عناوين محلية أو خاصة)، مع الترويسات Mizan-Event و Mizan-Delivery و Mizan-Timestamp و Mizan-Signature. ردّ بأي رمز 2xx خلال 5 ثوانٍ. لا تُتَّبع إعادة التوجيه: أي رد 3xx يُحسب محاولة فاشلة، فيجب أن يكون webhooks.url هو العنوان الذي يرد بنفسه.",
               codeBlock: {
                 language: "json",
                 code: `{
