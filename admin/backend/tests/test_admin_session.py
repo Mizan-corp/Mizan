@@ -18,7 +18,7 @@ from app.platform.auth.models.user import User
 from app.platform.auth.security import create_access_token, hash_password
 from app.platform.tenancy.models import Tenant
 from main import app
-from tests.sessions import fresh_code, set_cookie
+from tests.sessions import fresh_code, set_cookie, two_step_key
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -66,6 +66,7 @@ def session_cookie(res) -> str:
 
 async def signed_in(c: AsyncClient, user: User, origin: str = PANEL):
     """Both steps (the password, then the app's code); the answer that sets the session."""
+    await two_step_key(user)
     res = await c.post("/auth/login", json={"username": user.username, "password": PASSWORD}, headers={"origin": origin})
     assert res.status_code == 200, res.text
     step = set_cookie(res, two_step.CHALLENGE_COOKIE).split(";")[0]
