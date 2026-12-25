@@ -75,8 +75,10 @@ def test_payroll_report_needs_a_print_token_with_payroll(admin_api, reg):
     path = "/hr/payroll/report/monthly"
     assert Api().get(path, params={"month": month}).status_code == 401
 
-    session_token = admin_api.token  # a session token is not a print token
-    assert Api().get(path, params={"month": month, "token": session_token}).status_code == 403
+    # A session token is not a print token: since keys per purpose (#504, E1-13) it is signed with
+    # the session key, so the print check doesn't recognise it at all (401), not just refuse it.
+    session_token = admin_api.token
+    assert Api().get(path, params={"month": month, "token": session_token}).status_code == 401
 
     _, name = _user(admin_api, reg, "cashier")
     cashier = _session(name)
