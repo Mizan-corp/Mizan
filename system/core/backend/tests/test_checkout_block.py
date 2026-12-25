@@ -83,11 +83,21 @@ class CheckoutBlockTests(unittest.TestCase):
         self.assertIn("Order number: ORD-202612-4242", html)
         self.assertNotIn("<form", html)
 
+    def test_every_code_shape_a_workspace_gives_shows_its_confirmation(self):
+        # E1-01: sequential codes in the activity's format, older random codes, and an older code
+        # the migration suffixed because it repeated.
+        for code in ("ORD-2612-0001", "WO-2612-0042", "ORD-202612-4242", "ORD-202612-4242-2", "WR-202612-10001", "INV26001"):
+            html = render_page(checkout_tree(), lang="en", checkout={"post_base": POST_BASE, "ordered": code})
+            self.assertIn(f"Order number: {code}", html, code)
+
     def test_malformed_order_number_renders_the_form(self):
         html = render_page(checkout_tree(), lang="en",
                            checkout={"post_base": POST_BASE, "ordered": "ORD-1; DROP TABLE orders;--"})
         self.assertIn('type="submit">Place order</button>', html)
         self.assertNotIn("DROP TABLE", html)
+        for bad in ("ord-2612-0001", "ORD-2612-0001<b>", "ORD", "-2612-0001", "ORD-" + "9" * 40):
+            html = render_page(checkout_tree(), lang="en", checkout={"post_base": POST_BASE, "ordered": bad})
+            self.assertIn('type="submit">Place order</button>', html, bad)
 
     def test_prefill_fills_the_three_address_fields(self):
         # D8: a signed-in visitor's default address arrives as prefill and only

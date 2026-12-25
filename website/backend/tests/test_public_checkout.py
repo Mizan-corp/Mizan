@@ -4,7 +4,10 @@ Pins: the boundary matches the cart mutations (host/slug, Origin allowlist,
 honeypot fake success, exact keys, no duplicates, 400 on bad fields); the
 order is re-priced from the consent-checked route reader (posted prices mean
 nothing), created COD/unpaid/pending with one order per cart (a converted
-cart redirects to its own confirmation); unexposable or unpriced lines drop
+cart redirects to its own confirmation); the order gets the workspace's next
+code and exact money (E1-01), and the confirmation address carries the
+order's secret token, which opens the confirmation in any browser while the
+cart cookie keeps opening it in the one that ordered; unexposable or unpriced lines drop
 out silently; mixed currencies never merge into one order; the phone is
 required and never silently truncated; checkout posts face a stricter rate
 limit than cart mutations.
@@ -14,6 +17,7 @@ import types
 import unittest
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import os, sys
@@ -34,6 +38,8 @@ HOST = "sites.example"
 PRODUCT_A = "b2c975ac-32ac-4813-9b35-e43069616c5f"
 PRODUCT_B = "c3d186ce-54ce-6035-b756-e64189827e71"
 TOKEN = "a" * 43
+ORDER_TOKEN = "0123456789abcdef" * 2
+CODE = "ORD-2612-0001"
 
 _CARDS = 'app.activities.general.modules.inventory.storefront.cards.read_route_item'
 _MODULES = 'website_api.routers.public_cart.get_active_modules'
@@ -118,8 +124,9 @@ def activation_row():
     return MagicMock(tid=TID, tstatus="active", allow_data=False, activation_theme={})
 
 
-def cart_row(items, status="open", order_number=None):
-    return MagicMock(id=uuid.uuid4(), items=items, status=status, order_number=order_number)
+def cart_row(items, status="open", order_number=None, access_token=None):
+    return MagicMock(id=uuid.uuid4(), items=items, status=status, order_number=order_number,
+                     access_token=access_token)
 
 
 def script(cart=..., claim=("rc", 1), with_final_update=True):
@@ -166,6 +173,12 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         stock_guard = patch('app.activities.general.modules.inventory.storefront.stock.stock_state', new=AsyncMock(return_value=(None, {})))
         stock_guard.start()
         self.addCleanup(stock_guard.stop)
+        # The workspace's next code (platform/archive/numbering.py) is pinned against the database
+        # in system/erp/backend/tests/test_site_order_codes.py.
+        codes = patch('app.activities.general.modules.storefront.service.next_order_code',
+                      new=AsyncMock(return_value=CODE))
+        codes.start()
+        self.addCleanup(codes.stop)
         pc._cart_hits.clear()
         pc._checkout_hits.clear()
         self._saved_host = pp.settings.PUBLIC_SITE_HOST
@@ -199,9 +212,11 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
             res = await pc.cart_checkout("site", "home", make_request(query={"lang": "en"}), db)
         self.assertEqual(res.status_code, 303)
         loc = res.headers["location"]
-        self.assertRegex(loc, r"^/site/site/home\?ordered=ORD-\d{6}-\d{4}&lang=en$")
         db.add.assert_called_once()
         order = db.add.call_args.args[0]
+        self.assertEqual(order.order_number, CODE)
+        self.assertRegex(order.access_token, r"^[0-9a-f]{32}$")
+        self.assertEqual(loc, f"/site/site/home?ordered={CODE}&t={order.access_token}&lang=en")
         self.assertEqual(order.tenant_id, TID)
         self.assertEqual(order.customer_name, "Ammar")
         self.assertEqual(order.customer_phone, "01001234567")
@@ -210,14 +225,16 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(order.payment_method, "cod")
         self.assertEqual(order.payment_status, "unpaid")
         self.assertEqual(order.status, "pending")
-        self.assertEqual(order.subtotal, 30.0)   # 12.50 x 2 + 5.00 x 1, server-computed
-        self.assertEqual(order.total_amount, 30.0)
-        self.assertEqual(order.delivery_fee, 0.0)
+        # 12.50 x 2 + 5.00 x 1, server-computed, in exact money (no float on the way).
+        self.assertEqual((order.subtotal, order.total_amount, order.delivery_fee, order.discount_amount),
+                         (Decimal("30.00"), Decimal("30.00"), Decimal("0.00"), Decimal("0.00")))
+        self.assertTrue(all(isinstance(v, Decimal) for v in (order.subtotal, order.total_amount,
+                                                             order.delivery_fee, order.discount_amount)))
         self.assertEqual(len(order.items), 2)
         self.assertEqual(order.items[0].product_name, "Lens")
-        self.assertEqual(order.items[0].unit_price, 12.5)
+        self.assertEqual((order.items[0].unit_price, order.items[0].total_price), (Decimal("12.50"), Decimal("25.00")))
+        self.assertIsInstance(order.items[0].unit_price, Decimal)
         self.assertEqual(order.items[0].quantity, 2)
-        self.assertEqual(order.items[0].total_price, 25.0)
         self.assertEqual(order.items[0].product_id, uuid.UUID(PRODUCT_A))
         # The cart carries the order number and is cleared.
         final = db.executed[-1][1]
@@ -249,23 +266,34 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(db.add.call_args.args[0].customer_id)
 
     async def test_converted_cart_redirects_to_its_own_confirmation(self):
+        db = db_scripted(script(cart=cart_row([], status="converted", order_number="ORD-202612-0001",
+                                              access_token=ORDER_TOKEN),
+                                claim=..., with_final_update=False))
+        p1, p2, p3, p4 = patched(AsyncMock())
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertEqual(res.headers["location"], f"/site/site/home?ordered=ORD-202612-0001&t={ORDER_TOKEN}")
+        db.add.assert_not_called()
+        # The cart's order and its token come in the one read, within the bound workspace.
+        self.assertIn("storefront_orders", db.executed[4][0])
+
+    async def test_an_order_without_a_token_redirects_as_before(self):
         db = db_scripted(script(cart=cart_row([], status="converted", order_number="ORD-202612-0001"),
                                 claim=..., with_final_update=False))
         p1, p2, p3, p4 = patched(AsyncMock())
         with p1, p2, p3, p4:
             res = await pc.cart_checkout("site", "home", make_request(), db)
         self.assertEqual(res.headers["location"], "/site/site/home?ordered=ORD-202612-0001")
-        db.add.assert_not_called()
 
     async def test_racing_double_submit_creates_no_second_order(self):
-        other = cart_row([], status="converted", order_number="ORD-202612-0002")
+        other = cart_row([], status="converted", order_number="ORD-202612-0002", access_token=ORDER_TOKEN)
         out = [None, activation_row(), None, None, cart_row([{"p": PRODUCT_A, "q": 1}]),
                ("rc", 0), other]
         db = db_scripted(out)
         p1, p2, p3, p4 = patched(AsyncMock())
         with p1, p2, p3, p4:
             res = await pc.cart_checkout("site", "home", make_request(), db)
-        self.assertEqual(res.headers["location"], "/site/site/home?ordered=ORD-202612-0002")
+        self.assertEqual(res.headers["location"], f"/site/site/home?ordered=ORD-202612-0002&t={ORDER_TOKEN}")
         db.add.assert_not_called()
 
     async def test_empty_cart_and_no_cart_create_no_order(self):
@@ -294,7 +322,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 303)
         order = db.add.call_args.args[0]
         self.assertEqual(len(order.items), 1)
-        self.assertEqual(order.subtotal, 5.0)
+        self.assertEqual(order.subtotal, Decimal("5.00"))
 
         db = db_scripted(script(cart=cart_row(items)))
         reader = AsyncMock(side_effect=[SourceUnavailable("revoked"), SourceUnavailable("revoked")])
@@ -485,3 +513,45 @@ class DeliveryCheckoutTests(unittest.IsolatedAsyncioTestCase):
         _res, db = await self.place({"name": "منى", "phone": "01001234567"}, None)
         order = db.add.call_args.args[0]
         self.assertEqual((order.delivery_type, order.delivery_fee, order.total_amount, order.zone_name), ("delivery", 0.0, 200.0, None))
+
+
+class OrderConfirmationTests(unittest.IsolatedAsyncioTestCase):
+    """The confirmation opens for the browser whose cart placed the order (its cookie), or for anyone
+    holding the order's secret token (E1-01, ADR-021 D15): the address the checkout redirects to."""
+
+    def _db(self, cart_number, order):
+        db = AsyncMock()
+        db.scalar = AsyncMock(return_value=cart_number)
+        found = MagicMock()
+        found.first.return_value = order
+        found.all.return_value = []
+        db.execute = AsyncMock(return_value=found)
+        return db
+
+    def _order(self, number=CODE, token=ORDER_TOKEN):
+        return types.SimpleNamespace(id=uuid.uuid4(), order_number=number, access_token=token,
+                                     subtotal=Decimal("30.00"), delivery_fee=Decimal("0.00"),
+                                     total_amount=Decimal("30.00"), delivery_type="delivery",
+                                     zone_name=None, zone_name_en=None)
+
+    async def test_the_cart_cookie_opens_it_as_before(self):
+        conf = await pp._order_confirmation(self._db(CODE, self._order()), TOKEN, CODE, "en")
+        self.assertEqual(conf["number"], CODE)
+
+    async def test_the_token_opens_it_in_any_browser(self):
+        conf = await pp._order_confirmation(self._db(None, self._order()), None, CODE, "en", ORDER_TOKEN)
+        self.assertEqual(conf["number"], CODE)
+
+    async def test_a_wrong_or_missing_token_without_the_cookie_shows_nothing(self):
+        for token in (None, "f" * 32, ORDER_TOKEN.upper(), ORDER_TOKEN[:-1], ORDER_TOKEN + "0", 7):
+            with self.subTest(token=token):
+                self.assertIsNone(await pp._order_confirmation(
+                    self._db(None, self._order()), None, CODE, "en", token))
+        # The cookie of a cart that placed another order does not open this one.
+        self.assertIsNone(await pp._order_confirmation(
+            self._db("ORD-2612-0002", self._order()), TOKEN, CODE, "en", "f" * 32))
+
+    async def test_a_malformed_token_reads_no_order(self):
+        db = self._db(None, self._order())
+        self.assertIsNone(await pp._order_confirmation(db, None, CODE, "en", "x' OR 1=1 --"))
+        db.execute.assert_not_called()

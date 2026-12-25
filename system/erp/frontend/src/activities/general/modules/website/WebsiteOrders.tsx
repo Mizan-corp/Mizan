@@ -43,8 +43,22 @@ const PAYMENT_LABELS: Record<string, string> = {
   instapay: "إنستاباي",
 };
 
+// Where the money stands, apart from the order's status (E1-01): the four states the server keeps.
+export const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  unpaid: "غير مدفوع",
+  awaiting_payment: "مستني الدفع",
+  paid: "مدفوع",
+  refunded: "اترجع",
+};
+
 function statusLabel(status: string): string {
   return ORDER_STATUS_LABELS[status] ?? status;
+}
+
+function PaymentBadge({ state }: { state: string }) {
+  return (
+    <Badge variant={state === "paid" ? "default" : "secondary"}>{PAYMENT_STATUS_LABELS[state] ?? state}</Badge>
+  );
 }
 
 export function orderDate(iso: string | null): string {
@@ -228,9 +242,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{money(o.total_amount)}</span>
                       {deliveryLine(o) && <span className="text-xs text-muted-foreground">{deliveryLine(o)}</span>}
-                      <Badge variant={o.payment_status === "paid" ? "default" : "secondary"}>
-                        {o.payment_status === "paid" ? "مدفوع" : "غير مدفوع"}
-                      </Badge>
+                      <PaymentBadge state={o.payment_status} />
                     </span>
                     <span className="text-xs text-muted-foreground">{orderDate(o.created_at)}</span>
                   </span>
@@ -252,9 +264,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                 <TableCell className="hidden md:table-cell">
                   <div className="flex items-center gap-2">
                     <span>{PAYMENT_LABELS[o.payment_method] ?? o.payment_method}</span>
-                    <Badge variant={o.payment_status === "paid" ? "default" : "secondary"}>
-                      {o.payment_status === "paid" ? "مدفوع" : "غير مدفوع"}
-                    </Badge>
+                    <PaymentBadge state={o.payment_status} />
                   </div>
                 </TableCell>
                 <TableCell className="hidden md:table-cell">{orderDate(o.created_at)}</TableCell>

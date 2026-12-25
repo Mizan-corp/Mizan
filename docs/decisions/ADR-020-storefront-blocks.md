@@ -394,7 +394,16 @@ The cart and checkout blocks keep their ids and gain the Phase 2 layout when the
 - **Order confirmation (B17):** the confirmation after checkout shows the number, the lines, the
   zone, the fee and the total, what happens next, and «اسأل عن طلبك على واتساب». It is shown only
   to the browser holding the cart cookie that placed the order (the cart row keeps
-  `order_number`), so an order number in a URL reveals nothing.
+  `order_number`), or to whoever holds the order's secret token: since E1-01 the checkout
+  redirects to `?ordered=<code>&t=<token>`, a 128-bit token per order (ADR-021 D15). An order
+  number in a URL alone reveals nothing.
+- **Order codes and money (E1-01, amended 25 Dec 2026).** Each workspace numbers its website
+  orders in sequence (`platform/archive/numbering.py`), in its activity's format
+  (`"site.order_code"` in `activity.json`, default `ORD-{YYMM}-{seq4}`, the month in the
+  workspace's clock); `(tenant_id, order_number)` is unique. Money is `numeric(14,2)`, lines carry
+  their order's `tenant_id` under RLS, and `payment_status` is `unpaid`, `awaiting_payment`, `paid`
+  or `refunded`. Orders placed before keep their random `ORD-YYYYMM-NNNN`; a code that had repeated
+  in a workspace got a `-2`, `-3` suffix (v156).
 
 **The home hero (amended 23 Dec 2026, owner decision).** `shop_hero` moves into Phase 2: a dark
 (or brand) band with a line above the heading, the heading (the home page's H1), a lead, a primary

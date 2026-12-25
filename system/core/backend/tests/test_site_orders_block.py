@@ -82,6 +82,13 @@ class SignedInTests(unittest.TestCase):
         self.assertIn("ORD-2026-1038", html)
         self.assertIn("Completed", html)
 
+    def test_an_exact_total_from_the_database_is_shown(self):
+        # E1-01: totals are numeric(14,2), so the database hands back a Decimal.
+        from decimal import Decimal
+
+        orders = [dict(ORDERS[0], total_amount=Decimal("1855.10"))]
+        self.assertIn("1855.10", render(self.account(orders=orders)))
+
     def test_it_shows_the_date_the_order_was_placed(self):
         html = render(self.account())
         self.assertIn("2026-12-03", html)

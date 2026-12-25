@@ -75,6 +75,19 @@ describe("WebsiteOrders", () => {
     expect((await screen.findAllByText("مدفوع")).length).toBeGreaterThan(0);
   });
 
+  it("names each payment state the server keeps (E1-01: unpaid, awaiting payment, paid, refunded)", async () => {
+    const states = { unpaid: "غير مدفوع", awaiting_payment: "مستني الدفع", paid: "مدفوع", refunded: "اترجع" };
+    state.listOrders.mockResolvedValue({
+      items: Object.keys(states).map((p, i) => ({ ...order, id: `o${i}`, order_number: `ORD-2612-000${i + 1}`, payment_status: p })),
+      page: 1, page_size: 50, statuses: STATUSES,
+    });
+    render(<WebsiteOrders apiBase="/api" />);
+    for (const [i, label] of Object.values(states).entries()) {
+      const cell = (await screen.findByText(`ORD-2612-000${i + 1}`)).closest("td")!;
+      expect(within(within(cell).getByTestId("order-phone-summary")).getByText(label)).toBeTruthy();
+    }
+  });
+
   it("reads on a phone: the number, who ordered, the total and the date in one cell beside the status (owner trial round 6)", async () => {
     state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
     render(<WebsiteOrders apiBase="/api" />);

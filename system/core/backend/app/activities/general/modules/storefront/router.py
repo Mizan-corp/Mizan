@@ -5,6 +5,7 @@ import logging
 import random
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ from app.activities.general.modules.storefront.models import (
 
 router = APIRouter(tags=["storefront"])
 
+_CENT = Decimal("0.01")
 _STORE_NOT_FOUND = "المتجر غير موجود — تحقق من صحة الرابط أو اسم المنشأة"
 
 
@@ -84,9 +86,9 @@ async def _get_or_create_config(db: AsyncSession, tenant: Tenant) -> StorefrontC
             tagline="تسوق كافة المنتجات بأفضل جودة وخدمة التوصيل السريع",
             brand_color="#0f766e",
             announcement="🚚 توصيل مجاني للطلبات فوق 500 ج.م • دفع كاش عند الاستلام أو فوري وإنستاباي",
-            delivery_fee=30.0,
-            free_delivery_above=500.0,
-            min_order_amount=50.0,
+            delivery_fee=Decimal("30"),
+            free_delivery_above=Decimal("500"),
+            min_order_amount=Decimal("50"),
             allow_delivery=True,
             allow_pickup=True,
             allow_dine_in=True,
@@ -103,7 +105,7 @@ async def _get_or_create_config(db: AsyncSession, tenant: Tenant) -> StorefrontC
 # -------------------------------------------------------------------------
 class CartItemIn(BaseModel):
     product_id: uuid.UUID
-    quantity: float = Field(default=1.0, gt=0)
+    quantity: Decimal = Field(default=Decimal("1"), gt=0)
     notes: str | None = None
 
 
@@ -122,7 +124,7 @@ class CheckoutIn(BaseModel):
 
 class ValidateCouponIn(BaseModel):
     code: str
-    subtotal: float
+    subtotal: Decimal
 
 
 class UpdateStatusIn(BaseModel):
@@ -137,9 +139,9 @@ class UpdateConfigIn(BaseModel):
     brand_color: str = "#0f766e"
     announcement: str | None = None
     whatsapp_number: str | None = None
-    delivery_fee: float = 30.0
-    free_delivery_above: float | None = 500.0
-    min_order_amount: float = 50.0
+    delivery_fee: Decimal = Decimal("30")
+    free_delivery_above: Decimal | None = Decimal("500")
+    min_order_amount: Decimal = Decimal("50")
     allow_delivery: bool = True
     allow_pickup: bool = True
     allow_dine_in: bool = True
@@ -150,9 +152,9 @@ class UpdateConfigIn(BaseModel):
 
 class CreateCouponIn(BaseModel):
     code: str = Field(min_length=3, max_length=32)
-    discount_percent: float | None = None
-    discount_amount: float | None = None
-    min_order_amount: float = 0.0
+    discount_percent: Decimal | None = None
+    discount_amount: Decimal | None = None
+    min_order_amount: Decimal = Decimal("0")
     max_uses: int | None = None
     valid_until: datetime | None = None
 
@@ -332,11 +334,11 @@ async def validate_store_coupon(
             detail=f"الحد الأدنى لتطبيق هذا الخصم هو {coupon.min_order_amount} ج.م",
         )
 
-    discount = 0.0
+    discount = Decimal("0")
     if coupon.discount_percent:
-        discount = round((payload.subtotal * coupon.discount_percent) / 100.0, 2)
+        discount = (payload.subtotal * coupon.discount_percent / 100).quantize(_CENT)
     elif coupon.discount_amount:
-        discount = round(min(payload.subtotal, coupon.discount_amount), 2)
+        discount = min(payload.subtotal, coupon.discount_amount).quantize(_CENT)
 
     return {
         "valid": True,
@@ -360,7 +362,7 @@ async def storefront_checkout(
         raise HTTPException(status_code=400, detail="المتجر مغلق حالياً عن استقبال الطلبات")
 
     # Fetch products and compute subtotal
-    subtotal = 0.0
+    subtotal = Decimal("0")
     order_items_to_create = []
 
     for item in payload.items:
@@ -369,8 +371,8 @@ async def storefront_checkout(
         if not prod:
             raise HTTPException(status_code=400, detail=f"المنتج ({item.product_id}) غير متوفر")
 
-        price = float(prod.retail_price or 0.0)
-        line_total = round(price * item.quantity, 2)
+        price = Decimal(prod.retail_price or 0)
+        line_total = (price * item.quantity).quantize(_CENT)
         subtotal += line_total
 
         order_items_to_create.append({
@@ -390,15 +392,13 @@ async def storefront_checkout(
         )
 
     # Delivery fee
-    delivery_fee = 0.0
+    delivery_fee = Decimal("0")
     if payload.delivery_type == "delivery":
-        if cfg.free_delivery_above and subtotal >= cfg.free_delivery_above:
-            delivery_fee = 0.0
-        else:
+        if not (cfg.free_delivery_above and subtotal >= cfg.free_delivery_above):
             delivery_fee = cfg.delivery_fee
 
     # Discount
-    discount_amount = 0.0
+    discount_amount = Decimal("0")
     if payload.coupon_code:
         c_stmt = select(StorefrontCoupon).where(
             StorefrontCoupon.tenant_id == tenant.id,
@@ -410,16 +410,17 @@ async def storefront_checkout(
             if not coupon.max_uses or coupon.used_count < coupon.max_uses:
                 if subtotal >= coupon.min_order_amount:
                     if coupon.discount_percent:
-                        discount_amount = round((subtotal * coupon.discount_percent) / 100.0, 2)
+                        discount_amount = (subtotal * coupon.discount_percent / 100).quantize(_CENT)
                     elif coupon.discount_amount:
-                        discount_amount = round(min(subtotal, coupon.discount_amount), 2)
+                        discount_amount = min(subtotal, coupon.discount_amount).quantize(_CENT)
                     coupon.used_count += 1
 
-    total_amount = round(max(0.0, subtotal - discount_amount) + delivery_fee, 2)
+    total_amount = (max(Decimal("0"), subtotal - discount_amount) + delivery_fee).quantize(_CENT)
 
-    # Order Number
-    now = datetime.now(UTC)
-    order_number = f"ORD-{now.strftime('%Y%m')}-{random.randint(1000, 9999)}"
+    # Order Number: the workspace's next code (E1-01), as the live checkout gives it.
+    from app.activities.general.modules.storefront.service import next_order_code
+
+    order_number = await next_order_code(db, tenant.id)
 
     # Fawry Ref
     fawry_ref = None
@@ -444,7 +445,7 @@ async def storefront_checkout(
         total_amount=total_amount,
         status="pending",
         payment_method=payload.payment_method,
-        payment_status="unpaid" if payload.payment_method != "card" else "pending",
+        payment_status="unpaid" if payload.payment_method != "card" else "awaiting_payment",
         fawry_ref=fawry_ref,
     )
     db.add(order)
@@ -478,7 +479,7 @@ async def storefront_checkout(
                 "order_number": order_number,
                 "order_id": str(order.id),
                 "customer_name": order.customer_name,
-                "total_amount": total_amount,
+                "total_amount": str(total_amount),
             },
             is_read=False,
         )

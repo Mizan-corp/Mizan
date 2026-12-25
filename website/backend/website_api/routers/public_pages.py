@@ -17,6 +17,7 @@ shared site_settings (business profile fields) are never read. The
 private-preview consent (inventory_website_cards_v0) is not public-audience
 consent and is never consulted on this route.
 """
+import hmac
 import logging
 import re
 import time
@@ -993,7 +994,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         checkout = {**checkout, "summary": {"lines": basket.get("lines") or [], "total": basket.get("total") or ""}}
         ordered = checkout.get("ordered")
         if isinstance(ordered, str) and cart_allow_data:
-            checkout["confirmation"] = await _order_confirmation(db, cart_cookie, ordered, ctx.language)
+            checkout["confirmation"] = await _order_confirmation(db, cart_cookie, ordered, ctx.language,
+                                                                 checkout.get("order_token"))
     if cart_data is not None and cart_data.get("lines") and _storefront_of(settings_value) is not None:
         from app.platform.site.delivery import checkout_options
         options = await checkout_options(db)
@@ -1095,21 +1097,30 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                            route_kind=route_kind if route_item is not None else None, shop=shop)
 
 
-async def _order_confirmation(db, cookie_token, ordered: str, language: str) -> dict | None:
-    """The order the visitor's own cart placed, as the checkout confirmation shows it: its number,
-    lines, zone, fee and total. None unless the cart cookie's row carries that order number, so a
-    number in an address reveals nothing."""
+_ORDER_TOKEN_RE = re.compile(r"[0-9a-f]{32}")
+
+
+async def _order_confirmation(db, cookie_token, ordered: str, language: str,
+                              order_token: str | None = None) -> dict | None:
+    """The order as the checkout confirmation shows it: its number, lines, zone, fee and total. Only
+    for the browser whose cart placed it (the cart cookie's row carries that number), or for the
+    holder of the order's secret token (E1-01, ADR-021 D15: the address the checkout redirects to).
+    A number in an address alone reveals nothing."""
     from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
-    if not isinstance(cookie_token, str) or not _CART_TOKEN_RE.fullmatch(cookie_token):
-        return None
-    number = await db.scalar(text("SELECT order_number FROM site_carts WHERE token_hash = :h"),
-                             {"h": _token_hash(cookie_token)})
-    if not number or number != ordered:
+    by_cookie = False
+    if isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
+        number = await db.scalar(text("SELECT order_number FROM site_carts WHERE token_hash = :h"),
+                                 {"h": _token_hash(cookie_token)})
+        by_cookie = bool(number) and number == ordered
+    by_token = isinstance(order_token, str) and _ORDER_TOKEN_RE.fullmatch(order_token) is not None
+    if not by_cookie and not by_token:
         return None
     order = (await db.execute(text(
-        "SELECT id, order_number, subtotal, delivery_fee, total_amount, delivery_type, zone_name, zone_name_en"
-        " FROM storefront_orders WHERE order_number = :n ORDER BY created_at DESC LIMIT 1"), {"n": number})).first()
+        "SELECT id, order_number, access_token, subtotal, delivery_fee, total_amount, delivery_type, zone_name,"
+        " zone_name_en FROM storefront_orders WHERE order_number = :n LIMIT 1"), {"n": ordered})).first()
     if order is None:
+        return None
+    if not by_cookie and not hmac.compare_digest(str(order.access_token or ""), order_token):
         return None
     from decimal import Decimal
     items = (await db.execute(text(
@@ -1578,6 +1589,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 cart_add_base=f"/cart/{slug}/{page_path}/add",
                 checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
                           "ordered": request.query_params.get("ordered"),
+                          "order_token": request.query_params.get("t"),
                           "prefill": checkout_prefill},
                 track=track,
                 account=account,

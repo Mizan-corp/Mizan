@@ -6,11 +6,61 @@ modules call these; they never reach into another module's tables.
 """
 from __future__ import annotations
 
+import logging
+import secrets
+
 from fastapi import HTTPException
+
+logger = logging.getLogger(__name__)
 
 # The lifecycle the checkout writes and the order tracker reports. The Website tab's
 # orders surface (app/platform/site/orders.py) uses these; it must not invent its own.
 ORDER_STATUSES = ("pending", "confirmed", "preparing", "out_for_delivery", "completed", "cancelled")
+
+# Where the money stands, apart from the order's own status (ERP-GAPS G2): cash on delivery starts
+# unpaid; a manual payment method (M2-10) starts awaiting the owner's confirmation.
+PAYMENT_STATES = ("unpaid", "awaiting_payment", "paid", "refunded")
+
+# A website order's code (E1-01): an activity sets its own with "site.order_code" in activity.json
+# ("WO-{YYMM}-{seq4}"); the format rules are in app/platform/archive/numbering.py.
+DEFAULT_ORDER_CODE = "ORD-{YYMM}-{seq4}"
+
+
+def order_code_format(activity_id: str | None) -> str:
+    """The order code format of a workspace of this activity; the default when it sets none, or one
+    the numbering can't use (logged: activity.json is checked in tests, so this is a safety net)."""
+    from app.framework.variants import setting
+    from app.platform.archive.numbering import code_series
+    from app.platform.tenancy import clock
+
+    fmt = setting("site", "order_code", activity_id, DEFAULT_ORDER_CODE)
+    try:
+        code_series(fmt, clock.today())
+    except (TypeError, ValueError):
+        logger.error("activity %s: unusable site.order_code %r, using %s", activity_id, fmt, DEFAULT_ORDER_CODE)
+        return DEFAULT_ORDER_CODE
+    return fmt
+
+
+async def next_order_code(db, tenant_id) -> str:
+    """The bound workspace's next website order code: in sequence, in its activity's format, the
+    month in the workspace's clock. In the caller's transaction, under the counter's row lock, so two
+    checkouts never get the same code and a refused checkout gives its code back."""
+    from sqlalchemy import select
+
+    from app.platform.archive.numbering import next_code
+    from app.platform.tenancy import clock
+    from app.platform.tenancy.models import Tenant
+
+    activity_id = await db.scalar(select(Tenant.sector).where(Tenant.id == tenant_id))
+    return await next_code(db, order_code_format(activity_id), when=clock.today(),
+                           table="storefront_orders", column="order_number")
+
+
+def new_access_token() -> str:
+    """An order's secret for its public links (ADR-021 D15): 128 random bits as 32 hex characters,
+    the same shape the database's default gives rows inserted without one."""
+    return secrets.token_hex(16)
 
 # Said (409) when a status change would move stock but no warehouse is known for it: the
 # screens answer by offering to make the shop's first warehouse or to pick one.

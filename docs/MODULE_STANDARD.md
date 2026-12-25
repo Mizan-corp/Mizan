@@ -37,7 +37,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 |---|---|---|
 | `manifest.json` | The module's contract (fields below). | Checked at startup and in tests. |
 | `README.md` | What the module does, for whom; for planned modules, the SRS requirements. | Keep it current. |
-| `models.py` | Database tables (SQLAlchemy). | Every table belongs to a workspace (TenantScoped: `tenant_id` filtered and stamped, row-level security); table names start with the module id; money is `Numeric`, never float; important records are archived, never deleted. |
+| `models.py` | Database tables (SQLAlchemy). | Every table belongs to a workspace (TenantScoped: `tenant_id` filtered and stamped, row-level security); table names start with the module id; money is `Numeric`, never float (`system/erp/backend/tests/test_money_columns.py` fails on a new money-named `Float` column); important records are archived, never deleted. |
 | `schemas.py` | Request and response schemas (Pydantic). | Routes accept and return schemas, never models. |
 | `service.py` | Business logic. | One business operation per function, in one transaction; raises `HTTPException` with an Arabic message; the only place other modules call into. Never touches another module's tables. |
 | `router.py` | API routes, `prefix="/modules/<module_id>"`, guarded by `require_module`. | Thin: parse, check permission (`require_perm`), call the service. Older modules keep their historical URLs. |
