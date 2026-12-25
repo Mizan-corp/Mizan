@@ -1,5 +1,5 @@
 [Unit]
-Description=Mizan database failover watchdog (promotes latitude's standby when homie is gone)
+Description=Mizan database failover watchdog (emails when homie is gone; promotion is manual)
 Documentation=https://github.com/mizan-corp/Mizan/blob/master/deploy/failover/README.md
 After=docker.service k3s.service network-online.target tailscaled.service
 Wants=network-online.target

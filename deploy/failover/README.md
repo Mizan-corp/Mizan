@@ -2,12 +2,20 @@
 
 Goal: `allmizan.live` keeps working when either machine is down, with two machines and nothing paid.
 
+**Automatic promotion is off (2026-12-25, ADR-011 "Automatic promotion turned off").** Production
+stays on homie. latitude's cluster does not serve the current release (its `api`, `web` and `tunnel`
+were at 0 replicas on 2026-12-10, `deploy/k3s/README.md`) and the public DNS points at homie's IP,
+not the tunnel, so a promotion kept nothing up: it only wrote the `primary=latitude` flag, which
+fences homie when it comes back. The watchdog now emails when homie looks gone and again when it is
+back; promoting latitude is the manual command in "Manual failover" below. The standby keeps
+streaming: it is the newest off-machine copy of the database.
+
 | Piece | homie | latitude |
 |---|---|---|
 | Database | primary (`mizan-postgres-1`, compose) | streaming standby (`mizan-postgres-standby`, docker) |
-| App and APIs | compose (`api`, `web`) | k3s (`api`, `web`) |
-| Tunnel connector | compose `tunnel`, owned by `mizan-guard` | k3s `tunnel` |
-| Failover piece | `mizan-guard.service` | `mizan-db-watchdog.service` |
+| App and APIs | compose (`api`, `web`) | k3s (`api`, `web`), not serving: 0 replicas |
+| Tunnel connector | compose `tunnel`, owned by `mizan-guard` | k3s `tunnel`, 0 replicas |
+| Failover piece | `mizan-guard.service` | `mizan-db-watchdog.service` (emails only; `AUTO_PROMOTE=0`) |
 
 Replication goes through homie's k3s `pg-bridge` (`100.112.4.10:15433` → the primary on loopback):
 role `replicator` (password in homie's `~/SECRETS.txt`, `PG_REPLICATOR_PASSWORD`), slot
@@ -21,14 +29,16 @@ Two machines can't tell "the other one died" from "the link between us broke". C
 witness: it sees each machine's tunnel connector and stores one flag, `primary`, in the KV namespace
 `mizan-failover`.
 
-**latitude promotes** only when, for 3 minutes in a row:
-- its standby receives no WAL and homie's database can't be reached over Tailscale, **and**
+**homie counts as gone** when, for 3 minutes in a row:
+- latitude's standby receives no WAL and homie's database can't be reached over Tailscale, **and**
 - Cloudflare shows no tunnel connector from any address but latitude's own.
 
-If Cloudflare can't be asked, it doesn't promote. Then it writes `primary=latitude` to KV, promotes
-the standby (`pg_promote`), points the k3s `postgres` Service at `pg-bridge-latitude` and emails
-`ALERT_TO`. The API reconnects by itself (`pool_pre_ping`); it isn't restarted, because its uploads
-volume is NFS from homie.
+If Cloudflare can't be asked, homie doesn't count as gone. With `AUTO_PROMOTE=0` (the default since
+2026-12-25) the watchdog then emails `ALERT_TO` once ("homie looks down (no automatic failover)") and
+once more when homie answers again; it changes nothing. A promotion, by hand (`mizan-db-watchdog.sh
+--promote --yes`) or with `AUTO_PROMOTE=1`, writes `primary=latitude` to KV, promotes the standby
+(`pg_promote`), points the k3s `postgres` Service at `pg-bridge-latitude` and emails `ALERT_TO`. The
+cluster's API, if it runs, reconnects by itself (`pool_pre_ping`).
 
 **homie's guard** owns homie's tunnel connector (compose `restart: "no"`):
 - Cloudflare unreachable for 90 s → stops the tunnel (before latitude's 3 minutes are up).
@@ -37,13 +47,13 @@ volume is NFS from homie.
 - After its own start (a boot) or a self-fence, the tunnel comes back only when latitude's standby
   streams from homie again, or the flag is still absent 120 s after Cloudflare answers.
 
-| Situation | Result |
+| Situation | Result (automatic promotion off) |
 |---|---|
 | latitude down | homie keeps serving; latitude's connector is just gone |
-| homie down (power, crash) | about 4 minutes of errors on anything using the database, then latitude serves alone |
-| homie's internet down, homie running | homie stops its tunnel at 90 s; latitude promotes at 3 min; when homie's internet returns it sees the flag and stays fenced |
-| Tailscale between them broken, both online | Cloudflare still sees homie: no promotion |
-| Cloudflare API unreachable | no promotion; homie stops its own connector (latitude's keeps serving on homie's database) |
+| homie down (power, crash) | the site is down until homie is back (the public DNS points at homie). The watchdog emails at 3 min and when homie answers again; homie comes back unfenced and serves. If homie will not come back: "Manual failover" |
+| homie's internet down, homie running | homie stops its tunnel at 90 s; the watchdog emails at 3 min; when homie's internet returns the guard restarts the tunnel and nothing else changed |
+| Tailscale between them broken, both online | Cloudflare still sees homie: not counted as gone, no email |
+| Cloudflare API unreachable | not counted as gone; homie stops its own connector, which is only the witness (the public path is the A records to homie, unaffected) |
 | a release is running (`/srv/mizan/deploy.lock` held) | the guard starts nothing: the release is moving traffic between the two API slots, and a `docker start` in the middle of that is what logged "marked for removal" |
 
 Still on homie only: uploads (NFS) and mail. After a failover they're unavailable until homie is back.
@@ -63,10 +73,29 @@ install -m 755 mizan-guard.sh /usr/local/sbin/ && install -m 644 mizan-guard.ser
 systemctl daemon-reload && systemctl enable --now mizan-guard
 ```
 
-Check without changing anything: `mizan-db-watchdog.sh --once` (latitude; `SIMULATE_GONE=1` also
-prints what a failover would do) and `mizan-guard.sh --status` (homie; it names the API container
-it watches - the slot in `/srv/mizan/active-slot` - and whether a release is running). Logs: `journalctl -u
-mizan-db-watchdog` / `-u mizan-guard`.
+Check without changing anything: `mizan-db-watchdog.sh --once` (latitude; it says whether automatic
+promotion is on; `SIMULATE_GONE=1` also prints what a failover would do) and `mizan-guard.sh --status`
+(homie; it names the API container it watches - the slot in `/srv/mizan/active-slot` - and whether a
+release is running). Logs: `journalctl -u mizan-db-watchdog` / `-u mizan-guard`.
+
+`AUTO_PROMOTE` in `/etc/mizan-failover.env` on latitude is `0` (or absent). Set it to `1` only once
+latitude can serve on its own: the cluster's `api`, `web` and `tunnel` run the current release as
+part of every release, and the public DNS reaches latitude when homie is gone. Neither is true today
+(`deploy/k3s/README.md`).
+
+Turning automatic promotion off on a latitude that runs an older copy of the watchdog (2026-12-25):
+
+```bash
+# latitude, as root, from a checkout of this repo
+systemctl disable --now mizan-db-watchdog          # takes effect at once; the standby keeps streaming
+install -m 755 deploy/failover/mizan-db-watchdog.sh /usr/local/sbin/
+install -m 644 deploy/failover/mizan-db-watchdog.service /etc/systemd/system/
+sed -i '/^AUTO_PROMOTE=/d' /etc/mizan-failover.env   # the default is off
+systemctl daemon-reload && systemctl enable --now mizan-db-watchdog
+systemctl disable --now mizan-edge-guard           # nothing to guard while latitude does not serve
+mizan-db-watchdog.sh --once                        # "... automatic promotion: off"
+journalctl -u mizan-db-watchdog -n 5               # "after 180s gone: email only, automatic promotion is off"
+```
 
 The standby was made with:
 
@@ -76,6 +105,29 @@ docker run --rm --network host -v /home/ammar/mizan-standby-data:/var/lib/postgr
 docker run -d --name mizan-postgres-standby --restart unless-stopped -e PGDATA=/var/lib/postgresql/data \
   -v /home/ammar/mizan-standby-data:/var/lib/postgresql/data -p 127.0.0.1:15432:5432 postgres:18-alpine
 ```
+
+## Manual failover (homie will not come back)
+
+Not rehearsed: written from this repo on 2026-12-25. Promote only when homie is gone for longer than
+the steps below take, because afterwards homie is fenced and switching back is the next section.
+
+1. Confirm homie is gone: the "homie looks down" email, `mizan-db-watchdog.sh --once` on latitude
+   (`homie db: down, homie on cloudflare: offline`), and https://status.allmizan.live.
+2. Bring the cluster up on homie's last release: the commit is the last successful run of
+   `.github/workflows/deploy-server.yml` (homie's `/srv/mizan/.env` is out of reach). Migrations only
+   ever run on homie, so the cluster must run exactly that commit.
+   `sed "s/:MIZAN_TAG/:<commit>/" deploy/k3s/mizan.yaml | kubectl apply -f -`, then
+   `kubectl -n mizan scale deploy/api deploy/web --replicas=1` and
+   `kubectl -n mizan rollout status deploy/api`.
+3. Promote: `mizan-db-watchdog.sh --promote` prints the plan; `mizan-db-watchdog.sh --promote --yes`
+   writes the flag, promotes the standby and points the `postgres` Service at latitude.
+4. Route the public traffic to latitude: `kubectl -n mizan scale deploy/tunnel --replicas=1`, and in
+   Cloudflare DNS replace the proxied A records of `allmizan.live` and `*.allmizan.live` (homie's IP)
+   with proxied CNAMEs to the `mizan-homie` tunnel (`<tunnel id>.cfargotunnel.com`). Until then the
+   public hosts still resolve to homie.
+5. Check: `curl -s https://api.allmizan.live/api/version` names the commit from step 2 and
+   `curl -s https://api.allmizan.live/api/health` answers `"status":"ok"`. Uploads (NFS from homie)
+   and mail stay unavailable until homie is back.
 
 ## After a failover (manual)
 
@@ -97,6 +149,11 @@ latitude is the primary and homie is fenced. To make homie the primary again, du
 
 ## The edge guard (latitude's link to the database)
 
+Not in use while latitude does not serve (2026-12-25): latitude's connector stays at 0 replicas, so
+there is nothing to guard, and the guard could put back a connector it once took out, in front of an
+API that is not running. Disable it on latitude (`systemctl disable --now mizan-edge-guard`); the
+description below is for when latitude serves again.
+
 Cloudflare spreads requests between homie's connector and latitude's. latitude's API reaches the database
 on homie over Tailscale, so while that link is slow (it was seen on a relayed path at 2 to 3 seconds per
 round trip) about half of all requests hang or time out, and long jobs such as `measure_storage` fail
@@ -108,10 +165,10 @@ the tunnel while it is bad:
 - **back:** 12 probes in a row at 150 ms or less (3 minutes);
 - it only restores what it removed (`/var/lib/mizan/edge-guard-down`), never overrides a manual scale, and does nothing once latitude is the primary (`/var/lib/mizan/promoted`): then latitude must serve;
 - an email goes out on each change; `touch /var/lib/mizan/edge-guard-off` stands the guard down;
-- a release re-applies the manifest (tunnel at 1 replica); if the link is still bad the guard removes the connector again within a minute.
+- no release applies the manifest (`deploy/k3s/README.md`); if someone scales the connector up while the link is bad, the guard removes it again within a minute.
 
 If homie itself is down the probe fails too, so the guard also takes latitude out; that is harmless (the
-site has no database anyway) and the watchdog's promotion puts the connector back.
+site has no database anyway) and a promotion puts the connector back.
 
 Install: `install -m 755 mizan-edge-guard.sh /usr/local/sbin/ && install -m 644 mizan-edge-guard.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now mizan-edge-guard`.
 Check: `mizan-edge-guard.sh --once`. Test the decisions: `EDGE_FAKE_MS=900 DRY_RUN=1 INTERVAL=1 SLOW_CYCLES=2 mizan-edge-guard.sh`.
