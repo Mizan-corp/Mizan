@@ -17,10 +17,17 @@ page; writes carry the session's CSRF token (`docs/SECURITY_STANDARDS.md` §1a).
 no bearer token and no ERP session. The cookie is `Secure`, which browsers accept over plain http
 only on `localhost`: open the local panel at http://localhost:5175, not at a LAN address.
 
-After the password comes a second step: a code from an authenticator app. The first sign-in sets
-it up (a QR code, then ten one-time recovery codes). Lost phone: sign in with a recovery code, or
-ask a teammate to reset your second step on the Team page. With no teammate, use the SQL in
-`docs/SECURITY_STANDARDS.md` §1a (locally: `python manage.py db psql`).
+After the password comes a second step. The password alone never opens the panel.
+- **No authenticator app yet:** a 6-digit code goes to your **staff address**, and that sign-in offers
+  to set up an app (a QR code, then ten one-time recovery codes). Set it up: from then on sign-in asks
+  for the app's code.
+- **Your staff address** is set by a teammate on the Team page (with a code from their own app) or by
+  the operator with the SQL in `docs/SECURITY_STANDARDS.md` §1a. You can't set your own. It must not
+  be your owner account's address: the owner panel can change that one. Locally, the first run's
+  `platform` account gets `platform@mizan.localhost`, and its codes land in Mailpit
+  (http://localhost:8025). A teammate you add has no address until you set one.
+- **Lost phone:** sign in with a recovery code, or ask a teammate to reset your app on the Team page;
+  you're back to emailed codes. With no teammate, use the SQL in §1a (locally: `python manage.py db psql`).
 
 ## Pages
 
@@ -31,7 +38,7 @@ ask a teammate to reset your second step on the Team page. With no teammate, use
 | **Billing** | Invoices (mark paid with a transfer reference) and upgrade requests |
 | **Activity** | The audit log of every change made here, as sentences |
 | **Website** | allmizan.live's own visit counters (ADR-016): page views per day, pages, languages, referring sites, WhatsApp/phone clicks, demo requests and signups. Cookieless counts, no visitor data |
-| **Team** | Who can use this panel; give or remove access; who has set up the second step; reset a teammate's, or make new recovery codes for yourself (each takes a current code from your app) |
+| **Team** | Who can use this panel and their staff addresses; give or remove access, set a teammate's address, see who has set up an app, reset a teammate's app, set up your own or make new recovery codes. Giving access and the owner actions on a platform admin's owner account take your code (from your app, or emailed while you have none); setting an address and resetting an app take an app code |
 | **System** | Live database health, migration status and stored records |
 
 Every number comes from the database. Every change is written to the activity log,

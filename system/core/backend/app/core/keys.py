@@ -31,6 +31,7 @@ ADMIN_STEP = "mizan/jwt/admin-step/v1"      # the admin sign-in's challenge betw
 ADMIN_CSRF = "mizan/admin-csrf/v1"          # the admin panel's CSRF token, an HMAC of its session's id (E1-12)
 ADMIN_TWO_STEP = "mizan/admin-two-step/v1"  # seals admins' authenticator keys (Fernet)
 ADMIN_RECOVERY = "mizan/admin-recovery/v1"  # keyed hash of admins' recovery codes
+ADMIN_EMAIL_CODE = "mizan/admin-email-code/v1"  # keyed hash of the codes emailed to admins' staff addresses
 OWNER_CODE = "mizan/owner-code/v1"          # keyed hash of the codes emailed to owners
 SIGNED_LINK = "mizan/signed-link/v1/"       # + the link's purpose (app/framework/signed.py)
 DEV_LICENCE = "mizan/dev-licence/v1"        # licences of stacks without LICENSE_SIGNING_KEY (never production)

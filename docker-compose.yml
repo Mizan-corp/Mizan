@@ -41,6 +41,9 @@ services:
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-mailpit}
       EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-1025}
       EMAIL_SMTP_TLS: ${EMAIL_SMTP_TLS:-false}
+      # The first run's admin-panel account gets this staff address, so its sign-in codes land in
+      # Mailpit too (app/db/bootstrap.py; on a server the operator sets it: SECURITY_STANDARDS.md §1a).
+      MIZAN_PLATFORM_EMAIL: ${MIZAN_PLATFORM_EMAIL:-platform@mizan.localhost}
       FIREBASE_CREDENTIALS: /app/firebase-service-account.json
     volumes:
       - ./system/erp/backend:/app
