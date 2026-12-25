@@ -12,6 +12,7 @@ doubles the stock).
 """
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -32,7 +33,7 @@ from app.activities.general.modules.inventory.models.product import (
 )
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.activities.general.modules.inventory.schemas.product import PRICE_MAX, QTY_MAX
+from app.activities.general.modules.inventory.schemas.product import LEAD_DAYS_MAX, PRICE_MAX, QTY_MAX
 from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate
 from app.activities.general.modules.inventory.services import stock as stock_service
 from app.activities.general.modules.inventory.services.products import (
@@ -43,7 +44,7 @@ from app.activities.general.modules.inventory.services.products import (
 from app.platform.audit.service import log as audit_log
 from app.platform.imports.engine import Row, summary_of
 from app.platform.imports.spec import Column, Msg, Option
-from app.platform.imports.values import normalize_name
+from app.platform.imports.values import normalize_name, to_ascii_digits
 from app.platform.permissions.access import can
 
 OPENING_NOTE = "رصيد افتتاحي — استيراد من ملف"
@@ -115,7 +116,31 @@ def base_columns() -> list[Column]:
                aliases=("السعر القديم", "سعر قبل الخصم", "compare at price", "compare at", "was price", "old price"),
                help="اختياري: سعرك انت قبل الخصم. بيظهر في الموقع مشطوب لو أعلى من سعر البيع.",
                help_en="Optional: your own price before the discount. The site shows it struck through when it is above the price."),
+        Column("lead_days", "مدة التجهيز لو مش متوفر", "Preparation time when out of stock", max_length=24,
+               example="2 لـ 4", aliases=("مدة التجهيز", "مدة التوريد", "lead time", "lead days", "preparation time", "backorder days"),
+               help="اختياري: كام يوم الصنف بياخد عشان يجهز لو اتباع وهو مش في المخزن، زي «3» أو «2 لـ 4». "
+                    "الموقع بيضيفها على أيام التوصيل. فاضي: الموقع ما بيوعدش بميعاد ليه.",
+               help_en="Optional: how many days the product takes to get ready when it is sold without stock, like "
+                       "«3» or «2 to 4». The site adds it to the delivery days. Empty: the site promises no day for it."),
     ]
+
+
+_DAYS = re.compile(r"^(?:من\s*)?(\d{1,2})(?:\s*(?:-|\u2013|\u2014|لـ|ل|إلى|الى|to)\s*(\d{1,2}))?"
+                   r"(?:\s*(?:يوم|أيام|ايام|days?))?$", re.IGNORECASE)
+LEAD_DAYS_BAD = Msg("«مدة التجهيز لو مش متوفر» لازم تكون عدد أيام زي «3» أو «2 لـ 4» (لحد 90 يوم)",
+                         "«Preparation time when out of stock» must be days, like «3» or «2 to 4» (up to 90 days)")
+
+
+def parse_lead_days(value: str) -> tuple[int, int]:
+    """«3» → (3, 3), «2 لـ 4» / "2-4" / "2 to 4 days" → (2, 4); ValueError otherwise."""
+    m = _DAYS.match(to_ascii_digits(str(value)).strip())
+    if m is None:
+        raise ValueError(value)
+    lo = int(m.group(1))
+    hi = int(m.group(2)) if m.group(2) is not None else lo
+    if hi < lo or hi > LEAD_DAYS_MAX:
+        raise ValueError(value)
+    return lo, hi
 
 
 @dataclass
@@ -303,6 +328,11 @@ class ProductImporter:
             if key not in ctx.brands:
                 ctx.new_brands.setdefault(key, brand)
             row.data["brand"] = key
+        if v.get("lead_days"):
+            try:
+                row.data["lead_days"] = parse_lead_days(v["lead_days"])
+            except ValueError:
+                row.errors.append(LEAD_DAYS_BAD)
         self._check_fields(ctx, row)
         self._check_opening(ctx, row)
 
@@ -466,6 +496,8 @@ class ProductImporter:
                         slug=row.data.get("slug"), description=v.get("description"),
                         brand_id=ctx.brands.get(row.data.get("brand")) if row.data.get("brand") else None,
                         compare_at_price=v.get("compare_at_price") or None,
+                        lead_days_min=(row.data.get("lead_days") or (None, None))[0],
+                        lead_days_max=(row.data.get("lead_days") or (None, None))[1],
                         extra=await _clean_extra(db, row.data.get("extra") or {}))
             db.add(p)
             await db.flush()
@@ -490,6 +522,10 @@ class ProductImporter:
                 changes["brand_id"] = ctx.brands[row.data["brand"]]
             if v.get("compare_at_price") and v["compare_at_price"] != p.compare_at_price:
                 changes["compare_at_price"] = v["compare_at_price"]
+            if row.data.get("lead_days"):
+                lo, hi = row.data["lead_days"]
+                if (lo, hi) != (p.lead_days_min, p.lead_days_max):
+                    changes["lead_days_min"], changes["lead_days_max"] = lo, hi
             if row.data.get("extra"):
                 from app.framework.fields import clean_extra
                 from app.framework.hooks import workspace_activity

@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # VAT codes (ADR-014 D6); the rates are in app/platform/settings/vat.py.
 TaxCode = Literal["standard", "zero", "exempt"]
@@ -13,6 +13,26 @@ TaxCode = Literal["standard", "zero", "exempt"]
 PRICE_MAX = Decimal("9999999999")  # Numeric(12, 2)
 QTY_MAX = Decimal("999999999")  # Numeric(12, 3)
 _TRIM = {"str_strip_whitespace": True}
+
+LEAD_DAYS_MAX = 90
+LEAD_DAYS_ORDER = "مدة التجهيز: «من» لازم تكون أقل من «إلى» أو زيها."
+
+
+class _LeadDays(BaseModel):
+    """How long the product takes to get ready when it is sold without stock, in days (from-to);
+    one of the two alone means that many days."""
+    lead_days_min: int | None = Field(None, ge=0, le=LEAD_DAYS_MAX)
+    lead_days_max: int | None = Field(None, ge=0, le=LEAD_DAYS_MAX)
+
+    @model_validator(mode="after")
+    def _one_range(self):
+        if self.lead_days_min is None and self.lead_days_max is not None:
+            self.lead_days_min = self.lead_days_max
+        elif self.lead_days_max is None and self.lead_days_min is not None:
+            self.lead_days_max = self.lead_days_min
+        if self.lead_days_min is not None and self.lead_days_max < self.lead_days_min:
+            raise ValueError(LEAD_DAYS_ORDER)
+        return self
 
 
 class CategoryCreate(BaseModel):
@@ -45,7 +65,7 @@ class SubcategoryOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class ProductCreate(BaseModel):
+class ProductCreate(_LeadDays):
     model_config = _TRIM
     # Optional (INV-9): a workspace that hasn't made categories yet can still add products.
     # The category is the filing; the subcategory, when given, refines it and must belong to it
@@ -85,7 +105,7 @@ class ProductCreate(BaseModel):
     extra: dict = Field(default_factory=dict)
 
 
-class ProductUpdate(BaseModel):
+class ProductUpdate(_LeadDays):
     model_config = _TRIM
     name: str | None = Field(None, min_length=1, max_length=256)
     name_en: str | None = Field(None, max_length=256)
@@ -125,6 +145,8 @@ class ProductUpdate(BaseModel):
     # The product's own warranty line on its website page; "" clears it.
     warranty: str | None = Field(None, max_length=160)
     warranty_en: str | None = Field(None, max_length=160)
+    # lead_days_* null keep the preparation time; this takes it off.
+    clear_lead_days: bool = False
     description: str | None = Field(None, max_length=5000)
     tax_code: TaxCode | None = None
     # Values of the fields the activity's variants and the workspace add (framework/fields.py).
@@ -166,6 +188,8 @@ class ProductOut(BaseModel):
     compare_at_price: Decimal | None = None
     warranty: str | None = None
     warranty_en: str | None = None
+    lead_days_min: int | None = None
+    lead_days_max: int | None = None
     created_at: datetime
     updated_at: datetime
     extra: dict = Field(default_factory=dict)

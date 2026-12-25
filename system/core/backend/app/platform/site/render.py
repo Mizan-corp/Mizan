@@ -528,8 +528,8 @@ def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
         except (InvalidOperation, TypeError, ValueError):
             free = False
         cost = ("التوصيل مجاني" if ar else "Free delivery") if free else amount(charge)
-        from app.platform.site.shop_render import days_text
-        notes = [days_text(z.get("days_min"), z.get("days_max"), lang)]
+        from app.platform.site.delivery import zone_days_text
+        notes = [zone_days_text(z, lang)]
         if z.get("free_above") and not free:
             notes.append(f"مجاني للطلبات من {amount(z['free_above'])}" if ar
                          else f"Free on orders from {amount(z['free_above'])}")
@@ -537,8 +537,10 @@ def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
     shop = delivery.get("pickup")
     if isinstance(shop, dict):
         where = (shop.get("address_en") if not ar and shop.get("address_en") else shop.get("address")) or ""
+        from app.platform.site.delivery import pickup_days_text
         options.append(("pickup", "استلام من المحل" if ar else "Pickup at the shop",
-                        "من غير مصاريف" if ar else "No fee", where))
+                        "من غير مصاريف" if ar else "No fee",
+                        " · ".join(n for n in (where, pickup_days_text(delivery.get("lead"), lang)) if n)))
     if not options:
         return ""
     legend = "هتستلم إزاي؟" if ar else "How do you get it?"

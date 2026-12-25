@@ -234,9 +234,9 @@ ZONE = {"id": "z1", "name": "داخل السويس", "name_en": "Inside Suez", "
         "days_min": 1, "days_max": 2}
 
 
-def _pdp(delivery, lang="ar"):
+def _pdp(delivery, lang="ar", **extra):
     detail = {**card(P1, "ماوس", "265.00"), "gallery": [], "specs": [], "description": None, "category": None,
-              "related": [], "currency": "EGP"}
+              "related": [], "currency": "EGP", **extra}
     shop = {"blocks": {"n_detl01": detail}, "product_page": True, "shop_path": "/shop", "category_path": "/category",
             "delivery": delivery}
     return doc(page(node("n_detl01", "product_detail")), shop, route_kind="p", lang=lang)
@@ -247,7 +247,7 @@ def test_the_product_page_names_one_zone_and_counts_several_in_plain_words():
     one = {"zones": 1, "from": "50.00", "pickup": True, "pickup_address": "شارع الجيش",
            "pickup_address_en": "El Geish St", "list": [ZONE]}
     ar = _pdp(one)
-    assert "التوصيل داخل السويس بـ 50 ج.م" in ar and "يصلك خلال 1\u20132 يوم" in ar and "منطقة 1" not in ar
+    assert "التوصيل داخل السويس بـ 50 ج.م" in ar and "يصلك خلال 1\u20132 أيام" in ar and "منطقة 1" not in ar
     en = _pdp(one, "en")
     assert "Delivery inside Suez for 50 EGP" in en and "Arrives in 1\u20132 days" in en and "El Geish St" in en
     three = {"zones": 3, "from": "40.00", "pickup": False, "list": [
@@ -289,7 +289,7 @@ def test_the_checkout_summary_shows_the_chosen_delivery_and_the_total_for_each_c
         return (0, classes, types)
     assert specificity(show) > specificity(hide)
     ar = doc(tree, checkout=checkout)
-    assert "التوصيل · داخل السويس" in ar and "315 ج.م" in ar and "يصلك خلال 1\u20132 يوم" in ar
+    assert "التوصيل · داخل السويس" in ar and "315 ج.م" in ar and "يصلك خلال 1\u20132 أيام" in ar
 
 
 def test_the_cart_names_its_one_zone_and_the_confirmation_names_it_in_english():
@@ -351,8 +351,15 @@ def test_warranty_and_returns_lines_with_the_policies_link():
     assert '<a class="mz-lnk" href="/site/s/policies">السياسات</a>' in ar
     en = _pd("en", shop=shop)
     assert "1-year agent warranty" in en and "استرجاع خلال 14 يوم" in en and ">Policies</a>" in en
-    own = _pd(warranty="ضمان سنتين", shop=shop)
-    assert "ضمان سنتين" in own and "ضمان سنة من الوكيل" not in own
+    assert ar.count('href="/site/s/policies">السياسات</a>') == 2  # warranty and returns (sf3 trial)
+    # sf3 trial: the product's own warranty shows beside the shop's, not instead of it.
+    own = _pd(warranty="ضمان سنة", shop={**shop, "promises": {**promises, "warranty": "ضمان مكتوب على الفاتورة"}})
+    assert re.search(r"ضمان سنة <a[^>]*>السياسات</a>.*ضمان مكتوب على الفاتورة <a[^>]*>السياسات</a>.*"
+                     r"استرجاع خلال 14 يوم <a[^>]*>السياسات</a>", own, re.S)
+    assert own.count("ضمان سنة") == 1
+    same = _pd(warranty="ضمان سنة من الوكيل", shop=shop)
+    assert same.count(">ضمان سنة من الوكيل") == 1  # the same line once
+    assert "السياسات" not in _pd(warranty="ضمان سنة", shop={"promises": promises})  # no policies page: no link
     assert 'class="mz-pd-box"' not in _pd()
 
 
@@ -376,3 +383,103 @@ def test_the_phone_gallery_and_header_search_fit():
     css = (Path(render.__file__).parent / "assets" / "storefront.css").read_text()
     assert ".mz-sf .mz-header-search{order:9;flex:1 1 100%;" in css
     assert ".mz-sf .mz-header-rich .mz-header-main{min-height:60px;padding:8px 16px;gap:8px;flex-wrap:wrap}" in css
+
+
+ONE_ZONE = {"zones": 1, "from": "50.00", "pickup": True, "pickup_address": "شارع الجيش",
+            "pickup_address_en": "El Geish St", "list": [ZONE]}
+
+
+def test_a_product_sold_without_stock_promises_its_own_window():
+    # sf3 trial: «متاح بالطلب» items showed the zone's in-stock «يصلك خلال 1–2 يوم» while the shop
+    # needs 2–4 or 2–5 days for them. The window is the preparation time plus the zone's days.
+    lead = {"days_min": 1, "days_max": 2}
+    ar = _pdp(ONE_ZONE, lead=lead)
+    assert "يصلك خلال 2\u20134 أيام" in ar and "1\u20132 أيام" not in ar.split("يصلك خلال 2")[0]
+    assert "جاهز للاستلام خلال 1\u20132 أيام" in ar
+    en = _pdp(ONE_ZONE, "en", lead=lead)
+    assert "Arrives in 2\u20134 days" in en and "Ready to pick up in 1\u20132 days" in en
+    # Several zones: each one's window in the list.
+    two = {"zones": 2, "from": "40.00", "pickup": False,
+           "list": [ZONE, {**ZONE, "name": "العين السخنة", "name_en": "Ain Sokhna", "fee": "40.00", "days_min": 2, "days_max": 3}]}
+    many = _pdp(two, lead={"days_min": 1, "days_max": 3})
+    assert "يصلك خلال 2\u20135 أيام" in many and "يصلك خلال 3\u20136 أيام" in many
+    # In stock: the zone's own days, no pickup line.
+    plain = _pdp(ONE_ZONE)
+    assert "يصلك خلال 1\u20132 أيام" in plain and "جاهز للاستلام" not in plain
+
+
+def test_without_a_preparation_time_no_day_is_promised():
+    unknown = {"unknown": True}
+    ar = _pdp(ONE_ZONE, lead=unknown)
+    assert "يصلك" not in ar and "ميعاد التوصيل بنأكده معاك في التليفون" in ar
+    assert "ميعاد الاستلام بنأكده معاك في التليفون" in ar
+    en = _pdp(ONE_ZONE, "en", lead=unknown)
+    assert "Arrives" not in en and "We confirm the delivery date with you by phone" in en
+
+
+def test_the_cart_line_keeps_its_days_on_their_own_line():
+    # sf3 trial: "…pick it up at the shop for freeArrives in 1–2 days" / «مجانًايصلك».
+    from app.platform.site.render import SHOP_CSS
+    from app.platform.site.shop_render import cart_summary
+    cart = {"delivery_zone": {**ZONE, "charge": "50.00", "days_min": 2, "days_max": 4}, "delivery_pickup": True}
+    line = cart_summary(cart, "en")
+    assert "for free<small>Arrives in 2\u20134 days</small>" in line
+    assert ".mz-cart-delivery small{display:block;" in SHOP_CSS
+    phone = cart_summary({"delivery_zone": {**ZONE, "charge": "50.00", "days_min": None, "days_max": None,
+                                            "by_phone": True}}, "ar")
+    assert "<small>ميعاد التوصيل بنأكده معاك في التليفون</small>" in phone and "يصلك" not in phone
+
+
+def test_the_checkout_summary_shows_the_window_and_when_pickup_is_ready():
+    tree = page(node("n_chk001", "checkout"))
+    delivery = {"zones": [{**ZONE, "charge": "50.00", "days_min": 2, "days_max": 4}],
+                "pickup": {"enabled": True, "address": "شارع الجيش", "address_en": "El Geish St"},
+                "lead": {"days_min": 1, "days_max": 2}, "subtotal": "265.00", "currency": "EGP", "has_lines": True}
+    checkout = {"post_base": "/cart/s/checkout/checkout", "ordered": None, "delivery": delivery,
+                "summary": {"lines": [{"name": "Logitech B100", "qty": 1, "total": "265 EGP"}], "total": "265 EGP"}}
+    ar = doc(tree, checkout=checkout)
+    assert re.search(r"mz-co-sum-opt-0\">.*?يصلك خلال 2\u20134 أيام", ar)
+    assert re.search(r"mz-co-sum-opt-1\">.*?جاهز للاستلام خلال 1\u20132 أيام", ar)
+    # The delivery radio reads the same window (render._delivery_choices prints the zone's days).
+    assert re.search(r'class="mz-dopt-0".*?يصلك خلال 2\u20134 أيام', ar, re.S)
+    assert re.search(r'class="mz-dopt-1".*?شارع الجيش · جاهز للاستلام خلال 1\u20132 أيام', ar, re.S)
+    # No preparation time set: no day anywhere, the phone line instead.
+    phone = {**delivery, "zones": [{**ZONE, "charge": "50.00", "days_min": None, "days_max": None, "by_phone": True}],
+             "lead": {"unknown": True}}
+    ar = doc(tree, checkout={**checkout, "delivery": phone})
+    assert "يصلك" not in ar and "جاهز للاستلام" not in ar
+    assert re.search(r'class="mz-dopt-0".*?ميعاد التوصيل بنأكده معاك في التليفون', ar, re.S)
+    assert re.search(r'class="mz-dopt-1".*?ميعاد الاستلام بنأكده معاك في التليفون', ar, re.S)
+
+
+def test_days_read_the_way_allwirya_writes_them():
+    # sf3 trial: «1–2 أيام» (not «1–2 يوم»), the number agreeing for single values; "1–2 days".
+    from app.platform.site.delivery import days_text
+    ar = {(1, 2): "يصلك خلال 1\u20132 أيام", (2, 4): "يصلك خلال 2\u20134 أيام", (10, 14): "يصلك خلال 10\u201314 يوم",
+          (1, 1): "يصلك خلال يوم", (2, 2): "يصلك خلال يومين", (3, 3): "يصلك خلال 3 أيام", (11, 11): "يصلك خلال 11 يوم",
+          (0, 0): "يصلك في نفس اليوم", (0, 1): "يصلك في نفس اليوم أو تاني يوم", (None, None): ""}
+    for (lo, hi), want in ar.items():
+        assert days_text(lo, hi, "ar") == want, (lo, hi)
+    en = {(1, 2): "Arrives in 1\u20132 days", (1, 1): "Arrives in 1 day", (3, 3): "Arrives in 3 days"}
+    for (lo, hi), want in en.items():
+        assert days_text(lo, hi, "en") == want, (lo, hi)
+
+
+def test_the_window_rules():
+    from app.platform.site.delivery import pickup_days_text, with_lead
+    from app.activities.general.modules.inventory.storefront.stock import lead_of, longest
+    z = {"id": "z", "days_min": 1, "days_max": 2}
+    assert with_lead(z, None) is z
+    assert (with_lead(z, {"days_min": 1, "days_max": 3})["days_min"], with_lead(z, {"days_min": 1, "days_max": 3})["days_max"]) == (2, 5)
+    assert with_lead({"id": "z", "days_min": None, "days_max": None}, {"days_min": 1, "days_max": 3})["days_min"] is None
+    assert with_lead(z, {"unknown": True}) == {"id": "z", "days_min": None, "days_max": None, "by_phone": True}
+    assert pickup_days_text({"days_min": 0, "days_max": 0}, "ar") == ""
+    # One line: from stock, or the product's time, or unknown.
+    assert lead_of(5, 2, None, None) is None
+    assert lead_of(None, 1, 1, 3) == {"days_min": 1, "days_max": 3}
+    assert lead_of(1, 2, 2, None) == {"days_min": 2, "days_max": 2}  # counted below the quantity
+    assert lead_of(0, 1, None, None) == {"unknown": True}
+    # An order: its slowest line; unknown wins.
+    assert longest([None, {"days_min": 1, "days_max": 2}, {"days_min": 2, "days_max": 3}]) == {"days_min": 2, "days_max": 3}
+    assert longest([{"days_min": 1, "days_max": 2}, {"unknown": True}]) == {"unknown": True}
+    assert longest([None, None]) is None

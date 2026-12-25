@@ -5401,3 +5401,13 @@ MIGRATIONS.append(("v156_site_orders_exact", """
         END IF;
     END $$;
 """))
+
+MIGRATIONS.append(("v160_product_lead_days", """
+    -- How long a product sold without stock takes to get ready, in days (from-to): the shop's
+    -- delivery window for it is this plus the zone's days. Both NULL: not said, so the shop
+    -- promises no day for it and confirms by phone.
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS lead_days_min smallint
+        CHECK (lead_days_min IS NULL OR lead_days_min BETWEEN 0 AND 90);
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS lead_days_max smallint
+        CHECK (lead_days_max IS NULL OR lead_days_max BETWEEN 0 AND 90);
+"""))

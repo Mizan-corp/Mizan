@@ -52,8 +52,8 @@ export function feeText(z:Pick<DeliveryZone,'fee'|'free_above'>):string{
  return z.free_above&&fee>0?tf('{base} · مجاني من {above} ج.م',{base,above:trimMoney(z.free_above)}):base;
 }
 
-/** How long a delivery takes, the way the shop's pages say it (shop_render.days_text): «يصلك خلال
-    1–2 يوم», "Arrives in 1–2 days"; '' when the zone doesn't say. */
+/** How long a delivery takes, the way the shop's pages say it (site/delivery.py days_text): «يصلك خلال
+    1–2 أيام», "Arrives in 1–2 days"; '' when the zone doesn't say. */
 export function daysText(min:number|null|undefined,max:number|null|undefined,lang:'ar'|'en'=getUILang()==='en'?'en':'ar'):string{
  let lo=min??max,hi=max??min;
  if(lo==null||hi==null)return '';
@@ -63,7 +63,7 @@ export function daysText(min:number|null|undefined,max:number|null|undefined,lan
  if(lo===0)lo=hi;
  if(!ar)return lo!==hi?`Arrives in ${lo}\u2013${hi} days`:hi===1?'Arrives in 1 day':`Arrives in ${hi} days`;
  if(lo===hi)return hi===1?'يصلك خلال يوم':hi===2?'يصلك خلال يومين':hi<=10?`يصلك خلال ${hi} أيام`:`يصلك خلال ${hi} يوم`;
- return `يصلك خلال ${lo}\u2013${hi} `+(hi>=3&&hi<=10?'أيام':'يوم');
+ return `يصلك خلال ${lo}\u2013${hi} `+(hi<=10?'أيام':'يوم');
 }
 
 /** One line about what visitors get at checkout. */

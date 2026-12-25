@@ -273,6 +273,7 @@ a.mz-hero-feat:hover{outline:1px solid var(--sf-primary-on-dark)}
 .mz-cart-side .mz-cart-checkout{align-self:stretch;margin:0;text-align:center}
 .mz-cart-delivery{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:14px;line-height:1.55;color:var(--sf-muted)}
 .mz-cart-delivery .mz-sf-ic{color:var(--sf-link);flex:none}
+.mz-cart-delivery small{display:block;margin-top:2px;font-size:13px}
 @media (max-width:768px){
   .mz-cart.mz-cart-sf{grid-template-columns:minmax(0,1fr)}
   .mz-cart-side{position:static}

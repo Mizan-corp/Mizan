@@ -187,7 +187,7 @@ async def _rows(db, context, c: Consent, ids=None) -> list:
     return list((await db.execute(select(
         Product.id, Product.name, Product.name_en, Product.retail_price, Product.compare_at_price, Product.image_url,
         Product.brand_id, Product.category_id, Product.created_at, Product.stock_status, Product.allow_backorder,
-        Product.description, Product.warranty, Product.warranty_en,
+        Product.description, Product.warranty, Product.warranty_en, Product.lead_days_min, Product.lead_days_max,
     ).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(wanted)))).all())
 
 
@@ -452,8 +452,14 @@ async def read_detail(db, context, product_id: str, related: int = 4) -> dict | 
     # The product's own warranty line (v152), over the shop's on its page; v5 consent like the specs.
     warranty = (product_name_for_language(row.warranty or row.warranty_en, row.warranty_en, context.language)
                 if c.rich and (row.warranty or row.warranty_en) else None)
+    # How long it takes to get ready when it is sold without stock (v160): the delivery box adds it
+    # to each zone's days, or promises no day when it was never set. Read whether or not the shop
+    # shows availability: the days are printed either way.
+    from .stock import ON_ORDER, availability_for, lead_of
+    lead = (lead_of(None, 1, row.lead_days_min, row.lead_days_max)
+            if (await availability_for(db, context.tenant_id, [row]))[row.id] == ON_ORDER else None)
     return {**card, "gallery": gallery, "specs": specs, "description": description, "category": category,
-            "related": rel, "currency": c.currency, "warranty": warranty}
+            "related": rel, "currency": c.currency, "warranty": warranty, "lead": lead}
 
 
 async def read_rail(db, context, source: str = "new", category: str | None = None, limit: int = 8) -> list[dict]:

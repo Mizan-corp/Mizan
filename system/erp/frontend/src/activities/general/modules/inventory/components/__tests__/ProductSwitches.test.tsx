@@ -11,7 +11,7 @@ vi.mock("@/components/kit/switch", () => ({
   ),
 }));
 
-import { BackorderSwitch, TrackingSwitch } from "../ProductSwitches";
+import { LeadDaysField, BackorderSwitch, TrackingSwitch, leadDaysBody, leadDaysProblem } from "../ProductSwitches";
 
 afterEach(cleanup);
 
@@ -62,5 +62,32 @@ describe("the product backorder switch", () => {
     expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
     rerender(<BackorderSwitch id="b" value={true} onChange={() => {}} />);
     expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+describe("the preparation time when sold without stock (sf3 trial)", () => {
+  it("is from-to days; one number alone is that many days; empty clears it on an edit only", () => {
+    expect(leadDaysBody("2", "4", true)).toEqual({ lead_days_min: 2, lead_days_max: 4 });
+    expect(leadDaysBody("", "3", false)).toEqual({ lead_days_min: 3, lead_days_max: 3 });
+    expect(leadDaysBody(" ", "", true)).toEqual({ clear_lead_days: true });
+    expect(leadDaysBody("", "", false)).toEqual({});
+  });
+
+  it("names what is wrong in plain words", () => {
+    expect(leadDaysProblem("", "")).toBeNull();
+    expect(leadDaysProblem("1", "3")).toBeNull();
+    expect(leadDaysProblem("4", "2")).toContain("«من»");
+    expect(leadDaysProblem("91", "")).toContain("من 0 لـ 90");
+    expect(leadDaysProblem("x", "")).toContain("من 0 لـ 90");
+    expect(leadDaysProblem("٣", "٥")).toBeNull();
+    expect(leadDaysBody("٢", "٤", false)).toEqual({ lead_days_min: 2, lead_days_max: 4 });
+  });
+
+  it("reports both boxes and says what the site does with it", () => {
+    const onChange = vi.fn();
+    render(<LeadDaysField id="d" min="1" max="" onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText("مدة التجهيز: إلى"), { target: { value: "3" } });
+    expect(onChange).toHaveBeenCalledWith("1", "3");
+    expect(screen.getByText(/الموقع بيضيف المدة دي على أيام التوصيل/)).toBeTruthy();
   });
 });

@@ -209,4 +209,30 @@ describe('«الضمان والاسترجاع»',()=>{
   await waitFor(()=>expect(sent).toEqual([{warranty:'ضمان سنة من الوكيل',warranty_en:null,returns:null,returns_en:null}]));
   expect(await screen.findByText('اتحفظ ✓')).toBeTruthy();
  });
+ it('lets every product be sold without stock at once, with how many and one preparation time (sf3 trial)',async()=>{
+  routes['GET /site/module-settings/inventory/simple/backorder']=()=>({json:{products:12,allowed:2,tracked:3,with_days:0}});
+  routes['PUT /site/module-settings/inventory/simple/backorder']=()=>({json:{products:12,allowed:12,tracked:3,with_days:12,changed:12}});
+  mount();
+  const button=await screen.findByRole('button',{name:'اسمح بالبيع لو مش متوفر لكل المنتجات (12)'}) as HTMLButtonElement;
+  expect(screen.getByText('2 من 12 منتج مسموح بيعهم لو خلصوا من المخزن.')).toBeTruthy();
+  const [from,to]=screen.getAllByRole('textbox').filter(x=>(x as HTMLInputElement).inputMode==='numeric');
+  fireEvent.change(to,{target:{value:'4'}});
+  fireEvent.change(from,{target:{value:'5'}});
+  expect(button.disabled).toBe(true);
+  expect(screen.getByRole('alert').textContent).toContain('مدة التجهيز');
+  fireEvent.change(from,{target:{value:'2'}});
+  fireEvent.click(button);
+  await waitFor(()=>expect(put('/site/module-settings/inventory/simple/backorder').map(c=>c.body)).toEqual([{days_min:2,days_max:4}]));
+  expect(await screen.findByText('اتغيّر 12 منتج ✓')).toBeTruthy();
+  expect(screen.getByText('12 من 12 منتج مسموح بيعهم لو خلصوا من المخزن.')).toBeTruthy();
+ });
+ it('reads the bulk days: empty is none, one number is that many days, out of order is refused',async()=>{
+  const {bulkDays}=await import('./BackorderCard');
+  expect(bulkDays('','')).toEqual({days_min:null,days_max:null});
+  expect(bulkDays('3','')).toEqual({days_min:3,days_max:3});
+  expect(bulkDays(' 2','5 ')).toEqual({days_min:2,days_max:5});
+  expect(bulkDays('5','2')).toBe('bad');
+  expect(bulkDays('91','')).toBe('bad');
+  expect(bulkDays('x','')).toBe('bad');
+ });
 });

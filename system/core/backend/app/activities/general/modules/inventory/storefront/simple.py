@@ -450,3 +450,63 @@ async def put_display(data: DisplayIn, db: AsyncSession = Depends(get_db),
               audit_details(records, plan))
     await db.commit()
     return await view(db, tid, await load_records(db, tid))
+
+
+# ── Selling without stock, for the whole shop (sf3 trial) ───────────────────────────────────
+
+class BackorderIn(BaseModel):
+    """«اسمح بالبيع لو مش متوفر» for every active product, and optionally one preparation time
+    for all of them (products.lead_days_*); empty days leave each product's own."""
+    model_config = ConfigDict(extra="forbid")
+    days_min: int | None = Field(default=None, ge=0, le=90)
+    days_max: int | None = Field(default=None, ge=0, le=90)
+
+
+LEAD_DAYS_ORDER_TEXT = "مدة التجهيز: «من» لازم تكون أقل من «إلى» أو زيها."
+
+
+async def backorder_view(db: AsyncSession, tid: uuid.UUID) -> dict:
+    where = (Product.tenant_id == tid, Product.is_active.is_(True))
+    row = (await db.execute(select(
+        func.count(), func.count().filter(Product.allow_backorder.is_(True)),
+        func.count().filter(Product.stock_status == "tracked"),
+        func.count().filter(Product.lead_days_min.is_not(None)),
+    ).where(*where))).one()
+    return {"products": int(row[0]), "allowed": int(row[1]), "tracked": int(row[2]), "with_days": int(row[3])}
+
+
+@router.get("/backorder")
+async def get_backorder(db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.manage")),
+                        __=Depends(require_perm("inventory"))):
+    """How many active products there are, how many may be sold without stock, how many count
+    their stock (the switch only matters for those), and how many say how long they take."""
+    return await backorder_view(db, await _workspace(db))
+
+
+@router.put("/backorder")
+async def put_backorder(data: BackorderIn, db: AsyncSession = Depends(get_db),
+                        user=Depends(require_perm("site.manage")), __=Depends(require_perm("inventory"))):
+    """The per-product «السماح بالبيع عند نفاد المخزون» turned on for every active product at once,
+    with the preparation time when given. One audit row with how many products changed."""
+    from sqlalchemy import update
+
+    from app.platform.audit.service import log
+
+    lo = data.days_min if data.days_min is not None else data.days_max
+    hi = data.days_max if data.days_max is not None else data.days_min
+    if lo is not None and hi < lo:
+        raise HTTPException(422, LEAD_DAYS_ORDER_TEXT)
+    tid = await _workspace(db)
+    where = (Product.tenant_id == tid, Product.is_active.is_(True))
+    values: dict = {"allow_backorder": True}
+    changed = Product.allow_backorder.is_not(True)
+    if lo is not None:
+        values.update(lead_days_min=lo, lead_days_max=hi)
+        changed = or_(changed, Product.lead_days_min.is_distinct_from(lo), Product.lead_days_max.is_distinct_from(hi))
+    result = await db.execute(update(Product).where(*where, changed).values(**values)
+                              .execution_options(synchronize_session=False))
+    count = int(result.rowcount or 0)
+    await log(db, "product", "bulk_backorder", user.id, getattr(user, "full_name", None), None,
+              {"changed": count, "days_min": lo, "days_max": hi}, "البيع لو مش متوفر لكل المنتجات")
+    await db.commit()
+    return {**await backorder_view(db, tid), "changed": count}

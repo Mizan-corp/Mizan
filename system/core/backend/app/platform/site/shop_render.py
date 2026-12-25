@@ -682,32 +682,9 @@ def areas_text(n: int, lang: str) -> str:
 
 
 def days_text(days_min, days_max, lang: str) -> str:
-    """How long a delivery takes, as the owner set it for the zone; "" when not set.
-    «يصلك في نفس اليوم», «يصلك خلال يومين», «يصلك خلال 1–2 يوم», «يصلك خلال 3–5 أيام»."""
-    try:
-        lo = int(days_min) if days_min is not None else None
-        hi = int(days_max) if days_max is not None else lo
-    except (TypeError, ValueError):
-        return ""
-    if lo is None and hi is None:
-        return ""
-    lo = hi if lo is None else lo
-    ar = _is_ar(lang)
-    if hi == 0:
-        return "يصلك في نفس اليوم" if ar else "Arrives the same day"
-    if lo == 0 and hi == 1:
-        return "يصلك في نفس اليوم أو تاني يوم" if ar else "Arrives the same or the next day"
-    if lo == 0:
-        lo = hi
-    if not ar:
-        return f"Arrives in {lo}\u2013{hi} days" if lo != hi else ("Arrives in 1 day" if hi == 1 else f"Arrives in {hi} days")
-    if lo == hi:
-        if hi == 1:
-            return "يصلك خلال يوم"
-        if hi == 2:
-            return "يصلك خلال يومين"
-        return f"يصلك خلال {hi} أيام" if hi <= 10 else f"يصلك خلال {hi} يوم"
-    return f"يصلك خلال {lo}\u2013{hi} " + ("أيام" if 3 <= hi <= 10 else "يوم")
+    """How long a delivery takes (site.delivery.days_text): «يصلك خلال 1–2 أيام»; "" when not set."""
+    from app.platform.site.delivery import days_text as _days_text
+    return _days_text(days_min, days_max, lang)
 
 
 def fee_text(zone: dict, lang: str, currency: str = "EGP") -> str:
@@ -738,21 +715,23 @@ def free_above_text(zone: dict, lang: str, currency: str = "EGP") -> str:
 
 
 def _promise_rows(lang: str, p: dict | None) -> list[str]:
-    """The shop's warranty and returns lines (a product's own warranty over the shop's), each only
-    when the owner wrote one, with a link to the policies page when the site has one."""
+    """The warranty and returns lines, each only when the owner wrote it: the product's own
+    warranty and the shop's (both: allwirya.live shows «ضمان سنة» and «ضمان مكتوب على الفاتورة»),
+    then the returns line; each ends with a link to the policies page when the site has one."""
     shop = _shop()
     lines = (shop.get("promises") if shop else None) or {}
     en = not _is_ar(lang)
     pick = (lambda k: (lines.get(k + "_en") if en and lines.get(k + "_en") else lines.get(k)) or None)
     own = (p or {}).get("warranty") if isinstance((p or {}).get("warranty"), str) else None
-    rows = []
-    for icon, text in (("shield", own or pick("warranty")), ("returns", pick("returns"))):
-        if isinstance(text, str) and text.strip():
-            rows.append(f'<div class="mz-pd-row">{_g(icon)}<p dir="auto">{R._esc(text.strip())}</p></div>')
     href = shop.get("policies_href") if shop else None
-    if rows and isinstance(href, str) and href.startswith("/"):
-        rows[-1] = rows[-1].replace("</p></div>", f' <a class="mz-lnk" href="{R._esc(_link(href))}">'
-                                    f'{R._esc(_t(lang, "policies"))}</a></p></div>')
+    link = (f' <a class="mz-lnk" href="{R._esc(_link(href))}">{R._esc(_t(lang, "policies"))}</a>'
+            if isinstance(href, str) and href.startswith("/") else "")
+    texts, rows = [], []
+    for icon, text in (("shield", own), ("shield", pick("warranty")), ("returns", pick("returns"))):
+        text = text.strip() if isinstance(text, str) else ""
+        if text and text not in texts:
+            texts.append(text)
+            rows.append(f'<div class="mz-pd-row">{_g(icon)}<p dir="auto">{R._esc(text)}{link}</p></div>')
     return rows
 
 
@@ -785,13 +764,16 @@ def _delivery_box(lang: str, p: dict | None = None) -> str:
         rows = _promise_rows(lang, p)
         return (f'<section class="mz-pd-box" aria-label="{R._esc(_t(lang, "delivery_box"))}">{"".join(rows)}</section>'
                 if rows else "")
+    from app.platform.site.delivery import pickup_days_text, with_lead, zone_days_text
     currency = (_ctx().get("currency") or "EGP")
     rows = []
-    zones = [z for z in info.get("list") or [] if isinstance(z, dict)]
+    # Sold without stock (sf3 trial): the zone's days plus the product's preparation time, or no
+    # day at all when that time was never set.
+    lead = (p or {}).get("lead") if isinstance((p or {}).get("lead"), dict) else None
+    zones = [with_lead(z, lead) for z in info.get("list") or [] if isinstance(z, dict)]
     if len(zones) == 1:
         z = zones[0]
-        small = " · ".join(x for x in (days_text(z.get("days_min"), z.get("days_max"), lang),
-                                       free_above_text(z, lang, currency)) if x)
+        small = " · ".join(x for x in (zone_days_text(z, lang), free_above_text(z, lang, currency)) if x)
         rows.append(f'<div class="mz-pd-row">{_g("truck")}<p dir="auto">{R._esc(zone_line(z, lang, currency))}'
                     + (f'<small>{R._esc(small)}</small>' if small else "") + '</p></div>')
     elif zones:
@@ -801,16 +783,17 @@ def _delivery_box(lang: str, p: dict | None = None) -> str:
                 else f"Delivery {areas_text(len(zones), lang)}, from {low}")
         items = []
         for z in zones:
-            extra = " · ".join(x for x in (days_text(z.get("days_min"), z.get("days_max"), lang),
-                                           free_above_text(z, lang, currency)) if x)
+            extra = " · ".join(x for x in (zone_days_text(z, lang), free_above_text(z, lang, currency)) if x)
             items.append(f'<li><span dir="auto">{R._esc(zone_name(z, lang))}</span><bdi>{R._esc(fee_text(z, lang, currency))}</bdi>'
                          + (f'<small dir="auto">{R._esc(extra)}</small>' if extra else "") + '</li>')
         rows.append(f'<div class="mz-pd-row">{_g("truck")}<details class="mz-pd-zones"><summary>{R._esc(head)}</summary>'
                     f'<ul>{"".join(items)}</ul></details></div>')
     if info.get("pickup"):
         address = info.get("pickup_address_en") if not _is_ar(lang) and info.get("pickup_address_en") else info.get("pickup_address")
+        ready = pickup_days_text(lead, lang)
         rows.append(f'<div class="mz-pd-row">{_g("store")}<p>{R._esc(_t(lang, "pickup"))}'
-                    + (f'<small dir="auto">{R._esc(address)}</small>' if address else "") + '</p></div>')
+                    + (f'<small dir="auto">{R._esc(address)}</small>' if address else "")
+                    + (f'<small>{R._esc(ready)}</small>' if ready else "") + '</p></div>')
     rows.append(f'<div class="mz-pd-row">{_g("cash")}<p>{R._esc(_t(lang, "cod"))}</p></div>')
     rows += _promise_rows(lang, p)
     return f'<section class="mz-pd-box" aria-label="{R._esc(_t(lang, "delivery_box"))}">{"".join(rows)}</section>'
@@ -1118,8 +1101,9 @@ def cart_summary(cart: dict, lang: str) -> str:
     fee = cart.get("delivery_from")
     small = ""
     if isinstance(one, dict):
+        from app.platform.site.delivery import zone_days_text
         text = zone_line(one, lang, cart.get("currency") or "EGP")
-        small = days_text(one.get("days_min"), one.get("days_max"), lang)
+        small = zone_days_text(one, lang)
     elif isinstance(fee, str) and fee:
         text = _t(lang, "delivery_from", fee=fee)
     elif cart.get("delivery_choice"):
@@ -1163,6 +1147,7 @@ def _summary_aside(summary: dict | None, lang: str, delivery=None) -> str:
         return (f'<aside class="mz-co-sum" aria-label="{R._esc(_t(lang, "summary"))}"><h2>{R._esc(_t(lang, "summary"))}</h2>'
                 f'<ul>{rows}</ul><p class="mz-co-sum-total"><span>{R._esc(_t(lang, "subtotal"))}</span>'
                 f'<bdi>{R._esc(summary.get("total") or "")}</bdi></p></aside>')
+    from app.platform.site.delivery import pickup_days_text, zone_days_text
     currency = delivery.get("currency") if isinstance(delivery.get("currency"), str) else "EGP"
     blocks, css = [], [".mz-co-sum-opt{display:none}.mz-co-sum-opt-0{display:block}",
                        ".mz-checkout-sf:has(.mz-delivery input:checked) .mz-co-sum-opt{display:none}"]
@@ -1178,7 +1163,7 @@ def _summary_aside(summary: dict | None, lang: str, delivery=None) -> str:
         fee = (_t(lang, "free") if charge == 0
                else _money({"schema": MONEY, "amount": f"{charge:.2f}", "currency": currency}, lang))
         total = _money({"schema": MONEY, "amount": f"{subtotal + charge:.2f}", "currency": currency}, lang)
-        days = "" if ch.get("pickup") else days_text(ch.get("days_min"), ch.get("days_max"), lang)
+        days = (pickup_days_text(delivery.get("lead"), lang) if ch.get("pickup") else zone_days_text(ch, lang))
         blocks.append(f'<div class="mz-co-sum-opt mz-co-sum-opt-{i}">'
                       f'<p class="mz-co-sum-fee"><span dir="auto">{R._esc(label)}'
                       + (f'<small>{R._esc(days)}</small>' if days else "")
