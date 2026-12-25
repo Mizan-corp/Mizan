@@ -190,13 +190,36 @@ licence and installation identity live in files under the data folder
 (`app.onprem.state`), not in these tables.
 
 ## 4. Migration Rules
-- Database schema changes are tracked in `system/core/backend/app/db/migrations.py` under the ordered `MIGRATIONS` list and applied with `python manage.py db migrate`.
-- Every migration must be **strictly idempotent** (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
-- Migration runs execute statements sequentially with auto-healing and rollback safety.
+- Database schema changes are tracked in `system/core/backend/app/db/migrations.py` under the ordered `MIGRATIONS` list (data only).
+- **One executor applies them everywhere:** `app/db/migrate.py` (`python -m app.db.migrate`). The
+  release runs it through `python manage.py db migrate --production` (`deploy/server/deploy.sh`),
+  local stacks and CI through `python manage.py db migrate`, on-site installs and updates through
+  `app.onprem.setup`. Nothing runs migrations over HTTP or from a request handler.
+- Each pending migration runs in **one transaction** together with its `schema_migrations` row,
+  sent whole as psql sends a file (no statement splitting, no bind parameters). The first failure
+  rolls that migration back, stops the run and fails the command: nothing is skipped and nothing
+  is recorded that did not apply (SYSTEM-REVIEW R2; the old runner skipped "already exists" and
+  similar errors and recorded the migration anyway).
+- Every migration must be **idempotent by its SQL**, never by error handling: `CREATE TABLE IF NOT
+  EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `DROP POLICY IF EXISTS` before
+  `CREATE POLICY`, guarded `DO` blocks. It runs on a new database (built from the baseline, the
+  models' tables and the foundation SQL, where the models' tables already have their final shape)
+  and on an upgraded one.
+- **Every new database starts from the baseline** (`app/db/baseline_schema.sql`: the legacy tables,
+  enum types and sequences that predate the models), then the models' tables, the foundation SQL
+  and the migrations. Docker compose loads the baseline on the db container's first start; on any
+  other empty database (made by hand, a new server, an on-site install) the executor loads it first
+  (`app.db.migrate.bootstrap`, which `manage.py db migrate`'s local schema step also runs). A
+  database with the models' tables but neither the baseline nor a recorded migration was built by
+  `create_all` alone, and the executor refuses it. A database that older code built that way (it
+  has migrations recorded but no `purchase_seq`) gets a warning: recreate it empty and migrate.
 - On-site installs run the same migrations during setup and on every repair/update, so migrations
-  must also work on a fresh, single-workspace database.
-- Production is migrated by the release workflow (`.github/workflows/deploy.yml`), before the new
-  code is deployed: a migration must work with the code that's still running.
+  must also work on a fresh, single-workspace database. A failing migration fails the update, which
+  restores the backup it took.
+- Production is migrated by the release (`deploy/server/deploy.sh`), before the new code serves: a
+  migration must work with the code that's still running.
+- CI (the Unit tests job) runs the release's step on an empty database and on a database the pull
+  request's base commit built (`scripts/check_migrations.py`); a failing migration fails the job.
 - **Models must match their migrations.** Local stacks, CI and on-site setup also create tables
   from the models (`create_all`) before migrations run, so a model declares the same primary key
   and database defaults (`server_default`, e.g. `gen_random_uuid()`) as its migration; otherwise

@@ -71,7 +71,6 @@ PUBLIC = {
     ("POST", "/account/password/reset"): "owner password reset with the emailed code (rate limited, 5 tries)",
     ("GET", "/settings/manifest.json"): "the PWA manifest: Mizan's own branding, no workspace",
     ("POST", "/platform/verify-license"): "checks a licence key's signature offline; reads nothing",
-    ("POST", "/platform/migrate-schema"): "platform staff or the deployment's secret, checked inside",
     ("GET", "/tenants/resolve/{slug_or_domain}"): "sign-in page bootstrap: a workspace's name, modules and colours by slug",
     ("GET", "/updater/{target}/{current_version}"): "desktop updater: the latest public release",
     ("GET", "/updater/download/{filename:path}"): "desktop updater: a public release file",

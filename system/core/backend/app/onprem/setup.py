@@ -3,9 +3,11 @@
     python -m app.onprem.setup --licence KEY --admin-password PASS [--admin-username NAME]
                                [--admin-name "Full name"] [--demo]
 
-The installer runs this once (and it's safe to run again: it only fills in what's
+The installer runs this once, and every update runs it again (it only fills in what's
 missing). The schema is built the same way as a fresh cloud database: the baseline
-schema, the models' tables, the foundation SQL, then every migration. The
+schema, the models' tables, the foundation SQL, then every migration, through the one
+strict executor (app.db.migrate): a failing migration is rolled back and stops the run,
+so an update fails and is rolled back instead of recording a step that did not apply. The
 workspace is created with the id, name and modules the licence carries, so the
 install and its cloud registration refer to the same workspace.
 """
@@ -17,7 +19,6 @@ import json
 import logging
 import sys
 import uuid
-from pathlib import Path
 
 from sqlalchemy import func, select, text
 
@@ -27,30 +28,19 @@ from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
 from app.platform.auth.security import hash_password
 from app.platform.tenancy.context import bind_tenant, install_tenancy_events
 from app.db.base import AsyncSessionLocal, Base, engine
-from app.db.migrations import FOUNDATION_SQL, apply_migrations, split_statements
+from app.db.migrate import MigrationError, apply_migrations, bootstrap, run_foundation
 from app.models.registry import load_all_models
 from app.onprem import state
 
 logger = logging.getLogger("mizan.onprem.setup")
-BASELINE = Path(__file__).resolve().parent.parent / "db" / "baseline_schema.sql"
 
 
 async def build_schema(workspace_id: uuid.UUID, workspace_name: str) -> list[str]:
     """Create or bring up to date the schema. Returns the migrations applied now."""
     load_all_models()
+    await bootstrap(engine)  # a new install: the baseline schema and the models' tables
     async with engine.begin() as conn:
-        fresh = await conn.scalar(text("SELECT to_regclass('public.tenants') IS NULL"))
-        if fresh:
-            # pg_dump's \restrict lines are psql commands, not SQL.
-            script = "\n".join(ln for ln in BASELINE.read_text(encoding="utf-8").splitlines() if not ln.startswith("\\"))
-            raw = await conn.get_raw_connection()
-            await raw.driver_connection.execute(script)
-            # pg_dump's session settings stay on this pooled connection: put them back for what
-            # follows. row_security = off makes every query that RLS would filter fail for the
-            # workspace role (mizan_app, #112), so on-site installs couldn't create their workspace.
-            await conn.execute(text("SET search_path TO public"))
-            await conn.execute(text("RESET row_security"))
-        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(Base.metadata.create_all)  # an update: tables of models added since
         await conn.execute(text("ALTER TYPE doc_type_enum ADD VALUE IF NOT EXISTS 'safe_deposit'"))
         # Our workspace first, so the foundation step doesn't add a default one.
         await conn.execute(text("SELECT set_config('app.bypass', 'on', true)"))
@@ -59,16 +49,8 @@ async def build_schema(workspace_id: uuid.UUID, workspace_name: str) -> list[str
             {"id": workspace_id, "name": workspace_name},
         )
 
-    async with AsyncSessionLocal() as db:
-        await db.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-        for stmt in split_statements(FOUNDATION_SQL):
-            try:
-                async with db.begin_nested():
-                    await db.execute(text(stmt))
-            except Exception as e:  # idempotent DDL: "already exists" and friends
-                logger.debug("foundation: %s", e)
-        await db.commit()
-        return await apply_migrations(db)
+    await run_foundation(engine)
+    return await apply_migrations(engine, say=logger.info)
 
 
 async def create_workspace(payload: dict, *, admin_username: str, admin_password: str, admin_name: str, demo: bool) -> dict:
@@ -164,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     except licensing.LicenceError as e:
         print(json.dumps({"ok": False, "error": str(e)}), file=sys.stderr)
         return 2
+    except MigrationError as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        return 1
     print(json.dumps({"ok": True, **result}, ensure_ascii=False))
     return 0
 
