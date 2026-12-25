@@ -258,15 +258,26 @@ async def workspace_profile(db: AsyncSession = Depends(get_db), _: User = Depend
     from app.framework import variants
     from app.framework.hooks import workspace_activity
 
+    from app.platform.settings.countries import workspace_country
+
     activity_id = await workspace_activity(db)
     act = variants.activity(activity_id)
     return {
         "activity": act.get("id") or activity_id,
+        "country": await workspace_country(db),
         "activity_name": act.get("name"),
         "variants": variants.variants_for(activity_id),
         "terms": variants.terms_for(activity_id),
         "fields": {r: await F.fields_for(db, r, activity_id) for r in F.RECORDS},
     }
+
+
+@router.get("/country")
+async def country(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
+    """The workspace's country profile (ADR-021 D14): currency, phone rules, regions, time zone."""
+    from app.platform.settings import countries
+
+    return countries.profile(await countries.workspace_country(db))
 
 
 @router.get("/storage")

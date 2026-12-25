@@ -37,32 +37,20 @@ def money_text(value):
     return value['amount'] + ' ' + value['currency']
 
 
-# How an amount reads on a page in each language. Arabic pages name the pound the way the
-# merchant's own copy does (ج.م); English pages keep the ISO code.
-_ARABIC_CURRENCY = {'EGP': 'ج.م', 'SAR': 'ر.س', 'AED': 'د.إ', 'KWD': 'د.ك', 'QAR': 'ر.ق',
-                    'BHD': 'د.ب', 'OMR': 'ر.ع', 'JOD': 'د.أ', 'USD': 'دولار', 'EUR': 'يورو',
-                    'GBP': 'جنيه إسترليني'}
-
-
 def money_display(value, lang='en'):
     """The same amount, written the way the page writes money: thousands grouped and a whole
     amount without ".00", the currency after it, named in Arabic on an Arabic page ("43,200 ج.م")
     and by its code on an English one ("43,200 EGP").
 
     One formatter for every place a shop shows money (cards, the product page, the cart, the
-    checkout and its confirmation). A listing that printed "37495.00 EGP" beside the home page's
-    "37,495 ج.م" read as a different amount (sf2 trial: "43200.00 EGP" on English pages).
-    Nothing here converts or rounds a price: it is the same amount, spelled the page's way.
+    checkout and its confirmation): the country profile's money.format (E1-03). A listing that
+    printed "37495.00 EGP" beside the home page's "37,495 ج.م" read as a different amount (sf2
+    trial: "43200.00 EGP" on English pages). Nothing here converts or rounds a price.
     """
+    from app.platform.settings.countries import money
+
     value = check_money(value)
-    amount = Decimal(value['amount'])
-    text = f'{amount:,.2f}'
-    if text.endswith('.00'):
-        text = text[:-3]
-    currency = value['currency']
-    if str(lang or '').split('-')[0] != 'ar':
-        return text + ' ' + currency
-    return text + ' ' + _ARABIC_CURRENCY.get(currency, currency)
+    return money.format(Decimal(value['amount']), lang, value['currency'])
 
 
 def checked_media_url(url, tenant_id):

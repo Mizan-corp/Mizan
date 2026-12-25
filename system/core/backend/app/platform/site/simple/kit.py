@@ -444,16 +444,11 @@ def build_checkout(answers, copy, facts, roles):
 
 
 def whatsapp_digits(number: str | None) -> str | None:
-    """Digits for https://wa.me/<digits>: an Egyptian mobile written locally (01xxxxxxxxx)
-    gets its country code, a leading 00 or + is dropped. None when there is no number."""
-    if not number:
-        return None
-    digits = "".join(ch for ch in number if ch.isdigit())
-    if digits.startswith("00"):
-        digits = digits[2:]
-    elif len(digits) == 11 and digits.startswith("01"):
-        digits = "20" + digits[1:]
-    return digits or None
+    """Digits for https://wa.me/<digits> (the country profile's rule, E1-03): a local mobile
+    (01xxxxxxxxx) gets its country code, a leading 00 or + is dropped. None when there is no number."""
+    from app.platform.settings.countries import phone
+
+    return phone.wa_digits(number)
 
 
 def build_contact(answers, copy, facts, roles):

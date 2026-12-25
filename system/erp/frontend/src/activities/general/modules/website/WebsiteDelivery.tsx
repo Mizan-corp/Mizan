@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import {
   EMPTY_ZONE, createDeliveryClient, daysText, feeText, summaryText, zoneDraft, zoneProblem,
-  type DeliveryView, type Pickup, type ZoneDraft,
+  type CountryProfile, type DeliveryView, type Pickup, type ZoneDraft,
 } from "@app/platform/site/simple/deliveryModel";
 
 export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
@@ -23,10 +23,18 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
   const [pickup, setPickup] = useState<Pickup | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The workspace's country profile (E1-03): a zone can be one of its governorates.
+  const [country, setCountry] = useState<CountryProfile | null>(null);
 
   useEffect(() => {
     client.get().then((v) => { setView(v); setPickup(v.pickup); }).catch(() => setFailed(true));
+    client.country().then(setCountry).catch(() => setCountry(null));
   }, [client]);
+  const regionName = (id: string | null | undefined) => country?.regions.find((r) => r.id === id)?.ar;
+  const pickRegion = (draft: ZoneDraft, id: string): ZoneDraft => {
+    const r = country?.regions.find((x) => x.id === id);
+    return r ? { ...draft, region: r.id, name: r.ar, name_en: r.en } : { ...draft, region: "" };
+  };
 
   async function run(task: () => Promise<DeliveryView>) {
     setBusy(true); setError("");
@@ -68,7 +76,8 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
           <TableBody>
             {view.zones.map((z, i) => (
               <TableRow key={z.id}>
-                <TableCell><span className="font-medium">{z.name}</span>{z.name_en && <span className="ms-2 text-xs text-muted-foreground" dir="ltr">{z.name_en}</span>}</TableCell>
+                <TableCell><span className="font-medium me-2">{z.name}</span>{z.name_en && <span className="text-xs text-muted-foreground" dir="ltr">{z.name_en}</span>}
+                  {regionName(z.region) && <span className="block text-xs text-muted-foreground">محافظة {regionName(z.region)}</span>}</TableCell>
                 <TableCell>{feeText(z)}{daysText(z.days_min, z.days_max, "ar") && <span className="block text-xs text-muted-foreground">{daysText(z.days_min, z.days_max, "ar")}</span>}</TableCell>
                 <TableCell className="hidden sm:table-cell"><Badge variant={z.active ? "default" : "secondary"}>{z.active ? "شغّالة" : "مقفولة"}</Badge></TableCell>
                 <TableCell className="text-end">
@@ -87,6 +96,14 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
       {editing && (
         <form className="grid gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-2"
               onSubmit={(e) => { e.preventDefault(); if (!problem) void run(() => editing.id ? client.updateZone(editing.id, editing.draft) : client.addZone(editing.draft)).then((ok) => ok && setEditing(null)); }}>
+          {country && country.regions.length > 0 && (
+            <label className="flex flex-col gap-1 text-sm sm:col-span-2">{country.regions_label.ar}
+              <select className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm" value={editing.draft.region ?? ""}
+                      onChange={(e) => setEditing({ ...editing, draft: pickRegion(editing.draft, e.target.value) })}>
+                <option value="">منطقة من عندك</option>
+                {country.regions.map((r) => <option key={r.id} value={r.id}>{r.ar}</option>)}
+              </select></label>
+          )}
           <label className="flex flex-col gap-1 text-sm">اسم المنطقة
             <Input value={editing.draft.name} maxLength={128} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name: e.target.value } })} /></label>
           <label className="flex flex-col gap-1 text-sm">الاسم بالإنجليزي (اختياري)

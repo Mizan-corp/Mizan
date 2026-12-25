@@ -16,7 +16,10 @@ from __future__ import annotations
 
 from sqlalchemy import func
 
-PHONE_TAIL_DIGITS = 10
+from app.platform.settings.countries import profile
+
+# The national number's length in the workspace's country profile (E1-03); Egypt is the one country.
+PHONE_TAIL_DIGITS = profile()["phone"]["national_length"]
 
 
 def phone_digits(value: str | None) -> str:

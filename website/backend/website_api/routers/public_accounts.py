@@ -38,6 +38,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.client_ip import client_ip
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
+from app.platform.settings import countries
+from app.platform.settings.countries import phone as country_phone
 from app.platform.site.code_sender import build_code_sender
 from app.platform.site.customer_orders import claim_orders
 from app.platform.site.visitor_session import read_visitor
@@ -90,28 +92,10 @@ _ADDRESS_MAX = 10
 # Wishlist actions (D9): a product reference, added or removed, nothing else.
 _POST_KEYS_WISHLIST = {"product", "website"}
 
-# Egypt first: +20 is the default country, the national trunk 0 is stripped, and
-# a bare 10-digit mobile (1XXXXXXXXX) gets the country code. Anything else is
-# refused for v1, which the design doc states.
-_EG_COUNTRY = "20"
-
-
-def normalize_phone(raw: object) -> str | None:
-    """Return the phone in E.164 (+<digits>), or None when it is not usable."""
-    if not isinstance(raw, str):
-        return None
-    digits = re.sub(r"\D", "", raw)
-    if digits.startswith("00"):
-        digits = digits[2:]
-    if digits.startswith(_EG_COUNTRY) and len(digits) == 12:
-        pass
-    elif digits.startswith("0") and len(digits) == 11:
-        digits = _EG_COUNTRY + digits[1:]
-    elif len(digits) == 10 and digits.startswith("1"):
-        digits = _EG_COUNTRY + digits
-    else:
-        return None
-    return "+" + digits
+def normalize_phone(raw: object, row=None) -> str | None:
+    """The phone in E.164 (+<digits>) by the workspace's country profile (E1-03), or None when the
+    profile refuses it. `row` is the site's activation row, which carries the workspace's country."""
+    return country_phone.normalize(raw, countries.known(getattr(row, "country", None)))
 
 
 def _cookie_name(slug: str) -> str:
@@ -257,11 +241,10 @@ async def account_code(slug: str, page_path: str, request: Request,
     values, honeypot = read
     if honeypot or set(values) - _POST_KEYS_CODE:
         return back
-    phone = normalize_phone(values.get("phone"))
-    if phone is None:
-        return _back(back, "back")
-
     row = await _activation_or_404(db, host, slug, page_path)
+    phone = normalize_phone(values.get("phone"), row)
+    if phone is None:
+        return _back(back, "phone")  # the form says what to write
     try:
         await bind_tenant(db, row.tid)
         recent = (await db.execute(text(
@@ -325,12 +308,11 @@ async def account_verify(slug: str, page_path: str, request: Request,
     values, honeypot = read
     if honeypot or set(values) - _POST_KEYS_VERIFY:
         return back
-    phone = normalize_phone(values.get("phone"))
+    row = await _activation_or_404(db, host, slug, page_path)
+    phone = normalize_phone(values.get("phone"), row)
     code = values.get("code")
     if phone is None or not isinstance(code, str) or not _CODE_RE.fullmatch(code):
         return _back(back, "bad")
-
-    row = await _activation_or_404(db, host, slug, page_path)
     try:
         await bind_tenant(db, row.tid)
         verify_key = f"verify:{host}:{slug}:{phone}"
@@ -460,7 +442,7 @@ async def account_address_save(slug: str, page_path: str, request: Request,
         label = (values.get("label") or "").strip()[:40]
         recipient = (values.get("recipient") or "").strip()
         address = (values.get("address") or "").strip()
-        phone = normalize_phone(values.get("phone"))
+        phone = normalize_phone(values.get("phone"), row)
         if not recipient or len(recipient) > 120 or not address or len(address) > 500 or phone is None:
             await db.commit()
             return _back(back, "addr_bad")

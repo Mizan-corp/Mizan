@@ -38,6 +38,7 @@ from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
+from app.platform.settings import countries
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import current_tenant_id, bind_tenant
@@ -738,7 +739,7 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     try:
         row = (await db.execute(text(
             "SELECT a.tenant_id AS tid, t.status AS tstatus, a.allow_connected_data AS allow_data,"
-            " a.theme AS activation_theme"
+            " a.theme AS activation_theme, t.country AS country"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.page_path = :p AND a.enabled IS TRUE"
             + (" AND t.slug = :s" if by_tenant_slug else "")
@@ -982,7 +983,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          site_root: str | None = None, listing_page: int | None = None,
                          pagination_base: str | None = None, form_error: str | None = None,
                          categories: list | None = None, shop_params=None, shop_extra: dict | None = None,
-                         indexable: bool = False) -> str:
+                         indexable: bool = False, country: str | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -1138,7 +1139,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                            page_path=getattr(page, "slug", None),
                            is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
                            cart_count=cart_count, categories=categories,
-                           route_kind=route_kind if route_item is not None else None, shop=shop)
+                           route_kind=route_kind if route_item is not None else None, shop=shop,
+                           country=country)
 
 
 _ORDER_TOKEN_RE = re.compile(r"[0-9a-f]{32}")
@@ -1604,6 +1606,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             error_q = request.query_params.get("form_error")
             if isinstance(services_data, dict) and isinstance(error_q, str) and PAGE_NODE_ID.fullmatch(error_q):
                 services_data = {**services_data, "error_node": error_q}
+                if request.query_params.get("form_field") == "phone":  # the country's phone rule refused it
+                    services_data["error_field"] = "phone"
             sent_ref = request.query_params.get("ref")
             if isinstance(services_data, dict) and isinstance(sent_ref, str) and _ENQUIRY_REF.fullmatch(sent_ref):
                 # Only echoed back, escaped, in the success message. It is never looked up.
@@ -1644,6 +1648,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 form_action_base=f"/forms/{slug}/{page_path}",
                 form_sent=request.query_params.get("form_sent"),
                 form_error=request.query_params.get("form_error"),
+                country=countries.known(getattr(row, "country", None)),
                 cart_cookie=(getattr(request, "cookies", None) or {}).get("mizan_cart"),
                 cart_set_base=f"/cart/{slug}/{page_path}/set",
                 cart_allow_data=bool(row.allow_data),
