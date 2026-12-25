@@ -14,6 +14,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[4]
 SCRIPT = REPO / "deploy" / "server" / "storefront-hosts.sh"
 DOCKERFILE = REPO / "deploy" / "server" / "Dockerfile.web"
+API_DOCKERFILE = REPO / "deploy" / "server" / "Dockerfile.api"
 
 
 def generate(pattern: str) -> subprocess.CompletedProcess:
@@ -39,6 +40,34 @@ class StorefrontHostsTest(unittest.TestCase):
             out.index("location / {"),
             "the static block must come before the proxy location",
         )
+
+    def test_the_runtime_files_are_static_kept_a_year_and_else_the_api_s(self):
+        # ADR-021 D10: /_m/<hash>/ from the web image; what it lacks (a newer release's styles)
+        # from the API, which builds the same files.
+        out = generate("{slug}-c.allmizan.live").stdout
+        block = out[out.index("location ^~ /_m/ {"):]
+        block = block[:block.index("}")]
+        self.assertIn("root /srv/web;", block)
+        self.assertIn("try_files $uri @mizan_api;", block)
+        self.assertIn('add_header Cache-Control "public, max-age=31536000, immutable" always;', block)
+        self.assertIn('add_header X-Content-Type-Options "nosniff" always;', block)
+        # Its own add_header would drop the server's headers; the snippet comes again.
+        self.assertIn("include /etc/nginx/mizan-storefront.conf;", block)
+        self.assertLess(out.index("location ^~ /_m/"), out.index("location / {"))
+        fallback = out[out.index("location @mizan_api {"):]
+        self.assertIn("proxy_pass http://$mizan_api;", fallback[:fallback.index("}")])
+
+    def test_the_images_carry_the_runtime(self):
+        web = DOCKERFILE.read_text()
+        self.assertIn("-w system/site-runtime", web)
+        self.assertIn("RUN npm run build -w system/site-runtime", web)
+        self.assertIn("COPY --from=build /repo/system/site-runtime/dist /repo/system/site-runtime/dist", web)
+        self.assertIn("RUN python -S /repo/system/core/backend/app/platform/site/runtime_files.py publish /out", web)
+        self.assertIn("COPY --from=site-files /out/_m /srv/web/_m", web)
+        # The API names the same addresses: it hashes the same sources.
+        api = API_DOCKERFILE.read_text()
+        self.assertIn("COPY system/site-runtime /srv/mizan/system/site-runtime", api)
+        self.assertIn("MIZAN_SITE_RUNTIME=/srv/mizan/system/site-runtime", api)
 
     def test_prefix_pattern_puts_the_label_after_the_prefix(self):
         out = generate("site-{slug}.example.com").stdout

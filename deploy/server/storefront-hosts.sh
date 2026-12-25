@@ -49,7 +49,27 @@ server {
         expires 7d;
     }
 
+    # The public runtime's modules and the page styles (ADR-021 D10), laid out in the image under
+    # /srv/web/_m/<hash>/ (app/platform/site/runtime_files.py). An address carries its content's
+    # hash, so it is kept for a year. What the image does not hold - the styles of a release
+    # whose web image is not out yet - comes from the API, which builds the same files.
+    location ^~ /_m/ {
+        root /srv/web;
+        try_files \$uri @mizan_api;
+        # An add_header here replaces the server's, so the snippet comes again.
+        include /etc/nginx/mizan-storefront.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
     location / {
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_pass http://\$mizan_api;
+    }
+
+    location @mizan_api {
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_set_header X-Real-IP \$remote_addr;

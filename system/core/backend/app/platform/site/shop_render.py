@@ -12,8 +12,6 @@ buy form through the `form` attribute. No script.
 """
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import re
 from decimal import Decimal, InvalidOperation
@@ -134,18 +132,6 @@ _GLYPHS = {
               '<path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/>'),
 }
 
-# The product page's share button (sf2 trial gap d), the one script a shop page carries: the
-# phone's own share sheet (Web Share API) or, where there is none, the link copied. Without it the
-# button opens a plain menu of share links and the address to copy by hand. Pinned by its hash in
-# the public pages' Content-Security-Policy (SHARE_SCRIPT_HASH), so no other script runs.
-SHARE_SCRIPT = (
-    'document.addEventListener("click",function(e){var s=e.target.closest&&e.target.closest("[data-mz-share]");'
-    'if(!s)return;var u=s.getAttribute("data-mz-share"),d=s.parentNode,n=s.querySelector(".mz-share-done");'
-    'if(navigator.share){e.preventDefault();navigator.share({title:document.title,url:u}).catch(function(){});}'
-    'else if(navigator.clipboard&&window.isSecureContext){e.preventDefault();navigator.clipboard.writeText(u).then('
-    'function(){if(n){n.textContent=s.getAttribute("data-mz-copied");setTimeout(function(){n.textContent=""},2500)}},'
-    'function(){d.open=true})}});')
-SHARE_SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(SHARE_SCRIPT.encode()).digest()).decode()
 _LATIN_RUN = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+/×″\"'-]*(?:[ ,][A-Za-z0-9][A-Za-z0-9.+/×″\"'-]*)*")
 
 
@@ -736,8 +722,9 @@ def _promise_rows(lang: str, p: dict | None) -> list[str]:
 
 
 def _share(p: dict, lang: str) -> str:
-    """The share button: the phone's share sheet or the link copied (SHARE_SCRIPT); without script,
-    a menu of share links and the address itself."""
+    """The share button (sf2 trial gap d): the phone's share sheet or the link copied, by the
+    runtime's `share` module (system/site-runtime); without script, a menu of share links and the
+    address itself."""
     ctx = _ctx()
     href = _product_href(p)
     if not href or not ctx.get("origin"):
@@ -747,7 +734,7 @@ def _share(p: dict, lang: str) -> str:
     links = (("WhatsApp", f"https://wa.me/?text={q}"), ("Facebook", f"https://www.facebook.com/sharer/sharer.php?u={q}"),
              ("Telegram", f"https://t.me/share/url?url={q}"), ("X", f"https://x.com/intent/post?url={q}"))
     ctx["share"] = True
-    return (f'<details class="mz-share"><summary data-mz-share="{R._esc(url)}" data-mz-copied="{R._esc(_t(lang, "link_copied"))}" '
+    return (f'<details class="mz-share" data-mz-runtime="share"><summary data-mz-share="{R._esc(url)}" data-mz-copied="{R._esc(_t(lang, "link_copied"))}" '
             f'aria-label="{R._esc(_t(lang, "share_named"))}">{_g("share")}<span>{R._esc(_t(lang, "share"))}</span>'
             f'<span class="mz-share-done" role="status"></span></summary><div class="mz-share-menu">'
             + "".join(f'<a href="{R._esc(u)}" target="_blank" rel="noopener noreferrer">{n}</a>' for n, u in links)

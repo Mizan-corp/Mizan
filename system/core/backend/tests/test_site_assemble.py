@@ -23,6 +23,7 @@ from app.platform.site.assemble import (
     render_page,
     resolve_data,
 )
+from app.platform.site.runtime_files import module_url, stylesheet_url, stylesheets
 from app.platform.site.sections import SectionType, Variant, registry
 from app.platform.site.sections.kinds import List, RichText, Text
 
@@ -186,13 +187,30 @@ class SkeletonTests(unittest.TestCase):
         self.assertIn('<link rel="alternate" hreflang="x-default" href="https://acme.example/site/acme/about">', html)
         self.assertIn('<meta property="og:title" content="About us · Example shop">', html)
 
-    def test_css_is_the_base_and_the_types_on_the_page(self):
-        css = self.html[self.html.index('<style>'):self.html.index('</style>')]
-        self.assertIn('.mz-skip{', css)
-        self.assertIn('.mz-faq-items{', css)
-        self.assertIn('.mz-rt-card{', css)
-        self.assertNotIn('<script', self.html)
+    def test_styles_are_the_base_and_the_types_on_the_page_as_files(self):
+        """Hashed files on the site's host (PLAN M1-13): the base, then one per section type in the
+        order the page uses them. Inline, only the font faces."""
+        links = re.findall(r'<link rel="stylesheet" href="([^"]+)">', self.html)
+        self.assertEqual(links, [stylesheet_url('base'), stylesheet_url('faq'), stylesheet_url('rich_text')])
+        for url in links:
+            self.assertRegex(url, r'^/_m/[0-9a-f]{16}/(base|faq|rich_text)\.css$')
+        sheets = {name: data.decode() for name, (_, data) in stylesheets().items()}
+        self.assertIn('.mz-skip{', sheets['base'])
+        self.assertIn('.mz-faq-items{', sheets['faq'])
+        self.assertIn('.mz-rt-card{', sheets['rich_text'])
+        inline = re.findall(r'<style>(.*?)</style>', self.html, re.S)
+        self.assertEqual(len(inline), 1)
+        self.assertIn("@font-face{font-family:'IBM Plex Sans Arabic'", inline[0])
+        self.assertEqual(re.sub(r'@font-face\{[^}]*\}', '', inline[0]), '', 'nothing but font faces inline')
+
+    def test_the_runtime_is_a_module_file_and_no_script_is_inline(self):
+        """Every <script> is a runtime file from the site's own host (ADR-021 D10); core loads the
+        modules the variants name."""
         self.assertIn('data-mz-runtime="core"', self.html)
+        self.assertEqual(re.findall(r'<script[^>]*>', self.html),
+                         [f'<script type="module" src="{module_url("core")}">'])
+        self.assertRegex(module_url('core'), r'^/_m/[0-9a-f]{16}/core\.js$')
+        self.assertEqual(re.findall(r'<script[^>]*>([^<]+)</script>', self.html), [])
 
     def test_the_exclusive_accordion_needs_no_script(self):
         self.assertEqual(self.html.count('name="s_faqfixture01-q"'), 3)
@@ -254,7 +272,9 @@ class DeviceTests(unittest.TestCase):
         self.assertIn('<div class="mz-v-computer"><div class="mz-wrap mz-rt mz-rt--narrow">\n<div class="mz-head">'
                       '<p class="mz-eyebrow">Warranty</p><h1 class="mz-title" id="s_richtextfix01-title">', html)
         self.assertIn('<h1 class="mz-title" id="s_richtextfix01-p-title">Warranty policy</h1>', html)
-        self.assertIn('@media (max-width:767.98px){.mz-only-computer,.mz-v-computer{display:none!important}}', html)
+        self.assertIn(stylesheet_url('base'), html)
+        self.assertIn('@media (max-width:767.98px){.mz-only-computer,.mz-v-computer{display:none!important}}',
+                      stylesheets()['base'][1].decode())
 
 
 class LinkTests(unittest.TestCase):

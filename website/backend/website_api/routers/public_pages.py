@@ -39,7 +39,6 @@ from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
-from app.platform.site.shop_render import SHARE_SCRIPT_HASH
 from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import current_tenant_id, bind_tenant
 
@@ -62,27 +61,38 @@ _RATE_WINDOW_SECONDS = 60
 _RATE_MAX_REQUESTS = 300
 _rate_hits = BoundedHits()
 
+def _csp(images: str) -> str:
+    """The public pages' Content-Security-Policy (ADR-021 D10).
+
+    Scripts are the runtime's files from the site's own host (/_m/, runtime_files.py): no inline
+    script, no eval. Styles are hashed files there too, and inline for the critical CSS, focal
+    points and schema-1 pages' theme blocks. Fonts are self-hosted (/site/assets/fonts); the only
+    frames a page can carry are the allow-listed YouTube and Maps embeds. connect, media, worker and
+    manifest are the site's own for the runtime's later modules (cart, search, beacon, video, PWA).
+    The one console error on a live page is Cloudflare Web Analytics' beacon
+    (static.cloudflareinsights.com/beacon.min.js), which Cloudflare's proxy adds to HTML on its
+    own. Blocking it costs the site nothing; "no-transform" would stop the injection but also
+    Cloudflare's brotli. Turn the analytics' automatic setup off in the Cloudflare dashboard
+    instead of widening script-src. GA4 and Meta Pixel widen it only when the owner sets them
+    (PLAN M1-19)."""
+    return (
+        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        f"img-src {images}; font-src 'self'; media-src 'self'; connect-src 'self'; "
+        "frame-src https://www.youtube.com https://www.youtube-nocookie.com "
+        "https://www.google.com https://maps.google.com; "
+        "worker-src 'self'; manifest-src 'self'; "
+        "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    )
+
+
+# Schema-1 pages (manifest trees) may show an image from any https address until they go (M1-38).
 _HEADERS = {
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
-    # Renderer output verified against real render_document fixtures: escaped
-    # HTML plus inline theme <style> blocks; images are https/same-origin only;
-    # the only frames the manifest can emit are allow-listed YouTube/Maps embeds; the
-    # theme's web fonts are self-hosted (/site/assets/fonts, render._font_faces).
-    # The one console error on a live page is Cloudflare Web Analytics' beacon
-    # (static.cloudflareinsights.com/beacon.min.js), which Cloudflare's proxy adds to HTML
-    # on its own. Blocking it costs the site nothing; "no-transform" would stop the
-    # injection but also Cloudflare's brotli. Turn the analytics' automatic setup off in
-    # the Cloudflare dashboard instead of widening script-src. The one script allowed is
-    # the product page's share button, pinned by its hash.
-    "Content-Security-Policy": (
-        "default-src 'none'; script-src '" + SHARE_SCRIPT_HASH + "'; style-src 'unsafe-inline'; img-src 'self' https:; "
-        "frame-src https://www.youtube.com https://www.youtube-nocookie.com "
-        "https://www.google.com https://maps.google.com; "
-        "font-src 'self'; "
-        "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-    ),
+    "Content-Security-Policy": _csp("'self' data: blob: https:"),
 }
+# Pages built from sections show uploads only, from the site's own host (assemble.media_file).
+_SECTION_HEADERS = {**_HEADERS, "Content-Security-Policy": _csp("'self' data: blob:")}
 
 
 _SLUG_SLOT = "{slug}"
@@ -1445,7 +1455,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if indexable:
                 from .public_robots import allow_indexing
                 allow_indexing(request)
-            return HTMLResponse(html, headers=_HEADERS)
+            return HTMLResponse(html, headers=_SECTION_HEADERS)
 
         def notice(**wording) -> HTMLResponse:
             return HTMLResponse(_route_notice_document(page.titles, lang_q, theme, f"/site/{slug}",

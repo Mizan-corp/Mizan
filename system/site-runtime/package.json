@@ -1,0 +1,17 @@
+{
+  "name": "@mizan/site-runtime",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "The public sites' runtime (ADR-021 D10): Mizan's own ES modules, loaded from the site's host under /_m/.",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "jsdom": "^30.1.3",
+    "typescript": "^5.7.2",
+    "vitest": "^5.0.5"
+  }
+}

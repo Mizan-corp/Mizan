@@ -363,18 +363,20 @@ def test_warranty_and_returns_lines_with_the_policies_link():
     assert 'class="mz-pd-box"' not in _pd()
 
 
-def test_the_share_button_and_its_one_pinned_script():
+def test_the_share_button_and_the_runtime_s_share_module():
     # sf2 trial gap d: the phone's share sheet or the link copied; a plain menu without script.
-    import base64
-    import hashlib
-    from app.platform.site.shop_render import SHARE_SCRIPT, SHARE_SCRIPT_HASH
+    # The script is the runtime's share module, a file on the site's host, never inline (ADR-021 D10).
+    from app.platform.site.runtime_files import module_url
     html = _pd()
     assert 'data-mz-share="https://shop.example/site/s/product/' in html and 'data-mz-copied="اتنسخ الرابط"' in html
-    assert re.findall(r"<script>(.*?)</script>", html, re.S) == [SHARE_SCRIPT]
+    assert '<details class="mz-share" data-mz-runtime="share">' in html
+    # Every <script> is a runtime file from the site's host or a JSON data block.
+    code = [tag for tag in re.findall(r"<script[^>]*>", html) if tag != '<script type="application/ld+json">']
+    assert code == [f'<script type="module" src="{module_url("core")}">']
+    assert f'<link rel="modulepreload" href="{module_url("share")}">' in html
     assert "https://wa.me/?text=https%3A%2F%2Fshop.example" in html and 'readonly dir="ltr"' in html
-    assert SHARE_SCRIPT_HASH == "sha256-" + base64.b64encode(hashlib.sha256(SHARE_SCRIPT.encode()).digest()).decode()
     plain = doc(page(node("n_head01", "heading", {"level": 1}, {"text": "مرحبا"})), None)
-    assert "<script" not in plain
+    assert "<script" not in plain and "modulepreload" not in plain
 
 
 def test_the_phone_gallery_and_header_search_fit():

@@ -1,0 +1,201 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { boot, events, haptics, load, navIntent, pageState, wanted } from '../src/core';
+import type { Runtime } from '../src/runtime';
+
+const BASE = 'https://shop.example/_m/0123456789abcdef/core.js';
+
+function runtime(): Runtime {
+  return { root: document.documentElement, ...events(document), haptic: () => {} };
+}
+
+function metrics(y: number, screen: number, page: number) {
+  Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: screen, configurable: true });
+  Object.defineProperty(document.documentElement, 'scrollHeight', { value: page, configurable: true });
+}
+
+function click(target: Element, init: MouseEventInit = {}) {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+  target.dispatchEvent(event);
+  return event;
+}
+
+beforeEach(() => {
+  const root = document.documentElement;
+  for (const name of root.getAttributeNames()) root.removeAttribute(name);
+  document.body.innerHTML = '';
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('wanted', () => {
+  it('takes the names the page and its elements give, that the build holds, once each', () => {
+    document.documentElement.setAttribute('data-mz-runtime', 'core share carousel');
+    document.body.innerHTML = '<details data-mz-runtime="share"></details><div data-mz-runtime="  nav "></div>';
+    expect(wanted(document, ['core', 'nav', 'share'])).toEqual(['nav', 'share']);
+  });
+
+  it('never loads core twice, a name outside the build or anything that is not a module name', () => {
+    document.body.innerHTML = '<div data-mz-runtime="core ../x Share https://evil.example/x carousel"></div>';
+    expect(wanted(document, ['core', 'share'])).toEqual([]);
+  });
+});
+
+describe('load', () => {
+  it('imports each module from beside core and starts it with the runtime', async () => {
+    const started: string[] = [];
+    const urls: string[] = [];
+    const rt = runtime();
+    await load(['nav', 'share'], BASE, rt, async (url) => {
+      urls.push(url);
+      return { init: (given: Runtime) => { expect(given).toBe(rt); started.push(url); } };
+    });
+    expect(urls).toEqual(['https://shop.example/_m/0123456789abcdef/nav.js',
+                          'https://shop.example/_m/0123456789abcdef/share.js']);
+    expect(started).toHaveLength(2);
+  });
+
+  it('reports a module that fails and keeps the others', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const started: string[] = [];
+    await load(['broken', 'share'], BASE, runtime(), async (url) => {
+      if (url.endsWith('/broken.js')) throw new Error('offline');
+      return { init: () => { started.push(url); } };
+    });
+    expect(started).toEqual(['https://shop.example/_m/0123456789abcdef/share.js']);
+    expect(error).toHaveBeenCalledOnce();
+    expect(String(error.mock.calls[0][0])).toContain('broken');
+  });
+});
+
+describe('events', () => {
+  it('emits mz:<name> on the document and stops listening when asked', () => {
+    const { emit, on } = events(document);
+    const heard: unknown[] = [];
+    const stop = on('cart', (detail) => heard.push(detail));
+    emit('cart', { count: 2 });
+    stop();
+    emit('cart', { count: 3 });
+    expect(heard).toEqual([{ count: 2 }]);
+  });
+});
+
+describe('haptics', () => {
+  function pointer(coarse: boolean) {
+    window.matchMedia = ((query: string) => ({ matches: coarse && query === '(pointer: coarse)' })) as never;
+  }
+
+  it('vibrates 8 ms on touch screens', () => {
+    pointer(true);
+    const vibrate = vi.fn(() => true);
+    Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true });
+    haptics(window)();
+    expect(vibrate).toHaveBeenCalledWith(8);
+  });
+
+  it('stays still under a mouse', () => {
+    pointer(false);
+    const vibrate = vi.fn(() => true);
+    Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true });
+    haptics(window)();
+    expect(vibrate).not.toHaveBeenCalled();
+  });
+});
+
+describe('pageState', () => {
+  const root = () => document.documentElement;
+
+  it('marks a page scrolled past 8 px', () => {
+    metrics(0, 800, 1000);
+    const update = pageState(window);
+    expect(root().hasAttribute('data-scrolled')).toBe(false);
+    metrics(9, 800, 1000);
+    update();
+    expect(root().hasAttribute('data-scrolled')).toBe(true);
+  });
+
+  it('marks a page taller than 2.5 screens long', () => {
+    metrics(0, 800, 2000);
+    const update = pageState(window);
+    expect(root().hasAttribute('data-long')).toBe(false);
+    metrics(0, 800, 2001);
+    update();
+    expect(root().hasAttribute('data-long')).toBe(true);
+  });
+
+  it('marks far only past 1.5 screens on a page taller than 3', () => {
+    metrics(1201, 800, 2400);
+    const update = pageState(window);
+    expect(root().hasAttribute('data-far')).toBe(false);
+    metrics(1201, 800, 2401);
+    update();
+    expect(root().hasAttribute('data-far')).toBe(true);
+    metrics(1200, 800, 2401);
+    update();
+    expect(root().hasAttribute('data-far')).toBe(false);
+  });
+});
+
+describe('navIntent', () => {
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <a id="inside" href="/site/s/about">About</a>
+      <a id="tab" href="/site/s/shop" data-nav="tab">Shop</a>
+      <a id="outside" href="https://elsewhere.example/">Elsewhere</a>
+      <a id="blank" href="/site/s/x" target="_blank">New tab</a>`;
+    navIntent(window);
+    // A navigation would leave the test page.
+    document.addEventListener('click', (event) => event.preventDefault());
+  });
+  const nav = () => document.documentElement.getAttribute('data-nav');
+
+  it('says forward for a link within the site, and the link’s own word when it has one', () => {
+    click(document.getElementById('inside')!);
+    expect(nav()).toBe('forward');
+    click(document.getElementById('tab')!);
+    expect(nav()).toBe('tab');
+  });
+
+  it('leaves links that open elsewhere and modified clicks alone', () => {
+    click(document.getElementById('outside')!);
+    click(document.getElementById('blank')!);
+    click(document.getElementById('inside')!, { ctrlKey: true });
+    expect(nav()).toBeNull();
+  });
+
+  it('says back on the browser’s back button', () => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(nav()).toBe('back');
+  });
+});
+
+describe('boot', () => {
+  it('runs once per page, loads what the page names and then says it is ready', async () => {
+    metrics(0, 800, 1000);
+    document.documentElement.setAttribute('data-mz-runtime', 'core share');
+    const imported: string[] = [];
+    const ready = new Promise((resolve) => document.addEventListener('mz:ready', resolve, { once: true }));
+    const rt = boot(window, BASE, ['core', 'share'], async (url) => { imported.push(url); return {}; });
+    expect(rt).not.toBeNull();
+    expect(document.documentElement.hasAttribute('data-mz-js')).toBe(true);
+    await ready;
+    expect(imported).toEqual(['https://shop.example/_m/0123456789abcdef/share.js']);
+    expect(boot(window, BASE, ['core', 'share'], async () => ({}))).toBeNull();
+  });
+
+  it('vibrates on a tap of a marked control', () => {
+    metrics(0, 800, 1000);
+    window.matchMedia = (() => ({ matches: true })) as never;
+    const vibrate = vi.fn(() => true);
+    Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true });
+    document.body.innerHTML = '<button data-mz-haptic><span id="inner">Add</span></button><button id="plain">x</button>';
+    boot(window, BASE, ['core'], async () => ({}));
+    click(document.getElementById('plain')!);
+    expect(vibrate).not.toHaveBeenCalled();
+    click(document.getElementById('inner')!);
+    expect(vibrate).toHaveBeenCalledWith(8);
+  });
+});

@@ -129,9 +129,16 @@ class Schema2RouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('<meta name="robots" content="noindex">', body, 'one literal host is never indexed')
         self.assertIn(f'<link rel="canonical" href="https://{HOST}/site/{self.slug}/about">', body)
         self.assertIn('href="https://wa.me/201000000000?text=', body, "the shop's WhatsApp from its settings")
-        self.assertNotIn('<script', body)
         self.assertNotIn('Schema one', body, 'not the schema-1 chrome')
-        self.assertEqual(res.headers['content-security-policy'], pp._HEADERS['Content-Security-Policy'])
+        # No inline script: the one <script> is the runtime's core, a file on the site's own host
+        # (ADR-021 D10), under the pages' policy for sections.
+        from app.platform.site.runtime_files import lookup, module_url
+        self.assertEqual(re.findall(r'<script[^>]*>', body), [f'<script type="module" src="{module_url("core")}">'])
+        self.assertEqual(res.headers['content-security-policy'], pp._SECTION_HEADERS['Content-Security-Policy'])
+        sheets = re.findall(r'<link rel="stylesheet" href="/_m/([0-9a-f]{16})/([a-z_]+\.css)">', body)
+        self.assertEqual([name for _, name in sheets], ['base.css', 'rich_text.css', 'faq.css'])
+        for version, name in sheets:
+            self.assertIsNotNone(lookup(version, name), f'the site serves {name}')
 
     async def test_a_schema2_page_in_english_and_an_unknown_language(self):
         body = (await self.visit('about', {'lang': 'en'})).body.decode()
