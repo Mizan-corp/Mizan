@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useI18nStore } from "@/i18n";
 import { sound } from "@/lib/sound";
 import { useTenantNav } from "@app/lib/tenant";
 import { Button } from "@/components/kit/button";
@@ -76,6 +77,8 @@ export function NotificationCenter() {
   const [filterType, setFilterType] = useState<string>("all");
   const queryClient = useQueryClient();
   const { tenantTo } = useTenantNav();
+  const en = useI18nStore((s) => s.locale) === "en";
+  const L = (ar: string, english: string) => (en ? english : ar);
 
   // 1. Fetch Notifications with Auto-Refetch
   const { data, isLoading, isFetching, refetch } = useQuery<NotificationsResponse>({
@@ -184,8 +187,12 @@ export function NotificationCenter() {
         render={
           <button
             onClick={() => sound.click()}
-            title="مركز التنبيهات والإشعارات"
-            aria-label="مركز التنبيهات والإشعارات"
+            title={L("مركز التنبيهات والإشعارات", "Notification centre")}
+            aria-label={
+              unreadCount > 0
+                ? L(`التنبيهات، ${unreadCount} غير مقروءة`, `Notifications, ${unreadCount} unread`)
+                : L("التنبيهات", "Notifications")
+            }
             className="relative flex h-8 w-8 items-center justify-center rounded-md border border-border/80 text-muted-foreground transition hover:bg-accent hover:text-foreground"
           />
         }
@@ -225,7 +232,8 @@ export function NotificationCenter() {
                 generateAlertsMutation.mutate();
               }}
               disabled={generateAlertsMutation.isPending || isFetching}
-              title="فحص وتحديث التنبيهات"
+              title={L("فحص وتحديث التنبيهات", "Check and refresh notifications")}
+              aria-label={L("فحص وتحديث التنبيهات", "Check and refresh notifications")}
             >
               <RefreshCw className={`size-3.5 ${isFetching ? "animate-spin text-primary" : ""}`} />
             </Button>
@@ -316,7 +324,12 @@ export function NotificationCenter() {
                       {getSeverityBadge(n.severity)}
                     </div>
                     {!n.is_read && (
-                      <span className="size-2 rounded-full bg-primary shrink-0" title="غير مقروء" />
+                      <span
+                        className="size-2 rounded-full bg-primary shrink-0"
+                        role="img"
+                        title={L("غير مقروء", "Unread")}
+                        aria-label={L("غير مقروء", "Unread")}
+                      />
                     )}
                   </div>
 
@@ -348,7 +361,8 @@ export function NotificationCenter() {
                       {!n.is_read && (
                         <button
                           onClick={() => markReadMutation.mutate(n.id)}
-                          title="تحديد كمقروء"
+                          title={L("تحديد كمقروء", "Mark as read")}
+                          aria-label={L(`حدّد كمقروء: ${n.title}`, `Mark as read: ${n.title}`)}
                           className="text-muted-foreground hover:text-foreground p-1 rounded hover:bg-muted transition"
                         >
                           <CheckCheck className="size-3" />
@@ -357,7 +371,8 @@ export function NotificationCenter() {
 
                       <button
                         onClick={() => deleteMutation.mutate(n.id)}
-                        title="حذف التنبيه"
+                        title={L("حذف التنبيه", "Delete notification")}
+                        aria-label={L(`احذف التنبيه: ${n.title}`, `Delete notification: ${n.title}`)}
                         className="text-muted-foreground hover:text-destructive-ink p-1 rounded hover:bg-muted transition"
                       >
                         <Trash2 className="size-3" />
