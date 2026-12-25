@@ -32,6 +32,7 @@ HOST = "mizan-studio-feature-test.vercel.app"
 
 def page(slug="hello", status="published", published=True):
     p = MagicMock()
+    p.kind, p.template = "page", None
     p.slug = slug
     p.status = status
     p.published_tree = {"type": "section", "children": []} if published else None

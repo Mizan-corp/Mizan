@@ -5265,3 +5265,20 @@ MIGRATIONS.append(("v153_record_fields", """
         END IF;
     END $$;
 """))
+
+
+# Schema-2 site documents (ADR-021 D2, D6): a site_pages row is a page, a template (the page of one
+# system route) or a group (header, phone, footer, overlays). Templates and groups have no address,
+# so the slug is only a page's; one template and one group of each name per workspace. Existing
+# rows are pages. Additive.
+MIGRATIONS.append(("v154_site_document_kinds", """
+    ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS kind varchar(16) NOT NULL DEFAULT 'page';
+    ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS template varchar(32);
+    ALTER TABLE site_pages ALTER COLUMN slug DROP NOT NULL;
+    ALTER TABLE site_pages DROP CONSTRAINT IF EXISTS ck_site_pages_kind;
+    ALTER TABLE site_pages ADD CONSTRAINT ck_site_pages_kind CHECK (
+        (kind = 'page' AND template IS NULL AND slug IS NOT NULL)
+        OR (kind IN ('template', 'group') AND template IS NOT NULL AND slug IS NULL AND NOT is_home));
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_site_pages_template
+        ON site_pages (tenant_id, kind, template) WHERE kind <> 'page';
+"""))

@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework.manifest import page_problems, page_url
 from app.platform.site.data_reads import data_read_sources, has_data_reads
+from app.platform.site.documents import clean_document, document_problems, is_schema2, place_problems
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.tenancy.context import current_tenant_id
@@ -69,6 +70,64 @@ async def check_bound_tree(db: AsyncSession, tree: dict) -> None:
         raise HTTPException(422,"Page binding source is unavailable or incompatible.") from None
 
 
+def _problem_detail(message: str, problems) -> dict:
+    """A 422 body the editor can act on: every problem with the field path it jumps to."""
+    return {"message": message,
+            "problems": [{"path": p.path, "message": p.message, "level": p.level} for p in problems[:50]]}
+
+
+async def _other_section_ids(db: AsyncSession, page_id: uuid.UUID | None) -> set[str]:
+    """Section ids held by the site's other documents, drafts and published (ids are unique in
+    the site, ADR-021 D2). Only the ids travel, not the trees."""
+    path = text("'$.sections[*].id'::jsonpath")
+    q = select(func.jsonb_path_query_array(SitePage.draft_tree, path),
+               func.jsonb_path_query_array(SitePage.published_tree, path))
+    if page_id is not None:
+        q = q.where(SitePage.id != page_id)
+    tid = current_tenant_id.get()
+    if tid is not None:
+        q = q.where(SitePage.tenant_id == tid)
+    out: set[str] = set()
+    for row in (await db.execute(q)).all():
+        for ids in row:
+            out.update(i for i in ids or () if isinstance(i, str))
+    return out
+
+
+async def check_document(db: AsyncSession, tree, *, kind: str, template: str | None,
+                         page_id: uuid.UUID | None = None, languages=None, publish: bool = False) -> dict:
+    """A schema-2 document (ADR-021 D2, D6) checked for a save or a publish; returns it as stored,
+    rich text cleaned. A save is refused on a wrong shape, a publish also on what is missing in
+    the page's languages (`must`). Run here, never when a visitor opens the page."""
+    from app.framework.activation import get_active_modules
+
+    from .sections import registry
+
+    types = registry().available(await get_active_modules(db))
+    if is_schema2(tree) and isinstance(tree.get("sections"), list) and not publish:
+        tree = clean_document(tree, types)
+    problems = document_problems(tree, kind=kind, template=template, types=types, site_languages=languages,
+                                 publish=publish, other_ids=await _other_section_ids(db, page_id))
+    blocking = [p for p in problems if p.level != "can_wait"]
+    if blocking:
+        raise HTTPException(422, _problem_detail(
+            "الصفحة ناقصة ومش ممكن تتنشر كده" if publish else "محتوى الصفحة غير صالح", blocking))
+    return tree
+
+
+async def check_page_tree(db: AsyncSession, page: SitePage | None, tree, *, kind: str = "page",
+                          template: str | None = None) -> dict:
+    """The save check for either schema: schema-2 documents (and every template and group) by
+    the section registry, schema-1 page trees as before."""
+    kind = page.kind if page is not None else kind
+    template = page.template if page is not None else template
+    if kind != "page" or is_schema2(tree):
+        return await check_document(db, tree, kind=kind, template=template,
+                                    page_id=page.id if page is not None else None)
+    await check_bound_tree(db, tree)
+    return tree
+
+
 def check_titles(titles) -> dict:
     if not isinstance(titles, dict):
         raise HTTPException(422, "عناوين الصفحة غير صالحة")
@@ -109,22 +168,31 @@ async def get_page(db: AsyncSession, page_id: uuid.UUID, *, locked: bool = False
     return page
 
 
-async def list_pages(db: AsyncSession) -> list[SitePage]:
-    res = await db.execute(select(SitePage).order_by(SitePage.created_at))
+async def list_pages(db: AsyncSession, kind: str = "page") -> list[SitePage]:
+    res = await db.execute(select(SitePage).where(SitePage.kind == kind).order_by(SitePage.created_at))
     return list(res.scalars())
 
 
-async def create_page(db: AsyncSession, *, slug: str, titles: dict, tree: dict | None = None) -> SitePage:
-    page = SitePage(slug=check_slug(slug), titles=check_titles(titles))
+async def create_page(db: AsyncSession, *, slug: str | None, titles: dict, tree: dict | None = None,
+                      kind: str = "page", template: str | None = None) -> SitePage:
+    """A page (with its address), or a site's template or group (ADR-021 D6: one of each name)."""
+    problems = place_problems(kind, template)
+    if problems:
+        raise HTTPException(422, _problem_detail("نوع الصفحة غير صالح", problems))
+    if kind == "page":
+        slug = check_slug(slug)
+    elif slug is not None:
+        raise HTTPException(422, "القوالب والأجزاء المشتركة ليس لها رابط")
+    page = SitePage(slug=slug, titles=check_titles(titles), kind=kind, template=template)
     if tree is not None:
-        await check_bound_tree(db, tree)
-        page.draft_tree = tree
+        page.draft_tree = await check_page_tree(db, None, tree, kind=kind, template=template)
     db.add(page)
     try:
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(409, "يوجد صفحة بهذا الرابط بالفعل") from None
+        raise HTTPException(409, "يوجد صفحة بهذا الرابط بالفعل" if kind == "page"
+                            else "الموقع فيه القالب ده بالفعل") from None
     return page
 
 
@@ -136,7 +204,7 @@ async def save_draft(db: AsyncSession, page_id: uuid.UUID, *, tree: dict, titles
         raise HTTPException(409, "The page changed in another session. Your local edits were not saved.")
     if page.status == "archived":
         raise HTTPException(409, "الصفحة مؤرشفة؛ أعد فتحها قبل التعديل")
-    await check_bound_tree(db, tree)
+    tree = await check_page_tree(db, page, tree)
     # The state being replaced stays recoverable: a wrong delete or a bad bulk edit
     # is undoable tomorrow and from another machine, not only in this session.
     await _snapshot_draft(db, page)
@@ -163,6 +231,10 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
     page = await get_page(db, page_id, locked=True)
     if page.draft_tree is None:
         raise HTTPException(409, "لا توجد مسودة للنشر")
+    if page.kind != "page" or is_schema2(page.draft_tree):
+        await check_document(db, page.draft_tree, kind=page.kind, template=page.template, page_id=page.id,
+                             languages=tuple(page.titles or {}), publish=True)
+        return await _write_publish(db, page, user_id, commit=commit)
     await check_bound_tree(db, page.draft_tree)
     # Bound (dynamic) trees: the visitor runtime resolves them per request under
     # an activation with allow_connected_data=True, which no current flow can
@@ -206,6 +278,10 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
                                 "or relative links, plus WhatsApp, Google Maps, Facebook and Instagram links over https, tel:/mailto: links "
                                 "and YouTube or Google Maps embeds; images must be the site's own. "
                                 "Replace or remove them and publish again; the previously published page is unchanged.")
+    return await _write_publish(db, page, user_id, commit=commit)
+
+
+async def _write_publish(db: AsyncSession, page: SitePage, user_id: uuid.UUID | None, *, commit: bool) -> SitePage:
     number = await db.scalar(
         select(func.coalesce(func.max(SitePageRevision.number), 0) + 1).where(SitePageRevision.page_id == page.id)
     )
@@ -245,8 +321,7 @@ async def rollback(db: AsyncSession, page_id: uuid.UUID, revision_id: uuid.UUID)
     revision = await db.get(SitePageRevision, revision_id)
     if revision is None or revision.page_id != page.id:
         raise HTTPException(404, "المراجعة غير موجودة")
-    await check_bound_tree(db, revision.tree)
-    page.draft_tree = revision.tree
+    page.draft_tree = await check_page_tree(db, page, revision.tree)
     page.titles = dict(revision.titles or page.titles)
     await db.commit()
     # func.now() onupdate leaves updated_at expired; refresh it inside the session,
@@ -336,6 +411,8 @@ async def set_home_page(db: AsyncSession, page_id: uuid.UUID, *, commit: bool = 
     same transaction and keeps its own address; a page that was never published
     cannot be the home, because the root would have nothing to serve."""
     page = await get_page(db, page_id, locked=True)
+    if page.kind != "page":
+        raise HTTPException(409, "القالب أو الجزء المشترك مش ممكن يكون الصفحة الرئيسية")
     if page.published_tree is None:
         raise HTTPException(409, "الصفحة دي ما اتنشرتش قبل كده، فمش ممكن تكون الصفحة الرئيسية. انشرها الأول.")
     for previous in (await db.execute(select(SitePage).where(SitePage.is_home.is_(True)))).scalars().all():
@@ -1054,6 +1131,8 @@ async def set_connected_data_access(db: AsyncSession, page_id: uuid.UUID, *, ena
     page = await get_page(db, page_id, locked=True)
     if page.status != "published" or page.published_tree is None:
         raise HTTPException(409, "Publish the page before changing connected-data access")
+    if enabled and (page.kind != "page" or is_schema2(page.published_tree)):
+        raise HTTPException(409, "This page is built from sections, which the public site can't show yet")
     slug = await _site_slug(db)
     host = _require_public_host(slug)
     if enabled:
@@ -1173,6 +1252,10 @@ async def set_public_access(db: AsyncSession, page_id: uuid.UUID, *, enabled: bo
     page = await get_page(db, page_id, locked=True)
     if enabled and (page.status != "published" or page.published_tree is None):
         raise HTTPException(409, "Publish the page before making it public")
+    if enabled and (page.kind != "page" or is_schema2(page.published_tree)):
+        # Schema-2 documents are served by the section renderer (ADR-021, PLAN M1-04); until it
+        # lands, the schema-1 visitor route must never be pointed at one.
+        raise HTTPException(409, "This page is built from sections, which the public site can't show yet")
     if enabled and _has_bound_node(page.published_tree):
         # publish() already refuses bound trees; this guards pages published
         # before that rule or through any other path. Synthetic scope serves

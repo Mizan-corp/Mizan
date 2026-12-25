@@ -105,7 +105,9 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
         raise HTTPException(409, "Workspace context required")
     tenant = select(Tenant.slug).where(Tenant.id == tid)
     slug = (await db.execute(tenant.with_for_update() if lock else tenant)).scalar_one_or_none()
-    pages_q = select(SitePage).order_by(SitePage.created_at, SitePage.id).execution_options(populate_existing=True)
+    # Pages only: the Simple Studio's kit and lists know nothing of templates and groups (ADR-021).
+    pages_q = (select(SitePage).where(SitePage.kind == "page").order_by(SitePage.created_at, SitePage.id)
+               .execution_options(populate_existing=True))
     pages = list((await db.execute(pages_q.with_for_update() if lock else pages_q)).scalars())
     settings_q = select(SiteSettings).limit(1).execution_options(populate_existing=True)
     settings_row = (await db.execute(settings_q.with_for_update() if lock else settings_q)).scalars().first()

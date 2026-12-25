@@ -48,6 +48,7 @@ BOUND_TREE = {
 
 def page(slug="hello", status="published", tree=None):
     p = MagicMock()
+    p.kind, p.template = "page", None
     p.slug = slug
     p.status = status
     p.published_tree = tree if tree is not None else BOUND_TREE
