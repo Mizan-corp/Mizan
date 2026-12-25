@@ -12,6 +12,8 @@ import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Sp
 import { type Category, type Subcategory, useCategories, useSubcategories } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { groupSubcategories } from "../lib";
+import { useErpText } from "@app/lib/erpStrings";
+import "../inventoryStrings";
 
 type Form =
   | { kind: "category"; id?: string; name: string; name_en: string; code: string }
@@ -22,6 +24,7 @@ export default function CategoriesPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const manage = useAuth((s) => s.can)("inventory");
+  const { t, tf, named, lang, en } = useErpText();
   const cats = useCategories();
   const subs = useSubcategories();
   const [form, setForm] = useState<Form | null>(null);
@@ -43,7 +46,7 @@ export default function CategoriesPage() {
       return f.id ? api.put(`${base}/${f.id}`, body) : api.post(base, body);
     },
     onSuccess: (_r, f) => {
-      toast("success", f.id ? "حُفظ التعديل" : f.kind === "category" ? "أُضيف التصنيف" : "أُضيف التصنيف الفرعي");
+      toast("success", f.id ? t("حُفظ التعديل") : f.kind === "category" ? t("أُضيف التصنيف") : t("أُضيف التصنيف الفرعي"));
       setForm(null);
       refresh();
     },
@@ -51,7 +54,7 @@ export default function CategoriesPage() {
 
   const remove = useMutation({
     mutationFn: (d: Deleting) => api.del(`/${d.kind === "category" ? "categories" : "subcategories"}/${d.row.id}`),
-    onSuccess: () => { toast("success", "حُذف"); setDeleting(null); refresh(); },
+    onSuccess: () => { toast("success", t("حُذف")); setDeleting(null); refresh(); },
     onError: (e) => { setDeleting(null); toast("error", (e as Error).message); },
   });
 
@@ -63,11 +66,11 @@ export default function CategoriesPage() {
   return (
     <div className="flex flex-col gap-6">
       <InventoryHeader
-        title="التصنيفات"
-        subtitle="تُرتَّب الأصناف في تصنيفات فرعية داخل تصنيفات رئيسية؛ يُحذف التصنيف إذا لم يرتبط به صنف نشط"
+        title={t("التصنيفات")}
+        subtitle={t("تُرتَّب الأصناف في تصنيفات فرعية داخل تصنيفات رئيسية؛ يُحذف التصنيف إذا لم يرتبط به صنف نشط")}
         actions={manage && (
           <Button onClick={() => setForm({ kind: "category", name: "", name_en: "", code: "" })}>
-            <FolderPlus className="size-4" /> تصنيف جديد
+            <FolderPlus className="size-4" /> {t("تصنيف جديد")}
           </Button>
         )}
       />
@@ -77,26 +80,26 @@ export default function CategoriesPage() {
       ) : failed ? (
         <ErrorBox message={(failed.error as Error).message} onRetry={() => { cats.refetch(); subs.refetch(); }} />
       ) : !groups.length ? (
-        <Empty text="لا توجد تصنيفات بعد" hint="أضف تصنيفاً رئيسياً (مثل «مشروبات») ثم تصنيفاته الفرعية (مثل «عصائر»)."
+        <Empty text={t("لا توجد تصنيفات بعد")} hint={t("أضف تصنيفاً رئيسياً (مثل «مشروبات») ثم تصنيفاته الفرعية (مثل «عصائر»).")}
                icon={<FolderTree className="size-10" />}
-               action={manage && <Button onClick={() => setForm({ kind: "category", name: "", name_en: "", code: "" })}><FolderPlus className="size-4" /> تصنيف جديد</Button>} />
+               action={manage && <Button onClick={() => setForm({ kind: "category", name: "", name_en: "", code: "" })}><FolderPlus className="size-4" /> {t("تصنيف جديد")}</Button>} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {groups.map(({ category, subcategories }) => (
+          {groups.map(({ category, subcategories }) => { const catName = named(category.name, category.name_en); return (
             <section key={category.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 className="truncate text-base font-bold">{category.name}</h2>
-                  {category.name_en && <span className="block truncate text-xs text-muted" lang="en" dir="ltr">{category.name_en}</span>}
+                  <h2 className="truncate text-base font-bold" lang={lang(catName)}>{catName}</h2>
+                  {!en && category.name_en && <span className="block truncate text-xs text-muted" lang="en" dir="ltr">{category.name_en}</span>}
                   {category.code && <span className="code text-[11px] text-muted" dir="ltr">{category.code}</span>}
                 </div>
                 {manage && (
                   <div className="flex shrink-0 gap-1">
-                    <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={`تعديل ${category.name}`}
+                    <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={tf("تعديل {name}", { name: catName })}
                             onClick={() => setForm({ kind: "category", id: category.id, name: category.name, name_en: category.name_en ?? "", code: category.code ?? "" })}>
                       <Pencil className="size-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={`حذف ${category.name}`}
+                    <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={tf("حذف {name}", { name: catName })}
                             onClick={() => setDeleting({ kind: "category", row: category })}>
                       <Trash2 className="size-4 text-destructive" />
                     </Button>
@@ -105,62 +108,62 @@ export default function CategoriesPage() {
               </div>
               {subcategories.length ? (
                 <ul className="divide-y divide-line/60 rounded-xl border border-line/70">
-                  {subcategories.map((s) => (
+                  {subcategories.map((s) => { const subName = named(s.name, s.name_en); return (
                     <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                      <span className="min-w-0 truncate">{s.name}
-                        {s.name_en && <span className="ms-2 text-xs text-muted" lang="en" dir="ltr">{s.name_en}</span>}
+                      <span className="min-w-0 truncate"><span lang={lang(subName)}>{subName}</span>
+                        {!en && s.name_en && <span className="ms-2 text-xs text-muted" lang="en" dir="ltr">{s.name_en}</span>}
                         {s.code && <span className="code ms-2 text-[11px] text-muted" dir="ltr">{s.code}</span>}</span>
                       {manage && (
                         <span className="flex shrink-0 gap-1">
-                          <Button variant="ghost" size="icon" className="size-7 px-0!" aria-label={`تعديل ${s.name}`}
+                          <Button variant="ghost" size="icon" className="size-7 px-0!" aria-label={tf("تعديل {name}", { name: subName })}
                                   onClick={() => setForm({ kind: "subcategory", id: s.id, name: s.name, name_en: s.name_en ?? "", code: s.code ?? "", category_id: s.category_id })}>
                             <Pencil className="size-3.5" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="size-7 px-0!" aria-label={`حذف ${s.name}`}
+                          <Button variant="ghost" size="icon" className="size-7 px-0!" aria-label={tf("حذف {name}", { name: subName })}
                                   onClick={() => setDeleting({ kind: "subcategory", row: s })}>
                             <Trash2 className="size-3.5 text-destructive" />
                           </Button>
                         </span>
                       )}
                     </li>
-                  ))}
+                  ); })}
                 </ul>
               ) : (
-                <p className="text-xs text-muted"><Badge tone="warning">بلا تصنيفات فرعية</Badge> أضف تصنيفاً فرعياً لتضع فيه الأصناف.</p>
+                <p className="text-xs text-muted"><Badge tone="warning">{t("بلا تصنيفات فرعية")}</Badge> {t("أضف تصنيفاً فرعياً لتضع فيه الأصناف.")}</p>
               )}
               {manage && (
                 <Button variant="outline" size="sm" className="self-start"
                         onClick={() => setForm({ kind: "subcategory", name: "", name_en: "", code: "", category_id: category.id })}>
-                  <Plus className="size-4" /> تصنيف فرعي
+                  <Plus className="size-4" /> {t("تصنيف فرعي")}
                 </Button>
               )}
             </section>
-          ))}
+          ); })}
         </div>
       )}
 
       <Modal open={!!form} onClose={() => setForm(null)}
-             title={!form ? "" : form.kind === "category" ? (form.id ? "تعديل التصنيف" : "تصنيف جديد") : (form.id ? "تعديل التصنيف الفرعي" : "تصنيف فرعي جديد")}>
+             title={!form ? "" : form.kind === "category" ? (form.id ? t("تعديل التصنيف") : t("تصنيف جديد")) : (form.id ? t("تعديل التصنيف الفرعي") : t("تصنيف فرعي جديد"))}>
         {form && (
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(form); }}>
             {form.kind === "subcategory" && (
               <div>
-                <label htmlFor="cat-parent" className="mb-1 block text-xs font-semibold text-muted">التصنيف الرئيسي *</label>
+                <label htmlFor="cat-parent" className="mb-1 block text-xs font-semibold text-muted">{t("التصنيف الرئيسي")} *</label>
                 <Select id="cat-parent" value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
-                  {(cats.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {(cats.data ?? []).map((c) => <option key={c.id} value={c.id} lang={lang(named(c.name, c.name_en))}>{named(c.name, c.name_en)}</option>)}
                 </Select>
               </div>
             )}
-            <BilingualField id="cat-name" label="الاسم" required autoFocus maxLength={128}
+            <BilingualField id="cat-name" label={t("الاسم")} required autoFocus maxLength={128}
                             value={{ ar: form.name, en: form.name_en }}
                             onChange={(v) => setForm({ ...form, name: v.ar, name_en: v.en })} />
             <div>
-              <label htmlFor="cat-code" className="mb-1 block text-xs font-semibold text-muted">الكود (اختياري، للترتيب)</label>
+              <label htmlFor="cat-code" className="mb-1 block text-xs font-semibold text-muted">{t("الكود (اختياري، للترتيب)")}</label>
               <Input id="cat-code" className="code" dir="ltr" maxLength={32} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
             </div>
             {save.isError && <ErrorBox message={(save.error as Error).message} />}
             <Button type="submit" className="h-10 w-full font-bold" disabled={!valid || save.isPending}>
-              {save.isPending ? <Spinner /> : "حفظ"}
+              {save.isPending ? <Spinner /> : t("حفظ")}
             </Button>
           </form>
         )}
@@ -170,11 +173,11 @@ export default function CategoriesPage() {
         open={!!deleting}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && remove.mutate(deleting)}
-        title={deleting ? `حذف «${deleting.row.name}»` : ""}
+        title={deleting ? tf("حذف «{name}»", { name: named(deleting.row.name, deleting.row.name_en) }) : ""}
         message={deleting?.kind === "category"
-          ? "يُحذف التصنيف وتصنيفاته الفرعية. يُرفض الحذف إذا ارتبط بها صنف نشط؛ الأصناف الموقوفة تبقى بلا تصنيف."
-          : "يُحذف التصنيف الفرعي. يُرفض الحذف إذا ارتبط به صنف نشط؛ الأصناف الموقوفة تبقى بلا تصنيف."}
-        confirmLabel="حذف"
+          ? t("يُحذف التصنيف وتصنيفاته الفرعية. يُرفض الحذف إذا ارتبط بها صنف نشط؛ الأصناف الموقوفة تبقى بلا تصنيف.")
+          : t("يُحذف التصنيف الفرعي. يُرفض الحذف إذا ارتبط به صنف نشط؛ الأصناف الموقوفة تبقى بلا تصنيف.")}
+        confirmLabel={t("حذف")}
       />
     </div>
   );

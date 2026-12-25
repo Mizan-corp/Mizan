@@ -28,6 +28,8 @@ export interface WarehouseRow {
 export interface ProductRow {
   id: string;
   name: string;
+  /** The English name (E1-06); English screens show it, the Arabic one where there is none. */
+  name_en?: string | null;
   /** Public address segment on the storefront product route; null when unset. */
   slug?: string | null;
   code: string | null;

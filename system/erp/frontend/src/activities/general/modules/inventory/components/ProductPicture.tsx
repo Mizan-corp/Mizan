@@ -14,6 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { Button } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
+import "../inventoryStrings";
 import { imageSrc } from "../lib";
 
 export const PRODUCT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
@@ -40,6 +42,7 @@ export function ProductPictureField({ id, current, file, onFile, name }: {
   onFile: (file: File | null) => void;
   name: string;
 }) {
+  const { t } = useErpText();
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -54,7 +57,7 @@ export function ProductPictureField({ id, current, file, onFile, name }: {
   return (
     <div className="flex items-center gap-3">
       <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-elevated">
-        {src ? <img src={src} alt={name || "صورة الصنف"} className="size-full object-cover" />
+        {src ? <img src={src} alt={name || t("صورة الصنف")} className="size-full object-cover" />
           : <ImagePlus className="size-5 text-muted" aria-hidden />}
       </div>
       <div className="flex min-w-0 flex-col gap-1">
@@ -69,17 +72,17 @@ export function ProductPictureField({ id, current, file, onFile, name }: {
                }} />
         <div className="flex flex-wrap gap-2">
           <Button id={id} type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
-            <ImagePlus className="size-4" /> {src ? "تغيير الصورة" : "رفع صورة"}
+            <ImagePlus className="size-4" /> {src ? t("تغيير الصورة") : t("رفع صورة")}
           </Button>
           {file && (
             <Button type="button" variant="ghost" size="sm" onClick={() => { onFile(null); setProblem(null); }}>
-              <X className="size-4" /> إلغاء الاختيار
+              <X className="size-4" /> {t("إلغاء الاختيار")}
             </Button>
           )}
         </div>
-        {problem ? <p role="alert" className="text-xs text-destructive">{problem}</p>
+        {problem ? <p role="alert" className="text-xs text-destructive">{t(problem)}</p>
           : <p className="text-xs text-muted-foreground">
-              {file ? "تُرفع الصورة مع حفظ الصنف." : "JPEG أو PNG أو WebP حتى 5 ميجابايت. تظهر في نقطة البيع، وعلى كروت المنتجات في الموقع لو سمحت بصور المنتجات."}
+              {file ? t("تُرفع الصورة مع حفظ الصنف.") : t("JPEG أو PNG أو WebP حتى 5 ميجابايت. تظهر في نقطة البيع، وعلى كروت المنتجات في الموقع لو سمحت بصور المنتجات.")}
             </p>}
       </div>
     </div>

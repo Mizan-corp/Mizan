@@ -13,6 +13,8 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Button, Input } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
+import "../inventoryStrings";
 import { publicAddressKey } from "@activities/general/modules/inventory/lib";
 
 export interface PublicAddress {
@@ -47,6 +49,7 @@ export function ProductAddressField({ id, value, onChange, name, productId, save
   savedName?: string | null;
   savedSlug?: string | null;
 }) {
+  const { t, en } = useErpText();
   const slug = useSettled(value.trim());
   const typedName = useSettled(name.trim());
   const address = useQuery({
@@ -64,9 +67,9 @@ export function ProductAddressField({ id, value, onChange, name, productId, save
 
   return (
     <div>
-      {/* The placeholder is an example, said so in Arabic and laid out right to left while it
-          shows; what the owner types is an address and reads left to right. */}
-      <Input id={id} className="num placeholder-shown:[direction:rtl]" dir="ltr" placeholder="مثال: dell-latitude-5490" value={value}
+      {/* The placeholder is an example, said so in the screen's language and, in Arabic, laid out
+          right to left while it shows; what the owner types is an address and reads left to right. */}
+      <Input id={id} className={en ? "num" : "num placeholder-shown:[direction:rtl]"} dir="ltr" placeholder={t("مثال: dell-latitude-5490")} value={value}
              aria-invalid={!!d?.error} aria-describedby={`${id}-hint`}
              onChange={(e) => onChange(e.target.value)} />
       <div id={`${id}-hint`} className="mt-1.5 flex flex-col gap-1 text-xs text-muted-foreground">
@@ -74,7 +77,7 @@ export function ProductAddressField({ id, value, onChange, name, productId, save
           <p role="alert" className="text-destructive">{d.error}</p>
         ) : d?.slug ? (
           <div>
-            <p>{d.base ? "عنوان الصفحة على الموقع:" : "آخر عنوان الصفحة على الموقع:"}</p>
+            <p>{d.base ? t("عنوان الصفحة على الموقع:") : t("آخر عنوان الصفحة على الموقع:")}</p>
             {/* The address is a URL: it reads left to right on its own line, isolated from
                 the Arabic sentence around it. The product's own segment is isolated again,
                 so an Arabic address reads in its own order instead of being shuffled into
@@ -86,15 +89,15 @@ export function ProductAddressField({ id, value, onChange, name, productId, save
           </div>
         ) : null}
         {d && !d.error && !d.from_name && d.slug && d.slug !== value.trim() && (
-          <p>يُحفظ بهذا الشكل: <bdi dir="ltr" className="num">{d.slug}</bdi></p>
+          <p>{t("يُحفظ بهذا الشكل:")} <bdi dir="ltr" className="num">{d.slug}</bdi></p>
         )}
         {d && !d.error && d.from_name && !moving && (
-          <p>بدون عنوان يُبنى العنوان من اسم الصنف ويتغيّر إذا تغيّر الاسم. اكتب عنوانًا ليثبت.</p>
+          <p>{t("بدون عنوان يُبنى العنوان من اسم الصنف ويتغيّر إذا تغيّر الاسم. اكتب عنوانًا ليثبت.")}</p>
         )}
         {moving && (
           <div className="flex flex-wrap items-center gap-2">
-            <span>تغيير الاسم سيغيّر عنوان صفحة الصنف الحالي (<bdi dir="ltr" className="num">{current}</bdi>).</span>
-            <Button type="button" size="sm" variant="outline" onClick={() => onChange(current)}>الاحتفاظ بالعنوان الحالي</Button>
+            <span>{t("تغيير الاسم سيغيّر عنوان صفحة الصنف الحالي")} (<bdi dir="ltr" className="num">{current}</bdi>).</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => onChange(current)}>{t("الاحتفاظ بالعنوان الحالي")}</Button>
           </div>
         )}
       </div>

@@ -173,7 +173,7 @@ export function SearchField({
   onChange,
   placeholder,
   className,
-  label = 'بحث',
+  label,
 }: {
   value: string
   onChange: (v: string) => void
@@ -181,11 +181,12 @@ export function SearchField({
   className?: string
   label?: string
 }) {
+  const { t } = useTranslation()
   return (
     <InputGroup className={cn('w-full sm:w-72', className)}>
       <InputGroupInput
         type="search"
-        aria-label={label}
+        aria-label={label ?? t('common.search')}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -199,7 +200,7 @@ export function SearchField({
               onChange('');
             }}
             className="text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded cursor-pointer"
-            aria-label="مسح البحث"
+            aria-label={t('common.clearSearch')}
           >
             <X className="size-3.5" />
           </button>
@@ -389,14 +390,15 @@ export function TablePagination({
   pageSize: number
   onPageSize: (n: number) => void
 }) {
+  const { t } = useTranslation()
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground pt-1">
       <span>
-        صفحة <span className="num font-semibold text-foreground">{page}</span> من <span className="num font-semibold">{Math.max(pages, 1)}</span>
+        {t('common.page')} <span className="num font-semibold text-foreground">{page}</span> {t('common.of')} <span className="num font-semibold">{Math.max(pages, 1)}</span>
       </span>
       <div className="flex items-center gap-3">
         <label className="flex items-center gap-2 text-xs">
-          <span>صفوف لكل صفحة:</span>
+          <span>{t('common.rowsPerPage')}</span>
           <select
             className="h-8 rounded-md border border-input bg-card px-2 text-xs font-mono font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
             value={pageSize}
@@ -404,7 +406,7 @@ export function TablePagination({
               sound.click();
               onPageSize(Number(e.target.value));
             }}
-            aria-label="عدد الصفوف في الصفحة"
+            aria-label={t('common.rowsPerPageLabel')}
           >
             {[10, 25, 50, 100].map((n) => <option key={n} value={n} className="num">{n}</option>)}
           </select>
@@ -420,7 +422,7 @@ export function TablePagination({
               onPage(page - 1);
             }}
           >
-            السابق
+            {t('common.previous')}
           </Button>
           <Button
             variant="outline"
@@ -432,7 +434,7 @@ export function TablePagination({
               onPage(page + 1);
             }}
           >
-            التالي
+            {t('common.next')}
           </Button>
         </div>
       </div>

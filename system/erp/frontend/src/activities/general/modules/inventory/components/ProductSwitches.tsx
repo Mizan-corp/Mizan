@@ -15,6 +15,9 @@
  * not nothing: turning a flag off has to reach the server.
  */
 import { Switch } from "@/components/kit/switch";
+import type { Locale } from "@/i18n";
+import { erpFormat, erpText, useErpText } from "@app/lib/erpStrings";
+import "../inventoryStrings";
 
 function SettingSwitch({ checked, onChange, id }: {
   checked: boolean; onChange: (v: boolean) => void; id: string;
@@ -46,12 +49,12 @@ export const LEAD_DAYS_MAX = 90;
 const ascii = (v: string) => v.trim().replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 
 /** What is wrong with a typed preparation time, or null. Both empty is fine (not said). */
-export function leadDaysProblem(lo: string, hi: string): string | null {
+export function leadDaysProblem(lo: string, hi: string, locale: Locale = "ar"): string | null {
   const a = ascii(lo), b = ascii(hi);
   if ((a && (!DAYS.test(a) || Number(a) > LEAD_DAYS_MAX)) || (b && (!DAYS.test(b) || Number(b) > LEAD_DAYS_MAX))) {
-    return `مدة التجهيز عدد أيام من 0 لـ ${LEAD_DAYS_MAX}، أو سيبها فاضية.`;
+    return erpFormat(locale, "مدة التجهيز عدد أيام من 0 لـ {max}، أو سيبها فاضية.", { max: LEAD_DAYS_MAX });
   }
-  if (a && b && Number(b) < Number(a)) return "«من» لازم تكون أقل من «إلى» أو زيها.";
+  if (a && b && Number(b) < Number(a)) return erpText(locale, "«من» لازم تكون أقل من «إلى» أو زيها.");
   return null;
 }
 
@@ -68,20 +71,21 @@ export function leadDaysBody(lo: string, hi: string, editing: boolean): Record<s
 export function LeadDaysField({ id, min, max, onChange }: {
   id: string; min: string; max: string; onChange: (min: string, max: string) => void;
 }) {
-  const problem = leadDaysProblem(min, max);
+  const { locale, t, en } = useErpText();
+  const problem = leadDaysProblem(min, max, locale);
   const box = "num h-9 w-16 rounded-md border border-input bg-background px-2 text-sm";
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 text-sm">
         <input id={id} className={box} inputMode="numeric" dir="ltr" maxLength={2} placeholder="2" value={min}
                aria-invalid={problem ? true : undefined} onChange={(e) => onChange(e.target.value, max)} />
-        <span>لـ</span>
-        <input className={box} inputMode="numeric" dir="ltr" maxLength={2} placeholder="4" value={max} aria-label="مدة التجهيز: إلى"
+        <span>{en ? "to" : "لـ"}</span>
+        <input className={box} inputMode="numeric" dir="ltr" maxLength={2} placeholder="4" value={max} aria-label={t("مدة التجهيز: إلى")}
                aria-invalid={problem ? true : undefined} onChange={(e) => onChange(min, e.target.value)} />
-        <span>أيام</span>
+        <span>{t("أيام")}</span>
       </div>
       <p className="text-xs text-muted-foreground">
-        لو اتباع وهو مش في المخزن، الموقع بيضيف المدة دي على أيام التوصيل. فاضية: الموقع ما بيوعدش بميعاد، وبيقول إن الميعاد بيتأكد في التليفون.
+        {t("لو اتباع وهو مش في المخزن، الموقع بيضيف المدة دي على أيام التوصيل. فاضية: الموقع ما بيوعدش بميعاد، وبيقول إن الميعاد بيتأكد في التليفون.")}
       </p>
       {problem && <p className="text-xs text-destructive" role="alert">{problem}</p>}
     </div>

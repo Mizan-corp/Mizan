@@ -23,6 +23,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
+import { useErpText } from "@app/lib/erpStrings";
+import "@activities/general/modules/inventory/inventoryStrings";
 import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
 import { imageSrc, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
@@ -81,14 +83,15 @@ export default function ProductsPage() {
   const [siteSettings, setSiteSettings] = useState(false);
   const [importing, setImporting] = useState(false);
   const { L } = useSiteText();
+  const { locale, t, tf, named, lang } = useErpText();
   const layout = useRecordForm("product");
   const vat = useVat();
-  const missing = missingRequired(layout.data, extra);
+  const missing = missingRequired(layout.data, extra, locale);
   const daysProblem = leadDaysProblem(form.lead_days_min, form.lead_days_max);
   const cats = useCategories();
   const subs = useSubcategories();
-  const subName = new Map((subs.data ?? []).map((s) => [s.id, s.name]));
-  const catName = new Map((cats.data ?? []).map((c) => [c.id, c.name]));
+  const subName = new Map((subs.data ?? []).map((s) => [s.id, named(s.name, s.name_en)]));
+  const catName = new Map((cats.data ?? []).map((c) => [c.id, named(c.name, c.name_en)]));
 
   const list = useQuery({
     queryKey: ["products", search, status, categoryId, page],
@@ -98,7 +101,7 @@ export default function ProductsPage() {
   });
 
   function openNew() {
-    setForm(EMPTY_FORM);
+    setForm({ ...EMPTY_FORM, unit: t("قطعة") });
     setExtra({});
     setPicture(null);
     setSpecsDraft({});
@@ -185,13 +188,13 @@ export default function ProductsPage() {
     // A refused address is shown under the field: ask again so the hint has the server's reason.
     onError: () => qc.invalidateQueries({ queryKey: [PUBLIC_ADDRESS_KEY] }),
     onSuccess: ({ id, pictureError, siteError, siteWanted }) => {
-      if (pictureError) toast("error", `حُفظ الصنف، لكن الصورة لم تُرفع: ${pictureError}`);
+      if (pictureError) toast("error", tf("حُفظ الصنف، لكن الصورة لم تُرفع: {error}", { error: pictureError }));
       if (siteError) {
         toast("error", siteWanted
           ? L(`حُفظ الصنف، لكن لم يُعرض في الموقع: ${siteError}`, `The product was saved, but it was not put on the site: ${siteError}`)
           : L(`حُفظ الصنف، لكنه ما زال ظاهرًا في الموقع: ${siteError}`, `The product was saved, but it is still on the site: ${siteError}`));
       }
-      if (!pictureError && !siteError) toast("success", editing?.id ? "حُفظ الصنف" : "أُضيف الصنف");
+      if (!pictureError && !siteError) toast("success", editing?.id ? t("حُفظ الصنف") : t("أُضيف الصنف"));
       qc.invalidateQueries({ queryKey: SITE_SWITCHES_KEY });
       qc.invalidateQueries({ queryKey: ["product", id] });
       setEditing(null);
@@ -246,12 +249,14 @@ export default function ProductsPage() {
   return (
     <div className="flex flex-col gap-6">
       <InventoryHeader
-        title="الأصناف"
-        subtitle={`${total} صنف ${status === "active" ? "نشط" : "موقوف"}`}
+        title={t("الأصناف")}
+        subtitle={status === "active"
+          ? L(`${total} صنف نشط`, total === 1 ? "1 active product" : `${total} active products`)
+          : L(`${total} صنف موقوف`, total === 1 ? "1 inactive product" : `${total} inactive products`)}
         actions={<>
           <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet size={16} /> {L("استيراد من Excel", "Import from Excel")}</Button>
           <Button variant="outline" onClick={() => setCatalog(true)}><Tags size={16} /> {L("الماركات والمواصفات", "Brands and specs")}</Button>
-          <Button onClick={openNew}><Plus size={16} /> صنف جديد</Button>
+          <Button onClick={openNew}><Plus size={16} /> {t("صنف جديد")}</Button>
         </>}
       />
       <ImportDialog open={importing} onClose={() => setImporting(false)} path="/products/import" entity="products"
@@ -268,15 +273,15 @@ export default function ProductsPage() {
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-64 flex-1">
-          <SearchField value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="ابحث بالاسم أو الكود أو الباركود…" />
+          <SearchField value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("ابحث بالاسم أو الكود أو الباركود…")} />
         </div>
-        <Select className="w-44" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1); }} aria-label="التصنيف">
-          <option value="">كل التصنيفات</option>
-          {(cats.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        <Select className="w-44" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1); }} aria-label={t("التصنيف")}>
+          <option value="">{t("كل التصنيفات")}</option>
+          {(cats.data ?? []).map((c) => <option key={c.id} value={c.id} lang={lang(named(c.name, c.name_en))}>{named(c.name, c.name_en)}</option>)}
         </Select>
-        <Select className="w-36" value={status} onChange={(e) => { setStatus(e.target.value as Status); setPage(1); setSelected([]); }} aria-label="الحالة">
-          <option value="active">النشطة</option>
-          <option value="inactive">الموقوفة</option>
+        <Select className="w-36" value={status} onChange={(e) => { setStatus(e.target.value as Status); setPage(1); setSelected([]); }} aria-label={t("الحالة")}>
+          <option value="active">{t("النشطة")}</option>
+          <option value="inactive">{t("الموقوفة")}</option>
         </Select>
       </div>
 
@@ -304,12 +309,12 @@ export default function ProductsPage() {
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !list.data!.items.length ? (
         <Empty
-          text={filtered ? "لا توجد نتائج" : status === "inactive" ? "لا توجد أصناف موقوفة" : "لا توجد منتجات بعد"}
-          hint={filtered ? "لا يوجد صنف يطابق البحث أو التصنيف — امسح التصفية وحاول مجددًا." : status === "inactive" ? undefined : "أضف أول منتج لتبدأ الكتالوج."}
+          text={filtered ? t("لا توجد نتائج") : status === "inactive" ? t("لا توجد أصناف موقوفة") : t("لا توجد منتجات بعد")}
+          hint={filtered ? t("لا يوجد صنف يطابق البحث أو التصنيف — امسح التصفية وحاول مجددًا.") : status === "inactive" ? undefined : t("أضف أول منتج لتبدأ الكتالوج.")}
           action={filtered ? (
-            <Button variant="outline" onClick={() => { setSearch(""); setCategoryId(""); setPage(1); }}>مسح التصفية</Button>
+            <Button variant="outline" onClick={() => { setSearch(""); setCategoryId(""); setPage(1); }}>{t("مسح التصفية")}</Button>
           ) : status === "active" ? (
-            <Button onClick={openNew}><Plus size={16} /> صنف جديد</Button>
+            <Button onClick={openNew}><Plus size={16} /> {t("صنف جديد")}</Button>
           ) : undefined}
         />
       ) : (
@@ -327,13 +332,13 @@ export default function ProductsPage() {
                            className="size-4 cursor-pointer rounded border-border accent-primary" />
                   </TableHead>
                 )}
-                <TableHead className="hidden sm:table-cell">الكود</TableHead>
-                <TableHead>الاسم</TableHead>
-                <TableHead className="hidden md:table-cell">التصنيف</TableHead>
-                <TableHead className="hidden sm:table-cell text-end">تجزئة</TableHead>
-                <TableHead className="hidden sm:table-cell text-end">جملة</TableHead>
-                <TableHead className="hidden lg:table-cell text-end">الرصيد</TableHead>
-                <TableHead className="hidden sm:table-cell">الحالة</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("الكود")}</TableHead>
+                <TableHead>{t("الاسم")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("التصنيف")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-end">{t("تجزئة")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-end">{t("جملة")}</TableHead>
+                <TableHead className="hidden lg:table-cell text-end">{t("الرصيد")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("الحالة")}</TableHead>
                 {siteState && (
                   <TableHead className="whitespace-nowrap">
                     <span className="sm:hidden">{L("في الموقع", "On site")}</span>
@@ -343,11 +348,11 @@ export default function ProductsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {list.data!.items.map((p) => (
+              {list.data!.items.map((p) => { const name = named(p.name, p.name_en); return (
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpenId(p.id)}>
                   {ticks && (
                     <TableCell className="w-10 text-center" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" aria-label={L(`تحديد ${p.name}`, `Select ${p.name}`)} checked={selected.includes(p.id)}
+                      <input type="checkbox" aria-label={L(`تحديد ${p.name}`, `Select ${name}`)} checked={selected.includes(p.id)}
                              onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id))}
                              className="size-4 cursor-pointer rounded border-border accent-primary" />
                     </TableCell>
@@ -359,31 +364,32 @@ export default function ProductsPage() {
                     <div className="flex items-center gap-3">
                       <ProductThumb src={imageSrc(p.image_url, apiUrl)} />
                       <div className="min-w-0 flex-1">
-                        <span className="line-clamp-2 break-words leading-snug" title={p.name}>{p.name}</span>
+                        <span className="line-clamp-2 break-words leading-snug" title={name} lang={lang(name)}>{name}</span>
                         <span className="num mt-0.5 block text-xs text-muted-foreground sm:hidden">{money(p.retail_price)}</span>
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell text-muted-foreground">{(p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—"}</TableCell>
+                  <TableCell className="hidden md:table-cell text-muted-foreground">{((cat) => <span lang={lang(cat)}>{cat}</span>)(
+                    (p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—")}</TableCell>
                   <TableCell className="num hidden sm:table-cell text-end font-semibold">{money(p.retail_price)}</TableCell>
                   <TableCell className="num hidden sm:table-cell text-end">{money(p.wholesale_price)}</TableCell>
-                  <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? `${fq(p.current_qty)} ${p.unit}` : "—"}</TableCell>
+                  <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></> : "—"}</TableCell>
                   <TableCell className="hidden sm:table-cell">
                     <div className="flex flex-wrap items-center gap-1">
-                      <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? "نشط" : "موقوف"}</KitBadge>
+                      <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? L("نشط", "Active") : L("موقوف", "Inactive")}</KitBadge>
                     </div>
                   </TableCell>
                   {siteState && (
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       {p.is_active
-                        ? <RowSiteSwitch id={`site-row-${p.id}`} name={p.name} checked={onSiteIds.has(p.id)}
+                        ? <RowSiteSwitch id={`site-row-${p.id}`} name={name} checked={onSiteIds.has(p.id)}
                                          disabled={rowSite.isPending && rowSite.variables?.id === p.id}
                                          onChange={(on) => rowSite.mutate({ id: p.id, on })} />
                         : <span className="text-muted-foreground">—</span>}
                     </TableCell>
                   )}
                 </TableRow>
-              ))}
+              ); })}
             </TableBody>
           </Table>
         </TableShell>
@@ -395,7 +401,7 @@ export default function ProductsPage() {
 
       <ProductDetailModal productId={openId} onClose={() => setOpenId(null)} onEdit={(p) => openEdit(p as Product)} />
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? "تعديل صنف" : "صنف جديد"}>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? t("تعديل صنف") : t("صنف جديد")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -420,10 +426,10 @@ export default function ProductsPage() {
               unit: <Input id="f-product-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />,
               description: (
                 <BilingualField id="f-product-description" kind="rich" value={{ ar: form.description, en: form.description_en }}
-                                ariaLabels={{ ar: "الوصف بالعربي", en: "الوصف بالإنجليزي" }}
+                                ariaLabels={{ ar: t("الوصف بالعربي"), en: t("الوصف بالإنجليزي") }}
                                 onChange={(v) => setForm({ ...form, description: v.ar, description_en: v.en })} />
               ),
-              warranty: <Input id="f-product-warranty" maxLength={160} placeholder="مثلاً: ضمان سنتين من الوكيل" value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
+              warranty: <Input id="f-product-warranty" maxLength={160} placeholder={t("مثلاً: ضمان سنتين من الوكيل")} value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
               warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
               retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,
               wholesale_price: <Input id="f-product-wholesale_price" className="num" inputMode="decimal" value={form.wholesale_price} onChange={(e) => setForm({ ...form, wholesale_price: e.target.value })} />,
@@ -431,7 +437,7 @@ export default function ProductsPage() {
               tax_code: (
                 <Select id="f-product-tax_code" value={form.tax_code} onChange={(e) => setForm({ ...form, tax_code: e.target.value as TaxCode })}>
                   {(vat.data?.codes ?? [{ code: "standard", label: "خاضع للضريبة (14%)" }, { code: "zero", label: "خاضع بنسبة صفر" },
-                    { code: "exempt", label: "معفى من الضريبة" }]).map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+                    { code: "exempt", label: "معفى من الضريبة" }]).map((c) => <option key={c.code} value={c.code}>{t(c.label)}</option>)}
                 </Select>
               ),
               // The stock rules the storefront applies are per product, so both live
@@ -458,7 +464,7 @@ export default function ProductsPage() {
               brand_id: <BrandField id="f-product-brand_id" value={form.brand_id} onChange={(v) => setForm({ ...form, brand_id: v })} />,
               compare_at_price: (
                 <Input id="f-product-compare_at_price" className="num" inputMode="decimal" value={form.compare_at_price}
-                       placeholder="سعرك قبل الخصم" onChange={(e) => setForm({ ...form, compare_at_price: e.target.value })} />
+                       placeholder={t("سعرك قبل الخصم")} onChange={(e) => setForm({ ...form, compare_at_price: e.target.value })} />
               ),
               specs: <SpecsField specs={specs.data ?? []} draft={specsDraft} onChange={setSpecsDraft} onManage={() => setCatalog(true)} />,
               gallery: <GalleryField productId={editing?.id} pending={gallery} onPending={setGallery} />,
@@ -471,35 +477,35 @@ export default function ProductsPage() {
                           const keep = subcategoriesOf(subs.data ?? [], next).some((s) => s.id === form.subcategory_id);
                           setForm({ ...form, category_id: next, subcategory_id: keep ? form.subcategory_id : "" });
                         }}>
-                  <option value="">— بدون تصنيف —</option>
-                  {(cats.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  <option value="">{t("— بدون تصنيف —")}</option>
+                  {(cats.data ?? []).map((c) => <option key={c.id} value={c.id} lang={lang(named(c.name, c.name_en))}>{named(c.name, c.name_en)}</option>)}
                 </Select>
               ),
               subcategory_id: (
                 <Select id="f-product-subcategory_id" value={form.subcategory_id}
                         onChange={(e) => setForm({ ...form, subcategory_id: e.target.value })}>
-                  <option value="">— بدون تصنيف فرعي —</option>
+                  <option value="">{t("— بدون تصنيف فرعي —")}</option>
                   {subcategoriesOf(subs.data ?? [], form.category_id).map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
+                    <option key={s.id} value={s.id} lang={lang(named(s.name, s.name_en))}>{named(s.name, s.name_en)}</option>
                   ))}
                 </Select>
               ),
             }}
           />
           {!cats.isLoading && !cats.data?.length && (
-            <p className="text-xs text-muted-foreground">لا توجد تصنيفات بعد: يُحفظ الصنف بلا تصنيف، ويمكن إنشاء التصنيفات من «التصنيفات».</p>
+            <p className="text-xs text-muted-foreground">{t("لا توجد تصنيفات بعد: يُحفظ الصنف بلا تصنيف، ويمكن إنشاء التصنيفات من «التصنيفات».")}</p>
           )}
           {!!form.category_id && !subcategoriesOf(subs.data ?? [], form.category_id).length && (
-            <p className="text-xs text-muted-foreground">هذا التصنيف بلا تصنيفات فرعية — يُحفظ الصنف تحته مباشرة، ويمكن إضافة تصنيف فرعي من «التصنيفات».</p>
+            <p className="text-xs text-muted-foreground">{t("هذا التصنيف بلا تصنيفات فرعية — يُحفظ الصنف تحته مباشرة، ويمكن إضافة تصنيف فرعي من «التصنيفات».")}</p>
           )}
-          {missing.length > 0 && <p className="text-xs text-muted-foreground">حقول مطلوبة: {missing.join("، ")}</p>}
+          {missing.length > 0 && <p className="text-xs text-muted-foreground">{tf("حقول مطلوبة: {fields}", { fields: missing.join(t("، ")) })}</p>}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
           <Button
             type="submit"
             className="w-full h-10 font-bold"
             disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem}
           >
-            {save.isPending ? <Spinner /> : "حفظ الصنف"}
+            {save.isPending ? <Spinner /> : t("حفظ الصنف")}
           </Button>
         </form>
       </Modal>

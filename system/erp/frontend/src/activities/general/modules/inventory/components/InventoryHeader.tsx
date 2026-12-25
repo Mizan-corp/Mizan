@@ -4,6 +4,8 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowLeftRight, Boxes, FolderTree, Layers, Package, Warehouse } from "lucide-react";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
+import { useErpText } from "@app/lib/erpStrings";
+import "../inventoryStrings";
 
 const TABS = [
   { path: "/inventory", label: "الأرصدة والتقييم", icon: Boxes, perm: "inventory" },
@@ -16,6 +18,7 @@ const TABS = [
 
 export function InventoryHeader({ title, subtitle, actions }: { title: string; subtitle: string; actions?: ReactNode }) {
   const can = useAuth((s) => s.can);
+  const { t } = useErpText();
   const { tenantTo } = useTenantNav();
   const location = useLocation();
   return (
@@ -27,21 +30,21 @@ export function InventoryHeader({ title, subtitle, actions }: { title: string; s
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      <nav className="no-print flex flex-wrap gap-2" aria-label="أقسام المخزون">
-        {TABS.filter((t) => can(t.perm)).map((t) => {
-          const Icon = t.icon;
-          const active = location.pathname.endsWith(t.path);
+      <nav className="no-print flex flex-wrap gap-2" aria-label={t("أقسام المخزون")}>
+        {TABS.filter((tab) => can(tab.perm)).map((tab) => {
+          const Icon = tab.icon;
+          const active = location.pathname.endsWith(tab.path);
           return (
             <Link
-              key={t.path}
-              to={tenantTo(t.path)}
+              key={tab.path}
+              to={tenantTo(tab.path)}
               aria-current={active ? "page" : undefined}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
                 active ? "bg-primary text-primary-foreground shadow-sm shadow-primary/25" : "border border-line/80 bg-card text-muted hover:bg-elevated hover:text-ink"
               }`}
             >
               <Icon className="size-4" />
-              {t.label}
+              {t(tab.label)}
             </Link>
           );
         })}
