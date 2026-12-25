@@ -30,6 +30,11 @@ current version and passes the publish checks, that each preset is publishable a
 and that switching to any variant and back keeps the content byte for byte.
 `tests/test_site_assemble.py` draws every variant of every type in Arabic and English.
 
+To look at a type, open the variant gallery on the website API in development: `/_dev/sections`
+(`site/gallery.py`). It draws every type × variant × state from the newest fixture, with links that
+switch theme, language and width. `/_dev/sections/frame?lang=en&only=<type>--<variant>--<state>`
+draws one entry alone, for screenshots. A declared state the gallery cannot draw is listed in red.
+
 ## Variant templates
 
 The page assembler (`site/assemble.py`) renders a template in a sandboxed, autoescaped Jinja

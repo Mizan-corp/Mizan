@@ -512,21 +512,23 @@ def _group(name: str, doc, types, page: PageRender) -> str:
 
 def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType], title: dict | None = None,
                 site: dict | None = None, groups: Mapping[str, dict] | None = None, canonical: str | None = None,
-                home: str | None = None, indexable: bool = False) -> str:
+                home: str | None = None, indexable: bool = False, caption: Callable[[dict], str] | None = None) -> str:
     """The whole HTML document for one schema-2 page, template or group in `page.lang`.
     `indexable`: «يظهر في جوجل» is on for this site and page (the visitor route decides, as it
-    does for schema-1 pages); otherwise the page says noindex."""
+    does for schema-1 pages); otherwise the page says noindex. `caption` (the variant gallery):
+    markup drawn before each section, from the stored section; no section then holds the h1."""
     site = site if isinstance(site, dict) else {}
     groups = groups or {}
     sections = [s for s in (_prepare(x, types, page) for x in doc.get("sections") or []) if s]
     owner = None
-    if doc.get("kind") == "template":
+    if caption is None and doc.get("kind") == "template":
         core = TEMPLATES.get(doc.get("template"))
         owner = next((s for s in sections if s.type.id == core), None)
-    elif sections:
+    elif caption is None and sections:
         owner = sections[0]
     h1_owner = owner if owner is not None and _draws_title(owner.type, owner.variant, owner.section, page) else None
-    main = "".join(draw_section(s, page, has_h1=s is h1_owner) for s in sections)
+    main = "".join((caption(s.section) if caption else "") + draw_section(s, page, has_h1=s is h1_owner)
+                   for s in sections)
 
     identity = site.get("identity") if isinstance(site.get("identity"), dict) else {}
     page_title = page.plain(title) or page.plain(identity.get("name"))

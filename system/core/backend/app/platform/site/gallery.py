@@ -1,0 +1,153 @@
+"""The variant gallery (ADR-021, PLAN M1-06): every section type × variant × state drawn with the
+type's fixture, under any theme, language and width. Reviewers open it; screenshot tests open one
+entry at a time. Development only: the website API answers /_dev/sections outside production
+(website_api/routers/dev_sections.py).
+
+- `frame()` is a real schema-2 page drawn by the page assembler, so it links the same stylesheets
+  and runtime modules as a visitor's page and is served under the same CSP. Each entry has a label
+  and the anchor `<type>--<variant>--<state>`; `only` draws one entry alone.
+- `page()` is the reviewer's page around it: links that switch theme, language and width (no
+  script), the list of entries, and the frame at the chosen width, since a section's layout follows
+  the width of the viewport it is drawn in.
+- A state is drawn from the type's fixture as it is in that state. Every type declares only `ready`
+  so far; the first type with another state (M2's listings, `empty`) adds how its fixture reaches
+  it. Until then an entry in any other state is listed as missing, and the registry test fails, so
+  a state is never skipped without notice.
+"""
+from __future__ import annotations
+
+import copy
+from collections.abc import Mapping
+from dataclasses import dataclass
+from urllib.parse import urlencode
+
+from markupsafe import Markup
+
+from .assemble import PageRender, direction, render_page
+from .sections.declare import SectionType
+from .sections.validate import upgrade_section
+from .site_document import THEMES
+
+PATH = "/_dev/sections"
+FRAME_PATH = PATH + "/frame"
+LANGUAGES = ("ar", "en")
+WIDTHS = ("360", "390", "768", "1024", "1440", "full")
+NAME = {"ar": "معرض الأقسام", "en": "Section gallery"}
+# Example contacts, so that WhatsApp, phone, email and map links are drawn.
+CONTACTS = {"whatsapp": "https://wa.me/201000000000", "phone": "+201000000000", "email": "shop@example.com",
+            "map": "https://maps.google.com/?q=30.0444,31.2357"}
+
+
+@dataclass(frozen=True)
+class Entry:
+    type: str
+    variant: str
+    state: str
+    section: dict | None  # None: the type declares this state and the gallery can't draw it yet
+
+    @property
+    def anchor(self) -> str:
+        return f"{self.type}--{self.variant}--{self.state}"
+
+
+def entries(types: Mapping[str, SectionType]) -> list[Entry]:
+    """Every type (by group, then id) × each current variant × each declared state."""
+    out: list[Entry] = []
+    for t in sorted(types.values(), key=lambda t: (t.group, t.id)):
+        newest = max(t.fixtures) if t.fixtures else None
+        fixture = upgrade_section(t, t.fixtures[newest]) if newest is not None else None
+        for v in t.live_variants:
+            for state in t.states:
+                section = None
+                if state == "ready" and fixture is not None:
+                    section = copy.deepcopy(fixture)
+                    section.update(id=f"s_gallery{len(out) + 1:04d}", variant=v.id, variant_phone=None,
+                                   show_on=["phone", "computer"], languages=list(LANGUAGES))
+                out.append(Entry(t.id, v.id, state, section))
+    return out
+
+
+def _query(**params) -> str:
+    return urlencode({k: v for k, v in params.items() if v is not None})
+
+
+def _label(t: SectionType, entry: Entry, lang: str) -> Markup:
+    v = t.variant(entry.variant)
+    variant = (v.name or {}).get(lang) if v is not None and v.name else None
+    return Markup('<strong>{}</strong> <code dir="ltr">{}</code> · {}<code dir="ltr">{}</code> · '
+                  '<code dir="ltr">{}</code>').format(
+        t.name.get(lang) or t.name.get("en") or t.id, t.id,
+        Markup("{} ").format(variant) if variant else "", entry.variant, entry.state)
+
+
+def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str = "ar",
+          only: str | None = None) -> str:
+    """The gallery page in `lang` under `theme`: every drawable entry, or the one named `only`
+    (KeyError when there is none)."""
+    drawn = [e for e in entries(types) if e.section is not None and (only is None or e.anchor == only)]
+    if only is not None and not drawn:
+        raise KeyError(only)
+    by_id = {e.section["id"]: e for e in drawn}
+
+    def caption(section: dict) -> str:
+        entry = by_id[section["id"]]
+        return str(Markup(
+            '<div class="mz-wrap" id="{}" style="padding-block:1.25rem .25rem;border-block-start:1px dashed '
+            'var(--mz-border);font-size:.8125rem;color:var(--mz-muted)">{}</div>')
+            .format(entry.anchor, _label(types[entry.type], entry, lang)))
+
+    page = PageRender(lang=lang, languages=LANGUAGES, path=FRAME_PATH + "?" + _query(theme=theme, only=only),
+                      served=None, contacts=CONTACTS)
+    doc = {"schema": 2, "kind": "page", "sections": [e.section for e in drawn]}
+    site = {"theme": {"id": theme, "overrides": {}}, "identity": {"name": NAME}}
+    return render_page(doc, page, types=types, title=NAME, site=site, caption=caption)
+
+
+_PAGE_CSS = """
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;color:#1d2433;background:#eef0f3}
+header{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:center;
+padding:.6rem 1rem;background:#111827;color:#fff}
+h1{margin:0;font-size:1rem}nav{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
+nav span{color:#c9ced8;margin-inline-end:.25rem}
+nav a{color:#fff;text-decoration:none;padding:.15rem .55rem;border-radius:999px;border:1px solid #4b5563}
+nav a[aria-current]{background:#fff;color:#111827;border-color:#fff}
+details{padding:.5rem 1rem;background:#fff;border-block-end:1px solid #e3e6eb}
+summary{cursor:pointer;font-weight:600}ol{margin:.5rem 0;columns:18rem}li{break-inside:avoid}
+.missing{color:#b42318;font-weight:600}
+.stage{overflow-x:auto;padding:1rem}@media (max-width:640px){.stage{padding:0}}
+iframe{display:block;margin-inline:auto;block-size:calc(100vh - 8rem);border:0;background:#fff;
+box-shadow:0 1px 2px rgb(17 24 39 / .08),0 6px 24px rgb(17 24 39 / .08)}
+"""
+
+
+def page(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str = "ar", width: str = "390") -> str:
+    """The reviewer's page: the switches, the entries and the gallery's frame at `width` px."""
+    def switch(label: str, key: str, values, current: str) -> Markup:
+        state = {"theme": theme, "lang": lang, "width": width}
+        links = []
+        for value in values:
+            href = PATH + "?" + _query(**{**state, key: value})
+            links.append(Markup('<a href="{}"{}>{}</a>').format(
+                href, Markup(' aria-current="true"') if value == current else "", value))
+        return Markup('<nav aria-label="{}"><span>{}</span>{}</nav>').format(label, label, Markup("").join(links))
+
+    src = FRAME_PATH + "?" + _query(theme=theme, lang=lang)
+    items = []
+    all_entries = entries(types)
+    for e in all_entries:
+        label = _label(types[e.type], e, "en")
+        if e.section is None:
+            items.append(Markup('<li class="missing">{} (no fixture for this state)</li>').format(label))
+        else:
+            items.append(Markup('<li><a href="{}#{}" target="mz-gallery">{}</a></li>').format(src, e.anchor, label))
+    size = "inline-size:100%" if width == "full" else f"inline-size:{int(width)}px"
+    return str(Markup(
+        '<!doctype html>\n<html lang="en" dir="ltr">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="robots" content="noindex">\n'
+        '<title>Section gallery</title>\n<style>{}</style>\n</head>\n<body>\n<header><h1>Section gallery</h1>{}{}{}</header>\n'
+        '<details><summary>{} entries: {} types, every variant and state</summary><ol>{}</ol></details>\n'
+        '<div class="stage"><iframe name="mz-gallery" title="{}" src="{}" style="{}" lang="{}" dir="{}"></iframe></div>\n'
+        '</body>\n</html>\n').format(
+        Markup(_PAGE_CSS), switch("Theme", "theme", THEMES, theme), switch("Language", "lang", LANGUAGES, lang),
+        switch("Width", "width", WIDTHS, width), len(all_entries), len(types), Markup("").join(items),
+        NAME[lang], src, size, lang, direction(lang)))
