@@ -33,10 +33,12 @@
   "menu": [
     {
       "id": "academic",
+      "label_en": "Students and academics",
       "label": "شؤون الطلاب والأكاديميا",
       "items": [
         {
           "screen": "school.school_students",
+          "label_en": "Student records and enrolment",
           "label": "سجلات الطلاب والقيد"
         },
         {
@@ -49,6 +51,7 @@
     },
     {
       "id": "school_fees",
+      "label_en": "Fees and instalments",
       "label": "المصروفات والأقساط",
       "items": [
         {
@@ -56,10 +59,12 @@
         },
         {
           "screen": "finance.customers",
+          "label_en": "Parents and sponsors",
           "label": "أولياء الأمور والجهات المانحة"
         },
         {
           "screen": "finance.finance",
+          "label_en": "School cash box and bank",
           "label": "خزينة المدرسة والبنك"
         },
         {
@@ -76,24 +81,29 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Fee collection reports",
           "label": "تقارير تحصيل الأقساط"
         }
       ]
     },
     {
       "id": "school_staff",
+      "label_en": "Teaching staff and management",
       "label": "الكادر التعليمي والإدارة",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Teachers and administrators",
           "label": "المعلمون والإداريون"
         },
         {
           "screen": "hr.hr_payroll",
+          "label_en": "Staff payroll runs",
           "label": "مسيرات رواتب الكادر"
         },
         {
           "screen": "core.settings",
+          "label_en": "School and academic year settings",
           "label": "إعدادات المدرسة والعام الدراسي"
         }
       ]

@@ -28,7 +28,8 @@ async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(ge
     layout = await layouts.get(db, "role", str(acting["id"])) if acting else {}
     community = await menu_items(db, user)
     # A developer's activity places its own modules' screens in its menus (ADR-012).
-    own = {f"{c['module']}/{c['path'].rsplit('/', 1)[1]}": {**{k: c[k] for k in ("id", "path", "label", "icon")}, "module": c["module"]}
+    own = {f"{c['module']}/{c['path'].rsplit('/', 1)[1]}": {**{k: c.get(k) for k in ("id", "path", "label", "label_en", "icon")},
+                                                            "module": c["module"]}
            for c in community}
     activity = await workspace_activity(db)
     from app.platform.layout_studio import service as layout_studio
@@ -40,8 +41,10 @@ async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(ge
     placed = {i["path"] for g in out["menu"] for i in g["items"]}
     rest = [c for c in community if c["path"] not in placed]
     if rest:
-        out["menu"].append({"id": "community", "label": "وحدات إضافية", "items": [{k: c[k] for k in ("id", "path", "label", "icon")} for c in rest]})
-    out["screens"] += [{**{k: c[k] for k in ("id", "path", "label", "icon")}, "module": c["module"]} for c in community]
+        out["menu"].append({"id": "community", "label": "وحدات إضافية", "label_en": "More modules",
+                            "items": [{k: c.get(k) for k in ("id", "path", "label", "label_en", "icon")} for c in rest]})
+    out["screens"] += [{**{k: c.get(k) for k in ("id", "path", "label", "label_en", "icon")}, "module": c["module"]}
+                       for c in community]
     return out
 
 

@@ -34,6 +34,7 @@
     {
       "id": "hr.hr",
       "path": "/hr",
+      "label_en": "Employees",
       "label": "الموظفون",
       "icon": "UserCog",
       "permission": "payroll"
@@ -41,6 +42,7 @@
     {
       "id": "hr.hr_payroll",
       "path": "/hr/payroll",
+      "label_en": "Payroll",
       "label": "الرواتب",
       "icon": "Wallet",
       "permission": "payroll"

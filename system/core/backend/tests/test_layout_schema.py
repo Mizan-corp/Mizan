@@ -69,15 +69,22 @@ BASELINE = Path(__file__).with_name("activity_layouts.baseline.json")
 def test_activity_layouts_resolve_exactly_as_before_the_move():
     """tests/activity_layouts.baseline.json was captured from activity.json BEFORE retail and
     general moved their home/menu/dashboard/roles into layout.json. Resolution must not change.
-    (Step 8c removed the designer menu entry from the baseline, on purpose: nothing else changed.)"""
+    (Step 8c removed the designer menu entry from the baseline, on purpose: nothing else changed.
+    E1-06b added each label's English, label_en, beside it; test_module_registry checks those.)"""
     from app.catalog import activities
     from app.framework import variants
+
+    def arabic_only(x):
+        if isinstance(x, dict):
+            return {k: arabic_only(v) for k, v in x.items() if k != "label_en"}
+        return [arabic_only(v) for v in x] if isinstance(x, list) else x
 
     now = {}
     for a in [None, *activities()]:
         act = variants.activity(a)
         now[str(a)] = {k: act.get(k) for k in ("home", "menu", "dashboard", "roles")}
-    assert json.loads(json.dumps(now, sort_keys=True, ensure_ascii=False)) == json.loads(BASELINE.read_text(encoding="utf-8"))
+    now = arabic_only(json.loads(json.dumps(now, sort_keys=True, ensure_ascii=False)))
+    assert now == json.loads(BASELINE.read_text(encoding="utf-8"))
 
 
 def test_layout_files_are_schema_v1_and_validate():

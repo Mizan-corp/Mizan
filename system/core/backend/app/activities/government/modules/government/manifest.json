@@ -22,6 +22,7 @@
     {
       "id": "government.gov",
       "path": "/gov",
+      "label_en": "Government and organisations",
       "label": "القطاع الحكومي والمنظمات",
       "icon": "Building",
       "permission": "operations"

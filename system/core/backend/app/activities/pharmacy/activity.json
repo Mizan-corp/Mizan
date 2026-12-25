@@ -47,54 +47,66 @@
   "menu": [
     {
       "id": "dispensing",
+      "label_en": "Pharmacy and dispensing",
       "label": "صيدلية وصرف الأدوية",
       "items": [
         {
           "screen": "pharmacy.pharmacy",
+          "label_en": "Pharmacy and prescription dispensing",
           "label": "الصيدلية وصرف الروشتات"
         },
         {
           "screen": "pos.pos",
+          "label_en": "Pharmacy cashier (POS)",
           "label": "كاشير ونقطة بيع الأدوية"
         },
         {
           "screen": "pos.sales",
+          "label_en": "Medicine and supplies sales",
           "label": "مبيعات الأدوية والمستلزمات"
         }
       ]
     },
     {
       "id": "pharmacy_stock",
+      "label_en": "Medicines, batches and expiry dates",
       "label": "الأدوية والتشغيلات والصلاحيات",
       "items": [
         {
           "screen": "inventory.products",
+          "label_en": "Medicines and preparations",
           "label": "الأدوية والمستحضرات"
         },
         {
           "screen": "inventory.inventory",
+          "label_en": "Medicine stock and expiry dates",
           "label": "مخزون الأدوية وتواريخ الصلاحية"
         },
         {
           "screen": "finance.suppliers",
+          "label_en": "Pharmaceutical companies and warehouses",
           "label": "شركات ومستودعات الأدوية"
         },
         {
           "screen": "inventory.purchases",
+          "label_en": "Medicine orders and supply",
           "label": "طلبيات وتوريد الأدوية"
         }
       ]
     },
     {
       "id": "pharmacy_finance",
+      "label_en": "Insurance and finance",
       "label": "التأمين والمالية",
       "items": [
         {
           "screen": "finance.customers",
+          "label_en": "Insurance and cash customers",
           "label": "عملاء التأمين والنقدي"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash boxes and finance",
           "label": "الخزائن والمالية"
         },
         {
@@ -111,24 +123,29 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Pharmacy and shortage reports",
           "label": "تقارير الصيدلية والنواقص"
         }
       ]
     },
     {
       "id": "pharmacy_admin",
+      "label_en": "Pharmacists and management",
       "label": "فريق الصيادلة والإدارة",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Pharmacists and assistants",
           "label": "الصيادلة ومساعدو الصيدلي"
         },
         {
           "screen": "pos.shifts",
+          "label_en": "Pharmacy shifts",
           "label": "ورديات الصيدلية"
         },
         {
           "screen": "core.settings",
+          "label_en": "Pharmacy settings",
           "label": "إعدادات الصيدلية"
         }
       ]

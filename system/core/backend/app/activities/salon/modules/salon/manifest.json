@@ -30,6 +30,7 @@
     {
       "id": "salon.salon",
       "path": "/salon",
+      "label_en": "Salon, beauty and spa",
       "label": "الصالون والتجميل والسبا",
       "icon": "Scissors",
       "permission": "pos"

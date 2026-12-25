@@ -34,10 +34,12 @@
   "menu": [
     {
       "id": "clinical",
+      "label_en": "Clinics and medical operations",
       "label": "العيادات والتشغيل الطبي",
       "items": [
         {
           "screen": "healthcare_clinic.clinic",
+          "label_en": "Medical dashboard",
           "label": "لوحة التحكم الطبية"
         },
         {
@@ -68,24 +70,29 @@
     },
     {
       "id": "pharmacy_supplies",
+      "label_en": "Pharmacy and medical supplies",
       "label": "الصيدلية والمستلزمات الطبية",
       "items": [
         {
           "screen": "pharmacy.pharmacy",
+          "label_en": "Pharmacy and dispensing",
           "label": "صيدلية وصرف الأدوية"
         },
         {
           "screen": "inventory.inventory",
+          "label_en": "Stock and medical supplies",
           "label": "المخزون والمستلزمات الطبية"
         },
         {
           "screen": "inventory.purchases",
+          "label_en": "Medicine orders and supply",
           "label": "طلبيات وتوريد الأدوية"
         }
       ]
     },
     {
       "id": "medical_finance",
+      "label_en": "Finance and medical billing",
       "label": "المالية والفوترة الطبية",
       "items": [
         {
@@ -96,14 +103,17 @@
         },
         {
           "screen": "finance.customers",
+          "label_en": "Patient accounts and contracts",
           "label": "حسابات المرضى والتعاقدات"
         },
         {
           "screen": "finance.suppliers",
+          "label_en": "Pharmaceutical companies and suppliers",
           "label": "شركات الأدوية والموردين"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash boxes and medical revenue",
           "label": "الخزائن والإيرادات الطبية"
         },
         {
@@ -120,32 +130,39 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Medical and financial reports",
           "label": "التقارير الطبية والمالية"
         }
       ]
     },
     {
       "id": "medical_staff",
+      "label_en": "Medical staff and management",
       "label": "الكادر الطبي والإدارة",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Doctors and nurses",
           "label": "الأطباء وهيئة التمريض"
         },
         {
           "screen": "pos.shifts",
+          "label_en": "Staff shifts and on-call rota",
           "label": "نوبتجيات ومناوبات الكادر"
         },
         {
           "screen": "core.modules",
+          "label_en": "Medical modules marketplace",
           "label": "سوق الوحدات الطبية"
         },
         {
           "screen": "core.users",
+          "label_en": "Users and system permissions",
           "label": "المستخدمون وصلاحيات النظام"
         },
         {
           "screen": "core.settings",
+          "label_en": "Clinic and medical centre settings",
           "label": "إعدادات العيادات والمجمع"
         }
       ]

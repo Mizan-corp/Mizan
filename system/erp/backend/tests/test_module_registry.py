@@ -369,12 +369,21 @@ def test_menus_point_at_declared_screens_and_permissions():
         for p in (perm or "").split("|"):
             assert not p or p in declared, f"{where}: permission '{p}' isn't declared"
 
+    # The menu in English (E1-06b): a label is said in both languages where it is declared, so a
+    # module brings its own English and renaming the Arabic can't leave a stale translation behind.
+    def english_ok(entry, where):
+        if entry.get("label"):
+            assert (entry.get("label_en") or "").strip(), f"{where}: label «{entry['label']}» has no label_en"
+
     paths = {}
     for sid, s in screens.items():
         assert sid.startswith(s["module"] + "."), sid
         assert s["path"].startswith("/") and s.get("label") and s.get("icon"), sid
         assert paths.setdefault(s["path"], sid) == sid, f"{s['path']} declared twice"
         perms_ok(s.get("permission"), sid)
+        english_ok(s, sid)
+        if isinstance(s.get("group"), dict):
+            english_ok(s["group"], f"{sid} group")
     for wid, w in widgets.items():
         assert wid.startswith(w["module"] + ".") and w.get("label"), wid
         perms_ok(w.get("permission"), wid)
@@ -385,9 +394,11 @@ def test_menus_point_at_declared_screens_and_permissions():
         for layout in layouts:
             for group in layout.get("menu", []):
                 assert group.get("id") and group.get("label") and group.get("items"), f"{aid}: {group}"
+                english_ok(group, f"{aid} group {group['id']}")
                 for item in group["items"]:
                     assert item["screen"] in screens, f"{aid}: unknown screen {item['screen']}"
                     perms_ok(item.get("permission"), f"{aid}/{item['screen']}")
+                    english_ok(item, f"{aid}/{item['screen']}")
             for entry in layout.get("dashboard", []):
                 wid = entry if isinstance(entry, str) else entry.get("id")
                 assert wid in widgets, f"{aid}: unknown widget {wid}"

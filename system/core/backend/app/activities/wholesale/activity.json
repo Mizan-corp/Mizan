@@ -34,51 +34,62 @@
   "menu": [
     {
       "id": "distribution",
+      "label_en": "Wholesale and distribution sales",
       "label": "الجملة ومبيعات التوزيع",
       "items": [
         {
           "screen": "wholesale.wholesale",
+          "label_en": "Wholesale dashboard and price tiers",
           "label": "لوحة الجملة وسلالم الأسعار"
         },
         {
           "screen": "pos.sales",
+          "label_en": "Wholesale orders and invoices",
           "label": "أوامر وفواتير البيع بالجملة"
         },
         {
           "screen": "finance.customers",
+          "label_en": "Key customer and agent accounts",
           "label": "حسابات كبار العملاء والوكلاء"
         }
       ]
     },
     {
       "id": "bulk_stock",
+      "label_en": "Central warehouses and supply",
       "label": "المستودعات المركزية والتوريد",
       "items": [
         {
           "screen": "inventory.products",
+          "label_en": "Item and barcode directory",
           "label": "دليل الأصناف والباركودات"
         },
         {
           "screen": "inventory.inventory",
+          "label_en": "Warehouse balances and transfers",
           "label": "أرصدة المستودعات والتحويلات",
           "icon": "Warehouse"
         },
         {
           "screen": "inventory.purchases",
+          "label_en": "Purchase orders to factories",
           "label": "أوامر الشراء من المصانع"
         }
       ]
     },
     {
       "id": "wholesale_finance",
+      "label_en": "Credit and notes receivable",
       "label": "الائتمان وأوراق القبض",
       "items": [
         {
           "screen": "finance.suppliers",
+          "label_en": "Supplier and factory accounts",
           "label": "حسابات الموردين والمصانع"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash boxes, cheques and receivables",
           "label": "الخزائن ومتابعة الشيكات والذمم"
         },
         {
@@ -95,20 +106,24 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Debt ageing and sales reports",
           "label": "تقارير أعمار الديون والمبيعات"
         }
       ]
     },
     {
       "id": "wholesale_admin",
+      "label_en": "Sales reps and management",
       "label": "المناديب والإدارة",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Delivery drivers and sales reps",
           "label": "سائقو سيارات التوزيع والمناديب"
         },
         {
           "screen": "core.settings",
+          "label_en": "Credit limit and price settings",
           "label": "إعدادات سقوف الائتمان والأسعار"
         }
       ]

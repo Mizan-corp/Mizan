@@ -47,6 +47,7 @@
     {
       "id": "logistics.logistics",
       "path": "/logistics",
+      "label_en": "Shipping and fleet",
       "label": "الشحن والأسطول",
       "icon": "Truck",
       "permission": "operations"

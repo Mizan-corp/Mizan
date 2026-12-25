@@ -30,6 +30,7 @@
     {
       "id": "hospitality.hospitality",
       "path": "/hospitality",
+      "label_en": "Hotels and hospitality (PMS)",
       "label": "الفنادق والضيافة (PMS)",
       "icon": "Hotel",
       "permission": "operations"
@@ -37,6 +38,7 @@
     {
       "id": "hospitality.hospitality_guests",
       "path": "/hospitality?tab=guests",
+      "label_en": "Guest records and folios",
       "label": "سجلات النزلاء والفواتير (Folio)",
       "icon": "Users",
       "permission": "operations"
@@ -44,6 +46,7 @@
     {
       "id": "hospitality.hospitality_housekeeping",
       "path": "/hospitality?tab=housekeeping",
+      "label_en": "Housekeeping",
       "label": "التدبير المنزلي والنظافة",
       "icon": "Bed",
       "permission": "operations"

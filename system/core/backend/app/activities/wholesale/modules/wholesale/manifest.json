@@ -48,6 +48,7 @@
     {
       "id": "wholesale.wholesale",
       "path": "/wholesale",
+      "label_en": "Wholesale and distribution",
       "label": "تجارة الجملة والتوزيع",
       "icon": "Boxes",
       "permission": "sales"

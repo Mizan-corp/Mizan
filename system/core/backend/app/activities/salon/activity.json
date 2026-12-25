@@ -37,6 +37,7 @@
   "menu": [
     {
       "id": "helpdesk",
+      "label_en": "Services and support",
       "label": "الخدمات والدعم",
       "items": [
         {
@@ -46,54 +47,66 @@
     },
     {
       "id": "beauty",
+      "label_en": "Salon and appointments",
       "label": "الصالون وحجز المواعيد",
       "items": [
         {
           "screen": "salon.salon",
+          "label_en": "Appointment book and service schedule",
           "label": "أجندة المواعيد وجدول الخدمة"
         },
         {
           "screen": "pos.pos",
+          "label_en": "Salon cashier and product sales",
           "label": "كاشير الصالون وبيع المنتجات"
         },
         {
           "screen": "pos.sales",
+          "label_en": "Service and colour invoices",
           "label": "فواتير الخدمات والصبغات"
         },
         {
           "screen": "finance.customers",
+          "label_en": "Client records and preferences",
           "label": "سجلات العميلات وتفضيلات الخدمة"
         }
       ]
     },
     {
       "id": "salon_stock",
+      "label_en": "Products and consumables",
       "label": "المستحضرات والمستهلكات",
       "items": [
         {
           "screen": "inventory.products",
+          "label_en": "Beauty and care products",
           "label": "مستحضرات التجميل والعناية"
         },
         {
           "screen": "inventory.inventory",
+          "label_en": "Colour and shampoo stock",
           "label": "مخزون الصبغات والشامبوهات"
         }
       ]
     },
     {
       "id": "salon_staff",
+      "label_en": "Stylists and commissions",
       "label": "المصففون والعمولات",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Stylists and beauticians",
           "label": "المصففون وأخصائيو التجميل"
         },
         {
           "screen": "pos.shifts",
+          "label_en": "Work shifts",
           "label": "ورديات العمل"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash box and daily commissions",
           "label": "الخزينة والعمولات اليومية"
         },
         {
@@ -110,6 +123,7 @@
         },
         {
           "screen": "core.settings",
+          "label_en": "Salon package settings",
           "label": "إعدادات باقات الصالون"
         }
       ]

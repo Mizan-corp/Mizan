@@ -33,6 +33,7 @@
     {
       "id": "pharma_manufacturing.phm",
       "path": "/phm",
+      "label_en": "Pharmaceutical manufacturing (cGMP)",
       "label": "التصنيع الدوائي (cGMP)",
       "icon": "FlaskConical",
       "permission": "operations"
@@ -40,6 +41,7 @@
     {
       "id": "pharma_manufacturing.phm_bom",
       "path": "/phm?tab=bom",
+      "label_en": "Bill of materials (BOM)",
       "label": "شجرة المنتج والخامات (BOM)",
       "icon": "Boxes",
       "permission": "operations"
@@ -47,6 +49,7 @@
     {
       "id": "pharma_manufacturing.phm_mrp",
       "path": "/phm?tab=mrp",
+      "label_en": "Material requirements planning (MRP)",
       "label": "تخطيط متطلبات المواد (MRP)",
       "icon": "ArrowLeftRight",
       "permission": "operations"

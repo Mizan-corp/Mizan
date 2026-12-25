@@ -31,16 +31,19 @@ class _Strict(BaseModel):
 
 
 class MenuEntryV1(_Strict):
-    """One menu item: a screen id from the catalogue, with an optional label or icon override."""
+    """One menu item: a screen id from the catalogue, with an optional label or icon override.
+    `label_en`: the override's English (E1-06b); without it an overridden label has none."""
 
     screen: str
     label: str | None = None
+    label_en: str | None = None
     icon: str | None = None
 
 
 class MenuGroupV1(_Strict):
     id: str
     label: str = Field(min_length=1, max_length=64)
+    label_en: str | None = Field(default=None, max_length=64)
     items: list[MenuEntryV1] = Field(default_factory=list, max_length=60)
 
     @field_validator("id")
@@ -82,6 +85,7 @@ class ScreenItemV1(_Strict):
     id: str
     path: str
     label: str | None = None
+    label_en: str | None = None
     icon: str | None = None
     module: str | None = None
 
@@ -89,6 +93,7 @@ class ScreenItemV1(_Strict):
 class ResolvedGroupV1(_Strict):
     id: str | None
     label: str | None
+    label_en: str | None = None
     items: list[ScreenItemV1]
 
 

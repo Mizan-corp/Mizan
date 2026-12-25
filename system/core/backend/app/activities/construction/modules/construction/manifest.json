@@ -20,6 +20,7 @@
     {
       "id": "construction.cst",
       "path": "/cst",
+      "label_en": "General contracting and construction",
       "label": "المقاولات العامة والإنشاءات",
       "icon": "HardHat",
       "permission": "operations"
@@ -27,6 +28,7 @@
     {
       "id": "construction.cst_boq",
       "path": "/cst?tab=boq",
+      "label_en": "Bills of quantities and cost items",
       "label": "جداول الكميات وبنود التكلفة",
       "icon": "Boxes",
       "permission": "operations"
@@ -34,6 +36,7 @@
     {
       "id": "construction.cst_invoices",
       "path": "/cst?tab=invoices",
+      "label_en": "Interim and final payment claims",
       "label": "المستخلصات الجارية والختامية",
       "icon": "Receipt",
       "permission": "operations"
@@ -41,6 +44,7 @@
     {
       "id": "construction.cst_subcontractors",
       "path": "/cst?tab=subcontractors",
+      "label_en": "Subcontractors and work measurement",
       "label": "مقاولو الباطن وحصر الأعمال",
       "icon": "Users",
       "permission": "operations"

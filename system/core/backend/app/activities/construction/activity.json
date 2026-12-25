@@ -34,10 +34,12 @@
   "menu": [
     {
       "id": "contracting",
+      "label_en": "Estimates and projects (BOQ)",
       "label": "المقايسات والمشاريع (BOQ)",
       "items": [
         {
           "screen": "construction.cst",
+          "label_en": "Projects and estimates dashboard",
           "label": "لوحة المشاريع والمقايسات"
         },
         {
@@ -53,33 +55,40 @@
     },
     {
       "id": "site_assets",
+      "label_en": "Site, equipment and store",
       "label": "الموقع والمعدات والمخزن",
       "items": [
         {
           "screen": "inventory.inventory",
+          "label_en": "Site store and building materials",
           "label": "مخزن الموقع ومواد البناء",
           "icon": "Warehouse"
         },
         {
           "screen": "inventory.purchases",
+          "label_en": "Steel, cement and material supplies",
           "label": "توريدات الحديد والإسمنت والمواد"
         }
       ]
     },
     {
       "id": "cst_finance",
+      "label_en": "Finance and project costs",
       "label": "المالية وتكاليف المشاريع",
       "items": [
         {
           "screen": "finance.customers",
+          "label_en": "Owners and clients",
           "label": "الملاك وجهات الإسناد"
         },
         {
           "screen": "finance.suppliers",
+          "label_en": "Material suppliers and subcontractors",
           "label": "موردو المواد ومقاولو الباطن"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Site advances and cash box",
           "label": "العهد الموقعية والخزينة"
         },
         {
@@ -96,20 +105,24 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Project profit and cash flow reports",
           "label": "تقارير ربحية المشاريع والتدفقات"
         }
       ]
     },
     {
       "id": "cst_staff",
+      "label_en": "Engineers and site team",
       "label": "المهندسون وفريق التنفيذ",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Site engineers and workers",
           "label": "مهندسو المواقع والعمالة"
         },
         {
           "screen": "core.settings",
+          "label_en": "Project coding settings",
           "label": "إعدادات تكويد المشاريع"
         }
       ]

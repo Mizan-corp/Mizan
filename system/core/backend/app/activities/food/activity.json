@@ -34,10 +34,12 @@
   "menu": [
     {
       "id": "production",
+      "label_en": "Manufacturing and production lines",
       "label": "التصنيع وخطوط الإنتاج",
       "items": [
         {
           "screen": "food_manufacturing.fod",
+          "label_en": "Dashboard and production orders",
           "label": "لوحة التحكم وأوامر الإنتاج",
           "icon": "Factory"
         },
@@ -51,33 +53,40 @@
     },
     {
       "id": "mfg_stock",
+      "label_en": "Raw materials and finished goods",
       "label": "الخامات والمنتج التام",
       "items": [
         {
           "screen": "inventory.products",
+          "label_en": "Finished products and specifications",
           "label": "المنتجات التامة ومواصفاتها"
         },
         {
           "screen": "inventory.inventory",
+          "label_en": "Raw material and supplies warehouses",
           "label": "مستودعات الخامات ومستلزمات الإنتاج",
           "icon": "Warehouse"
         },
         {
           "screen": "inventory.purchases",
+          "label_en": "Purchase orders to suppliers",
           "label": "أوامر الشراء من الموردين"
         }
       ]
     },
     {
       "id": "mfg_finance",
+      "label_en": "Production costs and finance",
       "label": "تكاليف الإنتاج والمالية",
       "items": [
         {
           "screen": "finance.customers",
+          "label_en": "Key customer and distributor accounts",
           "label": "حسابات كبار العملاء والموزعين"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash boxes and operating costs",
           "label": "الخزائن وتكاليف التشغيل الصناعي"
         },
         {
@@ -94,24 +103,29 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Manufacturing and production cost reports",
           "label": "تقارير التكاليف الصناعية والإنتاجية"
         }
       ]
     },
     {
       "id": "mfg_admin",
+      "label_en": "Workforce and production lines",
       "label": "العمالة وخطوط التشغيل",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Machine operators and workshop technicians",
           "label": "مشغلو الماكينات وفنيو الورشة"
         },
         {
           "screen": "pos.shifts",
+          "label_en": "Factory shifts and production lines",
           "label": "ورديات المصنع وخطوط الإنتاج"
         },
         {
           "screen": "core.settings",
+          "label_en": "Cost centre and factory settings",
           "label": "إعدادات مراكز التكلفة والمصنع"
         }
       ]

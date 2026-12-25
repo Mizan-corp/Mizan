@@ -20,6 +20,7 @@
     {
       "id": "energy.eng",
       "path": "/eng",
+      "label_en": "Power plants and generation",
       "label": "محطات الطاقة وتوليد الكهرباء",
       "icon": "Zap",
       "permission": "operations"

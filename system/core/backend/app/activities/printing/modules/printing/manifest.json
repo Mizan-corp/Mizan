@@ -33,6 +33,7 @@
     {
       "id": "printing.prn",
       "path": "/prn",
+      "label_en": "Printing and packaging (job dockets)",
       "label": "الطباعة والتغليف (Job Dockets)",
       "icon": "Printer",
       "permission": "operations"

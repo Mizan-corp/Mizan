@@ -114,6 +114,7 @@
     {
       "id": "healthcare_clinic.clinic",
       "path": "/clinic",
+      "label_en": "Clinics and hospitals",
       "label": "العيادات والمستشفيات",
       "icon": "Stethoscope",
       "permission": ""
@@ -121,6 +122,7 @@
     {
       "id": "healthcare_clinic.clinic_appointments",
       "path": "/clinic?tab=appointments",
+      "label_en": "Appointments and waiting list",
       "label": "حجز المواعيد والانتظار",
       "icon": "Calendar",
       "permission": ""
@@ -128,6 +130,7 @@
     {
       "id": "healthcare_clinic.clinic_beds",
       "path": "/clinic?tab=beds",
+      "label_en": "Inpatient beds and wards",
       "label": "أسرّة التنويم والأجنحة",
       "icon": "Bed",
       "permission": ""
@@ -135,6 +138,7 @@
     {
       "id": "healthcare_clinic.clinic_billing",
       "path": "/clinic?tab=billing",
+      "label_en": "Visit and insurance invoices",
       "label": "فواتير الكشوفات والتأمين",
       "icon": "Receipt",
       "permission": ""
@@ -142,6 +146,7 @@
     {
       "id": "healthcare_clinic.clinic_claims",
       "path": "/clinic?tab=claims",
+      "label_en": "Insurance claims",
       "label": "مطالبات شركات التأمين",
       "icon": "ShieldCheck",
       "permission": ""
@@ -149,6 +154,7 @@
     {
       "id": "healthcare_clinic.clinic_emr",
       "path": "/clinic?tab=emr",
+      "label_en": "Clinical visits and diagnosis",
       "label": "الكشوفات السريرية والتشخيص",
       "icon": "HeartPulse",
       "permission": ""
@@ -156,6 +162,7 @@
     {
       "id": "healthcare_clinic.clinic_labs",
       "path": "/clinic?tab=labs",
+      "label_en": "Lab tests and results",
       "label": "الفحوصات والتحاليل المخبرية",
       "icon": "Microscope",
       "permission": ""
@@ -163,6 +170,7 @@
     {
       "id": "healthcare_clinic.clinic_patients",
       "path": "/clinic?tab=patients",
+      "label_en": "Patient records (EMR)",
       "label": "سجلات وملفات المرضى (EMR)",
       "icon": "Users",
       "permission": ""
@@ -170,6 +178,7 @@
     {
       "id": "healthcare_clinic.clinic_rx_labs",
       "path": "/clinic?tab=rx_labs",
+      "label_en": "Digital prescriptions",
       "label": "الروشتات والوصفات الرقمية",
       "icon": "Pill",
       "permission": ""
@@ -177,6 +186,7 @@
     {
       "id": "healthcare_clinic.clinic_scheduling",
       "path": "/clinic?tab=scheduling",
+      "label_en": "Departments and doctor schedules",
       "label": "الأقسام وجداول الأطباء",
       "icon": "Building2",
       "permission": "clinic|clinic:manage"
@@ -184,6 +194,7 @@
     {
       "id": "healthcare_clinic.clinic_referrals",
       "path": "/clinic?tab=referrals",
+      "label_en": "Referrals between departments",
       "label": "الإحالات بين الأقسام",
       "icon": "ArrowLeftRight",
       "permission": "clinic|clinic:doctor|clinic:manage"

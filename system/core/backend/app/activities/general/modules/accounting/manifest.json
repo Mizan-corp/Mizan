@@ -38,6 +38,7 @@
     {
       "id": "accounting.journal",
       "path": "/accounting/journal",
+      "label_en": "Journal",
       "label": "دفتر اليومية",
       "icon": "BookOpen",
       "permission": "accounting:view|accounting:journal"
@@ -45,6 +46,7 @@
     {
       "id": "accounting.accounts",
       "path": "/accounting/accounts",
+      "label_en": "Chart of accounts",
       "label": "دليل الحسابات",
       "icon": "ListTree",
       "permission": "accounting:view"
@@ -52,6 +54,7 @@
     {
       "id": "accounting.reports",
       "path": "/accounting/reports",
+      "label_en": "Accounting reports",
       "label": "التقارير المحاسبية",
       "icon": "ChartColumn",
       "permission": "accounting:view"
@@ -59,6 +62,7 @@
     {
       "id": "accounting.periods",
       "path": "/accounting/periods",
+      "label_en": "Period and year-end closing",
       "label": "إقفال الفترات والسنة",
       "icon": "CalendarCheck",
       "permission": "accounting:close|accounting:settings"

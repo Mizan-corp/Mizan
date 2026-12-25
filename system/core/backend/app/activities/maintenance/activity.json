@@ -37,6 +37,7 @@
   "menu": [
     {
       "id": "helpdesk",
+      "label_en": "Services and support",
       "label": "الخدمات والدعم",
       "items": [
         {
@@ -46,46 +47,56 @@
     },
     {
       "id": "fsm",
+      "label_en": "Maintenance and field work",
       "label": "الصيانة والعمل الميداني",
       "items": [
         {
           "screen": "field_service.field_service",
+          "label_en": "Work orders and fault reports",
           "label": "أوامر الشغل وبلاغات الأعطال"
         },
         {
           "screen": "finance.customers",
+          "label_en": "Customers and installation sites",
           "label": "سجلات العملاء ومواقع التركيب"
         },
         {
           "screen": "pos.sales",
+          "label_en": "Maintenance and visit invoices",
           "label": "فواتير الصيانة والزيارات"
         }
       ]
     },
     {
       "id": "fsm_parts",
+      "label_en": "Spare parts and mobile stock",
       "label": "قطع الغيار والمخزن المتنقل",
       "items": [
         {
           "screen": "inventory.products",
+          "label_en": "Spare parts and equipment catalogue",
           "label": "كتالوج قطع الغيار والمعدات"
         },
         {
           "screen": "inventory.inventory",
+          "label_en": "Warehouse and technician van stock",
           "label": "مخزون المستودع وسيارة الفني"
         }
       ]
     },
     {
       "id": "fsm_admin",
+      "label_en": "Technicians and management",
       "label": "الفنيون والإدارة",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Technicians and maintenance teams",
           "label": "الفنيون وفرق الصيانة"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash box and technician collections",
           "label": "الخزينة وتحصيل الفنيين الميداني"
         },
         {
@@ -102,6 +113,7 @@
         },
         {
           "screen": "core.settings",
+          "label_en": "Fault and maintenance type settings",
           "label": "إعدادات أنواع الأعطال والصيانة"
         }
       ]

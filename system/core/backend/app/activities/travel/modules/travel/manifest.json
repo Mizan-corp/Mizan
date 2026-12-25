@@ -28,6 +28,7 @@
     {
       "id": "travel.travel",
       "path": "/travel",
+      "label_en": "Tourism and travel bookings",
       "label": "السياحة وحجوزات السفر",
       "icon": "Compass",
       "permission": "sales"

@@ -14,6 +14,10 @@ installed modules that the role's permissions allow. A screen's permission is it
 arranges and renames screens, it never changes who may see them. A variant can relabel a screen
 ("screens" with a dict value in variant.json).
 
+Every label has its English beside it where it is declared ("label_en", E1-06b): a screen's, a
+group's and a menu entry's. An entry that renames a screen says its own English; without one it
+has none, rather than the English of the name it replaced. The app shows label_en in English.
+
 A menu arranges; it never hides an installed module. Whatever the resolved menu came from, any
 screen of an installed module the role may open that no group placed is appended to it: into the
 group the screen declares ("group": {"id", "label"} on its manifest entry), else into one shared
@@ -37,7 +41,7 @@ SIZES = ("s", "m", "l")
 GROUP_ID = re.compile(r"^[a-z0-9_]{1,40}$")
 # Where a screen goes when no menu group placed it and it declares no group of its own: one group
 # for every module, so a forgotten screen never invents a section of its own.
-FALLBACK_GROUP = ("extra", "وحدات إضافية")
+FALLBACK_GROUP = ("extra", "وحدات إضافية", "More modules")
 ICON = re.compile(r"^[A-Z][A-Za-z0-9]{1,40}$")  # a lucide icon name; unknown ones render a circle
 
 
@@ -77,6 +81,16 @@ def screen(screen_id: str, activity_id: str | None) -> dict | None:
 
 def _screen_at(path: str | None) -> str | None:
     return next((sid for sid, s in catalogue()[0].items() if s["path"] == path), None) if path else None
+
+
+def _item(s: dict, entry: dict | None = None) -> dict:
+    """A menu item for screen `s`, named as the menu entry renames it (in both languages) or as the
+    screen is named."""
+    entry = entry or {}
+    renamed = bool(entry.get("label"))
+    return {"id": s["id"], "path": s["path"], "label": entry.get("label") or s.get("label"),
+            "label_en": entry.get("label_en") if renamed else s.get("label_en"),
+            "icon": entry.get("icon") or s.get("icon")}
 
 
 def _dashboard_entry(entry) -> dict:
@@ -127,12 +141,13 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
         for entry in group.get("items") or []:
             s = visible(entry["screen"])
             if s:
-                items.append({"id": s["id"], "path": s["path"], "label": entry.get("label") or s.get("label"),
-                              "icon": entry.get("icon") or s.get("icon")})
+                items.append(_item(s, entry))
         if items:
-            menu.append({"id": group.get("id"), "label": group.get("label"), "items": items})
+            menu.append({"id": group.get("id"), "label": group.get("label"), "label_en": group.get("label_en"),
+                         "items": items})
 
-    available = [{"id": s["id"], "path": s["path"], "label": s.get("label"), "icon": s.get("icon"), "module": s["module"]}
+    available = [{"id": s["id"], "path": s["path"], "label": s.get("label"), "label_en": s.get("label_en"),
+                  "icon": s.get("icon"), "module": s["module"]}
                  for sid in catalogue()[0] if (s := visible(sid))]
 
     home = visible(layout.get("home") or base["home"])
@@ -149,7 +164,7 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
         if not s or s["path"] in placed:
             continue
         placed.add(s["path"])
-        item = {"id": s["id"], "path": s["path"], "label": s.get("label"), "icon": s.get("icon")}
+        item = _item(s)
         declared = s.get("group")
         gid = str(declared.get("id") or "") if isinstance(declared, dict) else ""
         if not GROUP_ID.match(gid):
@@ -161,13 +176,15 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
                 break
         else:
             label = str(declared.get("label") or s.get("label") or gid)[:64]
-            menu.append({"id": gid, "label": label, "items": [item]})
+            label_en = declared.get("label_en") if declared.get("label") else s.get("label_en")
+            menu.append({"id": gid, "label": label, "label_en": label_en, "items": [item]})
     if fallback:
         existing = next((g for g in menu if g.get("id") == FALLBACK_GROUP[0]), None)
         if existing is not None:
             existing["items"].extend(fallback)
         else:
-            menu.append({"id": FALLBACK_GROUP[0], "label": FALLBACK_GROUP[1], "items": fallback})
+            menu.append({"id": FALLBACK_GROUP[0], "label": FALLBACK_GROUP[1], "label_en": FALLBACK_GROUP[2],
+                         "items": fallback})
 
     widgets = catalogue()[1]
     dashboard = []
@@ -214,10 +231,13 @@ def check_layout(layout: dict) -> dict:
             item = {"screen": sid}
             if (entry.get("label") or "").strip() and entry["label"].strip() != screens[sid].get("label"):
                 item["label"] = entry["label"].strip()[:64]
+                if (entry.get("label_en") or "").strip():
+                    item["label_en"] = entry["label_en"].strip()[:64]
             if ICON.match(str(entry.get("icon") or "")) and entry["icon"] != screens[sid].get("icon"):
                 item["icon"] = entry["icon"]
             items.append(item)
-        menu.append({"id": gid, "label": label, "items": items})
+        label_en = str(group.get("label_en") or "").strip()[:64]
+        menu.append({"id": gid, "label": label, **({"label_en": label_en} if label_en else {}), "items": items})
     if not any(g["items"] for g in menu):
         raise HTTPException(422, "القائمة تحتاج شاشة واحدة على الأقل")
     out["menu"] = menu

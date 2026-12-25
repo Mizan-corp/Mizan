@@ -47,6 +47,7 @@
     {
       "id": "ecommerce.ecommerce",
       "path": "/ecommerce",
+      "label_en": "Online store",
       "label": "المتجر الإلكتروني",
       "icon": "Globe",
       "permission": "sales"
