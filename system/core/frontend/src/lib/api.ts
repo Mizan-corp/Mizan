@@ -4,8 +4,10 @@
  * Cross-origin deployments (e.g. GitHub Pages) use Bearer auth — exempt from
  * CSRF. Same-origin deployments use the cookie session and echo the readable
  * csrf_token cookie in the X-CSRF-Token header on mutating requests.
+ * The admin panel (COOKIE_SESSION) has no token: its session is an httpOnly
+ * cookie on its API, and its writes carry the session's CSRF token from memory.
  */
-import { useAuth } from "@/stores/auth";
+import { COOKIE_SESSION, useAuth } from "@/stores/auth";
 
 // Each app points at its own backend (system / website / admin) via VITE_API_URL,
 // set in that app's .env.development / .env.production.
@@ -41,6 +43,9 @@ async function request<T>(
   const token = useAuth.getState().token;
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  // The admin panel's cookie session: its writes carry the session's own CSRF token (E1-12).
+  const csrf = useAuth.getState().csrf;
+  if (COOKIE_SESSION && csrf && method !== "GET") headers["X-CSRF-Token"] = csrf;
 
   let body: string | FormData | undefined;
   if (opts.json !== undefined) {
@@ -50,7 +55,7 @@ async function request<T>(
     body = opts.form;
   }
 
-  if (isSameOrigin() && method !== "GET") {
+  if (isSameOrigin() && method !== "GET" && !COOKIE_SESSION) {
     const csrf = document.cookie
       .split("; ")
       .find((c) => c.startsWith("csrf_token="))
@@ -78,7 +83,7 @@ async function request<T>(
     throw new ApiError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
   }
 
-  if (res.status === 401 && useAuth.getState().token) {
+  if (res.status === 401 && (useAuth.getState().token || (COOKIE_SESSION && useAuth.getState().user))) {
     useAuth.getState().logout();
   }
 
@@ -179,7 +184,9 @@ export function signOutSession(path = "/auth/logout"): void {
   const token = useAuth.getState().token;
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (isSameOrigin()) {
+  const session = useAuth.getState().csrf;
+  if (COOKIE_SESSION && session) headers["X-CSRF-Token"] = session;
+  else if (isSameOrigin()) {
     const csrf = document.cookie.split("; ").find((c) => c.startsWith("csrf_token="))?.split("=")[1];
     if (csrf) headers["X-CSRF-Token"] = decodeURIComponent(csrf);
   }
@@ -196,7 +203,8 @@ export async function downloadExport(path: string, params?: Record<string, strin
   }
   let res: Response;
   try {
-    res = await fetch(url.toString(), { headers: authHeaders() });
+    // "same-origin" is fetch's default; the admin panel's session is a cookie on its API's host.
+    res = await fetch(url.toString(), { headers: authHeaders(), credentials: COOKIE_SESSION ? "include" : "same-origin" });
   } catch {
     throw new DocumentError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
   }

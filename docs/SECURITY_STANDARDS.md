@@ -8,6 +8,134 @@ nothing. Details: [`USER_ROLES_AND_PERMISSIONS.md`](USER_ROLES_AND_PERMISSIONS.m
 sweep (§7) fails on a route that checks no permission and is on no reviewed list; the only
 exception is a fixed, shrinking list of today's activity prototypes.
 
+## 1a. The admin panel (E1-12)
+- **Its session is a cookie the page cannot read.** The admin panel signs in on its own API and
+  keeps no token. The session is the cookie `__Host-mizan_admin` on `admin-api.allmizan.live`,
+  set as Secure, HttpOnly, SameSite=Strict, Path=/ and with no Domain. The token inside is
+  signed with the admin API's key (`mizan/jwt/admin/v1`, §3) and has scope `admin`.
+  - The ERP, website and owner APIs neither verify it nor take scoped tokens. The scope also
+    keeps out what `SECRET_KEY` itself signed before (§3, until `LEGACY_UNTIL`).
+  - The admin API takes nothing else: no bearer token and no `access_token` cookie, so a
+    superadmin's ERP session does not open it.
+  - Code: `app/platform/auth/admin_session.py` and `admin/backend/admin_api/routers/session.py`.
+- **CSRF.** Every write carries `X-CSRF-Token`, an HMAC of the session's id under its own key
+  (`mizan/admin-csrf/v1`). The panel gets it in the sign-in answer and from `GET /auth/me`, and
+  keeps it in memory only. `app/middleware.py` checks it on every write that carries the admin
+  cookie, whatever other headers the request has. A double-submit cookie would not do here: a
+  sibling host could plant one.
+- **Origins.** The admin session is taken only from a request with no `Origin` header, or from an
+  origin listed in `CORS_ORIGINS` (in production, the apex and `dev.`). An origin that only
+  `CORS_ORIGIN_REGEX` admits, such as a workspace's host, is refused.
+- **Second step.** The password alone never gives a session or an authenticator key. Code:
+  `admin/backend/admin_api/routers/session.py`, `app/platform/auth/admin_two_step.py` (the app),
+  `app/platform/auth/admin_email.py` (the staff address and emailed codes), `app/platform/auth/totp.py`
+  (RFC 6238, standard library only).
+  - After the password, the browser holds only `__Host-mizan_admin_step`, an httpOnly cookie that
+    lasts 10 minutes, works once and names the step it opens. The session cookie comes only after
+    that step.
+  - **An admin with an authenticator app** gives its code, or one of ten one-time recovery codes.
+    An emailed code never opens their session.
+  - **An admin with no app yet** gets a code at their **staff address** and signs in with it. That
+    sign-in offers the app's set-up: its key is issued only then, or later from inside a session with
+    a fresh emailed code. The app's first code, within 15 minutes, turns it on and shows the
+    recovery codes once. The session alone cannot set up an app.
+  - **The staff address** (`admin_two_step.email`) is set only by the operator, with the SQL below,
+    or by a teammate on the Team page, who confirms with a code from their own app. An admin can't
+    set or change their own, and the owner panel plays no part. The first emailed code accepted at
+    sign-in proves it. With no address, or with no mail service on the server, an admin without an
+    app can't sign in, and the panel says why. Admins with an app are not affected.
+  - **It must not be the owner account's mailbox.** A platform admin's user may be linked to an owner
+    account. That account's password is the admin's password, and the owner panel lets it change the
+    owner address and prove the new one with a code sent there (the old address can undo it for 48
+    hours, §3). So the staff address may not equal that address, case-insensitively: the Team page,
+    the SQL below and the sign-in all refuse it.
+  - **Emailed codes** follow the owners' rules (§4): 6 digits, valid 15 minutes, used once, 5 tries.
+    Asking again replaces the previous one; at most one a minute and 3 an hour per admin and purpose
+    (sign-in, set-up, confirming an action). Only a keyed hash is stored (`mizan/admin-email-code/v1`),
+    in `admin_email_codes`. They go out through the owners' mail service.
+  - **Storage:** table `admin_two_step`. The app's key is sealed (Fernet) with its own key,
+    `mizan/admin-two-step/v1`, and the recovery codes are HMACs under `mizan/admin-recovery/v1`.
+    The challenge is signed with `mizan/jwt/admin-step/v1`, so it is no session anywhere.
+  - App codes: each works once. One 30-second step of clock drift is allowed either way.
+  - **Limits:** 5 wrong codes per admin in 15 minutes, app and emailed codes together, then 429. The
+    sign-in routes also take 10 a minute per address.
+  - **Actions the session alone cannot take.** Each needs the acting admin's own code, from their
+    app or, while they have none, emailed to their staff address:
+    - giving someone access (Team page);
+    - resetting the password of an owner account linked to a platform admin;
+    - merging such an account;
+    - moving a workspace so that an admin's owner link changes.
+
+    Two actions take an app code only: setting a teammate's staff address, and resetting a teammate's
+    app. New recovery codes take an app code too. An owner account linked to a platform admin can't
+    be deleted until the admin's access is removed. Each action goes to the platform audit log.
+  - **Who are the platform admins, and their addresses** (read-only):
+
+    ```sh
+    cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
+      BEGIN READ ONLY;
+      SELECT set_config('app.bypass', 'on', true);
+      SELECT u.username, u.is_active, t.slug AS home_workspace, s.email AS staff_address,
+             s.email_verified_at IS NOT NULL AS proven, s.enabled_at IS NOT NULL AS app,
+             o.email AS owner_address
+        FROM users u
+        LEFT JOIN tenants t ON t.id = u.tenant_id
+        LEFT JOIN admin_two_step s ON s.user_id = u.id
+        LEFT JOIN owner_accounts o ON o.id = u.owner_account_id
+       WHERE u.is_superadmin OR u.role = 'superadmin'
+       ORDER BY u.username;
+      ROLLBACK;"
+    ```
+
+  - **Set an admin's staff address.** This is the first step on a new server: the bootstrap's
+    `platform` admin has none. It is also the fix for an address that is wrong or lost. Run it once
+    per admin. It replaces any address that admin had; the new one is proven by the next sign-in.
+
+    ```sh
+    cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
+      BEGIN;
+      SELECT set_config('app.bypass', 'on', true);
+      INSERT INTO admin_two_step (user_id, email)
+        SELECT u.id, lower('<address>') FROM users u LEFT JOIN owner_accounts o ON o.id = u.owner_account_id
+         WHERE u.username = '<username>' AND (u.is_superadmin OR u.role = 'superadmin')
+           AND lower('<address>') IS DISTINCT FROM lower(o.email)
+        ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email, email_verified_at = NULL;
+      COMMIT;"
+    ```
+
+    It prints `INSERT 0 1`. `INSERT 0 0` means that no platform admin has that username, or that the
+    address is their owner account's. Local compose gives the first run's `platform` admin a Mailpit
+    address instead (`MIZAN_PLATFORM_EMAIL`, ignored in production).
+  - **Recovery when the phone and the recovery codes are both lost:** a teammate resets the app on
+    the Team page. With no teammate (one superadmin), run this on the server. It forgets that
+    admin's app and recovery codes, and keeps their staff address. They sign in with their password
+    and an emailed code again, and set up a new app.
+
+    ```sh
+    cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
+      BEGIN;
+      SELECT set_config('app.bypass', 'on', true);
+      UPDATE admin_two_step SET secret = NULL, secret_issued_at = NULL, enabled_at = NULL, last_step = 0,
+             recovery_codes = '[]'::jsonb
+       WHERE user_id IN (
+        SELECT id FROM users WHERE username = '<username>' AND (is_superadmin OR role = 'superadmin'));
+      COMMIT;"
+    ```
+
+    It prints `UPDATE 1`. Locally, run the same SQL in `python manage.py db psql`. After a new
+    `SECRET_KEY`, no stored app key, recovery code or emailed code works any more. Run the `UPDATE`
+    without its `WHERE` the same way, and every admin signs in with an emailed code and sets up again.
+  - **On-site installs** have no admin panel or admin API (`app/onprem/server.py` serves the system
+    API and the ERP only), so none of this applies there. Their database gets the empty tables.
+- **Limits.** The panel still shares its origin with the website and the owner panel (ADR-008).
+  A script that runs there can use the session while the panel is open, but it can no longer
+  carry the token away. The Content-Security-Policy limits which scripts run there. A separate
+  origin for the panel would close the rest.
+- **Content-Security-Policy.** nginx sends one for every app: `deploy/server/nginx.conf`. What
+  each app allows, and why, is in `deploy/server/README.md`. Scripts come only from the app's
+  own files. On the website they also come from the inline code of the build, by hash, and from
+  Google's tag after consent.
+
 ## 2. Clinical Isolation
 - Medical records are enforced **per patient** on the server, in the clinic module (`/clinic/*`,
   #113): a doctor or nurse reads and writes only the records of patients whose care team they are
@@ -31,17 +159,19 @@ exception is a fixed, shrinking list of today's activity prototypes.
 - **One key per purpose** (`app/core/keys.py`). `SECRET_KEY` itself signs nothing: each purpose has
   its own 256-bit key, HKDF-SHA256 of `SECRET_KEY` with a fixed label (`mizan/jwt/erp/v1`,
   `mizan/jwt/admin/v1`, `mizan/jwt/owner/v1`, `mizan/jwt/developer/v1`, `mizan/jwt/print/v1`,
-  `mizan/owner-code/v1`, `mizan/signed-link/v1/<purpose>`, `mizan/dev-licence/v1`). What is made
+  `mizan/owner-code/v1`, `mizan/signed-link/v1/<purpose>`, `mizan/dev-licence/v1`,
+  `mizan/admin-csrf/v1`, `mizan/jwt/admin-step/v1`, `mizan/admin-two-step/v1`,
+  `mizan/admin-recovery/v1`, `mizan/admin-email-code/v1`). What is made
   for one purpose never verifies for another, and one key reveals neither `SECRET_KEY` nor the
   others. Labels never change; rotating `SECRET_KEY` changes every key (everyone signs in again).
   Until `keys.LEGACY_UNTIL` (1 Feb 2027) what `SECRET_KEY` itself signed before still verifies,
   never signs; after it, the fallbacks are dead code to delete.
 - Session tokens are JWTs signed with HMAC-SHA256, with the key of their API: workspace sessions
   (the system API, also those the owner and admin panels hand over), the admin API's own sessions
-  (signed in there; a superadmin's ERP session does not open it, nor the other way round), owner
+  (its cookie, §1a; a superadmin's ERP session does not open it, nor the other way round), owner
   sessions, developer sessions and print tokens. They carry a token id: signing out revokes it
   (`revoked_tokens`) and a password change ends every earlier session (#77). Tokens also carry a
-  scope (workspace, `owner`, `developer`, `print`) and each API refuses the others'. A print token
+  scope (workspace, `admin`, `owner`, `developer`, `print`) and each API refuses the others'. A print token
   opens only documents, and each document still checks its own permission and branch
   (`app/platform/printing`); every text a document prints is HTML-escaped.
 - Machine tokens (installation tokens `mzx_`, CLI tokens `mzd_`) are random, shown once, and

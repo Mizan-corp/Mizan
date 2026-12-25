@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.db.migrations import MIGRATIONS
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.billing.models import BillingInvoice
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale
@@ -22,7 +22,7 @@ STARTED_AT = time.time()
 
 
 @router.get("")
-async def system_health(db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def system_health(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     t0 = time.perf_counter()
     await db.execute(text("SELECT 1"))
     latency_ms = round((time.perf_counter() - t0) * 1000, 1)

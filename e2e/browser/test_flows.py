@@ -3,10 +3,11 @@
 The checkout → Paymob → paid flow is left for the Paymob work (on hold).
 """
 import re
+import time
 import uuid
 
 import httpx
-from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, owner_sign_in, retry_after, skip_tour, workspace_url
+from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, mailpit_code, owner_sign_in, retry_after, skip_tour, totp_code, workspace_url
 from playwright.sync_api import Page, expect
 
 
@@ -96,15 +97,28 @@ def test_the_website_follows_the_owners_session_and_sign_out_clears_both(page: P
     expect(page.get_by_text("العودة إلى لوحتك")).to_have_count(0)
 
 
-def test_a_suspended_workspace_cannot_sign_in_until_reactivated(page: Page, workspace, platform_admin):
+def test_a_suspended_workspace_cannot_sign_in_until_reactivated(page: Page, workspace, new_platform_admin):
     def status() -> int:
         return erp_login(workspace["slug"], workspace["login"], workspace["password"]).status_code
 
     assert status() == 200
+    # A new platform admin's first sign-in (E1-12): the password, the code emailed to the staff
+    # address, then the authenticator app's set-up and the recovery codes.
+    admin = new_platform_admin
     page.goto(f"{ADMIN}/")
-    page.locator("input").nth(0).fill(platform_admin["login"])
-    page.locator("input[type=password]").fill(platform_admin["password"])
+    page.locator("input").nth(0).fill(admin["login"])
+    page.locator("input[type=password]").fill(admin["password"])
+    asked = time.time()
     page.locator("button[type=submit]").click()
+    expect(page.get_by_text("Check your email")).to_be_visible()
+    page.get_by_label("Code").fill(mailpit_code(admin["address"], asked))
+    page.locator("button[type=submit]").click()
+    expect(page.get_by_text("Set up your authenticator app")).to_be_visible()
+    secret = page.locator(".select-all").inner_text().replace(" ", "")
+    page.get_by_label("Code").fill(totp_code(secret))
+    page.locator("button[type=submit]").click()
+    expect(page.get_by_text("Save your recovery codes")).to_be_visible()
+    page.get_by_role("button", name="I saved them, continue").click()
     expect(page.get_by_text("Overview").first).to_be_visible(timeout=30_000)
 
     page.goto(f"{ADMIN}/workspaces/{workspace['id']}")

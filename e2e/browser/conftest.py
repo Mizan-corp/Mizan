@@ -12,8 +12,13 @@ removed at the end.
 from __future__ import annotations
 
 import os
+import re
+import shutil
+import subprocess
 import time
 import uuid
+from datetime import datetime
+from pathlib import Path
 
 import httpx
 import pytest
@@ -31,7 +36,9 @@ APP = os.environ.get("E2E_APP_URL", "http://localhost:5173").rstrip("/")
 ADMIN = os.environ.get("E2E_ADMIN_URL", "http://localhost:5175").rstrip("/")
 API = os.environ.get("E2E_API_BASE", "http://localhost:8000").rstrip("/")
 ADMIN_API = os.environ.get("E2E_ADMIN_API", "http://localhost:8002").rstrip("/")
+MAILPIT = os.environ.get("E2E_MAILPIT_URL", "http://localhost:8025").rstrip("/")  # docker-compose.yml's mail catcher
 PASSWORD = "Browser-e2e-9!"
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def workspace_url(slug: str, path: str = "/") -> str:
@@ -53,9 +60,46 @@ def created(db: DB):
         db.q("DELETE FROM owner_accounts WHERE id = ANY(%s::uuid[])", (new_owners,))
 
 
-@pytest.fixture(scope="session")
-def platform_admin(db: DB, created) -> dict:
-    """A platform admin (in a throwaway workspace of its own): login, password and an API token."""
+def operator_sql(db: DB, marker: str, **values: str) -> str:
+    """Run the operator's SQL from docs/SECURITY_STANDARDS.md §1a (the psql block containing `marker`),
+    as an operator would: psql in the compose stack's database container, or, with no compose stack
+    here, the same statements over the test's database connection. Returns psql's last line."""
+    doc = (ROOT / "docs" / "SECURITY_STANDARDS.md").read_text()
+    sql = next(b for b in re.findall(r'psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "(.*?)"', doc, re.S) if marker in b)
+    for k, v in values.items():
+        assert re.fullmatch(r"[A-Za-z0-9@._-]+", v), v
+        sql = sql.replace(f"<{k}>", v)
+    psql = os.environ.get("E2E_OPERATOR_PSQL", "docker compose exec -T db psql -U postgres -d inventory_db").split()
+    in_compose = shutil.which("docker") and subprocess.run(
+        ["docker", "compose", "ps", "-q", "db"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    if in_compose:
+        out = subprocess.run([*psql, "-v", "ON_ERROR_STOP=1", "-c", sql], cwd=ROOT, capture_output=True, text=True, check=True)
+        return next(line for line in reversed(out.stdout.splitlines()) if re.match(r"(INSERT|UPDATE) ", line))
+    statements = [x.strip() for x in sql.split(";") if x.strip()]
+    with db.conn.cursor() as cur:
+        for statement in statements[1:-1]:
+            cur.execute(statement)
+        tag = f"INSERT 0 {cur.rowcount}" if statements[-2].startswith("INSERT") else f"UPDATE {cur.rowcount}"
+    db.conn.commit()
+    return tag
+
+
+def mailpit_code(address: str, after: float) -> str:
+    """The 6-digit code in the newest message to `address` that Mailpit caught after `after` (epoch s)."""
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        found = httpx.get(f"{MAILPIT}/api/v1/search", params={"query": f'to:"{address}"'}, timeout=10).json()
+        for m in found.get("messages", []):
+            if datetime.fromisoformat(m["Created"].replace("Z", "+00:00")).timestamp() >= after - 2:  # newest first
+                text = httpx.get(f"{MAILPIT}/api/v1/message/{m['ID']}", timeout=10).json()["Text"]
+                return re.search(r"\b(\d{6})\b", text).group(1)
+        time.sleep(1)
+    raise AssertionError(f"no code reached {address} in Mailpit ({MAILPIT})")
+
+
+def new_platform_user(db: DB) -> dict:
+    """A platform admin in a throwaway workspace of its own, with a staff address set by the operator's
+    SQL (E1-12). No authenticator app yet."""
     import bcrypt
 
     tag = uuid.uuid4().hex[:8]
@@ -67,9 +111,55 @@ def platform_admin(db: DB, created) -> dict:
         "VALUES (%s, %s, %s, 'E2E Platform', 'superadmin', true, true, %s)",
         (str(uuid.uuid4()), str(home), login, bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode()),
     )
-    r = httpx.post(f"{ADMIN_API}/auth/login", json={"username": login, "password": PASSWORD}, timeout=30)
+    address = f"{login}@e2e.mizan.test"
+    assert operator_sql(db, "INSERT INTO admin_two_step", username=login, address=address) == "INSERT 0 1"
+    return {"login": login, "password": PASSWORD, "address": address}
+
+
+@pytest.fixture(scope="session")
+def platform_admin(db: DB, created) -> dict:
+    """A platform admin with an authenticator app: login, password, the app's key and the headers of an
+    admin session. Signed in as a new admin does (E1-12): the password, the code emailed to the staff
+    address (read from Mailpit), then the app's set-up."""
+    admin = new_platform_user(db)
+
+    # The session is a Secure, httpOnly cookie and writes carry its CSRF token; httpx keeps Secure
+    # cookies off plain http, so the cookies go in by hand.
+    def cookie(r: httpx.Response, name: str) -> str:
+        return next(v.split(";")[0] for k, v in r.headers.multi_items() if k == "set-cookie" and v.startswith(f"{name}="))
+
+    asked = time.time()
+    r = httpx.post(f"{ADMIN_API}/auth/login", json={"username": admin["login"], "password": PASSWORD}, timeout=30)
     r.raise_for_status()
-    return {"login": login, "password": PASSWORD, "token": r.json()["access_token"]}
+    assert r.json()["step"] == "email" and "secret" not in r.json()
+    r = httpx.post(f"{ADMIN_API}/auth/login/email-code", json={"code": mailpit_code(admin["address"], asked)}, timeout=30,
+                   headers={"Cookie": cookie(r, "__Host-mizan_admin_step")})
+    r.raise_for_status()
+    headers = {"Cookie": cookie(r, "__Host-mizan_admin"), "X-CSRF-Token": r.json()["csrf_token"]}
+    secret = r.json()["setup"]["secret"]
+    r = httpx.post(f"{ADMIN_API}/auth/two-step/enable", json={"code": totp_code(secret)}, headers=headers, timeout=30)
+    r.raise_for_status()
+    assert len(r.json()["recovery_codes"]) == 10
+    return {**admin, "secret": secret, "headers": headers}
+
+
+@pytest.fixture()
+def new_platform_admin(db: DB, created) -> dict:
+    """A platform admin with a staff address and no authenticator app: their first sign-in."""
+    return new_platform_user(db)
+
+
+def totp_code(secret: str, ahead: int = 0) -> str:
+    """An authenticator app's code (RFC 6238) for the admin panel's second step; `ahead` steps of
+    30 s later, because no code works twice."""
+    import base64
+    import hashlib
+    import hmac
+    import struct
+
+    mac = hmac.new(base64.b32decode(secret), struct.pack(">Q", int(time.time() // 30) + ahead), hashlib.sha1).digest()
+    offset = mac[-1] & 0x0F
+    return str((struct.unpack(">I", mac[offset:offset + 4])[0] & 0x7FFFFFFF) % 10**6).zfill(6)
 
 
 @pytest.fixture()
@@ -78,7 +168,7 @@ def workspace(platform_admin) -> dict:
     tag = uuid.uuid4().hex[:8]
     login = f"e2e-own-{tag}"
     r = httpx.post(f"{ADMIN_API}/admoon/tenants", timeout=60,
-                   headers={"Authorization": f"Bearer {platform_admin['token']}"},
+                   headers=platform_admin["headers"],
                    json={"company_name": f"متجر المتصفح {tag}", "sector": "retail", "owner_full_name": "مالك اختبار",
                          "owner_username": login, "owner_password": PASSWORD})
     assert r.status_code == 201, r.text

@@ -40,6 +40,26 @@ def _code(code: str) -> str:
 
 def code_email(name: str, code: str, purpose: str, minutes: int) -> tuple[str, str, str]:
     first = escape((name or "").split(" ")[0] or "")
+    if purpose.startswith("admin_"):
+        # Platform staff (admin/backend, E1-12): the panel is in English, so the email is in both.
+        what = {"admin_sign_in": ("الدخول إلى لوحة إدارة ميزان", "signing in to the Mizan admin panel"),
+                "admin_enrol": ("ربط تطبيق المصادقة بحسابك في لوحة الإدارة", "setting up your authenticator app"),
+                "admin_confirm": ("تأكيد إجراء في لوحة الإدارة", "confirming an action in the admin panel")}[purpose]
+        subject = f"Mizan admin code: {code}"
+        title = "رمز لوحة الإدارة · Admin code"
+        intro = f"رمزك لـ{what[0]}:<br><span dir='ltr'>Your code for {what[1]}:</span>"
+        alarm = (("كلمة مرورك عند غيرك: غيّرها وأبلغ فريقك.", "someone has your password: change it and tell your team.")
+                 if purpose == "admin_sign_in" else
+                 ("أحد غيرك دخل بحسابك: أبلغ فريقك.", "someone else is signed in as you: tell your team."))
+        warn = f"إن لم تطلبه ف{alarm[0]} <span dir='ltr'>If you didn't ask for it, {alarm[1]}</span>"
+        body = (f"<p>مرحبًا {first}،</p><p>{intro}</p>{_code(code)}"
+                f"<p style='color:{MUTE};font-size:13px'>الرمز صالح {minutes} دقيقة ولمرة واحدة. "
+                f"<span dir='ltr'>Valid {minutes} minutes, once. Never share it.</span></p>"
+                f"<p style='color:{MUTE};font-size:13px'>{warn}</p>")
+        text = (f"Your code for {what[1]}: {code}\nValid {minutes} minutes, once. Never share it.\n"
+                f"If you didn't ask for it, {alarm[1]}\n\n"
+                f"رمزك لـ{what[0]}: {code}\n\nميزان · allmizan.live")
+        return subject, _layout(title, body), text
     if purpose == "reset_password":
         subject = f"رمز استعادة كلمة المرور في ميزان: {code}"
         title = "استعادة كلمة المرور"

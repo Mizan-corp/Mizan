@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from admin_api.common import bypass_rls, get_tenant, record
 from app.db.base import get_db
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.auth.models.user import User
 from app.platform.tenancy import activity_change as changes
 from app.platform.tenancy.context import bind_tenant, unbind_tenant
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/admoon/activity-changes", tags=["admin: activity cha
 
 
 @router.get("")
-async def list_changes(status: str | None = "requested", db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def list_changes(status: str | None = "requested", db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     stmt = (select(changes.ActivityChange, Tenant.name).join(Tenant, Tenant.id == changes.ActivityChange.tenant_id)
             .order_by(changes.ActivityChange.created_at.desc()).limit(200))
     if status:
@@ -38,7 +38,7 @@ async def _get(db: AsyncSession, change_id: uuid.UUID) -> changes.ActivityChange
 
 
 @router.get("/{change_id}")
-async def get_change(change_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def get_change(change_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     """The request, with what it does today (an open one)."""
     change = await _get(db, change_id)
     tenant = await get_tenant(db, change.tenant_id)
@@ -60,7 +60,7 @@ class Decision(BaseModel):
 
 @router.post("/{change_id}/approve")
 async def approve(change_id: uuid.UUID, body: Decision, request: Request, db: AsyncSession = Depends(get_db),
-                  admin: User = Depends(require_superadmin)):
+                  admin: User = Depends(require_admin)):
     """Approve and apply: the activity switches, modules leave and join, as previewed."""
     from app.platform.notifications.models.notification import Notification
 
@@ -91,7 +91,7 @@ async def approve(change_id: uuid.UUID, body: Decision, request: Request, db: As
 
 @router.post("/{change_id}/reject")
 async def reject(change_id: uuid.UUID, body: Decision, request: Request, db: AsyncSession = Depends(get_db),
-                 admin: User = Depends(require_superadmin)):
+                 admin: User = Depends(require_admin)):
     change = await _get(db, change_id)
     if change.status != "requested":
         raise HTTPException(status_code=409, detail="This request was already decided")

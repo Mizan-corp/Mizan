@@ -12,6 +12,23 @@ Sign in with a platform account. On a fresh database `python manage.py db migrat
 creates `platform` / `changeme` (override with `MIZAN_PLATFORM_USERNAME` /
 `MIZAN_PLATFORM_PASSWORD`). Give teammates access from the Team page.
 
+The session is an httpOnly cookie on this API (`__Host-mizan_admin`), never a token in the
+page; writes carry the session's CSRF token (`docs/SECURITY_STANDARDS.md` §1a). The API takes
+no bearer token and no ERP session. The cookie is `Secure`, which browsers accept over plain http
+only on `localhost`: open the local panel at http://localhost:5175, not at a LAN address.
+
+After the password comes a second step. The password alone never opens the panel.
+- **No authenticator app yet:** a 6-digit code goes to your **staff address**, and that sign-in offers
+  to set up an app (a QR code, then ten one-time recovery codes). Set it up: from then on sign-in asks
+  for the app's code.
+- **Your staff address** is set by a teammate on the Team page (with a code from their own app) or by
+  the operator with the SQL in `docs/SECURITY_STANDARDS.md` §1a. You can't set your own. It must not
+  be your owner account's address: your password can change that one in the owner panel. Locally, the first run's
+  `platform` account gets `platform@mizan.localhost`, and its codes land in Mailpit
+  (http://localhost:8025). A teammate you add has no address until you set one.
+- **Lost phone:** sign in with a recovery code, or ask a teammate to reset your app on the Team page;
+  you're back to emailed codes. With no teammate, use the SQL in §1a (locally: `python manage.py db psql`).
+
 ## Pages
 
 | Page | What it's for |
@@ -21,7 +38,7 @@ creates `platform` / `changeme` (override with `MIZAN_PLATFORM_USERNAME` /
 | **Billing** | Invoices (mark paid with a transfer reference) and upgrade requests |
 | **Activity** | The audit log of every change made here, as sentences |
 | **Website** | allmizan.live's own visit counters (ADR-016): page views per day, pages, languages, referring sites, WhatsApp/phone clicks, demo requests and signups. Cookieless counts, no visitor data |
-| **Team** | Who can use this panel; give or remove access |
+| **Team** | Who can use this panel and their staff addresses; give or remove access, set a teammate's address, see who has set up an app, reset a teammate's app, set up your own or make new recovery codes. Giving access and the owner actions on a platform admin's owner account take your code (from your app, or emailed while you have none); setting an address and resetting an app take an app code |
 | **System** | Live database health, migration status and stored records |
 
 Every number comes from the database. Every change is written to the activity log,

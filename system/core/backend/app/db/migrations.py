@@ -5536,3 +5536,41 @@ MIGRATIONS.append(("v166_owner_email_changes", """
     );
     CREATE INDEX IF NOT EXISTS ix_owner_email_changes_owner_id ON owner_email_changes (owner_id);
 """))
+
+# The admin panel's second step (E1-12). One row per platform admin with a staff address or an
+# authenticator app (app/platform/auth/admin_two_step.py and admin_email.py, raw SQL: no model, so
+# this migration alone makes the tables on every install).
+# - email: the staff address the sign-in codes go to. Set only by the operator's SQL or by a teammate
+#   who confirms with their own app (docs/SECURITY_STANDARDS.md §1a); proven by the first emailed
+#   code accepted at sign-in (email_verified_at).
+# - secret: the app's key, sealed with its own key (keys.ADMIN_TWO_STEP); NULL until one is issued,
+#   which takes a verified emailed code. enabled_at: the app's first code turned it on.
+# - recovery_codes: HMACs (keys.ADMIN_RECOVERY).
+# admin_email_codes: the emailed codes, as owner_codes keeps owners' (keyed hashes, keys.ADMIN_EMAIL_CODE).
+# Platform tables like revoked_tokens: no tenant_id, so no row-level security.
+MIGRATIONS.append(("v165_admin_two_step", """
+    CREATE TABLE IF NOT EXISTS admin_two_step (
+        user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        email varchar(254),
+        email_verified_at timestamptz,
+        secret text,
+        secret_issued_at timestamptz,
+        enabled_at timestamptz,
+        last_step bigint NOT NULL DEFAULT 0,
+        recovery_codes jsonb NOT NULL DEFAULT '[]'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT admin_two_step_enabled_has_secret CHECK (enabled_at IS NULL OR secret IS NOT NULL)
+    );
+    CREATE TABLE IF NOT EXISTS admin_email_codes (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        purpose varchar(24) NOT NULL,
+        email varchar(254) NOT NULL,
+        code_hash varchar(64) NOT NULL,
+        attempts integer NOT NULL DEFAULT 0,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS ix_admin_email_codes_user_purpose ON admin_email_codes (user_id, purpose, created_at);
+"""))
