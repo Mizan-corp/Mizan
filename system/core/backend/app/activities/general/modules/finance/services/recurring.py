@@ -36,27 +36,32 @@ COPIED = ("vendor_id", "category_id", "warehouse_id", "amount", "tax_amount", "d
 async def create_due(db: AsyncSession, today: date) -> int:
     """The next occurrences due by `today` in the bound workspace. Returns how many were made.
     The caller commits."""
+    from app.platform.tenancy.context import current_tenant_id
+
+    tid = current_tenant_id.get()
     made = 0
     for _ in range(MAX_ROUNDS):
         due = (await db.execute(text(f"""
             SELECT e.id, {NEXT_DATE} AS next_date
             FROM expenses e
-            WHERE e.is_recurring AND e.recurred_at IS NULL
+            WHERE e.tenant_id = :t AND e.is_recurring AND e.recurred_at IS NULL
               AND {NEXT_DATE} <= :today
               AND (e.recurring_end_date IS NULL OR {NEXT_DATE} <= e.recurring_end_date)
             ORDER BY e.date, e.id
             LIMIT :batch
             FOR UPDATE OF e SKIP LOCKED
-        """), {"today": today, "batch": BATCH})).all()
+        """), {"t": tid, "today": today, "batch": BATCH})).all()
         if not due:
             break
         for row in due:
             cols = ", ".join(COPIED)
             await db.execute(text(f"""
-                INSERT INTO expenses (id, {cols}, date, status, is_recurring, recurred_from)
-                SELECT :new_id, {cols}, :next_date, 'draft', true, e.id FROM expenses e WHERE e.id = :id
-            """), {"new_id": uuid.uuid4(), "next_date": row.next_date, "id": row.id})
-            await db.execute(text("UPDATE expenses SET recurred_at = now() WHERE id = :id"), {"id": row.id})
+                INSERT INTO expenses (id, tenant_id, {cols}, date, status, is_recurring, recurred_from)
+                SELECT :new_id, e.tenant_id, {cols}, :next_date, 'draft', true, e.id FROM expenses e
+                WHERE e.id = :id AND e.tenant_id = :t
+            """), {"new_id": uuid.uuid4(), "next_date": row.next_date, "id": row.id, "t": tid})
+            await db.execute(text("UPDATE expenses SET recurred_at = now() WHERE id = :id AND tenant_id = :t"),
+                             {"id": row.id, "t": tid})
             made += 1
     return made
 

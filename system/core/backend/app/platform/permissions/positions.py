@@ -101,7 +101,8 @@ async def list_positions(db: AsyncSession, sector: str | None) -> list[dict]:
 
 async def set_position(db: AsyncSession, user, position_id) -> None:
     """The user's one position (None clears it)."""
-    await db.execute(text("DELETE FROM user_positions WHERE user_id = :u"), {"u": user.id})
+    await db.execute(text("DELETE FROM user_positions WHERE tenant_id = :tid AND user_id = :u"),
+                     {"tid": user.tenant_id, "u": user.id})
     if position_id is not None:
         await db.execute(text("""
             INSERT INTO user_positions (id, user_id, position_id, is_primary, tenant_id)

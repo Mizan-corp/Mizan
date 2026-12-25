@@ -15,9 +15,10 @@ place that decides:
 Both readers use it: the visitor's order history here, and the merchant panel in
 customers.py. The panel and the account page therefore show the same orders.
 
-Every query runs inside the tenant binding the caller already holds, so
-row-level security scopes it to this merchant's site: an account at one merchant
-can never read another merchant's orders, even for the same phone.
+Every query runs inside the tenant binding the caller already holds and filters
+on that workspace itself (row-level security is a second wall, not the only one):
+an account at one merchant can never read or claim another merchant's orders,
+even for the same phone.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.storefront.models import StorefrontOrder
 from app.platform.site.phone_match import phone_digits, phone_tail_expr, phone_tail_sql
+from app.platform.tenancy.context import current_tenant_id
 
 ORDER_LIMIT = 20
 
@@ -45,14 +47,14 @@ def owner_condition(customer_id, phone_e164: str | None):
 _ORDERS_SQL = text(
     "SELECT order_number, status, total_amount, created_at, delivery_type"
     " FROM storefront_orders"
-    f" WHERE (customer_id = :c OR {phone_tail_sql('customer_phone')} = :digits)"
+    f" WHERE tenant_id = :t AND (customer_id = :c OR {phone_tail_sql('customer_phone')} = :digits)"
     " ORDER BY created_at DESC NULLS LAST, order_number DESC"
     " LIMIT :limit"
 )
 
 _CLAIM_SQL = text(
     "UPDATE storefront_orders SET customer_id = :c"
-    f" WHERE customer_id IS NULL AND {phone_tail_sql('customer_phone')} = :digits"
+    f" WHERE tenant_id = :t AND customer_id IS NULL AND {phone_tail_sql('customer_phone')} = :digits"
 )
 
 
@@ -65,7 +67,7 @@ async def read_orders(db: AsyncSession, phone_e164: str | None,
     # A phone too short to match binds NULL, so the tail comparison is never true
     # and only the customer_id arm can match.
     rows = (await db.execute(_ORDERS_SQL, {
-        "c": customer_id, "digits": digits or None, "limit": ORDER_LIMIT,
+        "t": current_tenant_id.get(), "c": customer_id, "digits": digits or None, "limit": ORDER_LIMIT,
     })).all()
     if not rows:
         return []
@@ -98,5 +100,5 @@ async def claim_orders(db: AsyncSession, customer_id, phone_e164: str | None) ->
     digits = phone_digits(phone_e164)
     if not digits:
         return 0
-    result = await db.execute(_CLAIM_SQL, {"c": customer_id, "digits": digits})
+    result = await db.execute(_CLAIM_SQL, {"t": current_tenant_id.get(), "c": customer_id, "digits": digits})
     return int(result.rowcount or 0)

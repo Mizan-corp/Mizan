@@ -121,9 +121,9 @@ async def consume_lookup(db: AsyncSession, token) -> dict | None:
         return None
     spent = (await db.execute(text(
         "UPDATE site_maintenance_lookups SET used_at = now()"
-        " WHERE token_hash = :h AND used_at IS NULL AND expires_at > now()"
+        " WHERE tenant_id = :tid AND token_hash = :h AND used_at IS NULL AND expires_at > now()"
         " RETURNING request_id"
-    ), {"h": _token_hash(token)})).first()
+    ), {"tid": current_tenant_id.get(), "h": _token_hash(token)})).first()
     if spent is None:
         return None
     row = (await db.execute(text(

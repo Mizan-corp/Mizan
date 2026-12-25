@@ -29,6 +29,7 @@ from app.activities.general.modules.inventory.schemas.product import (
 )
 from app.platform.audit.service import log as audit_log
 from app.platform.permissions.access import can
+from app.platform.tenancy.context import current_tenant_id
 
 # Who reads the catalogue (INV-8): whoever sells, buys, moves stock or reports on it, so a cashier
 # still finds what to sell. Costs (the last purchase price and the average cost) only to those who
@@ -132,11 +133,12 @@ async def delete_category(db: AsyncSession, cat_id: uuid.UUID) -> None:
     # Detach soft-deleted (inactive) products so FK RESTRICT doesn't block deletion: first their
     # subcategory (it goes with the category), then the category itself.
     await db.execute(sqlt(
-        "UPDATE products SET subcategory_id = NULL FROM subcategories s WHERE s.category_id = :id AND products.subcategory_id = s.id AND products.is_active = false"
-    ), {"id": cat_id})
+        "UPDATE products SET subcategory_id = NULL FROM subcategories s WHERE products.tenant_id = :tid"
+        " AND s.category_id = :id AND products.subcategory_id = s.id AND products.is_active = false"
+    ), {"tid": current_tenant_id.get(), "id": cat_id})
     await db.execute(sqlt(
-        "UPDATE products SET category_id = NULL WHERE category_id = :id AND is_active = false"
-    ), {"id": cat_id})
+        "UPDATE products SET category_id = NULL WHERE tenant_id = :tid AND category_id = :id AND is_active = false"
+    ), {"tid": current_tenant_id.get(), "id": cat_id})
     await db.delete(cat)
     await db.commit()
 
@@ -197,7 +199,8 @@ async def delete_subcategory(db: AsyncSession, sub_id: uuid.UUID) -> None:
     if count and count > 0:
         raise BusinessError(f"لا يمكن حذف التصنيف الفرعي — يوجد {count} منتج نشط مرتبط به")
     # Detach soft-deleted (inactive) products so FK RESTRICT doesn't block deletion
-    await db.execute(sqlt("UPDATE products SET subcategory_id = NULL WHERE subcategory_id = :id AND is_active = false"), {"id": sub_id})
+    await db.execute(sqlt("UPDATE products SET subcategory_id = NULL WHERE tenant_id = :tid AND subcategory_id = :id"
+                          " AND is_active = false"), {"tid": current_tenant_id.get(), "id": sub_id})
     await db.delete(sub)
     await db.commit()
 

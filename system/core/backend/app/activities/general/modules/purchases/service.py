@@ -22,6 +22,7 @@ from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
 from app.activities.general.modules.inventory.services.stock import record_movement
+from app.platform.tenancy.context import current_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
 
@@ -276,7 +277,8 @@ async def update_purchase(
         po.notes = data.notes
 
     if data.items is not None:
-        await db.execute(text("DELETE FROM purchase_order_items WHERE po_id=:id"), {"id": po_id})
+        await db.execute(text("DELETE FROM purchase_order_items WHERE tenant_id = :tid AND po_id=:id"),
+                         {"tid": current_tenant_id.get(), "id": po_id})
         for item in data.items:
             db.add(PurchaseOrderItem(
                 po_id=po.id,
@@ -312,7 +314,8 @@ async def delete_purchase(db: AsyncSession, po_id: uuid.UUID, user: User) -> Non
     from app.framework import files
 
     number = po.po_number
-    await db.execute(text("DELETE FROM purchase_order_items WHERE po_id = :id"), {"id": po.id})
+    await db.execute(text("DELETE FROM purchase_order_items WHERE tenant_id = :tid AND po_id = :id"),
+                     {"tid": po.tenant_id, "id": po.id})
     await db.execute(text("DELETE FROM purchase_orders WHERE id = :id"), {"id": po.id})
     await files.remove(db, kind="po_invoice", owner_id=str(po_id))
     await audit_log(db, "purchase", "delete", user.id, user.full_name, po_id, {"po_number": number},
@@ -857,7 +860,8 @@ async def list_purchase_returns(db: AsyncSession, po_id: uuid.UUID) -> dict[str,
     if not await db.scalar(text("SELECT 1 FROM purchase_orders WHERE id = :id"), {"id": po_id}):
         raise NotFoundError(ORDER_NOT_FOUND)
     rets = (await db.execute(text(
-        "SELECT * FROM purchase_returns WHERE po_id = :po ORDER BY created_at DESC"), {"po": po_id})).mappings().all()
+        "SELECT * FROM purchase_returns WHERE tenant_id = :tid AND po_id = :po ORDER BY created_at DESC"),
+        {"tid": current_tenant_id.get(), "po": po_id})).mappings().all()
     items = (await db.execute(text("""
         SELECT i.*, p.name AS product_name FROM purchase_return_items i JOIN products p ON p.id = i.product_id
         WHERE i.return_id = ANY(:ids)

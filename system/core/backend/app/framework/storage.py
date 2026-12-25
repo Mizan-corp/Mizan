@@ -64,7 +64,7 @@ def _file_bytes(paths: list[str]) -> int:
 
 
 async def measure(db: AsyncSession, tenant_id) -> dict:
-    """Measure now (the workspace must be bound: RLS limits every count to its rows)."""
+    """Measure now, the workspace's rows only (each count filters on it; RLS is a second wall)."""
     tables = (await db.execute(text("""
         SELECT c.relname, pg_total_relation_size(c.oid) AS bytes, GREATEST(c.reltuples, 0) AS tuples
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -72,10 +72,11 @@ async def measure(db: AsyncSession, tenant_id) -> dict:
           AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)
     """))).all()
     owners = _table_modules()
-    kept = set((await db.execute(text("SELECT module_id FROM module_retention WHERE mode = 'kept'"))).scalars())
+    kept = set((await db.execute(text("SELECT module_id FROM module_retention WHERE tenant_id = :t AND mode = 'kept'"),
+                                 {"t": tenant_id})).scalars())
     by_module: dict[str, dict] = {}
     for name, size, tuples in tables:
-        rows = await db.scalar(text(f'SELECT count(*) FROM "{name}"'))
+        rows = await db.scalar(text(f'SELECT count(*) FROM "{name}" WHERE tenant_id = :t'), {"t": tenant_id})
         if not rows:
             continue
         per_row = (size / tuples) if tuples and tuples > 0 else DEFAULT_ROW_BYTES
@@ -83,17 +84,18 @@ async def measure(db: AsyncSession, tenant_id) -> dict:
         entry = by_module.setdefault(module, {"bytes": 0, "rows": 0, "kept": module in kept})
         entry["bytes"] += int(rows * per_row)
         entry["rows"] += rows
-    exports = await db.scalar(text("SELECT COALESCE(sum(length(export)), 0) FROM module_retention WHERE export IS NOT NULL"))
+    exports = await db.scalar(text("SELECT COALESCE(sum(length(export)), 0) FROM module_retention"
+                                   " WHERE tenant_id = :t AND export IS NOT NULL"), {"t": tenant_id})
     if exports:
         by_module["module_exports"] = {"bytes": int(exports), "rows": 0, "kept": False}
     # Files the files service stored (their real sizes), plus older ones on an on-site disk.
     from app.framework.files import total_bytes
 
-    files = await total_bytes(db) + _file_bytes(list((await db.execute(text("""
-        SELECT image_url FROM products WHERE image_url IS NOT NULL
-        UNION ALL SELECT value FROM store_settings WHERE key = 'logo_url'
-        EXCEPT SELECT url FROM workspace_files
-    """))).scalars()))
+    files = await total_bytes(db, tenant_id) + _file_bytes(list((await db.execute(text("""
+        SELECT image_url FROM products WHERE tenant_id = :t AND image_url IS NOT NULL
+        UNION ALL SELECT value FROM store_settings WHERE tenant_id = :t AND key = 'logo_url'
+        EXCEPT SELECT url FROM workspace_files WHERE tenant_id = :t
+    """), {"t": tenant_id})).scalars()))
     if files:
         by_module["files"] = {"bytes": files, "rows": 0, "kept": False}
     total = sum(e["bytes"] for e in by_module.values())
@@ -162,8 +164,9 @@ async def measure_all(db: AsyncSession) -> int:
         u = await usage(db, tid, refresh=True)
         if u["state"] != "ok":
             recent = await db.scalar(text("""
-                SELECT 1 FROM notifications WHERE type = 'storage_alert' AND created_at > now() - interval '1 day' LIMIT 1
-            """))
+                SELECT 1 FROM notifications WHERE tenant_id = :t AND type = 'storage_alert'
+                  AND created_at > now() - interval '1 day' LIMIT 1
+            """), {"t": tid})
             if not recent:
                 await db.execute(text("""
                     INSERT INTO notifications (id, tenant_id, type, severity, title, body, link, is_read)

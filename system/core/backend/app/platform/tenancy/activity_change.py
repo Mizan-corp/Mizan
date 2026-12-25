@@ -243,9 +243,10 @@ async def apply(db: AsyncSession, change: ActivityChange, tenant, admin_user_id)
         export = None
         if change.data_mode == "delete":
             export = await _export(db, tenant.id, leaving)
-            await _delete_data(db, leaving)
+            await _delete_data(db, tenant.id, leaving)
         for mid in leaving:
-            await db.execute(text("DELETE FROM module_retention WHERE module_id = :m AND mode = 'kept'"), {"m": mid})
+            await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = :m AND mode = 'kept'"),
+                             {"t": tenant.id, "m": mid})
             db.add(ModuleRetention(
                 module_id=mid, mode="deleted" if change.data_mode == "delete" else "kept", removed_by=None,
                 purge_after=None if change.data_mode == "delete" else now + timedelta(days=KEEP_DAYS),

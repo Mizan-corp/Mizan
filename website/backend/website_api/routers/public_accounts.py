@@ -264,8 +264,8 @@ async def account_code(slug: str, page_path: str, request: Request,
         # plaintext copy with it.
         await db.execute(text(
             "UPDATE site_customer_codes SET used_at = now(), code_plain = NULL"
-            " WHERE phone_e164 = :p AND used_at IS NULL"
-        ), {"p": phone})
+            " WHERE tenant_id = :tid AND phone_e164 = :p AND used_at IS NULL"
+        ), {"tid": row.tid, "p": phone})
 
         code = f"{secrets.randbelow(1_000_000):06d}"
         salt = secrets.token_hex(8)
@@ -406,8 +406,8 @@ async def account_signout(slug: str, page_path: str, request: Request,
         await bind_tenant(db, row.tid)
         if isinstance(token, str) and token:
             await db.execute(text(
-                "DELETE FROM site_customer_sessions WHERE token_hash = :h"
-            ), {"h": _token_hash(token)})
+                "DELETE FROM site_customer_sessions WHERE tenant_id = :tid AND token_hash = :h"
+            ), {"tid": row.tid, "h": _token_hash(token)})
             await db.commit()
         res = _back(back, "out")
         res.delete_cookie(_cookie_name(slug), path=f"/{slug}")
@@ -551,8 +551,8 @@ async def account_address_default(slug: str, page_path: str, request: Request,
             return _back(back, "addr_bad")
         await db.execute(text(
             "UPDATE site_customer_addresses SET is_default = false"
-            " WHERE customer_id = :c AND is_default"
-        ), {"c": visitor["customer_id"]})
+            " WHERE tenant_id = :tid AND customer_id = :c AND is_default"
+        ), {"tid": row.tid, "c": visitor["customer_id"]})
         moved = (await db.execute(text(
             "UPDATE site_customer_addresses SET is_default = true, updated_at = now()"
             " WHERE id = :id AND customer_id = :c RETURNING id"
@@ -637,8 +637,8 @@ async def account_wishlist_remove(slug: str, page_path: str, request: Request,
             return _back(back, "wish_bad")
         await db.execute(text(
             "DELETE FROM site_customer_wishlist_items"
-            " WHERE customer_id = :c AND product_id = :p"
-        ), {"c": visitor["customer_id"], "p": target})
+            " WHERE tenant_id = :tid AND customer_id = :c AND product_id = :p"
+        ), {"tid": row.tid, "c": visitor["customer_id"], "p": target})
         await db.commit()
         return _back(back, "wish_ok")
     finally:

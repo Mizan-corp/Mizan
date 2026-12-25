@@ -30,8 +30,9 @@ async def list_wallets(include_inactive: bool = False, db: AsyncSession = Depend
     see the balances and the stopped wallets."""
     full = sees_balances(user)
     rows = (await db.execute(text(
-        "SELECT * FROM payment_wallets WHERE (:all OR is_active) ORDER BY is_active DESC, type, name"
-    ), {"all": include_inactive and full})).mappings().all()
+        "SELECT * FROM payment_wallets WHERE tenant_id = :tid AND (:all OR is_active)"
+        " ORDER BY is_active DESC, type, name"
+    ), {"tid": user.tenant_id, "all": include_inactive and full})).mappings().all()
     return [dict(r) if full else {k: r[k] for k in PUBLIC_FIELDS} for r in rows]
 
 

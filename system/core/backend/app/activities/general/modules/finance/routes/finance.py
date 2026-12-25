@@ -12,6 +12,7 @@ from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.auth.models.user import User
 from app.activities.general.modules.finance.schemas.finance import FinancialCategoryCreate, FinancialCategoryUpdate, PermissionsUpdate
+from app.platform.tenancy.context import current_tenant_id
 
 router = APIRouter(tags=["finance"])
 
@@ -22,8 +23,9 @@ CATEGORY_NOT_FOUND = "التصنيف غير موجود"
 @router.get("/financial-categories")
 async def list_categories(include_inactive: bool = False, db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
     r = await db.execute(text(
-        "SELECT * FROM financial_categories WHERE (:all OR is_active IS NOT FALSE) ORDER BY type, name"
-    ), {"all": include_inactive})
+        "SELECT * FROM financial_categories WHERE tenant_id = :tid AND (:all OR is_active IS NOT FALSE)"
+        " ORDER BY type, name"
+    ), {"tid": current_tenant_id.get(), "all": include_inactive})
     return [dict(row._mapping) for row in r.fetchall()]
 
 

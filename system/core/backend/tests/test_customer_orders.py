@@ -133,15 +133,22 @@ def _stages(**changes) -> list[dict]:
 
 class ClaimOrdersTests(unittest.IsolatedAsyncioTestCase):
     async def test_it_claims_only_unlinked_orders_with_the_same_phone(self):
+        from app.platform.tenancy.context import current_tenant_id
+
         db = AsyncMock()
         db.execute = AsyncMock(return_value=type("R", (), {"rowcount": 2})())
-        claimed = await co.claim_orders(db, CID, "01012345678")
+        tid = uuid.uuid4()
+        bound = current_tenant_id.set(tid)
+        try:
+            claimed = await co.claim_orders(db, CID, "01012345678")
+        finally:
+            current_tenant_id.reset(bound)
         sql, params = db.execute.await_args.args[0].text, db.execute.await_args.args[1]
         self.assertEqual(claimed, 2)
         self.assertIn("UPDATE storefront_orders SET customer_id = :c", sql)
-        self.assertIn("customer_id IS NULL", sql)
+        self.assertIn("tenant_id = :t AND customer_id IS NULL", sql)  # this shop's orders only, RLS or not
         self.assertIn("right(regexp_replace(customer_phone, '[^0-9]', '', 'g'), 10) = :digits", sql)
-        self.assertEqual(params, {"c": CID, "digits": "1012345678"})
+        self.assertEqual(params, {"t": tid, "c": CID, "digits": "1012345678"})
 
     async def test_a_second_sign_in_has_nothing_left_to_claim(self):
         db = AsyncMock()

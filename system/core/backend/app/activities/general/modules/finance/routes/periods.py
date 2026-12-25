@@ -41,12 +41,14 @@ async def close_period(month: str, db: AsyncSession = Depends(get_db),
         raise BusinessError("لا يمكن إغلاق الشهر الحالي أو المستقبلي")
     # One close at a time per workspace, so two months can't both pass the order check.
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"periods:{current_user.tenant_id}"})
-    existing = (await db.execute(text("SELECT status FROM accounting_periods WHERE month=:m"), {"m": month})).scalar_one_or_none()
+    existing = (await db.execute(text("SELECT status FROM accounting_periods WHERE tenant_id = :tid AND month=:m"),
+                                 {"tid": current_user.tenant_id, "m": month})).scalar_one_or_none()
     if existing == "closed":
         raise BusinessError(f"شهر {month} مغلق بالفعل")
     first = await periods_service.first_month(db, current_user.tenant_id)
     if first and first < month:
-        closed = set((await db.execute(text("SELECT month FROM accounting_periods WHERE status = 'closed'"))).scalars().all())
+        closed = set((await db.execute(text("SELECT month FROM accounting_periods WHERE tenant_id = :tid AND status = 'closed'"),
+                                       {"tid": current_user.tenant_id})).scalars().all())
         missing = [m for m in periods_service.months_between(first, periods_service.previous(month)) if m not in closed]
         if missing:
             raise BusinessError(f"أغلق الأشهر السابقة أولاً بالترتيب: {', '.join(missing[:6])}{' …' if len(missing) > 6 else ''}")
@@ -72,12 +74,14 @@ async def reopen_period(month: str, data: ReopenRequest, db: AsyncSession = Depe
 
     _check_month(month)
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"periods:{current_user.tenant_id}"})
-    existing = (await db.execute(text("SELECT status FROM accounting_periods WHERE month=:m"), {"m": month})).scalar_one_or_none()
+    existing = (await db.execute(text("SELECT status FROM accounting_periods WHERE tenant_id = :tid AND month=:m"),
+                                 {"tid": current_user.tenant_id, "m": month})).scalar_one_or_none()
     if not existing or existing != "closed":
         raise BusinessError(f"شهر {month} غير مغلق")
     later = (await db.execute(text(
-        "SELECT month FROM accounting_periods WHERE status = 'closed' AND month > :m ORDER BY month DESC"
-    ), {"m": month})).scalars().all()
+        "SELECT month FROM accounting_periods WHERE tenant_id = :tid AND status = 'closed' AND month > :m"
+        " ORDER BY month DESC"
+    ), {"tid": current_user.tenant_id, "m": month})).scalars().all()
     if later:
         raise BusinessError(f"أعد فتح الأشهر اللاحقة أولاً: {', '.join(later)}")
     from app.activities.general.modules.accounting.services.closing import closed_year_blocking
@@ -89,7 +93,7 @@ async def reopen_period(month: str, data: ReopenRequest, db: AsyncSession = Depe
     await db.execute(text("""
         UPDATE accounting_periods SET status='open', closed_by=NULL, closed_at=NULL, updated_at=now(),
             reopened_by=:by, reopened_at=now(), reopen_reason=:reason
-        WHERE month=:m
+        WHERE tenant_id = :tid AND month=:m
     """), {"m": month, "by": current_user.id, "reason": reason})
     await audit_log(db, "accounting_period", "reopen", current_user.id, current_user.full_name, None,
                     {"month": month, "reason": reason}, f"إعادة فتح شهر {month}: {reason}")

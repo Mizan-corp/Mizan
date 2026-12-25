@@ -26,8 +26,8 @@ async def list_safes(include_inactive: bool = False, db: AsyncSession = Depends(
     `finance` and `reports` see the balances and the stopped safes."""
     full = sees_balances(user)
     rows = (await db.execute(text(
-        "SELECT * FROM safes WHERE (:all OR is_active) ORDER BY is_active DESC, name"
-    ), {"all": include_inactive and full})).mappings().all()
+        "SELECT * FROM safes WHERE tenant_id = :tid AND (:all OR is_active) ORDER BY is_active DESC, name"
+    ), {"tid": user.tenant_id, "all": include_inactive and full})).mappings().all()
     return [dict(r) if full else {k: r[k] for k in PUBLIC_FIELDS} for r in rows]
 
 

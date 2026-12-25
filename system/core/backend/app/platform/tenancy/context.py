@@ -13,12 +13,15 @@ Scripts and migrations run with no context and see everything.
 """
 import logging
 import os
+import re
 import time
 import uuid
 from contextvars import ContextVar
 
 from sqlalchemy import ForeignKey, event
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.engine import Engine
+from sqlalchemy.pool import Pool
 from sqlalchemy.orm import Mapped, Session, declared_attr, mapped_column, with_loader_criteria
 
 current_tenant_id: ContextVar[uuid.UUID | None] = ContextVar("current_tenant_id", default=None)
@@ -38,6 +41,89 @@ class TenantScoped:
 
 
 _tenancy_events_installed = False
+
+
+class UnfilteredTenantWrite(RuntimeError):
+    """A bulk UPDATE or DELETE on a workspace's table, run while a workspace is bound, whose WHERE
+    neither filters on tenant_id nor pins the primary key. Refused: a table without row-level
+    security would let it change every workspace's rows."""
+
+
+_WRITE = re.compile(r'^\s*(UPDATE|DELETE\s+FROM)\s+(?:ONLY\s+)?(?:"?public"?\.)?"?(\w+)"?', re.I)
+_WHERE = re.compile(r"\bWHERE\b", re.I)
+_TENANT_FILTER = re.compile(r'\btenant_id"?\s*(=|IN\b|IS\s+NOT\s+DISTINCT\s+FROM\b)', re.I)
+_BYPASS_SET = re.compile(r"set_config\(\s*'app\.bypass'\s*,\s*'(on|off)'", re.I)
+_BYPASS_RESET = re.compile(r"\bRESET\s+(app\.bypass|ALL)\b", re.I)
+_BYPASS_KEY = "mizan_rls_bypass"
+_scoped_keys: dict[str, tuple[str, ...]] = {}
+_scoped_mappers = -1
+
+
+def _tenant_scoped_keys() -> dict[str, tuple[str, ...]]:
+    """TenantScoped table -> its primary key columns, from the loaded models."""
+    global _scoped_mappers
+    from app.db.base import Base
+
+    mappers = Base.registry.mappers
+    if len(mappers) != _scoped_mappers:
+        _scoped_keys.clear()
+        for m in mappers:
+            if issubclass(m.class_, TenantScoped):
+                _scoped_keys[m.local_table.name] = tuple(c.name for c in m.local_table.primary_key.columns)
+        _scoped_mappers = len(mappers)
+    return _scoped_keys
+
+
+def unfiltered_write(statement: str) -> str | None:
+    """The TenantScoped table a bulk UPDATE/DELETE writes without filtering on tenant_id or pinning
+    every primary key column (as the ORM's own saves do: WHERE t.id = $1); None otherwise."""
+    m = _WRITE.match(statement)
+    if not m:
+        return None
+    keys = _tenant_scoped_keys().get(m.group(2))
+    if keys is None:
+        return None
+    parts = _WHERE.split(statement, maxsplit=1)
+    if len(parts) == 2:
+        where = parts[1]
+        if _TENANT_FILTER.search(where):
+            return None
+        if all(re.search(rf'(?<![\w$])"?{re.escape(k)}"?\s*(=|IN\b)', where, re.I) for k in keys):
+            return None
+    return m.group(2)
+
+
+def _guard_bulk_writes(conn, cursor, statement, parameters, context, executemany) -> None:
+    """Refuse a bound transaction's unfiltered bulk write (see UnfilteredTenantWrite). Transactions
+    with no workspace bound, or with the RLS bypass on (platform code), are not checked."""
+    bypass = _BYPASS_SET.search(statement)
+    if bypass or _BYPASS_RESET.search(statement):
+        conn.info[_BYPASS_KEY] = bool(bypass) and bypass.group(1).lower() == "on"
+        return
+    if statement.lstrip()[:6].upper() not in ("UPDATE", "DELETE"):
+        return
+    tid = current_tenant_id.get()
+    if tid is None or conn.info.get(_BYPASS_KEY):
+        return
+    table = unfiltered_write(statement)
+    if table is None:
+        return
+    first_line = statement.strip().splitlines()[0][:200]
+    logging.getLogger("mizan.tenancy").error(
+        "Refused a bulk write on %s without a tenant_id filter while workspace %s is bound: %s",
+        table, tid, first_line)
+    raise UnfilteredTenantWrite(
+        f"Refused: a bulk write on {table} must filter on tenant_id while a workspace is bound ({first_line})")
+
+
+def _end_bypass(conn) -> None:
+    conn.info.pop(_BYPASS_KEY, None)
+
+
+def _end_bypass_on_checkin(dbapi_connection, connection_record) -> None:
+    if connection_record is not None:
+        connection_record.info.pop(_BYPASS_KEY, None)
+
 
 # While a workspace is bound, every transaction runs as this role (SET LOCAL ROLE), which has no
 # BYPASSRLS: the connection's login role may bypass RLS (Neon's owner, a local superuser), and
@@ -78,6 +164,13 @@ def install_tenancy_events() -> None:
     if _tenancy_events_installed:
         return
     _tenancy_events_installed = True
+
+    # Raw SQL keeps to the bound workspace by its own WHERE, not by RLS alone: a table without RLS
+    # would otherwise let one workspace's bulk write change every workspace's rows.
+    event.listen(Engine, "before_cursor_execute", _guard_bulk_writes)
+    event.listen(Engine, "commit", _end_bypass)
+    event.listen(Engine, "rollback", _end_bypass)
+    event.listen(Pool, "checkin", _end_bypass_on_checkin)
 
     @event.listens_for(Session, "after_begin")
     def _set_pg_tenant(session, transaction, connection):
