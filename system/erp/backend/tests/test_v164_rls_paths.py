@@ -9,8 +9,9 @@ suites run already meets these policies; on the server they are new. Here that i
   (deploy/server/compose.yaml: POSTGRES_USER), which RLS does not apply to.
 - The nightly jobs that read and write these tables in raw SQL bind each workspace in turn and
   serve each workspace with its own rows only.
-- Removing a module exports and deletes only the workspace's rows. That code has no WHERE: it relies
-  on RLS, and the negative control shows what it does on a table without it (the server before v164).
+- Removing a module exports and deletes only the workspace's rows: under RLS, and since #517 also on a
+  table without it (the server before v164, or after the break-glass revert), through its own
+  tenant_id filter.
 - A policy that refuses the app role makes these paths do nothing (the negative control), so a
   policy that blocked one of them would show up here.
 """
@@ -156,16 +157,17 @@ async def test_removing_a_module_exports_and_deletes_only_the_workspaces_rows():
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, a)
         dump = json.loads(gzip.decompress(await _export(s, a, [CLINIC])))
-        await _delete_data(s, [CLINIC])
+        await _delete_data(s, a, [CLINIC])
         await s.commit()
     assert {r["tenant_id"] for r in dump["tables"]["clinic_patients"]} == {str(a)}
     assert await _count_by_workspace("clinic_patients", [a, b]) == {b: 1}
 
 
-async def test_without_rls_the_module_export_takes_other_workspaces_rows():
-    """Negative control: clinic_patients as the server had it before v164 (no RLS), in a transaction
-    that is rolled back. The same export then carries the other workspace's patients."""
-    from app.framework.composition import _export
+async def test_without_rls_the_module_export_and_delete_still_keep_to_the_workspace():
+    """clinic_patients with no RLS, as the server had it before v164 and has it after the break-glass
+    revert, in a transaction that is rolled back. #517's tenant_id filters keep the export and the
+    delete to the workspace there too (before #517 the export carried the other workspace's rows)."""
+    from app.framework.composition import _delete_data, _export
 
     a, b = await _two_workspaces()
     await _patients(a, b)
@@ -174,8 +176,12 @@ async def test_without_rls_the_module_export_takes_other_workspaces_rows():
         await s.execute(text("ALTER TABLE clinic_patients DISABLE ROW LEVEL SECURITY"))
         await bind_tenant(s, a)
         dump = json.loads(gzip.decompress(await _export(s, a, [CLINIC])))
+        await _delete_data(s, a, [CLINIC])
+        left = (await s.execute(text("SELECT tenant_id FROM clinic_patients WHERE tenant_id = ANY(:ids)"),
+                                {"ids": [a, b]})).scalars().all()
         await s.rollback()
-    assert str(b) in {r["tenant_id"] for r in dump["tables"]["clinic_patients"]}
+    assert {r["tenant_id"] for r in dump["tables"]["clinic_patients"]} == {str(a)}
+    assert left == [b]
 
 
 async def test_a_policy_that_refuses_the_app_role_stops_these_paths():

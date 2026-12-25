@@ -2,10 +2,11 @@
 
 storefront_orders and storefront_order_items are among the tables v164 turns row-level security on
 for. Each workspace numbers its own orders, so two shops' first orders carry the same code. The
-confirmation looks its order up by that code alone, and a visitor's sign-in claims past orders by
-phone alone: both stay in their shop only through RLS, as the routes bind the workspace and so run
-as mizan_app. The negative control turns RLS off on storefront_orders in a rolled-back transaction:
-the same claim then takes the other shop's order.
+confirmation looks its order up by that code, and a visitor's sign-in claims past orders by phone:
+both stay in their shop through RLS, as the routes bind the workspace and so run as mizan_app, and
+since #517 through their own tenant_id filter as well. With RLS turned off on storefront_orders in a
+rolled-back transaction (a server before v164, or after the break-glass revert), the claim still
+takes nothing from the other shop; before #517 it took the other shop's order.
 
 Everything is the routes' real code against the database; only the storefront's product reader and
 stock rule are stubbed. Runs on DATABASE_URL (CI's Unit tests job: the migrated inventory_db) or
@@ -173,8 +174,8 @@ class TwoShopsOrdersTests(unittest.IsolatedAsyncioTestCase):
         current_tenant_id.set(None)
         self.assertEqual([str(o['total_amount']) for o in mine], ['111.00'])
 
-    async def test_without_rls_the_claim_takes_the_other_shops_order(self):
-        """Negative control: storefront_orders without RLS (rolled back), as a server that lacked it."""
+    async def test_without_rls_the_claim_still_keeps_to_its_shop(self):
+        """storefront_orders without RLS (rolled back), as a server that lacks it: #517's filter holds."""
         from sqlalchemy import text
 
         from app.platform.site.customer_orders import claim_orders
@@ -196,7 +197,7 @@ class TwoShopsOrdersTests(unittest.IsolatedAsyncioTestCase):
                                           {'t': b.tid})
                 await db.rollback()
             current_tenant_id.set(None)
-            self.assertEqual((taken, b_owner), (0, None) if rls else (1, customer.id))
+            self.assertEqual((taken, b_owner), (0, None))
 
 if __name__ == '__main__':
     unittest.main()
