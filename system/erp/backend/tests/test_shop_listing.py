@@ -164,6 +164,17 @@ async def test_the_listing_filters_counts_sorts_and_pages():
     assert [i["name"] for i in out["items"]] == ["لابتوب HP ProBook"]
     assert {(c["name"], c["count"]) for c in out["facets"]["categories"]} == {("لابتوبات", 1)}
     assert {b["name"] for b in out["facets"]["brands"]} == {"HP", "Dell"}
+    # Readable words (sf2 trial): ?brand=hp and ?cat=لابتوبات filter like the ids, which still work,
+    # and the page writes the words back.
+    out = await _read(env, catalog.read_listing, _q(brand="hp"))
+    assert [i["name"] for i in out["items"]] == ["لابتوب HP ProBook"]
+    assert {(b["name"], b["slug"]) for b in out["facets"]["brands"]} == {("HP", "hp"), ("Dell", "dell")}
+    assert out["query"].slugs[("brand", str(env["hp_brand"]))] == "hp"
+    out = await _read(env, catalog.read_listing, _q(cat="لابتوبات"))
+    assert {i["name"] for i in out["items"]} == {"لابتوب HP ProBook", "لابتوب Dell"}
+    assert ("لابتوبات", "لابتوبات") in {(c["name"], c["slug"]) for c in out["facets"]["categories"]}
+    out = await _read(env, catalog.read_listing, _q(brand="no-such-brand"))
+    assert out["total"] == 4
     # Category, price range, search and sort.
     out = await _read(env, catalog.read_listing, _q(cat=str(env["laptops"]), sort="price_asc"))
     assert [i["name"] for i in out["items"]] == ["لابتوب Dell", "لابتوب HP ProBook"]
@@ -201,7 +212,7 @@ async def test_the_product_page_rail_and_tiles():
     detail = await _read(env, catalog.read_detail, str(env["hp"]))
     assert len(detail["gallery"]) == 2
     assert detail["specs"] == [{"name": "الرامات", "value": "16 GB"}]
-    assert detail["category"] == {"id": str(env["laptops"]), "name": "لابتوبات"}
+    assert detail["category"] == {"id": str(env["laptops"]), "slug": "لابتوبات", "name": "لابتوبات"}
     assert [r["name"] for r in detail["related"]] == ["لابتوب Dell"]
     english = await _read(env, catalog.read_detail, str(env["hp"]), language="en")
     assert (english["name"], english["specs"][0]["name"]) == ("HP ProBook", "RAM")

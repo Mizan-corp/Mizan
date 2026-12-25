@@ -343,8 +343,10 @@ def _query_items(query) -> list[tuple[str, str]]:
         return items
     if query.q:
         items.append(("q", query.q))
-    items += [("cat", str(c)) for c in query.categories]
-    items += [("brand", str(b)) for b in query.brands]
+    # A brand or category by its readable word when it has one (catalog.facet_slug), else its id.
+    words = getattr(query, "slugs", None) or {}
+    items += [("cat", words.get(("cat", str(c)), str(c))) for c in query.categories]
+    items += [("brand", words.get(("brand", str(b)), str(b))) for b in query.brands]
     if query.price_min is not None:
         items.append(("min", format(query.price_min, "f")))
     if query.price_max is not None:
@@ -396,7 +398,7 @@ def _filters_form(data: dict, lang: str, suffix: str, live: bool, sort_select: b
         if not values:
             continue
         rows = "".join(
-            f'<label class="mz-chk"><input type="checkbox" name="{key}" value="{R._esc(v["id"])}"'
+            f'<label class="mz-chk"><input type="checkbox" name="{key}" value="{R._esc(v.get("slug") or v["id"])}"'
             f'{" checked" if v["id"] in chosen else ""}{dis}><bdi>{R._esc(v["name"])}</bdi>'
             f'<span class="mz-n">{int(v["count"])}</span></label>' for v in values[:24])
         parts.append(f'<fieldset><legend>{R._esc(_t(lang, label))}</legend>{rows}</fieldset>')
@@ -447,8 +449,8 @@ def _chips(data: dict, lang: str) -> str:
         return ""
     items = _query_items(query)
     facets = data.get("facets") or {}
-    names = {("brand", f["id"]): f["name"] for f in facets.get("brands") or []}
-    names.update({("cat", f["id"]): f["name"] for f in facets.get("categories") or []})
+    names = {("brand", f.get("slug") or f["id"]): f["name"] for f in facets.get("brands") or []}
+    names.update({("cat", f.get("slug") or f["id"]): f["name"] for f in facets.get("categories") or []})
     chips = []
     for key, value in items:
         if key == "sort":
@@ -531,7 +533,7 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
         pills = (f'<nav class="mz-lst-cats" aria-label="{R._esc(_t(lang, "categories"))}">'
                  f'<a class="mz-pill" href="{R._esc(_qs(rest))}"{"" if chosen else " aria-current=\"true\""}>'
                  f'{R._esc(_t(lang, "all"))}</a>'
-                 + "".join(f'<a class="mz-pill" href="{R._esc(_qs(rest + [("cat", x["id"])]))}"'
+                 + "".join(f'<a class="mz-pill" href="{R._esc(_qs(rest + [("cat", x.get("slug") or x["id"])]))}"'
                            f'{" aria-current=\"true\"" if chosen == {x["id"]} else ""}><bdi>{R._esc(x["name"])}</bdi>'
                            f' <span class="mz-n">{int(x["count"])}</span></a>' for x in cats[:16]) + '</nav>')
     dis = "" if live else " disabled"
@@ -773,7 +775,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
     brand = ""
     if p.get("brand"):
         if p.get("brand_id") and live:
-            brand = (f'<a class="mz-pd-brand" href="{R._esc(shop_href + _qs([("brand", p["brand_id"])]))}" dir="auto">'
+            brand = (f'<a class="mz-pd-brand" href="{R._esc(shop_href + _qs([("brand", p.get("brand_slug") or p["brand_id"])]))}" dir="auto">'
                      f'{R._esc(p["brand"])}</a>')
         else:
             brand = f'<p class="mz-pd-brand" dir="auto">{R._esc(p["brand"])}</p>'
@@ -802,7 +804,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
         href_for = ctx.get("category_href_for")
         chref = None
         if live:
-            chref = (href_for(category["id"]) if callable(href_for) else None) or shop_href + _qs([("cat", category["id"])])
+            chref = (href_for(category["id"]) if callable(href_for) else None) or shop_href + _qs([("cat", category.get("slug") or category["id"])])
         trail.append((category["name"], chref))
     trail.append((name, None))
     table = ""
@@ -937,7 +939,7 @@ def tiles_html(node: dict, s: dict, c: dict, lang: str) -> str:
     for i, x in enumerate(items):
         href = None
         if live and x.get("id"):
-            href = (href_for(x["id"]) if callable(href_for) else None) or shop_href + _qs([("cat", x["id"])])
+            href = (href_for(x["id"]) if callable(href_for) else None) or shop_href + _qs([("cat", x.get("slug") or x["id"])])
         inner = (f'<span class="mz-cat-ic">{R._icon_svg(icons[i % len(icons)])}</span>'
                  f'<span><b dir="auto">{R._esc(x["name"])}</b><small><bdi>{R._esc(_t(lang, "tiles_count", n=int(x["count"])))}</bdi></small></span>')
         tiles.append(f'<a class="mz-cat" href="{R._esc(href)}">{inner}</a>' if href else f'<span class="mz-cat">{inner}</span>')

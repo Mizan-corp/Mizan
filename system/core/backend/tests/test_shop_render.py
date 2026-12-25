@@ -12,6 +12,7 @@
   cart and checkout of a site that has not opted into the storefront render as before.
 """
 import re
+import uuid
 
 from app.activities.general.modules.inventory.storefront.catalog import ListingQuery
 from app.platform.site import render
@@ -121,6 +122,24 @@ def test_the_listing_keeps_every_choice_and_a_filtered_address_is_noindex():
     assert "صفحة 2 من 3" in html and '"@type":"ItemList"' in html
     plain = doc(page(node("n_list01", "product_listing")), {"blocks": {"n_list01": listing_data()}, "product_page": True})
     assert "noindex" not in plain
+
+
+def test_the_listing_writes_brands_and_categories_by_their_words_and_drops_empty_fields():
+    # sf2 trial: "?q=&brand=4f0c…&min=&max=" read as noise.
+    from app.activities.general.modules.inventory.storefront.catalog import facet_slug, listing_query
+    assert facet_slug("Logitech") == "logitech" and facet_slug("HP ProBook") == "hp-probook"
+    assert facet_slug("ماوس وكيبورد") == "ماوس-وكيبورد" and facet_slug("لابتوبَات") == "لابتوبات"
+    q = listing_query({"brand": "Logitech", "cat": P2})
+    assert (q.brand_keys, q.brands, q.categories, q.category_keys) == (["logitech"], [], [uuid.UUID(P2)], [])
+    query = ListingQuery(brands=[uuid.UUID(BRAND)], categories=[uuid.UUID(P2)],
+                         slugs={("brand", BRAND): "hp", ("cat", P2): "لابتوبات"})
+    data = listing_data(query)
+    data["facets"]["brands"][0]["slug"] = "hp"
+    data["facets"]["categories"][0]["slug"] = "لابتوبات"
+    html = doc(page(node("n_list01", "product_listing")), {"blocks": {"n_list01": data}, "product_page": True})
+    assert 'href="?cat=%D9%84%D8%A7%D8%A8%D8%AA%D9%88%D8%A8%D8%A7%D8%AA&amp;brand=hp&amp;p=2"' in html
+    assert 'name="brand" value="hp" checked' in html and 'value="%s"' % BRAND not in html
+    assert 'class="mz-chip" href="?brand=hp"' in html and "noindex" in html
 
 
 def test_no_results_echo_the_search_with_a_way_on():
