@@ -145,6 +145,13 @@ jobs:
       - name: Apply migrations
         run: python manage.py db migrate
 
+      - name: Release migration on an empty and on the previous release's database
+        # deploy/server/deploy.sh's step (manage.py db migrate --production) on (a) an empty database
+        # and (b) one the base commit's own code built; any failing migration fails the job.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python scripts/check_migrations.py --server postgresql://postgres:postgres@localhost:5433 --base "$BASE_SHA"
+
       - name: Unit suites
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/inventory_db

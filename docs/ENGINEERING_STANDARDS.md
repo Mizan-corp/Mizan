@@ -11,6 +11,7 @@
 - **End-to-End Verification:** `python manage.py test e2e` (the live API suite) and `test browser` (Playwright flows across the four apps, `e2e/browser/`), both in CI; inspect changed screens in a real browser before calling them done.
 - **One command for everything:** `python manage.py check` runs what CI runs except e2e; `test backend` covers the system, website, owner, admin, installer and SDK suites.
 - **Models match migrations:** a model declares its migration's primary key and database defaults (`create_all` builds local, CI and on-site tables before migrations run).
+- **Migrations are strict:** one executor (`app/db/migrate.py`) applies every migration in its own transaction and stops at the first error, on every path (release, local, CI, on site). Make a migration idempotent with its SQL (`IF NOT EXISTS`, `DROP … IF EXISTS` first), never by catching errors. CI runs the release's step on an empty database and on the base commit's (`scripts/check_migrations.py`).
 
 ## 3. Component Architecture
 - Reusable UI primitives live in the shared kit: `system/core/frontend/src/components/ui.tsx` and `components/kit/` (imported as `@/components/…`).

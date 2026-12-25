@@ -67,7 +67,8 @@ async def test_no_workspace_bound_keeps_the_login_role():
 async def test_migrate_grants_mizan_app_on_tables_any_role_made():
     """Production's tables moved from Neon: default privileges named Neon's roles, so tables the new
     login role made (v74, v75) had no grants for mizan_app. Every migrate now grants them again."""
-    from app.db.migrations import grant_app_role
+    from app.db.base import engine
+    from app.db.migrate import grant_app_role
 
     role, table = f"mz_owner_{uuid.uuid4().hex[:6]}", f"mz_t_{uuid.uuid4().hex[:6]}"
     can = text("SELECT has_table_privilege('mizan_app', :t, 'SELECT')")
@@ -80,7 +81,8 @@ async def test_migrate_grants_mizan_app_on_tables_any_role_made():
         await db.commit()
         try:
             assert await db.scalar(can, {"t": f"public.{table}"}) is False
-            await grant_app_role(db)
+            await grant_app_role(engine)
+            await db.commit()  # the grant committed on another connection: read it in a new transaction
             assert await db.scalar(can, {"t": f"public.{table}"}) is True
             missing = (await db.execute(text(
                 "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "

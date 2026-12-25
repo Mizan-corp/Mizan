@@ -1,21 +1,11 @@
-"""Mizan ERP Database Migrations and Schema Definition Suite.
+"""Mizan's tracked migrations: the ordered MIGRATIONS list, the foundation SQL and mizan_app's grants.
 
-Contains all tracked migrations (v0 through v41) and the idempotent async
-migration execution engine for both cloud serverless (Vercel/Neon) and self-hosted environments.
+Data only (no database driver), so manage.py can read it with the standard library. The one
+executor that applies it is app.db.migrate.
 """
-import logging
 from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "sql"
-from typing import List
-try:
-    from sqlalchemy import text
-    from sqlalchemy.ext.asyncio import AsyncSession
-except ImportError:
-    text = None
-    AsyncSession = None
-
-logger = logging.getLogger("mizan.migrations")
 
 def split_statements(sql: str):
     """Split on top-level semicolons with PostgreSQL lexing rules:
@@ -116,9 +106,10 @@ def split_statements(sql: str):
 
 
 
-# Runs before every migration pass (`python manage.py db migrate`): the tenants
-# table, its column defaults, a default workspace on an empty database, and the
-# tenant_id column defaults that read the app.tenant_id GUC. Idempotent.
+# Runs before the migrations on a new database and on every local and on-site migrate
+# (app.db.migrate): the tenants table, its column defaults, a default workspace on an
+# empty database, and the tenant_id column defaults that read the app.tenant_id GUC.
+# Idempotent, and run like a migration: one transaction, errors propagate.
 FOUNDATION_SQL = """
         CREATE TABLE IF NOT EXISTS tenants (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -158,57 +149,30 @@ FOUNDATION_SQL = """
         SELECT gen_random_uuid(), 'ميزان', 'retail', 'small', '{}'::jsonb, '[]'::jsonb, 'enterprise'
         WHERE NOT EXISTS (SELECT 1 FROM tenants);
         DO $fn$
+        DECLARE t text;
         BEGIN
-            IF to_regclass('public.accounting_periods') IS NOT NULL THEN ALTER TABLE accounting_periods ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.archived_documents') IS NOT NULL THEN ALTER TABLE archived_documents ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.audit_log') IS NOT NULL THEN ALTER TABLE audit_log ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.categories') IS NOT NULL THEN ALTER TABLE categories ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.collection_items') IS NOT NULL THEN ALTER TABLE collection_items ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.customer_payments') IS NOT NULL THEN ALTER TABLE customer_payments ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.customers') IS NOT NULL THEN ALTER TABLE customers ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.device_tokens') IS NOT NULL THEN ALTER TABLE device_tokens ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.drawer_transactions') IS NOT NULL THEN ALTER TABLE drawer_transactions ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.employees') IS NOT NULL THEN ALTER TABLE employees ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.expense_vendors') IS NOT NULL THEN ALTER TABLE expense_vendors ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.expenses') IS NOT NULL THEN ALTER TABLE expenses ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.financial_categories') IS NOT NULL THEN ALTER TABLE financial_categories ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_advances') IS NOT NULL THEN ALTER TABLE hr_advances ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_attendance') IS NOT NULL THEN ALTER TABLE hr_attendance ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_audit_log') IS NOT NULL THEN ALTER TABLE hr_audit_log ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_employees') IS NOT NULL THEN ALTER TABLE hr_employees ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_payroll') IS NOT NULL THEN ALTER TABLE hr_payroll ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_payroll_entries') IS NOT NULL THEN ALTER TABLE hr_payroll_entries ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_payroll_periods') IS NOT NULL THEN ALTER TABLE hr_payroll_periods ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_settings') IS NOT NULL THEN ALTER TABLE hr_settings ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_shifts') IS NOT NULL THEN ALTER TABLE hr_shifts ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.hr_sync_log') IS NOT NULL THEN ALTER TABLE hr_sync_log ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.payment_wallets') IS NOT NULL THEN ALTER TABLE payment_wallets ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.payroll_entries') IS NOT NULL THEN ALTER TABLE payroll_entries ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.product_barcodes') IS NOT NULL THEN ALTER TABLE product_barcodes ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.product_collections') IS NOT NULL THEN ALTER TABLE product_collections ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.product_images') IS NOT NULL THEN ALTER TABLE product_images ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.products') IS NOT NULL THEN ALTER TABLE products ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.purchase_order_items') IS NOT NULL THEN ALTER TABLE purchase_order_items ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.purchase_orders') IS NOT NULL THEN ALTER TABLE purchase_orders ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.purchase_price_history') IS NOT NULL THEN ALTER TABLE purchase_price_history ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.safe_deposits') IS NOT NULL THEN ALTER TABLE safe_deposits ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.safe_transactions') IS NOT NULL THEN ALTER TABLE safe_transactions ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.safes') IS NOT NULL THEN ALTER TABLE safes ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.sale_items') IS NOT NULL THEN ALTER TABLE sale_items ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.sale_payments') IS NOT NULL THEN ALTER TABLE sale_payments ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.sales') IS NOT NULL THEN ALTER TABLE sales ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.shifts') IS NOT NULL THEN ALTER TABLE shifts ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.stock_balances') IS NOT NULL THEN ALTER TABLE stock_balances ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.stock_movements') IS NOT NULL THEN ALTER TABLE stock_movements ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.store_settings') IS NOT NULL THEN ALTER TABLE store_settings ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.subcategories') IS NOT NULL THEN ALTER TABLE subcategories ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.supplier_prices') IS NOT NULL THEN ALTER TABLE supplier_prices ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.supplier_transactions') IS NOT NULL THEN ALTER TABLE supplier_transactions ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.suppliers') IS NOT NULL THEN ALTER TABLE suppliers ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.users') IS NOT NULL THEN ALTER TABLE users ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.wallet_transactions') IS NOT NULL THEN ALTER TABLE wallet_transactions ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.warehouse_product_status') IS NOT NULL THEN ALTER TABLE warehouse_product_status ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
-            IF to_regclass('public.warehouses') IS NOT NULL THEN ALTER TABLE warehouses ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid; END IF;
+            -- Only tables that already carry tenant_id: on a new database the legacy baseline
+            -- tables get the column from later migrations, and the whole block used to fail there.
+            FOREACH t IN ARRAY ARRAY[
+                'accounting_periods', 'archived_documents', 'audit_log', 'categories',
+                'collection_items', 'customer_payments', 'customers', 'device_tokens',
+                'drawer_transactions', 'employees', 'expense_vendors', 'expenses',
+                'financial_categories', 'hr_advances', 'hr_attendance', 'hr_audit_log',
+                'hr_employees', 'hr_payroll', 'hr_payroll_entries', 'hr_payroll_periods',
+                'hr_settings', 'hr_shifts', 'hr_sync_log', 'payment_wallets',
+                'payroll_entries', 'product_barcodes', 'product_collections', 'product_images',
+                'products', 'purchase_order_items', 'purchase_orders', 'purchase_price_history',
+                'safe_deposits', 'safe_transactions', 'safes', 'sale_items',
+                'sale_payments', 'sales', 'shifts', 'stock_balances',
+                'stock_movements', 'store_settings', 'subcategories', 'supplier_prices',
+                'supplier_transactions', 'suppliers', 'users', 'wallet_transactions',
+                'warehouse_product_status', 'warehouses'
+            ] LOOP
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_schema = 'public' AND table_name = t AND column_name = 'tenant_id') THEN
+                    EXECUTE format('ALTER TABLE %I ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid', t);
+                END IF;
+            END LOOP;
         END
         $fn$;
     """
@@ -314,9 +278,9 @@ MIGRATIONS = [
             updated int DEFAULT 0,
             message text
         );
-        INSERT INTO hr_settings (id, key, value) VALUES (gen_random_uuid(), 'device_host', '192.168.1.201') ON CONFLICT DO NOTHING;
-        INSERT INTO hr_settings (id, key, value) VALUES (gen_random_uuid(), 'device_port', '4370') ON CONFLICT DO NOTHING;
-        INSERT INTO hr_settings (id, key, value) VALUES (gen_random_uuid(), 'device_timeout', '5') ON CONFLICT DO NOTHING;
+        -- The device settings rows this step once inserted named hr_settings.id, which a database
+        -- built from the baseline only gets in v26: they never applied there (the old runner
+        -- skipped the error) and are not inserted any more.
     """),
 
     ("v8_warehouse_product_status", """
@@ -2418,11 +2382,14 @@ MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS ix_installations_tenant_id ON installations (tenant_id);
         ALTER TABLE licences ENABLE ROW LEVEL SECURITY;
         ALTER TABLE licences FORCE ROW LEVEL SECURITY;
+        -- The v45 loop already made this policy where create_all built the table before v45.
+        DROP POLICY IF EXISTS tenant_isolation ON licences;
         CREATE POLICY tenant_isolation ON licences
             USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
             WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
         ALTER TABLE installations ENABLE ROW LEVEL SECURITY;
         ALTER TABLE installations FORCE ROW LEVEL SECURITY;
+        DROP POLICY IF EXISTS tenant_isolation ON installations;
         CREATE POLICY tenant_isolation ON installations
             USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
             WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
@@ -4383,86 +4350,6 @@ APP_ROLE_GRANTS = """
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO mizan_app;
 """
 
-
-async def grant_app_role(session: AsyncSession) -> None:
-    if not await session.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = 'mizan_app'")):
-        return
-    for stmt in split_statements(APP_ROLE_GRANTS):
-        if stmt.strip():
-            try:
-                async with session.begin_nested():
-                    await session.execute(text(stmt.strip()))
-            except Exception as e:
-                logger.warning(f"Granting mizan_app: {e}")
-    await session.commit()
-
-
-async def apply_migrations(session: AsyncSession) -> List[str]:
-    """Apply all pending migrations asynchronously using SQLAlchemy.
-    Statement-by-statement execution wrapped in savepoints for total resilience.
-    """
-    # 1. Ensure schema_migrations table
-    await session.execute(text("""
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-            id text PRIMARY KEY,
-            applied_at timestamptz DEFAULT now()
-        );
-    """))
-    await session.commit()
-
-    # 2. Bind foundation and bypass RLS
-    try:
-        await session.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-    except Exception as e:
-        await session.rollback()
-        logger.warning(f"Notice setting bypass: {e}")
-
-    # 3. Fetch applied migrations
-    res = await session.execute(text("SELECT id FROM schema_migrations"))
-    applied = set(res.scalars().all())
-
-    applied_now = []
-    for mid, sql in MIGRATIONS:
-        if mid in applied:
-            continue
-
-        logger.info(f"Applying migration {mid}...")
-        if sql.startswith("python:"):
-            # A data migration in Python, run with RLS bypassed; it must be idempotent.
-            import importlib
-
-            module_name, _, fn_name = sql.removeprefix("python:").partition(":")
-            await getattr(importlib.import_module(module_name), fn_name)(session)
-            await session.execute(text("INSERT INTO schema_migrations (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": mid})
-            await session.commit()
-            applied_now.append(mid)
-            logger.info(f"Successfully applied migration {mid}")
-            continue
-        stmts = split_statements(sql)
-        for stmt in stmts:
-            stmt_clean = stmt.strip()
-            if not stmt_clean:
-                continue
-            try:
-                async with session.begin_nested():
-                    await session.execute(text(stmt_clean))
-            except Exception as e:
-                err_str = str(e).lower()
-                if any(x in err_str for x in ("already exists", "duplicate", "does not exist", "notice")):
-                    continue
-                logger.warning(f"Migration {mid} notice on statement: {e}")
-
-        # Mark applied
-        await session.execute(
-            text("INSERT INTO schema_migrations (id) VALUES (:id) ON CONFLICT DO NOTHING"),
-            {"id": mid}
-        )
-        await session.commit()
-        applied_now.append(mid)
-        logger.info(f"Successfully applied migration {mid}")
-
-    await grant_app_role(session)
-    return applied_now
 
 # Additive atomic Help Desk step, errors propagate through the Python migration path.
 MIGRATIONS.append(("v113_site_activation_app_grants", """

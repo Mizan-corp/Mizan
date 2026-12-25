@@ -1,15 +1,14 @@
 """Tenant-side platform endpoints: subscription requests, workspace info,
-demo-data wipe, offline license verification and schema migrations.
+demo-data wipe and offline license verification. Schema migrations are never run over
+HTTP: releases, local stacks and on-site installs run app.db.migrate.
 """
 import logging
-import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.platform.tenancy.context import current_tenant_id
 from app.db.base import get_db
 from app.dependencies import get_current_user
@@ -133,64 +132,3 @@ async def verify_license(data: VerifyLicenseRequest):
         return {"valid": True, "payload": payload}
     except LicenseVerificationError as err:
         raise HTTPException(status_code=400, detail=str(err))
-
-
-class MigrateSchemaRequest(BaseModel):
-    seed: bool = True
-    tenant_slug: str | None = None
-
-
-@router.post("/migrate-schema")
-async def run_platform_migrations(
-    request: Request,
-    data: MigrateSchemaRequest = MigrateSchemaRequest(),
-    db: AsyncSession = Depends(get_db),
-):
-    """Run all pending schema migrations (v0 through v42) and optionally seed domain data.
-    Restricted to admin/superadmin roles or valid migration key.
-    """
-    admin_secret = request.headers.get("x-migration-secret")
-    is_authorized = False
-    current_user = None
-
-    # Platform staff or the deployment's own secret only: a workspace admin must not run platform
-    # migrations or seed another workspace (#112).
-    if admin_secret and secrets.compare_digest(admin_secret, settings.SECRET_KEY):
-        is_authorized = True
-    else:
-        try:
-            current_user = await get_current_user(request=request, db=db)
-            if current_user and getattr(current_user, "is_superadmin", False):
-                is_authorized = True
-        except Exception as err:
-            logger.warning("Auth check during migration: %s", err)
-
-    if not is_authorized:
-        raise HTTPException(status_code=403, detail="Platform admin or valid migration secret required")
-
-    # DDL runs as the login role, not the workspace role a signed-in request switches to.
-    from app.platform.tenancy.context import unbind_tenant
-
-    await unbind_tenant(db)
-    from app.db.migrations import apply_migrations
-    applied = await apply_migrations(db)
-
-    seeded = False
-    if data.seed:
-        try:
-            from app.activities.healthcare.seeder import seed_healthcare
-            slug = data.tenant_slug
-            if not slug and current_user and current_user.tenant_id:
-                res_t = await db.execute(select(Tenant.slug).where(Tenant.id == current_user.tenant_id))
-                slug = res_t.scalar_one_or_none()
-            await seed_healthcare(session=db, tenant_slug=slug or "a7a-clinic")
-            seeded = True
-        except Exception as err:
-            logger.warning("Notice during healthcare seeding: %s", err)
-
-    return {
-        "status": "ok",
-        "applied_migrations": applied,
-        "healthcare_seeded": seeded,
-    }
-

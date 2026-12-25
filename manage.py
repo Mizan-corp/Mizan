@@ -288,38 +288,30 @@ def print_stack_status() -> None:
 
 
 # ─── Migrations ─────────────────────────────────────────────────────────────
-
-# Every statement runs with RLS bypassed and the first workspace bound, so
-# pre-tenancy INSERTs into tenant-scoped tables get a valid tenant_id default.
-_PREAMBLE = (
-    "SELECT set_config('app.tenant_id', COALESCE((SELECT id::text FROM tenants "
-    "ORDER BY created_at LIMIT 1), ''), false), set_config('app.bypass', 'on', false);\n"
-)
+#
+# One executor applies migrations on every path (app.db.migrate, SYSTEM-REVIEW R2): each pending
+# migration in one transaction with its schema_migrations row, stopping at the first failure.
+# This file only decides where it runs and against which database.
 
 
 def _migration_list():
     """The tracked migrations live in the shared kernel (pure Python, no dependencies)."""
     sys.path.insert(0, str(SHARED_BACKEND))
-    from app.db.migrations import FOUNDATION_SQL, MIGRATIONS, split_statements
+    from app.db.migrations import MIGRATIONS
 
-    return FOUNDATION_SQL, MIGRATIONS, split_statements
+    return MIGRATIONS
 
 
-def _apply(sql: str, split: Callable[[str], list[str]]) -> bool:
-    """Run statement by statement, in one psql session (autocommit, ON_ERROR_STOP=0), so one
-    failure never silently aborts the rest; --echo-errors names the failed statement."""
-    stmts = split(sql)
-    if not stmts:
-        return True
-    r = psql(_PREAMBLE + "".join(f"{stmt};\n" for stmt in stmts), echo_errors=True)
-    lines = r.stderr.splitlines()
-    success = r.returncode == 0
-    for i, ln in enumerate(lines):
-        if "ERROR" in ln and "already exists" not in ln and "does not exist" not in ln:
-            success = False
-            failed = next((x for x in lines[i + 1:] if x.startswith("STATEMENT:")), "").removeprefix("STATEMENT:")
-            warn(f"   {ln.strip()[:160]}{': ' + failed.strip()[:90] if failed else ''}")
-    return success
+def _migrator(database_url: str, *args: str, capture: bool = False) -> subprocess.CompletedProcess:
+    """`python -m app.db.migrate` against `database_url` (a libpq URL), with the shared backend: the
+    repo's on a checkout, /shared in the server image (PYTHONPATH)."""
+    env = {
+        "DATABASE_URL": database_url.replace("postgresql://", "postgresql+asyncpg://", 1),
+        "SECRET_KEY": os.environ.get("SECRET_KEY", "migration-only-" + "x" * 32),
+        "MIZAN_DB_APP_ROLE": "",
+        "PYTHONPATH": os.pathsep.join(p for p in (str(SHARED_BACKEND), os.environ.get("PYTHONPATH", "")) if p),
+    }
+    return run([python_bin(), "-m", "app.db.migrate", *args], env=env, capture=capture, check=False)
 
 
 def _local_backend_run(script: str) -> subprocess.CompletedProcess:
@@ -340,7 +332,11 @@ def _local_backend_run(script: str) -> subprocess.CompletedProcess:
 def _create_schema_locally() -> None:
     """The live stack's services create_all their models at startup (app.factory); a db-only
     lane has no service, so play that role here. Data migrations like v63 (pharmacy) and
-    v79b (clinic) move rows between the services' tables and need them to exist."""
+    v79b (clinic) move rows between the services' tables and need them to exist. An empty
+    database first gets the baseline schema (app.db.migrate.bootstrap), as every install path
+    builds one: docker compose loads it on the db container's first start, but a database made
+    by hand has none, and create_all alone left its legacy tables without the baseline's
+    defaults, keys and sequences."""
     script = """
 import asyncio
 
@@ -348,11 +344,13 @@ import main  # noqa: F401  (imports the routers, registering models the registry
 from sqlalchemy import text
 
 from app.db.base import Base, engine
+from app.db.migrate import bootstrap
 from app.models.registry import load_all_models
 
 load_all_models()
 
 async def go():
+    await bootstrap(engine)  # an empty database: the baseline before any model table
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.execute(text("ALTER TYPE doc_type_enum ADD VALUE IF NOT EXISTS 'safe_deposit'"))
@@ -366,77 +364,24 @@ asyncio.run(go())
     ok("Schema: model tables present (created locally; services absent)")
 
 
-def _apply_python(target: str) -> bool:
-    """A data migration written in Python ("module:function"), run in the system API container
-    with RLS bypassed."""
-    module_name, _, fn_name = target.partition(":")
-    script = f"""
-import asyncio
-import main  # noqa: F401  (loads models and settings)
-from sqlalchemy import text
-from app.db.base import AsyncSessionLocal
-from {module_name} import {fn_name}
-
-async def go():
-    async with AsyncSessionLocal() as db:
-        await db.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-        await {fn_name}(db)
-        await db.commit()
-
-asyncio.run(go())
-"""
-    if compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
-        r = compose("exec", "-T", SYSTEM.api_service, "python", "-c", script, capture=True, check=False)
-    else:
-        # No API container (CI unit lanes start the database alone): run with the local
-        # interpreter instead.
-        r = _local_backend_run(script)
-    if r.returncode != 0:
-        warn(f"   {(r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else r.returncode}")
-    return r.returncode == 0
-
-
-def _app_role_grants() -> str:
-    """mizan_app's rights on every table, granted again after each migrate (app.db.migrations)."""
-    from app.db.migrations import APP_ROLE_GRANTS
-
-    return APP_ROLE_GRANTS
-
-
 def migrate() -> None:
-    foundation, migrations, split = _migration_list()
     require_db()
-    if not compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
+    api_running = bool(compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip())
+    if not api_running:
         # Services create_all their models at startup; with no service running (CI unit
         # lane), do it locally so the data migrations find their tables.
         _create_schema_locally()
     step("Migrations")
-    _apply(foundation, split)
-    applied = set(psql("SELECT id FROM schema_migrations;").stdout.split())
-    done = 0
-    for name, sql in migrations:
-        if name in applied:
-            done += 1
-            continue
-        if sql.startswith("python:"):
-            ok_ = _apply_python(sql.removeprefix("python:"))
-        else:
-            ok_ = _apply(sql, split)
-        if ok_:
-            psql(f"INSERT INTO schema_migrations (id) VALUES ('{name}') ON CONFLICT DO NOTHING;", check=True)
-            ok(name)
-            done += 1
-        else:
-            warn(f"{name} failed")
-    if done < len(migrations):
-        die(f"{done}/{len(migrations)} migrations applied.")
-    ok(f"{done}/{len(migrations)} migrations applied")
-    if psql("SELECT 1 FROM pg_roles WHERE rolname = 'mizan_app';").stdout.strip():
-        _apply(_app_role_grants(), split)
+    if api_running:
+        r = compose("exec", "-T", SYSTEM.api_service, "python", "-m", "app.db.migrate", "--foundation", check=False)
+    else:
+        r = _migrator(DB_URL_HOST, "--foundation")
+    if r.returncode != 0:
+        die("Migrations stopped at the failure above: it was rolled back and nothing after it ran.")
 
     # First-run bootstrap: the first admin on an empty database; no-op otherwise. CI unit
     # lanes start the db container alone — skip the bootstrap when the API isn't running.
-    if compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
+    if api_running:
         r = compose("exec", "-T", SYSTEM.api_service, "python", "-m", "app.db.bootstrap", capture=True)
         ok(f"Bootstrap: {r.stdout.strip()}")
     else:
@@ -459,72 +404,6 @@ def _production_url() -> str:
     return url.replace("&channel_binding=require", "").replace("?channel_binding=require&", "?")
 
 
-def _psql_command(url: str) -> list[str]:
-    """psql through Docker, or the local client where there's no Docker (the self-hosted
-    server's migration job, deploy/server)."""
-    if shutil.which("docker"):
-        return ["docker", "run", "--rm", "-i", "--network", "host", PG_IMAGE, "psql", url]
-    need("psql", "Install Docker, or the PostgreSQL client (psql).")
-    return ["psql", url]
-
-
-def _prod_psql(url: str, sql: str, *, single_transaction: bool = False) -> subprocess.CompletedProcess:
-    args = [*_psql_command(url), "-v", "ON_ERROR_STOP=1", "-At"]
-    if single_transaction:
-        args.append("--single-transaction")
-    return run(args, input_text=sql, check=False)
-
-
-def _prod_python_step(url: str, name: str, target: str) -> subprocess.CompletedProcess:
-    """A Python migration step against production, run locally with the shared backend; the
-    migration is recorded in the same transaction."""
-    module_name, _, fn_name = target.partition(":")
-    script = f"""
-import asyncio, sys
-sys.path.insert(0, {str(SHARED_BACKEND)!r})
-from sqlalchemy import text
-from app.models.registry import load_all_models
-from app.db.base import AsyncSessionLocal
-from {module_name} import {fn_name}
-
-async def go():
-    load_all_models()
-    async with AsyncSessionLocal() as db:
-        await db.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-        await {fn_name}(db)
-        await db.execute(text("INSERT INTO schema_migrations (id) VALUES (:id) ON CONFLICT DO NOTHING"), {{"id": {name!r}}})
-        await db.commit()
-
-asyncio.run(go())
-"""
-    env = {"DATABASE_URL": url.replace("postgresql://", "postgresql+asyncpg://", 1),
-           "SECRET_KEY": os.environ.get("SECRET_KEY", "migration-only-" + "x" * 32), "MIZAN_DB_APP_ROLE": ""}
-    return run([python_bin(), "-c", script], env=env, capture=True, check=False)
-
-
-def _schema_drift(url: str) -> list[str]:
-    """Model columns the database lacks. Local databases get tables from create_all, which hides
-    a missing migration; production only has what migrations added."""
-    script = f"""
-import os, sys
-sys.path.insert(0, {str(SHARED_BACKEND)!r})
-os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://x:y@localhost/z")
-os.environ.setdefault("SECRET_KEY", "x" * 40)
-from app.models.registry import load_all_models
-load_all_models()
-from app.db.base import Base
-for t in Base.metadata.sorted_tables:
-    for c in t.columns:
-        print(t.name + "." + c.name)
-"""
-    models = run([python_bin(), "-c", script], capture=True, check=False).stdout.split()
-    r = _prod_psql(url, "SELECT table_name || '.' || column_name FROM information_schema.columns WHERE table_schema = 'public';")
-    have = set(r.stdout.split())
-    tables = {c.split(".")[0] for c in have}
-    return sorted(c for c in models if c.split(".")[0] in tables and c not in have)
-
-
-
 def _backup_production(url: str) -> Path:
     step("Backup")
     BACKUPS.mkdir(exist_ok=True)
@@ -543,70 +422,43 @@ def _backup_production(url: str) -> Path:
     return out
 
 
-def _grant_production(url: str) -> None:
-    """mizan_app's rights on every table (#112), before and after the pending migrations."""
-    if _prod_psql(url, "SELECT 1 FROM pg_roles WHERE rolname = 'mizan_app';").stdout.strip() != "1":
-        return
-    from app.db.migrations import APP_ROLE_GRANTS
-
-    res = _prod_psql(url, APP_ROLE_GRANTS)
-    if res.returncode != 0:
-        warn(f"Granting mizan_app failed: {((res.stderr or '').strip().splitlines() or [''])[-1][:200]}")
-
-
 def migrate_production(opts: argparse.Namespace) -> None:
-    """Backup, then apply pending migrations to production in order, each in one transaction.
-    Run it BEFORE deploying code that needs them (migrations stay backward compatible)."""
-    _, migrations, _ = _migration_list()
+    """Backup, then apply pending migrations to production with the one executor (app.db.migrate):
+    in order, each in one transaction, stopping at the first failure; then check that every model
+    column exists. Run it BEFORE deploying code that needs them (migrations stay backward compatible).
+    An empty database is built from nothing the way a new install is (CI runs exactly this)."""
     url = _production_url()
     host = url.split("@", 1)[-1].split("/", 1)[0]
     step(f"Production database: {host}")
-    r = _prod_psql(url, "SELECT id FROM schema_migrations;")
+    r = _migrator(url, "--status", capture=True)
     if r.returncode != 0:
-        die(f"Can't read schema_migrations: {(r.stderr or '').strip()[:200]}")
-    applied = set(r.stdout.split())
-    _grant_production(url)
-    pending = [(n, sql) for n, sql in migrations if n not in applied]
-    unknown = sorted(applied - {n for n, _ in migrations})
-    if unknown:
-        warn(f"Applied in production but not in this branch: {', '.join(unknown)}")
+        die(f"Can't read the database: {((r.stderr or r.stdout).strip().splitlines() or [''])[-1][:200]}")
+    state = json.loads(r.stdout.strip().splitlines()[-1])
+    pending, kinds = state["pending"], dict(_migration_list())
+    if state["unknown"]:
+        warn(f"Applied in production but not in this branch: {', '.join(state['unknown'])}")
     if not pending:
-        ok(f"Nothing pending ({len(applied)} applied).")
-        drift = _schema_drift(url)
-        if drift:
-            die(f"Columns the code expects but the database lacks (write a migration): {', '.join(drift)}")
-        ok("Schema matches the models.")
-        return
-    for n, sql in pending:
-        info(f"  pending: {n}{'  (python)' if sql.startswith('python:') else ''}")
+        ok(f"Nothing pending ({state['applied']} applied).")
+    for n in pending:
+        info(f"  pending: {n}{'  (python)' if kinds[n].startswith('python:') else ''}")
 
     out = None
-    if getattr(opts, "no_backup", False):
-        warn("No backup taken (--no-backup): Neon's point-in-time restore is the way back.")
-    else:
-        out = _backup_production(url)
-
-    confirm(f"Apply {len(pending)} migration(s) to {host}?", opts)
-    step("Migrations")
-    for n, sql in pending:
-        if sql.startswith("python:"):
-            res = _prod_python_step(url, n, sql.removeprefix("python:"))
+    if pending:
+        if getattr(opts, "no_backup", False):
+            warn("No backup taken (--no-backup): the release's own backup (deploy/server/backup.sh) is the way back.")
         else:
-            res = _prod_psql(url, sql + f"\nINSERT INTO schema_migrations (id) VALUES ('{n}') ON CONFLICT DO NOTHING;\n",
-                             single_transaction=True)
-        if res.returncode != 0:
-            err = ((res.stderr or "") + (res.stdout or "")).strip().splitlines()
-            restore = (f"docker run --rm -i {PG_IMAGE} pg_restore --clean -d <url> < {out}" if out
-                       else "Neon's point-in-time restore (console: Branches > Restore)")
-            die(f"{n} failed and was rolled back; later ones were not run. {err[-1] if err else ''}\n"
-                f"   Restore if needed: {restore}")
-        ok(n)
-    _grant_production(url)
-    drift = _schema_drift(url)
-    if drift:
-        die(f"Migrated, but columns the code expects are still missing (write a migration first, "
-            f"don't deploy): {', '.join(drift)}")
-    ok(f"{len(pending)} migration(s) applied to production; schema matches the models. Deploy the code now.")
+            out = _backup_production(url)
+        confirm(f"Apply {len(pending)} migration(s) to {host}?", opts)
+        step("Migrations")
+    res = _migrator(url, "--check-drift")
+    if res.returncode == 3:
+        die("Columns the code expects are missing from the database (above): write a migration first, don't deploy.")
+    if res.returncode != 0:
+        restore = (f"docker run --rm -i {PG_IMAGE} pg_restore --clean -d <url> < {out}" if out
+                   else "the release's backup (deploy/server/backup.sh)")
+        die(f"A migration failed and was rolled back; later ones were not run (above).\n   Restore if needed: {restore}")
+    ok(f"{len(pending)} migration(s) applied; schema matches the models. Deploy the code now." if pending
+       else "Schema matches the models.")
 
 
 # ─── setup / doctor ─────────────────────────────────────────────────────────
