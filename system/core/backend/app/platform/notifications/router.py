@@ -1,7 +1,7 @@
 """
 notifications.py — In-App Notification Center & Push Alerts Infrastructure.
 - In-App Alerts (Storefront Orders, Low Stock, Overdue AR/AP, Shifts, Subscription)
-- Mark as read / Read all / Delete
+- Mark as read / Read all / Delete (a shared notification: per user)
 - Automated system alert generator
 - Device tokens & Firebase FCM push notifications
 """
@@ -12,13 +12,14 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import DateTime, and_, bindparam, case, delete, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID, insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.notifications.models.device_token import DeviceToken
-from app.platform.notifications.models.notification import Notification
+from app.platform.notifications.models.notification import Notification, NotificationUserState
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 
@@ -79,6 +80,45 @@ class CreateInAppNotificationIn(BaseModel):
 # 1. In-App Notification Center Endpoints
 # =========================================================================
 
+# A shared notification (user_id NULL) is the whole workspace's: each user reads it and removes it
+# from their own list in NotificationUserState, so nobody changes it for anyone else. Its own
+# is_read means "read by everyone" from before per-user reads. One's own notification (user_id
+# set) is read and deleted on its row.
+_STATE_JOIN = and_(NotificationUserState.notification_id == Notification.id,
+                   NotificationUserState.user_id == bindparam("me"))
+_SHARED = Notification.user_id.is_(None)
+_IS_READ = case((_SHARED, or_(NotificationUserState.read_at.is_not(None), Notification.is_read)),
+                else_=Notification.is_read)
+_READ_AT = case((_SHARED, func.coalesce(NotificationUserState.read_at, Notification.read_at)),
+                else_=Notification.read_at)
+
+
+def _visible(stmt, user: User):
+    """`stmt` over the notifications `user` sees: their own, and the shared ones they kept."""
+    return (stmt.select_from(Notification).outerjoin(NotificationUserState, _STATE_JOIN)
+            .where(Notification.tenant_id == user.tenant_id,
+                   or_(_SHARED, Notification.user_id == user.id),
+                   NotificationUserState.hidden_at.is_(None))
+            .params(me=user.id))
+
+
+async def _one(db: AsyncSession, user: User, notification_id: uuid.UUID) -> Notification:
+    n = await db.scalar(_visible(select(Notification), user).where(Notification.id == notification_id))
+    if n is None:
+        raise HTTPException(status_code=404, detail="الإشعار غير موجود")
+    return n
+
+
+async def _set_state(db: AsyncSession, user: User, notification_id: uuid.UUID, **times) -> None:
+    """Record when `user` read or hid a shared notification (the first time stays)."""
+    stmt = pg_insert(NotificationUserState).values(
+        tenant_id=user.tenant_id, notification_id=notification_id, user_id=user.id, **times)
+    table = NotificationUserState.__table__
+    await db.execute(stmt.on_conflict_do_update(
+        index_elements=[table.c.notification_id, table.c.user_id],
+        set_={k: func.coalesce(table.c[k], stmt.excluded[k]) for k in times}))
+
+
 @router.get("")
 async def get_notifications(
     unread_only: bool = False,
@@ -87,37 +127,17 @@ async def get_notifications(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Fetch notifications for the current tenant workspace with unread counts."""
-    # Base filter: tenant scoped, and either broadcast (user_id is None) or directed to current user
-    q = select(Notification).where(
-        Notification.tenant_id == current_user.tenant_id,
-        or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
-    )
-
+    """One's notifications and the workspace's shared ones, newest first, read or not for this user,
+    with this user's unread and total counts."""
+    q = _visible(select(Notification, _IS_READ.label("is_read"), _READ_AT.label("read_at")), current_user)
     if unread_only:
-        q = q.where(Notification.is_read.is_(False))
-
+        q = q.where(_IS_READ.is_(False))
     if type:
         q = q.where(Notification.type == type)
 
-    # Total unread count for badge
-    count_stmt = select(func.count(Notification.id)).where(
-        Notification.tenant_id == current_user.tenant_id,
-        Notification.is_read.is_(False),
-        or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
-    )
-    unread_count = (await db.execute(count_stmt)).scalar() or 0
-
-    # Total count
-    total_stmt = select(func.count(Notification.id)).where(
-        Notification.tenant_id == current_user.tenant_id,
-        or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
-    )
-    total_count = (await db.execute(total_stmt)).scalar() or 0
-
-    items = (
-        await db.execute(q.order_by(Notification.created_at.desc()).limit(limit))
-    ).scalars().all()
+    unread_count = await db.scalar(_visible(select(func.count()), current_user).where(_IS_READ.is_(False))) or 0
+    total_count = await db.scalar(_visible(select(func.count()), current_user)) or 0
+    rows = (await db.execute(q.order_by(Notification.created_at.desc()).limit(limit))).all()
 
     return {
         "unread_count": unread_count,
@@ -131,11 +151,11 @@ async def get_notifications(
                 "body": n.body,
                 "link": n.link,
                 "data": n.data_json or {},
-                "is_read": n.is_read,
-                "read_at": n.read_at.isoformat() if n.read_at else None,
+                "is_read": bool(is_read),
+                "read_at": read_at.isoformat() if read_at else None,
                 "created_at": n.created_at.isoformat() if n.created_at else None,
             }
-            for n in items
+            for n, is_read, read_at in rows
         ],
     }
 
@@ -146,20 +166,15 @@ async def mark_notification_read(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Mark one of one's notifications (or a shared one) as read; another user's is a 404."""
-    stmt = (
-        update(Notification)
-        .where(
-            Notification.id == notification_id,
-            Notification.tenant_id == current_user.tenant_id,
-            or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
-        )
-        .values(is_read=True, read_at=datetime.now(UTC))
-    )
-    res = await db.execute(stmt)
+    """Mark one of one's notifications, or a shared one for oneself only, as read. Another user's,
+    or a shared one this user removed, is a 404."""
+    n = await _one(db, current_user, notification_id)
+    now = datetime.now(UTC)
+    if n.user_id is None:
+        await _set_state(db, current_user, n.id, read_at=now)
+    elif not n.is_read:
+        n.is_read, n.read_at = True, now
     await db.commit()
-    if res.rowcount == 0:
-        raise HTTPException(status_code=404, detail="الإشعار غير موجود")
     return {"ok": True, "detail": "تم تحديد الإشعار كمقروء"}
 
 
@@ -168,19 +183,26 @@ async def mark_all_notifications_read(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Mark all unread notifications for the current tenant/user as read."""
-    stmt = (
+    """Mark everything unread in this user's list as read, for this user only."""
+    now = datetime.now(UTC)
+    own = await db.execute(
         update(Notification)
-        .where(
-            Notification.tenant_id == current_user.tenant_id,
-            Notification.is_read.is_(False),
-            or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
-        )
-        .values(is_read=True, read_at=datetime.now(UTC))
+        .where(Notification.tenant_id == current_user.tenant_id, Notification.user_id == current_user.id,
+               Notification.is_read.is_(False))
+        .values(is_read=True, read_at=now)
     )
-    res = await db.execute(stmt)
+    unread_shared = _visible(select(
+        literal(current_user.tenant_id, PG_UUID(as_uuid=True)), Notification.id,
+        literal(current_user.id, PG_UUID(as_uuid=True)), literal(now, DateTime(timezone=True)),
+    ), current_user).where(_SHARED, _IS_READ.is_(False))
+    stmt = pg_insert(NotificationUserState).from_select(["tenant_id", "notification_id", "user_id", "read_at"],
+                                                         unread_shared)
+    table = NotificationUserState.__table__
+    shared = await db.execute(stmt.on_conflict_do_update(
+        index_elements=[table.c.notification_id, table.c.user_id],
+        set_={"read_at": func.coalesce(table.c.read_at, stmt.excluded.read_at)}))
     await db.commit()
-    return {"ok": True, "marked_count": res.rowcount, "detail": "تم تحديد جميع الإشعارات كمقروءة"}
+    return {"ok": True, "marked_count": own.rowcount + shared.rowcount, "detail": "تم تحديد جميع الإشعارات كمقروءة"}
 
 
 @router.delete("/{notification_id}")
@@ -189,17 +211,31 @@ async def delete_notification(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Delete one of one's notifications (or a shared one); another user's is a 404."""
-    stmt = delete(Notification).where(
-        Notification.id == notification_id,
-        Notification.tenant_id == current_user.tenant_id,
-        or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
-    )
-    res = await db.execute(stmt)
+    """Delete one of one's notifications, or remove a shared one from one's own list (the others
+    still see it). Another user's, or one already removed, is a 404."""
+    n = await _one(db, current_user, notification_id)
+    if n.user_id is None:
+        await _set_state(db, current_user, n.id, hidden_at=datetime.now(UTC))
+    else:
+        await db.delete(n)
+    await db.commit()
+    return {"ok": True, "detail": "تم حذف الإشعار"}
+
+
+@router.delete("/{notification_id}/everyone")
+async def delete_shared_notification(
+    notification_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_perm("settings")),
+):
+    """Remove a shared notification for the whole workspace. `settings`, as for sending one by hand
+    (POST /notifications/create). One's own notifications are deleted by their owner."""
+    res = await db.execute(delete(Notification).where(
+        Notification.id == notification_id, Notification.tenant_id == current_user.tenant_id, _SHARED))
     await db.commit()
     if res.rowcount == 0:
         raise HTTPException(status_code=404, detail="الإشعار غير موجود")
-    return {"ok": True, "detail": "تم حذف الإشعار"}
+    return {"ok": True, "detail": "تم حذف الإشعار للجميع"}
 
 
 @router.post("/create")
