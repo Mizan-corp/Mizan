@@ -28,7 +28,7 @@ THEME = {"header": {"brand": "Schema one", "links": [], "actions": [],
                     "icons": [{"icon": "whatsapp", "href": "https://wa.me/201000000000"}]},
          "footer": {"lines": ["footer one"]}}
 SITE = {"schema": 2, "theme": {"id": "classic", "overrides": {}},
-        "identity": {"name": {"ar": "متجر الوريا", "en": "Allwirya"}},
+        "identity": {"name": {"ar": "متجر تجريبي", "en": "Example shop"}},
         "languages": {"list": ["ar", "en"], "default": "ar"}}
 
 
@@ -123,7 +123,7 @@ class Schema2RouteTests(unittest.IsolatedAsyncioTestCase):
         body = res.body.decode()
         self.assertEqual(res.status_code, 200)
         self.assertTrue(body.startswith('<!doctype html>\n<html lang="ar" dir="rtl"'))
-        self.assertIn('<title>عن المتجر · متجر الوريا</title>', body)
+        self.assertIn('<title>عن المتجر · متجر تجريبي</title>', body)
         self.assertIn('<a class="mz-skip" href="#mz-main">انتقل إلى المحتوى</a>', body)
         self.assertEqual(len(re.findall(r'<h1\b', body)), 1)
         self.assertIn('<meta name="robots" content="noindex">', body, 'one literal host is never indexed')
@@ -148,7 +148,7 @@ class Schema2RouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('مخفية', body)
         self.assertIn(f'href="/site/{self.slug}/services"', body, 'a template route a page answers')
         self.assertNotIn('/book', body, 'a template route nothing answers yet')
-        self.assertIn(f'<a class="mz-brand" href="/site/{self.slug}">متجر الوريا</a>', body)
+        self.assertIn(f'<a class="mz-brand" href="/site/{self.slug}">متجر تجريبي</a>', body)
 
     async def test_the_search_engines_switch_as_for_schema1_pages(self):
         """«يظهر في جوجل» (the activation snapshot's seo.index) on a per-workspace host."""

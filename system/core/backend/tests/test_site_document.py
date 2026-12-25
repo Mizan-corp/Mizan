@@ -25,12 +25,12 @@ PAGE = '0b6f3c1e-8a3d-4f7e-9a51-2c1d4e5f6a7b'
 
 def full():
     """A site document using every part."""
-    doc = default_site_document('متجر الوريا')
+    doc = default_site_document('متجر تجريبي')
     doc['identity'] = {
-        'name': {'ar': 'متجر الوريا', 'en': 'Allwirya'},
+        'name': {'ar': 'متجر تجريبي', 'en': 'Example shop'},
         'tagline': {'ar': 'كل اللي محتاجه', 'en': 'All you need'},
-        'logo': {'file': '/uploads/site/logo.svg', 'kind': 'image', 'alt': {'ar': 'الوريا', 'en': 'Allwirya'}},
-        'icon': {'file': '/uploads/site/icon.png', 'kind': 'image', 'alt': {'ar': 'الوريا', 'en': 'Allwirya'}},
+        'logo': {'file': '/uploads/site/logo.svg', 'kind': 'image', 'alt': {'ar': 'متجر تجريبي', 'en': 'Example shop'}},
+        'icon': {'file': '/uploads/site/icon.png', 'kind': 'image', 'alt': {'ar': 'متجر تجريبي', 'en': 'Example shop'}},
     }
     doc['theme'] = {'id': 'tech', 'overrides': {}}
     doc['analytics'] = {'ga4': 'G-AB12CD34EF', 'meta_pixel': '123456789012345'}
@@ -108,7 +108,7 @@ class SiteDocumentTests(unittest.TestCase):
         self.assertIn(('identity.name.fr', 'can_wait'), {(p.path, p.level) for p in found})
         self.assertIn(('identity.logo.alt.fr', 'can_wait'), {(p.path, p.level) for p in found})
         doc['languages'] = {'list': ['ar'], 'default': 'ar'}
-        doc['identity']['name'] = {'en': 'Allwirya'}
+        doc['identity']['name'] = {'en': 'Example shop'}
         self.assertEqual([(str(p), p.level) for p in site_document_problems(doc, publish=True)],
                          [("identity.name.ar: is empty in the site's main language", 'must')])
         self.assertEqual(problems(doc), [], 'a draft may be unfinished')

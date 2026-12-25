@@ -10,12 +10,12 @@
     "lead": {"ar": "<p>لو سؤالك <strong>مش هنا</strong>، كلّمنا.</p>", "en": "<p>If your question <strong>isn't here</strong>, ask us.</p>"},
     "link": {"label": {"ar": "كل الخدمات", "en": "All services"}, "to": {"kind": "template", "template": "service-list"}, "style": "link"},
     "items": [
-      {"id": "i_a1b2", "q": {"ar": "الفحص بفلوس؟", "en": "Is the check-up paid?"},
-       "a": {"ar": "<p>الفحص مجاني لو صلّحت عندنا.</p>", "en": "<p>The check-up is free if we do the repair.</p>"}, "icon": "Wrench"},
+      {"id": "i_a1b2", "q": {"ar": "بتفحصوا الجهاز الأول؟", "en": "Do you check the device first?"},
+       "a": {"ar": "<p>أيوه، وبنقولك السعر قبل أي تصليح.</p>", "en": "<p>Yes, and we tell you the price before any repair.</p>"}, "icon": "Wrench"},
       {"id": "i_c3d4", "q": {"ar": "التصليح بياخد قد إيه؟", "en": "How long does a repair take?"},
-       "a": {"ar": "<p>من ساعة لثلاث أيام حسب العطل.</p>", "en": "<p>From an hour to three days, depending on the fault.</p>"}},
+       "a": {"ar": "<p>حسب العطل، وبنقولك المدة لما تسلّم الجهاز.</p>", "en": "<p>It depends on the fault; we tell you when you drop the device off.</p>"}},
       {"id": "i_e5f6", "q": {"ar": "فيه ضمان؟", "en": "Is there a warranty?"},
-       "a": {"ar": "<p>ضمان <a href=\"/warranty\">٩٠ يوم</a> على كل تصليح.</p>", "en": "<p>A <a href=\"/warranty\">90-day warranty</a> on every repair.</p>"}}
+       "a": {"ar": "<p>أيوه، التفاصيل في <a href=\"/warranty\">سياسة الضمان</a>.</p>", "en": "<p>Yes, the details are in our <a href=\"/warranty\">warranty policy</a>.</p>"}}
     ],
     "cta": {"label": {"ar": "اسأل على واتساب", "en": "Ask on WhatsApp"},
             "to": {"kind": "whatsapp", "text": {"ar": "عندي سؤال", "en": "I have a question"}}, "style": "primary"}
