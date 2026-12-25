@@ -5449,7 +5449,6 @@ MIGRATIONS.append(("v157_workspace_country", """
     ALTER TABLE site_delivery_zones ADD COLUMN IF NOT EXISTS region varchar(16);
 """))
 
-
 # Stages (ERP-GAPS G3, app/framework/stages.py): a workspace's changes to its activity's stages
 # (renamed, hidden, seen by customers) and every move of a record between stages, with who, when
 # and the notes. Additive; RLS like every workspace table. Website orders keep their status ids.
@@ -5503,7 +5502,6 @@ MIGRATIONS.append(("v158_record_stages", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
 
-
 # Website permissions by area (ERP-GAPS G6, PLAN E1-02): `site.manage` is split into site.design,
 # site.orders, site.customers, site.messages and site.settings. Every role (and legacy user list)
 # that held it holds all five, so nobody loses access; the owner then narrows a role in Roles.
@@ -5535,4 +5533,17 @@ MIGRATIONS.append(("v166_owner_email_changes", """
         undone_at timestamptz
     );
     CREATE INDEX IF NOT EXISTS ix_owner_email_changes_owner_id ON owner_email_changes (owner_id);
+"""))
+
+# English fields on the records sites show (E1-06, ERP-GAPS G5): categories and subcategories get an
+# English name, products an English description (both descriptions hold plain text or sanitized
+# HTML, app/framework/rich_text.py), and Help Desk services an English description. Empty means the
+# English page shows the Arabic (ADR-021 D11). A site order's line keeps the product's English name
+# beside its name, as the order keeps its zone's (zone_name_en). Additive.
+MIGRATIONS.append(("v158_english_fields", """
+    ALTER TABLE categories ADD COLUMN IF NOT EXISTS name_en varchar(128);
+    ALTER TABLE subcategories ADD COLUMN IF NOT EXISTS name_en varchar(128);
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS description_en text;
+    ALTER TABLE helpdesk_offerings ADD COLUMN IF NOT EXISTS description_en text NOT NULL DEFAULT '';
+    ALTER TABLE storefront_order_items ADD COLUMN IF NOT EXISTS product_name_en varchar(255);
 """))

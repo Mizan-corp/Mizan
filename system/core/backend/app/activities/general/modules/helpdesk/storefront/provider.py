@@ -99,7 +99,7 @@ def helpdesk_providers(db):
         # explicit field flags are set.
         columns = [HelpdeskOffering.id, HelpdeskOffering.name, HelpdeskOffering.name_en]
         if policy['show_description']:
-            columns.append(HelpdeskOffering.description)
+            columns += [HelpdeskOffering.description, HelpdeskOffering.description_en]
         if policy['show_starting_price']:
             columns += [HelpdeskOffering.starting_amount, HelpdeskOffering.currency]
         rows = (await db.execute(
@@ -120,7 +120,10 @@ def helpdesk_providers(db):
             item = {'item_key': str(key), 'name': name, 'description': None, 'starting_price': None}
             pos = 3
             if policy['show_description']:
-                description = row[pos]; pos += 1
+                description, description_en = row[pos], row[pos + 1]; pos += 2
+                # The page's own language, like the name (E1-06); no English shows the Arabic.
+                if context.language == 'en' and isinstance(description_en, str) and description_en.strip():
+                    description = description_en
                 if description is not None and (not isinstance(description, str) or len(description) > 200):
                     raise SourceUnavailable('Selected service description exceeds reviewed bound.')
                 item['description'] = description

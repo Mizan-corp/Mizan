@@ -17,6 +17,7 @@ class HelpdeskOffering(TenantScoped, Base):
     # English name for a bilingual site; empty means the page falls back to `name`.
     name_en: Mapped[str | None] = mapped_column(String(256), nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default=text("''"))
+    description_en: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default=text("''"))
     starting_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))

@@ -1,6 +1,8 @@
 // Categories and their subcategories (INV-9): add, rename, move a subcategory, delete one no active
-// product uses. A product is filed under a subcategory; a category groups subcategories.
+// product uses. A product is filed under a subcategory; a category groups subcategories. Each has an
+// optional English name the English site shows (E1-06).
 import { useState } from "react";
+import { BilingualField } from "@app/framework/BilingualField";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, FolderTree, Pencil, Plus, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -12,8 +14,8 @@ import { InventoryHeader } from "../components/InventoryHeader";
 import { groupSubcategories } from "../lib";
 
 type Form =
-  | { kind: "category"; id?: string; name: string; code: string }
-  | { kind: "subcategory"; id?: string; name: string; code: string; category_id: string };
+  | { kind: "category"; id?: string; name: string; name_en: string; code: string }
+  | { kind: "subcategory"; id?: string; name: string; name_en: string; code: string; category_id: string };
 type Deleting = { kind: "category"; row: Category } | { kind: "subcategory"; row: Subcategory };
 
 export default function CategoriesPage() {
@@ -32,9 +34,11 @@ export default function CategoriesPage() {
 
   const save = useMutation({
     mutationFn: (f: Form) => {
+      // An emptied English name is sent as "" so the server clears it.
+      const names = { name: f.name.trim(), name_en: f.name_en.trim() };
       const body = f.kind === "category"
-        ? { name: f.name.trim(), code: f.code.trim() || null }
-        : { name: f.name.trim(), code: f.code.trim() || null, category_id: f.category_id };
+        ? { ...names, code: f.code.trim() || null }
+        : { ...names, code: f.code.trim() || null, category_id: f.category_id };
       const base = f.kind === "category" ? "/categories" : "/subcategories";
       return f.id ? api.put(`${base}/${f.id}`, body) : api.post(base, body);
     },
@@ -62,7 +66,7 @@ export default function CategoriesPage() {
         title="التصنيفات"
         subtitle="تُرتَّب الأصناف في تصنيفات فرعية داخل تصنيفات رئيسية؛ يُحذف التصنيف إذا لم يرتبط به صنف نشط"
         actions={manage && (
-          <Button onClick={() => setForm({ kind: "category", name: "", code: "" })}>
+          <Button onClick={() => setForm({ kind: "category", name: "", name_en: "", code: "" })}>
             <FolderPlus className="size-4" /> تصنيف جديد
           </Button>
         )}
@@ -75,7 +79,7 @@ export default function CategoriesPage() {
       ) : !groups.length ? (
         <Empty text="لا توجد تصنيفات بعد" hint="أضف تصنيفاً رئيسياً (مثل «مشروبات») ثم تصنيفاته الفرعية (مثل «عصائر»)."
                icon={<FolderTree className="size-10" />}
-               action={manage && <Button onClick={() => setForm({ kind: "category", name: "", code: "" })}><FolderPlus className="size-4" /> تصنيف جديد</Button>} />
+               action={manage && <Button onClick={() => setForm({ kind: "category", name: "", name_en: "", code: "" })}><FolderPlus className="size-4" /> تصنيف جديد</Button>} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {groups.map(({ category, subcategories }) => (
@@ -83,12 +87,13 @@ export default function CategoriesPage() {
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="truncate text-base font-bold">{category.name}</h2>
+                  {category.name_en && <span className="block truncate text-xs text-muted" lang="en" dir="ltr">{category.name_en}</span>}
                   {category.code && <span className="code text-[11px] text-muted" dir="ltr">{category.code}</span>}
                 </div>
                 {manage && (
                   <div className="flex shrink-0 gap-1">
                     <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={`تعديل ${category.name}`}
-                            onClick={() => setForm({ kind: "category", id: category.id, name: category.name, code: category.code ?? "" })}>
+                            onClick={() => setForm({ kind: "category", id: category.id, name: category.name, name_en: category.name_en ?? "", code: category.code ?? "" })}>
                       <Pencil className="size-4" />
                     </Button>
                     <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={`حذف ${category.name}`}
@@ -102,11 +107,13 @@ export default function CategoriesPage() {
                 <ul className="divide-y divide-line/60 rounded-xl border border-line/70">
                   {subcategories.map((s) => (
                     <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                      <span className="min-w-0 truncate">{s.name}{s.code && <span className="code ms-2 text-[11px] text-muted" dir="ltr">{s.code}</span>}</span>
+                      <span className="min-w-0 truncate">{s.name}
+                        {s.name_en && <span className="ms-2 text-xs text-muted" lang="en" dir="ltr">{s.name_en}</span>}
+                        {s.code && <span className="code ms-2 text-[11px] text-muted" dir="ltr">{s.code}</span>}</span>
                       {manage && (
                         <span className="flex shrink-0 gap-1">
                           <Button variant="ghost" size="icon" className="size-7 px-0!" aria-label={`تعديل ${s.name}`}
-                                  onClick={() => setForm({ kind: "subcategory", id: s.id, name: s.name, code: s.code ?? "", category_id: s.category_id })}>
+                                  onClick={() => setForm({ kind: "subcategory", id: s.id, name: s.name, name_en: s.name_en ?? "", code: s.code ?? "", category_id: s.category_id })}>
                             <Pencil className="size-3.5" />
                           </Button>
                           <Button variant="ghost" size="icon" className="size-7 px-0!" aria-label={`حذف ${s.name}`}
@@ -123,7 +130,7 @@ export default function CategoriesPage() {
               )}
               {manage && (
                 <Button variant="outline" size="sm" className="self-start"
-                        onClick={() => setForm({ kind: "subcategory", name: "", code: "", category_id: category.id })}>
+                        onClick={() => setForm({ kind: "subcategory", name: "", name_en: "", code: "", category_id: category.id })}>
                   <Plus className="size-4" /> تصنيف فرعي
                 </Button>
               )}
@@ -144,10 +151,9 @@ export default function CategoriesPage() {
                 </Select>
               </div>
             )}
-            <div>
-              <label htmlFor="cat-name" className="mb-1 block text-xs font-semibold text-muted">الاسم *</label>
-              <Input id="cat-name" autoFocus maxLength={128} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
+            <BilingualField id="cat-name" label="الاسم" required autoFocus maxLength={128}
+                            value={{ ar: form.name, en: form.name_en }}
+                            onChange={(v) => setForm({ ...form, name: v.ar, name_en: v.en })} />
             <div>
               <label htmlFor="cat-code" className="mb-1 block text-xs font-semibold text-muted">الكود (اختياري، للترتيب)</label>
               <Input id="cat-code" className="code" dir="ltr" maxLength={32} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />

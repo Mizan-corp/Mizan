@@ -10,6 +10,7 @@
  * Responsive: 1440 جدول كامل؛ 768 إخفاء الجملة/الشركة؛ 390 صورة صغيرة + الاسم كامل على سطرين + السعر تحته + «يظهر في الموقع» جنبه، والباقي في بطاقة الصنف
  */
 import { useState } from "react";
+import { BilingualField } from "@app/framework/BilingualField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileSpreadsheet, ImageOff, Plus, Tags } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
@@ -38,14 +39,14 @@ import {
 } from "@activities/general/modules/inventory/components/ProductSite";
 
 interface Product extends ProductRow {
-  size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
+  size?: string | null; name_en?: string | null; description?: string | null; description_en?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
   allow_backorder?: boolean;
   brand_id?: string | null; compare_at_price?: string | null; warranty?: string | null; warranty_en?: string | null;
   lead_days_min?: number | null; lead_days_max?: number | null;
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", warranty: "", warranty_en: "", lead_days_min: "", lead_days_max: "", brand_id: "", compare_at_price: "" };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", description_en: "", warranty: "", warranty_en: "", lead_days_min: "", lead_days_max: "", brand_id: "", compare_at_price: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -108,7 +109,7 @@ export default function ProductsPage() {
   }
   function openEdit(p: Product) {
     setForm({
-      name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit, description: p.description ?? "",
+      name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit, description: p.description ?? "", description_en: p.description_en ?? "",
       retail_price: p.retail_price, wholesale_price: p.wholesale_price, stock_status: p.stock_status ?? "untracked",
       allow_backorder: p.allow_backorder === true,
       cost_price: p.cost_price ?? "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
@@ -132,7 +133,9 @@ export default function ProductsPage() {
         name: form.name, name_en: form.name_en.trim() || null,
         // An edit always sends the address: "" clears it (the page goes back to the name's address).
         slug: editing?.id ? form.slug.trim() : form.slug.trim() || null, barcode: form.barcode || null, unit: form.unit,
-        description: form.description.trim() || null,
+        // Both languages' rich text (E1-06), sanitized by the server; "" clears one on an edit.
+        description: form.description.trim() || (editing?.id ? "" : null),
+        description_en: form.description_en.trim() || (editing?.id ? "" : null),
         // The product's own warranty line on its website page; "" clears it on an edit.
         warranty: form.warranty.trim() || (editing?.id ? "" : null),
         warranty_en: form.warranty_en.trim() || (editing?.id ? "" : null),
@@ -403,7 +406,7 @@ export default function ProductsPage() {
           <RecordFormFields
             record="product"
             required={["name", "retail_price"]}
-            wide={["image", "slug", "specs", "gallery"]}
+            wide={["image", "slug", "specs", "gallery", "description"]}
             extra={extra}
             onExtra={setExtra}
             builtin={{
@@ -415,7 +418,11 @@ export default function ProductsPage() {
                                      name={form.name} productId={editing?.id} savedName={editing?.name} savedSlug={editing?.slug} />
               ),
               unit: <Input id="f-product-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />,
-              description: <Input id="f-product-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />,
+              description: (
+                <BilingualField id="f-product-description" kind="rich" value={{ ar: form.description, en: form.description_en }}
+                                ariaLabels={{ ar: "الوصف بالعربي", en: "الوصف بالإنجليزي" }}
+                                onChange={(v) => setForm({ ...form, description: v.ar, description_en: v.en })} />
+              ),
               warranty: <Input id="f-product-warranty" maxLength={160} placeholder="مثلاً: ضمان سنتين من الوكيل" value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
               warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
               retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,

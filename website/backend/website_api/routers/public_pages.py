@@ -473,11 +473,14 @@ async def _served_paths(db: AsyncSession, host: str, slug: str, tenant_id) -> se
 
 async def _shop_categories(db: AsyncSession, host: str, slug: str, tenant_id, theme) -> list | None:
     """The shop's categories for a storefront site's header bar and footer (ADR-020 D3), as chrome
-    links to the site's category page: only when the site opted in, its header names no bar links
-    of its own, and its category page is published for this host. None otherwise."""
+    links to the site's category page: only when the site opted in and its category page is
+    published for this host. None otherwise. A header with bar links of its own still draws those;
+    its links to a category take that category's English name from here (E1-06)."""
     from app.platform.site.render import storefront_of
     header = theme.get("header") if isinstance(theme, dict) and isinstance(theme.get("header"), dict) else {}
-    if storefront_of(theme) is None or header.get("bar_links"):
+    own = [e for e in header.get("bar_links") or [] if isinstance(e, dict)]
+    if storefront_of(theme) is None or (own and not any(
+            str(e.get("href") or "").startswith("/category/c/") for e in own)):
         return None
     if await _activation(db, host, slug, "category") is None:
         return None
@@ -489,7 +492,7 @@ async def _shop_categories(db: AsyncSession, host: str, slug: str, tenant_id, th
         rows = await inventory_cards.site_categories(db, ctx)
     except SourceUnavailable:
         return None
-    return [{"label": r["name"], "href": "/category/c/" + r["id"]} for r in rows]
+    return inventory_cards.category_links(rows)
 
 
 def _reads_url_record(tree) -> bool:
@@ -1166,17 +1169,23 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
     if not by_cookie and not by_token:
         return None
     order = (await db.execute(text(
-        "SELECT id, order_number, access_token, subtotal, delivery_fee, total_amount, delivery_type, zone_name,"
-        " zone_name_en, status FROM storefront_orders WHERE tenant_id = :t AND order_number = :n LIMIT 1"),
-        {"t": tid, "n": ordered})).first()
+        "SELECT o.id, o.order_number, o.access_token, o.subtotal, o.delivery_fee, o.total_amount, o.delivery_type,"
+        " o.zone_name, COALESCE(NULLIF(btrim(o.zone_name_en), ''), z.name_en) AS zone_name_en, o.status"
+        " FROM storefront_orders o LEFT JOIN site_delivery_zones z ON z.id = o.zone_id AND z.tenant_id = o.tenant_id"
+        " WHERE o.tenant_id = :t AND o.order_number = :n LIMIT 1"), {"t": tid, "n": ordered})).first()
     if order is None:
         return None
     if not by_cookie and not hmac.compare_digest(str(order.access_token or ""), order_token):
         return None
     from decimal import Decimal
+    # Each line in the page's language (E1-06): the English name the order kept, else the product's
+    # today (an order from before kept none), else the name the order kept.
     items = (await db.execute(text(
-        "SELECT product_name, quantity, total_price FROM storefront_order_items WHERE tenant_id = :t AND order_id = :o"
-        " ORDER BY product_name"), {"t": tid, "o": order.id})).all()
+        "SELECT i.product_name, COALESCE(NULLIF(btrim(i.product_name_en), ''), p.name_en) AS product_name_en,"
+        " i.quantity, i.total_price FROM storefront_order_items i"
+        " LEFT JOIN products p ON p.id = i.product_id AND p.tenant_id = i.tenant_id"
+        " WHERE i.tenant_id = :t AND i.order_id = :o ORDER BY i.product_name"), {"t": tid, "o": order.id})).all()
+    from app.framework.storefront_values import product_name_for_language
     currency = "EGP"
     money = (lambda v: _money(Decimal(str(v or 0)), currency, language))
     fee = Decimal(str(order.delivery_fee or 0))
@@ -1194,7 +1203,8 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
                                         "kind": (by_id(stages, shown["id"]) or {}).get("kind")}
     return {"number": order.order_number, "pickup_address": where, "delivery_type": order.delivery_type, "zone_name": order.zone_name,
             "zone_name_en": order.zone_name_en, "stage": stage,
-            "lines": [{"name": i.product_name, "qty": int(i.quantity), "total": money(i.total_price)} for i in items],
+            "lines": [{"name": product_name_for_language(i.product_name, i.product_name_en, language),
+                       "qty": int(i.quantity), "total": money(i.total_price)} for i in items],
             "subtotal": money(order.subtotal), "fee": money(fee) if fee else None, "total": money(order.total_amount)}
 
 

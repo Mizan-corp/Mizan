@@ -125,4 +125,4 @@ async def shop_categories(db: AsyncSession = Depends(get_db), _=Depends(require_
         rows = await inventory_cards.site_categories(db, ctx)
     except SourceUnavailable:
         rows = []
-    return {'items': [{'label': r['name'], 'href': '/category/c/' + r['id']} for r in rows]}
+    return {'items': inventory_cards.category_links(rows)}

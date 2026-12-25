@@ -34,6 +34,7 @@ from app.dependencies import require_perm, verify_warehouse_access
 from app.framework import stages as S
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
+from app.platform.site.order_names import english_today, line_english, zone_english
 
 orders_router = APIRouter(prefix="/site/orders", tags=["Site orders"])
 
@@ -137,7 +138,7 @@ def _tenant_id(user: User) -> uuid.UUID:
     return tid
 
 
-def _order(o: StorefrontOrder, stages: list[dict] | None = None) -> dict:
+def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {})) -> dict:
     return {
         "id": str(o.id),
         "order_number": o.order_number,
@@ -148,6 +149,8 @@ def _order(o: StorefrontOrder, stages: list[dict] | None = None) -> dict:
         "delivery_address": o.delivery_address,
         # The delivery zone chosen at checkout and its name then (ADR-020 P2-D4).
         "zone_name": getattr(o, "zone_name", None),
+        # Its English name (E1-06): the order's, else the zone's today for an order from before.
+        "zone_name_en": zone_english(o, english[1]),
         "table_number": o.table_number,
         "notes": o.notes,
         "subtotal": o.subtotal,
@@ -163,6 +166,7 @@ def _order(o: StorefrontOrder, stages: list[dict] | None = None) -> dict:
         "items": [
             {
                 "product_name": itm.product_name,
+                "product_name_en": line_english(itm, english[0]),
                 "unit_price": itm.unit_price,
                 "quantity": itm.quantity,
                 "total_price": itm.total_price,
@@ -199,7 +203,8 @@ async def list_orders(
         ))
     stmt = stmt.order_by(StorefrontOrder.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     orders = (await db.execute(stmt)).scalars().all()
-    return {"items": [_order(o, stages) for o in orders], "page": page, "page_size": page_size,
+    english = await english_today(db, orders)
+    return {"items": [_order(o, stages, english) for o in orders], "page": page, "page_size": page_size,
             "statuses": [st["id"] for st in stages if not st["hidden"]],
             "stages": [_stage_out(st) for st in stages]}
 

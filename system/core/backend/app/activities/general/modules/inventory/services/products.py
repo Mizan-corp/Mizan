@@ -94,7 +94,8 @@ async def list_categories(db: AsyncSession) -> list[CategoryOut]:
 
 async def create_category(db: AsyncSession, data: CategoryCreate, current_user_id: uuid.UUID) -> CategoryOut:
     await _ensure_category_name_free(db, data.name)
-    cat = Category(name=data.name, code=data.code or None, image_url=data.image_url or None)
+    cat = Category(name=data.name, name_en=data.name_en or None, code=data.code or None,
+                   image_url=data.image_url or None)
     db.add(cat)
     await _commit_or_conflict(db, _category_taken(data.name))
     await db.refresh(cat)
@@ -109,6 +110,8 @@ async def update_category(db: AsyncSession, cat_id: uuid.UUID, data: CategoryCre
     await _ensure_category_name_free(db, data.name, cat_id)
     cat.name = data.name
     cat.code = data.code or None
+    if "name_en" in data.model_fields_set:  # not sent: a screen that doesn't show it keeps it
+        cat.name_en = data.name_en or None
     await _commit_or_conflict(db, _category_taken(data.name))
     await db.refresh(cat)
     return cat
@@ -167,7 +170,8 @@ async def _check_subcategory(db: AsyncSession, data: SubcategoryCreate, own_id: 
 
 async def create_subcategory(db: AsyncSession, data: SubcategoryCreate) -> SubcategoryOut:
     await _check_subcategory(db, data)
-    sub = Subcategory(category_id=data.category_id, name=data.name, code=data.code or None)
+    sub = Subcategory(category_id=data.category_id, name=data.name, name_en=data.name_en or None,
+                      code=data.code or None)
     db.add(sub)
     await _commit_or_conflict(db, _subcategory_taken(data.name))
     await db.refresh(sub)
@@ -183,6 +187,8 @@ async def update_subcategory(db: AsyncSession, sub_id: uuid.UUID, data: Subcateg
     sub.name = data.name
     sub.category_id = data.category_id
     sub.code = data.code or None
+    if "name_en" in data.model_fields_set:
+        sub.name_en = data.name_en or None
     await _commit_or_conflict(db, _subcategory_taken(data.name))
     await db.refresh(sub)
     return sub
@@ -456,7 +462,7 @@ async def _filing_category(db: AsyncSession, subcategory_id: uuid.UUID | None,
 
 async def create_product(db: AsyncSession, data: ProductCreate, current_user_id: uuid.UUID) -> ProductOut:
     payload = data.model_dump()
-    for key in ("code", "barcode", "name_en", "warranty", "warranty_en"):
+    for key in ("code", "barcode", "name_en", "warranty", "warranty_en", "description", "description_en"):
         if not (payload.get(key) or "").strip():
             payload[key] = None
     payload["category_id"] = await _filing_category(db, data.subcategory_id, data.category_id)
@@ -521,7 +527,7 @@ async def update_product(
         # category it belongs to.
         payload["category_id"] = None
         payload["subcategory_id"] = None
-    for key in ("code", "barcode", "name_en", "warranty", "warranty_en"):
+    for key in ("code", "barcode", "name_en", "warranty", "warranty_en", "description", "description_en"):
         if key in payload and not (payload[key] or "").strip():
             payload[key] = None  # "" clears it
     # The brand and the previous price (ADR-020 P2-D1): null keeps them, clear_* takes them off.

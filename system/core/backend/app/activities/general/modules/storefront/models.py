@@ -139,7 +139,11 @@ class StorefrontOrderItem(TenantScoped, Base):
     product_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("products.id", ondelete="SET NULL"), nullable=True
     )
+    # The product's name and its English name when the order was placed (E1-06), like the order's
+    # zone_name/zone_name_en: each page or screen shows its own language's. Lines from before keep
+    # the name in the language the shopper bought in, and no English.
     product_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    product_name_en: Mapped[str | None] = mapped_column(String(255), nullable=True)
     unit_price: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
     # The average cost the line left stock at when the merchant confirmed the order
     # (D5). NULL before confirm and after a cancel restores it; a cancel restores

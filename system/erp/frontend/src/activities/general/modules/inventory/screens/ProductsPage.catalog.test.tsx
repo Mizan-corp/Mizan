@@ -126,3 +126,49 @@ describe("the product form's website part", () => {
     })).toEqual({ values: [{ attribute_id: SCREEN.id, value: "15.6 بوصة", value_en: "15.6 in" }] });
   });
 });
+
+describe("the product's description in two languages (E1-06)", () => {
+  it("writes the Arabic and the English side by side, as rich text", async () => {
+    serve();
+    state.post.mockResolvedValue({ id: NEW });
+    state.put.mockResolvedValue([]);
+    mount();
+    fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    await waitFor(() => expect(document.getElementById("f-product-name")).toBeTruthy());
+    fireEvent.change(document.getElementById("f-product-name")!, { target: { value: "لابتوب ديل" } });
+    fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "18500" } });
+    const ar = screen.getByRole("textbox", { name: "الوصف بالعربي" });
+    const en = screen.getByRole("textbox", { name: "الوصف بالإنجليزي" });
+    expect([ar.getAttribute("dir"), en.getAttribute("dir"), en.getAttribute("lang")]).toEqual(["rtl", "ltr", "en"]);
+    ar.innerHTML = "<p>لابتوب <strong>خفيف</strong></p>";
+    fireEvent.input(ar);
+    en.innerHTML = "<ul><li>16 GB RAM</li></ul>";
+    fireEvent.input(en);
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith("/products", expect.objectContaining({
+      description: "<p>لابتوب <strong>خفيف</strong></p>", description_en: "<ul><li>16 GB RAM</li></ul>" })));
+  });
+
+  it("an edit opens both, and an emptied English description is cleared", async () => {
+    serve();
+    state.row = { ...row, description: "سطر أول\nسطر تاني", description_en: "<p>A light laptop</p>" };
+    state.put.mockResolvedValue({ ...row });
+    try {
+      mount();
+      fireEvent.click(await screen.findByText("لابتوب"));
+      fireEvent.click(await screen.findByRole("button", { name: "عدّل من الكارت" }));
+      const ar = await screen.findByRole("textbox", { name: "الوصف بالعربي" });
+      const en = screen.getByRole("textbox", { name: "الوصف بالإنجليزي" });
+      // A description written as plain text before the editor opens as its lines.
+      expect(ar.innerHTML).toBe("<p>سطر أول</p><p>سطر تاني</p>");
+      expect(en.innerHTML).toBe("<p>A light laptop</p>");
+      en.innerHTML = "<p><br></p>";
+      fireEvent.input(en);
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+      await waitFor(() => expect(state.put).toHaveBeenCalledWith(`/products/${P1}`, expect.objectContaining({
+        description: "سطر أول\nسطر تاني", description_en: "" })));
+    } finally {
+      state.row = row;
+    }
+  });
+});

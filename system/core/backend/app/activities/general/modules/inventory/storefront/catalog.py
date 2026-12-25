@@ -31,6 +31,7 @@ from app.activities.general.modules.inventory.models.product import (
     ProductAttribute,
     ProductImage,
 )
+from app.framework import rich_text
 from app.framework.files import WorkspaceFile
 from app.framework.storefront_runtime import SourceUnavailable
 from app.framework.storefront_values import media_value, money_value, product_name_for_language
@@ -187,7 +188,8 @@ async def _rows(db, context, c: Consent, ids=None) -> list:
     return list((await db.execute(select(
         Product.id, Product.name, Product.name_en, Product.retail_price, Product.compare_at_price, Product.image_url,
         Product.brand_id, Product.category_id, Product.created_at, Product.stock_status, Product.allow_backorder,
-        Product.description, Product.warranty, Product.warranty_en, Product.lead_days_min, Product.lead_days_max,
+        Product.description, Product.description_en, Product.warranty, Product.warranty_en,
+        Product.lead_days_min, Product.lead_days_max,
     ).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(wanted)))).all())
 
 
@@ -376,14 +378,14 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
     return {
         "items": await _cards(db, context, c, page_rows), "total": total, "page": number, "pages": pages,
         "per_page": per_page, "query": query, "scope": str(scope) if scope else None,
-        "scope_name": (await db.scalar(select(Category.name).where(Category.tenant_id == context.tenant_id,
-                                                                    Category.id == scope))) if scope else None,
+        "scope_name": await _category_name(db, context, scope) if scope else None,
         "show_price": c.show_price, "show_availability": c.show_availability,
         "facets": {
             "brands": sorted(({"id": str(b), "slug": brand_words.get(str(b), str(b)),
                                "name": _brand_name(brands.get(b), context.language) or "", "count": n}
                               for b, n in brand_counts.items() if b in brands), key=lambda x: (-x["count"], x["name"])),
-            "categories": sorted(({"id": str(k), "slug": cat_words.get(str(k), str(k)), "name": cats[k].name, "count": n}
+            "categories": sorted(({"id": str(k), "slug": cat_words.get(str(k), str(k)),
+                                   "name": product_name_for_language(cats[k].name, cats[k].name_en, context.language), "count": n}
                                   for k, n in cat_counts.items() if k in cats),
                                  key=lambda x: (-x["count"], x["name"])),
             "price": {"min": str(min(prices)), "max": str(max(prices)), "currency": c.currency} if prices else None,
@@ -440,8 +442,10 @@ async def read_detail(db, context, product_id: str, related: int = 4) -> dict | 
     category = None
     if row.category_id and row.category_id in set(await _published_categories(db, context)):
         name = await db.scalar(select(Category.name).where(Category.id == row.category_id))
-        category = {"id": str(row.category_id), "slug": facet_slug(name), "name": name}
-    description = row.description if c.show_description and isinstance(row.description, str) else None
+        # The address word stays the Arabic name's, so links shared before keep working.
+        category = {"id": str(row.category_id), "slug": facet_slug(name),
+                    "name": await _category_name(db, context, row.category_id)}
+    description, description_lang = _description(row, context.language) if c.show_description else (None, None)
     rel = []
     if related:
         pool = [r for r in await _rows(db, context, c) if r.id != pid]
@@ -458,8 +462,29 @@ async def read_detail(db, context, product_id: str, related: int = 4) -> dict | 
     from .stock import ON_ORDER, availability_for, lead_of
     lead = (lead_of(None, 1, row.lead_days_min, row.lead_days_max)
             if (await availability_for(db, context.tenant_id, [row]))[row.id] == ON_ORDER else None)
-    return {**card, "gallery": gallery, "specs": specs, "description": description, "category": category,
+    return {**card, "gallery": gallery, "specs": specs, "description": description,
+            "description_lang": description_lang, "category": category,
             "related": rel, "currency": c.currency, "warranty": warranty, "lead": lead}
+
+
+async def _category_name(db, context, category_id) -> str | None:
+    """A category's name in the page's language (E1-06): no English name shows the Arabic."""
+    row = (await db.execute(select(Category.name, Category.name_en).where(
+        Category.tenant_id == context.tenant_id, Category.id == category_id))).first()
+    return product_name_for_language(row.name, row.name_en, context.language) if row else None
+
+
+def _description(row, language: str) -> tuple[str | None, str | None]:
+    """The description for a page and the language it is written in (E1-06, ADR-021 D11): the
+    page's own, else the Arabic on an English page; an Arabic page never shows English-only text.
+    Plain text or sanitized HTML (app/framework/rich_text.py)."""
+    def has(value):
+        return isinstance(value, str) and bool(rich_text.to_text(value))
+    if language == "en" and has(row.description_en):
+        return row.description_en, "en"
+    if has(row.description):
+        return row.description, "ar"
+    return None, None
 
 
 async def read_rail(db, context, source: str = "new", category: str | None = None, limit: int = 8) -> list[dict]:
@@ -489,8 +514,9 @@ async def read_tiles(db, context, limit: int = 8) -> list[dict]:
             counts[r.category_id] = counts.get(r.category_id, 0) + 1
     if not counts:
         return []
-    cats = (await db.execute(select(Category.id, Category.name).where(
+    cats = (await db.execute(select(Category.id, Category.name, Category.name_en).where(
         Category.tenant_id == context.tenant_id, Category.id.in_(list(counts)))
         .order_by(Category.code.nulls_last(), Category.created_at, Category.name))).all()
-    return [{"id": str(x.id), "slug": facet_slug(x.name), "name": x.name, "count": counts[x.id]}
+    return [{"id": str(x.id), "slug": facet_slug(x.name),
+             "name": product_name_for_language(x.name, x.name_en, context.language), "count": counts[x.id]}
             for x in cats][:max(1, min(limit, 12))]

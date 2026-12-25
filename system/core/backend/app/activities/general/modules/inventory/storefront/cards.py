@@ -2,6 +2,7 @@
 import json
 from uuid import UUID
 from sqlalchemy import select
+from app.framework import rich_text
 from app.framework.storefront_runtime import SourceUnavailable
 from app.framework.storefront_values import money_value, media_value, product_name_for_language
 from app.platform.settings.models import StoreSetting
@@ -500,7 +501,7 @@ async def read_route_item(db, context, item_key, fields):
         raise SourceUnavailable('Invalid bound record identity.') from None
     if str(product_id) != item_key:
         raise SourceUnavailable('Invalid bound record identity.')
-    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 6 or set(fields) - {'id', 'name', 'price', 'image', 'description', 'availability'}:
+    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 6 or set(fields) - {'id', 'name', 'names', 'price', 'image', 'description', 'availability'}:
         raise SourceUnavailable('Invalid bound field selection.')
     raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
@@ -537,7 +538,7 @@ async def _read_item_row(db, context, product_id, fields, consent):
     if 'image' in fields and consent['show_image']:
         columns.append(Product.image_url)
     if 'description' in fields and consent['show_description']:
-        columns.append(Product.description)
+        columns += [Product.description, Product.description_en]
     row = (await db.execute(select(*columns).where(
         Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
         Product.id == product_id))).first()
@@ -546,15 +547,24 @@ async def _read_item_row(db, context, product_id, fields, consent):
     product_id, name, name_en, *optional = row
     if not isinstance(name, str) or not name.strip() or len(name) > 200:
         raise SourceUnavailable('Invalid bounded website product name.')
+    if 'names' in fields:
+        # Both of the name's languages, for a record that keeps them (a site order's line, E1-06).
+        names = {'name': name.strip(), 'name_en': name_en.strip() if isinstance(name_en, str) and name_en.strip() else None}
     name = product_name_for_language(name, name_en, context.language)
     item = {'name': name, 'price': None, 'image': None, 'description': None}
+    if 'names' in fields:
+        item['names'] = names
     if 'availability' in fields and consent.get('show_availability'):
         item['availability'] = await _availability(db, context, product_id)
     if 'id' in fields:
         # The record identity the URL selected: what an add-to-cart block posts.
         item['id'] = str(product_id)
     if 'description' in fields and consent['show_description']:
-        text = optional.pop()
+        text_en, text = optional.pop(), optional.pop()
+        # The page's language, as the text a visitor reads (E1-06: descriptions may hold markup).
+        if context.language == 'en' and rich_text.to_text(text_en):
+            text = text_en
+        text = rich_text.to_text(text) if isinstance(text, str) else text
         if text is not None and (not isinstance(text, str) or len(text) > _DESCRIPTION_MAX):
             raise SourceUnavailable('Invalid bounded website product description.')
         item['description'] = text
@@ -885,6 +895,13 @@ async def probe_route_categories(db, context, limit=24):
     return [str(c) for c in sorted(categories, key=str)[:limit]]
 
 
+def category_links(rows) -> list:
+    """site_categories() as the storefront chrome's links: the Arabic name as the label every saved
+    theme carries, and both names per language (E1-06), so an English page shows the English one."""
+    return [{'label': r['name'], 'labels': {'ar': r['name'], **({'en': r['name_en']} if r.get('name_en') else {})},
+             'href': '/category/c/' + r['id']} for r in rows]
+
+
 async def site_categories(db, context, limit=12):
     """The shop's categories a visitor can browse: published, under the v4 linkage consent, and
     holding at least one product the site shows (ADR-020 D3: the storefront header's category
@@ -911,8 +928,10 @@ async def site_categories(db, context, limit=12):
     filled = set((await db.execute(select(Product.category_id).where(
         Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue),
         Product.category_id.in_(published)).distinct())).scalars().all())
-    rows = (await db.execute(select(Category.id, Category.name).where(
+    rows = (await db.execute(select(Category.id, Category.name, Category.name_en).where(
         Category.tenant_id == context.tenant_id, Category.id.in_(filled))
         .order_by(Category.code.nulls_last(), Category.created_at, Category.name))).all()
-    return [{'id': str(cid), 'name': name.strip()[:80]} for cid, name in rows[:limit]
-            if isinstance(name, str) and name.strip()]
+    # Both names (E1-06): the chrome picks the page's language.
+    return [{'id': str(cid), 'name': name.strip()[:80],
+             'name_en': name_en.strip()[:80] if isinstance(name_en, str) and name_en.strip() else None}
+            for cid, name, name_en in rows[:limit] if isinstance(name, str) and name.strip()]

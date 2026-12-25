@@ -104,13 +104,22 @@ class DescriptionScopeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v4_with_show_description_returns_bounded_text(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', None, 'A plain description.')
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'A plain description.', None)
         item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], 'A plain description.')
 
+    async def test_an_english_page_reads_the_english_description_as_text(self):
+        # E1-06: the description's other language travels with it; markup reaches the binding as text.
+        self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'وصف', '<p>A <b>bold</b> one</p><p>Two</p>')
+        item = await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
+        self.assertEqual(item['description'], 'A bold one\nTwo')
+        sql = str(self.db.execute.call_args.args[0])
+        self.assertIn('description_en', sql)
+
     async def test_over_bound_description_fails_closed(self):
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', None, 'x' * 2001)
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'x' * 2001, None)
         with self.assertRaises(SourceUnavailable):
             await c.read_scoped_item(self.db, self.ctx, str(P1), ('name', 'description'))
 
@@ -130,7 +139,7 @@ class DescriptionScopeTests(unittest.IsolatedAsyncioTestCase):
     async def test_public_audience_accepts_v4_for_elements(self):
         ctx = SourceContext(A, 'en', frozenset({'inventory'}), audience='public')
         self.db.scalar.return_value = policy(c.SCHEMA_V4, [P1], show_description=True)
-        self.db.execute.return_value = first_row(P1, 'Widget', None, 'Public-safe text.')
+        self.db.execute.return_value = first_row(P1, 'Widget', None, 'Public-safe text.', None)
         item = await c.read_scoped_item(self.db, ctx, str(P1), ('name', 'description'))
         self.assertEqual(item['description'], 'Public-safe text.')
 

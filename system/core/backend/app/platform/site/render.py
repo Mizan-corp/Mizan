@@ -2484,11 +2484,17 @@ def _storefront_icons(theme: dict) -> list:
 
 
 def _shop_categories(header: dict, categories: list | None) -> list:
-    """The storefront bar's categories: the header's own bar links, else the shop's categories."""
+    """The storefront bar's categories: the header's own bar links, else the shop's categories.
+    An own link to a category saved with its name alone (the Simple Studio's build) takes the
+    category's other names from the shop's list, so an English page shows the English (E1-06);
+    the label the owner saved stays the default language's."""
     own = [e for e in header.get("bar_links") or [] if isinstance(e, dict)] if isinstance(header, dict) else []
+    live = [e for e in categories or [] if isinstance(e, dict)]
     if own:
-        return own
-    return [e for e in categories or [] if isinstance(e, dict)][:12]
+        names = {e.get("href"): e.get("labels") for e in live if isinstance(e.get("labels"), dict)}
+        return [{**e, "labels": {k: v for k, v in names[e.get("href")].items() if k != "ar"}}
+                if not isinstance(e.get("labels"), dict) and e.get("href") in names else e for e in own]
+    return live[:12]
 
 
 def _storefront_footer(theme: dict, lines: list, groups_html: str, socials_html: str, *, lang: str,

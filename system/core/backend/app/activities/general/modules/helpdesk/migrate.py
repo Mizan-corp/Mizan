@@ -22,6 +22,7 @@ EXPECTED_COLUMNS = {
     ('name', 'character varying', False, None),
     ('name_en', 'character varying', True, None),
     ('description', 'text', False, True),
+    ('description_en', 'text', False, True),
     ('starting_amount', 'numeric', False, None),
     ('currency', 'character varying', False, None),
     ('is_active', 'boolean', False, True),

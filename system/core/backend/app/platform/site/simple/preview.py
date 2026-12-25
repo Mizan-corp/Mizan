@@ -42,7 +42,9 @@ async def _preview_categories(db, ctx, theme):
     from app.platform.site.models import SitePage
     from app.platform.site.render import storefront_of
     header = theme.get("header") if isinstance(theme, dict) and isinstance(theme.get("header"), dict) else {}
-    if storefront_of(theme) is None or header.get("bar_links") or "inventory" not in ctx.active_modules:
+    own = [e for e in header.get("bar_links") or [] if isinstance(e, dict)]
+    if storefront_of(theme) is None or "inventory" not in ctx.active_modules or (own and not any(
+            str(e.get("href") or "").startswith("/category/c/") for e in own)):
         return None
     if await db.scalar(select(SitePage.id).where(SitePage.slug == "category", SitePage.status == "published")) is None:
         return None
@@ -52,7 +54,7 @@ async def _preview_categories(db, ctx, theme):
         rows = await inventory_cards.site_categories(db, ctx)
     except SourceUnavailable:
         return None
-    return [{"label": r["name"], "href": "/category/c/" + r["id"]} for r in rows]
+    return inventory_cards.category_links(rows)
 
 
 def card_products(tree) -> dict[str, str]:

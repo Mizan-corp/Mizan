@@ -111,6 +111,23 @@ class RouteItemReadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(item_en['name'], 'Screen')
         self.assertEqual(item_ar['name'], '\u0634\u0627\u0634\u0629')
 
+    async def test_both_names_come_only_when_asked_for(self):
+        # E1-06: a site order's line keeps the product's name and its English name. They are the
+        # name consent's two languages, read only by a caller that asks; a binding cannot ask
+        # (item_bindings._FIELD_TARGETS has no 'names').
+        recorded = policy(c.SCHEMA_V4, [P1])
+        en = SourceContext(A, 'en', frozenset({'inventory'}), route_item=str(P1))
+        row = first_row(P1, ' \u0634\u0627\u0634\u0629 ', 'Screen')
+        item = await c.read_route_item(self.db(scalars=[recorded], result=row), en, str(P1), ('name', 'names'))
+        self.assertEqual(item['names'], {'name': '\u0634\u0627\u0634\u0629', 'name_en': 'Screen'})
+        none = await c.read_route_item(self.db(scalars=[recorded], result=first_row(P1, 'X', '  ')), en, str(P1),
+                                       ('name', 'names'))
+        self.assertEqual(none['names'], {'name': 'X', 'name_en': None})
+        plain = await c.read_route_item(self.db(scalars=[recorded], result=row), en, str(P1), ('name',))
+        self.assertNotIn('names', plain)
+        from app.platform.site.storefront import item_bindings
+        self.assertNotIn('names', item_bindings._FIELD_TARGETS)
+
     async def test_a_product_outside_the_approval_never_appears(self):
         db = self.db(scalars=[policy(c.SCHEMA_V4, [P1])])
         self.assertIsNone(await c.read_route_item(db, self.ctx, str(P2), ('name',)))
@@ -146,7 +163,7 @@ class RouteItemReadTests(unittest.IsolatedAsyncioTestCase):
         sql = str(db.execute.call_args[0][0])
         self.assertNotIn('description', sql)
         db2 = self.db(scalars=[policy(c.SCHEMA_V4, [P1], show_description=True)],
-                      result=first_row(P1, 'Screen', None, 'Long text'))
+                      result=first_row(P1, 'Screen', None, 'Long text', None))  # no English (E1-06)
         item2 = await c.read_route_item(db2, self.ctx, str(P1), ('description',))
         self.assertEqual(item2['description'], 'Long text')
         self.assertIn('description', str(db2.execute.call_args[0][0]))
