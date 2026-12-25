@@ -33,6 +33,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm, verify_warehouse_access
 from app.framework import stages as S
 from app.platform.auth.models.user import User
+from app.platform.settings import countries
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
 from app.platform.site.order_names import english_today, line_english, zone_english
@@ -278,7 +279,8 @@ async def order_history(
 ):
     """The order's moves between stages, newest first: who, when, and both notes. `since`: when this
     database began recording moves; `older`: the order is older than that, so its moves before it
-    aren't in the list (an order placed before #497 has none)."""
+    aren't in the list (an order placed before #497 has none); `time_zone`: the workspace's, which the
+    screen reads `since` in."""
     found = (await db.execute(select(StorefrontOrder.id, StorefrontOrder.created_at).where(
         StorefrontOrder.id == order_id, StorefrontOrder.tenant_id == _tenant_id(user)))).first()
     if found is None:
@@ -286,7 +288,8 @@ async def order_history(
     since = await S.history_start(db, RECORD)
     return {"items": await S.history(db, RECORD, order_id, stages=await _stages(db)),
             "since": since.isoformat() if since else None,
-            "older": bool(since and found.created_at and found.created_at < since)}
+            "older": bool(since and found.created_at and found.created_at < since),
+            "time_zone": await countries.workspace_time_zone(db)}
 
 
 @orders_router.get("/stock-warehouse")

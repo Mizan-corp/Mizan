@@ -114,6 +114,7 @@ _GLYPHS = {
                   '<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>'
                   '<path d="M13 6v4M11 8h4"/>'),
     "whatsapp": R._HEADER_ICONS["whatsapp"],
+    "phone": R._HEADER_ICONS["phone"],
     "search": R._HEADER_ICONS["search"],
     "sliders": ('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/>'
                 '<circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
@@ -1074,6 +1075,14 @@ _COPY.update({
     "total": ("الإجمالي", "Total"),
     "free": ("مجاني", "Free"),
     "order_done": ("طلبك وصلنا", "We have your order"),
+    "order_delivered": ("الطلب اتسلّم", "This order was delivered"),
+    "order_cancelled": ("الطلب ده اتلغى", "This order was cancelled"),
+    "cancelled_reach": ("عندك سؤال عن الإلغاء؟ كلّم المحل.", "Questions about the cancellation? Get in touch with the shop."),
+    "cancelled_reach_wa": ("عندك سؤال عن الإلغاء؟ كلّمنا على واتساب.", "Questions about the cancellation? Message us on WhatsApp."),
+    "cancelled_reach_call": ("عندك سؤال عن الإلغاء؟ اتصل بينا.", "Questions about the cancellation? Call us."),
+    "cancelled_reach_both": ("عندك سؤال عن الإلغاء؟ كلّمنا على واتساب أو اتصل بينا.",
+                             "Questions about the cancellation? Message us on WhatsApp or call us."),
+    "call_shop": ("اتصل بالمحل", "Call the shop"),
     "order_number": ("رقم الطلب", "Order number"),
     "order_stage": ("حالة الطلب", "Order status"),
     "next_title": ("اللي هيحصل بعد كده", "What happens next"),
@@ -1209,20 +1218,35 @@ def confirmation_html(conf: dict, c: dict, lang: str) -> str:
     stage_html = (f'<p class="mz-order-stage">{R._esc(_t(lang, "order_stage"))}: '
                   f'<b dir="auto">{R._esc(stage_name)}</b></p>') if stage_name else ""
     # What happens next (and the shop's thank-you, which says it) is over once the order is done or cancelled.
-    closed = bool(stage) and stage.get("kind") in ("done", "cancelled")
+    kind = stage.get("kind") if stage else None
+    closed = kind in ("done", "cancelled")
     nxt = "".join(f'<li>{_g("check")}<span>{R._esc(_t(lang, k))}</span></li>' for k in ("next_1", "next_2", "next_3"))
     nxt_html = "" if closed else f'<h3>{R._esc(_t(lang, "next_title"))}</h3><ul class="mz-order-next">{nxt}</ul>'
     wa = _wa(_t(lang, "ask_order_text", n=conf.get("number")))
     ask = (f'<a class="mz-btn mz-btn-wa" href="{R._esc(wa)}">{_g("whatsapp")}<span>{R._esc(_t(lang, "ask_order"))}</span></a>'
            if wa else "")
     success = c.get("success_message") if isinstance(c.get("success_message"), str) and not closed else ""
-    return (f'<div class="mz-form mz-checkout mz-checkout-done mz-order-done" role="status">'
-            f'<span class="mz-order-mark">{_g("check")}</span><h2>{R._esc(_t(lang, "order_done"))}</h2>'
+    # The heading says where the order is when the address is opened again: cancelled, delivered (in
+    # the shop's own words when it renamed that stage, as the account's orders do), else received.
+    heading, mark, end = _t(lang, "order_done"), _g("check"), f"{nxt_html}{ask}"
+    if kind == "cancelled":
+        # Cancelled: how to reach the shop about it, by WhatsApp or a call when the site has them.
+        heading, mark = _t(lang, "order_cancelled"), _g("x")
+        tel = _ctx().get("phone") if isinstance(_ctx().get("phone"), str) else None
+        how = ("cancelled_reach_both" if wa and tel else "cancelled_reach_wa" if wa
+               else "cancelled_reach_call" if tel else "cancelled_reach")
+        call = (f'<a class="mz-btn mz-btn-line" href="{R._esc(tel)}">{_g("phone")}'
+                f'<span>{R._esc(_t(lang, "call_shop"))}</span></a>') if tel else ""
+        end = (f'<p class="mz-order-reach">{R._esc(_t(lang, how))}</p>'
+               + (f'<div class="mz-order-actions">{ask}{call}</div>' if ask or call else ""))
+    elif kind == "done":
+        heading = stage_name if stage.get("renamed") and stage_name else _t(lang, "order_delivered")
+    return (f'<div class="mz-form mz-checkout mz-checkout-done mz-order-done{" mz-order-cancelled" if kind == "cancelled" else ""}"'
+            f' role="status"><span class="mz-order-mark">{mark}</span><h2>{R._esc(heading)}</h2>'
             + (f'<p class="mz-form-success">{R._esc(success)}</p>' if success else "")
             + f'<p class="mz-checkout-orderno">{R._esc(_t(lang, "order_number"))}: <bdi>{R._esc(conf.get("number") or "")}</bdi></p>'
             + stage_html
-            + f'<ul class="mz-order-lines">{rows}</ul><div class="mz-order-totals">{totals}</div>'
-            f'{nxt_html}{ask}</div>')
+            + f'<ul class="mz-order-lines">{rows}</ul><div class="mz-order-totals">{totals}</div>{end}</div>')
 
 
 def block_html(ntype: str, node: dict, s: dict, c: dict, lang: str) -> str:

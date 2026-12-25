@@ -22,7 +22,7 @@ vi.mock("./siteOrders", () => ({
   }),
 }));
 
-import WebsiteOrders from "./WebsiteOrders";
+import WebsiteOrders, { historyStart } from "./WebsiteOrders";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 
@@ -341,7 +341,7 @@ describe("WebsiteOrders", () => {
     const details = await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1001" });
     await within(details).findByText(/سجل المراحل بيبدأ من/);
     expect(details.textContent).toContain("دلوقتي: مكتمل");
-    expect(details.textContent).toContain("سجل المراحل بيبدأ من ٢٥ ديسمبر ٢٠٢٦");
+    expect(details.textContent).toContain("سجل المراحل بيبدأ من 25 ديسمبر 2026، 4:14 ص");
     expect(details.textContent).not.toContain("لسه متحركش");
 
     // Moves since then are listed, and the line under them still says where the history starts.
@@ -352,13 +352,27 @@ describe("WebsiteOrders", () => {
     fireEvent.click(screen.getByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
     const again = await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1001" });
     await within(again).findByRole("list", { name: "سجل المراحل" });
-    expect(again.textContent).toContain("سجل المراحل بيبدأ من ٢٥ ديسمبر ٢٠٢٦");
+    expect(again.textContent).toContain("سجل المراحل بيبدأ من 25 ديسمبر 2026، 4:14 ص");
 
     // A new order still at its first stage hasn't moved, and says so.
     state.history.mockResolvedValue({ items: [], since: "2026-12-25T02:14:15+00:00", older: false });
     fireEvent.click(screen.getByRole("button", { name: "تفاصيل الطلب WEB-1002" }));
     const mine = await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1002" });
     expect(await within(mine).findByText("لسه متحركش من مرحلته الأولى")).toBeTruthy();
+  });
+
+  // sf8 follow-up: the line gives the time too, in the workspace's time zone, with Latin digits.
+  it("writes when the history starts in the workspace's time zone", () => {
+    expect(historyStart("2026-12-25T09:40:00+00:00", "ar", "Africa/Cairo")).toBe("25 ديسمبر 2026، 11:40 ص");
+    expect(historyStart("2026-12-25T09:40:00+00:00", "en", "Africa/Cairo")).toBe("25 December 2026, 11:40 AM");
+    // Past midnight in Cairo is already the next day there.
+    expect(historyStart("2026-12-24T23:30:00+00:00", "en", "Africa/Cairo")).toBe("25 December 2026, 1:30 AM");
+    expect(historyStart("2026-12-25T09:40:00+00:00", "en", "Asia/Riyadh")).toBe("25 December 2026, 12:40 PM");
+    // No zone, or one the browser doesn't know: Cairo's. Nothing to say without a date.
+    expect(historyStart("2026-12-25T09:40:00+00:00", "ar")).toBe("25 ديسمبر 2026، 11:40 ص");
+    expect(historyStart("2026-12-25T09:40:00+00:00", "ar", "Mars/Olympus")).toBe("25 ديسمبر 2026، 11:40 ص");
+    expect(historyStart(null, "ar")).toBe("");
+    expect(historyStart("not a date", "en")).toBe("");
   });
 
   it("says when the stage history starts in English", async () => {
@@ -368,7 +382,8 @@ describe("WebsiteOrders", () => {
       state.history.mockResolvedValue({ items: [], since: "2026-12-25T02:14:15+00:00", older: true });
       render(<WebsiteOrders apiBase="/api" />);
       fireEvent.click(await screen.findByRole("button", { name: "Order WEB-1001 details" }));
-      expect(await screen.findByText("Stage history starts on 25 December 2026")).toBeTruthy();
+      // The workspace's time zone (Cairo, UTC+2 in December) and Latin digits.
+      expect(await screen.findByText("Stage history starts 25 December 2026, 4:14 AM")).toBeTruthy();
       expect(screen.getByText(/^Now:/)).toBeTruthy();
     } finally {
       setUILang("ar");

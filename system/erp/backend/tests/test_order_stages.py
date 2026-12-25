@@ -298,5 +298,6 @@ async def test_an_order_older_than_the_stage_history_says_when_it_starts():
     async with _client() as c:
         before = (await c.get(f"/site/orders/{old}/history", headers=admin)).json()
         after = (await c.get(f"/site/orders/{new}/history", headers=admin)).json()
-    assert before == {"items": [], "since": since.isoformat(), "older": True}
-    assert after == {"items": [], "since": since.isoformat(), "older": False}
+    # The screen reads `since` in the workspace's time zone (its country profile's; Egypt here).
+    assert before == {"items": [], "since": since.isoformat(), "older": True, "time_zone": "Africa/Cairo"}
+    assert after == {"items": [], "since": since.isoformat(), "older": False, "time_zone": "Africa/Cairo"}
