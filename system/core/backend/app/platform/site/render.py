@@ -587,6 +587,49 @@ _DELIVERY_CSS = (".mz-delivery{border:0;padding:0;margin:0;display:grid;gap:8px;
                  ".mz-delivery-note{grid-column:2/-1;font-size:14px;color:color-mix(in srgb,var(--foreground,#262321) 70%,transparent)}")
 
 
+# The account block's code step (sf9 trial): where the code went, how long it lives, a new one.
+_ACCOUNT_CODE_CSS = (".mz-account-sent{margin:0}.mz-account-sent bdi,.mz-account-change{white-space:nowrap}"
+                     ".mz-account-hint{margin:0;font-size:14px;"
+                     "color:color-mix(in srgb,var(--foreground,#262321) 72%,transparent)}"
+                     ".mz-account-change{color:inherit;font-weight:650;text-decoration:underline}"
+                     ".mz-account-resend{margin:0}.mz-account-resend .mz-button{margin:0;font:inherit;cursor:pointer}")
+
+
+def _code_sent_html(sent: dict, lang: str) -> str:
+    """«بعتنالك كود على واتساب على +20 100 ••• ••67» when the system sent it; «المحل هيتواصل معاك على
+    … ويقولك الكود» when the shop passes it on from its list (the code stays there until it is
+    used). Then the code's life, when a new one may be asked for, and the way back to the number."""
+    ar = lang.split("-")[0] == "ar"
+    number = f'<bdi dir="ltr">{_esc(sent.get("masked") or "")}</bdi>'
+    if sent.get("via") == "whatsapp":
+        line = f"بعتنالك كود على واتساب على {number}." if ar else f"We sent a code on WhatsApp to {number}."
+    else:
+        line = (f"المحل هيتواصل معاك على {number} ويقولك الكود." if ar
+                else f"The shop will contact you on {number} with your code.")
+    minutes = sent.get("minutes") if isinstance(sent.get("minutes"), int) else 5
+    life = (f"الكود صالح {minutes} دقايق." if ar else f"The code works for {minutes} minutes.")
+    if not sent.get("can_resend"):
+        wait = sent.get("resend_after") if isinstance(sent.get("resend_after"), int) else 60
+        after = (("دقيقة" if wait == 60 else f"{wait} ثانية") if ar
+                 else ("a minute" if wait == 60 else f"{wait} seconds"))
+        life += (f" تقدر تطلب كود جديد بعد {after}." if ar else f" You can ask for a new code after {after}.")
+    change = "غيّر الرقم" if ar else "Change number"
+    return (f'<p class="mz-form-success mz-account-sent" role="status">{line}</p>'
+            f'<p class="mz-account-hint">{_esc(life)} '
+            f'<a class="mz-account-change" href="?lang={_esc(lang)}">{change}</a></p>')
+
+
+def _code_resend_html(sent: dict, lang: str, base: str, honeypot: str) -> str:
+    """«ابعت تاني» once the request route takes a new code for the number (its cooldown is over)."""
+    if not sent.get("can_resend"):
+        return ""
+    ar = lang.split("-")[0] == "ar"
+    return (f'<form class="mz-account-resend" method="post" action="{_esc(base)}/code?lang={_esc(lang)}">'
+            f'<input type="hidden" name="phone" value="{_esc(sent.get("phone") or "")}">' + honeypot
+            + '<button class="mz-button mz-button-ghost" type="submit">'
+            + ("ابعت تاني" if ar else "Send again") + '</button></form>')
+
+
 # A refused checkout (sf7 trial): the reason beside the field it is about, a short summary on top.
 _CHECKOUT_ERROR_CSS = (".mz-form-error{margin:0;padding:10px 14px;border-radius:var(--radius,8px);color:#b42318;"
                        "background:#fef3f2;border:1px solid #fecdca;font-size:15px;line-height:1.5}"
@@ -970,6 +1013,17 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 + _esc(_label(lang, c.get("code_label"), "account", "code_label")) + '</label>'
                 f'<input class="mz-form-input" id="mz-acct-{_esc(node_id)}-code" name="code" type="text"'
                 ' inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>')
+            sent = info.get("code") if isinstance(info.get("code"), dict) else None
+            if sent:
+                # Where the code went (sf9 trial); the number it went to rides with the code, so the
+                # form no longer asks for it again.
+                phone_field = f'<input type="hidden" name="phone" value="{_esc(sent.get("phone") or "")}">'
+                return ('<div class="mz-form mz-account mz-account-code">' + "".join(parts) + error
+                        + _code_sent_html(sent, lang)
+                        + f'<form method="post" action="{_esc(action)}">' + phone_field + code_field + honeypot
+                        + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
+                        + f'{_esc(_label(lang, c.get("verify_label"), "account", "verify_label"))}</button></form>'
+                        + _code_resend_html(sent, lang, base, honeypot) + '</div>')
             return ('<div class="mz-form mz-account mz-account-code">' + "".join(parts) + error
                     + f'<form method="post" action="{_esc(action)}">' + phone_field + code_field + honeypot
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
@@ -3125,4 +3179,5 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout else "")
+                                 + (f"<style>{_ACCOUNT_CODE_CSS}</style>" if isinstance(account, dict) and account.get("code") else "")
                                  + (f"<style>{device_css}</style>" if device_css else ""), body=body)

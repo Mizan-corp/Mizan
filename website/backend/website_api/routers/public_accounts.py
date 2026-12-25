@@ -78,6 +78,9 @@ _MAX_BODY_BYTES = 2048
 # site's path, and the row keeps only its SHA-256 hash. One cookie name per slug,
 # so two sites on one host cannot clobber each other's session.
 _ACCOUNT_COOKIE = "mizan_acct"
+# The code just requested, for the code step to say where it went (sf9 trial): the code row's id,
+# never the number or the code, for as long as the code lives. A guessed id names nothing.
+_CODE_COOKIE = "mizan_acode"
 _SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 
 _CODE_RE = re.compile(r"^[0-9]{6}$")
@@ -100,6 +103,10 @@ def normalize_phone(raw: object, row=None) -> str | None:
 
 def _cookie_name(slug: str) -> str:
     return f"{_ACCOUNT_COOKIE}_{slug}"
+
+
+def code_cookie_name(slug: str) -> str:
+    return f"{_CODE_COOKIE}_{slug}"
 
 
 def _token_hash(token: str) -> str:
@@ -293,7 +300,11 @@ async def account_code(slug: str, page_path: str, request: Request,
                 "UPDATE site_customer_codes SET sent_via = :via, code_plain = NULL WHERE id = :id"
             ), {"via": delivery.channel, "id": code_id})
             await db.commit()
-        return _back(back, "sent")
+        res = _back(back, "sent")
+        # The page's path, where the code step is drawn (/site/<slug>/...).
+        res.set_cookie(code_cookie_name(slug), str(code_id), max_age=_CODE_TTL_SECONDS, path=f"/site/{slug}",
+                       httponly=True, samesite="lax", secure=_is_secure(request))
+        return res
     finally:
         current_tenant_id.set(None)
 
@@ -367,11 +378,13 @@ async def account_verify(slug: str, page_path: str, request: Request,
                 _cookie_name(slug),
                 token,
                 max_age=_SESSION_TTL_SECONDS,
-                path=f"/{slug}",
+                path=f"/site/{slug}",
                 httponly=True,
                 samesite="lax",
                 secure=_is_secure(request),
             )
+            # The code is used: the code step has nothing left to say.
+            res.delete_cookie(code_cookie_name(slug), path=f"/site/{slug}")
             return res
 
         await db.execute(text(
@@ -410,7 +423,7 @@ async def account_signout(slug: str, page_path: str, request: Request,
             ), {"tid": row.tid, "h": _token_hash(token)})
             await db.commit()
         res = _back(back, "out")
-        res.delete_cookie(_cookie_name(slug), path=f"/{slug}")
+        res.delete_cookie(_cookie_name(slug), path=f"/site/{slug}")
         return res
     finally:
         current_tenant_id.set(None)

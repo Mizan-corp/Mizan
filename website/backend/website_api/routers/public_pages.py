@@ -1331,6 +1331,33 @@ async def _product_notice_links(db: AsyncSession, host: str, slug: str, tid, rou
     return links
 
 
+async def _code_sent(db: AsyncSession, request: Request, slug: str, row) -> dict | None:
+    """Where the code the visitor just asked for went (sf9 trial), from the code row their cookie
+    names (public_accounts.code_cookie_name): the number, written masked, and whether the system
+    sent it on WhatsApp or the shop passes it on from its list (`sent_via`). The code's life and
+    when a new one may be asked for are the request route's own. None without a live code."""
+    from app.platform.settings import countries
+    from app.platform.settings.countries import phone as country_phone
+
+    from .public_accounts import _CODE_TTL_SECONDS, _RESEND_COOLDOWN_SECONDS, code_cookie_name
+    try:
+        code_id = uuid.UUID(str((getattr(request, "cookies", None) or {}).get(code_cookie_name(slug))))
+    except ValueError:
+        return None
+    sent = (await db.execute(text(
+        "SELECT phone_e164, sent_via, now() >= created_at + make_interval(secs => :cool) AS can_resend"
+        " FROM site_customer_codes"
+        " WHERE tenant_id = :t AND id = :id AND used_at IS NULL AND expires_at > now()"
+    ), {"t": row.tid, "id": code_id, "cool": _RESEND_COOLDOWN_SECONDS})).first()
+    if sent is None:
+        return None
+    country = countries.known(getattr(row, "country", None))
+    return {"phone": sent.phone_e164, "masked": country_phone.masked(sent.phone_e164, country) or sent.phone_e164,
+            "via": "whatsapp" if sent.sent_via == "whatsapp" else "shop",
+            "minutes": _CODE_TTL_SECONDS // 60, "resend_after": _RESEND_COOLDOWN_SECONDS,
+            "can_resend": bool(sent.can_resend)}
+
+
 @router.api_route("/site/{slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @router.api_route("/site/{slug}/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def public_home(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
@@ -1583,6 +1610,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 "phone": (visitor or {}).get("phone_e164"),
                 "marker": marker,
             }
+            if state == "code_entry":
+                account["code"] = await _code_sent(db, request, slug, row)
             if needs_addresses and visitor:
                 saved = (await db.execute(text(
                     "SELECT id, label, recipient_name, phone_e164, address_text, is_default"
