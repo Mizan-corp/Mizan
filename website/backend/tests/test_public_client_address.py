@@ -56,33 +56,34 @@ class PublicClientAddressTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         settings.PUBLIC_SITE_HOST = self._saved_host
 
-    async def denied(self, call, request):
-        """The (key, window, limit) a refused request was counted under; nothing else was read."""
+    async def denied(self, call, request, status=404):
+        """The (key, window, limit) a refused request was counted under; nothing else was read.
+        A page view over the limit is asked to slow down (429); the other routes answer 404."""
         db = AsyncMock()
         shared = AsyncMock(return_value=False)
         with patch.object(ratelimit, "allow", shared):
             with self.assertRaises(HTTPException) as cm:
                 await call(request, db)
-        self.assertEqual(cm.exception.status_code, 404)
+        self.assertEqual(cm.exception.status_code, status)
         db.execute.assert_not_called()
         return shared.await_args.args[:3]
 
     async def test_page_views_count_in_the_shared_counter(self):
         for call in (lambda r, db: pp.public_page("site", "home", r, db),
                      lambda r, db: pp.public_unknown("site", "a/b", r, db)):
-            key = await self.denied(call, make_request("198.51.100.7", x_forwarded_for=FORGED))
+            key = await self.denied(call, make_request("198.51.100.7", x_forwarded_for=FORGED), 429)
             self.assertEqual(key, (f"page:198.51.100.7:{HOST}", pp._RATE_WINDOW_SECONDS, pp._RATE_MAX_REQUESTS))
 
     async def test_through_cloudflare_the_page_counts_under_the_visitor(self):
         with patch.dict(os.environ, BEHIND):
             key = await self.denied(lambda r, db: pp.public_page("site", "home", r, db),
-                                    make_request(CLOUDFLARE_EDGE, cf_connecting_ip=VISITOR, x_forwarded_for=FORGED))
+                                    make_request(CLOUDFLARE_EDGE, cf_connecting_ip=VISITOR, x_forwarded_for=FORGED), 429)
         self.assertEqual(key[0], f"page:{VISITOR}:{HOST}")
 
     async def test_a_forged_cf_connecting_ip_does_not_change_the_page_key(self):
         with patch.dict(os.environ, BEHIND):
             key = await self.denied(lambda r, db: pp.public_page("site", "home", r, db),
-                                    make_request("198.51.100.7", cf_connecting_ip=FORGED))
+                                    make_request("198.51.100.7", cf_connecting_ip=FORGED), 429)
         self.assertEqual(key[0], f"page:198.51.100.7:{HOST}")
 
     async def test_through_cloudflare_the_cart_counts_under_the_visitor(self):
@@ -97,6 +98,36 @@ class PublicClientAddressTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await pp._page_rate_ok(request, HOST))
         self.assertFalse(await pp._page_rate_ok(request, HOST))
         self.assertTrue(await pp._page_rate_ok(make_request("198.51.100.8"), HOST))
+
+
+class LimitTests(unittest.TestCase):
+    def test_the_numbers(self):
+        # Page views: 300 a minute per visitor address and site, since mobile carriers put many
+        # visitors behind one address and Cloudflare absorbs floods.
+        self.assertEqual((pp._RATE_MAX_REQUESTS, pp._RATE_WINDOW_SECONDS), (300, 60))
+        # Forms, sign-in, cart and checkout keep their stricter limits.
+        self.assertEqual(pf._FORM_RATE_MAX_REQUESTS, 10)
+        self.assertEqual((pc._CART_RATE_MAX_REQUESTS, pc._CHECKOUT_RATE_MAX_REQUESTS), (20, 5))
+        self.assertEqual((pa._CODE_RATE_MAX_REQUESTS, pa._CODE_RATE_WINDOW_SECONDS, pa._VERIFY_MAX_REQUESTS),
+                         (5, 300, 30))
+        self.assertEqual((pr._RATE_MAX_REQUESTS, pt._TRACK_RATE_MAX_REQUESTS), (5, 5))
+
+    def test_the_page_fallback_counts_in_the_database_s_fixed_windows(self):
+        pp._rate_hits.clear()
+        key = f"198.51.100.7:{HOST}"
+        try:
+            with patch.object(pp.time, "time", return_value=600.0):
+                self.assertTrue(all(pp._rate_ok(key) for _ in range(pp._RATE_MAX_REQUESTS)))
+                self.assertFalse(pp._rate_ok(key))
+                self.assertEqual(pp._slow_down().headers["Retry-After"], "60")
+            with patch.object(pp.time, "time", return_value=659.5):
+                self.assertFalse(pp._rate_ok(key))
+                self.assertEqual(pp._slow_down().headers["Retry-After"], "1")
+            with patch.object(pp.time, "time", return_value=660.0):
+                self.assertTrue(pp._rate_ok(key), "a new window")
+            self.assertEqual(pp._rate_hits[key], (11, 1), "one (window, count) pair per address")
+        finally:
+            pp._rate_hits.clear()
 
 
 class FallbackMemoryTests(unittest.TestCase):

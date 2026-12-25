@@ -386,13 +386,16 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(cm.exception.detail, "Unavailable")
             self.assertIsNone(current_tenant_id.get())
 
-    async def test_rate_limit_blocks_after_window_max(self):
+    async def test_rate_limit_slows_down_after_window_max(self):
+        """Over the limit: 429 with Retry-After until the window ends (a crawler reads 404 as
+        "gone"), before any read."""
         key = f"198.51.100.7:{HOST}"
-        pp._rate_hits[key] = [time.monotonic()] * pp._RATE_MAX_REQUESTS
+        pp._rate_hits[key] = (int(time.time()) // pp._RATE_WINDOW_SECONDS, pp._RATE_MAX_REQUESTS)
         db = db_scripted(ok_script())
         with self.assertRaises(HTTPException) as cm:
             await pp.public_page("site", "home", make_request(ip="198.51.100.7"), db)
-        self.assertEqual(cm.exception.status_code, 404)
+        self.assertEqual(cm.exception.status_code, 429)
+        self.assertIn(int(cm.exception.headers["Retry-After"]), range(1, pp._RATE_WINDOW_SECONDS + 1))
         db.execute.assert_not_awaited()
 
     async def test_concurrent_cross_tenant_requests_keep_context_isolated(self):

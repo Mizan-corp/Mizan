@@ -74,13 +74,22 @@ key beyond that, so a flood of distinct addresses costs a fixed amount of memory
 
 | route | window and limit |
 | --- | --- |
-| site pages and unknown site addresses (`public_pages.py`) | 60 per 60 s per visitor and host |
+| site pages, unknown site addresses and `robots.txt` (`public_pages.py`, `public_robots.py`) | 300 per 60 s per visitor and host |
 | service request (`public_requests.py`) | 5 per 60 s per visitor, 60 per hour per site |
 | visitor forms (`public_forms.py`) | 10 per 60 s per visitor, page and node |
 | cart mutations and checkout (`public_cart.py`) | 20 per 60 s per visitor; checkout 5 per 60 s per visitor and per cart token |
 | code requests (`public_accounts.py`) | 5 per 300 s per visitor |
 | code verification (`public_accounts.py`) | 30 per 24 h per phone and site |
 | maintenance tracking (`public_track.py`) | 5 per 60 s per visitor |
+
+Page views have the most generous limit. Egyptian mobile carriers put many visitors behind one
+address, and Cloudflare already absorbs floods, so it was raised from 60 to 300 on 2026-12-25.
+Over the limit, a page view answers **429 with `Retry-After`** (the seconds left in the window),
+not 404: a search engine reads 404 as "this page is gone" and 429 as "slow down", and a shop
+can ask to be indexed («يظهر في جوجل»). The limit is checked before any lookup, the site root's
+home page included, so the 429 says nothing about which sites or pages exist. The other routes
+keep their limits and their answers. The page route's in-memory fallback counts in the same
+fixed windows as the database: one (window, count) pair per address, whatever the limit.
 
 Page rendering joined the shared count on 2026-12-25. It had kept an in-memory
 limit to spare the hottest path a database write, but that dictionary never
