@@ -28,6 +28,23 @@ class Notification(TenantScoped, Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     link: Mapped[str | None] = mapped_column(String(256), nullable=True)
     data_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # One's own notification (user_id set): read here. A shared one (user_id NULL) is read and hidden
+    # per user in NotificationUserState; here is_read only says it was read for everyone before that.
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class NotificationUserState(TenantScoped, Base):
+    """One user's state of a shared notification: when they read it, and whether they removed it
+    from their own list. Other users' view of it doesn't change."""
+    __tablename__ = "notification_user_states"
+
+    notification_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("notifications.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

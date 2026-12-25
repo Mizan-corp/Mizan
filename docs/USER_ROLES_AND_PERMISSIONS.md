@@ -90,6 +90,15 @@ still edit the record and type a new value. `admin` holds `privacy` (every permi
 roles and workspaces' own roles get it only when granted. Fields are edited in Settings › Fields
 (`settings`).
 
+## 1c. Notifications
+
+A notification goes to one user, or to the whole workspace (shared: low stock, a website order, a
+notice sent by hand). Everyone reads and removes their own. A shared one is read and removed per
+user (`notification_user_states`): one user's «تحديد كمقروء», «قراءة الكل» or «حذف التنبيه» changes
+only their own list. Sending a notice by hand (`POST /notifications/create`) and removing a shared
+notification for everyone (`DELETE /notifications/{id}/everyone`) need `settings`: `admin` and
+`manager` among the standard roles, and any workspace role granted it.
+
 ## 2a. Sales and the POS
 
 | Permission | Who holds it by default | What it allows |

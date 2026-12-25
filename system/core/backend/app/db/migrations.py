@@ -5411,3 +5411,26 @@ MIGRATIONS.append(("v160_product_lead_days", """
     ALTER TABLE products ADD COLUMN IF NOT EXISTS lead_days_max smallint
         CHECK (lead_days_max IS NULL OR lead_days_max BETWEEN 0 AND 90);
 """))
+
+# Shared notifications are read and removed per user: a notification with no user_id is the whole
+# workspace's, and its read flag lived on that one row, so one user's "read", "read all" or delete
+# changed it for everyone. Each user's state of a shared notification is a row here (read, hidden).
+# The row's old is_read stays as "read by everyone before this change". Matches the model
+# (NotificationUserState): no tenant_id default, the same indexes.
+MIGRATIONS.append(("v161_notification_user_states", """
+    CREATE TABLE IF NOT EXISTS notification_user_states (
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        notification_id uuid NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        read_at timestamptz,
+        hidden_at timestamptz,
+        PRIMARY KEY (notification_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS ix_notification_user_states_tenant_id ON notification_user_states (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_notification_user_states_user_id ON notification_user_states (user_id);
+    ALTER TABLE notification_user_states ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE notification_user_states FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON notification_user_states;
+    CREATE POLICY tenant_isolation ON notification_user_states
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
