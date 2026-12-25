@@ -111,8 +111,11 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { activePreset, presets } = useModulesStore();
   const { tenantTo, isPathActive } = useTenantNav();
   const currentPreset = presets.find((p) => p.id === activePreset);
-  const tenantTrialEnds = tenant?.trial_ends_at
-    ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "long" }).format(new Date(tenant.trial_ends_at))
+  // The trial's end date, or "" when the workspace has none: /tenants/resolve doesn't send it, and an
+  // unreadable date would throw in Intl.
+  const trialEnd = tenant?.trial_ends_at ? new Date(tenant.trial_ends_at) : null;
+  const tenantTrialEnds = trialEnd && !Number.isNaN(trialEnd.getTime())
+    ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "long" }).format(trialEnd)
     : "";
 
   const sectorBadge = tenant?.sector ? SECTOR_BADGES[tenant.sector] : null;
@@ -262,9 +265,11 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         {tenant?.plan === "trial" && (
           <Link to="/pricing" className="mb-2 block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
             <p className="text-xs font-bold text-sidebar-foreground">فعّل خطتك</p>
-            <p className="mt-0.5 text-[10px] leading-4 text-sidebar-foreground/70">
-              النسخة التجريبية حتى {tenantTrialEnds} — بياناتك محفوظة
-            </p>
+            {tenantTrialEnds && (
+              <p className="mt-0.5 text-[10px] leading-4 text-sidebar-foreground/70">
+                النسخة التجريبية حتى {tenantTrialEnds} — بياناتك محفوظة
+              </p>
+            )}
           </Link>
         )}
         <p className="px-1 text-[10px] text-sidebar-foreground/50">
