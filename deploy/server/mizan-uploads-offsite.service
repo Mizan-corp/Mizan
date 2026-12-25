@@ -1,0 +1,11 @@
+[Unit]
+Description=Copy Mizan's uploads off-site, encrypted (deploy/server/uploads-offsite.sh; off until configured)
+Documentation=https://github.com/mizan-corp/Mizan/blob/master/docs/uploads-offsite-restore-drill.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/srv/mizan/uploads-offsite.sh
+Nice=10
+IOSchedulingClass=idle
