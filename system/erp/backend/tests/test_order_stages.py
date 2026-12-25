@@ -155,3 +155,41 @@ async def test_the_visitor_reads_the_shops_name_for_a_stage():
     # «بيتحضّر» is kept from customers: they read the stage before it, by its new name.
     assert mine["status_shown"] == "confirmed"
     assert mine["status_names"] == {"ar": "اتأكد", "en": "Accepted"}
+
+
+async def test_the_customers_note_and_the_cancel_reason_reach_the_owner():
+    """Wirya trial of #488 (sf5): the checkout note was saved but shown nowhere, and a cancel took no
+    reason. The orders list carries the note; a cancel's reason is an event note in the history; the
+    Studio's «اللي وصلك» card gets both."""
+    import json
+
+    from sqlalchemy import text
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.settings.models import StoreSetting
+    from app.platform.tenancy.context import bind_tenant
+
+    env = await _shop()
+    admin = _auth(env["admin"], env["tenant_id"])
+    oid = await _order(env, "mouse")
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        await s.execute(text("UPDATE storefront_orders SET notes = :n WHERE id = :o"),
+                        {"n": "اتصل قبل ما توصل، الجرس بايظ", "o": oid})
+        s.add(StoreSetting(tenant_id=env["tenant_id"], key="site.simple_studio", value=json.dumps({"enabled": True})))
+        await s.commit()
+    async with _client() as c:
+        listed = (await c.get("/site/orders", headers=admin)).json()["items"]
+        assert next(o for o in listed if o["id"] == str(oid))["notes"] == "اتصل قبل ما توصل، الجرس بايظ"
+        r = await c.post(f"/site/orders/{oid}/status", json={"status": "cancelled", "internal_note": "العميل لغى بالتليفون"},
+                         headers=admin)
+        assert r.status_code == 200, r.text
+        history = (await c.get(f"/site/orders/{oid}/history", headers=admin)).json()["items"]
+        assert history[0]["to"] == "cancelled" and history[0]["internal_note"] == "العميل لغى بالتليفون"
+
+        r = await c.get("/site/simple/today", headers=admin)
+        assert r.status_code == 200, r.text
+        card = next(i for i in r.json()["items"] if i["kind"] == "order" and i["id"] == str(oid))
+        assert card["note"] == "اتصل قبل ما توصل، الجرس بايظ"
+        assert card["status"] == "cancelled" and card["stage_note"] == "العميل لغى بالتليفون"
+

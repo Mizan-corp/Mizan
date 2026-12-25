@@ -34,3 +34,4 @@
 .website-maint-choice{display:flex;align-items:center;gap:10px;border:1px solid var(--border,#d9cbea);border-radius:8px;background:var(--background,#fff);padding:9px 12px;font-size:13px;cursor:pointer}
 .website-maint-choice[data-selected="true"]{background:var(--muted,#faf7ff);border-color:var(--primary,#5b1533)}
 .website-maint-choice input{accent-color:var(--primary,#5b1533);margin:0}
+.website-module-page .website-order-note{overflow-wrap:anywhere;line-height:1.5}

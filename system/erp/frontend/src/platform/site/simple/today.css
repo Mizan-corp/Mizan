@@ -29,6 +29,10 @@
 .td-what{margin:0;color:var(--ink-2);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 .td-what b{color:var(--ink);font-weight:600}
 .td-what small{font-size:12.5px}
+.td-note-line{margin:0;padding:6px 10px;border-radius:8px;background:var(--sand);color:var(--ink);font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+.td-note-line.is-team{background:transparent;border:1px dashed var(--line,#d9d4cc);color:var(--ink-2)}
+.td-why{display:grid;gap:6px;min-width:0;font-size:13.5px;color:var(--ink-2)}
+.td-why input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border-radius:10px;border:1px solid var(--line,#d9d4cc);padding:0 10px;font:inherit;font-size:16px;background:#fff;color:var(--ink)}
 .td-msg{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
 .td-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
 .td-acts .mz-btn{min-height:44px;justify-content:center;text-decoration:none}

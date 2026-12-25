@@ -166,7 +166,24 @@ async def last_seen(db: AsyncSession, tid: uuid.UUID, user: User) -> datetime | 
     return _parse_seen(value)
 
 
-def _order(o, since, stages: list[dict], names: dict[str, dict]) -> dict:
+async def _stage_notes(db: AsyncSession, orders) -> dict[uuid.UUID, str]:
+    """The note the team left when each order moved into the stage it is in now (a cancel's
+    reason, a step back's why), one query for the page of orders."""
+    from app.framework.stages import StageEvent
+
+    if not orders:
+        return {}
+    rows = (await db.execute(
+        select(StageEvent.record_id, StageEvent.to_stage, StageEvent.internal_note, StageEvent.public_note)
+        .where(StageEvent.record == "website_order", StageEvent.record_id.in_([o.id for o in orders]))
+        .order_by(StageEvent.record_id, StageEvent.created_at.desc(), StageEvent.id.desc())
+        .distinct(StageEvent.record_id))).all()
+    status = {o.id: o.status for o in orders}
+    return {r.record_id: r.internal_note or r.public_note for r in rows
+            if r.to_stage == status.get(r.record_id) and (r.internal_note or r.public_note)}
+
+
+def _order(o, since, stages: list[dict], names: dict[str, dict], stage_note: str | None = None) -> dict:
     from app.framework.stages import CLOSED
 
     lines = [{"name": i.product_name, "qty": i.quantity} for i in (o.items or [])]
@@ -184,7 +201,8 @@ def _order(o, since, stages: list[dict], names: dict[str, dict]) -> dict:
         "subtotal": float(o.subtotal or 0), "fee": float(o.delivery_fee or 0), "zone": getattr(o, "zone_name", None),
         "zone_en": getattr(o, "zone_name_en", None),
         "name": o.customer_name or "", "phone": o.customer_phone or "", "wa": wa_digits(o.customer_phone),
-        "address": o.delivery_address, "note": o.notes, "lines": lines,
+        # The customer's own note from the checkout, and the team's note on the latest move.
+        "address": o.delivery_address, "note": o.notes, "stage_note": stage_note, "lines": lines,
         "delivery": o.delivery_type or "delivery",
         "lang": customer_lang(o.customer_name, o.delivery_address, o.notes),
     }
@@ -261,7 +279,8 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
             rows = (await db.execute(select(O).where(O.tenant_id == tid, or_(O.created_at >= start, O.status.in_(open_ids)))
                                      .order_by(O.created_at.desc()).limit(PER_KIND))).scalars().all()
             names = stage_names(stages)
-            items += [_order(o, since, stages, names) for o in rows]
+            moved = await _stage_notes(db, rows)
+            items += [_order(o, since, stages, names, moved.get(o.id)) for o in rows]
     else:
         sections["orders"] = {"allowed": False}
 

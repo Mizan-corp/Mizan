@@ -3,6 +3,9 @@
 export const TODAY_STRINGS:Record<string,string>={
  // an order's stages as the shop named them (ERP-GAPS G3, Settings › Stages)
  'انقله لـ «{stage}»':'Move it to “{stage}”','اتنقل الطلب':'Order moved',
+ // the customer's checkout note and the team's note on a move (Wirya trial of #488, sf5)
+ 'ملاحظة العميل: {note}':'Customer’s note: {note}','ملاحظة الفريق: {note}':'Team’s note: {note}',
+ 'سبب الإلغاء: {note}':'Reason for cancelling: {note}','سبب الإلغاء (اختياري)':'Reason for cancelling (optional)',
  // delivery zones (ADR-020 P2-D4)
  'استلام من المحل':'Pickup at the shop','التوصيل مجاني':'Free delivery','التوصيل لـ «{zone}»: {fee}':'Delivery to “{zone}”: {fee}',
  // the screen and its card

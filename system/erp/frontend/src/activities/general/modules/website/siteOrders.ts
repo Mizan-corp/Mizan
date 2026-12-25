@@ -60,6 +60,18 @@ export type SiteOrdersList = {
 
 export type StatusResult = { ok: boolean; status: string; payment_status: string; moves?: OrderMove[] };
 
+/** One move in an order's stage history (GET /site/orders/{id}/history), newest first. */
+export type StageEvent = {
+  to: string;
+  from: string | null;
+  name: string;
+  name_en: string | null;
+  public_note: string | null;
+  internal_note?: string | null;
+  user_name?: string | null;
+  at: string | null;
+};
+
 export async function siteJsonRequest<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
   const headers = siteRequestHeaders(baseUrl, method, body !== undefined, typeof document === "undefined" ? "" : document.cookie);
   const response = await fetch(`${baseUrl}${path}`, {
@@ -86,6 +98,7 @@ export function createSiteOrdersClient({ baseUrl }: { baseUrl: string }) {
     listOrders: () => siteJsonRequest<SiteOrdersList>(baseUrl, "GET", "/site/orders"),
     updateStatus: (orderId: string, status: string, notes?: { note?: string; internal_note?: string }) =>
       siteJsonRequest<StatusResult>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status, ...notes }),
+    history: (orderId: string) => siteJsonRequest<{ items: StageEvent[] }>(baseUrl, "GET", `/site/orders/${orderId}/history`),
     ...stockWarehouseCalls(<T>(method: string, path: string, body?: unknown) => siteJsonRequest<T>(baseUrl, method, path, body)),
   };
 }
