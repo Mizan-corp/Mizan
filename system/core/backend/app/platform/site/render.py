@@ -308,6 +308,9 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     "checkout": {
         "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),  # PublicStorefrontPage.tsx: «تم استلام طلبك بنجاح!»
         "order_label": ("رقم الطلب", "Order number"),  # PublicStorefrontPage.tsx: «رقم الطلب المرجعي»
+        # A confirmation address without its order (sf5 trial): true for whoever opens it.
+        "unconfirmed_message": ("لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب.",  # shop_render next_1: «هنكلمك نأكد الطلب والعنوان.»
+                                "If you ordered from this shop, we will call you on your number to confirm it."),
         "name_label": ("الاسم", "Name"),  # service_request name_label
         "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
         "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
@@ -1399,12 +1402,17 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         parts = [_block_copy(node, lang, "title", "mz-form-title")]
         ordered = checkout.get("ordered") if isinstance(checkout, dict) else None
         confirmation = checkout.get("confirmation") if isinstance(checkout, dict) else None
-        if (isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered) and isinstance(confirmation, dict)
-                and confirmation.get("number") == ordered):
-            # The order's own confirmation (ADR-020 P2-D3, B17), for the browser that placed it.
-            from app.platform.site import shop_render
-            return shop_render.confirmation_html(confirmation, c, lang)
         if isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered):
+            if not (isinstance(confirmation, dict) and confirmation.get("number") == ordered):
+                # No order found for this browser (no cart, no token, another order's): a number in
+                # an address is neither repeated nor confirmed (sf5 trial).
+                note = _label(lang, None, "checkout", "unconfirmed_message")
+                return ('<div class="mz-form mz-checkout mz-checkout-unconfirmed">' + "".join(parts)
+                        + f'<p class="mz-form-success" role="status">{_esc(note)}</p></div>')
+            if (_PAGE_CTX.get() or {}).get("storefront"):
+                # The order's own confirmation (ADR-020 P2-D3, B17), for the browser that placed it.
+                from app.platform.site import shop_render
+                return shop_render.confirmation_html(confirmation, c, lang)
             success = _label(lang, c.get("success_message"), "checkout", "success_message")
             order_label = _label(lang, c.get("order_label"), "checkout", "order_label")
             return ('<div class="mz-form mz-checkout mz-checkout-done">' + "".join(parts)

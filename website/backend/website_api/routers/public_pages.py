@@ -1032,15 +1032,18 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             checkout = {**checkout, "delivery": {**options, "subtotal": str(subtotal), "currency": currency,
                                                  "has_lines": bool(basket.get("lines"))}}
     from app.platform.site.render import storefront_of as _storefront_of
-    if checkout is not None and _find_cart(tree, "checkout") is not None and _storefront_of(settings_value) is not None:
-        # The storefront checkout's summary aside and, after the order, its confirmation
-        # (ADR-020 P2-D3): only for the browser whose cart placed that order.
-        basket = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {}
-        checkout = {**checkout, "summary": {"lines": basket.get("lines") or [], "total": basket.get("total") or ""}}
+    if checkout is not None and _find_cart(tree, "checkout") is not None:
+        # After the order, its confirmation (ADR-020 P2-D3): only for the browser whose cart placed
+        # it or the holder of its token, on every site. Without it the block confirms nothing, so
+        # an address with any number in it cannot show an order as received (sf5 trial).
         ordered = checkout.get("ordered")
         if isinstance(ordered, str) and cart_allow_data:
-            checkout["confirmation"] = await _order_confirmation(db, cart_cookie, ordered, ctx.language,
-                                                                 checkout.get("order_token"))
+            checkout = {**checkout, "confirmation": await _order_confirmation(
+                db, cart_cookie, ordered, ctx.language, checkout.get("order_token"))}
+        if _storefront_of(settings_value) is not None:
+            # The storefront checkout's summary aside.
+            basket = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {}
+            checkout = {**checkout, "summary": {"lines": basket.get("lines") or [], "total": basket.get("total") or ""}}
     if cart_data is not None and cart_data.get("lines") and _storefront_of(settings_value) is not None:
         from app.platform.site.delivery import checkout_options, order_lead
         options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(cart_data)))

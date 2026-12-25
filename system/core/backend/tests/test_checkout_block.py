@@ -5,7 +5,9 @@ Live only when a hosting runtime passes the checkout dict (post_base): the
 public visitor route does, so a published page carries a working plain-POST
 checkout form (name, phone, address, notes + honeypot, language on the
 action). After a successful checkout the route passes the order number and
-the block renders its confirmation state instead. Everywhere else - Studio
+the block renders its confirmation state instead - only with the order the route found for this
+browser (its cart or the order's token); a number in an address alone gets a neutral note that
+neither repeats it nor says an order arrived. Everywhere else - Studio
 canvas, signed-in preview, exports - the same tree renders an inert disabled
 form that can never post, mirroring the form block's rule.
 """
@@ -77,7 +79,8 @@ class CheckoutBlockTests(unittest.TestCase):
 
     def test_confirmation_state_replaces_the_form(self):
         html = render_page(checkout_tree(), lang="en",
-                           checkout={"post_base": POST_BASE, "ordered": "ORD-202612-4242"})
+                           checkout={"post_base": POST_BASE, "ordered": "ORD-202612-4242",
+                                     "confirmation": {"number": "ORD-202612-4242"}})
         self.assertIn("mz-checkout-done", html)
         self.assertIn("Thank you! We will call you to confirm your order.", html)
         self.assertIn("Order number: ORD-202612-4242", html)
@@ -87,8 +90,27 @@ class CheckoutBlockTests(unittest.TestCase):
         # E1-01: sequential codes in the activity's format, older random codes, and an older code
         # the migration suffixed because it repeated.
         for code in ("ORD-2612-0001", "WO-2612-0042", "ORD-202612-4242", "ORD-202612-4242-2", "WR-202612-10001", "INV26001"):
-            html = render_page(checkout_tree(), lang="en", checkout={"post_base": POST_BASE, "ordered": code})
+            html = render_page(checkout_tree(), lang="en", checkout={"post_base": POST_BASE, "ordered": code,
+                                                                     "confirmation": {"number": code}})
             self.assertIn(f"Order number: {code}", html, code)
+
+    def test_a_number_without_its_order_neither_repeats_it_nor_says_it_arrived(self):
+        # sf5 trial: /checkout?ordered=<any code> said «تم استلام طلبك بنجاح!» and printed the code, so
+        # a crafted link confirmed an order that does not exist. Without the order the route found for
+        # this browser (no cart, no token, another order's), the page says only what is true for anyone.
+        for confirmation in (None, {"number": "ORD-202612-0001"}, "ORD-202612-4383-2"):
+            for lang, note, claims in (
+                    ("en", "If you ordered from this shop, we will call you on your number to confirm it.",
+                     ("Thank you", "Order number", "We will call you to confirm your order")),
+                    ("ar", "لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب.", ("تم استلام طلبك", "رقم الطلب"))):
+                with self.subTest(confirmation=confirmation, lang=lang):
+                    html = render_page(checkout_tree(), lang=lang, checkout={
+                        "post_base": POST_BASE, "ordered": "ORD-202612-4383-2", "confirmation": confirmation})
+                    self.assertIn(note, html)
+                    self.assertNotIn("ORD-202612-4383", html)
+                    for claim in claims:
+                        self.assertNotIn(claim, html)
+                    self.assertNotIn("<form", html)
 
     def test_malformed_order_number_renders_the_form(self):
         html = render_page(checkout_tree(), lang="en",
@@ -146,7 +168,8 @@ class CheckoutBlockTests(unittest.TestCase):
         self.assertIn('type="submit">تأكيد الطلب</button>', html)
         self.assertIn(f'action="{POST_BASE}?lang=ar"', html)
         done = render_page(tree, lang="ar",
-                           checkout={"post_base": POST_BASE, "ordered": "ORD-202612-0001"})
+                           checkout={"post_base": POST_BASE, "ordered": "ORD-202612-0001",
+                                     "confirmation": {"number": "ORD-202612-0001"}})
         self.assertIn("شكرًا!", done)
         self.assertIn("رقم الطلب: ORD-202612-0001", done)
 
