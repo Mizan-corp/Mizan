@@ -4,7 +4,9 @@
 Permissions are declared by modules and held by roles; a user acts as one assigned role at a
 time, and every route checks a permission (`require_perm`), never a role name. Nobody can grant
 a permission their acting role doesn't hold. Positions (job titles) describe people and grant
-nothing. Details: [`USER_ROLES_AND_PERMISSIONS.md`](USER_ROLES_AND_PERMISSIONS.md).
+nothing. Details: [`USER_ROLES_AND_PERMISSIONS.md`](USER_ROLES_AND_PERMISSIONS.md). The route
+sweep (§7) fails on a route that checks no permission and is on no reviewed list; the only
+exception is a fixed, shrinking list of today's activity prototypes.
 
 ## 2. Clinical Isolation
 - Medical records are enforced **per patient** on the server, in the clinic module (`/clinic/*`,
@@ -114,17 +116,34 @@ way, in about a minute (helpers in `tests/route_sweep.py`):
 1. **Inventory.** Each route is protected by its dependency tree (an ERP sign-in through
    `get_current_user`, a print token through `get_print_user`, an installed module's installation
    token) or is on the `PUBLIC` allow-list with a reason. A new route that is neither fails the test,
-   so no route becomes public by accident.
-2. **Anonymous.** Every signed-in route answers 401 without a session.
-3. **Permissions.** A user whose role holds no permission calls every signed-in route, with random ids
-   and minimal bodies built from the OpenAPI schema. A route with a permission check in its
-   dependency tree (`require_perm`, the clinic's guards, `require_superadmin`…) must answer 401/403.
-   A route without one must refuse by itself (a 4xx), unless it is on `SIGNED_IN` (open to every
-   signed-in user, with a reason: one's own profile, pickers that return names only…) or belongs to an
-   activity prototype (`PROTOTYPES`).
-4. **No 500.** That user, then the workspace's admin, call every route: nothing answers 500, and no
+   so no route becomes public by accident. Anything else mounted (static files, the API's own docs
+   pages) is on `NOT_API_ROUTES` with a reason.
+2. **Every route checks a permission** (no database, `test_every_route_checks_a_permission_or_is_listed`).
+   A route behind a sign-in, a print token or an installation token has a permission check in its
+   dependency tree (`require_perm`, the clinic's guards, `require_superadmin`…), or is listed with a
+   reason: `SIGNED_IN` (open to every signed-in user: one's own profile, pickers that return names
+   only…) or `CHECKED_INSIDE` (the handler checks the permission, or the installation's scope, itself;
+   the entry names it). The only other exception is `PROTOTYPES`: today's activity prototypes, each
+   module with the number of its routes that check no permission. That list only shrinks: a route
+   that gains a permission lowers its module's count (a count above the routes fails too), a module at
+   0 leaves, and nothing is added. So a route in a new module, in a new activity, or added to a listed
+   prototype fails from its first commit, whatever it answers to random input. The tests prove it with
+   a router mounted the way modules are (`test_a_module_off_the_allow_list_fails`,
+   `test_a_route_added_to_a_listed_prototype_fails`).
+3. **What signup offers is productised.** No activity signup offers runs a module on `PROTOTYPES`
+   (its own modules, the ones signup turns on, its optional ones). Offered is `"offered"` in
+   `activity.json` (PLAN E1-08; an activity without the key counts as offered). Until that flag lands,
+   signup accepts every activity (`app.catalog.sectors.SECTORS`), and the 28 that run a prototype are
+   pinned in `PROTOTYPE_ACTIVITIES_AT_SIGNUP` (SYSTEM-REVIEW R7, open). That set only shrinks, and
+   must be empty once the flag is there.
+4. **Anonymous.** Every signed-in route answers 401 without a session.
+5. **Calling every route without permissions.** A user whose role holds no permission calls every
+   signed-in route, with random ids and minimal bodies built from the OpenAPI schema. A route with a
+   permission check in its dependency tree must answer 401/403; a `CHECKED_INSIDE` route must refuse
+   (a 4xx); `SIGNED_IN` routes and the prototypes' may answer.
+6. **No 500.** That user, then the workspace's admin, call every route: nothing answers 500, and no
    general module relies on the database refusing the input (an unknown id, a text too long).
-5. **Isolation.** Workspace B is filled (a sale, a customer, a supplier, a product, an expense, an
+7. **Isolation.** Workspace B is filled (a sale, a customer, a supplier, a product, an expense, an
    employee, a purchase order, ledger entries, and a record through every create route); workspace
    A's admin calls every GET route with B's ids. A record route answers 403/404, and no answer carries
    the id of any of B's rows or B's marker text.
@@ -134,13 +153,21 @@ changes or reveals data. Only when it is meant for everyone:
 - without a session: add `("GET", "/path/{param}")` to `PUBLIC` with the reason and how the route
   protects itself (a signed token, a secret header, a rate limit), and bind no workspace's data;
 - for every signed-in user: add it to `SIGNED_IN` with the reason, and return nothing sensitive
-  (balances, costs, salaries, phone numbers of customers: only to who holds the permission).
+  (balances, costs, salaries, phone numbers of customers: only to who holds the permission);
+- when the permission can only be checked in the handler (it depends on the record, like a print
+  document's branch or an installed module's screen): add it to `CHECKED_INSIDE`, naming the check.
 A route that must not be called with generated input goes in `SKIP` with the reason. The lists are
 checked too: an entry for a route that no longer exists, or that gained a permission, fails.
+
+**A new activity or module** passes from day one: its modules declare permissions in their manifests
+and every route checks one. Never add it to `PROTOTYPES`, never raise a count there, and never offer at
+signup an activity that runs a module on that list: give the prototype's routes permissions first,
+then lower or remove its entry.
 
 **Activities' modules** (gym, hotel, logistics…, outside the production plan for now) answer only
 workspaces that use the activity: `require_activity` is added when the module's router is mounted
 (`system_api/router.py`) unless all its signed-in routes already check their module. Inside such a
-workspace they check no permission yet (their manifests declare none): a known limit.
+workspace the ones on `PROTOTYPES` (33 modules, 372 routes on 25 Dec 2026) check no permission yet
+(their manifests declare none): a known limit (SYSTEM-REVIEW R7), which may only shrink.
 
-**Not swept:** workspace upload files are served by the `/uploads/{path}` readback route, which is swept: it checks the ERP session and the owning module's permission inside, and answers anonymous requests only for the current sign-in branding. Also not swept: the community modules' records (their permission is checked per screen inside the route and needs an installed package), and the owner, admin and website APIs.
+**Not swept:** workspace upload files are served by the `/uploads/{path}` readback route, which is swept: it checks the ERP session and the owning module's permission inside, and answers anonymous requests only for the current sign-in branding. Also not called with real records: the community modules' screens (on `CHECKED_INSIDE`: their permission is checked per screen inside the route and needs an installed package). Not swept at all: the owner, admin and website APIs.
