@@ -91,6 +91,7 @@ export const SECTOR_OPTIONS = [
   
   // Phase 3: Service-Based Systems
   { value: "healthcare", label: "عيادات ومراكز طبية ومستشفيات (Healthcare)", desc: "ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي" },
+  { value: "dental", label: "عيادة أسنان (Dental clinic)", desc: "ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة" },
   { value: "legal", label: "مكاتب ومؤسسات المحاماة (Law Firm)", desc: "إدارة القضايا، مواعيد الجلسات، وسجلات أموال العملاء وحسابات الأمانة" },
   { value: "travel", label: "وكالات السياحة والسفر (Travel Agency)", desc: "برامج سياحية، حجوزات طيران وفنادق، وفواتير موحدة للمجموعات" },
   { value: "hotel", label: "فنادق، منتجعات، وضيافة (Hotels & Resorts)", desc: "حجوزات، غرف، فواتير إقامة، وتدقيق ليلي ومطاعم فندقية" },
@@ -179,6 +180,7 @@ export const SECTOR_PRIMARY_ROUTES: Record<string, string> = {
   petroleum: "/oil",
   retail: "/pos",
   electronics: "/pos",
+  dental: "/clinic",
   plumbing: "/pos",
 };
 
@@ -415,6 +417,13 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
     { id: "purchases", label: "المشتريات وقطع الغيار", desc: "توريدات الموردين وقطع الغيار وفواتير الشراء", badge: "مشتريات", defaultChecked: true },
     { id: "finance", label: "الخزينة والمالية", desc: "الخزينة والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
   ],
+  dental: [
+    { id: "healthcare_clinic", label: "ملفات المرضى والمواعيد", desc: "ملف لكل مريض بالحساسيات والأمراض المزمنة والتأمين، ومواعيد الكشف بجدول كل طبيب", badge: "أساسي", defaultChecked: true },
+    { id: "helpdesk", label: "العلاجات وأسعارها", desc: "العلاجات اللي بتعرضها على موقع العيادة بسعر يبدأ من، واستفسارات المرضى عنها", badge: "علاجات", defaultChecked: true },
+    { id: "website", label: "موقع العيادة", desc: "صفحات العيادة وعلاجاتها، وزرار واتساب واتصال للمرضى", badge: "موقع", defaultChecked: true },
+    { id: "finance", label: "الخزينة والإيرادات", desc: "تحصيل الكشوفات والعلاجات، والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
+    { id: "hr", label: "الأطباء والمساعدين", desc: "ملفات الفريق والحضور والمرتبات", badge: "فريق", defaultChecked: true },
+  ],
   retail: [
     { id: "pos", label: "نقطة بيع سريعة وباركود (Retail POS)", desc: "كاشير سريع، موازين إلكترونية، اختصارات سريعة وفواتير لحظية", badge: "كاشير", defaultChecked: true },
     { id: "inventory", label: "إدارة المخزون ونواقص الرفوف", desc: "أرصدة لحظية، تنبيهات حد الطلب، التحويلات بين الفروع، والجرد", badge: "مخزون", defaultChecked: true },
@@ -493,6 +502,7 @@ export const DEPLOYMENT_MODES = [
 
 export const SECTOR_BADGES: Record<string, string> = {
   healthcare: "عيادات ومستشفيات",
+  dental: "عيادة أسنان",
   restaurant: "مطاعم وضيافة",
   pharmacy: "صيدلية ومستلزمات",
   school: "مدارس وأكاديميات",

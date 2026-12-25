@@ -99,6 +99,12 @@ Turns on: `services`, `finance`, `hr`, `helpdesk`. Adapts: `helpdesk`.
 |---|---|---|---|
 | `services` | Professional Services | **active** | عروض الأسعار، عقود المشاريع، المطالبات والفوترة الزمنية، ومتابعة تسليمات العملاء. |
 
+## Dental clinic (`dental`, health)
+
+ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة
+
+Turns on: `healthcare_clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `healthcare_clinic`, `helpdesk`.
+
 ## E-commerce (`ecommerce`, commerce)
 
 ربط المتاجر، مزامنة المخزون اللحظية، وتجهيز الشحنات
