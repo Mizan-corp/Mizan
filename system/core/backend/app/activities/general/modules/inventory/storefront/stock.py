@@ -13,6 +13,8 @@ property of the product that every shop has, so it cannot depend on which
 activity variant a workspace runs (an `extra` key only exists where a variant
 or the workspace declares that field).
 """
+import uuid
+
 from sqlalchemy import case, func, select
 
 from app.activities.general.modules.inventory.models.product import Product
@@ -108,3 +110,48 @@ async def below_zero(db, tenant_id, product_ids) -> list[dict]:
     names = dict((await db.execute(select(Product.id, Product.name).where(
         Product.tenant_id == tenant_id, Product.id.in_(neg)))).all())
     return [{"product_id": str(pid), "name": names.get(pid) or "", "qty": int(balances[pid])} for pid in neg]
+
+
+def lead_of(available, qty: int, days_min, days_max) -> dict | None:
+    """How long one line takes to get ready before it can leave the shop: None when `qty` is
+    served from stock; the product's preparation time ({"days_min", "days_max"}) when it is sold
+    without stock (not counted, or counted below `qty`); {"unknown": True} when that time was
+    never set, so no day is promised for it (sf3 trial: «متاح بالطلب» items promised the
+    in-stock 1–2 days while the shop needs 2–4 or 2–5 for them)."""
+    if available is not None and available >= qty:
+        return None
+    if days_min is None and days_max is None:
+        return {"unknown": True}
+    lo = days_min if days_min is not None else days_max
+    hi = days_max if days_max is not None else days_min
+    return {"days_min": int(lo), "days_max": int(hi)}
+
+
+def longest(leads) -> dict | None:
+    """The lead of an order: its slowest line, or unknown when any line's time is unknown."""
+    leads = [x for x in leads if x]
+    if not leads:
+        return None
+    if any(x.get("unknown") for x in leads):
+        return {"unknown": True}
+    return {"days_min": max(x["days_min"] for x in leads), "days_max": max(x["days_max"] for x in leads)}
+
+
+async def order_lead(db, tenant_id, lines) -> dict | None:
+    """`lead_of` for an order: `lines` are (product id, quantity)."""
+    wanted: dict = {}
+    for pid, qty in lines:
+        try:
+            key = uuid.UUID(pid) if isinstance(pid, str) else pid
+        except ValueError:
+            continue
+        wanted[key] = wanted.get(key, 0) + max(int(qty or 0), 0)
+    if not wanted:
+        return None
+    rows = (await db.execute(select(Product.id, Product.stock_status, Product.lead_days_min,
+                                    Product.lead_days_max).where(
+        Product.tenant_id == tenant_id, Product.id.in_(list(wanted))))).all()
+    tracked = [r.id for r in rows if r.stock_status == "tracked"]
+    balances = dict((await db.execute(_balance_query(tenant_id, tracked))).all()) if tracked else {}
+    return longest(lead_of(int(balances.get(r.id) or 0) if r.stock_status == "tracked" else None,
+                           wanted[r.id], r.lead_days_min, r.lead_days_max) for r in rows)

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -92,6 +92,10 @@ class Product(TenantScoped, Base):
     # shop's own warranty line; empty: the shop's line, if any.
     warranty: Mapped[str | None] = mapped_column(String(160), nullable=True)
     warranty_en: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    # How long it takes to get ready when sold without stock, in days (from-to): its delivery
+    # window on the site is this plus the zone's days. Both None: no day is promised for it.
+    lead_days_min: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    lead_days_max: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     # Extra descriptive fields from the original system
     company: Mapped[str | None] = mapped_column(String(128), nullable=True)
     size: Mapped[str | None] = mapped_column(String(64), nullable=True)

@@ -13,7 +13,7 @@ export const DELIVERY_STRINGS:Record<string,string>={
  'خلاص':'Done',
  'اسم المنطقة':'Area name',
  'بيوصل في (أقل عدد أيام)':'Arrives in (fewest days)','لحد (أكتر عدد أيام)':'Up to (most days)',
- 'اختياري: لو كتبته بيظهر للعميل «يصلك خلال 1–2 يوم». 0 يعني في نفس اليوم.':'Optional: when filled in, customers see “Arrives in 1–2 days”. 0 means the same day.',
+ 'اختياري: لو كتبته بيظهر للعميل «يصلك خلال 1–2 أيام». 0 يعني في نفس اليوم.':'Optional: when filled in, customers see “Arrives in 1–2 days”. 0 means the same day.',
  'مدة التوصيل عدد أيام من 0 لـ 60، أو سيبها فاضية.':'Delivery time is a number of days from 0 to 60, or leave it empty.',
  'أقل مدة توصيل لازم تكون أقل من أو قد أطول مدة.':'The fewest days must not be more than the most days.',
  'العنوان بالإنجليزي (اختياري)':'Address in English (optional)',

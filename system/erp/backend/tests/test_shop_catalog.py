@@ -173,3 +173,56 @@ async def test_the_import_fills_brand_previous_price_and_specs_and_undo_puts_the
     assert await _one(env, "SELECT value FROM product_attributes WHERE product_id = :p", p=pid) == "8"
     row = (await _sql(env, "SELECT brand_id, compare_at_price FROM products WHERE id = :p", p=pid))[0]
     assert (row.brand_id, row.compare_at_price) == (None, None)
+
+
+async def test_the_preparation_time_when_sold_without_stock_through_the_form_and_the_import():
+    # sf3 trial: «مدة التجهيز لو مش متوفر», from-to days; one number alone is that many days.
+    env = await _workspace()
+    h, pid = env["h"], env["product"]
+    days = lambda j: (j["lead_days_min"], j["lead_days_max"])  # noqa: E731
+    async with _client() as c:
+        r = await c.put(f"/products/{pid}", json={"lead_days_min": 2, "lead_days_max": 4}, headers=h)
+        assert r.status_code == 200 and days(r.json()) == (2, 4), r.text
+        assert days((await c.put(f"/products/{pid}", json={"name": "ماوس"}, headers=h)).json()) == (2, 4)
+        assert days((await c.put(f"/products/{pid}", json={"lead_days_max": 3}, headers=h)).json()) == (3, 3)
+        assert (await c.put(f"/products/{pid}", json={"lead_days_min": 5, "lead_days_max": 2},
+                            headers=h)).status_code == 422
+        assert (await c.put(f"/products/{pid}", json={"lead_days_min": 91}, headers=h)).status_code == 422
+        assert days((await c.put(f"/products/{pid}", json={"clear_lead_days": True}, headers=h)).json()) == (None, None)
+        new = await c.post("/products", json={"name": "كيبورد", "retail_price": "500", "lead_days_min": 1},
+                           headers=h)
+        assert new.status_code in (200, 201) and days(new.json()) == (1, 1), new.text
+
+        await _sql(env, "UPDATE products SET barcode = 'B100' WHERE id = :p", p=pid)
+        bad = _xlsx(["الاسم", "الباركود", "السعر", "مدة التجهيز لو مش متوفر"],
+                    [["ماوس لوجيتك", "B100", "265", "٢ لـ ٤"], ["سماعة", "S1", "300", "قريب"],
+                     ["شاشة", "M1", "5000", "5-2"]])
+        out = (await c.post("/products/import/preview", files={"file": ("list.xlsx", bad, XLSX)},
+                            data={"settings": json.dumps({})}, headers=h)).json()
+        assert out["counts"]["errors"] == 2, out
+        assert all("«مدة التجهيز لو مش متوفر»" in i["message"] for i in out["issues"] if i["kind"] == "error")
+        good = _xlsx(["الاسم", "الباركود", "السعر", "مدة التجهيز"], [["ماوس لوجيتك", "B100", "265", "٢ لـ ٤ أيام"],
+                                                                 ["سماعة", "S1", "300", "3"]])
+        r = await c.post("/products/import/run", files={"file": ("list.xlsx", good, XLSX)},
+                         data={"settings": json.dumps({})}, headers=h)
+        assert r.status_code == 200 and r.json()["committed"], r.text
+        batch = r.json()["batch_id"]
+    row = (await _sql(env, "SELECT lead_days_min, lead_days_max FROM products WHERE id = :p", p=pid))[0]
+    assert tuple(row) == (2, 4)
+    made = (await _sql(env, "SELECT lead_days_min, lead_days_max FROM products WHERE barcode = 'S1'"))[0]
+    assert tuple(made) == (3, 3)
+    async with _client() as c:
+        assert (await c.post(f"/products/import/history/{batch}/undo", headers=h)).status_code == 200
+    row = (await _sql(env, "SELECT lead_days_min, lead_days_max FROM products WHERE id = :p", p=pid))[0]
+    assert tuple(row) == (None, None)
+
+
+def test_the_import_reads_the_days_as_people_write_them():
+    from app.activities.general.modules.inventory.services.importing import parse_lead_days
+
+    for text, want in (("3", (3, 3)), ("2 لـ 4", (2, 4)), ("2-4", (2, 4)), ("٢ إلى ٤", (2, 4)), ("2–5 أيام", (2, 5)),
+                       ("من 1 ل 3", (1, 3)), ("2 to 4 days", (2, 4)), ("0", (0, 0))):
+        assert parse_lead_days(text) == want, text
+    for text in ("قريب", "5-2", "91", "2 لـ 100", "", "-3"):
+        with pytest.raises(ValueError):
+            parse_lead_days(text)

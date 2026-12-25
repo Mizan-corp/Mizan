@@ -187,7 +187,14 @@ export function createSimpleClient(options: { baseUrl: string; fetchImpl?: Fetch
       call<ProductChanges>('PUT', `${inv}/simple/products`, { consent_version: consentVersion, wording: PRODUCTS_WORDING, changes }),
     setDisplay: (consentVersion: string, value: { show_prices: boolean; show_images: boolean; currency?: string | null }) =>
       call<ProductSwitches>('PUT', `${inv}/simple/display`, { consent_version: consentVersion, wording: PRODUCTS_WORDING, ...value }),
+    /** Selling without stock for the whole shop (sf3 trial): the counts, and the one action. */
+    backorder: () => call<BackorderView>('GET', `${inv}/simple/backorder`),
+    setBackorder: (days: { days_min: number | null; days_max: number | null }) =>
+      call<BackorderView & { changed: number }>('PUT', `${inv}/simple/backorder`, days),
   };
 }
+
+/** Active products; those allowed to sell without stock; those counting stock; those with a preparation time. */
+export type BackorderView = { products: number; allowed: number; tracked: number; with_days: number };
 
 export type SimpleClient = ReturnType<typeof createSimpleClient>;

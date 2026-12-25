@@ -75,11 +75,18 @@ describe("the product form's website part", () => {
     fireEvent.change(document.getElementById("f-product-compare_at_price")!, { target: { value: "20000" } });
     fireEvent.change(await screen.findByLabelText("الرامات (GB)"), { target: { value: "16" } });
     fireEvent.change(screen.getByLabelText("RAM (English)"), { target: { value: "16" } });
+    // sf3 trial: "800 DPI" typed in the Arabic box reads left to right, not «DPI 800»; empty, the
+    // box stays right to left for its Arabic placeholder.
+    expect(screen.getByLabelText("الرامات (GB)").getAttribute("dir")).toBe("auto");
+    expect(screen.getByLabelText("الشاشة").getAttribute("dir")).toBe("rtl");
+    fireEvent.change(document.getElementById("f-product-lead_days")!, { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("مدة التجهيز: إلى"), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
     await waitFor(() => expect(state.put).toHaveBeenCalledWith(`/products/${NEW}/specs`, {
       values: [{ attribute_id: RAM.id, value: "16", value_en: "16" }] }));
-    expect(state.post).toHaveBeenCalledWith("/products", expect.objectContaining({ brand_id: BRAND, compare_at_price: "20000" }));
-  });
+    expect(state.post).toHaveBeenCalledWith("/products", expect.objectContaining({ brand_id: BRAND, compare_at_price: "20000",
+      lead_days_min: 2, lead_days_max: 4 }));
+  }, 15_000); // the whole form, typed field by field: already ~4.5 s on a quiet machine
 
   it("adds a new brand from the field itself", async () => {
     serve();
@@ -109,7 +116,8 @@ describe("the product form's website part", () => {
     fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
     await waitFor(() => expect(state.put).toHaveBeenCalledWith(`/products/${P1}/specs`, { values: [
       { attribute_id: RAM.id, value: "16", value_en: null }, { attribute_id: SCREEN.id, value: "15.6", value_en: null }] }));
-    expect(state.put).toHaveBeenCalledWith(`/products/${P1}`, expect.objectContaining({ clear_brand: true, clear_compare_at: true }));
+    expect(state.put).toHaveBeenCalledWith(`/products/${P1}`, expect.objectContaining({ clear_brand: true, clear_compare_at: true,
+      clear_lead_days: true }));
   });
 
   it("writes every spec with an Arabic value, in the specs' order, and drops empty ones", () => {

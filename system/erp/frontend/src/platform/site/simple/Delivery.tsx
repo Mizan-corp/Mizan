@@ -63,7 +63,7 @@ export function DeliverySheet({client,view,onChange,onClose}:{client:DeliveryCli
      <label className="sm-field"><span>{t('لحد (أكتر عدد أيام)')}</span>
       <input className="sm-inp" dir="ltr" inputMode="numeric" placeholder="2" value={editing.draft.days_max??''} onChange={e=>setEditing({...editing,draft:{...editing.draft,days_max:e.target.value}})}/></label>
     </div>
-    <p className="sm-hint">{t('اختياري: لو كتبته بيظهر للعميل «يصلك خلال 1–2 يوم». 0 يعني في نفس اليوم.')}</p>
+    <p className="sm-hint">{t('اختياري: لو كتبته بيظهر للعميل «يصلك خلال 1–2 أيام». 0 يعني في نفس اليوم.')}</p>
     <label className="sm-shop-show"><span className="sm-tgl"><input type="checkbox" role="switch" checked={editing.draft.active} onChange={e=>setEditing({...editing,draft:{...editing.draft,active:e.target.checked}})}/><span/></span>
      <span><b>{t('شغّالة')}</b><small>{editing.draft.active?t('بتظهر للعميل وهو بيطلب.'):t('مقفولة: مش بتظهر للعميل.')}</small></span></label>
     {problem&&editing.draft.name&&<p className="sm-err" role="alert">{problem}</p>}

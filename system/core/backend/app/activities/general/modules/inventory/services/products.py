@@ -528,6 +528,8 @@ async def update_product(
         await _check_brand_exists(db, payload["brand_id"])
     if payload.pop("clear_compare_at", False) and "compare_at_price" not in payload:
         payload["compare_at_price"] = None
+    if payload.pop("clear_lead_days", False) and "lead_days_min" not in payload:
+        payload["lead_days_min"] = payload["lead_days_max"] = None
     if payload.get("subcategory_id"):
         # The subcategory decides the category; the two are always consistent.
         payload["category_id"] = await _filing_category(db, payload["subcategory_id"], None)

@@ -135,14 +135,121 @@ async def view(db: AsyncSession) -> dict:
     return {"zones": [zone_view(z) for z in await zones(db)], "pickup": await pickup(db)}
 
 
-async def checkout_options(db: AsyncSession) -> dict | None:
+async def checkout_options(db: AsyncSession, lead: dict | None = None) -> dict | None:
     """What the checkout offers: the active zones (in the owner's order) and pickup. None when
-    there is neither, and the checkout stays delivery with no fee."""
+    there is neither, and the checkout stays delivery with no fee.
+
+    `lead` is how long the order takes to get ready before it can leave (`order_lead`): with it,
+    each zone's days are the order's delivery window (`with_lead`), so every page that prints a
+    zone's days prints the window, and the options carry `lead` for the pickup line."""
     active = await zones(db, active_only=True)
     shop = await pickup(db)
     if not active and not shop["enabled"]:
         return None
-    return {"zones": [zone_view(z) for z in active], "pickup": shop if shop["enabled"] else None}
+    out = {"zones": [with_lead(zone_view(z), lead) for z in active], "pickup": shop if shop["enabled"] else None}
+    if lead:
+        out["lead"] = lead
+    return out
+
+
+async def order_lead(db: AsyncSession, tenant_id, lines) -> dict | None:
+    """How long an order of `lines` ((product id, quantity), ...) takes to get ready: None when
+    every line is served from stock (inventory.storefront.stock.order_lead)."""
+    from app.activities.general.modules.inventory.storefront.stock import order_lead as _lead
+
+    return await _lead(db, tenant_id, lines)
+
+
+# ── Delivery days, as the shop's pages say them (sf3 trial) ─────────────────────────────────
+
+PHONE_DELIVERY = ("ميعاد التوصيل بنأكده معاك في التليفون", "We confirm the delivery date with you by phone")
+PHONE_PICKUP = ("ميعاد الاستلام بنأكده معاك في التليفون", "We confirm the pickup date with you by phone")
+
+
+def _ar(lang) -> bool:
+    return str(lang or "").split("-")[0] == "ar"
+
+
+def _days(days_min, days_max) -> tuple[int, int] | None:
+    try:
+        lo = int(days_min) if days_min is not None else None
+        hi = int(days_max) if days_max is not None else lo
+    except (TypeError, ValueError):
+        return None
+    if lo is None and hi is None:
+        return None
+    lo = hi if lo is None else lo
+    return (lo, hi) if lo <= hi else (hi, lo)
+
+
+def days_span(lo: int, hi: int, lang: str) -> str:
+    """A number of days the way allwirya.live writes it: «يوم»، «يومين»، «3 أيام»، «11 يوم»، and a
+    range «1–2 أيام» / «10–14 يوم» (the noun agrees with the last number); "1 day", "1–2 days"."""
+    if not _ar(lang):
+        return f"{lo}\u2013{hi} days" if lo != hi else ("1 day" if hi == 1 else f"{hi} days")
+    noun = "أيام" if hi <= 10 else "يوم"
+    if lo != hi:
+        return f"{lo}\u2013{hi} {noun}"
+    if hi == 1:
+        return "يوم"
+    if hi == 2:
+        return "يومين"
+    return f"{hi} {noun}"
+
+
+def days_text(days_min, days_max, lang: str) -> str:
+    """How long a delivery takes; "" when not said. «يصلك في نفس اليوم», «يصلك خلال يومين»,
+    «يصلك خلال 1–2 أيام»; "Arrives the same day", "Arrives in 1–2 days"."""
+    d = _days(days_min, days_max)
+    if d is None:
+        return ""
+    lo, hi = d
+    ar = _ar(lang)
+    if hi == 0:
+        return "يصلك في نفس اليوم" if ar else "Arrives the same day"
+    if lo == 0 and hi == 1:
+        return "يصلك في نفس اليوم أو تاني يوم" if ar else "Arrives the same or the next day"
+    lo = lo or hi
+    return (f"يصلك خلال {days_span(lo, hi, lang)}" if ar else f"Arrives in {days_span(lo, hi, lang)}")
+
+
+def with_lead(zone: dict, lead: dict | None) -> dict:
+    """The zone as an order that needs `lead` sees it: its days are the preparation time plus the
+    zone's own (2–4 = 1–2 to get ready + 1–2 on the road). A preparation time nobody set promises
+    no day: the days go and `by_phone` says the date is confirmed by phone. A zone without days
+    stays without days."""
+    if not lead:
+        return zone
+    out = dict(zone)
+    if lead.get("unknown"):
+        out["days_min"] = out["days_max"] = None
+        out["by_phone"] = True
+        return out
+    d = _days(zone.get("days_min"), zone.get("days_max"))
+    if d is not None:
+        out["days_min"], out["days_max"] = d[0] + int(lead["days_min"]), d[1] + int(lead["days_max"])
+    return out
+
+
+def zone_days_text(zone: dict, lang: str) -> str:
+    """The days line under a zone: the window, or that the date is confirmed by phone."""
+    if zone.get("by_phone"):
+        return PHONE_DELIVERY[0 if _ar(lang) else 1]
+    return days_text(zone.get("days_min"), zone.get("days_max"), lang)
+
+
+def pickup_days_text(lead: dict | None, lang: str) -> str:
+    """When an order that needs `lead` can be picked up; "" when it is ready at once."""
+    if not lead:
+        return ""
+    if lead.get("unknown"):
+        return PHONE_PICKUP[0 if _ar(lang) else 1]
+    lo, hi = int(lead["days_min"]), int(lead["days_max"])
+    if hi == 0:
+        return ""
+    lo = lo or hi
+    return (f"جاهز للاستلام خلال {days_span(lo, hi, lang)}" if _ar(lang)
+            else f"Ready to pick up in {days_span(lo, hi, lang)}")
 
 
 def zone_fee(zone: dict, subtotal: Decimal) -> Decimal:

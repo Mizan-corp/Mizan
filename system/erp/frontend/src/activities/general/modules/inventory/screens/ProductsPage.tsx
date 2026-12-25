@@ -26,7 +26,7 @@ import { type ProductRow, useCategories, useSubcategories } from "@activities/ge
 import { imageSrc, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
-import { BackorderSwitch, TrackingSwitch } from "@activities/general/modules/inventory/components/ProductSwitches";
+import { LeadDaysField, BackorderSwitch, TrackingSwitch, leadDaysBody, leadDaysProblem } from "@activities/general/modules/inventory/components/ProductSwitches";
 import {
   BrandField, CatalogSettings, GalleryField, SpecsField, saveProductSpecs, specDraft, uploadExtraImage, useProductSpecs, useSpecs,
   type SpecDraft,
@@ -41,10 +41,11 @@ interface Product extends ProductRow {
   size?: string | null; name_en?: string | null; description?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
   allow_backorder?: boolean;
   brand_id?: string | null; compare_at_price?: string | null; warranty?: string | null; warranty_en?: string | null;
+  lead_days_min?: number | null; lead_days_max?: number | null;
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", warranty: "", warranty_en: "", brand_id: "", compare_at_price: "" };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", warranty: "", warranty_en: "", lead_days_min: "", lead_days_max: "", brand_id: "", compare_at_price: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -82,6 +83,7 @@ export default function ProductsPage() {
   const layout = useRecordForm("product");
   const vat = useVat();
   const missing = missingRequired(layout.data, extra);
+  const daysProblem = leadDaysProblem(form.lead_days_min, form.lead_days_max);
   const cats = useCategories();
   const subs = useSubcategories();
   const subName = new Map((subs.data ?? []).map((s) => [s.id, s.name]));
@@ -112,6 +114,8 @@ export default function ProductsPage() {
       cost_price: p.cost_price ?? "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
       brand_id: p.brand_id ?? "", compare_at_price: p.compare_at_price ?? "",
       warranty: p.warranty ?? "", warranty_en: p.warranty_en ?? "",
+      lead_days_min: p.lead_days_min == null ? "" : String(p.lead_days_min),
+      lead_days_max: p.lead_days_max == null ? "" : String(p.lead_days_max),
     });
     setExtra(p.extra ?? {});
     setPicture(null);
@@ -143,6 +147,7 @@ export default function ProductsPage() {
       else if (editing?.id) body.clear_brand = true;
       if (form.compare_at_price !== "" && Number(form.compare_at_price) > 0) body.compare_at_price = form.compare_at_price;
       else if (editing?.id) body.clear_compare_at = true;
+      Object.assign(body, leadDaysBody(form.lead_days_min, form.lead_days_max, !!editing?.id));
       // The pair is always sent whole: clearing one clears the other, so a product can never keep a
       // subcategory that belongs to a category it is no longer filed under.
       if (editing?.id && !form.category_id) body.clear_category = true;
@@ -391,7 +396,7 @@ export default function ProductsPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!save.isPending && form.name && form.retail_price && !missing.length) save.mutate();
+            if (!save.isPending && form.name && form.retail_price && !missing.length && !daysProblem) save.mutate();
           }}
           className="flex flex-col gap-3"
         >
@@ -439,6 +444,10 @@ export default function ProductsPage() {
                 <BackorderSwitch id="f-product-allow_backorder" value={form.allow_backorder}
                                  onChange={(v) => setForm({ ...form, allow_backorder: v })} />
               ),
+              lead_days: (
+                <LeadDaysField id="f-product-lead_days" min={form.lead_days_min} max={form.lead_days_max}
+                                    onChange={(lo, hi) => setForm({ ...form, lead_days_min: lo, lead_days_max: hi })} />
+              ),
               brand_id: <BrandField id="f-product-brand_id" value={form.brand_id} onChange={(v) => setForm({ ...form, brand_id: v })} />,
               compare_at_price: (
                 <Input id="f-product-compare_at_price" className="num" inputMode="decimal" value={form.compare_at_price}
@@ -481,7 +490,7 @@ export default function ProductsPage() {
           <Button
             type="submit"
             className="w-full h-10 font-bold"
-            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0}
+            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem}
           >
             {save.isPending ? <Spinner /> : "حفظ الصنف"}
           </Button>

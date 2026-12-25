@@ -651,6 +651,11 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
             "subtotal": str(total), "currency": currency}
 
 
+def _cart_lines(cart) -> list[tuple[str, int]]:
+    """(product id, quantity) of a visitor cart's lines."""
+    return [(x["id"], x["qty"]) for x in (cart or {}).get("lines") or [] if isinstance(x, dict)]
+
+
 def _has_bound_node(node) -> bool:
     """Any data binding/provider node anywhere in the tree."""
     if isinstance(node, dict):
@@ -904,14 +909,15 @@ def _page_language(titles, lang_override: str | None) -> str:
     return default_lang
 
 
-_LISTING_KEYS = frozenset({"q", "cat", "brand", "min", "max", "stock", "p"})
+_LISTING_KEYS = frozenset({"q", "cat", "brand", "min", "max", "stock", "p", "sort"})
 
 
 def _tidy_query(request: Request) -> str | None:
     """The address without the empty fields a GET filter form sends (?q=&min=&max=), or None when
     it has none. The shop's filter and search forms submit every field, so a visitor who ticks one
     brand lands on "?q=&brand=logitech&min=&max=" (sf2 trial); one redirect gives the address a
-    visitor can read and share. Only the listing's own keys are touched, and page one has no "p".
+    visitor can read and share. Only the listing's own keys are touched, page one has no "p", and
+    the default order has no "sort" (the phone filter sheet sends its sort box: sf3 trial).
     """
     url = getattr(request, "url", None)
     raw = url.query if url is not None else ""
@@ -919,7 +925,8 @@ def _tidy_query(request: Request) -> str | None:
         return None
     pairs = parse_qsl(raw, keep_blank_values=True)
     kept = [(k, v) for k, v in pairs
-            if not (k in _LISTING_KEYS and (not v.strip() or (k == "p" and v.strip() == "1")))]
+            if not (k in _LISTING_KEYS and (not v.strip() or (k == "p" and v.strip() == "1")
+                                            or (k == "sort" and v.strip() == "new")))]
     if len(kept) == len(pairs):
         return None
     return urlencode(kept)
@@ -988,12 +995,13 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     # The checkout's delivery choices (ADR-020 P2-D4): the active zones with the fee each would
     # cost for this cart, and pickup. None keeps the checkout as it was (no zone, no pickup).
     if checkout is not None and _find_cart(tree, "checkout") is not None:
-        from app.platform.site.delivery import checkout_options, zone_fee
-        options = await checkout_options(db)
+        from app.platform.site.delivery import checkout_options, order_lead, zone_fee
+        basket = cart_data if cart_data and "subtotal" in cart_data else (
+            await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {})
+        # Each zone's days are this cart's window: lines sold without stock add their preparation time.
+        options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(basket)))
         if options is not None:
             from decimal import Decimal
-            basket = cart_data if cart_data and "subtotal" in cart_data else (
-                await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {})
             subtotal = Decimal(str(basket.get("subtotal") or "0"))
             currency = basket.get("currency") or "EGP"
             for zone in options["zones"]:
@@ -1011,8 +1019,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             checkout["confirmation"] = await _order_confirmation(db, cart_cookie, ordered, ctx.language,
                                                                  checkout.get("order_token"))
     if cart_data is not None and cart_data.get("lines") and _storefront_of(settings_value) is not None:
-        from app.platform.site.delivery import checkout_options
-        options = await checkout_options(db)
+        from app.platform.site.delivery import checkout_options, order_lead
+        options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(cart_data)))
         if options is not None:
             from decimal import Decimal
             from app.platform.site.delivery import zone_fee

@@ -101,5 +101,46 @@ class ProductsAllowBackorderMigration(unittest.TestCase):
         self.assertIn("extra->>'allow_backorder'", sql)
 
 
+
+class ProductLeadDaysFieldTests(unittest.TestCase):
+    """sf3 trial: «مدة التجهيز لو مش متوفر», the days a product sold without stock takes to get
+    ready; the site adds them to the delivery days (site/delivery.with_lead)."""
+
+    def test_the_form_declares_it_right_after_the_switch(self):
+        keys = [f["key"] for f in forms()["product"]["fields"]]
+        self.assertEqual(keys.index("lead_days"), keys.index(KEY) + 1)
+        self.assertEqual(dict((f["key"], f) for f in forms()["product"]["fields"])["lead_days"]["label"],
+                         "مدة التجهيز لو مش متوفر")
+
+    def test_two_columns_the_api_sets_and_reads(self):
+        for col in ("lead_days_min", "lead_days_max"):
+            self.assertIn(col, Product.__table__.columns)
+            self.assertIn(col, ProductCreate.model_fields)
+            self.assertIn(col, ProductUpdate.model_fields)
+            self.assertIn(col, ProductOut.model_fields)
+        self.assertIn("clear_lead_days", ProductUpdate.model_fields)
+
+    def test_one_number_is_that_many_days_and_the_range_is_in_order(self):
+        from pydantic import ValidationError
+
+        one = ProductUpdate(lead_days_max=3)
+        self.assertEqual((one.lead_days_min, one.lead_days_max), (3, 3))
+        self.assertIn("lead_days_min", one.model_dump(exclude_unset=True))
+        self.assertEqual(ProductUpdate().model_dump(exclude_unset=True), {})
+        with self.assertRaises(ValidationError):
+            ProductUpdate(lead_days_min=4, lead_days_max=2)
+        with self.assertRaises(ValidationError):
+            ProductCreate(name="x", lead_days_min=91)
+
+    def test_the_migration_is_appended_and_idempotent(self):
+        from app.db.migrations import MIGRATIONS
+
+        names = [name for name, _ in MIGRATIONS]
+        self.assertGreater(names.index("v160_product_lead_days"), names.index("v155_site_document"))
+        sql = dict(MIGRATIONS)["v160_product_lead_days"]
+        self.assertEqual(sql.count("ADD COLUMN IF NOT EXISTS lead_days_"), 2)
+        self.assertEqual(sql.count("BETWEEN 0 AND 90"), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

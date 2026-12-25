@@ -136,6 +136,16 @@ export const EDIT_STRINGS:Record<string,string>={
  'وضع متقدّم للصفحة دي':'Advanced mode for this page','الاستوديو الكامل على الصفحة دي بالظبط':'The full Studio, on exactly this page',
  'ارجع لصفحة موقعك':'Back to your site','الصفحات والنشر والإعدادات':'Pages, publishing and settings',
  'اعرض الشرح تاني':'Show the tip again','لغة الشاشة':'Screen language',
+ // selling without stock for every product (BackorderCard, sf3 trial)
+ 'البيع لو مش متوفر':'Selling when out of stock',
+ '{allowed} من {n} منتج مسموح بيعهم لو خلصوا من المخزن.':'{allowed} of {n} products may be sold when they run out.',
+ 'المنتجات اللي مش بتعد مخزونها بتتباع «بالطلب» على طول؛ الإذن ده بيفرق للي بتعد مخزونها ({n}).':'Products whose stock you don’t count are always sold “on order”; this matters for those you count ({n}).',
+ 'مدة التجهيز لو مش متوفر (اختياري)':'Preparation time when out of stock (optional)',
+ 'لـ':'to','أيام':'days',
+ 'الموقع بيضيفها على أيام التوصيل. لو كتبتها هنا بتتكتب لكل المنتجات؛ فاضية: كل منتج بمدته.':'The site adds it to the delivery days. Written here it is set on every product; empty, each keeps its own.',
+ 'اسمح بالبيع لو مش متوفر لكل المنتجات ({n})':'Allow selling when out of stock for all products ({n})',
+ 'اتغيّر {n} منتج ✓':'{n} products changed ✓',
+ 'مدة التجهيز عدد أيام من 0 لـ 90، و«من» أقل من «إلى» أو زيها.':'The preparation time is days from 0 to 90, the first no more than the second.',
 };
 addStrings(EDIT_STRINGS);
 

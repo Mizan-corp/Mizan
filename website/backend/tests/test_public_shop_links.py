@@ -257,6 +257,14 @@ class TheFilterAddressIsTidied(_Base):
         self.assertIsNone(tidy(self.request("")))
         self.assertIsNone(tidy(self.request("form_sent=&brand=hp")))   # not a listing field: kept
 
+    def test_the_default_order_leaves_the_address(self):
+        # sf3 trial: the phone filter sheet sends its sort box, so ticking one brand there landed
+        # on "?sort=new&brand=logitech" while the desktop's filter form gave "?brand=logitech".
+        tidy = pp._tidy_query
+        self.assertEqual(tidy(self.request("sort=new&brand=logitech")), "brand=logitech")
+        self.assertEqual(tidy(self.request("q=&sort=&brand=hp")), "brand=hp")
+        self.assertIsNone(tidy(self.request("sort=price_desc&brand=hp")))
+
     async def test_the_page_redirects_to_the_tidy_address_before_reading_anything(self):
         db = AsyncMock()
         with patch.object(pp, "_activation", new=AsyncMock()) as activation:

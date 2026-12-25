@@ -12,6 +12,7 @@ import {parsePrice,type Lang} from './editModel';
 import {CAMERA,Sheet} from './Sheets';
 import {PROMISE_MAX,type DeliveryClient,type Promises} from '../deliveryModel';
 import {t,tf} from './editStrings';
+import BackorderCard from './BackorderCard';
 
 const PER_PAGE=50;
 const ASK=()=>t('محتاج صلاحية المخزن: اطلب من صاحب المحل.');
@@ -247,6 +248,7 @@ export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged,del
    {counts&&<p className="pr-counts"><b>{tf('{n} من {m} منتج ظاهرين',{n:counts.on_site,m:counts.active})}</b>{counts.no_photo>0&&<span>{tf('{n} من غير صورة',{n:counts.no_photo})}</span>}</p>}
   </section>
   {delivery&&<PromisesCard client={delivery}/>}
+  {sw&&<BackorderCard simple={simple}/>}
   <button type="button" className="mz-btn primary big ed-wide pr-add" onClick={()=>setForm('new')}>{t('+ ضيف منتج')}</button>
   <input className="sm-inp" type="search" value={q} placeholder={t('دوّر على منتج')} aria-label={t('دوّر على منتج')} onChange={e=>{setQ(e.target.value);setPage(1)}}/>
   <div className="sm-chips pr-chips" role="group" aria-label={t('اعرض')}>{([['all',t('الكل'),counts?.active],['no_photo',t('من غير صورة'),counts?.no_photo],['off',t('مش في الموقع'),counts?counts.active-counts.on_site:undefined]] as [ProductFilter,string,number|undefined][]).map(([k,label,n])=>

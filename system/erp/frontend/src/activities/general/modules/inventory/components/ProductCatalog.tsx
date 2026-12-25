@@ -139,7 +139,9 @@ export function SpecsField({ specs, draft, onChange, onManage }: {
         return (
           <div key={s.id} className="grid grid-cols-[minmax(0,8rem)_1fr_1fr] items-center gap-2">
             <label htmlFor={`spec-${s.id}`} className="truncate text-xs font-semibold text-muted">{label}</label>
-            <Input id={`spec-${s.id}`} maxLength={120} value={v.value} placeholder="بالعربي"
+            {/* dir="auto": a value like "800 DPI" reads left to right, not «DPI 800» (sf3 trial); an
+                empty box stays right to left for its Arabic placeholder. */}
+            <Input id={`spec-${s.id}`} dir={v.value ? "auto" : "rtl"} maxLength={120} value={v.value} placeholder="بالعربي"
                    onChange={(e) => onChange({ ...draft, [s.id]: { ...v, value: e.target.value } })} />
             <Input dir="ltr" maxLength={120} value={v.value_en} placeholder="English" aria-label={`${s.name_en ?? s.name} (English)`}
                    onChange={(e) => onChange({ ...draft, [s.id]: { ...v, value_en: e.target.value } })} />

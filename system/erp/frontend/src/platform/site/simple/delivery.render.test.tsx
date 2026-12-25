@@ -26,7 +26,7 @@ describe('the delivery model',()=>{
   expect(zoneBody({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'',days_max:'3'})).toMatchObject({days_min:3,days_max:3});
   expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'3',days_max:'1'})).toMatch(/أقل مدة/);
   expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'x',days_max:''})).toMatch(/عدد أيام/);
-  expect(daysText(1,2,'ar')).toBe('يصلك خلال 1\u20132 يوم');
+  expect(daysText(1,2,'ar')).toBe('يصلك خلال 1\u20132 أيام');
   expect(daysText(3,5,'ar')).toBe('يصلك خلال 3\u20135 أيام');
   expect(daysText(2,2,'ar')).toBe('يصلك خلال يومين');
   expect(daysText(0,0,'en')).toBe('Arrives the same day');
