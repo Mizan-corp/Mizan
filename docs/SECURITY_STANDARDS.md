@@ -26,6 +26,38 @@ exception is a fixed, shrinking list of today's activity prototypes.
 - **Origins.** The admin session is taken only from a request with no `Origin` header, or from an
   origin listed in `CORS_ORIGINS` (in production, the apex and `dev.`). An origin that only
   `CORS_ORIGIN_REGEX` admits, such as a workspace's host, is refused.
+- **Second step (TOTP).** After the password, every platform admin gives a code from an
+  authenticator app, or one of ten one-time recovery codes. Code: `app/platform/auth/totp.py`
+  (RFC 6238, standard library only) and `app/platform/auth/admin_two_step.py`.
+  - Between the two steps the browser holds only `__Host-mizan_admin_step`, an httpOnly cookie that
+    lasts 10 minutes and works once. The session cookie is set only after the code.
+  - An admin without a second step sets it up in their next sign-in: a QR code, the app's first
+    code, then the recovery codes, shown once. Until then their password alone can set it up, so
+    each admin should sign in soon after it ships.
+  - Storage: table `admin_two_step`. The app's key is sealed (Fernet) with its own key,
+    `mizan/admin-two-step/v1`, and the recovery codes are HMACs under `mizan/admin-recovery/v1`.
+    The challenge is signed with `mizan/jwt/admin-step/v1`, so it is no session anywhere.
+  - Codes: each works once. One 30-second step of clock drift is allowed either way.
+  - Limits: 5 wrong codes per admin in 15 minutes, then 429. The two sign-in routes also take
+    10 a minute per address.
+  - New recovery codes, and resetting a teammate's second step (Team page), each take a current
+    code from the admin's own app. The session alone cannot do either.
+  - **Recovery when the phone and the recovery codes are both lost:** a teammate resets the
+    second step on the Team page. With no teammate (one superadmin), run this on the server. It
+    forgets that admin's second step; their next sign-in, with their password, sets it up again.
+
+    ```sh
+    cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
+      BEGIN;
+      SELECT set_config('app.bypass', 'on', true);
+      DELETE FROM admin_two_step WHERE user_id IN (
+        SELECT id FROM users WHERE username = '<username>' AND (is_superadmin OR role = 'superadmin'));
+      COMMIT;"
+    ```
+
+    It prints `DELETE 1`. Locally, run the same SQL in `python manage.py db psql`. After a new
+    `SECRET_KEY`, no stored key or recovery code works any more. Run `DELETE FROM admin_two_step;`
+    the same way, and every admin sets up again.
 - **Limits.** The panel still shares its origin with the website and the owner panel (ADR-008).
   A script that runs there can use the session while the panel is open, but it can no longer
   carry the token away. The Content-Security-Policy limits which scripts run there. A separate
@@ -59,7 +91,8 @@ exception is a fixed, shrinking list of today's activity prototypes.
   its own 256-bit key, HKDF-SHA256 of `SECRET_KEY` with a fixed label (`mizan/jwt/erp/v1`,
   `mizan/jwt/admin/v1`, `mizan/jwt/owner/v1`, `mizan/jwt/developer/v1`, `mizan/jwt/print/v1`,
   `mizan/owner-code/v1`, `mizan/signed-link/v1/<purpose>`, `mizan/dev-licence/v1`,
-  `mizan/admin-csrf/v1`). What is made
+  `mizan/admin-csrf/v1`, `mizan/jwt/admin-step/v1`, `mizan/admin-two-step/v1`,
+  `mizan/admin-recovery/v1`). What is made
   for one purpose never verifies for another, and one key reveals neither `SECRET_KEY` nor the
   others. Labels never change; rotating `SECRET_KEY` changes every key (everyone signs in again).
   Until `keys.LEGACY_UNTIL` (1 Feb 2027) what `SECRET_KEY` itself signed before still verifies,

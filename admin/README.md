@@ -17,6 +17,11 @@ page; writes carry the session's CSRF token (`docs/SECURITY_STANDARDS.md` §1a).
 no bearer token and no ERP session. The cookie is `Secure`, which browsers accept over plain http
 only on `localhost`: open the local panel at http://localhost:5175, not at a LAN address.
 
+After the password comes a second step: a code from an authenticator app. The first sign-in sets
+it up (a QR code, then ten one-time recovery codes). Lost phone: sign in with a recovery code, or
+ask a teammate to reset your second step on the Team page. With no teammate, use the SQL in
+`docs/SECURITY_STANDARDS.md` §1a (locally: `python manage.py db psql`).
+
 ## Pages
 
 | Page | What it's for |
@@ -26,7 +31,7 @@ only on `localhost`: open the local panel at http://localhost:5175, not at a LAN
 | **Billing** | Invoices (mark paid with a transfer reference) and upgrade requests |
 | **Activity** | The audit log of every change made here, as sentences |
 | **Website** | allmizan.live's own visit counters (ADR-016): page views per day, pages, languages, referring sites, WhatsApp/phone clicks, demo requests and signups. Cookieless counts, no visitor data |
-| **Team** | Who can use this panel; give or remove access |
+| **Team** | Who can use this panel; give or remove access; who has set up the second step; reset a teammate's, or make new recovery codes for yourself (each takes a current code from your app) |
 | **System** | Live database health, migration status and stored records |
 
 Every number comes from the database. Every change is written to the activity log,

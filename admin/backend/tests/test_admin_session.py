@@ -13,10 +13,12 @@ from admin_api.routers import session as session_routes
 from app.db.base import AsyncSessionLocal
 from app.dependencies import get_current_user
 from app.platform.auth import admin_session
+from app.platform.auth import admin_two_step as two_step
 from app.platform.auth.models.user import User
 from app.platform.auth.security import create_access_token, hash_password
 from app.platform.tenancy.models import Tenant
 from main import app
+from tests.sessions import fresh_code, set_cookie
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -57,22 +59,30 @@ def client() -> AsyncClient:
 
 def session_cookie(res) -> str:
     """The admin cookie's Set-Cookie line (one, exactly)."""
-    lines = [v for k, v in res.headers.multi_items() if k == "set-cookie" and v.startswith(f"{admin_session.COOKIE}=")]
-    assert len(lines) == 1, res.headers
-    return lines[0]
+    line = set_cookie(res, admin_session.COOKIE)
+    assert line, res.headers
+    return line
+
+
+async def signed_in(c: AsyncClient, user: User, origin: str = PANEL):
+    """Both steps (the password, then the app's code); the answer that sets the session."""
+    res = await c.post("/auth/login", json={"username": user.username, "password": PASSWORD}, headers={"origin": origin})
+    assert res.status_code == 200, res.text
+    step = set_cookie(res, two_step.CHALLENGE_COOKIE).split(";")[0]
+    res = await c.post("/auth/login/code", json={"code": await fresh_code(user)}, headers={"origin": origin, "Cookie": step})
+    assert res.status_code == 200, res.text
+    return res
 
 
 async def sign_in(c: AsyncClient, user: User, origin: str = PANEL) -> tuple[dict, str]:
-    res = await c.post("/auth/login", json={"username": user.username, "password": PASSWORD}, headers={"origin": origin})
-    assert res.status_code == 200, res.text
+    res = await signed_in(c, user, origin)
     return {"Cookie": session_cookie(res).split(";")[0], "Origin": origin}, res.json()["csrf_token"]
 
 
 async def test_sign_in_sets_a_host_only_httponly_strict_cookie_and_gives_the_page_no_token():
     user = await person(staff=True)
     async with client() as c:
-        res = await c.post("/auth/login", json={"username": user.username, "password": PASSWORD}, headers={"origin": PANEL})
-    assert res.status_code == 200, res.text
+        res = await signed_in(c, user)
     line = session_cookie(res)
     token = line.split(";")[0].split("=", 1)[1]
     attrs = {a.strip().split("=")[0].lower(): a.strip() for a in line.split(";")[1:]}

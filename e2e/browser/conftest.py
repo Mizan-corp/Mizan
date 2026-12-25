@@ -67,12 +67,33 @@ def platform_admin(db: DB, created) -> dict:
         "VALUES (%s, %s, %s, 'E2E Platform', 'superadmin', true, true, %s)",
         (str(uuid.uuid4()), str(home), login, bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode()),
     )
+    # The password, then the second step's set-up with the app's code (E1-12). The session is a
+    # Secure, httpOnly cookie and writes carry its CSRF token; httpx keeps Secure cookies off plain
+    # http, so the cookies go in by hand.
+    def cookie(r: httpx.Response, name: str) -> str:
+        return next(v.split(";")[0] for k, v in r.headers.multi_items() if k == "set-cookie" and v.startswith(f"{name}="))
+
     r = httpx.post(f"{ADMIN_API}/auth/login", json={"username": login, "password": PASSWORD}, timeout=30)
     r.raise_for_status()
-    # The admin session is a Secure, httpOnly cookie and writes carry its CSRF token (E1-12). httpx
-    # keeps a Secure cookie off plain http, so the cookie goes in by hand.
-    cookie = next(v.split(";")[0] for k, v in r.headers.multi_items() if k == "set-cookie" and v.startswith("__Host-mizan_admin="))
-    return {"login": login, "password": PASSWORD, "headers": {"Cookie": cookie, "X-CSRF-Token": r.json()["csrf_token"]}}
+    secret = r.json()["secret"]
+    r = httpx.post(f"{ADMIN_API}/auth/login/code", json={"code": totp_code(secret)}, timeout=30,
+                   headers={"Cookie": cookie(r, "__Host-mizan_admin_step")})
+    r.raise_for_status()
+    return {"login": login, "password": PASSWORD, "secret": secret,
+            "headers": {"Cookie": cookie(r, "__Host-mizan_admin"), "X-CSRF-Token": r.json()["csrf_token"]}}
+
+
+def totp_code(secret: str, ahead: int = 0) -> str:
+    """An authenticator app's code (RFC 6238) for the admin panel's second step; `ahead` steps of
+    30 s later, because no code works twice."""
+    import base64
+    import hashlib
+    import hmac
+    import struct
+
+    mac = hmac.new(base64.b32decode(secret), struct.pack(">Q", int(time.time() // 30) + ahead), hashlib.sha1).digest()
+    offset = mac[-1] & 0x0F
+    return str((struct.unpack(">I", mac[offset:offset + 4])[0] & 0x7FFFFFFF) % 10**6).zfill(6)
 
 
 @pytest.fixture()

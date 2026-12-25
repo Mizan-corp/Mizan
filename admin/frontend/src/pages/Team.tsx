@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { actions, type Person, useAction, useTeam } from "@app/lib/data";
 import { ago, date, errorText } from "@app/lib/format";
-import { Badge, Button, Confirm, Empty, ErrorNote, Input, LoadError, Modal, PageHeader, PageSkeleton, Panel, Table, Td } from "@app/ui";
+import { RecoveryCodes } from "@app/SignIn";
+import { Badge, Button, Confirm, Empty, ErrorNote, Field, Input, LoadError, Modal, ModalActions, PageHeader, PageSkeleton, Panel, Table, Td } from "@app/ui";
 
 function AddTeammate({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -79,11 +80,70 @@ function AddTeammate({ open, onClose }: { open: boolean; onClose: () => void }) 
   );
 }
 
+/** Actions the session alone must not take ask for a current code from your own app (E1-12). */
+function WithYourCode({ person, me, onClose }: { person: Person | null; me: boolean; onClose: () => void }) {
+  const [code, setCode] = useState("");
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reset = useAction(actions.resetTwoStep, { success: () => "Second step reset" });
+  const renew = useAction(actions.newRecoveryCodes);
+  const close = () => {
+    setCode("");
+    setCodes(null);
+    setError(null);
+    onClose();
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (me) renew.mutateAsync(code).then((r) => setCodes(r.recovery_codes), (err) => setError(errorText(err)));
+    else reset.mutateAsync({ id: person!.id, code }).then(close, (err) => setError(errorText(err)));
+  };
+  return (
+    <Modal
+      open={!!person}
+      onClose={close}
+      title={me ? "New recovery codes" : `Reset ${person?.full_name}'s second step?`}
+      description={
+        me
+          ? "Your old recovery codes stop working."
+          : "For a teammate who lost their phone and their recovery codes. Their next sign-in, with their password, sets it up again."
+      }
+    >
+      {codes ? (
+        <>
+          <p className="mb-3 text-[13px] text-mute">Save them now: they are not shown again.</p>
+          <RecoveryCodes codes={codes} />
+          <ModalActions>
+            <Button variant="primary" onClick={close}>
+              Done
+            </Button>
+          </ModalActions>
+        </>
+      ) : (
+        <form onSubmit={submit}>
+          <Field label="A code from your authenticator app">
+            <Input autoComplete="one-time-code" autoFocus required minLength={6} maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
+          </Field>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          <ModalActions>
+            <Button onClick={close}>Cancel</Button>
+            <Button type="submit" variant={me ? "primary" : "danger"} busy={reset.isPending || renew.isPending}>
+              {me ? "Make new codes" : "Reset second step"}
+            </Button>
+          </ModalActions>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
 export default function Team() {
   const q = useTeam();
   const revoke = useAction(actions.revoke, { success: () => "Access removed" });
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Person | null>(null);
+  const [withCode, setWithCode] = useState<Person | null>(null);
 
   if (q.isPending) return <PageSkeleton />;
   if (q.isError) return <LoadError error={q.error} retry={() => q.refetch()} />;
@@ -101,7 +161,7 @@ export default function Team() {
       />
       <Panel flush>
         {q.data.items.length ? (
-          <Table head={["Name", "Username", "Home workspace", "Last action here", "Added", ""]}>
+          <Table head={["Name", "Username", "Home workspace", "Second step", "Last action here", "Added", ""]}>
             {q.data.items.map((p) => (
               <tr key={p.id}>
                 <Td>
@@ -110,13 +170,25 @@ export default function Team() {
                 </Td>
                 <Td className="code text-[13px] text-ink-2">@{p.username}</Td>
                 <Td className="bidi text-ink-2">{p.workspace ?? "—"}</Td>
+                <Td>{p.two_step ? <Badge tone="ok">On</Badge> : <Badge tone="warn">Not set up</Badge>}</Td>
                 <Td className="text-ink-2">{p.last_action_at ? ago(p.last_action_at) : "No actions yet"}</Td>
                 <Td className="text-ink-2">{date(p.created_at)}</Td>
-                <Td className="text-right">
-                  {p.id !== q.data.me && (
-                    <Button size="sm" variant="ghost" onClick={() => setRemoving(p)}>
-                      Remove access
+                <Td className="text-right whitespace-nowrap">
+                  {p.id === q.data.me ? (
+                    <Button size="sm" variant="ghost" onClick={() => setWithCode(p)}>
+                      New recovery codes
                     </Button>
+                  ) : (
+                    <>
+                      {p.two_step && (
+                        <Button size="sm" variant="ghost" onClick={() => setWithCode(p)}>
+                          Reset second step
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => setRemoving(p)}>
+                        Remove access
+                      </Button>
+                    </>
                   )}
                 </Td>
               </tr>
@@ -128,6 +200,7 @@ export default function Team() {
       </Panel>
 
       <AddTeammate open={adding} onClose={() => setAdding(false)} />
+      <WithYourCode person={withCode} me={withCode?.id === q.data.me} onClose={() => setWithCode(null)} />
       <Confirm
         open={!!removing}
         onClose={() => setRemoving(null)}
