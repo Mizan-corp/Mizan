@@ -309,7 +309,7 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 ### 4.10 Done when
 
 - An agent using only the UI builds a home page on `bench-electronics` from the base sections. It sets
-  the header, phone and footer groups, picks the `signal` theme, sets motion, publishes and restores an
+  the header, phone and footer groups, picks the `tech` theme, sets motion, publishes and restores an
   earlier revision, in Arabic and English. It never meets the advanced Studio.
 - Phone push, pop and tab transitions, overlays with exits, smooth scrolling and entrances run at phone
   and desktop widths. They are recorded next to allwirya.live's chrome and look the same.
@@ -504,7 +504,7 @@ after Dentop (M7), only on the pages the owner names (Q14).
 
 | Slice | What | Browser check |
 |---|---|---|
-| M6-01 | **The kit from the acceptance site.** `manage.py site export-kit` writes a kit from a workspace, keeping structure, variants, settings and motion and dropping content. It becomes `activities/electronics_repair/site_kit.json`, with page, template and group presets and the `signal` theme. | Export, then build a new workspace from the kit. Its page structure matches the acceptance site's. |
+| M6-01 | **The kit from the acceptance site.** `manage.py site export-kit` writes a kit from a workspace, keeping structure, variants, settings and motion and dropping content. It becomes `activities/electronics_repair/site_kit.json`, with page, template and group presets and the `tech` theme. | Export, then build a new workspace from the kit. Its page structure matches the acceptance site's. |
 | M6-02 | **Example content.** Products, services, guides, tickets and copy written for the template, with images made for Mizan; no Wirya names, numbers, addresses or photos. Records and sections carry «ده مثال». The editor and the ERP show the mark, and the publish list counts it. Example records stay off the live site until the owner edits or confirms each one (Q12). | Every example piece shows «ده مثال». After replacing three products and the hero and publishing, no example product is live. |
 | M6-03 | **Sign-up offers the template.** Choosing the activity, then «ابدأ بالموقع الجاهز», gives a full draft site. | Sign up and get a draft site in Arabic and English within a minute. |
 

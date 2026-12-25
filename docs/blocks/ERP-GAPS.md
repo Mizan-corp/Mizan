@@ -476,7 +476,7 @@ New activities must not repeat today's prototype problems: every route checks a 
  "settings": {"ticket_code": "WR-{YYMM}-{seq4}", "request_code": "WQ-{YYMM}-{seq4}",
               "order_code": "WO-{YYMM}-{seq4}", "quote_valid_days": 7, "diagnosis_free": true,
               "warranty_days_default": 90},
- "branding": {"site_theme": "signal"}}
+ "branding": {"site_theme": "tech"}}
 ```
 
 | Variant | Fields (G4) | Settings | Stages (G3) |
@@ -488,8 +488,8 @@ New activities must not repeat today's prototype problems: every route checks a 
 
 Site kit: the allwirya.live structure as presets (home, shop, category, product, cart, checkout, order,
 services, service, repair booking, track, ticket, guides, guide, about, warranty, privacy, shipping,
-returns, contact, account), built from the workspace's own records, with the `signal` theme (navy and
-signal blue; the name is an open question in ADR-021).
+returns, contact, account), built from the workspace's own records, with the `tech` theme «تقني داكن»
+(navy and signal blue, ADR-021 D8).
 
 Missing before it is real: G2, G3, G4, G9 (book formats only), G10, G12–G14, G22–G24, G28, G29, G30.
 
