@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.billing.plans import get_plan
 from app.catalog import canonical_activity
-from app.catalog.sectors import SECTORS
+from app.catalog.sectors import NOT_OFFERED, OFFERED, SECTORS
 from app.db.base import get_db
 from app.platform.billing.models import BillingInvoice
 from app.platform.auth.models.owner import OwnerAccount
@@ -91,12 +91,14 @@ def summary(
 
 @router.get("")
 async def list_workspaces(db: AsyncSession = Depends(get_db), owner: OwnerAccount = Depends(get_current_owner)):
+    """The owner's workspaces, and the activities a new workspace or an activity change can pick
+    (`offered`, PLAN E1-08)."""
     tenants = (await db.execute(
         select(Tenant).where(Tenant.owner_account_id == owner.id).order_by(Tenant.created_at)
     )).scalars().all()
     ids = [t.id for t in tenants]
     if not ids:
-        return {"items": []}
+        return {"items": [], "offered": OFFERED}
     users = dict((await db.execute(
         select(User.tenant_id, func.count(User.id)).where(User.tenant_id.in_(ids), User.is_active.is_(True)).group_by(User.tenant_id)
     )).all())
@@ -115,7 +117,7 @@ async def list_workspaces(db: AsyncSession = Depends(get_db), owner: OwnerAccoun
         summary(t, users=users.get(t.id, 0), last_sale=last_sale.get(t.id), until=until.get(t.id),
                 lic=lics.get(t.id), installs=installs.get(t.id))
         for t in tenants
-    ]}
+    ], "offered": OFFERED}
 
 
 class NewWorkspace(BaseModel):
@@ -132,6 +134,8 @@ async def new_workspace(data: NewWorkspace, db: AsyncSession = Depends(get_db), 
     data.sector = canonical_activity(data.sector)
     if data.sector not in SECTORS:
         raise HTTPException(status_code=422, detail="نشاط غير معروف")
+    if data.sector not in OFFERED:
+        raise HTTPException(status_code=422, detail=NOT_OFFERED)
     owned = (await db.execute(select(Tenant.plan, Tenant.trial_ends_at).where(Tenant.owner_account_id == owner.id))).all()
     if len(owned) >= MAX_WORKSPACES:
         raise HTTPException(status_code=409, detail=f"وصلت للحد الأقصى ({MAX_WORKSPACES} مساحات عمل). تواصل معنا لزيادته.")

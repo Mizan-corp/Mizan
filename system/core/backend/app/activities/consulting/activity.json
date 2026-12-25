@@ -2,6 +2,7 @@
   "id": "consulting",
   "family": "services",
   "order": 4,
+  "offered": false,
   "name": "مكاتب محاسبة واستشارات",
   "name_en": "Consulting",
   "description": "ساعات قابلة للفوترة، خطابات تكليف، عقود، وتقارير أرباح المشروعات",

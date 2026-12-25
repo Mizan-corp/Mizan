@@ -2,6 +2,7 @@
   "id": "manufacturing",
   "family": "industry",
   "order": 18,
+  "offered": false,
   "name": "تصنيع وتجميع ميكانيكي وإلكتروني",
   "name_en": "Manufacturing",
   "description": "شجرة منتج BOM، مراكز تشغيل، تخطيط مواد MRP، وتكاليف إنتاج",

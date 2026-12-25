@@ -11,6 +11,13 @@ from app.catalog import GENERAL, activities
 SECTORS = [a for a in activities() if a != GENERAL]
 SCALES = ["small", "medium", "large"]
 
+# What a new owner can pick (PLAN E1-08, Q13: sign-up offers only finished activities): website
+# sign-up, the owner portal's new workspace and its activity change. activity.json "offered": false
+# keeps an activity out until it is finished. The admin panel, tenancy.service.create_workspace and
+# tests still create any of SECTORS, and workspaces already on one keep running.
+OFFERED = [a for a in SECTORS if activities()[a].get("offered", True)]
+NOT_OFFERED = "هذا النشاط غير متاح بعد (قريبًا). This activity isn't available yet (coming soon)."
+
 SECTOR_PRIMARY_MODULES: dict[str, list[str]] = {a: activities()[a]["modules"] for a in SECTORS}
 
 SECTOR_PRIMARY_ROUTES: dict[str, str] = {a: activities()[a]["home"] for a in SECTORS}

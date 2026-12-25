@@ -2,6 +2,7 @@
   "id": "maintenance",
   "family": "services",
   "order": 17,
+  "offered": false,
   "name": "صيانة وخدمات ميدانية وتشغيل",
   "name_en": "Field Service",
   "description": "أوامر شغل، توجيه فنيين، قطع غيار متنقلة، وتوقيعات عملاء",

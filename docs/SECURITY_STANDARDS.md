@@ -147,11 +147,11 @@ way, in about a minute (helpers in `tests/route_sweep.py`):
    a router mounted the way modules are (`test_a_module_off_the_allow_list_fails`,
    `test_a_route_added_to_a_listed_prototype_fails`).
 3. **What signup offers is productised.** No activity signup offers runs a module on `PROTOTYPES`
-   (its own modules, the ones signup turns on, its optional ones). Offered is `"offered"` in
-   `activity.json` (PLAN E1-08; an activity without the key counts as offered). Until that flag lands,
-   signup accepts every activity (`app.catalog.sectors.SECTORS`), and the 28 that run a prototype are
-   pinned in `PROTOTYPE_ACTIVITIES_AT_SIGNUP` (SYSTEM-REVIEW R7, open). That set only shrinks, and
-   must be empty once the flag is there.
+   (its own modules, the ones signup turns on, its optional ones). Offered is
+   `app.catalog.sectors.OFFERED`: every activity whose `activity.json` doesn't say `"offered": false`
+   (PLAN E1-08). Website sign-up, the owner portal's new workspace and its activity change refuse the
+   others (422); the admin panel can still create any. The 28 activities that run a prototype say
+   `"offered": false`, so signup no longer reaches a prototype module (SYSTEM-REVIEW R7's signup gap).
 4. **Anonymous.** Every signed-in route answers 401 without a session.
 5. **Calling every route without permissions.** A user whose role holds no permission calls every
    signed-in route, with random ids and minimal bodies built from the OpenAPI schema. A route with a

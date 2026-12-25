@@ -76,6 +76,10 @@ export const SECTORS: [string, string][] = [
   ["services", "خدمات أخرى"],
 ];
 const SECTOR_MAP = Object.fromEntries(SECTORS);
+/** The activities a new workspace or an activity change can pick: the ones sign-up offers
+ * (`offered` from /account/workspaces, PLAN E1-08). None until that list has loaded. */
+export const offeredSectors = (offered: string[] | undefined) =>
+  offered ? SECTORS.filter(([v]) => offered.includes(v)) : [];
 /** An activity's name: Mizan's from the list, a developer's from `name` (ADR-012). */
 export const sectorLabel = (s: string, name?: string | null) => SECTOR_MAP[s] ?? name ?? s.replace(/_/g, " ");
 

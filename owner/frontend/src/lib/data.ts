@@ -123,7 +123,7 @@ export const useMe = (enabled = true) =>
   useQuery({ queryKey: ["me"], queryFn: () => api.get<Owner>("/account/me"), enabled, retry: false, staleTime: 60_000 });
 
 export const useWorkspaces = () =>
-  useQuery({ queryKey: ["workspaces"], queryFn: () => api.get<{ items: Workspace[] }>("/account/workspaces") });
+  useQuery({ queryKey: ["workspaces"], queryFn: () => api.get<{ items: Workspace[]; offered: string[] }>("/account/workspaces") });
 
 export const useWorkspace = (id: string) =>
   useQuery({ queryKey: ["workspace", id], queryFn: () => api.get<WorkspaceDetail>(`/account/workspaces/${id}`) });

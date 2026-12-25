@@ -2,6 +2,7 @@
   "id": "services",
   "family": "services",
   "order": 31,
+  "offered": false,
   "name": "خدمات عامة، مكاتب، ومقاولات",
   "name_en": "",
   "description": "استشارات، عقود، فواتير مشاريع، وتتبع تكاليف ميدانية",

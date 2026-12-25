@@ -2,6 +2,7 @@
   "id": "logistics",
   "family": "logistics",
   "order": 7,
+  "offered": false,
   "name": "نقل، شحن، وخدمات لوجستية",
   "name_en": "Logistics",
   "description": "بوالص شحن، تتبع مسارات، إدارة أساطيل، وتكاليف وقود",

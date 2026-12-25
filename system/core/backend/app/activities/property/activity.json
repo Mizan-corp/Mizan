@@ -2,6 +2,7 @@
   "id": "property",
   "family": "projects",
   "order": 23,
+  "offered": false,
   "name": "إدارة عقارات ومجمعات تجارية",
   "name_en": "Real Estate",
   "description": "وحدات، عقود إيجار، تحصيل شيكات، وصيانة وإيرادات صافية",

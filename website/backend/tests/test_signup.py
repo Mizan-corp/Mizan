@@ -72,3 +72,25 @@ async def test_signup_takes_email_and_phone_and_sends_a_code(inbox):
                              {"l": f"su%_{tag}"})
             await db.execute(text("DELETE FROM owner_accounts WHERE login LIKE :l"), {"l": f"su%_{tag}"})
             await db.commit()
+
+
+async def test_signup_offers_only_finished_activities(inbox):
+    """PLAN E1-08: the wizard lists what /platform/branding offers, and sign-up refuses an activity
+    marked "offered": false before any account or mail."""
+    from app.catalog import activities
+    from app.catalog.sectors import NOT_OFFERED, OFFERED, SECTORS
+    from app.db.base import AsyncSessionLocal
+
+    assert activities()["restaurant"]["offered"] is False and "restaurant" in SECTORS
+    tag = uuid.uuid4().hex[:8]
+    body = {"company_name": f"مطعم {tag}", "sector": "restaurant", "scale": "small", "owner_username": f"su_{tag}",
+            "owner_password": "longpass1", "owner_full_name": "مالك الاختبار", "owner_email": f"r-{tag}@example.com",
+            "owner_phone": "01001234567"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        offered = (await c.get("/platform/branding")).json()["offered"]
+        assert offered == OFFERED and "retail" in offered and "restaurant" not in offered
+        r = await c.post("/platform/signup", json=body)
+        assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
+    assert inbox == []
+    async with AsyncSessionLocal() as db:
+        assert await db.scalar(text("SELECT count(*) FROM owner_accounts WHERE login = :l"), {"l": f"su_{tag}"}) == 0

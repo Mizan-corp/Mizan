@@ -2,6 +2,7 @@
   "id": "salon",
   "family": "services",
   "order": 15,
+  "offered": false,
   "name": "صالونات تجميل ومراكز سبا",
   "name_en": "Salon & Spa",
   "description": "مواعيد مصففين، باقات خدمات، وعمولات موظفين ومستهلكات",

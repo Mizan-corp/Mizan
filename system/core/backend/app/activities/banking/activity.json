@@ -2,6 +2,7 @@
   "id": "banking",
   "family": "institutions",
   "order": 26,
+  "offered": false,
   "name": "بنوك ومؤسسات تمويل وإقراض",
   "name_en": "Banking & Microfinance",
   "description": "محرك قيود مزدوجة لحظي، قروض، فوائد، ومراقبة غسيل أموال",

@@ -6,7 +6,7 @@ import { actions, type DeploymentMode, useAction, useMe, useWorkspaces, type Wor
 import { cn } from "@/lib/utils";
 import { DownloadButton } from "@app/DownloadDialog";
 import { staffLoginUrl, useOpenWorkspace } from "@app/lib/open";
-import { ago, date, errorText, LICENCE_STATUS, MODE, money, num, paidState, planLabel, SECTORS, sectorLabel, trialState } from "@app/lib/format";
+import { ago, date, errorText, LICENCE_STATUS, MODE, money, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
 import { Badge, Button, ErrorNote, Field, Input, LoadError, Modal, ModalActions, PageHeader, PageSkeleton, Select } from "@app/ui";
 import Tour from "@app/Tour";
 
@@ -126,6 +126,7 @@ function WorkspaceCard({ w, first, onOpen, opening, planQuery = "" }: { w: Works
 function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const create = useAction(actions.createWorkspace);
+  const sectors = offeredSectors(useWorkspaces().data?.offered);
   const empty = { name: "", sector: "retail", scale: "small", demo_data: true, mode: "cloud_saas" as DeploymentMode };
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
@@ -184,7 +185,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
         </Field>
         <Field label="النشاط">
           <Select value={form.sector} onChange={(e) => setForm({ ...form, sector: e.target.value })}>
-            {SECTORS.map(([v, l]) => (
+            {sectors.map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
               </option>

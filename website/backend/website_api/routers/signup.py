@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.ratelimit import RateLimiter
 from app.catalog import canonical_activity
 from app.catalog.plans import public_plans
-from app.catalog.sectors import SCALE_ALIASES, SCALES, SECTOR_PRIMARY_ROUTES, SECTORS
+from app.catalog.sectors import NOT_OFFERED, OFFERED, SCALE_ALIASES, SCALES, SECTOR_PRIMARY_ROUTES, SECTORS
 from app.platform.auth.security import hash_password
 from app.db.base import get_db
 from app.platform.auth.models.owner import OwnerAccount
@@ -63,7 +63,8 @@ async def list_plans():
 async def branding_options():
     """What the onboarding wizard shows: Mizan's theme packs and each activity's
     branding recommendations (activity.json "branding"), so a new merchant picks
-    a real, licensed palette with its own fonts instead of static swatches."""
+    a real, licensed palette with its own fonts instead of static swatches; and the
+    activities sign-up offers (`offered`), the only ones the wizard lists."""
     import json as _json
 
     from app.framework.variants import ACTIVITIES
@@ -99,7 +100,7 @@ async def branding_options():
                  "source": pl["source"], "license": pl["license"]}
                 for pid, pl in palette_registry().items()]
     return {"themes": themes, "full": full, "activities": recommendations, "palettes": palettes,
-            "families": sorted(fam_files.keys()), "family_files": fam_files}
+            "families": sorted(fam_files.keys()), "family_files": fam_files, "offered": OFFERED}
 
 
 # The wizard previews a theme with its real fonts before signup: Mizan's file
@@ -131,6 +132,8 @@ async def signup(data: SignupRequest, request: Request, db: AsyncSession = Depen
     data.sector = canonical_activity(data.sector)
     if data.sector not in SECTORS or (data.scale not in SCALES and norm_scale not in SCALES):
         raise HTTPException(status_code=422, detail="نشاط غير معروف")
+    if data.sector not in OFFERED:
+        raise HTTPException(status_code=422, detail=NOT_OFFERED)
     data.scale = norm_scale
 
     try:

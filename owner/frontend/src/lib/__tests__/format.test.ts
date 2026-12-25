@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { days, money, paidState, trialState } from "@app/lib/format";
+import { days, money, offeredSectors, paidState, trialState } from "@app/lib/format";
 
 describe("Arabic day counts", () => {
   it.each([
@@ -42,5 +42,14 @@ describe("money", () => {
   it("whole pounds, Latin digits", () => {
     expect(money(1250.4)).toBe("1,250 ج.م");
     expect(money(null)).toBe("0 ج.م");
+  });
+});
+
+describe("activities a new workspace can pick", () => {
+  it("only what sign-up offers, and none before that list has loaded", () => {
+    expect(offeredSectors(undefined)).toEqual([]);
+    expect(offeredSectors(["pharmacy", "retail"]).map(([v]) => v)).toEqual(["retail", "pharmacy"]);
+    expect(offeredSectors(["retail"])).toEqual([["retail", "تجزئة وسوبرماركت"]]);
+    expect(offeredSectors([])).toEqual([]);
   });
 });
