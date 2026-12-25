@@ -23,7 +23,7 @@ After the password comes a second step. The password alone never opens the panel
   for the app's code.
 - **Your staff address** is set by a teammate on the Team page (with a code from their own app) or by
   the operator with the SQL in `docs/SECURITY_STANDARDS.md` §1a. You can't set your own. It must not
-  be your owner account's address: the owner panel can change that one. Locally, the first run's
+  be your owner account's address: your password can change that one in the owner panel. Locally, the first run's
   `platform` account gets `platform@mizan.localhost`, and its codes land in Mailpit
   (http://localhost:8025). A teammate you add has no address until you set one.
 - **Lost phone:** sign in with a recovery code, or ask a teammate to reset your app on the Team page;

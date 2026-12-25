@@ -45,9 +45,10 @@ exception is a fixed, shrinking list of today's activity prototypes.
     sign-in proves it. With no address, or with no mail service on the server, an admin without an
     app can't sign in, and the panel says why. Admins with an app are not affected.
   - **It must not be the owner account's mailbox.** A platform admin's user may be linked to an owner
-    account. The owner panel lets that account's password, which is the admin's password, change and
-    re-verify the owner address. So the staff address may not equal that address, case-insensitively:
-    the Team page, the SQL below and the sign-in all refuse it.
+    account. That account's password is the admin's password, and the owner panel lets it change the
+    owner address and prove the new one with a code sent there (the old address can undo it for 48
+    hours, §3). So the staff address may not equal that address, case-insensitively: the Team page,
+    the SQL below and the sign-in all refuse it.
   - **Emailed codes** follow the owners' rules (§4): 6 digits, valid 15 minutes, used once, 5 tries.
     Asking again replaces the previous one; at most one a minute and 3 an hour per admin and purpose
     (sign-in, set-up, confirming an action). Only a keyed hash is stored (`mizan/admin-email-code/v1`),
