@@ -151,12 +151,15 @@ export R2_ENV=./r2.env PASSFILE=./pass
 backup-offsite.sh --list                                     # objects, newest last
 backup-offsite.sh --get mizan-YYYYMMDD-HHMMSS.dump.gpg mizan.dump
 # into an empty PostgreSQL 18: the dump grants to these roles (three are left over from Neon)
-psql -U postgres -c "CREATE ROLE mizan LOGIN" -c "CREATE ROLE mizan_app LOGIN" \
+psql -U postgres -c "CREATE ROLE mizan LOGIN SUPERUSER" -c "CREATE ROLE mizan_app LOGIN" \
      -c "CREATE ROLE neondb_owner NOLOGIN" -c "CREATE ROLE cloud_admin NOLOGIN" -c "CREATE ROLE neon_superuser NOLOGIN" \
      -c "CREATE DATABASE mizan OWNER mizan"
 pg_restore -U postgres -d mizan --exit-on-error mizan.dump
 ```
-Set the two roles' passwords to the ones in `mizan.env` before pointing the API at it. Tested on
+Set the two roles' passwords to the ones in `mizan.env` before pointing the API at it. `mizan` is a
+superuser, as on homie (the image's `POSTGRES_USER`): it owns the tables, and row-level security
+(forced since v45 and v164) would otherwise hide every row from the jobs and pages that run without a
+workspace. Tested on
 2026-11-17 on latitude: the decrypted file matched homie's local dump byte for byte, `pg_restore` exited 0,
 and tables, tenants, users and migrations matched production. A `DELETE` with homie's key is refused (409,
 bucket lock).

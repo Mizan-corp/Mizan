@@ -14,6 +14,7 @@ run, with no create_all, in one transaction that is rolled back.
 """
 import os
 import re
+import uuid
 
 import pytest
 from sqlalchemy import text
@@ -79,6 +80,23 @@ async def test_an_upgraded_database_has_rls_on_every_tenant_scoped_table():
         finally:
             await tx.rollback()
     assert gaps == [], f"{len(gaps)} TenantScoped tables short of RLS after the upgrade: {gaps}"
+
+
+@needs_db
+async def test_v164_refuses_a_login_role_that_row_level_security_applies_to():
+    """FORCE would hide these tables from every job and page that runs without a workspace."""
+    from app.db.base import engine
+
+    role = f"v164_plain_{uuid.uuid4().hex[:8]}"
+    async with engine.connect() as conn:
+        tx = await conn.begin()
+        try:
+            await conn.execute(text(f'CREATE ROLE "{role}" NOLOGIN NOSUPERUSER NOBYPASSRLS'))
+            await conn.execute(text(f'SET LOCAL ROLE "{role}"'))
+            with pytest.raises(Exception, match="v164 refused: the login role"):
+                await _execute_script(conn, dict(MIGRATIONS)["v164_tenant_scoped_rls"])
+        finally:
+            await tx.rollback()
 
 
 @needs_db

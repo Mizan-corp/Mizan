@@ -5951,6 +5951,13 @@ MIGRATIONS.append(("v164_tenant_scoped_rls", """
         tbl text;
         rel oid;
     BEGIN
+        -- Jobs, platform pages and the panels run without a workspace, as the login role. FORCE
+        -- would hide every row of these tables from them unless that role ignores RLS, as the
+        -- server's superuser does (deploy/server/compose.yaml). Refuse rather than empty them.
+        IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+            RAISE EXCEPTION 'v164 refused: the login role % is neither a superuser nor BYPASSRLS, so row-level security would hide these tables from everything that runs without a workspace', current_user
+                USING HINT = format('ALTER ROLE %I BYPASSRLS (as a superuser), then migrate again.', current_user);
+        END IF;
         FOREACH tbl IN ARRAY ARRAY[
             'acc_accounts', 'acc_draft_lines', 'acc_drafts', 'acc_entries', 'acc_lines',
             'acc_money_accounts', 'acc_settings', 'accounting_periods', 'agency_capacity_members',
