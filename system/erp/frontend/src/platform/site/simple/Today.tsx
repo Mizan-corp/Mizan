@@ -4,7 +4,7 @@ import {useUILang} from '../studio/uiStrings';
 import Shell from './Shell';
 import {t,tf} from './simpleStrings';
 import {needsWarehouse,orderErrorText,warehouseFix,type StockWarehouseChoice,type WarehouseFix} from './orderWarehouse';
-import {deliveryText,ASK_OWNER,ERP_PATH,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,canCancel,countsOf,coverText,defaultReply,linesText,money,newLines,newTotal,nextAction,
+import {deliveryText,ASK_OWNER,ERP_PATH,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,belowZeroLine,canCancel,countsOf,coverText,defaultReply,linesText,money,newLines,newTotal,nextAction,
  replyIds,replyLang,replyText,sinceText,statusText,statusTone,waLink,waitingLine,waitingLines,whenText,
  type Lang,type ReplyId,type SectionName,type ShopName,type Suggestion,type Today as TodayData,type TodayClient,type TodayItem} from './todayModel';
 import './today.css';
@@ -92,9 +92,10 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[replying,setReplying]=useState(false);
  const [fix,setFix]=useState<{fix:WarehouseFix;to:string;done:string}|null>(null);
  const [asking,setAsking]=useState(false);
+ const [below,setBelow]=useState('');
  const step=nextAction(item);
  async function move(to:string,done:string){
-  if(item.kind==='order')await client.orderStatus(item.id,to);
+  if(item.kind==='order')setBelow(belowZeroLine((await client.orderStatus(item.id,to)).below_zero));
   else if(item.kind==='request')await client.requestStatus(item.id,'contacted');
   else if(item.kind==='message')await client.messageRead(item.id);
   setFix(null);setAsking(false);
@@ -157,6 +158,7 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
    </div>
   </div>}
   {fix&&<WarehouseStep fix={fix.fix} busy={busy} onChoose={c=>void choose(c)}/>}
+  {below&&<p className="sm-err td-below" role="status" dir="auto">{below}</p>}
   {error&&<p className="sm-err" role="alert">{error}</p>}
   {replying&&<ReplySheet item={item} shop={shop} arabic={arabic} onClose={()=>setReplying(false)}/>}
  </li>;

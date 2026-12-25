@@ -19,6 +19,27 @@ from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock import IN_TYPES, StockMovement
 
 
+IN_STOCK, ON_ORDER, OUT_OF_STOCK = "in_stock", "on_order", "out_of_stock"
+
+
+def availability(available, allow_backorder=False) -> str:
+    """The one availability rule of the public shop: the label a card and a product page print,
+    the schema.org availability, whether an add button shows, and (through `exceeds_available`)
+    what the cart and the checkout accept.
+
+    - Stock counted and above zero: in stock («متوفر», InStock).
+    - Not counted (`available` is None: the owner never recorded stock for it), or counted at
+      zero or below on a product allowed to backorder: available to order («متاح بالطلب»,
+      BackOrder). The shop takes the order and confirms it; it never claims the goods are there.
+    - Otherwise: out of stock («غير متوفر حاليًا», OutOfStock), no add button.
+    """
+    if available is not None and available > 0:
+        return IN_STOCK
+    if available is None or allows_backorder(allow_backorder):
+        return ON_ORDER
+    return OUT_OF_STOCK
+
+
 def allows_backorder(flag) -> bool:
     """True when this product may be sold past zero on purpose."""
     return flag is True
@@ -54,3 +75,36 @@ async def stock_state(db, tenant_id, product_id):
         StockMovement.tenant_id == tenant_id,
         StockMovement.product_id == product_id))
     return int(balance or 0), backorder
+
+
+def _balance_query(tenant_id, product_ids):
+    return (select(StockMovement.product_id, func.coalesce(func.sum(case(
+        (StockMovement.movement_type.in_(IN_TYPES), StockMovement.qty),
+        else_=-StockMovement.qty)), 0))
+        .where(StockMovement.tenant_id == tenant_id, StockMovement.product_id.in_(product_ids))
+        .group_by(StockMovement.product_id))
+
+
+async def availability_for(db, tenant_id, rows) -> dict:
+    """`availability` for many products at once: rows with `id`, `stock_status` and
+    `allow_backorder`, as the catalogue reads them."""
+    tracked = [r.id for r in rows if r.stock_status == "tracked"]
+    balances = dict((await db.execute(_balance_query(tenant_id, tracked))).all()) if tracked else {}
+    return {r.id: availability(int(balances.get(r.id) or 0) if r.stock_status == "tracked" else None,
+                               r.allow_backorder) for r in rows}
+
+
+async def below_zero(db, tenant_id, product_ids) -> list[dict]:
+    """The products among `product_ids` whose stock balance is now below zero, with their
+    balance: what the owner is told after taking an order on (the ERP's negative-stock policy
+    decides whether that may happen; this only says that it did)."""
+    ids = list(dict.fromkeys(product_ids))
+    if not ids:
+        return []
+    balances = dict((await db.execute(_balance_query(tenant_id, ids))).all())
+    neg = [pid for pid in ids if (balances.get(pid) or 0) < 0]
+    if not neg:
+        return []
+    names = dict((await db.execute(select(Product.id, Product.name).where(
+        Product.tenant_id == tenant_id, Product.id.in_(neg)))).all())
+    return [{"product_id": str(pid), "name": names.get(pid) or "", "qty": int(balances[pid])} for pid in neg]

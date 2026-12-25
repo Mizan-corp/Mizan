@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from sqlalchemy import case, func, select
+from sqlalchemy import select
 
 from app.activities.general.modules.inventory.models.product import (
     AttributeDef,
@@ -140,23 +140,9 @@ async def _rows(db, context, c: Consent, ids=None) -> list:
 
 
 async def _availability(db, context, rows) -> dict:
-    """in_stock / on_order (tracked at 0 with backorder) / out_of_stock, from the movements the POS
-    sells against; an untracked product is always in stock."""
-    from app.activities.general.modules.inventory.models.stock import IN_TYPES, StockMovement
-    tracked = [r.id for r in rows if r.stock_status == "tracked"]
-    balances = {}
-    if tracked:
-        balances = dict((await db.execute(select(StockMovement.product_id, func.coalesce(func.sum(case(
-            (StockMovement.movement_type.in_(IN_TYPES), StockMovement.qty), else_=-StockMovement.qty)), 0))
-            .where(StockMovement.tenant_id == context.tenant_id, StockMovement.product_id.in_(tracked))
-            .group_by(StockMovement.product_id))).all())
-    out = {}
-    for r in rows:
-        if r.stock_status != "tracked" or (balances.get(r.id) or 0) > 0:
-            out[r.id] = "in_stock"
-        else:
-            out[r.id] = "on_order" if r.allow_backorder is True else "out_of_stock"
-    return out
+    """in_stock / on_order / out_of_stock: the shop's one rule (storefront.stock.availability)."""
+    from .stock import availability_for
+    return await availability_for(db, context.tenant_id, rows)
 
 
 async def _images(db, context, c: Consent, rows) -> dict:

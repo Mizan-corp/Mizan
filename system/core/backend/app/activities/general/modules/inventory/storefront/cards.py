@@ -517,21 +517,11 @@ async def read_route_item(db, context, item_key, fields):
 
 
 async def _availability(db, context, product_id):
-    """In stock or not, from the same numbers the POS sells against: an
-    untracked product is always sellable, a tracked one is sellable only while
-    its recorded movements leave a positive balance."""
-    from sqlalchemy import case, func
-    from app.activities.general.modules.inventory.models.stock import IN_TYPES, StockMovement
-    tracked = await db.scalar(select(Product.stock_status).where(
-        Product.tenant_id == context.tenant_id, Product.id == product_id))
-    if tracked != 'tracked':
-        return 'available'
-    balance = await db.scalar(select(func.coalesce(func.sum(case(
-        (StockMovement.movement_type.in_(IN_TYPES), StockMovement.qty),
-        else_=-StockMovement.qty)), 0)).where(
-        StockMovement.tenant_id == context.tenant_id,
-        StockMovement.product_id == product_id))
-    return 'available' if balance and balance > 0 else 'out_of_stock'
+    """'available', 'on_order' or 'out_of_stock', by the shop's one rule
+    (storefront.stock.availability): only stock counted above zero is 'available'."""
+    from .stock import ON_ORDER, OUT_OF_STOCK, availability, stock_state
+    state = availability(*await stock_state(db, context.tenant_id, product_id))
+    return state if state in (ON_ORDER, OUT_OF_STOCK) else 'available'
 
 
 async def _read_item_row(db, context, product_id, fields, consent):

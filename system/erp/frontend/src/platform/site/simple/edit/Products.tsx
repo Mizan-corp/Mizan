@@ -211,6 +211,7 @@ export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged}:{s
     <Toggle id="pr-prices" on={!!sw?.show_prices} disabled={!sw||busy==='display'} label={t('اعرض الأسعار')} onChange={on=>void display({show_prices:on})}/></div>
    <div className="sm-setrow"><label className="sm-setrow-t" htmlFor="pr-images"><b>{t('اعرض الصور')}</b><small>{t('صور المنتجات اللي رفعتها في المخزن')}</small></label>
     <Toggle id="pr-images" on={!!sw?.show_images} disabled={!sw||busy==='display'} label={t('اعرض الصور')} onChange={on=>void display({show_images:on})}/></div>
+   <p className="ed-hint pr-stock">{t('المنتج اللي كميته مش متسجّلة في المخزن بيظهر «متاح بالطلب»، والعميل يقدر يطلبه وإنت تأكّد معاه. لو سجّلت الكمية بيظهر «متوفر»، ولما تخلص بيظهر «غير متوفر حاليًا» إلا لو سمحت ببيعه وهو خلصان.')}</p>
    {counts&&<p className="pr-counts"><b>{tf('{n} من {m} منتج ظاهرين',{n:counts.on_site,m:counts.active})}</b>{counts.no_photo>0&&<span>{tf('{n} من غير صورة',{n:counts.no_photo})}</span>}</p>}
   </section>
   <button type="button" className="mz-btn primary big ed-wide pr-add" onClick={()=>setForm('new')}>{t('+ ضيف منتج')}</button>

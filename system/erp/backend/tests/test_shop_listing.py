@@ -146,6 +146,19 @@ async def test_the_listing_filters_counts_sorts_and_pages():
     hp = next(i for i in out["items"] if i["id"] == str(env["hp"]))
     assert (hp["brand"], hp["specs"], hp["compare_at"]["amount"], hp["availability"]) == ("HP", "16 GB", "33000.00", "in_stock")
     assert hp["image"]["src"].startswith("/uploads/t/")
+    # Availability (sf2 trial): stock never recorded is «متاح بالطلب», never «متوفر».
+    dell = next(i for i in out["items"] if i["id"] == str(env["dell"]))
+    assert dell["availability"] == "on_order"
+    await _sql(env, "UPDATE products SET stock_status = 'tracked' WHERE id = :p", p=env["dell"])
+    out = await _read(env, catalog.read_listing, _q())
+    assert next(i for i in out["items"] if i["id"] == str(env["dell"]))["availability"] == "out_of_stock"
+    # «خبّي غير المتوفر» hides only what cannot be ordered.
+    hidden = await _read(env, catalog.read_listing, _q(stock="1"))
+    assert str(env["dell"]) not in [i["id"] for i in hidden["items"]] and hidden["total"] == 3
+    await _sql(env, "UPDATE products SET allow_backorder = true WHERE id = :p", p=env["dell"])
+    out = await _read(env, catalog.read_listing, _q())
+    assert next(i for i in out["items"] if i["id"] == str(env["dell"]))["availability"] == "on_order"
+    await _sql(env, "UPDATE products SET stock_status = 'untracked', allow_backorder = false WHERE id = :p", p=env["dell"])
     # Brand: the brand facet keeps counting every brand (choosing another widens), categories narrow.
     out = await _read(env, catalog.read_listing, _q(brand=env["hp_brand"]))
     assert [i["name"] for i in out["items"]] == ["لابتوب HP ProBook"]
