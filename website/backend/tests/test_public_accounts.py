@@ -93,19 +93,6 @@ def activation_row():
     return types.SimpleNamespace(tid=TID, tstatus="active")
 
 
-class NormalizePhoneTests(unittest.TestCase):
-    def test_accepts_the_shapes_a_visitor_types(self):
-        self.assertEqual(pa.normalize_phone("01012345678"), "+201012345678")
-        self.assertEqual(pa.normalize_phone("+20 101 234 5678"), "+201012345678")
-        self.assertEqual(pa.normalize_phone("00201012345678"), "+201012345678")
-        self.assertEqual(pa.normalize_phone("1012345678"), "+201012345678")
-        self.assertEqual(pa.normalize_phone(" 0101-234-5678 "), "+201012345678")
-
-    def test_refuses_what_is_not_a_number(self):
-        for bad in ("", "abc", "12345", "012345678901", None, 12345):
-            self.assertIsNone(pa.normalize_phone(bad), bad)
-
-
 class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         def no_db():
@@ -158,12 +145,23 @@ class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
             await self._post(db, "code", [("phone", "01012345678"), ("phone", "01012345678")])
         self.assertEqual(caught.exception.status_code, 400)
 
-    async def test_unusable_phone_is_uniform_and_stores_nothing(self):
-        db = db_scripted([])
-        res = await self._post(db, "code", [("phone", "abc")])
-        self.assertEqual(res.status_code, 303)
-        self.assertIn("account=back", res.headers["location"])
-        db.execute.assert_not_called()
+    async def test_a_number_the_country_refuses_says_so_and_stores_nothing(self):
+        # E1-03: the workspace's country profile decides; the form then says what to write.
+        for typed in ("abc", "+447911123456", "00966512345678", "0223456789"):
+            db = db_scripted([])
+            res = await self._post(db, "code", [("phone", typed)])
+            self.assertEqual(res.status_code, 303, typed)
+            self.assertIn("account=phone", res.headers["location"], typed)
+            db.execute.assert_not_called()
+
+    async def test_every_way_of_writing_an_egyptian_mobile_is_one_account(self):
+        for typed in ("01012345678", "+20 101 234 5678", "00201012345678", "٠١٠١٢٣٤٥٦٧٨"):
+            db = db_scripted([types.SimpleNamespace(n=0), None])
+            await self._post(db, "code", [("phone", typed)])
+            stored = [params for _stmt, params in (c.args for c in db.execute.await_args_list)
+                      if isinstance(params, dict) and "p" in params]
+            self.assertTrue(stored, typed)
+            self.assertEqual({p["p"] for p in stored}, {"+201012345678"}, typed)
 
     async def test_a_valid_request_stores_a_hashed_six_digit_code(self):
         recent = types.SimpleNamespace(n=0)

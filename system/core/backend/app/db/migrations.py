@@ -5434,3 +5434,17 @@ MIGRATIONS.append(("v161_notification_user_states", """
     CREATE POLICY tenant_isolation ON notification_user_states
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+# The workspace's country (E1-03, ADR-021 D14, ERP-GAPS G1): every workspace is in Egypt until it
+# says otherwise; its profile is app/platform/settings/countries/<country>.json. A delivery zone may
+# be one of the country's regions (Egypt's governorates) by the profile's id. Additive.
+MIGRATIONS.append(("v157_workspace_country", """
+    ALTER TABLE tenants ADD COLUMN IF NOT EXISTS country varchar(2) NOT NULL DEFAULT 'eg';
+    DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'tenants'::regclass
+                       AND conname = 'ck_tenants_country') THEN
+            ALTER TABLE tenants ADD CONSTRAINT ck_tenants_country CHECK (country ~ '^[a-z]{2}$');
+        END IF;
+    END $$;
+    ALTER TABLE site_delivery_zones ADD COLUMN IF NOT EXISTS region varchar(16);
+"""))

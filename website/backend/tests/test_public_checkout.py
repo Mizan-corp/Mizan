@@ -219,7 +219,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(loc, f"/site/site/home?ordered={CODE}&t={order.access_token}&lang=en")
         self.assertEqual(order.tenant_id, TID)
         self.assertEqual(order.customer_name, "Ammar")
-        self.assertEqual(order.customer_phone, "01001234567")
+        self.assertEqual(order.customer_phone, "+201001234567")  # the country profile's one shape (E1-03)
         self.assertEqual(order.delivery_address, "1 Main St")
         self.assertEqual(order.notes, "call first")
         self.assertEqual(order.payment_method, "cod")
@@ -255,7 +255,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 303)
         order = db.add.call_args.args[0]
         self.assertEqual(order.customer_id, customer_id)
-        self.assertEqual(order.customer_phone, "01001234567")  # what the visitor typed
+        self.assertEqual(order.customer_phone, "+201001234567")  # what the visitor typed, normalized
 
     async def test_a_guest_checkout_leaves_the_link_empty(self):
         db = db_scripted(script(cart=cart_row([{"p": PRODUCT_A, "q": 1}])))
@@ -355,6 +355,28 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
                 await pc.cart_checkout("site", "home", make_request(form=form), db)
             self.assertEqual(getattr(cm.exception, "status_code", None), 400)
             db.execute.assert_not_called()
+
+    async def test_every_way_of_writing_an_egyptian_mobile_is_one_number(self):
+        # E1-03: the checkout takes the number through the workspace's country profile.
+        for typed in ("01001234567", "+201001234567", "+20 100 123 4567", "00201001234567", "٠١٠٠١٢٣٤٥٦٧"):
+            form = make_form([("name", "Ammar"), ("phone", typed), ("website", "")])
+            db = db_scripted(script(cart=cart_row([{"p": PRODUCT_A, "q": 1}])))
+            p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("1.00")}))
+            with p1, p2, p3, p4:
+                res = await pc.cart_checkout("site", "home", make_request(form=form), db)
+            self.assertEqual(res.status_code, 303, typed)
+            self.assertEqual(db.add.call_args.args[0].customer_phone, "+201001234567", typed)
+
+    async def test_a_number_from_elsewhere_goes_back_to_the_form_and_places_nothing(self):
+        for typed in ("+447911123456", "00966512345678", "0223456789", "12345"):
+            form = make_form([("name", "Ammar"), ("phone", typed), ("website", "")])
+            # The activation triple only: the cart is never read, claimed or converted.
+            db = db_scripted([None, activation_row(), None])
+            res = await pc.cart_checkout("site", "home", make_request(form=form, query={"lang": "en"}), db)
+            self.assertEqual(res.status_code, 303, typed)
+            self.assertEqual(res.headers["location"], "/site/site/home?cart_error=phone&lang=en", typed)
+            self.assertEqual(db.execute.await_count, 3, typed)
+            db.add.assert_not_called()
 
     async def test_overlong_phone_is_400_never_truncated(self):
         form = make_form([("name", "Ammar"), ("phone", "0" * 33), ("website", "")])

@@ -37,6 +37,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.client_ip import client_ip
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
+from app.platform.settings import countries
+from app.platform.settings.countries import phone as country_phone
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
@@ -128,6 +130,9 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         lang_suffix = f"&lang={lang}"
     error_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_error={node_id}{lang_suffix}", status_code=303)
+    # A phone problem alone: the form says what to write, from the country profile (E1-03).
+    phone_redirect = RedirectResponse(
+        f"/site/{slug}/{page_path}?form_error={node_id}&form_field=phone{lang_suffix}", status_code=303)
     sent_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
 
@@ -192,6 +197,13 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
             refuse("name", "required")
         if not values["phone"]:
             refuse("phone", "required")
+        elif len(values["phone"]) <= _FIELD_CAPS["phone"]:
+            # One shape for every way of writing the number, by the workspace's country profile.
+            typed = values["phone"]
+            values["phone"] = country_phone.normalize(typed, countries.known(getattr(row, "country", None)))
+            if values["phone"] is None:
+                values["phone"] = typed
+                refuse("phone", "invalid")
         offering_id = None
         if not values["service"]:
             refuse("service", "required")
@@ -203,7 +215,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         if problems:
             if validate_only:
                 return _outcome(problems)
-            return error_redirect
+            return phone_redirect if {p["field"] for p in problems} == {"phone"} else error_redirect
 
         from app.activities.general.modules.helpdesk.enquiries import (
             create_enquiry, validate_enquiry)

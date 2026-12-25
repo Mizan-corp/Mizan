@@ -37,6 +37,8 @@ from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
+from app.platform.settings import countries
+from app.platform.settings.countries import phone as country_phone
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
@@ -504,6 +506,11 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     row = await _activation(db, host, slug, page_path)
     if row is None or row.tstatus != "active":
         raise _not_found()
+    # One shape for every way of writing the number, by the workspace's country profile (E1-03);
+    # a number it refuses goes back to the form, which says what to write.
+    phone = country_phone.normalize(phone, countries.known(getattr(row, "country", None)))
+    if phone is None:
+        return back_to("cart_error=phone")
 
     token = request.cookies.get(_CART_COOKIE)
     if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):

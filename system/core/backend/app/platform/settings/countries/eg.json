@@ -1,0 +1,55 @@
+{
+  "code": "eg",
+  "name": {"ar": "مصر", "en": "Egypt"},
+  "currency": {
+    "code": "EGP",
+    "symbol": {"ar": "ج.م", "en": "EGP"},
+    "decimals": 2
+  },
+  "phone": {
+    "country_code": "20",
+    "trunk_prefix": "0",
+    "national_length": 10,
+    "mobile_prefixes": ["10", "11", "12", "15"],
+    "example": "01012345678",
+    "invalid": {
+      "ar": "اكتب رقم موبايل مصري، زي 01012345678.",
+      "en": "Enter an Egyptian mobile number, like 01012345678."
+    }
+  },
+  "regions_label": {"ar": "المحافظة", "en": "Governorate"},
+  "regions": [
+    {"id": "EG-C", "ar": "القاهرة", "en": "Cairo"},
+    {"id": "EG-GZ", "ar": "الجيزة", "en": "Giza"},
+    {"id": "EG-ALX", "ar": "الإسكندرية", "en": "Alexandria"},
+    {"id": "EG-KB", "ar": "القليوبية", "en": "Qalyubia"},
+    {"id": "EG-DK", "ar": "الدقهلية", "en": "Dakahlia"},
+    {"id": "EG-SHR", "ar": "الشرقية", "en": "Sharqia"},
+    {"id": "EG-GH", "ar": "الغربية", "en": "Gharbia"},
+    {"id": "EG-MNF", "ar": "المنوفية", "en": "Monufia"},
+    {"id": "EG-BH", "ar": "البحيرة", "en": "Beheira"},
+    {"id": "EG-KFS", "ar": "كفر الشيخ", "en": "Kafr El Sheikh"},
+    {"id": "EG-DT", "ar": "دمياط", "en": "Damietta"},
+    {"id": "EG-PTS", "ar": "بورسعيد", "en": "Port Said"},
+    {"id": "EG-IS", "ar": "الإسماعيلية", "en": "Ismailia"},
+    {"id": "EG-SUZ", "ar": "السويس", "en": "Suez"},
+    {"id": "EG-SIN", "ar": "شمال سيناء", "en": "North Sinai"},
+    {"id": "EG-JS", "ar": "جنوب سيناء", "en": "South Sinai"},
+    {"id": "EG-FYM", "ar": "الفيوم", "en": "Faiyum"},
+    {"id": "EG-BNS", "ar": "بني سويف", "en": "Beni Suef"},
+    {"id": "EG-MN", "ar": "المنيا", "en": "Minya"},
+    {"id": "EG-AST", "ar": "أسيوط", "en": "Asyut"},
+    {"id": "EG-SHG", "ar": "سوهاج", "en": "Sohag"},
+    {"id": "EG-KN", "ar": "قنا", "en": "Qena"},
+    {"id": "EG-LX", "ar": "الأقصر", "en": "Luxor"},
+    {"id": "EG-ASN", "ar": "أسوان", "en": "Aswan"},
+    {"id": "EG-BA", "ar": "البحر الأحمر", "en": "Red Sea"},
+    {"id": "EG-WAD", "ar": "الوادي الجديد", "en": "New Valley"},
+    {"id": "EG-MT", "ar": "مطروح", "en": "Matrouh"}
+  ],
+  "time_zone": "Africa/Cairo",
+  "weekend": ["fri"],
+  "week_start": "sat",
+  "vat_percent": "14",
+  "languages": ["ar", "en"]
+}

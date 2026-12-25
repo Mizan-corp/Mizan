@@ -167,6 +167,9 @@ class SiteDeliveryZone(TenantScoped, Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     name_en: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # The governorate the zone is, as the country profile's id ("EG-SUZ"); None for an area of the
+    # owner's own (a district, "inside the city").
+    region: Mapped[str | None] = mapped_column(String(16), nullable=True)
     fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal("0"))
     free_above: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
