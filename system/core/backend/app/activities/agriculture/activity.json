@@ -2,6 +2,7 @@
   "id": "agriculture",
   "family": "projects",
   "order": 24,
+  "offered": false,
   "name": "مزارع وإنتاج زراعي وحيواني",
   "name_en": "Agriculture",
   "description": "أحواض زراعية، دورات محصولية، أسمدة، وتتبع محاصيل وثروة حيوانية",

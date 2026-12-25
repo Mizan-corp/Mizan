@@ -69,10 +69,11 @@ def _name(activity_id: str) -> str:
     return a.get("name") or activity_id
 
 
-def check_target(tenant, to: str) -> str:
-    """The activity id to change to, or a 4xx explaining why not."""
+def check_target(tenant, to: str, offered_only: bool = False) -> str:
+    """The activity id to change to, or a 4xx explaining why not. The owner (`offered_only`) can
+    only ask for an activity sign-up offers (PLAN E1-08); the team can still apply any."""
     from app.catalog import canonical_activity
-    from app.catalog.sectors import SECTORS
+    from app.catalog.sectors import NOT_OFFERED, OFFERED, SECTORS
     from app.platform.licensing.services.licences import is_on_premise
 
     from app.framework import package_activities
@@ -88,6 +89,8 @@ def check_target(tenant, to: str) -> str:
         raise HTTPException(status_code=409, detail="هذا هو نشاط مساحة العمل الحالي")
     if is_on_premise(tenant):
         raise HTTPException(status_code=409, detail="تغيير نشاط النسخ المثبتة على أجهزتك يتم عن طريق الدعم.")
+    if offered_only and to in SECTORS and to not in OFFERED:
+        raise HTTPException(status_code=422, detail=NOT_OFFERED)
     return to
 
 
@@ -171,13 +174,13 @@ def theme_after(tenant, to: str) -> str | None:
     return default if default in themes or (new_pkg and default in new_pkg.themes) else "mizan"
 
 
-async def preview(db: AsyncSession, tenant, to: str) -> dict:
-    """What changing to `to` does, for the owner before asking and the team before approving.
-    Binds the workspace to count records; the caller rolls back before writing platform rows."""
+async def preview(db: AsyncSession, tenant, to: str, offered_only: bool = False) -> dict:
+    """What changing to `to` does, for the owner before asking (`offered_only`) and the team before
+    approving. Binds the workspace to count records; the caller rolls back before writing platform rows."""
     from app.framework.composition import KEEP_DAYS, keeps_data, module_tables
     from app.platform.tenancy.context import bind_tenant
 
-    to = check_target(tenant, to)
+    to = check_target(tenant, to, offered_only)
     p = plan(tenant, to)
     await bind_tenant(db, tenant.id)
     data = []
@@ -209,7 +212,7 @@ async def open_request(db: AsyncSession, tenant_id) -> ActivityChange | None:
 
 async def request(db: AsyncSession, tenant, owner_id, to: str, data_mode: str, note: str | None) -> ActivityChange:
     """Record the owner's request (no workspace bound). The caller commits."""
-    to = check_target(tenant, to)
+    to = check_target(tenant, to, offered_only=True)
     if data_mode not in DATA_MODES:
         raise HTTPException(status_code=422, detail="اختر ما يحدث لبيانات الوحدات التي ستُزال")
     if await open_request(db, tenant.id):

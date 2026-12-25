@@ -2,6 +2,7 @@
   "id": "entertainment",
   "family": "food_hospitality",
   "order": 29,
+  "offered": false,
   "name": "فعاليات ومدن ترفيهية وألعاب",
   "name_en": "Entertainment",
   "description": "تذاكر، بوابات دخول، بطاقات ألعاب، وتوزيع إيرادات فعاليات",

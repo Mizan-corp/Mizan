@@ -41,7 +41,7 @@ async def preview(tenant_id: uuid.UUID, to: str, db: AsyncSession = Depends(get_
     t = await owned_workspace(db, owner, tenant_id)
     await package_activities.ensure_fresh()
     try:
-        return await changes.preview(db, t, to)
+        return await changes.preview(db, t, to, offered_only=True)
     finally:
         await db.rollback()
         await unbind_tenant(db)

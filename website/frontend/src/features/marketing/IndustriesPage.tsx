@@ -25,6 +25,7 @@ export default function IndustriesPage() {
     {
       id: "retail",
       icon: ShoppingCart,
+      comingSoon: false,
       titleAr: "التجزئة والسوبرماركت والمعارض",
       titleEn: "Retail, Supermarkets & Showrooms",
       taglineAr: "سرعة في طوابير الكاشير، ربط الموازين والباركود، وتنبيهات نواقص الأرفف اللحظية.",
@@ -57,6 +58,7 @@ export default function IndustriesPage() {
     {
       id: "building",
       icon: HardHat,
+      comingSoon: false,
       titleAr: "مواد البناء والأدوات الصحية والكهرباء",
       titleEn: "Building Materials & Contracting Supplies",
       taglineAr: "تحويل الوحدات المركبة (أمتار، لفات، شكائر)، يومية الموردين، وتتبع الهالك والتوالف.",
@@ -87,8 +89,42 @@ export default function IndustriesPage() {
       ],
     },
     {
+      id: "clinic",
+      icon: Stethoscope,
+      comingSoon: false,
+      titleAr: "العيادات والمراكز الطبية والمختبرات",
+      titleEn: "Clinics, Medical Centers & Labs",
+      taglineAr: "الملفات الطبية الإلكترونية (EMR)، حجز المواعيد والكشوفات، والروشتات الرقمية.",
+      taglineEn: "Electronic Medical Records (EMR), appointment scheduling, and digital prescription workflows.",
+      descAr: "نظام إداري وطبي متكامل للمجمعات الطبية والعيادات التخصصية، يدعم تنظيم جدول الأطباء، السجل المرضي الموحد لكل مريض، وإرسال الروشتة إلكترونياً لصيدلية المركز.",
+      descEn: "Clinical and administrative management for clinics: patient files, doctors' appointments, prescriptions sent to the centre's pharmacy, lab orders, billing and insurance claims.",
+      metricsAr: [
+        { label: "أرشفة السجلات", value: "سحابية مشفرة" },
+        { label: "زمن الانتظار", value: "انخفاض 40%" },
+        { label: "تكامل الصيدلية", value: "آلي فوري" },
+      ],
+      metricsEn: [
+        { label: "EMR Archival", value: "HIPAA Compliant" },
+        { label: "Wait Times", value: "-40% reduction" },
+        { label: "Pharmacy Link", value: "Instant" },
+      ],
+      featuresAr: [
+        "سجل مرضي إلكتروني شامل لكل مريض يوثق الزيارات والتشخيص",
+        "جدول مواعيد الأطباء والحجوزات",
+        "طباعة الروشتات الرقمية وطلبات التحاليل والأشعة المعتمدة",
+        "فواتير العيادة ومطالبات التأمين",
+      ],
+      featuresEn: [
+        "Comprehensive patient history and diagnostic records",
+        "Doctors' appointments and bookings",
+        "Digital prescriptions and lab test requests printing",
+        "Clinic billing and insurance claims",
+      ],
+    },
+    {
       id: "restaurant",
       icon: UtensilsCrossed,
+      comingSoon: true,
       titleAr: "المطاعم والكافيهات والضيافة",
       titleEn: "Restaurants, Cafes & Hospitality",
       taglineAr: "مخطط الصالة والطاولات، شاشات المطبخ اللحظية (KDS)، وتفكيك وصفات الوجبات الخام.",
@@ -121,6 +157,7 @@ export default function IndustriesPage() {
     {
       id: "manufacturing",
       icon: Factory,
+      comingSoon: true,
       titleAr: "التصنيع والورش وخطوط الإنتاج",
       titleEn: "Manufacturing & Production Lines",
       taglineAr: "شجرة المواد (BOM)، أوامر التشغيل، تتبع تكاليف العمالة والآلات، وإدارة مراحل الإنتاج.",
@@ -151,40 +188,9 @@ export default function IndustriesPage() {
       ],
     },
     {
-      id: "clinic",
-      icon: Stethoscope,
-      titleAr: "العيادات والمراكز الطبية والمختبرات",
-      titleEn: "Clinics, Medical Centers & Labs",
-      taglineAr: "الملفات الطبية الإلكترونية (EMR)، حجز المواعيد والكشوفات، والروشتات الرقمية.",
-      taglineEn: "Electronic Medical Records (EMR), appointment scheduling, and digital prescription workflows.",
-      descAr: "نظام إداري وطبي متكامل للمجمعات الطبية والعيادات التخصصية، يدعم تنظيم جدول الأطباء، السجل المرضي الموحد لكل مريض، وإرسال الروشتة إلكترونياً لصيدلية المركز.",
-      descEn: "Clinical and administrative management for clinics: patient files, doctors' appointments, prescriptions sent to the centre's pharmacy, lab orders, billing and insurance claims.",
-      metricsAr: [
-        { label: "أرشفة السجلات", value: "سحابية مشفرة" },
-        { label: "زمن الانتظار", value: "انخفاض 40%" },
-        { label: "تكامل الصيدلية", value: "آلي فوري" },
-      ],
-      metricsEn: [
-        { label: "EMR Archival", value: "HIPAA Compliant" },
-        { label: "Wait Times", value: "-40% reduction" },
-        { label: "Pharmacy Link", value: "Instant" },
-      ],
-      featuresAr: [
-        "سجل مرضي إلكتروني شامل لكل مريض يوثق الزيارات والتشخيص",
-        "جدول مواعيد الأطباء والحجوزات",
-        "طباعة الروشتات الرقمية وطلبات التحاليل والأشعة المعتمدة",
-        "فواتير العيادة ومطالبات التأمين",
-      ],
-      featuresEn: [
-        "Comprehensive patient history and diagnostic records",
-        "Doctors' appointments and bookings",
-        "Digital prescriptions and lab test requests printing",
-        "Clinic billing and insurance claims",
-      ],
-    },
-    {
       id: "services",
       icon: Briefcase,
+      comingSoon: true,
       titleAr: "الشركات والخدمات المهنية والاستشارات",
       titleEn: "Professional Services & Consulting",
       taglineAr: "عقود الخدمات، الساعات القابلة للفوترة، خطابات التكليف، وربط المصروفات بالمشروعات.",
@@ -225,7 +231,7 @@ export default function IndustriesPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center space-y-5">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-4 py-1.5 text-xs font-semibold text-[#651E2C]">
             <Layers className="h-3.5 w-3.5" />
-            <span>{isAr ? "حلول متخصصة لكل نشاط" : "Domain-Specific Solutions"}</span>
+            <span>{isAr ? "حلول متخصصة حسب النشاط" : "Domain-Specific Solutions"}</span>
           </div>
 
           <h1
@@ -234,14 +240,20 @@ export default function IndustriesPage() {
             }`}
           >
             {isAr
-              ? "حلول مخصصة لكل قطاع"
-              : "Tailored Solutions for Every Industry"}
+              ? "حلول مخصصة لنشاطك"
+              : "Tailored Solutions for Your Trade"}
           </h1>
 
           <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#77716E] leading-relaxed">
             {isAr
               ? "لا تفرض عليك ميزان قالباً واحداً جامداً؛ بل تتشكل شاشاتها ووحداتها لتلائم طبيعة أعمال قطاعك بدقة متناهية."
               : "Mizan adapts to your domain workflows instead of forcing your business into rigid generic templates."}
+          </p>
+
+          <p className="max-w-2xl mx-auto text-xs sm:text-sm text-[#55504D] leading-relaxed">
+            {isAr
+              ? "متاح للاشتراك الآن: التجزئة والسوبرماركت، الصيدليات، العيادات والمراكز الطبية، ومحلات مواد البناء والدهانات والسيراميك والأدوات الكهربائية. الأنشطة المعلَّمة «قريبًا» نضيفها لاحقًا."
+              : "Open for sign-up now: retail and supermarkets, pharmacies, clinics and medical centres, and building-materials, paint, tile and electrical-supply shops. Activities marked \"Coming soon\" will follow."}
           </p>
         </div>
 
@@ -271,8 +283,13 @@ export default function IndustriesPage() {
                     <Icon className="h-6 w-6" />
                   </div>
                   <span className="text-xs font-bold text-[#262321] leading-tight">
-                    {isAr ? ind.titleAr.split("و")[0] : ind.titleEn.split(",")[0]}
+                    {isAr ? ind.titleAr.split(" و")[0] : ind.titleEn.split(",")[0]}
                   </span>
+                  {ind.comingSoon && (
+                    <span className="rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-2 py-0.5 text-[10px] font-semibold text-[#77716E]">
+                      {isAr ? "قريبًا" : "Coming soon"}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -298,6 +315,11 @@ export default function IndustriesPage() {
                       }`}
                     >
                       {isAr ? currentInd.titleAr : currentInd.titleEn}
+                      {currentInd.comingSoon && (
+                        <span className="ms-2 inline-flex align-middle rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-2.5 py-0.5 text-xs font-semibold text-[#77716E]">
+                          {isAr ? "قريبًا" : "Coming soon"}
+                        </span>
+                      )}
                     </h2>
                     <p className="text-xs font-semibold text-[#651E2C] mt-0.5">
                       {isAr ? currentInd.taglineAr : currentInd.taglineEn}
@@ -345,15 +367,21 @@ export default function IndustriesPage() {
                 </div>
 
                 <div className="pt-2">
-                  <Button
-                    size="lg"
-                    className="w-full bg-[#651E2C] hover:bg-[#521723] text-[#FAF6F0] rounded-full text-xs font-semibold py-3 shadow-md"
-                    render={<Link to="/signup" />}
-                    nativeButton={false}
-                  >
-                    <span>{isAr ? "تفعيل حزمة هذا القطاع" : "Activate This Industry Suite"}</span>
-                    {isAr ? <ArrowLeft className="h-3.5 w-3.5 ms-2" /> : <ArrowRight className="h-3.5 w-3.5 ms-2" />}
-                  </Button>
+                  {currentInd.comingSoon ? (
+                    <div className="w-full rounded-full border border-[#DECFC0] bg-[#FFFFFF] py-3 px-4 text-center text-xs font-semibold text-[#77716E]">
+                      {isAr ? "قريبًا: هذا النشاط غير متاح للاشتراك حاليًا" : "Coming soon: not open for sign-up yet"}
+                    </div>
+                  ) : (
+                    <Button
+                      size="lg"
+                      className="w-full bg-[#651E2C] hover:bg-[#521723] text-[#FAF6F0] rounded-full text-xs font-semibold py-3 shadow-md"
+                      render={<Link to="/signup" />}
+                      nativeButton={false}
+                    >
+                      <span>{isAr ? "تفعيل حزمة هذا القطاع" : "Activate This Industry Suite"}</span>
+                      {isAr ? <ArrowLeft className="h-3.5 w-3.5 ms-2" /> : <ArrowRight className="h-3.5 w-3.5 ms-2" />}
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

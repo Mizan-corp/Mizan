@@ -2,6 +2,7 @@
   "id": "wholesale",
   "family": "commerce",
   "order": 6,
+  "offered": false,
   "name": "تجارة جملة وتوزيع وتوريدات",
   "name_en": "Wholesale",
   "description": "أسعار كميات، قوائم أسعار عملاء، تسعير حسب الحجم والخصومات",

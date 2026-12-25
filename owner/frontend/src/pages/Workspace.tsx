@@ -16,10 +16,11 @@ import {
   usePlans,
   useStorage,
   useWorkspace,
+  useWorkspaces,
   type Workspace as WorkspaceT,
 } from "@app/lib/data";
 import { useOpenWorkspace } from "@app/lib/open";
-import { ago, date, errorText, LICENCE_STATUS, MODE, money, num, paidState, planLabel, SECTORS, sectorLabel, trialState } from "@app/lib/format";
+import { ago, date, errorText, LICENCE_STATUS, MODE, money, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { appUrl, workspaceUrl } from "@/lib/urls";
@@ -470,6 +471,7 @@ function ActivityChangeDialog({ w, onClose }: { w: WorkspaceT; onClose: () => vo
   const preview = useActivityPreview(w.id, to);
   const ask = useAction(actions.askActivityChange);
   const devs = useDeveloperActivities(true);
+  const offered = useWorkspaces().data?.offered;
   const [agreed, setAgreed] = useState(false);
   const p = preview.data;
   const removable = (p?.data ?? []).filter((d) => !d.kept_always);
@@ -483,7 +485,7 @@ function ActivityChangeDialog({ w, onClose }: { w: WorkspaceT; onClose: () => vo
         <Select value={to} onChange={(e) => { setTo(e.target.value); setAgreed(false); }}>
           <option value="">اختر النشاط…</option>
           <optgroup label="من ميزان">
-            {SECTORS.filter(([v]) => v !== w.sector).map(([v, l]) => (
+            {offeredSectors(offered).filter(([v]) => v !== w.sector).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
           </optgroup>

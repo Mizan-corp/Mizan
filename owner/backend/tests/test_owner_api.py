@@ -326,9 +326,10 @@ async def test_plan_changes_mid_period():
 
 
 async def test_owners_ask_to_change_the_activity():
-    """#107: preview, ask, one open request at a time, cancel."""
+    """#107: preview, ask, one open request at a time, cancel; only to an activity sign-up offers."""
     from sqlalchemy import text
 
+    from app.catalog.sectors import NOT_OFFERED
     from app.framework.composition import base_modules
 
     owner, tenant, _ = await make_owner()
@@ -346,12 +347,17 @@ async def test_owners_ask_to_change_the_activity():
         assert {m["id"] for m in p["variants_changed"]} >= {"inventory", "pos"} and p["price_changes"] is False
         assert (await c.get(f"{base}/preview", headers=h, params={"to": "pharmacy"})).status_code == 409
         assert (await c.get(f"{base}/preview", headers=h, params={"to": "nonsense"})).status_code == 422
+        # Only what sign-up offers (PLAN E1-08): an activity marked "offered": false can't be asked for.
+        r = await c.get(f"{base}/preview", headers=h, params={"to": "restaurant"})
+        assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
+        r = await c.post(base, headers=h, json={"to": "restaurant", "data_mode": "keep"})
+        assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
         assert (await c.get(base, headers=h)).json()["change"] is None
 
         r = await c.post(base, headers=h, json={"to": "retail", "data_mode": "keep", "note": "we sell other things now"})
         assert r.status_code == 201, r.text
         assert r.json()["change"]["status"] == "requested" and r.json()["change"]["to"]["id"] == "retail"
-        assert (await c.post(base, headers=h, json={"to": "restaurant"})).status_code == 409  # one at a time
+        assert (await c.post(base, headers=h, json={"to": "healthcare"})).status_code == 409  # one at a time
         assert (await c.get(base, headers=h)).json()["change"]["status"] == "requested"
 
         assert (await c.delete(base, headers=h)).status_code == 204
@@ -360,6 +366,21 @@ async def test_owners_ask_to_change_the_activity():
         # Someone else's workspace isn't found.
         other, other_ws, _ = await make_owner()
         assert (await c.get(f"/account/workspaces/{other_ws.id}/activity-change", headers=h)).status_code == 404
+
+
+async def test_new_workspaces_take_only_offered_activities():
+    """PLAN E1-08: the owner portal's pickers list what sign-up offers (`offered`), and a new
+    workspace on an activity marked "offered": false is refused."""
+    from app.catalog.sectors import NOT_OFFERED, OFFERED
+
+    owner, _, _ = await make_owner()
+    async with client() as c:
+        h = await login(c, owner)
+        assert (await c.get("/account/workspaces", headers=h)).json()["offered"] == OFFERED
+        assert "retail" in OFFERED and "restaurant" not in OFFERED
+        r = await c.post("/account/workspaces", headers=h, json={"name": "Second shop", "sector": "restaurant"})
+        assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
+        assert len((await c.get("/account/workspaces", headers=h)).json()["items"]) == 1
 
 
 async def test_checkout_is_refused_without_paymob(monkeypatch):
@@ -413,7 +434,7 @@ async def test_only_test_owners_can_pay_while_set(monkeypatch):
         # The plans file (app/catalog/plans.json): paid plans, a year at 10 months, its notes.
         assert [(p["id"], p["price_monthly_egp"], p["price_annual_egp"]) for p in plans["plans"]] == [
             ("starter", 450, 4500), ("pro", 850, 8500), ("enterprise", 1950, 19500)]
-        assert plans["annual_months_charged"] == 10 and plans["all_activities"] == "كل الأنشطة على كل الباقات"
+        assert plans["annual_months_charged"] == 10 and plans["all_activities"] == "كل الأنشطة المتاحة على كل الباقات"
         assert "عروض الأسعار" in plans["invoice_limit_rule"]
         r = await c.post(f"/account/workspaces/{tenant.id}/checkout", headers=h, json={"plan": "pro"})
         assert r.status_code == 200, r.text

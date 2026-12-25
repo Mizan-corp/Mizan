@@ -155,8 +155,8 @@ export default function AboutPage() {
             </h2>
             <p className="text-sm leading-relaxed text-[#4D4744] sm:text-base">
               {isAr
-                ? `ميزان مشروع مصري يطوّره ويديره ${BUSINESS.seller.ar} من ${BUSINESS.city.ar}. نبنيه مع أصحاب المحلات والصيدليات والمطاعم الذين يستخدمونه كل يوم، ونرد بأنفسنا على كل رسالة.`
-                : `Mizan is an Egyptian product built and run by ${BUSINESS.seller.en} in ${BUSINESS.city.en}. We build it with the shop, pharmacy and restaurant owners who use it every day, and we answer every message ourselves.`}
+                ? `ميزان مشروع مصري يطوّره ويديره ${BUSINESS.seller.ar} من ${BUSINESS.city.ar}. نبنيه مع أصحاب المحلات والصيدليات الذين يستخدمونه كل يوم، ونرد بأنفسنا على كل رسالة.`
+                : `Mizan is an Egyptian product built and run by ${BUSINESS.seller.en} in ${BUSINESS.city.en}. We build it with the shop and pharmacy owners who use it every day, and we answer every message ourselves.`}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-sm">
               <a

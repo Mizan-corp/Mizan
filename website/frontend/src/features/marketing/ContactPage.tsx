@@ -340,10 +340,10 @@ export default function ContactPage() {
                         >
                           <option value="retail">{isAr ? "التجزئة والمتاجر والمعارض (Retail & Trade)" : "Retail & Commercial Showrooms"}</option>
                           <option value="materials">{isAr ? "مواد البناء والتشطيبات والعدد (Building Materials)" : "Building Materials & Hardware"}</option>
-                          <option value="hospitality">{isAr ? "المطاعم والكافيهات وسلاسل الضيافة (Hospitality & KDS)" : "Restaurants, Cafes & Food Chains"}</option>
-                          <option value="manufacturing">{isAr ? "التصنيع وتجهيز المواد الخام (Manufacturing & Assembly)" : "Discrete Manufacturing & Assembly"}</option>
                           <option value="healthcare">{isAr ? "المجمعات الطبية والعيادات والصيدليات (Healthcare & Clinics)" : "Healthcare & Medical Polyclinics"}</option>
-                          <option value="distribution">{isAr ? "التوزيع وسلاسل الإمداد والأسطول (Logistics & Fleet)" : "Distribution, Warehousing & Fleet"}</option>
+                          <option value="hospitality">{isAr ? "المطاعم والكافيهات وسلاسل الضيافة (Hospitality & KDS) — قريبًا" : "Restaurants, Cafes & Food Chains (coming soon)"}</option>
+                          <option value="manufacturing">{isAr ? "التصنيع وتجهيز المواد الخام (Manufacturing & Assembly) — قريبًا" : "Discrete Manufacturing & Assembly (coming soon)"}</option>
+                          <option value="distribution">{isAr ? "التوزيع وسلاسل الإمداد والأسطول (Logistics & Fleet) — قريبًا" : "Distribution, Warehousing & Fleet (coming soon)"}</option>
                         </select>
                       </div>
 

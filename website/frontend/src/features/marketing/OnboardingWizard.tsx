@@ -110,6 +110,8 @@ interface BrandingOptions {
   palettes?: RegistryPalette[];
   families: string[];
   family_files: Record<string, ThemeFontFileEntry[]>;
+  /** The activities sign-up offers (PLAN E1-08); the others aren't listed. */
+  offered?: string[];
 }
 
 const STEPS = ["النشاط التجاري", "بيانات المنشأة", "الهوية البصرية", "الوحدات"];
@@ -131,6 +133,7 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
   ecommerce: { category: "commerce", icon: Globe, badge: "ربط متجر", popular: true },
   warehousing: { category: "commerce", icon: Warehouse, badge: "مستودعات 3PL" },
   logistics: { category: "commerce", icon: Truck, badge: "بوالص وأساطيل" },
+  plumbing: { category: "commerce", icon: Store, badge: "معارض وتشطيبات" },
 
   // Food & Hospitality
   restaurant: { category: "food", icon: UtensilsCrossed, badge: "KDS وطاولات", popular: true },
@@ -155,7 +158,6 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
   // Construction & Property
   construction: { category: "construction", icon: HardHat, badge: "BOQ ومستخلصات", popular: true },
   property: { category: "construction", icon: Building, badge: "عقود وصيانة" },
-  plumbing: { category: "construction", icon: Store, badge: "معارض وتشطيبات" },
 
   // Industry & Energy
   manufacturing: { category: "industry", icon: Factory, badge: "BOM وMRP" },
@@ -174,7 +176,7 @@ const CATEGORIES = [
   { id: "all", label: "كافة القطاعات" },
   { id: "commerce", label: "تجارة وتجزئة" },
   { id: "food", label: "مطاعم وضيافة" },
-  { id: "health", label: "صحة ورياضة" },
+  { id: "health", label: "الصحة" },
   { id: "services", label: "خدمات واستشارات" },
   { id: "construction", label: "مقاولات وعقار" },
   { id: "industry", label: "صناعة وإنتاج" },
@@ -231,9 +233,10 @@ export default function OnboardingWizard() {
     }
   }, [sector]);
 
-  // Enriched sectors list
+  // Enriched sectors list: only the activities sign-up offers, once the API says which.
+  const offered = branding?.offered;
   const enrichedSectors: SectorMeta[] = useMemo(() => {
-    return SECTOR_OPTIONS.map((s) => {
+    return SECTOR_OPTIONS.filter((s) => !offered || offered.includes(s.value)).map((s) => {
       const meta = SECTOR_META_MAP[s.value] || { category: "services", icon: Store };
       return {
         ...s,
@@ -243,7 +246,7 @@ export default function OnboardingWizard() {
         popular: meta.popular,
       };
     });
-  }, []);
+  }, [offered]);
 
   // Filtered sectors by search and category
   const filteredSectors = useMemo(() => {
@@ -267,6 +270,12 @@ export default function OnboardingWizard() {
       .then((b) => {
         if (!live) return;
         setBranding(b);
+        // A link may name an activity sign-up doesn't offer (?sector=…): start on retail instead.
+        if (b.offered?.length && !b.offered.includes(initialSector)) {
+          const next = b.offered.includes("retail") ? "retail" : b.offered[0];
+          setSector(next);
+          setFeatures(getSectorDefaultFeatures(next));
+        }
         // A new workspace starts on the platform's own theme: the approved identity, visible
         // without choosing anything. The activity's recommendations stay in the picker as
         // suggestions; picking one is the user's call, not the default.
@@ -610,7 +619,7 @@ export default function OnboardingWizard() {
                     type="text"
                     value={sectorSearch}
                     onChange={(e) => setSectorSearch(e.target.value)}
-                    placeholder="ابحث عن نشاطك (مثال: سوبرماركت، مطعم، صيدلية، مقاولات، ملابس...)"
+                    placeholder="ابحث عن نشاطك (مثال: سوبرماركت، صيدلية، عيادة، مواد بناء...)"
                     className="w-full h-10 rounded-xl border border-line bg-background pe-9 ps-9 text-xs font-medium placeholder:text-muted-foreground/60 focus:border-primary focus:outline-hidden focus:ring-1 focus:ring-primary transition"
                   />
                   {sectorSearch && (
@@ -627,7 +636,7 @@ export default function OnboardingWizard() {
 
                 {/* Category Filter Pills */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs scrollbar-none">
-                  {CATEGORIES.map((cat) => (
+                  {CATEGORIES.filter((cat) => cat.id === "all" || enrichedSectors.some((s) => s.category === cat.id)).map((cat) => (
                     <button
                       key={cat.id}
                       type="button"
@@ -653,7 +662,7 @@ export default function OnboardingWizard() {
                   <div className="py-12 text-center text-muted-foreground border border-dashed border-line rounded-xl">
                     <p className="text-sm font-semibold">لا يوجد قطاع مطابق لبحثك: &quot;{sectorSearch}&quot;</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      جرب البحث بكلمة أبسط أو اختر &quot;تجارة وتجزئة&quot; أو &quot;خدمات عامة&quot;.
+                      جرب البحث بكلمة أبسط أو اختر &quot;تجارة وتجزئة&quot;.
                     </p>
                     <button
                       type="button"

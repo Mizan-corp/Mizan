@@ -3,6 +3,7 @@ import os
 import uuid
 
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
 
@@ -54,9 +55,25 @@ async def ask(tenant_id, owner_id, to: str, mode: str = "keep") -> uuid.UUID:
         return change.id
 
 
+async def asked_before_it_left_signup(tenant_id, owner_id, to: str) -> uuid.UUID:
+    """A request the owner made while `to` was still offered: the owner can't ask for it now
+    (PLAN E1-08), and the team can still approve it."""
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        t = await db.get(Tenant, tenant_id)
+        with pytest.raises(HTTPException) as refused:
+            await changes.request(db, t, owner_id, to, "keep", None)
+        assert refused.value.status_code == 422
+        change = changes.ActivityChange(tenant_id=tenant_id, from_activity=t.sector, to_activity=to, data_mode="keep",
+                                        note="we became a restaurant", requested_by=owner_id)
+        db.add(change)
+        await db.commit()
+        return change.id
+
+
 async def test_approving_converts_the_workspace():
     owner, tenant = await pharmacy_workspace()
-    change_id = await ask(tenant.id, owner.id, "restaurant")
+    change_id = await asked_before_it_left_signup(tenant.id, owner.id, "restaurant")
     h = await admin_headers()
     async with client() as c:
         # Needs you, and the list.
@@ -97,8 +114,9 @@ async def test_approving_converts_the_workspace():
 async def test_rejecting_needs_a_reason_and_one_open_request_at_a_time():
     owner, tenant = await pharmacy_workspace()
     change_id = await ask(tenant.id, owner.id, "retail", "delete")
-    with pytest.raises(Exception):  # one open request per workspace
-        await ask(tenant.id, owner.id, "restaurant")
+    with pytest.raises(HTTPException) as second:  # one open request per workspace
+        await ask(tenant.id, owner.id, "healthcare")
+    assert second.value.status_code == 409
     h = await admin_headers()
     async with client() as c:
         assert (await c.post(f"/admoon/activity-changes/{change_id}/reject", headers=h, json={})).status_code == 422
@@ -109,4 +127,4 @@ async def test_rejecting_needs_a_reason_and_one_open_request_at_a_time():
         assert (await db.get(Tenant, tenant.id)).sector == "pharmacy"
         assert await db.scalar(select(changes.ActivityChange.decision_note).where(changes.ActivityChange.id == change_id)) == "Talk to us first"
     # After a decision, a new request is allowed.
-    assert await ask(tenant.id, owner.id, "restaurant")
+    assert await ask(tenant.id, owner.id, "healthcare")

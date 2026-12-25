@@ -40,7 +40,7 @@ from sqlalchemy import text
 from main import app
 from system_api.router import _activity_gate
 from app.catalog import activities
-from app.catalog.sectors import SECTORS
+from app.catalog.sectors import OFFERED
 from app.db.base import AsyncSessionLocal
 from app.dependencies import get_current_user, require_perm
 from app.factory import DB_INPUT_ERRORS
@@ -195,18 +195,6 @@ PROTOTYPES = {
     "manufacturing": 13, "night_audit": 4, "oil_gas": 12, "pharma_manufacturing": 15, "printing": 11,
     "real_estate": 13, "restaurant": 8, "salon": 11, "school": 7, "services": 9, "travel": 12,
     "wholesale": 17, "wms": 17,
-}
-
-# SYSTEM-REVIEW R7, open until PLAN E1-08: signup still accepts every activity
-# (app.catalog.sectors.SECTORS), and these run a module on PROTOTYPES. E1-08 hides them ("offered" in
-# activity.json) and deletes this set; until then it only shrinks. No other activity signup offers
-# may run a prototype module, and once activity.json carries "offered" none may
-# (test_no_offered_activity_runs_a_prototype_module).
-PROTOTYPE_ACTIVITIES_AT_SIGNUP = {
-    "agency", "agriculture", "banking", "construction", "consulting", "ecommerce", "energy",
-    "entertainment", "food", "government", "gym", "hotel", "insurance", "legal", "logistics",
-    "maintenance", "manufacturing", "petroleum", "pharmaceuticals", "printing", "property",
-    "restaurant", "salon", "school", "services", "travel", "warehousing", "wholesale",
 }
 
 # Mounted routes that are not API operations.
@@ -403,21 +391,21 @@ def _runs(activity_id: str) -> set[str]:
 
 
 def test_no_offered_activity_runs_a_prototype_module():
-    """What signup offers is productised: no module on PROTOTYPES. Offered is activity.json "offered"
-    once E1-08 adds it (an activity without the key counts as offered); until then it is every
-    activity signup accepts (SECTORS), less the R7 gap pinned in PROTOTYPE_ACTIVITIES_AT_SIGNUP."""
-    flag = any("offered" in a for a in activities().values())
-    offered = {a for a in SECTORS if activities()[a].get("offered", True)}
-    excused = set() if flag else PROTOTYPE_ACTIVITIES_AT_SIGNUP
-    assert offered, "signup offers no activity"
-    wrong = [f"{a}: {', '.join(sorted(_runs(a) & PROTOTYPES.keys()))}" for a in sorted(offered - excused)
+    """What signup offers is productised: no module on PROTOTYPES. Offered is
+    app.catalog.sectors.OFFERED: every activity whose activity.json doesn't say "offered": false
+    (PLAN E1-08). An activity that runs a prototype stays off sign-up until its routes check
+    permissions."""
+    assert OFFERED, "signup offers no activity"
+    wrong = [f"{a}: {', '.join(sorted(_runs(a) & PROTOTYPES.keys()))}" for a in sorted(OFFERED)
              if _runs(a) & PROTOTYPES.keys()]
-    stale = sorted(a for a in PROTOTYPE_ACTIVITIES_AT_SIGNUP
-                   if a not in offered or a not in excused or not _runs(a) & PROTOTYPES.keys())
     assert not wrong, ("Activities signup offers that run a module on PROTOTYPES (give its routes permissions "
-                       "first, or stop offering the activity):\n" + "\n".join(wrong))
-    assert not stale, ("Remove from PROTOTYPE_ACTIVITIES_AT_SIGNUP (no longer offered, no prototype module left, "
-                       f"or activity.json now says \"offered\"): {stale}")
+                       "first, or set \"offered\": false in its activity.json):\n" + "\n".join(wrong))
+
+
+def test_offered_is_a_boolean():
+    """activity.json "offered" is true or false when present; anything else would read as offered."""
+    wrong = {a: d["offered"] for a, d in activities().items() if "offered" in d and not isinstance(d["offered"], bool)}
+    assert not wrong, wrong
 
 
 def test_the_lists_name_existing_routes_only():

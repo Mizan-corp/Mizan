@@ -186,8 +186,8 @@ export default function ProductPage() {
                 </div>
                 <p className="text-xs sm:text-sm text-[#55504D] leading-relaxed">
                   {isAr
-                    ? "تطبيقات منفصلة وظيفياً تتكامل عبر واجهات برمجية قياسية: نقاط البيع السريعة، المخازن المتعددة، المشتريات، الموارد البشرية، وشاشات المطبخ KDS."
-                    : "Functionally independent modules integrating via standardized APIs: POS, multi-branch inventory, procurement, HR, and KDS displays."}
+                    ? "تطبيقات منفصلة وظيفياً تتكامل عبر واجهات برمجية قياسية: نقاط البيع السريعة، المخازن المتعددة، المشتريات، والموارد البشرية. وشاشات المطبخ KDS للمطاعم قريبًا."
+                    : "Functionally independent modules integrating via standardized APIs: POS, multi-branch inventory, procurement and HR. Kitchen displays (KDS) for restaurants are coming soon."}
                 </p>
               </div>
 

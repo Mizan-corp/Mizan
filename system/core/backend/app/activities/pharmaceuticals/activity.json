@@ -2,6 +2,7 @@
   "id": "pharmaceuticals",
   "family": "industry",
   "order": 20,
+  "offered": false,
   "name": "صناعات دوائية وكيميائية",
   "name_en": "Pharma Mfg",
   "description": "سجلات تشغيل إلكترونية، معايير GMP، ورقابة جودة وتتبع حرج",

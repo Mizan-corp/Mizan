@@ -2,6 +2,7 @@
   "id": "food",
   "family": "industry",
   "order": 19,
+  "offered": false,
   "name": "تصنيع ومعالجة أغذية ومشروبات",
   "name_en": "Food Mfg",
   "description": "وصفات وخلطات، تتبع تشغيلات، صلاحيات، ورقابة سلامة الغذاء",

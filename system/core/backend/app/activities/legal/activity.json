@@ -2,6 +2,7 @@
   "id": "legal",
   "family": "services",
   "order": 11,
+  "offered": false,
   "name": "مكاتب ومؤسسات المحاماة",
   "name_en": "Law Firm",
   "description": "إدارة القضايا، مواعيد الجلسات، وسجلات أموال العملاء وحسابات الأمانة",

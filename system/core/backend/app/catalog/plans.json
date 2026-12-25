@@ -13,8 +13,8 @@
     }
   },
   "all_activities": {
-    "ar": "كل الأنشطة على كل الباقات",
-    "en": "Every business activity on every plan"
+    "ar": "كل الأنشطة المتاحة على كل الباقات",
+    "en": "Every available business activity on every plan"
   },
   "invoice_limit": {
     "counts": {
@@ -45,7 +45,7 @@
           "فرع واحد",
           "100 فاتورة بيع شهريًا",
           "1 جيجابايت تخزين",
-          "كل الأنشطة، كما في الباقات المدفوعة"
+          "كل الأنشطة المتاحة، كما في الباقات المدفوعة"
         ],
         "en": [
           "Free for 14 days, no payment details",
@@ -53,7 +53,7 @@
           "1 branch",
           "100 sales invoices a month",
           "1 GB storage",
-          "Every business activity, as on the paid plans"
+          "Every available business activity, as on the paid plans"
         ]
       }
     },
@@ -97,8 +97,8 @@
       "popular": true,
       "limits": { "max_users": 15, "max_branches": 3, "max_monthly_sales": 5000, "max_storage_mb": 20480 },
       "tagline": {
-        "ar": "الأكثر طلبًا — صالات الجيم، المطاعم، والمراكز المتقدمة",
-        "en": "Most popular: gyms, restaurants and growing centres"
+        "ar": "الأكثر طلبًا — للمحلات والصيدليات والعيادات النامية",
+        "en": "Most popular: growing shops, pharmacies and clinics"
       },
       "features": {
         "ar": [

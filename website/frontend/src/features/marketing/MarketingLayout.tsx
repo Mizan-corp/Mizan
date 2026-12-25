@@ -30,6 +30,20 @@ import { openWithSession } from "@/lib/handoff";
 import { useOwner } from "@app/lib/ownerSession";
 import { signOutEverywhere } from "@app/features/session/SessionRoutes";
 
+interface NavSubItem {
+  href: string;
+  label: string;
+  /** Not open for sign-up yet: shown with a «قريبًا» / "Coming soon" badge. */
+  soon?: boolean;
+}
+
+interface NavEntry {
+  href: string;
+  label: string;
+  hasDropdown: boolean;
+  items?: NavSubItem[];
+}
+
 interface MarketingLayoutProps {
   children?: React.ReactNode;
   /** The "page not found" page: its language switch leads to the other language's home. */
@@ -67,7 +81,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
   const toPanel = () => owner && openWithSession("owner", "/", owner.token);
 
   // Navigation Links matching Image 1 (EN) and Image 2 (AR)
-  const navLinksEn = [
+  const navLinksEn: NavEntry[] = [
     {
       href: "/product",
       label: "Product",
@@ -84,9 +98,11 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
       label: "Solutions",
       hasDropdown: true,
       items: [
-        { href: "/industries", label: "Retail & E-commerce" },
-        { href: "/industries", label: "Manufacturing & Supply" },
-        { href: "/industries", label: "Services & Healthcare" },
+        { href: "/industries", label: "Retail & Supermarkets" },
+        { href: "/industries", label: "Building Materials & Finishing" },
+        { href: "/industries", label: "Clinics & Healthcare" },
+        { href: "/industries", label: "Manufacturing", soon: true },
+        { href: "/industries", label: "Professional Services", soon: true },
       ],
     },
     { href: "/demo", label: "Live Demo", hasDropdown: false },
@@ -104,7 +120,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
     { href: "/about", label: "About", hasDropdown: false },
   ];
 
-  const navLinksAr = [
+  const navLinksAr: NavEntry[] = [
     {
       href: "/product",
       label: "المنتج",
@@ -126,9 +142,11 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
       label: "القطاعات",
       hasDropdown: true,
       items: [
-        { href: "/industries", label: "التجزئة والتجارة الإلكترونية" },
-        { href: "/industries", label: "التصنيع والتوريد" },
-        { href: "/industries", label: "الخدمات والاستشارات والرعاية" },
+        { href: "/industries", label: "التجزئة والسوبرماركت" },
+        { href: "/industries", label: "مواد البناء والتشطيبات" },
+        { href: "/industries", label: "العيادات والرعاية الصحية" },
+        { href: "/industries", label: "التصنيع", soon: true },
+        { href: "/industries", label: "الخدمات والاستشارات", soon: true },
       ],
     },
     { href: "/pricing", label: "الأسعار", hasDropdown: false },
@@ -137,6 +155,12 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
   ];
 
   const currentNav = isAr ? navLinksAr : navLinksEn;
+
+  const footerSoon = (
+    <span className="ms-1.5 inline-flex rounded-full border border-white/10 bg-[#48151F] px-1.5 py-0.5 text-[10px] text-[#E7D6C1]/90">
+      {isAr ? "قريبًا" : "Coming soon"}
+    </span>
+  );
 
   return (
     <SmoothScroll>
@@ -212,6 +236,11 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                             >
                               <span className="w-1.5 h-1.5 rounded-full bg-[#B86B76]/50" />
                               <span>{subItem.label}</span>
+                              {subItem.soon && (
+                                <span className="ms-auto shrink-0 whitespace-nowrap rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-2 py-0.5 text-[10px] font-semibold text-[#77716E]">
+                                  {isAr ? "قريبًا" : "Coming soon"}
+                                </span>
+                              )}
                             </Link>
                           ))}
                         </motion.div>
@@ -491,27 +520,36 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                 </li>
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
+                    {isAr ? "مواد البناء والتشطيبات" : "Building Materials & Finishing"}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
+                    {isAr ? "العيادات والمراكز الطبية" : "Clinics & Medical Centres"}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
                     {isAr ? "التوزيع والتجارة بالجملة" : "Wholesale & Distribution"}
+                    {footerSoon}
                   </Link>
                 </li>
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
                     {isAr ? "التصنيع وتتبع خطوط الإنتاج" : "Manufacturing & BOM"}
+                    {footerSoon}
                   </Link>
                 </li>
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
                     {isAr ? "الخدمات المهنية والاستشارات" : "Professional Services"}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "المقاولات ومواد البناء" : "Contracting & Construction"}
+                    {footerSoon}
                   </Link>
                 </li>
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
                     {isAr ? "الضيافة والمطاعم" : "Hospitality & Restaurants"}
+                    {footerSoon}
                   </Link>
                 </li>
               </ul>
