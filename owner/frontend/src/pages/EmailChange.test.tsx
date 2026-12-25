@@ -94,16 +94,72 @@ describe("the undo link", () => {
     expect(undoToken("")).toBe("");
   });
 
+  it("sends no request until the button is pressed", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("no network in tests"));
+    try {
+      window.location.hash = "#t=tok.sig";
+      state.undoEmailChange.mockResolvedValue({ ok: true, email: "m***@old.example", login: "mona", new_password_needed: true });
+      render(<MemoryRouter><EmailUndo /></MemoryRouter>);
+      await new Promise((r) => setTimeout(r, 20)); // any effect on load has run
+      // A mail scanner opening the link changes nothing.
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(state.undoEmailChange).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: /تراجع عن التغيير/ }));
+      await waitFor(() => expect(state.undoEmailChange).toHaveBeenCalledWith("tok.sig"));
+      expect(state.undoEmailChange).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("says what undoing does, in Arabic and then English, before it is confirmed", () => {
+    window.location.hash = "#t=tok.sig";
+    const { container } = render(<MemoryRouter><EmailUndo /></MemoryRouter>);
+    const ar = container.querySelector<HTMLElement>('div[lang="ar"][dir="rtl"]')!;
+    const en = container.querySelector<HTMLElement>('div[lang="en"][dir="ltr"]')!;
+    expect(ar && en).toBeTruthy();
+    expect(ar.compareDocumentPosition(en) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ar.querySelectorAll("li")).toHaveLength(3);
+    expect(en.querySelectorAll("li")).toHaveLength(3);
+
+    const [ar1, ar2, ar3] = [...ar.querySelectorAll("li")].map((li) => li.textContent ?? "");
+    expect(ar1).toMatch(/يُسجَّل خروجك من كل مكان: لوحة المالك وكل مساحات العمل/); // 1. signed out everywhere
+    expect(ar2).toMatch(/كلمة مرور جديدة من «نسيت كلمة المرور»، ويصل رمزها إلى ذلك البريد/); // 2. new password, code here
+    expect(ar2).toMatch(/الحسابات المرتبطة بفريق ميزان تحتفظ بكلمة مرورها/);
+    expect(ar3).toMatch(/لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك، لأنها تستخدم كلمة المرور نفسها/); // 3. ERP logins
+
+    const [en1, en2, en3] = [...en.querySelectorAll("li")].map((li) => li.textContent ?? "");
+    expect(en1).toMatch(/signed out everywhere: the owner panel and every workspace/);
+    expect(en2).toMatch(/set a new password with "Forgot password" \(نسيت كلمة المرور\).*the code goes to that address/);
+    expect(en2).toMatch(/accounts linked to the Mizan team keep their password/);
+    expect(en3).toMatch(/workspace \(ERP\) logins stop working until then, because they share this password/);
+
+    expect(state.undoEmailChange).not.toHaveBeenCalled();
+  });
+
   it("undoes only when asked, then sends the owner to choose a new password", async () => {
     window.location.hash = "#t=tok.sig";
     state.undoEmailChange.mockResolvedValue({ ok: true, email: "m***@old.example", login: "mona", new_password_needed: true });
     render(<MemoryRouter><EmailUndo /></MemoryRouter>);
-    expect(state.undoEmailChange).not.toHaveBeenCalled(); // a mail scanner opening the link changes nothing
+    expect(state.undoEmailChange).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "تراجع عن التغيير" }));
+    fireEvent.click(screen.getByRole("button", { name: /تراجع عن التغيير/ }));
     await waitFor(() => expect(state.undoEmailChange).toHaveBeenCalledWith("tok.sig"));
     expect(await screen.findByText(/عاد بريد حسابك إلى/)).toBeTruthy();
-    const next = screen.getByRole("button", { name: "اختر كلمة مرور جديدة" }).closest("a")!;
+    expect(screen.getByText(/Your account's email is back to/)).toBeTruthy();
+    expect(screen.getByText(/Your workspace \(ERP\) logins stay off until you do/)).toBeTruthy();
+    const next = screen.getByRole("button", { name: /اختر كلمة مرور جديدة/ }).closest("a")!;
     expect(next.getAttribute("href")).toBe("/login?forgot=1&login=mona");
+  });
+
+  it("tells a staff-linked account, in both languages, that its password is unchanged", async () => {
+    window.location.hash = "#t=tok.sig";
+    state.undoEmailChange.mockResolvedValue({ ok: true, email: "a***@old.example", login: "ops", new_password_needed: false });
+    render(<MemoryRouter><EmailUndo /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: /تراجع عن التغيير/ }));
+    expect(await screen.findByText(/كلمة مرور هذا الحساب لم تتغير/)).toBeTruthy();
+    expect(screen.getByText(/This account's password hasn't changed/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /اختر كلمة مرور جديدة/ })).toBeNull();
   });
 });

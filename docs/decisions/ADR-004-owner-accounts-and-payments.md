@@ -63,7 +63,9 @@ their workspace a paid plan for free, and the payment webhook accepted unsigned 
   receipts, reminders), and verifying swaps it in. The verified address being replaced gets a
   notice with an undo link (signed for `owner-email-undo`, its own key; 48 hours; single use;
   in the fragment, so no server logs it; the panel's signed-out `/email-undo` page asks before
-  acting). Undo restores that address as verified, drops the pending one, ends every session of
+  acting). The notice and that page say, in Arabic and then English, what undoing does: signed
+  out everywhere, a new password through "forgot password" to that address, and workspace logins
+  off until then (staff-linked accounts keep their password). Undo restores that address as verified, drops the pending one, ends every session of
   the owner and their workspace logins, and voids the password: whoever made the change knew it,
   so the owner chooses a new one through "forgot password" to the restored address. A pending
   address lapses after 24 hours. Owners can resend its code or withdraw it.
