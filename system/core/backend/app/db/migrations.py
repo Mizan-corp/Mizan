@@ -5435,6 +5435,91 @@ MIGRATIONS.append(("v161_notification_user_states", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
 
+# The workspace's country (E1-03, ADR-021 D14, ERP-GAPS G1): every workspace is in Egypt until it
+# says otherwise; its profile is app/platform/settings/countries/<country>.json. A delivery zone may
+# be one of the country's regions (Egypt's governorates) by the profile's id. Additive.
+MIGRATIONS.append(("v157_workspace_country", """
+    ALTER TABLE tenants ADD COLUMN IF NOT EXISTS country varchar(2) NOT NULL DEFAULT 'eg';
+    DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'tenants'::regclass
+                       AND conname = 'ck_tenants_country') THEN
+            ALTER TABLE tenants ADD CONSTRAINT ck_tenants_country CHECK (country ~ '^[a-z]{2}$');
+        END IF;
+    END $$;
+    ALTER TABLE site_delivery_zones ADD COLUMN IF NOT EXISTS region varchar(16);
+"""))
+
+
+# Stages (ERP-GAPS G3, app/framework/stages.py): a workspace's changes to its activity's stages
+# (renamed, hidden, seen by customers) and every move of a record between stages, with who, when
+# and the notes. Additive; RLS like every workspace table. Website orders keep their status ids.
+# One shape however the tables were made (M0-03): a new install, a local stack and CI make them from
+# the models first, so the CREATE TABLE below is skipped there; the ALTERs and indexes after each
+# table give those the same defaults (raw SQL inserts rely on tenant_id's) and the models' indexes.
+MIGRATIONS.append(("v158_record_stages", """
+    CREATE TABLE IF NOT EXISTS workspace_stages (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        record varchar(32) NOT NULL,
+        stage_id varchar(32) NOT NULL,
+        name varchar(64),
+        name_en varchar(64),
+        hidden boolean NOT NULL DEFAULT false,
+        customer_sees boolean,
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT uq_workspace_stages_stage UNIQUE (tenant_id, record, stage_id)
+    );
+    ALTER TABLE workspace_stages ALTER COLUMN id SET DEFAULT gen_random_uuid();
+    ALTER TABLE workspace_stages ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_workspace_stages_tenant_id ON workspace_stages (tenant_id);
+    ALTER TABLE workspace_stages ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE workspace_stages FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON workspace_stages;
+    CREATE POLICY tenant_isolation ON workspace_stages
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+    CREATE TABLE IF NOT EXISTS record_stage_events (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        record varchar(32) NOT NULL,
+        record_id uuid NOT NULL,
+        from_stage varchar(32),
+        to_stage varchar(32) NOT NULL,
+        user_id uuid,
+        user_name varchar(128),
+        public_note text,
+        internal_note text,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    ALTER TABLE record_stage_events ALTER COLUMN id SET DEFAULT gen_random_uuid();
+    ALTER TABLE record_stage_events ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_record_stage_events_tenant_id ON record_stage_events (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_record_stage_events_record ON record_stage_events (tenant_id, record, record_id, created_at);
+    ALTER TABLE record_stage_events ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE record_stage_events FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON record_stage_events;
+    CREATE POLICY tenant_isolation ON record_stage_events
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
+
+
+# Website permissions by area (ERP-GAPS G6, PLAN E1-02): `site.manage` is split into site.design,
+# site.orders, site.customers, site.messages and site.settings. Every role (and legacy user list)
+# that held it holds all five, so nobody loses access; the owner then narrows a role in Roles.
+MIGRATIONS.append(("v159_site_permissions", """
+    UPDATE sys_roles
+       SET grants = (SELECT jsonb_agg(DISTINCT g ORDER BY g)
+                       FROM jsonb_array_elements_text((grants - 'site.manage')
+                            || '["site.design", "site.orders", "site.customers", "site.messages", "site.settings"]'::jsonb) g)
+     WHERE grants @> '["site.manage"]'::jsonb;
+    UPDATE users
+       SET permissions = (SELECT jsonb_agg(DISTINCT g ORDER BY g)
+                            FROM jsonb_array_elements_text((permissions - 'site.manage')
+                                 || '["site.design", "site.orders", "site.customers", "site.messages", "site.settings"]'::jsonb) g)
+     WHERE jsonb_typeof(permissions) = 'array' AND permissions @> '["site.manage"]'::jsonb;
+"""))
+
 # The admin panel's second step (E1-12). One row per platform admin with a staff address or an
 # authenticator app (app/platform/auth/admin_two_step.py and admin_email.py, raw SQL: no model, so
 # this migration alone makes the tables on every install).

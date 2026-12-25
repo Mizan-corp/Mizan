@@ -212,7 +212,9 @@ def test_the_storefront_checkout_has_steps_and_the_confirmation_only_for_its_own
     done = doc(tree, checkout={**checkout, "ordered": "ORD-202612-1234", "confirmation": conf})
     assert "طلبك وصلنا" in done and "60,050 ج.م" in done and "السويس" in done and "اسأل عن طلبك على واتساب" in done
     other = doc(tree, checkout={**checkout, "ordered": "ORD-202612-9999", "confirmation": None})
-    assert "طلبك وصلنا" not in other and "ORD-202612-9999" in other
+    # Another browser's number (or none at all) is neither repeated nor confirmed (sf5 trial).
+    assert "طلبك وصلنا" not in other and "ORD-202612-9999" not in other and "تم استلام طلبك" not in other
+    assert "لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب." in other
 
 
 def test_available_to_order_reads_the_same_in_the_label_the_json_ld_and_the_button():

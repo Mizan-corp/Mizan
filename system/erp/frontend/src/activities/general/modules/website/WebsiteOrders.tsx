@@ -4,8 +4,8 @@
  * records stay in the storefront tables; this is a read/lifecycle surface over
  * /site/orders. No public commerce route is revived by this panel.
  */
-import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 import { ListState } from "@/components/app/shared";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
@@ -18,7 +18,9 @@ import {
   TableRow,
 } from "@/components/kit/table";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
-import { t } from "@app/platform/site/simple/simpleStrings";
+import { getUILang } from "@app/platform/site/studio/uiStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import "./stageStrings";
 import {
   needsWarehouse,
   orderErrorText,
@@ -26,7 +28,7 @@ import {
   type StockWarehouseChoice,
   type WarehouseFix,
 } from "@app/platform/site/simple/orderWarehouse";
-import { createSiteOrdersClient, type SiteOrder } from "./siteOrders";
+import { createSiteOrdersClient, type OrderStage, type SiteOrder, type StageEvent } from "./siteOrders";
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   pending: "جديد",
@@ -78,9 +80,80 @@ export function money(amount: number): string {
   return `${amount.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
 }
 
+/** An order's details: what was ordered, where it goes, the customer's note and every stage move
+ * with who made it and the team's note (Wirya trial of #488, sf5). */
+function OrderDetails({ order, history, stageName, onRetry }: {
+  order: SiteOrder;
+  history: StageEvent[] | "loading" | "error";
+  stageName: (id: string) => string;
+  onRetry: () => void;
+}) {
+  const where = [deliveryLine(order), order.delivery_address].filter(Boolean);
+  return (
+    <div role="region" aria-label={tf("تفاصيل الطلب {order}", { order: order.order_number })}
+      className="grid gap-4 py-1 text-sm md:grid-cols-2">
+      <div className="flex flex-col gap-3">
+        <div>
+          <h3 className="m-0 mb-1 text-xs font-semibold text-muted-foreground">{t("المنتجات")}</h3>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {order.items.map((i, n) => (
+              <li key={n} className="flex flex-wrap items-baseline gap-x-3">
+                <span dir="auto">{`${i.product_name} × ${i.quantity}`}</span>
+                <span className="text-muted-foreground">{money(i.total_price)}</span>
+                {i.notes && <span className="basis-full text-xs text-muted-foreground" dir="auto">{i.notes}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+        {where.length > 0 && (
+          <div>
+            <h3 className="m-0 mb-1 text-xs font-semibold text-muted-foreground">{t("العنوان")}</h3>
+            {where.map((w) => <p key={w} className="m-0" dir="auto">{w}</p>)}
+          </div>
+        )}
+        {order.notes && (
+          <div>
+            <h3 className="m-0 mb-1 text-xs font-semibold text-muted-foreground">{t("ملاحظة العميل")}</h3>
+            <p className="website-order-note m-0 whitespace-pre-line" dir="auto">{order.notes}</p>
+          </div>
+        )}
+      </div>
+      <div>
+        <h3 className="m-0 mb-1 text-xs font-semibold text-muted-foreground">{t("سجل المراحل")}</h3>
+        {history === "loading" && <p className="m-0 text-muted-foreground">{t("بنجيب السجل…")}</p>}
+        {history === "error" && (
+          <p className="m-0 text-destructive">
+            {t("مقدرناش نجيب السجل.")}{" "}
+            <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onRetry}>{t("جرّب تاني")}</Button>
+          </p>
+        )}
+        {Array.isArray(history) && !history.length && <p className="m-0 text-muted-foreground">{t("لسه متحركش من مرحلته الأولى")}</p>}
+        {Array.isArray(history) && history.length > 0 && (
+          <ol aria-label={t("سجل المراحل")} className="m-0 flex list-none flex-col gap-2 p-0">
+            {history.map((h, n) => (
+              <li key={n} className="flex flex-col gap-0.5 border-s-2 border-border ps-3">
+                {/* Each stage's name is isolated so the arrow points the way the move went in both languages. */}
+                <span className="font-medium" dir={getUILang() === "en" ? "ltr" : "rtl"}>
+                  {h.from && <><bdi>{stageName(h.from)}</bdi>{getUILang() === "en" ? " → " : " ← "}</>}
+                  <bdi>{stageName(h.to)}</bdi>
+                </span>
+                {h.internal_note && <span dir="auto">{h.internal_note}</span>}
+                {h.public_note && <span dir="auto">{tf("اتقال للعميل: {note}", { note: h.public_note })}</span>}
+                <span className="text-xs text-muted-foreground">{[h.user_name, orderDate(h.at)].filter(Boolean).join(" · ")}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
   const [orders, setOrders] = useState<SiteOrder[] | null>(null);
   const [statuses, setStatuses] = useState<string[]>([]);
+  // The workspace's stages (ERP-GAPS G3): their names as the owner set them in Settings › Stages.
+  const [stages, setStages] = useState<OrderStage[]>([]);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
   const [savingId, setSavingId] = useState<string | null>(null);
   const api = createSiteOrdersClient({ baseUrl: apiBase });
@@ -91,6 +164,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
       const out = await api.listOrders();
       setOrders(out.items);
       setStatuses(out.statuses);
+      setStages(out.stages ?? []);
       setStatus("ready");
     } catch {
       setOrders(null);
@@ -109,23 +183,73 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
   const [fix, setFix] = useState<{ order: SiteOrder; next: string; fix: WarehouseFix } | null>(null);
   const [picked, setPicked] = useState("");
 
-  const applyStatus = async (order: SiteOrder, next: string) => {
-    const out = await api.updateStatus(order.id, next);
+  // Moving an order back a stage asks why first (the stage rules need a note).
+  const [back, setBack] = useState<{ order: SiteOrder; next: string; note: string } | null>(null);
+  // Cancelling asks first too, as the Studio does, with an optional reason for the stage history
+  // (Wirya trial of #488, sf5: the list's dropdown cancelled at once).
+  const [cancel, setCancel] = useState<{ order: SiteOrder; next: string; note: string } | null>(null);
+  // The order whose details are open, and its stage history once loaded.
+  const [open, setOpen] = useState<{ id: string; history: StageEvent[] | "loading" | "error" } | null>(null);
+  const stageName = (id: string) => stages.find((s) => s.id === id)?.name ?? statusLabel(id);
+  // The order's stage and where it may go, in the stages' own order.
+  const choices = (o: SiteOrder) => {
+    if (!o.moves) return statuses;
+    const at = (id: string) => stages.findIndex((s) => s.id === id);
+    return [o.status, ...o.moves.map((m) => m.id)].sort((a, b) => at(a) - at(b));
+  };
+
+  const loadHistory = async (id: string) => {
+    setOpen({ id, history: "loading" });
+    try {
+      const out = await api.history(id);
+      setOpen((now) => (now?.id === id ? { id, history: out.items } : now));
+    } catch {
+      setOpen((now) => (now?.id === id ? { id, history: "error" } : now));
+    }
+  };
+
+  const toggleDetails = (id: string) => {
+    if (open?.id === id) setOpen(null);
+    else void loadHistory(id);
+  };
+
+  const applyStatus = async (order: SiteOrder, next: string, note?: string) => {
+    const out = note ? await api.updateStatus(order.id, next, { internal_note: note }) : await api.updateStatus(order.id, next);
     setOrders((prev) =>
       (prev ?? []).map((o) =>
-        o.id === order.id ? { ...o, status: out.status, payment_status: out.payment_status } : o,
+        o.id === order.id ? { ...o, status: out.status, payment_status: out.payment_status, moves: out.moves ?? o.moves } : o,
       ),
     );
     setFix(null);
+    setBack(null);
+    setCancel(null);
+    if (open?.id === order.id) void loadHistory(order.id);
   };
 
-  const changeStatus = async (order: SiteOrder, next: string) => {
+  const isCancel = (order: SiteOrder, next: string) => {
+    const move = order.moves?.find((m) => m.id === next);
+    return move ? move.how === "cancel" : stages.find((s) => s.id === next)?.kind === "cancelled" || next === "cancelled";
+  };
+
+  const changeStatus = async (order: SiteOrder, next: string, note?: string, confirmed = false) => {
     if (next === order.status) return;
+    if (!confirmed && isCancel(order, next)) {
+      setProblem(null);
+      setBack(null);
+      setCancel({ order, next, note: "" });
+      return;
+    }
+    if (!note && order.moves?.find((m) => m.id === next)?.how === "back") {
+      setProblem(null);
+      setCancel(null);
+      setBack({ order, next, note: "" });
+      return;
+    }
     setSavingId(order.id);
     setProblem(null);
     setFix(null);
     try {
-      await applyStatus(order, next);
+      await applyStatus(order, next, note);
     } catch (e) {
       if (needsWarehouse(e)) {
         try {
@@ -162,6 +286,48 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
     } finally {
       setSavingId(null);
     }
+  };
+
+  // The step that asks before a move (a reason to go back, a confirmation to cancel) opens under its
+  // order's row, where the dropdown was changed, not above a long list.
+  const asking = (o: SiteOrder) => {
+    if (back?.order.id === o.id) {
+      return (
+        <form role="group" aria-label={t("سبب الرجوع")} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-sm"
+          onSubmit={(e) => { e.preventDefault(); if (back.note.trim()) void changeStatus(back.order, back.next, back.note.trim()); }}>
+          <label className="flex flex-col gap-1">
+            <span>{tf("رجوع {order} من «{from}» لـ «{to}»: اكتب السبب",
+              { order: back.order.order_number, from: stageName(back.order.status), to: stageName(back.next) })}</span>
+            <input className="website-order-status" required maxLength={1000} autoFocus value={back.note}
+              onChange={(e) => setBack({ ...back, note: e.target.value })} />
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" disabled={!back.note.trim() || savingId === back.order.id}>{t("رجّعه")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setBack(null)}>{t("إلغاء")}</Button>
+          </div>
+        </form>
+      );
+    }
+    if (cancel?.order.id === o.id) {
+      return (
+        <form role="group" aria-label={t("الغِ الطلب")} className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-card p-3 text-sm"
+          onSubmit={(e) => { e.preventDefault(); void changeStatus(cancel.order, cancel.next, cancel.note.trim() || undefined, true); }}>
+          <p className="m-0">
+            <b dir="ltr">{cancel.order.order_number}</b> · <span>{t("تلغي الطلب ده؟ لو البضاعة كانت طلعت من المخزن هترجع له.")}</span>
+          </p>
+          <label className="flex flex-col gap-1">
+            <span>{t("سبب الإلغاء (اختياري)")}</span>
+            <input className="website-order-status" maxLength={1000} autoFocus value={cancel.note}
+              onChange={(e) => setCancel({ ...cancel, note: e.target.value })} />
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" variant="destructive" disabled={savingId === cancel.order.id}>{t("أيوه، الغيه")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setCancel(null)}>{t("لأ")}</Button>
+          </div>
+        </form>
+      );
+    }
+    return null;
   };
 
   return (
@@ -230,12 +396,19 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
           </TableHeader>
           <TableBody>
             {(orders ?? []).map((o) => (
-              <TableRow key={o.id}>
+              <Fragment key={o.id}>
+              <TableRow>
                 {/* On a phone the order is one cell (number, customer, total, date) beside its
                     status, never a sideways scroll that hides who ordered; the columns are for
                     wider screens (like the products list, #425). */}
                 <TableCell className="w-full whitespace-normal sm:w-auto">
                   <span className="block font-medium"><bdi dir="ltr">{o.order_number}</bdi></span>
+                  {o.notes && (
+                    <span className="website-order-note mt-1 block text-sm" dir="auto">
+                      <span className="text-muted-foreground">{t("ملاحظة العميل")}: </span>
+                      <span dir="auto">{o.notes}</span>
+                    </span>
+                  )}
                   <span className="mt-1 flex flex-col gap-0.5 text-sm sm:hidden" data-testid="order-phone-summary">
                     <span className="font-medium">{o.customer_name}</span>
                     <span className="self-start text-muted-foreground" dir="ltr">{o.customer_phone}</span>
@@ -269,6 +442,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                 </TableCell>
                 <TableCell className="hidden md:table-cell">{orderDate(o.created_at)}</TableCell>
                 <TableCell className="text-end">
+                  <div className="flex flex-col items-end gap-1">
                   <select
                     aria-label={`حالة الطلب ${o.order_number}`}
                     className="website-order-status"
@@ -276,14 +450,34 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                     disabled={savingId === o.id}
                     onChange={(e) => void changeStatus(o, e.target.value)}
                   >
-                    {statuses.map((s) => (
+                    {choices(o).map((s) => (
                       <option key={s} value={s}>
-                        {statusLabel(s)}
+                        {stageName(s)}
                       </option>
                     ))}
                   </select>
+                  <Button type="button" variant="ghost" size="sm" aria-expanded={open?.id === o.id}
+                    aria-label={tf("تفاصيل الطلب {order}", { order: o.order_number })} onClick={() => toggleDetails(o.id)}>
+                    {open?.id === o.id ? t("اقفل") : t("التفاصيل")}
+                    <ChevronDown data-icon="inline-end" className={open?.id === o.id ? "rotate-180" : undefined} />
+                  </Button>
+                  </div>
                 </TableCell>
               </TableRow>
+              {asking(o) && (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={6} className="whitespace-normal">{asking(o)}</TableCell>
+                </TableRow>
+              )}
+              {open?.id === o.id && (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={6} className="whitespace-normal bg-card">
+                    <OrderDetails order={o} history={open.history} stageName={stageName}
+                      onRetry={() => void loadHistory(o.id)} />
+                  </TableCell>
+                </TableRow>
+              )}
+              </Fragment>
             ))}
           </TableBody>
         </Table>

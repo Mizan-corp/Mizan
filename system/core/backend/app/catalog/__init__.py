@@ -92,14 +92,14 @@ def canonical_activity(activity_id: str) -> str:
 # A package's variant carries only these (framework/manifest.py VARIANT_KEYS); Mizan's own
 # variants also have screens, permissions, templates, widgets, uses and hooks.py, which are code
 # and stay built-in until the WASM sandbox (docs/wasm-sandbox-design.md).
-PACKAGE_VARIANT_KEYS = ("module", "description", "fields", "terms", "settings")
+PACKAGE_VARIANT_KEYS = ("module", "description", "fields", "terms", "settings", "stages")
 
 
 def activity_package_files(activity_id: str, developer: str, version: str = "1.0.0") -> dict[str, bytes]:
     """A built-in activity as the files of an activity package (ADR-010 D2), the declarative
     definition a community developer could ship: manifest.json carries the layout (home, menu,
     dashboard, roles) merged from layout.json exactly as activities() reads it, and each
-    variants/<module>/variant.json keeps the package surface (fields, terms, settings).
+    variants/<module>/variant.json keeps the package surface (fields, terms, settings, stages).
     Code-level pieces don't export (see PACKAGE_VARIANT_KEYS above), and neither does seed.py
     (code; a package's seed/ holds demo records of its own entities only).
     """

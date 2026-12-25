@@ -28,7 +28,7 @@ async def context(db: AsyncSession, language: str) -> SourceContext:
 
 
 @router.get('')
-async def discover(db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.manage'))):
+async def discover(db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.design'))):
     ctx=await context(db, 'en')
     runtime=collection_registry(db)
     return {'schema':'mizan.storefront.experimental.v0','modules':scalar_registry(db).discover(ctx),
@@ -36,7 +36,7 @@ async def discover(db: AsyncSession = Depends(get_db), _=Depends(require_perm('s
 
 
 @router.post('/resolve')
-async def resolve(data: ResolveIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.manage'))):
+async def resolve(data: ResolveIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.design'))):
     if data.target != 'heading.text':
         raise HTTPException(422, 'Only native heading text is supported by this runtime slice.')
     ctx=await context(db, data.language)
@@ -79,7 +79,7 @@ async def _sample_route_item(db, ctx: SourceContext, tree) -> SourceContext:
 
 
 @router.post('/preview')
-async def preview(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.manage'))):
+async def preview(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.design'))):
     from app.platform.site import service
     from app.platform.site.render import render_page
     from app.framework.manifest import page_problems
@@ -110,7 +110,7 @@ async def preview(data: PreviewIn, db: AsyncSession = Depends(get_db), _=Depends
 
 
 @router.get('/shop-categories')
-async def shop_categories(db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.manage'))):
+async def shop_categories(db: AsyncSession = Depends(get_db), _=Depends(require_perm('site.design'))):
     """The shop's categories the storefront header bar and footer draw (ADR-020 D3), for the
     canvas: the same list and links the public route passes, when the site has a published
     category page. The header's own bar links, when it has some, still win on both."""

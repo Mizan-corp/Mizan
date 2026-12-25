@@ -1,0 +1,287 @@
+"""Stages (ERP-GAPS G3): the steps a record moves through, shipped by activity variants.
+
+A record type declares its stage set in its module's standard variant (`variant.json`
+"stages": {"website_order": [...]}); an activity's variant of that module replaces the whole set.
+Each stage: `id`, `name` / `name_en`, `kind` (open, active, waiting, done, cancelled), `public`
+(the step of the visitor's status rail it shows as, or null to keep it from visitors), `notify`
+(the customer is told when a record reaches it, G7) and `required` (can't be hidden; the first
+stage, where records start, is always required).
+
+The workspace renames stages (AR/EN), hides those that aren't required and chooses which ones its
+customers see (workspace_stages). It doesn't build pipelines, and ids never change, so reports and
+the public rail stay stable.
+
+Moves: forward to any later visible stage; back one visible stage, with a note; cancel from any
+stage that isn't closed (done or cancelled). Anything else is refused. Every move writes an event
+(record_stage_events): who, when, from and to, a note for the customer and one for the team.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from fastapi import HTTPException
+from sqlalchemy import Boolean, DateTime, Index, String, Text, UniqueConstraint, func, select, text
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+from app.framework import variants
+from app.framework.manifest import STAGE_KINDS
+from app.platform.tenancy.context import TenantScoped
+
+KINDS = STAGE_KINDS
+CLOSED = ("done", "cancelled")
+
+# The records that move through stages, with their names on the settings screen.
+RECORD_LABELS = {
+    "website_order": ("طلبات الموقع", "Website orders"),
+    "repair_ticket": ("أجهزة الصيانة", "Repair tickets"),
+    "service_request": ("طلبات الخدمة", "Service requests"),
+    "appointment": ("المواعيد", "Appointments"),
+    "return_request": ("طلبات الإرجاع", "Return requests"),
+}
+
+# The messages a refused move answers with (409; 422 when something is missing).
+UNKNOWN = "مرحلة غير معروفة"
+SAME = "هو في المرحلة دي بالفعل"
+HIDDEN = "المرحلة دي مخفية في الإعدادات"
+CLOSED_MOVE = "اتقفل خلاص: يرجع مرحلة واحدة بس، بملاحظة"
+FINAL = "اتلغى خلاص، مايتحركش تاني"
+ONE_BACK = "الرجوع مرحلة واحدة بس"
+NOTE_NEEDED = "اكتب سبب الرجوع في ملاحظة"
+
+
+# The same tables v158 makes (M0-03): the ids' database default is declared here; tenant_id's comes
+# from v158, since the TenantScoped mixin can't declare one.
+class WorkspaceStage(TenantScoped, Base):
+    """A workspace's change to one of its activity's stages: a name, hidden, or seen by customers."""
+    __tablename__ = "workspace_stages"
+    __table_args__ = (UniqueConstraint("tenant_id", "record", "stage_id", name="uq_workspace_stages_stage"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
+    record: Mapped[str] = mapped_column(String(32), nullable=False)
+    stage_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(64))
+    name_en: Mapped[str | None] = mapped_column(String(64))
+    hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # None: as the activity says; False: kept from customers; True: shown to them.
+    customer_sees: Mapped[bool | None] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class StageEvent(TenantScoped, Base):
+    """One move of a record between stages."""
+    __tablename__ = "record_stage_events"
+    __table_args__ = (Index("ix_record_stage_events_record", "tenant_id", "record", "record_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
+    record: Mapped[str] = mapped_column(String(32), nullable=False)
+    record_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    from_stage: Mapped[str | None] = mapped_column(String(32))
+    to_stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    user_name: Mapped[str | None] = mapped_column(String(128))
+    public_note: Mapped[str | None] = mapped_column(Text)
+    internal_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+def check_set(stages) -> list[str]:
+    """What is wrong with a declared stage set (empty when it's usable): the same check a
+    developer's activity package gets (framework/manifest.py)."""
+    from app.framework.manifest import stage_set_problems
+
+    return stage_set_problems(stages)
+
+
+def stage_records() -> dict[str, str]:
+    """record -> the module whose standard variant declares its stages."""
+    out: dict[str, str] = {}
+    for module_id, of_module in variants.all_variants().items():
+        for record in ((of_module.get("standard") or {}).get("stages") or {}):
+            out.setdefault(record, module_id)
+    return out
+
+
+def declared(record: str, activity_id: str | None) -> list[dict]:
+    """The record's stage set for an activity: its variant's when it ships one, else the module's."""
+    module_id = stage_records().get(record)
+    if module_id is None:
+        return []
+    chosen = (variants.variant(module_id, activity_id).get("stages") or {}).get(record)
+    standard = ((variants.all_variants()[module_id].get("standard") or {}).get("stages") or {}).get(record)
+    return [_normal(s, i) for i, s in enumerate(chosen or standard or [])]
+
+
+def _normal(s: dict, i: int) -> dict:
+    return {"id": s["id"], "name": s["name"], "name_en": s.get("name_en") or None, "kind": s.get("kind", "active"),
+            "public": s.get("public"), "notify": bool(s.get("notify")), "required": bool(s.get("required")) or i == 0}
+
+
+def _effective_step(stages: list[dict], i: int, sees: bool | None) -> int | None:
+    declared_step = stages[i]["public"]
+    if sees is None:
+        return declared_step
+    if not sees:
+        return None
+    if declared_step is not None:
+        return declared_step
+    # Shown though the activity keeps it from visitors: it reads as the step before it.
+    return next((s["public"] for s in reversed(stages[:i]) if s["public"] is not None), 1)
+
+
+async def overrides(db: AsyncSession, record: str) -> dict[str, WorkspaceStage]:
+    rows = (await db.execute(select(WorkspaceStage).where(WorkspaceStage.record == record))).scalars().all()
+    return {r.stage_id: r for r in rows}
+
+
+async def stages_for(db: AsyncSession, record: str, activity_id: str | None = None, *,
+                     include_hidden: bool = True) -> list[dict]:
+    """The record's stages as the bound workspace runs them: declared, then renamed, hidden or
+    shown to customers. Each also carries what was declared, and whether the workspace changed it."""
+    if activity_id is None:
+        from app.framework.hooks import workspace_activity
+
+        activity_id = await workspace_activity(db)
+    base = declared(record, activity_id)
+    mine = await overrides(db, record)
+    out = []
+    for i, s in enumerate(base):
+        row = mine.get(s["id"])
+        out.append({**s,
+                    "name": (row.name if row and row.name else s["name"]),
+                    "name_en": (row.name_en if row and row.name_en else s["name_en"]),
+                    "hidden": bool(row and row.hidden and not s["required"]),
+                    "public": _effective_step(base, i, row.customer_sees if row else None),
+                    "declared": {"name": s["name"], "name_en": s["name_en"], "public": s["public"]},
+                    "changed": row is not None})
+    return out if include_hidden else [s for s in out if not s["hidden"]]
+
+
+def check_move(stages: list[dict], current: str | None, target: str, *, note: str | None = None) -> str:
+    """Whether a record at `current` may move to `target`: "forward", "back" or "cancel", or an
+    HTTPException saying why not. A record whose stage left the set may move to any visible stage."""
+    ids = [s["id"] for s in stages]
+    if target not in ids:
+        raise HTTPException(422, UNKNOWN)
+    if target == current:
+        raise HTTPException(409, SAME)
+    to = stages[ids.index(target)]
+    if to["hidden"]:
+        raise HTTPException(409, HIDDEN)
+    if current not in ids:
+        return "cancel" if to["kind"] == "cancelled" else "forward"
+    i, j = ids.index(current), ids.index(target)
+    now = stages[i]
+    if now["kind"] == "cancelled":
+        raise HTTPException(409, FINAL)
+    if to["kind"] == "cancelled":
+        if now["kind"] in CLOSED:
+            raise HTTPException(409, CLOSED_MOVE)
+        return "cancel"
+    if j > i:
+        if now["kind"] in CLOSED:
+            raise HTTPException(409, CLOSED_MOVE)
+        return "forward"
+    previous = next((k for k in range(i - 1, -1, -1)
+                     if not stages[k]["hidden"] and stages[k]["kind"] != "cancelled"), None)
+    if j != previous:
+        raise HTTPException(409, ONE_BACK)
+    if not (note or "").strip():
+        raise HTTPException(422, NOTE_NEEDED)
+    return "back"
+
+
+def _trim(note: str | None, limit: int = 1000) -> str | None:
+    note = (note or "").strip()
+    return note[:limit] or None
+
+
+async def move(db: AsyncSession, record: str, record_id: uuid.UUID, current: str | None, target: str, *,
+               user=None, public_note: str | None = None, internal_note: str | None = None,
+               stages: list[dict] | None = None) -> dict:
+    """Check and record a move: writes its event and tells the workspace's modules ("stage.moved").
+    Returns the stage moved to; the caller sets the record's stage and commits."""
+    stages = stages if stages is not None else await stages_for(db, record)
+    how = check_move(stages, current, target, note=(internal_note or "") + (public_note or ""))
+    db.add(StageEvent(record=record, record_id=record_id, from_stage=current, to_stage=target,
+                      user_id=getattr(user, "id", None), user_name=getattr(user, "full_name", None),
+                      public_note=_trim(public_note), internal_note=_trim(internal_note)))
+    stage = next(s for s in stages if s["id"] == target)
+    from app.framework.events import notify
+
+    await notify("stage.moved", db, record=record, record_id=record_id, stage=stage, previous=current, how=how,
+                 public_note=_trim(public_note), user_id=getattr(user, "id", None))
+    return {**stage, "how": how}
+
+
+async def history(db: AsyncSession, record: str, record_id: uuid.UUID, *, for_customer: bool = False,
+                  stages: list[dict] | None = None) -> list[dict]:
+    """A record's moves, newest first. For the customer: only moves to stages they see, with the
+    public note and no names of the team."""
+    rows = (await db.execute(select(StageEvent).where(StageEvent.record == record, StageEvent.record_id == record_id)
+                             .order_by(StageEvent.created_at.desc(), StageEvent.id))).scalars().all()
+    named = {s["id"]: s for s in (stages if stages is not None else await stages_for(db, record))}
+    out = []
+    for e in rows:
+        to = named.get(e.to_stage)
+        if for_customer and (to is None or to["public"] is None):
+            continue
+        item = {"to": e.to_stage, "from": e.from_stage, "name": to["name"] if to else e.to_stage,
+                "name_en": to["name_en"] if to else None, "public_note": e.public_note,
+                "at": e.created_at.isoformat() if e.created_at else None}
+        if not for_customer:
+            item.update(user_name=e.user_name, internal_note=e.internal_note)
+        out.append(item)
+    return out
+
+
+def rail(stages: list[dict], current: str | None) -> dict:
+    """The visitor's status rail: one step per public step number (named after the first visible
+    stage on it), which are done, and the current one. A cancelled record says so."""
+    shown = [s for s in stages if not s["hidden"] and s["public"] is not None and s["kind"] != "cancelled"]
+    steps: dict[int, dict] = {}
+    for s in sorted(shown, key=lambda s: s["public"]):
+        steps.setdefault(s["public"], {"step": s["public"], "name": s["name"], "name_en": s["name_en"]})
+    ids = [s["id"] for s in stages]
+    at = stages[ids.index(current)] if current in ids else None
+    reached = None
+    if at is not None:
+        reached = next((s["public"] for s in reversed(stages[: ids.index(current) + 1])
+                        if s["public"] is not None and s["kind"] != "cancelled" and not s["hidden"]), None)
+    out = [{**st, "done": reached is not None and st["step"] < reached, "current": st["step"] == reached}
+           for st in steps.values()]
+    cancelled = bool(at and at["kind"] == "cancelled")
+    # What the visitor reads: the stage itself when they see it (or it's cancelled), else the step reached.
+    if at is not None and (cancelled or (at["public"] is not None and not at["hidden"])):
+        label = {"name": at["name"], "name_en": at["name_en"]}
+    else:
+        label = {k: steps[reached][k] for k in ("name", "name_en")} if reached in steps else None
+    return {"steps": out, "cancelled": cancelled, "label": label}
+
+
+def for_customer(stages: list[dict], current: str | None) -> dict | None:
+    """The stage a customer reads for a record at `current`: itself when they see it (or it's
+    cancelled), else the last stage before it they see; None when there is none. `renamed` says
+    the workspace changed its name, so a site block's own wording for that stage gives way."""
+    ids = [s["id"] for s in stages]
+    if current not in ids:
+        return None
+    for st in reversed(stages[: ids.index(current) + 1]):
+        if st["id"] == current and st["kind"] == "cancelled":
+            break
+        if st["public"] is not None and not st["hidden"] and st["kind"] != "cancelled":
+            break
+    else:
+        return None
+    return {"id": st["id"], "name": st["name"], "name_en": st["name_en"],
+            "renamed": st.get("declared", {}).get("name", st["name"]) != st["name"]
+            or st.get("declared", {}).get("name_en", st["name_en"]) != st["name_en"]}
+
+
+def by_id(stages: list[dict], stage_id: str | None) -> dict | None:
+    return next((s for s in stages if s["id"] == stage_id), None)

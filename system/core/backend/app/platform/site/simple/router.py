@@ -23,7 +23,7 @@ from .schemas import BuildIn, PublishIn
 router = APIRouter(prefix="/site/simple", tags=["Site Simple Studio"])
 
 
-async def require_enabled(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))) -> User:
+async def require_enabled(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))) -> User:
     from app.platform.site.simple_flag import simple_studio_enabled
     # The server setting or the workspace's own opt-in (ADR-017 D6).
     if not await simple_studio_enabled(db):
@@ -32,7 +32,7 @@ async def require_enabled(db: AsyncSession = Depends(get_db), user: User = Depen
 
 
 @router.get("/state")
-async def state(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def state(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
     return await service.get_state(db, user)
 
 

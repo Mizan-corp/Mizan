@@ -164,8 +164,8 @@ async def test_paying_pays_the_approved_total_and_keeps_the_expense():
         assert period.approved_amount == D("100.00")
 
         # The entries changed behind the approval: paying refuses, nothing moves.
-        await db.execute(text("UPDATE hr_payroll_entries SET net_salary = net_salary + 900 WHERE period_id=:p"),
-                         {"p": period.id})
+        await db.execute(text("UPDATE hr_payroll_entries SET net_salary = net_salary + 900 WHERE tenant_id = :t AND period_id=:p"),
+                         {"t": ws["tid"], "p": period.id})
         await db.commit()
         with pytest.raises(HTTPException) as e:
             await payroll.pay_payroll_period(db, MONTH, str(user.id), safe_id=ws["safe_id"])
@@ -173,8 +173,8 @@ async def test_paying_pays_the_approved_total_and_keeps_the_expense():
         await db.rollback()
         assert await _scalar(db, "SELECT balance FROM safes WHERE id=:s", s=ws["safe_id"]) == D("10000.00")
 
-        await db.execute(text("UPDATE hr_payroll_entries SET net_salary = net_salary - 900 WHERE period_id=:p"),
-                         {"p": period.id})
+        await db.execute(text("UPDATE hr_payroll_entries SET net_salary = net_salary - 900 WHERE tenant_id = :t AND period_id=:p"),
+                         {"t": ws["tid"], "p": period.id})
         await db.commit()
         assert await payroll.pay_payroll_period(db, MONTH, str(user.id), safe_id=ws["safe_id"]) == 100.0
         assert await _scalar(db, "SELECT balance FROM safes WHERE id=:s", s=ws["safe_id"]) == D("9900.00")
@@ -196,7 +196,8 @@ async def test_calculation_waits_for_an_approval_in_progress():
     calculator, _ = await _session(ws)
     async with approver, calculator:
         await approver.execute(text("SELECT id FROM hr_payroll_periods WHERE month=:m FOR UPDATE"), {"m": MONTH})
-        await approver.execute(text("UPDATE hr_payroll_periods SET status='approved' WHERE month=:m"), {"m": MONTH})
+        await approver.execute(text("UPDATE hr_payroll_periods SET status='approved' WHERE tenant_id = :t AND month=:m"),
+                               {"t": ws["tid"], "m": MONTH})
         calc = asyncio.create_task(payroll.calculate_payroll_month(calculator, MONTH, str(user.id)))
         await asyncio.sleep(1.0)
         assert not calc.done(), "the calculation ran while the month was being approved"
@@ -264,8 +265,8 @@ async def test_payslips_of_an_approved_month_show_what_was_approved():
         await db.commit()
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         await db.execute(text("""
-            UPDATE hr_payroll_entries SET daily_breakdown = CAST(:b AS jsonb) WHERE employee_id=:e
-        """), {"e": ws["emps"][0], "b": '[{"date": "2025-02-02", "status": "present", "work_hours": 8, '
+            UPDATE hr_payroll_entries SET daily_breakdown = CAST(:b AS jsonb) WHERE tenant_id = :t AND employee_id=:e
+        """), {"t": ws["tid"], "e": ws["emps"][0], "b": '[{"date": "2025-02-02", "status": "present", "work_hours": 8, '
                                          '"late_minutes": 0, "overtime_hours": 0, "note": "يوم محفوظ"}]'})
         await db.commit()
         await payroll.submit_payroll_period(db, MONTH, str(user.id))

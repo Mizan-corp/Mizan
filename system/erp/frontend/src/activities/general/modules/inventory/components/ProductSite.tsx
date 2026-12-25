@@ -6,7 +6,7 @@
  * simple, which keeps them together: a product on the site is in the catalogue selection AND in
  * the display policy, so it is listed, its category page lists it and its own address works. The
  * server answers 404 while the Simple Studio is off for the workspace, and 403 without both
- * site.manage and inventory: then nothing here shows, and the product form is exactly as before.
+ * site.design and inventory: then nothing here shows, and the product form is exactly as before.
  *
  * Every write names the wording it showed (`SITE_WORDING`) and the consent version that wording
  * is recorded under. A client holding an older text gets a 409 and must reload, so a switch can
@@ -63,7 +63,7 @@ export function useSiteText() {
 /** The switches' state, or null where they do not apply (Simple Studio off, or no permission). */
 export function useSiteSwitches() {
   const can = useAuth((s) => s.can);
-  const allowed = can("site.manage") && can("inventory");
+  const allowed = can("site.design") && can("inventory");
   return useQuery({
     queryKey: SITE_SWITCHES_KEY,
     enabled: allowed,

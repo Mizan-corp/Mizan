@@ -396,10 +396,14 @@ FAMILIES = ("general", "commerce", "food_hospitality", "health", "education", "s
             "projects", "institutions")
 ACTIVITY_KEYS = {"id", "name", "name_en", "version", "kind", "family", "description", "icon", "modules", "optional",
                  "terms", "home", "theme", "branding", "settings", "positions", "menu", "dashboard", "roles"}
-VARIANT_KEYS = {"module", "description", "fields", "terms", "settings"}
+VARIANT_KEYS = {"module", "description", "fields", "terms", "settings", "stages"}
 # framework/fields.py TYPES, and the names used before it (boolean, select).
 VARIANT_FIELD_TYPES = ("text", "long_text", "number", "money", "date", "bool", "choice", "multi_choice", "reference",
                        "structured", "boolean", "select")
+# A variant's stage sets (ERP-GAPS G3, app/framework/stages.py): {"<record>": [{id, name, name_en,
+# kind, public (rail step 1-9 or null), notify, required}]}.
+STAGE_KINDS = ("open", "active", "waiting", "done", "cancelled")
+STAGE_KEYS = {"id", "name", "name_en", "kind", "public", "notify", "required"}
 ROLE_CODE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 BUILT_IN_SCREEN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")  # pos.pos
 OWN_SCREEN = re.compile(r"^([a-z][a-z0-9_]{1,31}\.[a-z][a-z0-9_]{1,47})/([a-z][a-z0-9_]{0,47})$")  # acme.orders/order
@@ -423,6 +427,37 @@ def _menu_problems(where: str, menu, screen_ok) -> list[str]:
             screen = item.get("screen") if isinstance(item, dict) else None
             if not isinstance(screen, str) or not screen_ok(screen):
                 p.append(f"{where}: unknown screen {screen!r}")
+    return p
+
+
+def stage_set_problems(stages) -> list[str]:
+    """What is wrong with one record's stage set; [] when it is usable."""
+    if not isinstance(stages, list) or not stages:
+        return ["a stage set is a non-empty list of stages"]
+    p, seen = [], set()
+    for i, st in enumerate(stages):
+        if not isinstance(st, dict):
+            p.append(f"stage {i} is not an object")
+            continue
+        sid = st.get("id")
+        if not isinstance(sid, str) or not ROLE_CODE.match(sid):
+            p.append(f"stage {i}: id must match {ROLE_CODE.pattern}")
+        elif sid in seen:
+            p.append(f"stage {sid}: id repeated")
+        seen.add(sid)
+        if not _text(st.get("name"), 64) or (st.get("name_en") is not None and not _text(st.get("name_en"), 64)):
+            p.append(f"stage {sid}: name (and name_en when given) up to 64 characters")
+        if st.get("kind", "active") not in STAGE_KINDS:
+            p.append(f"stage {sid}: kind is one of {', '.join(STAGE_KINDS)}")
+        step = st.get("public")
+        if step is not None and (isinstance(step, bool) or not isinstance(step, int) or not 1 <= step <= 9):
+            p.append(f"stage {sid}: public is a rail step 1-9 or null")
+        if any(not isinstance(st.get(k, False), bool) for k in ("notify", "required")):
+            p.append(f"stage {sid}: notify and required are true or false")
+        for k in sorted(set(st) - STAGE_KEYS):
+            p.append(f"stage {sid}: '{k}' isn't a stage key")
+    if not p and stages[0].get("kind", "active") in ("done", "cancelled"):
+        p.append("the first stage, where records start, can't be done or cancelled")
     return p
 
 
@@ -541,7 +576,12 @@ def activity_package_problems(files: dict[str, bytes], known: dict | None = None
         if v.get("module", module) != module:
             p.append(f"{name}: module must be {module!r}")
         for k in sorted(set(v) - VARIANT_KEYS):
-            p.append(f"{name}: '{k}' isn't allowed (a package's variant has fields, terms and settings)")
+            p.append(f"{name}: '{k}' isn't allowed (a package's variant has fields, terms, settings and stages)")
+        stage_records = (known or {}).get("stage_records")
+        for record, stages in (v.get("stages") or {}).items() if isinstance(v.get("stages") or {}, dict) else []:
+            if stage_records is not None and record not in stage_records.get(module, set()):
+                p.append(f"{name}: {module} has no record {record!r} that moves through stages")
+            p += [f"{name}: stages.{record}: {x}" for x in stage_set_problems(stages)]
         for record, fields in (v.get("fields") or {}).items() if isinstance(v.get("fields") or {}, dict) else []:
             if records is not None and record not in records.get(module, set()):
                 p.append(f"{name}: {module} has no record {record!r} to add fields to")

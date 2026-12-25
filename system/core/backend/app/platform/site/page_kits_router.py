@@ -15,15 +15,15 @@ class InstallIn(BaseModel):
     prefix:str=Field(min_length=1,max_length=40)
 
 @router.get('')
-async def catalog(_=Depends(require_perm('site.manage'))):
+async def catalog(_=Depends(require_perm('site.design'))):
     return kit_catalog()
 
 @router.get('/preview')
-async def preview(prefix:str,kit_id:str='catalog-pages-v0',_=Depends(require_perm('site.manage'))):
+async def preview(prefix:str,kit_id:str='catalog-pages-v0',_=Depends(require_perm('site.design'))):
     pages=make_pages(prefix,kit_id)
     return {'items':pages,**({'suggested_theme':tech_theme(prefix)} if kit_id==TECH_KIT else {})}
 
 @router.post('/install',status_code=201)
-async def install(data:InstallIn,db:AsyncSession=Depends(get_db),_=Depends(require_perm('site.manage'))):
+async def install(data:InstallIn,db:AsyncSession=Depends(get_db),_=Depends(require_perm('site.design'))):
     rows=await install_kit(db,data.kit_id,data.prefix)
     return {'items':[_detail(row) for row in rows]}

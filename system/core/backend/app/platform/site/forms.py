@@ -3,7 +3,7 @@ messages.
 
 Written by the anonymous public form endpoint (website_api public_forms.py)
 under the activation gate; read here by the owning workspace only. Every route
-needs site.manage and rows are workspace-scoped by the tenancy layer
+needs site.messages and rows are workspace-scoped by the tenancy layer
 (TenantScoped + RLS), the same boundary as the Website orders surface.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ async def list_submissions(
     page_id: uuid.UUID | None = Query(default=None),
     unread_only: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.messages")),
 ):
     stmt = (select(SiteFormSubmission, SitePage.slug)
             .join(SitePage, SitePage.id == SiteFormSubmission.page_id)
@@ -58,7 +58,7 @@ async def list_submissions(
 async def mark_submission_read(
     submission_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.messages")),
 ):
     s = await db.get(SiteFormSubmission, submission_id)
     if s is None:

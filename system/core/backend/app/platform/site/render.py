@@ -308,6 +308,9 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     "checkout": {
         "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),  # PublicStorefrontPage.tsx: «تم استلام طلبك بنجاح!»
         "order_label": ("رقم الطلب", "Order number"),  # PublicStorefrontPage.tsx: «رقم الطلب المرجعي»
+        # A confirmation address without its order (sf5 trial): true for whoever opens it.
+        "unconfirmed_message": ("لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب.",  # shop_render next_1: «هنكلمك نأكد الطلب والعنوان.»
+                                "If you ordered from this shop, we will call you on your number to confirm it."),
         "name_label": ("الاسم", "Name"),  # service_request name_label
         "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
         "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
@@ -573,6 +576,15 @@ _DELIVERY_CSS = (".mz-delivery{border:0;padding:0;margin:0;display:grid;gap:8px;
                  ".mz-delivery-note{grid-column:2/-1;font-size:14px;color:color-mix(in srgb,var(--foreground,#262321) 70%,transparent)}")
 
 
+def _phone_notice(lang: str) -> str:
+    """The country profile's "write a number like this" (E1-03): a site form whose phone the
+    profile refused answers with it, in the page's language and the page's workspace country."""
+    from app.platform.settings.countries import phone
+
+    text = phone.invalid_message(lang, (_PAGE_CTX.get() or {}).get("country"))
+    return f'<p class="mz-form-error" role="alert">{_esc(text)}</p>'
+
+
 def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     """The visitor-facing reason a cart action was refused.
 
@@ -588,6 +600,8 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
         return ""
     error = cart.get("error")
     # The checkout's own refusals about delivery (ADR-020 P2-D4) answer on the checkout form.
+    if code == "checkout_stock" and error == "phone":
+        return _phone_notice(lang)
     if code == "checkout_stock" and error in _DELIVERY_ERRORS:
         message = _DELIVERY_ERRORS[error][0 if lang == "ar" else 1]
         return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
@@ -930,7 +944,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>'
                     + f'{_esc(_label(lang, c.get("send_label"), "account", "send_label"))}</button></div>')
         action = f"{base}/code?lang={lang}"
-        return ('<div class="mz-form mz-account mz-account-out">' + "".join(parts)
+        refused = _phone_notice(lang) if info.get("marker") == "phone" else ""
+        return ('<div class="mz-form mz-account mz-account-out">' + "".join(parts) + refused
                 + f'<form method="post" action="{_esc(action)}">' + phone_field + honeypot
                 + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
                 + f'{_esc(_label(lang, c.get("send_label"), "account", "send_label"))}</button></form></div>')
@@ -1076,8 +1091,9 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         for order in orders:
             total = order.get("total_amount")
             total_text = f"{float(total):.2f}" if isinstance(total, (int, float, Decimal)) else ""
+            renamed = (order.get("status_names") or {}).get("ar" if str(lang).split("-")[0] == "ar" else "en")
             rows.append(order_row(str(order.get("order_number") or ""),
-                                  status_label(order.get("status")),
+                                  renamed or status_label(order.get("status_shown") or order.get("status")),
                                   total_text, when(order.get("created_at")), False))
         return '<div class="mz-form mz-orders">' + title_html + "".join(rows) + '</div>'
     if ntype == "wishlist_toggle":
@@ -1211,7 +1227,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                              f'<bdi dir="ltr">{_esc(sent_ref)}</bdi></p>')
         submit = _esc(text("submit_label"))
         if info and form_sent != node_id and info.get("error_node") == node_id:
-            parts.append(f'<p class="mz-form-error" role="alert">{_esc(text("error_message"))}</p>')
+            parts.append(_phone_notice(lang) if info.get("error_field") == "phone" else
+                         f'<p class="mz-form-error" role="alert">{_esc(text("error_message"))}</p>')
         labels = (("name", text("name_label")), ("phone", text("phone_label")),
                   ("service", text("service_label")), ("note", text("note_label")))
         label_for = dict(labels)
@@ -1386,12 +1403,17 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         parts = [_block_copy(node, lang, "title", "mz-form-title")]
         ordered = checkout.get("ordered") if isinstance(checkout, dict) else None
         confirmation = checkout.get("confirmation") if isinstance(checkout, dict) else None
-        if (isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered) and isinstance(confirmation, dict)
-                and confirmation.get("number") == ordered):
-            # The order's own confirmation (ADR-020 P2-D3, B17), for the browser that placed it.
-            from app.platform.site import shop_render
-            return shop_render.confirmation_html(confirmation, c, lang)
         if isinstance(ordered, str) and ORDER_NUMBER.fullmatch(ordered):
+            if not (isinstance(confirmation, dict) and confirmation.get("number") == ordered):
+                # No order found for this browser (no cart, no token, another order's): a number in
+                # an address is neither repeated nor confirmed (sf5 trial).
+                note = _label(lang, None, "checkout", "unconfirmed_message")
+                return ('<div class="mz-form mz-checkout mz-checkout-unconfirmed">' + "".join(parts)
+                        + f'<p class="mz-form-success" role="status">{_esc(note)}</p></div>')
+            if (_PAGE_CTX.get() or {}).get("storefront"):
+                # The order's own confirmation (ADR-020 P2-D3, B17), for the browser that placed it.
+                from app.platform.site import shop_render
+                return shop_render.confirmation_html(confirmation, c, lang)
             success = _label(lang, c.get("success_message"), "checkout", "success_message")
             order_label = _label(lang, c.get("order_label"), "checkout", "order_label")
             return ('<div class="mz-form mz-checkout mz-checkout-done">' + "".join(parts)
@@ -2879,7 +2901,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     page_path: str | None = None, is_home: bool = False,
                     cart_count: int | None = None, notice: bool = False,
                     categories: list | None = None, route_kind: str | None = None,
-                    shop: dict | None = None) -> str:
+                    shop: dict | None = None, country: str | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -2970,7 +2992,10 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                             brand_href=brand_href, link_lang=link_lang,
                                             icon_counts=counts, storefront=sf is not None,
                                             page_path=page_path, categories=categories)
-    page_ctx = {"title": titles.get(lang) or next(iter(titles.values()), ""), "is_home": is_home, "notice": notice,
+    from app.platform.settings import countries
+
+    page_ctx = {"country": countries.code(country),
+                "title": titles.get(lang) or next(iter(titles.values()), ""), "is_home": is_home, "notice": notice,
                 "storefront": sf is not None, "lang": lang, "link_base": link_base, "link_lang": link_lang,
                 "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.

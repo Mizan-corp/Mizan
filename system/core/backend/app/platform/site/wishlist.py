@@ -6,8 +6,8 @@ consent-checked reader the cart and the public product page use, so a product
 that stops being exposable on this site disappears from the list while its row
 stays put, and comes back if the product is exposable again.
 
-The caller holds the tenant binding, so row-level security scopes every read and
-write here to this merchant's site.
+The caller holds the tenant binding, and every read and write here filters on that
+merchant's workspace itself (row-level security is a second wall, not the only one).
 """
 from __future__ import annotations
 
@@ -42,8 +42,8 @@ async def read_wishlist(db: AsyncSession, tenant_id, customer_id, lang: str = "e
     """The visitor's wished products that are exposable right now, newest first."""
     rows = (await db.execute(text(
         "SELECT product_id FROM site_customer_wishlist_items"
-        " WHERE customer_id = :c ORDER BY created_at DESC NULLS LAST, id"
-    ), {"c": customer_id})).all()
+        " WHERE tenant_id = :t AND customer_id = :c ORDER BY created_at DESC NULLS LAST, id"
+    ), {"t": tenant_id, "c": customer_id})).all()
     items: list[dict] = []
     for row in rows:
         name = await exposable_name(db, tenant_id, row.product_id, lang)

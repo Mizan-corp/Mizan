@@ -366,7 +366,8 @@ async def test_posting_twice_is_idempotent_and_unbalanced_entries_are_refused():
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, tid)
         with pytest.raises(DBAPIError, match="acc_posted_immutable"):
-            await s.execute(text("UPDATE acc_lines SET debit = 20 WHERE entry_id = :e AND debit > 0"), {"e": first.id})
+            await s.execute(text("UPDATE acc_lines SET debit = 20 WHERE tenant_id = :t AND entry_id = :e AND debit > 0"),
+                            {"t": tid, "e": first.id})
 
 
 async def test_a_workspace_without_accounting_posts_nothing():

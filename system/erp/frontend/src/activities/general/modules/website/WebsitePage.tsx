@@ -1,7 +1,10 @@
 /**
  * PAGE CONTRACT
  * Page: الموقع (/website)
- * User: the owner or staff with the site.manage permission.
+ * User: the owner or staff with any of the site's areas (ERP-GAPS G6). Each part shows for its
+ *   own: site.design the Studio, pages, published products and site data; site.orders orders and
+ *   repair tracking; site.customers customers and sign-in codes; site.messages form messages;
+ *   site.settings delivery.
  * Outcome: manage the module data feeding the site (non-UI records/behavior
  *   configuration only): site-origin orders, published products and consent
  *   settings. The full page lifecycle (create/design/publish) lives in the
@@ -27,6 +30,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
 import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
 import { syncUILang } from "@app/platform/site/studio/uiStrings";
 import { createSitePagesClient, type PageSummary } from "@app/platform/site/studio/sitePages";
 import WebsiteModuleSettings from "@app/platform/site/studio/WebsiteModuleSettings";
@@ -61,6 +65,8 @@ export default function WebsitePage() {
   useEffect(() => {
     syncUILang(locale);
   }, [locale]);
+  const can = useAuth((s) => s.can);
+  const design = can("site.design");
 
   const openStudio = (pageId?: string) => {
     window.open(studioLaunchUrl(pageId), "_blank", "noopener,noreferrer");
@@ -71,6 +77,7 @@ export default function WebsitePage() {
   const [pagesFailed, setPagesFailed] = useState(false);
   const [pagesReload, setPagesReload] = useState(0);
   useEffect(() => {
+    if (!design) return;
     let cancelled = false;
     setPagesFailed(false);
     createSitePagesClient({ baseUrl: API_BASE })
@@ -78,7 +85,7 @@ export default function WebsitePage() {
       .then((result) => { if (!cancelled) setPages(result.items); })
       .catch(() => { if (!cancelled) { setPages([]); setPagesFailed(true); } });
     return () => { cancelled = true; };
-  }, [pagesReload]);
+  }, [pagesReload, design]);
 
   const pageName = (page: PageSummary) =>
     page.titles[locale] ?? page.titles.ar ?? page.titles.en ?? Object.values(page.titles)[0] ?? page.slug;
@@ -87,69 +94,79 @@ export default function WebsitePage() {
     <div className="website-module-page flex flex-col gap-8">
       <PageHeader
         title="الموقع"
-        description="بيانات موقعك وطلباته. دورة الصفحات كلها (إنشاء، تصميم، نشر) في Studio - بيفتح في تبويب جديد منفصل."
+        description={
+          design
+            ? "بيانات موقعك وطلباته. دورة الصفحات كلها (إنشاء، تصميم، نشر) في Studio - بيفتح في تبويب جديد منفصل."
+            : "اللي وصلك من موقعك، على قد صلاحيات دورك."
+        }
         actions={
-          <Button type="button" variant="outline" onClick={() => openStudio()}>
-            <Globe data-icon="inline-start" />
-            فتح Studio
-          </Button>
+          design && (
+            <Button type="button" variant="outline" onClick={() => openStudio()}>
+              <Globe data-icon="inline-start" />
+              فتح Studio
+            </Button>
+          )
         }
       />
 
-      <section aria-label="صفحات الموقع" className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">صفحات الموقع</h2>
-        {pages === null ? (
-          <p role="status" className="text-sm text-muted-foreground">بنحمّل الصفحات…</p>
-        ) : pagesFailed ? (
-          <p role="alert" className="flex items-center gap-3 text-sm">
-            مقدرناش نحمّل الصفحات. مفيش حاجة اتغيرت.
-            <Button type="button" variant="outline" onClick={() => setPagesReload((n) => n + 1)}>
-              حاول تاني
-            </Button>
-          </p>
-        ) : pages.length === 0 ? (
-          <p className="text-sm text-muted-foreground">لسه مفيش صفحات. اعمل أول صفحة من Studio.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {pages.map((page) => (
-              <li key={page.id}>
-                <button
-                  type="button"
-                  onClick={() => openStudio(page.id)}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2 text-start hover:bg-muted"
-                >
-                  <span className="flex min-w-0 flex-col">
-                    <b className="truncate font-semibold">{pageName(page)}</b>
-                    <small dir="ltr" className="truncate text-muted-foreground">/{page.slug}</small>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                    {page.is_home ? "الصفحة الرئيسية · " : ""}
-                    {page.status === "published" ? "منشورة" : page.status === "draft" ? "مسودة" : "مؤرشفة"}
-                    <Globe aria-hidden="true" className="size-4" />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {design && (
+        <section aria-label="صفحات الموقع" className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">صفحات الموقع</h2>
+          {pages === null ? (
+            <p role="status" className="text-sm text-muted-foreground">بنحمّل الصفحات…</p>
+          ) : pagesFailed ? (
+            <p role="alert" className="flex items-center gap-3 text-sm">
+              مقدرناش نحمّل الصفحات. مفيش حاجة اتغيرت.
+              <Button type="button" variant="outline" onClick={() => setPagesReload((n) => n + 1)}>
+                حاول تاني
+              </Button>
+            </p>
+          ) : pages.length === 0 ? (
+            <p className="text-sm text-muted-foreground">لسه مفيش صفحات. اعمل أول صفحة من Studio.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {pages.map((page) => (
+                <li key={page.id}>
+                  <button
+                    type="button"
+                    onClick={() => openStudio(page.id)}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2 text-start hover:bg-muted"
+                  >
+                    <span className="flex min-w-0 flex-col">
+                      <b className="truncate font-semibold">{pageName(page)}</b>
+                      <small dir="ltr" className="truncate text-muted-foreground">/{page.slug}</small>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                      {page.is_home ? "الصفحة الرئيسية · " : ""}
+                      {page.status === "published" ? "منشورة" : page.status === "draft" ? "مسودة" : "مؤرشفة"}
+                      <Globe aria-hidden="true" className="size-4" />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
-      <WebsiteOrders apiBase={API_BASE} />
+      {can("site.orders") && <WebsiteOrders apiBase={API_BASE} />}
 
-      <WebsiteDelivery apiBase={API_BASE} />
+      {can("site.settings") && <WebsiteDelivery apiBase={API_BASE} />}
 
-      <WebsiteCustomers apiBase={API_BASE} />
+      {can("site.customers") && <WebsiteCustomers apiBase={API_BASE} />}
 
-      <WebsiteMaintenance apiBase={API_BASE} />
+      {can("site.orders") && <WebsiteMaintenance apiBase={API_BASE} />}
 
-      <WebsiteSubmissions apiBase={API_BASE} />
+      {can("site.messages") && <WebsiteSubmissions apiBase={API_BASE} />}
 
-      <WebsitePublishedProducts apiBase={API_BASE} />
+      {design && <WebsitePublishedProducts apiBase={API_BASE} />}
 
-      <section aria-label="بيانات الموقع" className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">بيانات الموقع</h2>
-        <WebsiteModuleSettings apiBase={API_BASE} onSaved={() => {}} onDirty={() => {}} />
-      </section>
+      {design && (
+        <section aria-label="بيانات الموقع" className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">بيانات الموقع</h2>
+          <WebsiteModuleSettings apiBase={API_BASE} onSaved={() => {}} onDirty={() => {}} />
+        </section>
+      )}
     </div>
   );
 }

@@ -8,14 +8,35 @@
   "version": "0.1.0",
   "icon": "Globe",
   "description": "باني المواقع: صفحات الموقع ومسوداتها ونشرها ومراجعاتها (ADR-015، الخطوة S2).",
+  "variants": ["standard"],
   "dependencies": [
     "core"
   ],
   "permissions": [
     {
-      "id": "site.manage",
-      "name": "إدارة صفحات الموقع ونشرها",
-      "name_en": "Manage and publish site pages"
+      "id": "site.design",
+      "name": "تصميم الموقع ونشره",
+      "name_en": "Design and publish the site"
+    },
+    {
+      "id": "site.orders",
+      "name": "طلبات الموقع ومتابعة الصيانة",
+      "name_en": "Website orders and repair tracking"
+    },
+    {
+      "id": "site.customers",
+      "name": "عملاء الموقع وأكواد دخولهم",
+      "name_en": "Website customers and their sign-in codes"
+    },
+    {
+      "id": "site.messages",
+      "name": "رسائل نماذج الموقع",
+      "name_en": "Messages from the site's forms"
+    },
+    {
+      "id": "site.settings",
+      "name": "إعدادات الموقع: التوصيل",
+      "name_en": "Site settings: delivery"
     }
   ],
   "screens": [],

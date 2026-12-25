@@ -153,10 +153,10 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
             _, _, create = await post(form, **kw)
         self.assertEqual(cm.exception.status_code, code)
 
-    async def assert_form_error(self, form, **kw):
+    async def assert_form_error(self, form, field="", **kw):
         res, _, create = await post(form, **kw)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/home?form_error=n_req001")
+        self.assertEqual(res.headers["location"], "/site/site/home?form_error=n_req001" + field)
         create.assert_not_awaited() if not kw.get("create") or kw["create"].await_count == 0 else None
         return res
 
@@ -199,8 +199,9 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["tenant_id"], TID)
         self.assertEqual(kwargs["offering_id"], SERVICE)
         self.assertEqual(kwargs["service_name"], "Bathroom repair")
+        # The phone in the country profile's one shape (E1-03).
         self.assertEqual((kwargs["name"], kwargs["phone"], kwargs["note"]),
-                         ("Mona", "0100 123 4567", "Tap leaks"))
+                         ("Mona", "+201001234567", "Tap leaks"))
         self.assertEqual((kwargs["page_id"], kwargs["block_id"], kwargs["source"]),
                          (PAGE_ID, "n_req001", "website"))
         self.assertNotIn("price", " ".join(kwargs))
@@ -263,10 +264,14 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
             create.assert_not_awaited()
 
     async def test_blank_name_blank_phone_and_over_long_fields_go_back_to_the_form(self):
-        for over in ({"name": "  "}, {"phone": ""}, {"name": "x" * 121}, {"phone": "1" * 41},
-                     {"note": "n" * 2001}):
+        for over in ({"name": "  "}, {"name": "x" * 121}, {"note": "n" * 2001},
+                     {"name": "  ", "phone": ""}):
             pr._hits.clear()
             await self.assert_form_error(good_form(**over))
+        # A phone problem alone names itself: the form says what to write (E1-03).
+        for over in ({"phone": ""}, {"phone": "1" * 41}):
+            pr._hits.clear()
+            await self.assert_form_error(good_form(**over), field="&form_field=phone")
 
     async def test_validate_only_answers_valid_and_stores_nothing(self):
         create = AsyncMock()
@@ -283,7 +288,8 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
                  ({"note": "n" * 2001}, {"field": "note", "error": "too_long"}),
                  ({"service": "1; drop table"}, {"field": "service", "error": "invalid"}),
                  ({"service": str(OTHER)}, {"field": "service", "error": "unknown"}),
-                 ({"phone": "12"}, {"field": "phone", "error": "too_short"}))
+                 ({"phone": "12"}, {"field": "phone", "error": "invalid"}),
+                 ({"phone": "+447911123456"}, {"field": "phone", "error": "invalid"}))
         for over, expected in cases:
             pr._hits.clear()
             create = AsyncMock()
@@ -302,9 +308,19 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
             await self.assert_status(400, good_form(validate_only=value), create=create)
             create.assert_not_awaited()
 
-    async def test_a_phone_too_short_to_match_is_rejected_by_the_enquiry_rules(self):
-        create = AsyncMock(side_effect=ValueError("phone too short"))
-        await self.assert_form_error(good_form(phone="12"), create=create)
+    async def test_a_number_the_country_refuses_goes_back_naming_the_phone(self):
+        for typed in ("12", "+447911123456", "00966512345678", "0223456789"):
+            pr._hits.clear()
+            create = AsyncMock()
+            res, _, _ = await post(good_form(phone=typed), create=create, query={"lang": "en"})
+            self.assertEqual(res.headers["location"], "/site/site/home?form_error=n_req001&form_field=phone&lang=en")
+            create.assert_not_awaited()
+
+    async def test_every_way_of_writing_an_egyptian_mobile_is_one_number(self):
+        for typed in ("01001234567", "+20 100 123 4567", "00201001234567", "٠١٠٠١٢٣٤٥٦٧"):
+            pr._hits.clear()
+            _, _, create = await post(good_form(phone=typed))
+            self.assertEqual(create.await_args.kwargs["phone"], "+201001234567", typed)
 
     async def test_a_site_without_connected_data_cannot_take_requests(self):
         await self.assert_status(404, good_form(), db=db_scripted(script(allow_data=False)))

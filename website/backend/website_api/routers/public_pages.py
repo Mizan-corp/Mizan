@@ -38,9 +38,10 @@ from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
+from app.platform.settings import countries
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.site.visitor_session import read_visitor
-from app.platform.tenancy.context import current_tenant_id, bind_tenant
+from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
 
 from .. import ratelimit
 
@@ -738,7 +739,7 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     try:
         row = (await db.execute(text(
             "SELECT a.tenant_id AS tid, t.status AS tstatus, a.allow_connected_data AS allow_data,"
-            " a.theme AS activation_theme"
+            " a.theme AS activation_theme, t.country AS country"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.page_path = :p AND a.enabled IS TRUE"
             + (" AND t.slug = :s" if by_tenant_slug else "")
@@ -982,7 +983,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          site_root: str | None = None, listing_page: int | None = None,
                          pagination_base: str | None = None, form_error: str | None = None,
                          categories: list | None = None, shop_params=None, shop_extra: dict | None = None,
-                         indexable: bool = False) -> str:
+                         indexable: bool = False, country: str | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -1031,15 +1032,18 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             checkout = {**checkout, "delivery": {**options, "subtotal": str(subtotal), "currency": currency,
                                                  "has_lines": bool(basket.get("lines"))}}
     from app.platform.site.render import storefront_of as _storefront_of
-    if checkout is not None and _find_cart(tree, "checkout") is not None and _storefront_of(settings_value) is not None:
-        # The storefront checkout's summary aside and, after the order, its confirmation
-        # (ADR-020 P2-D3): only for the browser whose cart placed that order.
-        basket = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {}
-        checkout = {**checkout, "summary": {"lines": basket.get("lines") or [], "total": basket.get("total") or ""}}
+    if checkout is not None and _find_cart(tree, "checkout") is not None:
+        # After the order, its confirmation (ADR-020 P2-D3): only for the browser whose cart placed
+        # it or the holder of its token, on every site. Without it the block confirms nothing, so
+        # an address with any number in it cannot show an order as received (sf5 trial).
         ordered = checkout.get("ordered")
         if isinstance(ordered, str) and cart_allow_data:
-            checkout["confirmation"] = await _order_confirmation(db, cart_cookie, ordered, ctx.language,
-                                                                 checkout.get("order_token"))
+            checkout = {**checkout, "confirmation": await _order_confirmation(
+                db, cart_cookie, ordered, ctx.language, checkout.get("order_token"))}
+        if _storefront_of(settings_value) is not None:
+            # The storefront checkout's summary aside.
+            basket = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {}
+            checkout = {**checkout, "summary": {"lines": basket.get("lines") or [], "total": basket.get("total") or ""}}
     if cart_data is not None and cart_data.get("lines") and _storefront_of(settings_value) is not None:
         from app.platform.site.delivery import checkout_options, order_lead
         options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(cart_data)))
@@ -1138,7 +1142,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                            page_path=getattr(page, "slug", None),
                            is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
                            cart_count=cart_count, categories=categories,
-                           route_kind=route_kind if route_item is not None else None, shop=shop)
+                           route_kind=route_kind if route_item is not None else None, shop=shop,
+                           country=country)
 
 
 _ORDER_TOKEN_RE = re.compile(r"[0-9a-f]{32}")
@@ -1151,25 +1156,27 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
     holder of the order's secret token (E1-01, ADR-021 D15: the address the checkout redirects to).
     A number in an address alone reveals nothing."""
     from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
+    tid = bound_tenant_id()  # the site's workspace (bound by the caller); codes repeat across shops
     by_cookie = False
     if isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
-        number = await db.scalar(text("SELECT order_number FROM site_carts WHERE token_hash = :h"),
-                                 {"h": _token_hash(cookie_token)})
+        number = await db.scalar(text("SELECT order_number FROM site_carts WHERE tenant_id = :t AND token_hash = :h"),
+                                 {"t": tid, "h": _token_hash(cookie_token)})
         by_cookie = bool(number) and number == ordered
     by_token = isinstance(order_token, str) and _ORDER_TOKEN_RE.fullmatch(order_token) is not None
     if not by_cookie and not by_token:
         return None
     order = (await db.execute(text(
         "SELECT id, order_number, access_token, subtotal, delivery_fee, total_amount, delivery_type, zone_name,"
-        " zone_name_en FROM storefront_orders WHERE order_number = :n LIMIT 1"), {"n": ordered})).first()
+        " zone_name_en FROM storefront_orders WHERE tenant_id = :t AND order_number = :n LIMIT 1"),
+        {"t": tid, "n": ordered})).first()
     if order is None:
         return None
     if not by_cookie and not hmac.compare_digest(str(order.access_token or ""), order_token):
         return None
     from decimal import Decimal
     items = (await db.execute(text(
-        "SELECT product_name, quantity, total_price FROM storefront_order_items WHERE order_id = :o"
-        " ORDER BY product_name"), {"o": order.id})).all()
+        "SELECT product_name, quantity, total_price FROM storefront_order_items WHERE tenant_id = :t AND order_id = :o"
+        " ORDER BY product_name"), {"t": tid, "o": order.id})).all()
     currency = "EGP"
     money = (lambda v: _money(Decimal(str(v or 0)), currency, language))
     fee = Decimal(str(order.delivery_fee or 0))
@@ -1604,6 +1611,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             error_q = request.query_params.get("form_error")
             if isinstance(services_data, dict) and isinstance(error_q, str) and PAGE_NODE_ID.fullmatch(error_q):
                 services_data = {**services_data, "error_node": error_q}
+                if request.query_params.get("form_field") == "phone":  # the country's phone rule refused it
+                    services_data["error_field"] = "phone"
             sent_ref = request.query_params.get("ref")
             if isinstance(services_data, dict) and isinstance(sent_ref, str) and _ENQUIRY_REF.fullmatch(sent_ref):
                 # Only echoed back, escaped, in the success message. It is never looked up.
@@ -1644,6 +1653,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 form_action_base=f"/forms/{slug}/{page_path}",
                 form_sent=request.query_params.get("form_sent"),
                 form_error=request.query_params.get("form_error"),
+                country=countries.known(getattr(row, "country", None)),
                 cart_cookie=(getattr(request, "cookies", None) or {}).get("mizan_cart"),
                 cart_set_base=f"/cart/{slug}/{page_path}/set",
                 cart_allow_data=bool(row.allow_data),

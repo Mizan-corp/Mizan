@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Page
 from app.dependencies import get_db, require_perm
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
@@ -64,7 +65,8 @@ def _filters(type: str | None, include_inactive: bool, search: str | None,
         where = "WHERE NOT is_active AND balance <> 0"
     else:
         where = "WHERE true" if include_inactive else "WHERE is_active=true"
-    params: dict = {}
+    where = where.replace("WHERE ", "WHERE tenant_id = :tid AND ", 1)
+    params: dict = {"tid": bound_tenant_id()}
     if type:
         where += " AND type=:type"
         params["type"] = type

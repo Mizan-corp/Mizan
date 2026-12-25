@@ -106,8 +106,8 @@ async def _consent(env, schema=cards.SCHEMA_V5, show_price=True):
     ids = [str(p) for p in env["products"]]
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
-        await s.execute(text("DELETE FROM store_settings WHERE key IN (:a, :b)"),
-                        {"a": provider.SETTING_KEY, "b": cards.SETTING_KEY})
+        await s.execute(text("DELETE FROM store_settings WHERE tenant_id = :t AND key IN (:a, :b)"),
+                        {"t": env["tenant_id"], "a": provider.SETTING_KEY, "b": cards.SETTING_KEY})
         s.add(StoreSetting(key=provider.SETTING_KEY, value=json.dumps(
             {"schema": provider.SCHEMA, "products": ids, "categories": [str(env["laptops"]), str(env["screens"])]})))
         s.add(StoreSetting(key=cards.SETTING_KEY, value=json.dumps(
@@ -277,8 +277,8 @@ async def test_the_canvas_draws_the_shop_blocks_from_the_server():
     env = await _shop()
     h = env["h"]
     # The canvas belongs to whoever may manage the site.
-    await _sql(env, "UPDATE sys_roles SET grants = grants || CAST('[\"site.manage\"]' AS jsonb) WHERE tenant_id = :t")
-    await _sql(env, "UPDATE users SET permissions = permissions || CAST('[\"site.manage\"]' AS jsonb) WHERE tenant_id = :t")
+    await _sql(env, "UPDATE sys_roles SET grants = grants || CAST('[\"site.design\"]' AS jsonb) WHERE tenant_id = :t")
+    await _sql(env, "UPDATE users SET permissions = permissions || CAST('[\"site.design\"]' AS jsonb) WHERE tenant_id = :t")
     listing = {"id": "n_list01", "type": "product_listing", "settings": {"desktop": {}}, "content": {}}
     async with _client() as c:
         r = await c.post("/site/storefront/block-preview", json={"node": listing, "language": "ar"}, headers=h)

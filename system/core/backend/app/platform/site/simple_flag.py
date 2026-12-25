@@ -4,7 +4,7 @@ Two ways in, either is enough:
 - the server setting SIMPLE_STUDIO_WORKSPACES: a comma list of workspace slugs, or "*" for every
   workspace, read like PAYMOB_TEST_OWNERS. Empty keeps it off everywhere;
 - the workspace's own opt-in, the StoreSetting `site.simple_studio` = {"enabled": true}, which an
-  owner with `site.manage` sets from the Studio (PUT /site/simple/opt-in). It lets a workspace try
+  owner with `site.design` sets from the Studio (PUT /site/simple/opt-in). It lets a workspace try
   the Simple Studio on a deployment whose environment cannot be edited. Every workspace created
   from 23 Dec 2026 on gets this row at creation (`opt_in_new_workspace`), so the Simple Studio is
   on by default for new workspaces; older workspaces without the row stay as they were.

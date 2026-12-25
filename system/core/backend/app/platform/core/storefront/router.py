@@ -22,13 +22,13 @@ async def read(db):
     raw=row.value if row else None
     return row,raw
 @router.get('')
-async def get_profile(db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('settings'))):
+async def get_profile(db=Depends(get_db),_=Depends(require_perm('site.design')),__=Depends(require_perm('settings'))):
     row,raw=await read(db)
     try:value=profile_projection(raw)
     except SourceUnavailable:raise HTTPException(422,'Stored website profile is invalid.') from None
     return {'value':value,'edit_token':token(raw)}
 @router.put('')
-async def put_profile(data:ProfileIn,db=Depends(get_db),_=Depends(require_perm('site.manage')),__=Depends(require_perm('settings'))):
+async def put_profile(data:ProfileIn,db=Depends(get_db),_=Depends(require_perm('site.design')),__=Depends(require_perm('settings'))):
     tid=current_tenant_id.get()
     if tid is None:raise HTTPException(422,'Explicit workspace required.')
     await db.execute(select(Tenant.id).where(Tenant.id==tid).with_for_update())

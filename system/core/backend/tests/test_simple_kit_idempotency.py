@@ -32,7 +32,7 @@ from app.platform.tenancy.context import current_tenant_id  # noqa: E402
 
 TENANT = uuid.UUID('a1b975ac-32ac-4813-9b35-e43069616c5f')
 USER = SimpleNamespace(id=uuid.UUID('0f0f0f0f-0000-4000-8000-000000000001'), full_name='Owner',
-                       effective_permissions=frozenset({'site.manage', 'inventory', 'helpdesk:manage'}))
+                       effective_permissions=frozenset({'site.design', 'inventory', 'helpdesk:manage'}))
 CAT_A = uuid.UUID('d4e297df-65df-7b46-c867-f75291939f82')
 CAT_B = uuid.UUID('e5f3a8e0-76e0-4c57-9978-a86302a4a093')
 SUB_A = uuid.UUID('f6a4b9f1-87f1-4d68-8a89-b97413b5b1a4')

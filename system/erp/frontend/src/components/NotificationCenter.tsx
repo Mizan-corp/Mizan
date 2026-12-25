@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useI18nStore } from "@/i18n";
 import { sound } from "@/lib/sound";
 import { useTenantNav } from "@app/lib/tenant";
 import { Button } from "@/components/kit/button";
@@ -76,6 +77,8 @@ export function NotificationCenter() {
   const [filterType, setFilterType] = useState<string>("all");
   const queryClient = useQueryClient();
   const { tenantTo } = useTenantNav();
+  const en = useI18nStore((s) => s.locale) === "en";
+  const L = (ar: string, english: string) => (en ? english : ar);
 
   // 1. Fetch Notifications with Auto-Refetch
   const { data, isLoading, isFetching, refetch } = useQuery<NotificationsResponse>({
@@ -151,18 +154,18 @@ export function NotificationCenter() {
 
   function getNotificationIcon(type: string, severity: string) {
     if (type === "storefront_order") {
-      return <ShoppingBag className="size-4 text-emerald-600 dark:text-emerald-400" />;
+      return <ShoppingBag aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400" />;
     }
     if (type === "low_stock") {
-      return <AlertTriangle className="size-4 text-amber-500" />;
+      return <AlertTriangle aria-hidden="true" className="size-4 text-amber-500" />;
     }
     if (type === "billing_alert") {
-      return <CreditCard className="size-4 text-indigo-500" />;
+      return <CreditCard aria-hidden="true" className="size-4 text-indigo-500" />;
     }
     if (severity === "success") {
-      return <CheckCircle2 className="size-4 text-emerald-500" />;
+      return <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-500" />;
     }
-    return <Info className="size-4 text-blue-500" />;
+    return <Info aria-hidden="true" className="size-4 text-blue-500" />;
   }
 
   function getSeverityBadge(severity: string) {
@@ -184,13 +187,17 @@ export function NotificationCenter() {
         render={
           <button
             onClick={() => sound.click()}
-            title="مركز التنبيهات والإشعارات"
-            aria-label="مركز التنبيهات والإشعارات"
+            title={L("مركز التنبيهات والإشعارات", "Notification centre")}
+            aria-label={
+              unreadCount > 0
+                ? L(`التنبيهات، ${unreadCount} غير مقروءة`, `Notifications, ${unreadCount} unread`)
+                : L("التنبيهات", "Notifications")
+            }
             className="relative flex h-8 w-8 items-center justify-center rounded-md border border-border/80 text-muted-foreground transition hover:bg-accent hover:text-foreground"
           />
         }
       >
-        <Bell className="size-4" />
+        <Bell aria-hidden="true" className="size-4" />
         {unreadCount > 0 && (
           <span className="absolute -top-1 -end-1 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-black text-primary-foreground num ring-2 ring-background animate-pulse">
             {unreadCount > 9 ? "9+" : unreadCount}
@@ -207,7 +214,7 @@ export function NotificationCenter() {
         {/* Header */}
         <div className="p-3.5 border-b border-border bg-muted/30 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Bell className="size-4 text-primary" />
+            <Bell aria-hidden="true" className="size-4 text-primary" />
             <h3 className="text-sm font-black text-foreground">مركز التنبيهات</h3>
             {unreadCount > 0 && (
               <Badge variant="outline" className="text-[10px] text-primary border-primary/30 num font-bold">
@@ -225,9 +232,10 @@ export function NotificationCenter() {
                 generateAlertsMutation.mutate();
               }}
               disabled={generateAlertsMutation.isPending || isFetching}
-              title="فحص وتحديث التنبيهات"
+              title={L("فحص وتحديث التنبيهات", "Check and refresh notifications")}
+              aria-label={L("فحص وتحديث التنبيهات", "Check and refresh notifications")}
             >
-              <RefreshCw className={`size-3.5 ${isFetching ? "animate-spin text-primary" : ""}`} />
+              <RefreshCw aria-hidden="true" className={`size-3.5 ${isFetching ? "animate-spin text-primary" : ""}`} />
             </Button>
 
             {unreadCount > 0 && (
@@ -238,7 +246,7 @@ export function NotificationCenter() {
                 disabled={markAllReadMutation.isPending}
                 className="text-[11px] font-bold gap-1 text-primary hover:text-primary"
               >
-                <CheckCheck className="size-3.5" />
+                <CheckCheck aria-hidden="true" className="size-3.5" />
                 <span>قراءة الكل</span>
               </Button>
             )}
@@ -286,7 +294,7 @@ export function NotificationCenter() {
           ) : filteredItems.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground space-y-2 px-4">
               <div className="size-10 rounded-full bg-muted/60 text-muted-foreground/60 mx-auto flex items-center justify-center">
-                <CheckCircle2 className="size-5" />
+                <CheckCircle2 aria-hidden="true" className="size-5" />
               </div>
               <p className="text-xs font-bold text-foreground">لا توجد تنبيهات جديدة</p>
               <p className="text-[11px] text-muted-foreground">
@@ -316,7 +324,12 @@ export function NotificationCenter() {
                       {getSeverityBadge(n.severity)}
                     </div>
                     {!n.is_read && (
-                      <span className="size-2 rounded-full bg-primary shrink-0" title="غير مقروء" />
+                      <span
+                        className="size-2 rounded-full bg-primary shrink-0"
+                        role="img"
+                        title={L("غير مقروء", "Unread")}
+                        aria-label={L("غير مقروء", "Unread")}
+                      />
                     )}
                   </div>
 
@@ -326,7 +339,7 @@ export function NotificationCenter() {
 
                   <div className="flex items-center justify-between pt-1 text-[10px]">
                     <span className="text-muted-foreground/80 flex items-center gap-1">
-                      <Clock className="size-3" />
+                      <Clock aria-hidden="true" className="size-3" />
                       <span>{formatRelativeTime(n.created_at)}</span>
                     </span>
 
@@ -338,29 +351,32 @@ export function NotificationCenter() {
                             if (!n.is_read) markReadMutation.mutate(n.id);
                             setOpen(false);
                           }}
+                          aria-label={L(`عرض التنبيه: ${n.title}`, `View notification: ${n.title}`)}
                           className="font-bold text-primary hover:underline flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-primary/10 transition"
                         >
                           <span>عرض</span>
-                          <ExternalLink className="size-2.5" />
+                          <ExternalLink aria-hidden="true" className="size-2.5" />
                         </Link>
                       )}
 
                       {!n.is_read && (
                         <button
                           onClick={() => markReadMutation.mutate(n.id)}
-                          title="تحديد كمقروء"
+                          title={L("تحديد كمقروء", "Mark as read")}
+                          aria-label={L(`حدّد كمقروء: ${n.title}`, `Mark as read: ${n.title}`)}
                           className="text-muted-foreground hover:text-foreground p-1 rounded hover:bg-muted transition"
                         >
-                          <CheckCheck className="size-3" />
+                          <CheckCheck aria-hidden="true" className="size-3" />
                         </button>
                       )}
 
                       <button
                         onClick={() => deleteMutation.mutate(n.id)}
-                        title="حذف التنبيه"
+                        title={L("حذف التنبيه", "Delete notification")}
+                        aria-label={L(`احذف التنبيه: ${n.title}`, `Delete notification: ${n.title}`)}
                         className="text-muted-foreground hover:text-destructive-ink p-1 rounded hover:bg-muted transition"
                       >
-                        <Trash2 className="size-3" />
+                        <Trash2 aria-hidden="true" className="size-3" />
                       </button>
                     </div>
                   </div>
@@ -372,7 +388,7 @@ export function NotificationCenter() {
 
         {/* Footer info */}
         <div className="p-2 border-t border-border bg-muted/20 text-center text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-          <Sparkles className="size-3 text-primary" />
+          <Sparkles aria-hidden="true" className="size-3 text-primary" />
           <span>تنبيهات فورية متزامنة مع المتجر ونقاط البيع</span>
         </div>
       </PopoverContent>

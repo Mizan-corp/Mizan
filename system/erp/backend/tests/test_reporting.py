@@ -233,7 +233,8 @@ async def test_day_boundaries_are_in_cairo_time():
     t, u = env["tenant_id"], env["users"]
     day = today() - timedelta(days=3)
     early = datetime.combine(day, time(0, 30), tzinfo=TZ)  # the UTC date is the day before
-    await _sql(env, "UPDATE sales SET created_at = :at WHERE warehouse_id = :wh", at=early, wh=env["warehouse2_id"])
+    await _sql(env, "UPDATE sales SET created_at = :at WHERE tenant_id = :t AND warehouse_id = :wh",
+               t=env["tenant_id"], at=early, wh=env["warehouse2_id"])
     async with _client() as c:
         mgr = _auth(u["manager"], t)
         on_day = (await c.get("/reports/sales/daily", params={"target_date": day.isoformat()}, headers=mgr)).json()
@@ -273,7 +274,8 @@ async def test_revenue_is_net_of_vat_when_documents_carry_it():
     async with AsyncSessionLocal() as s:
         if not await report_service.has_column(s, "sales", "tax_amount"):
             pytest.skip("this database has no VAT columns yet (ADR-014 step 6)")
-    await _sql(env, "UPDATE sales SET tax_amount = 36.84 WHERE warehouse_id = :wh", wh=env["warehouse2_id"])
+    await _sql(env, "UPDATE sales SET tax_amount = 36.84 WHERE tenant_id = :t AND warehouse_id = :wh",
+               t=env["tenant_id"], wh=env["warehouse2_id"])
     async with _client() as c:
         p = (await c.get("/reports/profit", params=_range(), headers=_auth(env["users"]["manager"], env["tenant_id"]))).json()
         d = (await c.get("/reports/sales/daily", headers=_auth(env["users"]["manager"], env["tenant_id"]))).json()

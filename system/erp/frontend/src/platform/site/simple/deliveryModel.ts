@@ -7,6 +7,8 @@ import {getUILang} from '../studio/uiStrings';
 import {t,tf} from './simpleStrings';
 
 export type DeliveryZone={id:string;name:string;name_en:string|null;fee:string;free_above:string|null;active:boolean;position:number;
+ /** The governorate the zone is: the country profile's id ("EG-SUZ"); null for the owner's own area. */
+ region?:string|null;
  /** How long a delivery there takes, in days (both null: not said; 0: the same day). */
  days_min?:number|null;days_max?:number|null};
 export type Pickup={enabled:boolean;address:string|null;address_en:string|null};
@@ -14,15 +16,18 @@ export type DeliveryView={zones:DeliveryZone[];pickup:Pickup};
 /** The shop's warranty and returns lines on every product page (empty: not shown). */
 export type Promises={warranty:string|null;warranty_en:string|null;returns:string|null;returns_en:string|null};
 export const PROMISE_MAX=160;
-export type ZoneDraft={name:string;name_en:string;fee:string;free_above:string;active:boolean;days_min?:string;days_max?:string};
-export const EMPTY_ZONE:ZoneDraft={name:'',name_en:'',fee:'',free_above:'',active:true,days_min:'',days_max:''};
+export type ZoneDraft={name:string;name_en:string;fee:string;free_above:string;active:boolean;days_min?:string;days_max?:string;region?:string};
+export const EMPTY_ZONE:ZoneDraft={name:'',name_en:'',fee:'',free_above:'',active:true,days_min:'',days_max:'',region:''};
+/** One region of the workspace's country profile (GET /settings/country, E1-03). */
+export type Region={id:string;ar:string;en:string};
+export type CountryProfile={code:string;regions:Region[];regions_label:{ar:string;en:string}};
 const DAYS=/^\d{1,2}$/;
 
 const MONEY=/^\d{1,10}(\.\d{1,2})?$/;
 
 export function zoneDraft(z:DeliveryZone):ZoneDraft{
  return {name:z.name,name_en:z.name_en??'',fee:trimMoney(z.fee),free_above:z.free_above?trimMoney(z.free_above):'',active:z.active,
-  days_min:z.days_min==null?'':String(z.days_min),days_max:z.days_max==null?'':String(z.days_max)};
+  days_min:z.days_min==null?'':String(z.days_min),days_max:z.days_max==null?'':String(z.days_max),region:z.region??''};
 }
 
 function trimMoney(v:string):string{return v.endsWith('.00')?v.slice(0,-3):v}
@@ -43,7 +48,8 @@ export function zoneBody(d:ZoneDraft){
  const lo=(d.days_min??'').trim(),hi=(d.days_max??'').trim();
  return {name:d.name.trim(),name_en:d.name_en.trim()||null,fee:d.fee.trim()||'0',
   free_above:d.free_above.trim()||null,active:d.active,
-  days_min:lo?Number(lo):hi?Number(hi):null,days_max:hi?Number(hi):lo?Number(lo):null};
+  days_min:lo?Number(lo):hi?Number(hi):null,days_max:hi?Number(hi):lo?Number(lo):null,
+  ...(d.region?{region:d.region}:{})};
 }
 
 export function feeText(z:Pick<DeliveryZone,'fee'|'free_above'>):string{
@@ -99,6 +105,7 @@ export function createDeliveryClient(options:{baseUrl:string;fetchImpl?:FetchLik
   deleteZone:(id:string)=>call<DeliveryView>('DELETE',`/site/delivery/zones/${id}`),
   orderZones:(ids:string[])=>call<DeliveryView>('PUT','/site/delivery/zones/order',{ids}),
   putPickup:(p:Pickup)=>call<DeliveryView>('PUT','/site/delivery/pickup',{enabled:p.enabled,address:p.address||null,address_en:p.address_en||null}),
+  country:()=>call<CountryProfile>('GET','/settings/country'),
   promises:()=>call<Promises>('GET','/site/delivery/promises'),
   putPromises:(p:Promises)=>call<Promises>('PUT','/site/delivery/promises',{warranty:p.warranty?.trim()||null,
    warranty_en:p.warranty_en?.trim()||null,returns:p.returns?.trim()||null,returns_en:p.returns_en?.trim()||null}),

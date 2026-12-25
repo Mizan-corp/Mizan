@@ -1,0 +1,83 @@
+"""Settings › Stages: the owner's changes to the stages their activity ships (ERP-GAPS G3).
+
+The owner renames a stage (Arabic and English), hides one that isn't required, and chooses whether
+customers see it on the site. The set itself, its order and the moves allowed come with the activity
+(app/framework/stages.py); ids never change. Permission: `settings`."""
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.base import get_db
+from app.dependencies import require_perm
+from app.framework import stages as S
+from app.framework.hooks import workspace_activity
+
+router = APIRouter()
+
+
+class StageIn(BaseModel):
+    name: str = Field("", max_length=64)
+    name_en: str = Field("", max_length=64)
+    hidden: bool = False
+    # None: as the activity says.
+    customer_sees: bool | None = None
+
+
+def _labels(record: str) -> tuple[str, str]:
+    return S.RECORD_LABELS.get(record, (record, record))
+
+
+async def _record(db: AsyncSession, record: str, activity_id: str | None) -> dict:
+    stages = await S.stages_for(db, record, activity_id)
+    label, label_en = _labels(record)
+    return {"record": record, "label": label, "label_en": label_en, "stages": stages}
+
+
+@router.get("/stages")
+async def list_stages(db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
+    """Every record that moves through stages, with its stages as this workspace runs them."""
+    activity_id = await workspace_activity(db)
+    return {"kinds": list(S.KINDS),
+            "records": [await _record(db, r, activity_id) for r in sorted(S.stage_records())]}
+
+
+def _stage(record: str, stage_id: str, activity_id: str | None) -> dict:
+    if record not in S.stage_records():
+        raise HTTPException(404, "سجل غير معروف")
+    stage = S.by_id(S.declared(record, activity_id), stage_id)
+    if stage is None:
+        raise HTTPException(404, S.UNKNOWN)
+    return stage
+
+
+@router.put("/stages/{record}/{stage_id}")
+async def save_stage(record: str, stage_id: str, data: StageIn, db: AsyncSession = Depends(get_db),
+                     _=Depends(require_perm("settings"))):
+    """Rename a stage, hide it, or choose whether customers see it. A required stage stays visible."""
+    activity_id = await workspace_activity(db)
+    stage = _stage(record, stage_id, activity_id)
+    if data.hidden and stage["required"]:
+        raise HTTPException(422, "المرحلة دي أساسية في نشاطك، ماينفعش تتخفى")
+    row = (await S.overrides(db, record)).get(stage_id)
+    if row is None:
+        row = S.WorkspaceStage(record=record, stage_id=stage_id)
+        db.add(row)
+    name, name_en = data.name.strip(), data.name_en.strip()
+    row.name = name if name and name != stage["name"] else None
+    row.name_en = name_en if name_en and name_en != (stage["name_en"] or "") else None
+    row.hidden = data.hidden
+    row.customer_sees = data.customer_sees
+    await db.commit()
+    return S.by_id(await S.stages_for(db, record, activity_id), stage_id)
+
+
+@router.delete("/stages/{record}/{stage_id}", status_code=204)
+async def reset_stage(record: str, stage_id: str, db: AsyncSession = Depends(get_db),
+                      _=Depends(require_perm("settings"))):
+    """Put a stage back as the activity ships it."""
+    _stage(record, stage_id, await workspace_activity(db))
+    row = (await S.overrides(db, record)).get(stage_id)
+    if row is not None:
+        await db.delete(row)
+        await db.commit()
+    return Response(status_code=204)

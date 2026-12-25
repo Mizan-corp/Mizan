@@ -32,6 +32,7 @@ PROMISE_FIELDS = ("warranty", "warranty_en", "returns", "returns_en")
 MAX_ZONES = 50
 MONEY_MAX = Decimal("9999999999")
 NO_ZONE = "المنطقة دي مش موجودة."
+NO_REGION = "المحافظة دي مش من محافظات البلد."
 ZONE_TAKEN = "فيه منطقة بنفس الاسم «{name}»."
 
 delivery_router = APIRouter(prefix="/site/delivery", tags=["Site delivery"])
@@ -39,8 +40,11 @@ delivery_router = APIRouter(prefix="/site/delivery", tags=["Site delivery"])
 
 class ZoneIn(BaseModel):
     model_config = {"str_strip_whitespace": True}
-    name: str = Field(..., min_length=1, max_length=128)
+    # A zone is one of the country's governorates (`region`, the profile's id: its names come from
+    # the profile unless the owner writes their own), or an area of the owner's own with a name.
+    name: str | None = Field(None, max_length=128)
     name_en: str | None = Field(None, max_length=128)
+    region: str | None = Field(None, max_length=16)
     fee: Decimal = Field(Decimal("0"), ge=0, le=MONEY_MAX, decimal_places=2)
     free_above: Decimal | None = Field(None, gt=0, le=MONEY_MAX, decimal_places=2)
     active: bool = True
@@ -48,6 +52,12 @@ class ZoneIn(BaseModel):
     # same day; one of them alone is that many days.
     days_min: int | None = Field(None, ge=0, le=60)
     days_max: int | None = Field(None, ge=0, le=60)
+
+    @model_validator(mode="after")
+    def _named(self):
+        if not self.name and not self.region:
+            raise ValueError("اكتب اسم المنطقة أو اختار المحافظة.")
+        return self
 
     @model_validator(mode="after")
     def _days_in_order(self):
@@ -90,7 +100,8 @@ def _money(v) -> str:
 
 
 def zone_view(z: SiteDeliveryZone) -> dict:
-    return {"id": str(z.id), "name": z.name, "name_en": z.name_en, "fee": _money(z.fee),
+    return {"id": str(z.id), "name": z.name, "name_en": z.name_en, "region": getattr(z, "region", None),
+            "fee": _money(z.fee),
             "free_above": _money(z.free_above) if z.free_above is not None else None,
             "active": z.active, "position": z.position,
             "days_min": getattr(z, "days_min", None), "days_max": getattr(z, "days_max", None)}
@@ -283,6 +294,19 @@ async def _zone(db: AsyncSession, zone_id: uuid.UUID) -> SiteDeliveryZone:
     return zone
 
 
+async def _names(db: AsyncSession, data: ZoneIn) -> tuple[str, str | None]:
+    """The zone's names: the owner's, else its governorate's from the workspace's country profile.
+    422 for a region the profile doesn't have."""
+    if not data.region:
+        return data.name, data.name_en or None
+    from app.platform.settings import countries
+
+    region = countries.region(await countries.workspace_country(db), data.region)
+    if region is None:
+        raise HTTPException(422, NO_REGION)
+    return data.name or region["ar"], data.name_en or region["en"]
+
+
 async def _name_free(db: AsyncSession, name: str, own: uuid.UUID | None = None) -> None:
     q = select(SiteDeliveryZone.id).where(func.lower(SiteDeliveryZone.name) == name.lower())
     if own is not None:
@@ -298,29 +322,30 @@ async def _audit(db, user, action: str, zone_id, details: dict, label: str) -> N
 
 
 @delivery_router.get("")
-async def get_delivery(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.manage"))):
+async def get_delivery(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.settings"))):
     """The zones (active or not) and pickup, as the owner keeps them."""
     return await view(db)
 
 
 @delivery_router.post("/zones")
-async def add_zone(data: ZoneIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def add_zone(data: ZoneIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     if len(await zones(db)) >= MAX_ZONES:
         raise HTTPException(422, f"الموقع ياخد لحد {MAX_ZONES} منطقة توصيل.")
-    await _name_free(db, data.name)
+    name, name_en = await _names(db, data)
+    await _name_free(db, name)
     last = await db.scalar(select(func.max(SiteDeliveryZone.position)))
-    zone = SiteDeliveryZone(name=data.name, name_en=data.name_en or None, fee=data.fee, free_above=data.free_above,
-                            days_min=data.days_min, days_max=data.days_max,
+    zone = SiteDeliveryZone(name=name, name_en=name_en, region=data.region or None, fee=data.fee,
+                            free_above=data.free_above, days_min=data.days_min, days_max=data.days_max,
                             active=data.active, position=(last or 0) + 1)
     db.add(zone)
     await db.flush()
-    await _audit(db, user, "create", zone.id, {"name": data.name, "fee": str(data.fee)}, f"منطقة توصيل جديدة: {data.name}")
+    await _audit(db, user, "create", zone.id, {"name": name, "fee": str(data.fee)}, f"منطقة توصيل جديدة: {name}")
     await db.commit()
     return await view(db)
 
 
 @delivery_router.put("/zones/order")
-async def order_zones(data: OrderIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.manage"))):
+async def order_zones(data: OrderIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.settings"))):
     rows = {z.id: z for z in await zones(db)}
     if set(data.ids) != set(rows) or len(data.ids) != len(rows):
         raise HTTPException(422, "رتّب كل المناطق مرة واحدة.")
@@ -332,20 +357,21 @@ async def order_zones(data: OrderIn, db: AsyncSession = Depends(get_db), _: User
 
 @delivery_router.put("/zones/{zone_id}")
 async def update_zone(zone_id: uuid.UUID, data: ZoneIn, db: AsyncSession = Depends(get_db),
-                      user: User = Depends(require_perm("site.manage"))):
+                      user: User = Depends(require_perm("site.settings"))):
     zone = await _zone(db, zone_id)
-    await _name_free(db, data.name, zone_id)
+    name, name_en = await _names(db, data)
+    await _name_free(db, name, zone_id)
     before = zone_view(zone)
-    zone.name, zone.name_en, zone.fee, zone.free_above, zone.active = (
-        data.name, data.name_en or None, data.fee, data.free_above, data.active)
+    zone.name, zone.name_en, zone.region, zone.fee, zone.free_above, zone.active = (
+        name, name_en, data.region or None, data.fee, data.free_above, data.active)
     zone.days_min, zone.days_max = data.days_min, data.days_max
-    await _audit(db, user, "update", zone.id, {"before": before, "after": zone_view(zone)}, f"تعديل منطقة توصيل: {data.name}")
+    await _audit(db, user, "update", zone.id, {"before": before, "after": zone_view(zone)}, f"تعديل منطقة توصيل: {name}")
     await db.commit()
     return await view(db)
 
 
 @delivery_router.delete("/zones/{zone_id}")
-async def delete_zone(zone_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def delete_zone(zone_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     """Orders already placed for the zone keep its name and fee (no foreign key)."""
     zone = await _zone(db, zone_id)
     await _audit(db, user, "delete", zone.id, zone_view(zone), f"حذف منطقة توصيل: {zone.name}")
@@ -355,7 +381,7 @@ async def delete_zone(zone_id: uuid.UUID, db: AsyncSession = Depends(get_db), us
 
 
 @delivery_router.put("/pickup")
-async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     from app.platform.settings.models import StoreSetting
 
     value = json.dumps({"enabled": data.enabled, "address": data.address or None, "address_en": data.address_en or None},
@@ -371,12 +397,12 @@ async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: U
 
 
 @delivery_router.get("/promises")
-async def get_promises(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.manage"))):
+async def get_promises(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.settings"))):
     return await promises(db)
 
 
 @delivery_router.put("/promises")
-async def put_promises(data: PromisesIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def put_promises(data: PromisesIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     from app.platform.settings.models import StoreSetting
 
     clean = {k: getattr(data, k) or None for k in PROMISE_FIELDS}

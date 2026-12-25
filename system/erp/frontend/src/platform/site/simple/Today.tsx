@@ -91,20 +91,20 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
  const lang=useUILang();
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[replying,setReplying]=useState(false);
  const [fix,setFix]=useState<{fix:WarehouseFix;to:string;done:string}|null>(null);
- const [asking,setAsking]=useState(false);
+ const [asking,setAsking]=useState(false),[why,setWhy]=useState('');
  const [below,setBelow]=useState('');
  const step=nextAction(item);
- async function move(to:string,done:string){
-  if(item.kind==='order')setBelow(belowZeroLine((await client.orderStatus(item.id,to)).below_zero));
+ async function move(to:string,done:string,note=''){
+  if(item.kind==='order')setBelow(belowZeroLine((await client.orderStatus(item.id,to,note||undefined)).below_zero));
   else if(item.kind==='request')await client.requestStatus(item.id,'contacted');
   else if(item.kind==='message')await client.messageRead(item.id);
-  setFix(null);setAsking(false);
-  onChange(afterStep(item,to),done);
+  setFix(null);setAsking(false);setWhy('');
+  onChange(afterStep(item,to,note),done);
  }
- async function run(to:string,done:string){
+ async function run(to:string,done:string,note=''){
   if(busy)return;
   setBusy(true);setError('');
-  try{await move(to,done)}
+  try{await move(to,done,note.trim())}
   catch(e){
    if(item.kind==='order'&&needsWarehouse(e)){
     try{setFix({fix:warehouseFix(await client.stockWarehouse()),to,done})}
@@ -140,6 +140,8 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
   </div>
   {(who||item.phone)&&<p className="td-who">{who&&<span dir="auto">{who}</span>}{who&&item.phone?' · ':''}{item.phone&&<bdi dir="ltr">{item.phone}</bdi>}</p>}
   {item.kind==='order'&&<p className="td-what" dir="auto">{linesText(item.lines)}{deliveryText(item,lang)?<><br/><small className="td-zone">{deliveryText(item,lang)}</small></>:null}{item.address?<><br/><small>{item.address}</small></>:null}</p>}
+  {item.kind==='order'&&item.note&&<p className="td-note-line" dir="auto">{tf('ملاحظة العميل: {note}',{note:item.note})}</p>}
+  {item.kind==='order'&&item.stage_note&&<p className="td-note-line is-team" dir="auto">{tf(item.status==='cancelled'?'سبب الإلغاء: {note}':'ملاحظة الفريق: {note}',{note:item.stage_note})}</p>}
   {item.kind==='request'&&<p className="td-what" dir="auto">{item.service&&<b>{item.service}</b>}{item.service&&item.note?<br/>:null}{item.note}</p>}
   {item.kind==='message'&&<p className="td-what td-msg" dir="auto">{item.message}{item.email&&<><br/><small><bdi dir="ltr">{item.email}</bdi></small></>}</p>}
   {item.kind==='tracking'&&<p className="td-what" dir="auto"><b>{item.device}</b><br/><small>{item.times>1?tf('العميل فتح صفحة المتابعة {n} مرات',{n:item.times}):t('العميل فتح صفحة المتابعة')}</small></p>}
@@ -152,9 +154,10 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
   </div>
   {asking&&<div className="td-fix" role="group" aria-label={t('الغِ الطلب')}>
    <p>{t('تلغي الطلب ده؟ لو البضاعة كانت طلعت من المخزن هترجع له.')}</p>
+   <label className="td-why">{t('سبب الإلغاء (اختياري)')}<input type="text" maxLength={1000} value={why} disabled={busy} onChange={e=>setWhy(e.target.value)}/></label>
    <div className="sm-row-btns">
-    <button type="button" className="mz-btn danger" disabled={busy} aria-busy={busy} onClick={()=>void run('cancelled','اتلغى الطلب')}>{busy?t('بنسجّل…'):t('أيوه، الغيه')}</button>
-    <button type="button" className="mz-btn ghost" disabled={busy} onClick={()=>setAsking(false)}>{t('لأ')}</button>
+    <button type="button" className="mz-btn danger" disabled={busy} aria-busy={busy} onClick={()=>void run('cancelled','اتلغى الطلب',why)}>{busy?t('بنسجّل…'):t('أيوه، الغيه')}</button>
+    <button type="button" className="mz-btn ghost" disabled={busy} onClick={()=>{setAsking(false);setWhy('')}}>{t('لأ')}</button>
    </div>
   </div>}
   {fix&&<WarehouseStep fix={fix.fix} busy={busy} onChoose={c=>void choose(c)}/>}

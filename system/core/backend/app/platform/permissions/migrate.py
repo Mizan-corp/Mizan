@@ -11,13 +11,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.permissions.access import all_permissions, ensure_standard_roles, set_access
-from app.platform.permissions.roles import FULL_ACCESS_ROLES, ROLE_IMPLIED_PERMISSIONS, ROLE_LABELS
+from app.platform.permissions.roles import FULL_ACCESS_ROLES, ROLE_IMPLIED_PERMISSIONS, ROLE_LABELS, SPLIT_PERMISSIONS
 
 
 def access_before(role: str, permissions: list | None, is_superadmin: bool) -> list[str]:
     granted = set(permissions or [])
     if role in FULL_ACCESS_ROLES or is_superadmin or "*" in granted:
         return all_permissions()
+    granted |= {part for p in granted for part in SPLIT_PERMISSIONS.get(p, ())}
     known = set(all_permissions())
     return sorted((granted | set(ROLE_IMPLIED_PERMISSIONS.get(role, []))) & known)
 

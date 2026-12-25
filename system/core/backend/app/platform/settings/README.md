@@ -2,6 +2,33 @@
 
 Workspace settings (/settings): `router.py`.
 
+## Country profile (ADR-021 D14, E1-03): `countries/`
+
+Every workspace has a country (`tenants.country`, `eg` by default, v157). Its profile is
+`countries/<country>.json`: the currency and how money is written, the phone rules, the regions
+(Egypt's 27 governorates, AR and EN, by their ISO 3166-2 ids such as `EG-SUZ`), the time zone, the
+weekend and week start, the VAT default and the site's default languages. Adding a country is a
+new file, not a code change; Egypt is the only one so far.
+
+- `countries.profile(code)` reads a profile; `countries.workspace_country(db)` is the bound
+  workspace's code. `GET /settings/country` (any signed-in user) returns the workspace's profile,
+  and `GET /settings/workspace-profile` carries `country`.
+- `countries.phone.normalize(raw, country)` is the one phone rule: `01012345678`, `+20 10…`,
+  `0020 10…` and Arabic-Indic digits all become `+201012345678`. It takes mobile numbers only (the
+  site calls them, sends codes to them and links them on WhatsApp); a number from another country,
+  a landline or an unknown network is `None`, and `phone.invalid_message(lang, country)` says what
+  to write. The site's checkout, visitor accounts and Help Desk requests use it and store the E.164
+  form; `site/phone_match.py` matches on the profile's national length.
+- `countries.money.format(amount, lang, currency)` is the one money writer: grouped, no `.00` on a
+  whole amount, `ج.م` on Arabic pages and `EGP` on English ones. It never rounds: more than two
+  decimals is an error. The shop's `money_display` uses it.
+- A delivery zone may be a governorate (`site_delivery_zones.region`): its names come from the
+  profile unless the owner writes their own. The Website tab's delivery screen offers them.
+
+The ERP's own money (`moneyEGP` and the «ج.م» literals in the screens), the ledger's day boundaries
+and the time zone still assume Egypt; moving them behind the profile is the later, larger part of
+ERP-GAPS G1.
+
 ## VAT (ADR-014 D6): `vat.py`
 
 The workspace's VAT settings are company settings, kept in `store_settings` with the store's name,

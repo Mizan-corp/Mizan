@@ -1,6 +1,6 @@
 """Local E2E app for the site media library: real router, real require_perm gate,
 real disk storage, real StaticFiles serving. Only substituted seam: get_current_user
-(identity), exactly like the committed live-PG harness. Tenant T1 has site.manage;
+(identity), exactly like the committed live-PG harness. Tenant T1 has site.design;
 switch X-E2E-Tenant to the second id to act as the other workspace (no rows visible).
 """
 import os
@@ -44,7 +44,7 @@ async def bind_tenant(request: Request, call_next):
 
 async def fake_user(request: Request):
     tid = current_tenant_id.get()
-    perms = set() if request.headers.get("x-e2e-noperm") == "1" else {"site.manage"}
+    perms = set() if request.headers.get("x-e2e-noperm") == "1" else {"site.design"}
     return SimpleNamespace(tenant_id=tid, effective_permissions=frozenset(perms), id=uuid.uuid4())
 
 

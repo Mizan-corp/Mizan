@@ -5,8 +5,12 @@ The Website module is the rebuild of the suspended storefront module (user decis
 records stay in the storefront module's models.py - StorefrontOrder is the only
 website-orders record (Sales' Sale carries no website-origin field). The storefront
 module's public commerce routes stay suspended; this is the authenticated back-office
-surface only, every route guarded by site.manage and filtered by the caller's
+surface only, every route guarded by site.orders and filtered by the caller's
 workspace.
+
+Orders move through the stages their activity ships (ERP-GAPS G3, app/framework/stages.py): the
+standard set keeps the old status ids, the owner renames and hides stages in Settings, and a move
+the rules refuse (two stages back, out of a cancelled order, into a hidden stage) is a 409.
 """
 from __future__ import annotations
 
@@ -21,13 +25,13 @@ from app.activities.general.modules.storefront.models import StorefrontOrder
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.storefront.service import (
     NEEDS_WAREHOUSE,
-    ORDER_STATUSES,
     apply_order_status_transition,
     apply_order_stock_effect,
     order_stock_change,
 )
 from app.db.base import get_db
 from app.dependencies import require_perm, verify_warehouse_access
+from app.framework import stages as S
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
 
@@ -38,8 +42,36 @@ FIRST_WAREHOUSE_NAME = "المحل"
 FIRST_WAREHOUSE_CODE = "SHOP"
 
 
+RECORD = "website_order"
+
+
 class OrderStatusIn(BaseModel):
-    status: str = Field(pattern=r"^(pending|confirmed|preparing|out_for_delivery|completed|cancelled)$")
+    """The stage to move to (one of the workspace's, ORDER_STATUSES in the standard set), with a
+    note for the customer and one for the team; moving back a stage needs one of them."""
+    status: str = Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")
+    note: str | None = Field(None, max_length=1000)
+    internal_note: str | None = Field(None, max_length=1000)
+
+
+async def _stages(db: AsyncSession) -> list[dict]:
+    """The website orders' stages as this workspace runs them (hidden ones too)."""
+    return await S.stages_for(db, RECORD)
+
+
+def _moves(stages: list[dict], current: str) -> list[dict]:
+    """Where an order at `current` may go: each visible stage the rules allow, and how."""
+    out = []
+    for st in stages:
+        try:
+            how = S.check_move(stages, current, st["id"], note="-")
+        except HTTPException:
+            continue
+        out.append({"id": st["id"], "how": how})
+    return out
+
+
+def _stage_out(st: dict) -> dict:
+    return {k: st[k] for k in ("id", "name", "name_en", "kind", "public", "hidden", "required")}
 
 
 class StockWarehouseIn(BaseModel):
@@ -105,7 +137,7 @@ def _tenant_id(user: User) -> uuid.UUID:
     return tid
 
 
-def _order(o: StorefrontOrder) -> dict:
+def _order(o: StorefrontOrder, stages: list[dict] | None = None) -> dict:
     return {
         "id": str(o.id),
         "order_number": o.order_number,
@@ -124,6 +156,7 @@ def _order(o: StorefrontOrder) -> dict:
         "coupon_code": o.coupon_code,
         "total_amount": o.total_amount,
         "status": o.status,
+        "moves": _moves(stages, o.status) if stages is not None else [],
         "payment_method": o.payment_method,
         "payment_status": o.payment_status,
         "created_at": o.created_at.isoformat() if o.created_at else None,
@@ -147,12 +180,14 @@ async def list_orders(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
-    """List the workspace's website orders, newest first."""
+    """List the workspace's website orders, newest first, with the workspace's stages (hidden
+    ones too, flagged, since an order may still sit in one) and where each order may move."""
+    stages = await _stages(db)
     stmt = select(StorefrontOrder).where(StorefrontOrder.tenant_id == _tenant_id(user))
     if status_filter and status_filter != "all":
-        if status_filter not in ORDER_STATUSES:
+        if S.by_id(stages, status_filter) is None:
             raise HTTPException(status_code=422, detail="حالة الطلب غير معروفة")
         stmt = stmt.where(StorefrontOrder.status == status_filter)
     if search:
@@ -164,8 +199,9 @@ async def list_orders(
         ))
     stmt = stmt.order_by(StorefrontOrder.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     orders = (await db.execute(stmt)).scalars().all()
-    return {"items": [_order(o) for o in orders], "page": page, "page_size": page_size,
-            "statuses": list(ORDER_STATUSES)}
+    return {"items": [_order(o, stages) for o in orders], "page": page, "page_size": page_size,
+            "statuses": [st["id"] for st in stages if not st["hidden"]],
+            "stages": [_stage_out(st) for st in stages]}
 
 
 @orders_router.post("/{order_id}/status")
@@ -173,11 +209,13 @@ async def update_order_status(
     order_id: uuid.UUID,
     payload: OrderStatusIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
-    """Move a website order along its lifecycle. The transition rule (including
-    COD completion settling the payment) lives in the storefront module's domain
-    service; this controller owns only routing, permission and tenant scoping."""
+    """Move a website order to another of its stages. The stage rules (app/framework/stages.py)
+    refuse an illegal move before anything else; the stock and payment effects live in the
+    storefront module's domain service; every move writes a stage event with its notes. This
+    controller owns only routing, permission and tenant scoping."""
+    stages = await _stages(db)
     stmt = select(StorefrontOrder).where(
         StorefrontOrder.id == order_id,
         StorefrontOrder.tenant_id == _tenant_id(user),
@@ -185,11 +223,12 @@ async def update_order_status(
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:
         raise HTTPException(status_code=404, detail="الطلب غير موجود")
+    S.check_move(stages, order.status, payload.status, note=(payload.note or "") + (payload.internal_note or ""))
     # D5: stock moves when the merchant takes the order on, not on anonymous placement -
     # and comes back when it is cancelled after that. The effect runs before the status
     # flips, in the same transaction, so Inventory's insufficient-stock refusal leaves the
     # order where it was. Moving along the steps after confirm moves no stock.
-    change = order_stock_change(order, payload.status)
+    change = order_stock_change(order, payload.status, stages)
     if change:
         warehouse_id = await _stock_warehouse_id(db, order.tenant_id, user)
         if warehouse_id is None and change == "out":
@@ -197,7 +236,7 @@ async def update_order_status(
             # (GET/POST /site/orders/stock-warehouse), then send the same change again.
             raise HTTPException(status_code=409, detail=NEEDS_WAREHOUSE)
         await apply_order_stock_effect(
-            db, order, payload.status, warehouse_id=warehouse_id, user_id=user.id
+            db, order, payload.status, warehouse_id=warehouse_id, user_id=user.id, stages=stages
         )
     # Taking an order on may leave a product below zero (an uncounted product, or a workspace
     # that allows negative stock): the owner is told which, in one line («اللي وصلك»).
@@ -207,23 +246,41 @@ async def update_order_status(
         await db.flush()
         below_zero = await _below_zero(db, order.tenant_id, [i.product_id for i in order.items if i.product_id])
     was = order.status
-    apply_order_status_transition(order, payload.status)
-    # The books (ADR-020 P2-D5): a completed order posts its sale; taken back from completed
-    # (cancelled after delivery, or a step back) it posts the reversal. Accounting listens where
-    # it is active, in this transaction, so a refused posting leaves the order where it was.
+    stage = await S.move(db, RECORD, order.id, was, payload.status, user=user, public_note=payload.note,
+                         internal_note=payload.internal_note, stages=stages)
+    apply_order_status_transition(order, payload.status, stages)
+    # The books (ADR-020 P2-D5): an order reaching a done stage posts its sale; taken back from it
+    # (a step back with a note) it posts the reversal. Accounting listens where it is active, in
+    # this transaction, so a refused posting leaves the order where it was.
     from app.framework.events import notify
-    if payload.status == "completed" and was != "completed":
+    was_done = (S.by_id(stages, was) or {}).get("kind") == "done"
+    if stage["kind"] == "done" and not was_done:
         await notify("site_order.completed", db, order=order, user_id=getattr(user, "id", None))
-    elif was == "completed" and payload.status != "completed":
+    elif was_done and stage["kind"] != "done":
         await notify("site_order.reopened", db, order=order, user_id=getattr(user, "id", None))
     await db.commit()
-    return {"ok": True, "status": order.status, "payment_status": order.payment_status, "below_zero": below_zero}
+    return {"ok": True, "status": order.status, "payment_status": order.payment_status, "below_zero": below_zero,
+            "moves": _moves(stages, order.status)}
+
+
+@orders_router.get("/{order_id}/history")
+async def order_history(
+    order_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_perm("site.orders")),
+):
+    """The order's moves between stages, newest first: who, when, and both notes."""
+    found = await db.scalar(select(StorefrontOrder.id).where(StorefrontOrder.id == order_id,
+                                                             StorefrontOrder.tenant_id == _tenant_id(user)))
+    if found is None:
+        raise HTTPException(status_code=404, detail="الطلب غير موجود")
+    return {"items": await S.history(db, RECORD, order_id, stages=await _stages(db))}
 
 
 @orders_router.get("/stock-warehouse")
 async def stock_warehouse(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     """The warehouse this account's website orders take stock from (or null), the ones it
     may pick from, and whether it may make the workspace's first one (`settings`, and only
@@ -235,7 +292,7 @@ async def stock_warehouse(
 async def set_stock_warehouse(
     payload: StockWarehouseIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     """Settle where website orders take stock from, as this account's default warehouse:
     one of the warehouses it may use, or - when the workspace has none yet - a new first

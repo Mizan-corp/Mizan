@@ -121,7 +121,8 @@ async def assign_roles(db: AsyncSession, user, role_ids: list[uuid.UUID], active
     found = (await db.execute(text("SELECT id FROM sys_roles WHERE id = ANY(:ids)"), {"ids": list(role_ids)})).scalars().all()
     if set(found) != set(role_ids):
         raise HTTPException(404, "دور غير موجود")
-    await db.execute(text("DELETE FROM user_role_assignments WHERE user_id = :u"), {"u": user.id})
+    await db.execute(text("DELETE FROM user_role_assignments WHERE tenant_id = :tid AND user_id = :u"),
+                     {"tid": user.tenant_id, "u": user.id})
     for rid in role_ids:
         await db.execute(text(
             "INSERT INTO user_role_assignments (id, user_id, role_id, is_active, tenant_id) VALUES (gen_random_uuid(), :u, :r, true, :t)"

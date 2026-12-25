@@ -1,5 +1,5 @@
 """UI-driven public activation (synthetic scope): service.set_public_access /
-get_public_access behind the site.manage-gated pages routes.
+get_public_access behind the site.design-gated pages routes.
 
 The scoped flow can only flip rows on the deployment's own configured host
 (PUBLIC_SITE_HOST from server config), the fixed synthetic test-site slug, and

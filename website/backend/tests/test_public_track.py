@@ -237,6 +237,16 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
 class ConsumeTests(unittest.IsolatedAsyncioTestCase):
     TOKEN = "t" * 43
 
+    async def asyncSetUp(self):
+        from app.platform.tenancy.context import current_tenant_id
+
+        self._bound = current_tenant_id.set(uuid.uuid4())  # the page binds the site's workspace first
+
+    async def asyncTearDown(self):
+        from app.platform.tenancy.context import current_tenant_id
+
+        current_tenant_id.reset(self._bound)
+
     def req_row(self, **over):
         base = dict(step=2, cancelled_at=None, device_label="HP EliteBook", public_note="بانتظار القطعة",
                     updated_at=datetime.datetime(2026, 12, 2, 15, 0, tzinfo=datetime.timezone.utc),

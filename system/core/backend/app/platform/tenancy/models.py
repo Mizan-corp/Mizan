@@ -17,6 +17,9 @@ class Tenant(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     sector: Mapped[str] = mapped_column(String(80), nullable=False, default="plumbing", server_default=text("'plumbing'"))
     scale: Mapped[str] = mapped_column(String(16), nullable=False, default="medium", server_default=text("'medium'"))
+    # The country profile (app/platform/settings/countries/<country>.json, ADR-021 D14): phone rules,
+    # money, governorates, time zone. Egypt is the one country so far.
+    country: Mapped[str] = mapped_column(String(2), nullable=False, default="eg", server_default=text("'eg'"))
     # wizard choices: {"primary_hue": "...", ...} applied by the frontend as token overrides
     palette: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     # optional feature toggles chosen in the wizard, e.g. ["credit", "quotations", "hr"]

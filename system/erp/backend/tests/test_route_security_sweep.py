@@ -113,6 +113,7 @@ SIGNED_IN = {
     ("GET", "/safes"): "picker fields only; balances and stopped safes to finance/reports",
     ("GET", "/wallets"): "picker fields only; balances and stopped wallets to finance/reports",
     ("GET", "/settings"): "the store's profile (name, address, currency); modules' settings left out",
+    ("GET", "/settings/country"): "the workspace's country: its phone format, currency and governorates (reference data, no records)",
     ("GET", "/settings/forms/{record}"): "a record type's form: its sections and field labels, no records",
     ("GET", "/settings/product-options"): "the product form's option lists",
     ("GET", "/settings/screens"): "the acting role's menu and home screen",

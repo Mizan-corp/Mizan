@@ -329,8 +329,8 @@ async def _write_publish(db: AsyncSession, page: SitePage, user_id: uuid.UUID | 
     db.add(SitePageRevision(page_id=page.id, number=number, tree=page.draft_tree, titles=page.titles,
                             created_by=user_id))
     # Retention (R15): the newest MAX_REVISIONS revisions of each document stay restorable.
-    await db.execute(text("DELETE FROM site_page_revisions WHERE page_id = :p AND number <= :n"),
-                     {"p": page.id, "n": number - MAX_REVISIONS})
+    await db.execute(text("DELETE FROM site_page_revisions WHERE tenant_id = :tid AND page_id = :p AND number <= :n"),
+                     {"tid": page.tenant_id, "p": page.id, "n": number - MAX_REVISIONS})
     page.published_tree = page.draft_tree
     page.published_titles = dict(page.titles or {})
     page.status = "published"

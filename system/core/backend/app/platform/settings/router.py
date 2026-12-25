@@ -12,6 +12,7 @@ from app.platform.auth.models.user import User
 from app.platform.layout_studio.router import router as layout_studio_router
 from app.platform.settings.designer import router as designer_router
 from app.platform.settings.fields_router import router as fields_router
+from app.platform.settings.stages_router import router as stages_router
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 router.include_router(designer_router)  # the screen builder (ADR-006 phase 5)
 router.include_router(fields_router)  # Settings › Fields, the owner's field editor (ERP-GAPS G4)
 router.include_router(layout_studio_router)  # the admin layout studio (migration step 7)
+router.include_router(stages_router)  # Settings › Stages, renaming and hiding the activity's (ERP-GAPS G3)
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
@@ -258,15 +260,26 @@ async def workspace_profile(db: AsyncSession = Depends(get_db), _: User = Depend
     from app.framework import variants
     from app.framework.hooks import workspace_activity
 
+    from app.platform.settings.countries import workspace_country
+
     activity_id = await workspace_activity(db)
     act = variants.activity(activity_id)
     return {
         "activity": act.get("id") or activity_id,
+        "country": await workspace_country(db),
         "activity_name": act.get("name"),
         "variants": variants.variants_for(activity_id),
         "terms": variants.terms_for(activity_id),
         "fields": {r: await F.fields_for(db, r, activity_id) for r in F.RECORDS},
     }
+
+
+@router.get("/country")
+async def country(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
+    """The workspace's country profile (ADR-021 D14): currency, phone rules, regions, time zone."""
+    from app.platform.settings import countries
+
+    return countries.profile(await countries.workspace_country(db))
 
 
 @router.get("/storage")

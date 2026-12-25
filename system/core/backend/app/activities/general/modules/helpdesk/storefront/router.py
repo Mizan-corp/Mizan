@@ -41,7 +41,7 @@ async def read(db):
 
 
 @router.get('')
-async def get_publication(db=Depends(get_db), _=Depends(require_perm('site.manage')),
+async def get_publication(db=Depends(get_db), _=Depends(require_perm('site.design')),
                           __=Depends(require_perm('helpdesk:view', 'helpdesk:manage'))):
     row, raw = await read(db)
     try:
@@ -55,7 +55,7 @@ async def get_publication(db=Depends(get_db), _=Depends(require_perm('site.manag
 
 
 @router.put('')
-async def put_publication(data: PublicationIn, db=Depends(get_db), _=Depends(require_perm('site.manage')),
+async def put_publication(data: PublicationIn, db=Depends(get_db), _=Depends(require_perm('site.design')),
                           __=Depends(require_perm('helpdesk:manage'))):
     tid = current_tenant_id.get()
     if tid is None:
@@ -94,7 +94,7 @@ async def put_publication(data: PublicationIn, db=Depends(get_db), _=Depends(req
 
 
 @router.get('/choices')
-async def choices(db=Depends(get_db), _=Depends(require_perm('site.manage')),
+async def choices(db=Depends(get_db), _=Depends(require_perm('site.design')),
                   __=Depends(require_perm('helpdesk:view', 'helpdesk:manage'))):
     await read(db)
     rows = (await db.execute(
