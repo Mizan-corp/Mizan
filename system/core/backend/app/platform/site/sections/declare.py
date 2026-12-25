@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .kinds import Bool, Choice, Kind, List, Number, Text
 
@@ -89,11 +90,12 @@ class SectionType:
     allowed_in: tuple[str, ...] = ("page", "template:*")
     headings: dict[str, str] = field(default_factory=dict)
     migrations: dict[int, Callable[[dict], dict]] = field(default_factory=dict)
-    # Filled by the registry: the module that ships the type (None: the platform), its presets
-    # and its fixtures (one per schema version).
+    # Filled by the registry: the module that ships the type (None: the platform), its presets,
+    # its fixtures (one per schema version) and the folder its variant templates are read from.
     module: str | None = None
     presets: list[dict] = field(default_factory=list)
     fixtures: dict[int, dict] = field(default_factory=dict)
+    folder: Path | None = None
 
     def variant(self, variant_id: str) -> Variant | None:
         return next((v for v in self.variants if v.id == variant_id), None)

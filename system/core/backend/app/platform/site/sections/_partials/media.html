@@ -1,0 +1,15 @@
+{#- An uploaded photo or video (content kind `media`). The focal point places the crop in every
+    variant; widths and srcset come with the media pipeline (PLAN M1-08). -#}
+{% macro media(m, cls="", eager=false, decorative=false) -%}
+{% set f = media_file(m) %}
+{%- if f -%}
+{%- if m.get("kind") == "video" -%}
+<video class="mz-media{% if cls %} {{ cls }}{% endif %}" src="{{ f }}" muted playsinline preload="metadata"
+{%- if m.get("focal") %} style="--mz-focal:{{ focal(m) }}"{% endif %}></video>
+{%- else -%}
+<img class="mz-media{% if cls %} {{ cls }}{% endif %}" src="{{ f }}" alt="{{ '' if decorative else (m.get("alt") | plain) }}"
+{%- if eager %} fetchpriority="high"{% else %} loading="lazy"{% endif %} decoding="async"
+{%- if m.get("focal") %} style="--mz-focal:{{ focal(m) }}"{% endif %}>
+{%- endif -%}
+{%- endif -%}
+{%- endmacro %}

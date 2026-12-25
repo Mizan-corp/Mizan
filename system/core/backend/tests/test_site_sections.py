@@ -388,6 +388,7 @@ class ModuleTypeTests(unittest.TestCase):
                                       variants=[Variant("rail", renders=("title",))])
             '''))
             (pkg / 'presets' / 'basic.json').write_text(json.dumps({'name': {'ar': 'أ', 'en': 'A'}, 'variant': 'rail', 'content': {}}))
+            (pkg / 'rail.html').write_text('<p>{{ c.title | tx }}</p>')
             sys.path.insert(0, tmp)
             try:
                 faq = Path(__file__).resolve().parents[1] / 'app' / 'platform' / 'site' / 'sections' / 'faq'
@@ -414,6 +415,28 @@ class ModuleTypeTests(unittest.TestCase):
                 sys.path.remove(tmp)
         self.assertEqual(reg.types, {})
         self.assertIn('cannot load section.py (RuntimeError: boom)', reg.errors[0])
+
+    def test_a_variant_without_a_template_is_a_broken_type(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / 'mz_test_untemplated' / 'note'
+            pkg.mkdir(parents=True)
+            (pkg.parent / '__init__.py').write_text('')
+            (pkg / '__init__.py').write_text('')
+            (pkg / 'section.py').write_text(textwrap.dedent('''
+                from app.platform.site.sections import SectionType, Variant
+                from app.platform.site.sections.kinds import Text
+                SECTION = SectionType(id="note", version=1, name={"ar": "ملاحظة", "en": "Note"}, group="content",
+                                      content={"title": Text(80)},
+                                      variants=[Variant("plain", renders=("title",)), Variant("boxed", renders=("title",))])
+            '''))
+            (pkg / 'plain.html').write_text('<p>{{ c.title | tx }}</p>')
+            sys.path.insert(0, tmp)
+            try:
+                reg = load([(None, 'mz_test_untemplated.note', pkg)])
+            finally:
+                sys.path.remove(tmp)
+        self.assertEqual(reg.types, {})
+        self.assertEqual(reg.errors, ["mz_test_untemplated.note: variant 'boxed' has no template boxed.html"])
 
 
 class SchemaTests(unittest.TestCase):

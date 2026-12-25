@@ -36,4 +36,4 @@ include = ["app*"]
 exclude = ["*.frontend*"]
 
 [tool.setuptools.package-data]
-"*" = ["*.json", "*.sql", "*.html", "*.md", "*.ttf", "*.txt"]
+"*" = ["*.json", "*.sql", "*.html", "*.css", "*.md", "*.ttf", "*.txt"]

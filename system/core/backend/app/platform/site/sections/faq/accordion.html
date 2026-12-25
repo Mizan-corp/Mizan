@@ -1,0 +1,16 @@
+{#- allwirya.live's services FAQ: questions that open in place, one at a time when `exclusive` is on
+    (the `name` attribute groups them, so no script is needed). -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/link.html" import link_to with context %}
+<div class="mz-wrap mz-faq mz-faq--accordion{% if s.settings.columns == 2 %} mz-faq--two{% endif %}">
+{{ section_heading(c, h.title, ids.title) }}
+<div class="mz-faq-items">
+{%- for item in c["items"] or [] %}
+<details class="mz-faq-item"{% if s.settings.exclusive %} name="{{ ids.base }}-q"{% endif %}>
+<summary class="mz-faq-q"><{{ h["items.q"] }} class="mz-faq-qtext">{{ item.q | tx }}</{{ h["items.q"] }}><span class="mz-faq-mark" aria-hidden="true"></span></summary>
+<div class="mz-faq-a mz-prose">{{ item.a | rich }}</div>
+</details>
+{%- endfor %}
+</div>
+{%- if c.cta %}<p class="mz-actions">{{ link_to(c.cta) }}</p>{% endif %}
+</div>

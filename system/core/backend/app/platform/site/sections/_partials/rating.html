@@ -1,0 +1,9 @@
+{#- A star rating out of five, read out as words; the stars are drawn by CSS from --mz-rating. -#}
+{% macro rating(value, count=none) -%}
+{% set r = stars(value) %}
+{%- if r is not none -%}
+<span class="mz-rating" style="--mz-rating:{{ r }}"><span class="mz-rating-stars" aria-hidden="true"></span>
+<span class="mz-sr">{{ ui("out_of_5", value=r) }}</span>
+{%- if count %} <span class="mz-rating-count">({{ count }})</span>{% endif %}</span>
+{%- endif -%}
+{%- endmacro %}

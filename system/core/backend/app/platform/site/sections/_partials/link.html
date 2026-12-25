@@ -1,0 +1,9 @@
+{#- A link or button (content kind `link`): its target is resolved for this page, its label is the
+    page's language with the platform's fallback. A target that does not resolve draws nothing. -#}
+{% macro link_to(l, cls="") -%}
+{% set r = resolve(l) %}
+{%- if r -%}
+<a class="mz-link mz-link--{{ r.style }}{% if cls %} {{ cls }}{% endif %}" href="{{ r.href }}"
+{%- if r.external %} rel="noopener"{% endif %}>{{ r.label }}</a>
+{%- endif %}
+{%- endmacro %}

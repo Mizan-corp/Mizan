@@ -1,0 +1,11 @@
+.mz-faq-items{display:grid;gap:var(--mz-gap-s);margin:0;padding:0}
+.mz-faq--two .mz-faq-items{grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));align-items:start}
+.mz-faq-item{background:var(--mz-surface-2);border:1px solid var(--mz-border);border-radius:var(--mz-radius-card)}
+.mz-faq-q{display:flex;align-items:center;justify-content:space-between;gap:var(--mz-gap-s);padding:var(--mz-gap-m)}
+.mz-faq-qtext{margin:0;font-size:var(--mz-text-h3);line-height:1.4;font-weight:600}
+.mz-faq-a{padding:0 var(--mz-gap-m) var(--mz-gap-m);margin:0;color:var(--mz-muted)}
+.mz-faq--accordion summary{cursor:pointer;list-style:none;min-height:44px}
+.mz-faq--accordion summary::-webkit-details-marker{display:none}
+.mz-faq-mark{flex:none;inline-size:.7rem;block-size:.7rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-25%) rotate(45deg);transition:transform var(--mz-dur-fast) var(--mz-ease)}
+.mz-faq--accordion details[open] .mz-faq-mark{transform:translateY(25%) rotate(-135deg)}
+.mz-faq--open .mz-faq-item{padding-block-end:var(--mz-gap-s)}

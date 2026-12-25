@@ -8,7 +8,7 @@
     "eyebrow": {"ar": "قبل ما تطلب", "en": "Before you order"},
     "title": {"ar": "أسئلة بتتكرر", "en": "Common questions"},
     "lead": {"ar": "<p>لو سؤالك <strong>مش هنا</strong>، كلّمنا.</p>", "en": "<p>If your question <strong>isn't here</strong>, ask us.</p>"},
-    "link": {"label": {"ar": "كل الخدمات", "en": "All services"}, "to": {"kind": "template", "template": "services"}, "style": "link"},
+    "link": {"label": {"ar": "كل الخدمات", "en": "All services"}, "to": {"kind": "template", "template": "service-list"}, "style": "link"},
     "items": [
       {"id": "i_a1b2", "q": {"ar": "الفحص بفلوس؟", "en": "Is the check-up paid?"},
        "a": {"ar": "<p>الفحص مجاني لو صلّحت عندنا.</p>", "en": "<p>The check-up is free if we do the repair.</p>"}, "icon": "Wrench"},

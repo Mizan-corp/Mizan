@@ -1,0 +1,10 @@
+{#- The shop intro on phones: a few lines, then «اقرأ المزيد». The toggle is a checkbox, so it works
+    without a script; the clamp is visual only, screen readers always get the whole text. -#}
+<div class="mz-wrap mz-rt mz-rt--clamp">
+{%- if c.title is shown %}<div class="mz-head"><{{ h.title }} class="mz-title" id="{{ ids.title }}">{{ c.title | tx }}</{{ h.title }}></div>{% endif %}
+{%- if c.body is shown %}
+<input class="mz-rt-toggle mz-sr" type="checkbox" id="{{ ids.base }}-more" aria-label="{{ ui('read_more') }}">
+<div class="mz-prose mz-rt-clamped">{{ c.body | rich }}</div>
+<label class="mz-link mz-link--link mz-rt-more" for="{{ ids.base }}-more" aria-hidden="true"><span class="mz-rt-open">{{ ui("read_more") }}</span><span class="mz-rt-close">{{ ui("read_less") }}</span></label>
+{%- endif %}
+</div>

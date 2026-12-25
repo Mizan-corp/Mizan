@@ -26,7 +26,13 @@ ITEM_ID = re.compile(r"^i_[a-z0-9]{4,16}$")
 SECTION_ID = re.compile(r"^s_[a-z0-9]{8,16}$")
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SOURCE = re.compile(r"^[a-z][a-z0-9_]{0,31}\.[a-z][a-z0-9_]{0,47}$")  # inventory.products
-TEMPLATE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
+# The templates a link can open, with their routes (D6, D11): those with an address of their own.
+# A product, category, service or article is opened through a `record` target instead.
+TEMPLATE_ROUTES = {
+    "home": "/", "shop": "/shop", "search": "/search", "cart": "/cart", "checkout": "/checkout",
+    "service-list": "/services", "booking": "/book", "track": "/track", "article-list": "/blog",
+    "account": "/account", "wishlist": "/wishlist", "compare": "/compare",
+}
 UPLOAD = re.compile(r"^/uploads/[A-Za-z0-9_-][A-Za-z0-9/_.-]{0,400}$")
 MONEY = re.compile(r"^\d{1,10}(\.\d{1,2})?$")
 TOKEN = re.compile(r"\{([a-z][a-z0-9_.]{0,63})\}")
@@ -312,7 +318,7 @@ def _target_problems(to: Any, path: str, check: Check) -> list[Problem]:
     k = to["kind"]
     bad = {
         "page": lambda: not (isinstance(to["page"], str) and UUID.match(to["page"])),
-        "template": lambda: not (isinstance(to["template"], str) and TEMPLATE.match(to["template"])),
+        "template": lambda: to["template"] not in TEMPLATE_ROUTES,
         "record": lambda: not (isinstance(to["source"], str) and SOURCE.match(to["source"])
                                and isinstance(to["id"], str) and 0 < len(to["id"]) <= 64),
         "anchor": lambda: not (isinstance(to["section"], str) and SECTION_ID.match(to["section"])),
@@ -321,7 +327,8 @@ def _target_problems(to: Any, path: str, check: Check) -> list[Problem]:
         "outside": lambda: not allowed_outside(to["url"]),
     }.get(k, lambda: False)
     if bad():
-        what = {"outside": "isn't on the list of outside addresses a site may link to"}.get(k, "isn't valid")
+        what = {"outside": "isn't on the list of outside addresses a site may link to",
+                "template": f"isn't one a link can open: {', '.join(TEMPLATE_ROUTES)}"}.get(k, "isn't valid")
         return [Problem(path, f"the {k} target {what}")]
     if k == "whatsapp" and "text" in to:
         return _per_language(to["text"], _join(path, "text"), check, max_len=500, one_line=False)
@@ -357,7 +364,7 @@ class Link(Kind):
     def json_schema(self):
         field_schemas = {
             "page": {"type": "string", "pattern": UUID.pattern},
-            "template": {"type": "string", "pattern": TEMPLATE.pattern},
+            "template": {"enum": list(TEMPLATE_ROUTES)},
             "source": {"type": "string", "pattern": SOURCE.pattern},
             "id": {"type": "string", "maxLength": 64},
             "section": {"type": "string", "pattern": SECTION_ID.pattern},
