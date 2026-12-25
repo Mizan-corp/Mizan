@@ -7,7 +7,7 @@ view over them: the pending one-time codes the merchant has to read out while th
 merchant-visible sender is the only one enabled (D3a), the workspace's customers,
 and one customer's orders.
 
-Every route is guarded by site.manage and filtered to the caller's workspace, the
+Every route is guarded by site.customers and filtered to the caller's workspace, the
 same way the orders surface next door is. A code's plaintext copy is shown only
 while that code is unused and unexpired: the row keeps it for exactly that window
 (D3a) and verification never reads it.
@@ -65,7 +65,7 @@ _sender_cache: dict[str, tuple[float, dict]] = {}
 
 
 @customers_router.get("/sender")
-async def sender_status(user: User = Depends(require_perm("site.manage"))):
+async def sender_status(user: User = Depends(require_perm("site.customers"))):
     """Which channel carries sign-in codes, and whether the WhatsApp session is up.
 
     The panel shows this next to the pending codes: a merchant reading a code out
@@ -88,7 +88,7 @@ async def sender_status(user: User = Depends(require_perm("site.manage"))):
 @customers_router.get("/pending-codes")
 async def list_pending_codes(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.customers")),
 ):
     """The codes the merchant can still read out: unused, unexpired, plaintext.
 
@@ -144,7 +144,7 @@ async def list_customers(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.customers")),
 ):
     """The workspace's customers, newest first, each with its order count."""
     tid = _tenant_id(user)
@@ -211,7 +211,7 @@ async def list_customers(
 async def customer_orders(
     customer_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.customers")),
 ):
     """One customer's orders, newest first. A customer of another workspace is a
     404, exactly like a missing one: the panel must not learn that a phone exists

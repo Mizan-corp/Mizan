@@ -1,7 +1,7 @@
 """Serve the harness site API on 127.0.0.1:8791 for the TS client round-trip.
 
 Same real stack as run_http_tests.py (real router/service/auth/tenancy on the local
-Postgres subset). Seeds one workspace with a site.manage role and prints a harness JWT
+Postgres subset). Seeds one workspace with a site.design role and prints a harness JWT
 to /tmp/pgtest/roundtrip_token.txt for the node round-trip script.
 """
 import os
@@ -80,7 +80,7 @@ async def seed() -> None:
     cur = conn.cursor()
     cur.execute("DELETE FROM tenants WHERE name LIKE 'site-%'")
     cur.execute("INSERT INTO tenants (id, name, sector, scale) VALUES (%s, %s, 'retail', 'small')", (ta, f"site-{ta.hex[:8]}"))
-    cur.execute("INSERT INTO sys_roles (id, tenant_id, code, name, grants) VALUES (%s, %s, 'site-admin', 'Site admin', '[\"site.manage\"]')", (ra, ta))
+    cur.execute("INSERT INTO sys_roles (id, tenant_id, code, name, grants) VALUES (%s, %s, 'site-admin', 'Site admin', '[\"site.design\"]')", (ra, ta))
     cur.execute("""INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager, active_role_id)
         VALUES (%s, %s, 'admina', 'Admin A', 'admin', 'x', true, false, %s)""", (ua, ta, ra))
     cur.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (%s, %s)", (ua, ra))

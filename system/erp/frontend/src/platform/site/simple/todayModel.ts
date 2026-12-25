@@ -55,7 +55,7 @@ export function createTodayClient(options:{baseUrl:string;fetchImpl?:FetchLike})
   today:()=>call<Today>('GET','/site/simple/today'),
   counts:()=>call<Today>('GET','/site/simple/today?items=false'),
   seen:(at:string)=>call<{since:string|null}>('POST','/site/simple/today/seen',{at}),
-  /** The Website tab's own order lifecycle (`/site/orders`, site.manage). */
+  /** The Website tab's own order lifecycle (`/site/orders`, site.orders). */
   orderStatus:(id:string,status:string,note?:string)=>call<{ok:boolean;status:string;payment_status:string;below_zero?:BelowZero[]}>('POST',`/site/orders/${encodeURIComponent(id)}/status`,note?{status,internal_note:note}:{status}),
   /** Where this account's website orders take stock from; the first warehouse on day one. */
   ...stockWarehouseCalls(call),

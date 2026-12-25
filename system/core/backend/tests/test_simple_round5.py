@@ -343,7 +343,7 @@ class HomeTitle(Base):
 class Routes(unittest.TestCase):
     def setUp(self):
         from app.platform.site.simple import router as simple_router
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         app = FastAPI()
 
         async def user():
@@ -362,12 +362,12 @@ class Routes(unittest.TestCase):
     def tearDown(self):
         self.flag.stop()
 
-    def test_site_manage_strict_bodies_and_off_with_the_flag(self):
+    def test_site_design_strict_bodies_and_off_with_the_flag(self):
         self.perms = {'inventory'}
         for path in ('/site/simple/shop', '/site/simple/home-title'):
             method = 'PUT' if path.endswith('shop') else 'POST'
             self.assertEqual(self.client.request(method, path, json={}).status_code, 403, path)
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         r = self.client.put('/site/simple/shop', json={**json.loads(shop().model_dump_json()), 'brand': 'x'})
         self.assertEqual(r.status_code, 422)
         r = self.client.post('/site/simple/home-title', json={'state_token': 'a' * 64, 'node_id': 'n', 'x': 1})

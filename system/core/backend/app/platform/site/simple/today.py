@@ -7,10 +7,10 @@ screen that already shows it:
 
 | Kind | Record | Seen with | Acted on with (existing endpoint) |
 | --- | --- | --- | --- |
-| order | `StorefrontOrder` | `site.manage` (Website > orders) | `POST /site/orders/{id}/status` |
+| order | `StorefrontOrder` | `site.orders` (Website > orders) | `POST /site/orders/{id}/status` |
 | request | `HelpdeskEnquiry` | `helpdesk:view`, Help Desk active | `PATCH /helpdesk/enquiries/{id}/status` (`helpdesk:manage`) |
-| message | `SiteFormSubmission` | `site.manage` (Website > messages) | `POST /site/forms/submissions/{id}/read` |
-| tracking | `SiteMaintenanceLookup` + its request | `site.manage` (Website > maintenance) | none (look only) |
+| message | `SiteFormSubmission` | `site.messages` (Website > messages) | `POST /site/forms/submissions/{id}/read` |
+| tracking | `SiteMaintenanceLookup` + its request | `site.orders` (Website > maintenance) | none (look only) |
 
 A kind the user may not see is reported as `allowed: false` with no rows and no counts.
 
@@ -133,7 +133,7 @@ def _tenant() -> uuid.UUID:
 
 
 async def require_today(db: AsyncSession = Depends(get_db),
-                        user: User = Depends(require_perm("site.manage", "helpdesk:view"))) -> User:
+                        user: User = Depends(require_perm("site.orders", "site.messages", "helpdesk:view"))) -> User:
     """Anyone who may see at least one kind, in a workspace with the Simple Studio on."""
     from app.platform.site.simple_flag import simple_studio_enabled
     if not await simple_studio_enabled(db):
@@ -259,13 +259,13 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
     start = now - timedelta(days=WINDOW_DAYS)
     seen = await last_seen(db, tid, user)
     since = seen or start
-    manage = can(user, "site.manage")
+    orders, messages, design = can(user, "site.orders"), can(user, "site.messages"), can(user, "site.design")
     modules = set(await get_active_modules(db))
     helpdesk = "helpdesk" in modules and can(user, "helpdesk:view")
     sections: dict[str, dict] = {}
     items: list[dict] = []
 
-    if manage:
+    if orders:
         from app.activities.general.modules.storefront.models import StorefrontOrder as O
         from app.framework.stages import CLOSED, stages_for
 
@@ -298,7 +298,7 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
     else:
         sections["requests"] = {"allowed": False, "module": "helpdesk" in modules}
 
-    if manage:
+    if messages:
         from app.platform.site.models import SiteFormSubmission as F
         from app.platform.site.models import SitePage
         base = select(F.id).where(F.tenant_id == tid)
@@ -310,7 +310,10 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
                                      .where(F.tenant_id == tid, or_(F.created_at >= start, F.read_at.is_(None)))
                                      .order_by(F.created_at.desc()).limit(PER_KIND))).all()
             items += [_message(s, slug, since) for s, slug in rows]
+    else:
+        sections["messages"] = {"allowed": False}
 
+    if orders:
         from app.platform.site.models import SiteMaintenanceLookup as L
         from app.platform.site.models import SiteMaintenanceRequest as R
         looked = select(L.request_id).where(L.tenant_id == tid, L.created_at > since).distinct()
@@ -326,11 +329,10 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
                 latest.setdefault(req.id, (lookup, req))
             items += [_tracking(lk, rq, times[rq.id], since) for lk, rq in list(latest.values())[:PER_KIND]]
     else:
-        sections["messages"] = {"allowed": False}
         sections["tracking"] = {"allowed": False}
 
     suggestions = []
-    if manage:
+    if design:
         # «فورم التواصل مفيهوش خانة موبايل: ضيفها؟» (contact_phone.py), for whoever can fix it.
         from app.platform.site.models import SitePage
 

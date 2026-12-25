@@ -225,3 +225,23 @@ website itself, not of any business module (this corrects the earlier assumption
 that cart-like features are module-dependent). In the Studio block library these
 blocks are grouped under a dedicated "Functions" category, not under a module's
 category.
+
+## Addendum 2026-12-25: website permissions by area (ERP-GAPS G6)
+
+The one `site.manage` permission gated publishing, orders, delivery, customers with their
+sign-in codes, repair tracking and form messages, so a clerk who moves orders could also publish
+the site and read sign-in codes. The site module now declares five permissions, and every route
+needs the one for its area:
+
+| Permission | Covers |
+| --- | --- |
+| `site.design` | Pages, both Studios, media, the look and menus, what data the site shows, publishing |
+| `site.orders` | Website orders and repair tracking |
+| `site.customers` | The site's customers and their pending sign-in codes |
+| `site.messages` | Messages from the site's forms |
+| `site.settings` | Delivery; payments and analytics ids when they come |
+
+The Website tab opens with any of the five and shows only the parts the role holds; «النهارده في
+موقعك» shows orders and tracking with `site.orders` and messages with `site.messages`. Migration
+v159 gives every role that held `site.manage` all five, so nobody loses access; the owner then
+narrows a role in Roles. `system/erp/backend/tests/test_site_permissions.py` pins the route table.

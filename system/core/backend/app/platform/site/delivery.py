@@ -322,13 +322,13 @@ async def _audit(db, user, action: str, zone_id, details: dict, label: str) -> N
 
 
 @delivery_router.get("")
-async def get_delivery(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.manage"))):
+async def get_delivery(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.settings"))):
     """The zones (active or not) and pickup, as the owner keeps them."""
     return await view(db)
 
 
 @delivery_router.post("/zones")
-async def add_zone(data: ZoneIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def add_zone(data: ZoneIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     if len(await zones(db)) >= MAX_ZONES:
         raise HTTPException(422, f"الموقع ياخد لحد {MAX_ZONES} منطقة توصيل.")
     name, name_en = await _names(db, data)
@@ -345,7 +345,7 @@ async def add_zone(data: ZoneIn, db: AsyncSession = Depends(get_db), user: User 
 
 
 @delivery_router.put("/zones/order")
-async def order_zones(data: OrderIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.manage"))):
+async def order_zones(data: OrderIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.settings"))):
     rows = {z.id: z for z in await zones(db)}
     if set(data.ids) != set(rows) or len(data.ids) != len(rows):
         raise HTTPException(422, "رتّب كل المناطق مرة واحدة.")
@@ -357,7 +357,7 @@ async def order_zones(data: OrderIn, db: AsyncSession = Depends(get_db), _: User
 
 @delivery_router.put("/zones/{zone_id}")
 async def update_zone(zone_id: uuid.UUID, data: ZoneIn, db: AsyncSession = Depends(get_db),
-                      user: User = Depends(require_perm("site.manage"))):
+                      user: User = Depends(require_perm("site.settings"))):
     zone = await _zone(db, zone_id)
     name, name_en = await _names(db, data)
     await _name_free(db, name, zone_id)
@@ -371,7 +371,7 @@ async def update_zone(zone_id: uuid.UUID, data: ZoneIn, db: AsyncSession = Depen
 
 
 @delivery_router.delete("/zones/{zone_id}")
-async def delete_zone(zone_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def delete_zone(zone_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     """Orders already placed for the zone keep its name and fee (no foreign key)."""
     zone = await _zone(db, zone_id)
     await _audit(db, user, "delete", zone.id, zone_view(zone), f"حذف منطقة توصيل: {zone.name}")
@@ -381,7 +381,7 @@ async def delete_zone(zone_id: uuid.UUID, db: AsyncSession = Depends(get_db), us
 
 
 @delivery_router.put("/pickup")
-async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     from app.platform.settings.models import StoreSetting
 
     value = json.dumps({"enabled": data.enabled, "address": data.address or None, "address_en": data.address_en or None},
@@ -397,12 +397,12 @@ async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: U
 
 
 @delivery_router.get("/promises")
-async def get_promises(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.manage"))):
+async def get_promises(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("site.settings"))):
     return await promises(db)
 
 
 @delivery_router.put("/promises")
-async def put_promises(data: PromisesIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.manage"))):
+async def put_promises(data: PromisesIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     from app.platform.settings.models import StoreSetting
 
     clean = {k: getattr(data, k) or None for k in PROMISE_FIELDS}

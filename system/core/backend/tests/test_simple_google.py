@@ -254,7 +254,7 @@ class VisitorOnly(unittest.TestCase):
 class Routes(unittest.TestCase):
     def setUp(self):
         from app.platform.site.simple import router as simple_router
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         app = FastAPI()
 
         async def user():
@@ -273,10 +273,10 @@ class Routes(unittest.TestCase):
     def tearDown(self):
         self.flag.stop()
 
-    def test_it_needs_site_manage_and_a_strict_body(self):
+    def test_it_needs_site_design_and_a_strict_body(self):
         self.perms = {'inventory'}
         self.assertEqual(self.client.put('/site/simple/google', json={'state_token': 'a' * 64, 'on': True}).status_code, 403)
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         for body in ({'state_token': 'a' * 64}, {'state_token': 'a' * 64, 'on': 'yes'}, {'state_token': 'a' * 64, 'on': 1},
                      {'state_token': 'a' * 64, 'on': True, 'seo': {}}, {'on': True}):
             self.assertEqual(self.client.put('/site/simple/google', json=body).status_code, 422, body)

@@ -164,7 +164,7 @@ class BlockPreviewIn(BaseModel):
 
 
 @router.post("/block-preview")
-async def block_preview(data: BlockPreviewIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.manage"))):
+async def block_preview(data: BlockPreviewIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.design"))):
     from dataclasses import replace
 
     from app.framework.manifest import PAGE_LANGUAGE, page_problems

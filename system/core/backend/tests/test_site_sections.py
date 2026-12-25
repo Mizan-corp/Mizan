@@ -474,7 +474,7 @@ class RouteTests(unittest.TestCase):
         from app.dependencies import get_current_user
         from app.platform.site.sections.router import sections_router
 
-        self.perms = {'site.manage'}
+        self.perms = {'site.design'}
         app = FastAPI()
 
         async def user():

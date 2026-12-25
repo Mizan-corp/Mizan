@@ -415,7 +415,7 @@
   },
   {
     "path": "website",
-    "perm": "site.manage",
+    "perm": "site.design|site.orders|site.customers|site.messages|site.settings",
     "module": "website",
     "component": "WebsitePage"
   },

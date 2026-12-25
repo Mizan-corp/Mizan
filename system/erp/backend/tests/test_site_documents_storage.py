@@ -241,7 +241,7 @@ async def test_the_page_routes_accept_the_three_kinds(workspace):
     app = FastAPI()
 
     async def user():
-        return SimpleNamespace(id=uuid.uuid4(), effective_permissions=frozenset({"site.manage"}))
+        return SimpleNamespace(id=uuid.uuid4(), effective_permissions=frozenset({"site.design"}))
 
     async def session():
         yield db

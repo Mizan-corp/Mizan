@@ -25,7 +25,7 @@ os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 DB_URL = os.environ.get('MIZAN_SIMPLE_DB', '')
-OWNER = frozenset({'site.manage', 'inventory', 'helpdesk:view', 'helpdesk:manage'})
+OWNER = frozenset({'site.design', 'site.orders', 'site.messages', 'inventory', 'helpdesk:view', 'helpdesk:manage'})
 
 
 @unittest.skipUnless(DB_URL, 'MIZAN_SIMPLE_DB not set to a migrated Postgres')
@@ -232,7 +232,7 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(out['items'][0]['next'])
 
         # The site without Help Desk rights: no requests.
-        self.perms = frozenset({'site.manage'})
+        self.perms = frozenset({'site.design', 'site.orders', 'site.messages'})
         out = await self.today()
         self.assertNotIn('request', {i['kind'] for i in out['items']})
         self.assertEqual(out['sections']['requests'], {'allowed': False, 'module': True})

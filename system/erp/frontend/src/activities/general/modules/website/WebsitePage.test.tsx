@@ -3,7 +3,7 @@
 // page lifecycle lives in Studio; the Website tab owns modules data/access/orders
 // and launches the standalone Studio in a NEW full browser tab (target _blank +
 // noopener) with the page id in the query string, never a token.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
@@ -21,6 +21,16 @@ vi.mock("@app/platform/site/studio/sitePages", () => ({
   createSitePagesClient: () => ({ listPages: site.listPages }),
 }));
 vi.mock("./WebsitePublishedProducts", () => ({ default: () => <div data-testid="products-panel" /> }));
+vi.mock("./WebsiteDelivery", () => ({ default: () => <div data-testid="delivery-panel" /> }));
+vi.mock("./WebsiteCustomers", () => ({ default: () => <div data-testid="customers-panel" /> }));
+vi.mock("./WebsiteSubmissions", () => ({ default: () => <div data-testid="messages-panel" /> }));
+// The role's permissions (ERP-GAPS G6): each part of the tab shows for its own area.
+const SITE_AREAS = ["site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
+const auth = vi.hoisted(() => ({ perms: new Set<string>() }));
+vi.mock("@/stores/auth", () => ({
+  useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) =>
+    sel({ can: (p: string) => p.split("|").some((x) => auth.perms.has(x)) }),
+}));
 
 import WebsitePage, { studioLaunchUrl } from "./WebsitePage";
 import { getUILang, setUILang } from "@app/platform/site/studio/uiStrings";
@@ -29,6 +39,10 @@ import { useI18nStore } from "@/i18n";
 const pageRow = (id: string, title: string, slug: string, status = "published") => ({
   id, slug, titles: { ar: title, en: title }, status, has_draft: false, published: status === "published",
   is_home: false, created_at: null, updated_at: null,
+});
+
+beforeEach(() => {
+  auth.perms = new Set(SITE_AREAS);
 });
 
 afterEach(() => {
@@ -64,6 +78,40 @@ describe("WebsitePage", () => {
     expect(screen.getByTestId("orders-panel")).toBeTruthy();
     expect(screen.getByTestId("maintenance-panel")).toBeTruthy();
     expect(screen.getByTestId("products-panel")).toBeTruthy();
+  });
+
+  it("shows a role with only site.orders the orders and repair tracking, and no Studio, pages or codes", () => {
+    auth.perms = new Set(["site.orders"]);
+    site.listPages.mockResolvedValue({ items: [] });
+    render(<WebsitePage />);
+    expect(screen.getByTestId("orders-panel")).toBeTruthy();
+    expect(screen.getByTestId("maintenance-panel")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /فتح Studio/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: "صفحات الموقع" })).toBeNull();
+    expect(site.listPages).not.toHaveBeenCalled();
+    for (const id of ["customers-panel", "messages-panel", "delivery-panel", "products-panel"]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(screen.queryByRole("region", { name: "بيانات الموقع" })).toBeNull();
+  });
+
+  it("gives each area its own part of the tab", () => {
+    site.listPages.mockResolvedValue({ items: [] });
+    const parts: Record<string, string[]> = {
+      "site.customers": ["customers-panel"],
+      "site.messages": ["messages-panel"],
+      "site.settings": ["delivery-panel"],
+      "site.design": ["products-panel"],
+    };
+    for (const [perm, ids] of Object.entries(parts)) {
+      auth.perms = new Set([perm]);
+      const { unmount } = render(<WebsitePage />);
+      const shown = ["orders-panel", "maintenance-panel", "customers-panel", "messages-panel", "delivery-panel", "products-panel"]
+        .filter((id) => screen.queryByTestId(id));
+      expect(shown).toEqual(ids);
+      expect(!!screen.queryByRole("button", { name: /فتح Studio/ })).toBe(perm === "site.design");
+      unmount();
+    }
   });
 
   // 2026-12-09: the page rows are navigation, not management. Each row opens the Studio

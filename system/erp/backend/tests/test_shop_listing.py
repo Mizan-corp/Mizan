@@ -277,8 +277,8 @@ async def test_the_canvas_draws_the_shop_blocks_from_the_server():
     env = await _shop()
     h = env["h"]
     # The canvas belongs to whoever may manage the site.
-    await _sql(env, "UPDATE sys_roles SET grants = grants || CAST('[\"site.manage\"]' AS jsonb) WHERE tenant_id = :t")
-    await _sql(env, "UPDATE users SET permissions = permissions || CAST('[\"site.manage\"]' AS jsonb) WHERE tenant_id = :t")
+    await _sql(env, "UPDATE sys_roles SET grants = grants || CAST('[\"site.design\"]' AS jsonb) WHERE tenant_id = :t")
+    await _sql(env, "UPDATE users SET permissions = permissions || CAST('[\"site.design\"]' AS jsonb) WHERE tenant_id = :t")
     listing = {"id": "n_list01", "type": "product_listing", "settings": {"desktop": {}}, "content": {}}
     async with _client() as c:
         r = await c.post("/site/storefront/block-preview", json={"node": listing, "language": "ar"}, headers=h)

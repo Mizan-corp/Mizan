@@ -40,7 +40,7 @@ function baseRoutes(){
   'GET /site/simple/state':()=>({json:wirya}),
   'GET /site/pages':()=>({json:{items:[]}}),
   'GET /site/settings':()=>({json:{value:{},resolved:{},edit_token:'e'.repeat(64)}}),
-  'GET /auth/me':()=>({json:{permissions:['site.manage','inventory','helpdesk:manage']}}),
+  'GET /auth/me':()=>({json:{permissions:['site.design','inventory','helpdesk:manage']}}),
   'GET /site/module-settings/inventory/simple':()=>({json:switches}),
   'GET /site/module-settings/inventory/choices':()=>({json:{products:{items:[{id:'p1',name:'ماوس لوجيتك M90',name_en:'Logitech M90',price:'295',image_url:null}]},categories:{items:[{id:'c1',name:'ماوسات'},{id:'c2',name:'شاشات'}]}}}),
   'POST /site/simple/build/preview':b=>({json:{plan:plan(b as BuildBody),pages:[],settings:null}}),
@@ -128,7 +128,7 @@ describe('the start wizard',()=>{
 
  it('shows a step the user may not take as "ask the owner"',async()=>{
   lang('ar');
-  routes['GET /auth/me']=()=>({json:{permissions:['site.manage']}});
+  routes['GET /auth/me']=()=>({json:{permissions:['site.design']}});
   routes['GET /site/module-settings/inventory/simple']=()=>({status:403,json:{detail:'ممنوع'}});
   render(h(SimpleStudio,{apiBase:'/api',initialState:wirya}));
   await screen.findByRole('heading',{name:'اسم محلك إيه؟'});

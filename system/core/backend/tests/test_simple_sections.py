@@ -225,7 +225,7 @@ class RouteTests(unittest.TestCase):
                 current_tenant_id.reset(token)
 
         async def user():
-            return SimpleNamespace(id=uuid.uuid4(), full_name='Owner', tenant_id=T, effective_permissions=frozenset({'site.manage'}))
+            return SimpleNamespace(id=uuid.uuid4(), full_name='Owner', tenant_id=T, effective_permissions=frozenset({'site.design'}))
 
         async def db():
             yield self.db

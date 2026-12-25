@@ -7,7 +7,7 @@
   "status": "active",
   "version": "0.1.0",
   "icon": "Blocks",
-  "description": "إدارة بيانات الموقع من أي نشاط: الطلبات الواردة من الموقع والمنتجات المنشورة وخصائص الموقع، مع تشغيل الاستوديو في تبويب مستقل (ADR-015). واجهات القراءة والكتابة الفعلية تقدمها وحدة platform/site (site.manage).",
+  "description": "إدارة بيانات الموقع من أي نشاط: الطلبات الواردة من الموقع والمنتجات المنشورة وخصائص الموقع، مع تشغيل الاستوديو في تبويب مستقل (ADR-015). واجهات القراءة والكتابة الفعلية تقدمها وحدة platform/site، كل جزء بصلاحيته (site.design وsite.orders وsite.customers وsite.messages وsite.settings).",
   "dependencies": [
     "core"
   ],
@@ -18,7 +18,7 @@
       "path": "/website",
       "label": "الموقع الإلكتروني",
       "icon": "Blocks",
-      "permission": "site.manage",
+      "permission": "site.design|site.orders|site.customers|site.messages|site.settings",
       "group": {
         "id": "website",
         "label": "الموقع الإلكتروني"

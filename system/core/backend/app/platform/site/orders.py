@@ -5,7 +5,7 @@ The Website module is the rebuild of the suspended storefront module (user decis
 records stay in the storefront module's models.py - StorefrontOrder is the only
 website-orders record (Sales' Sale carries no website-origin field). The storefront
 module's public commerce routes stay suspended; this is the authenticated back-office
-surface only, every route guarded by site.manage and filtered by the caller's
+surface only, every route guarded by site.orders and filtered by the caller's
 workspace.
 
 Orders move through the stages their activity ships (ERP-GAPS G3, app/framework/stages.py): the
@@ -180,7 +180,7 @@ async def list_orders(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     """List the workspace's website orders, newest first, with the workspace's stages (hidden
     ones too, flagged, since an order may still sit in one) and where each order may move."""
@@ -209,7 +209,7 @@ async def update_order_status(
     order_id: uuid.UUID,
     payload: OrderStatusIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     """Move a website order to another of its stages. The stage rules (app/framework/stages.py)
     refuse an illegal move before anything else; the stock and payment effects live in the
@@ -267,7 +267,7 @@ async def update_order_status(
 async def order_history(
     order_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     """The order's moves between stages, newest first: who, when, and both notes."""
     found = await db.scalar(select(StorefrontOrder.id).where(StorefrontOrder.id == order_id,
@@ -280,7 +280,7 @@ async def order_history(
 @orders_router.get("/stock-warehouse")
 async def stock_warehouse(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     """The warehouse this account's website orders take stock from (or null), the ones it
     may pick from, and whether it may make the workspace's first one (`settings`, and only
@@ -292,7 +292,7 @@ async def stock_warehouse(
 async def set_stock_warehouse(
     payload: StockWarehouseIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("site.manage")),
+    user: User = Depends(require_perm("site.orders")),
 ):
     """Settle where website orders take stock from, as this account's default warehouse:
     one of the warehouses it may use, or - when the workspace has none yet - a new first

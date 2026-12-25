@@ -99,6 +99,20 @@ only their own list. Sending a notice by hand (`POST /notifications/create`) and
 notification for everyone (`DELETE /notifications/{id}/everyone`) need `settings`: `admin` and
 `manager` among the standard roles, and any workspace role granted it.
 
+## 1d. The website (`site.*`)
+
+Five permissions, one per area of the Website tab (ADR-015, E1-02 addendum); every `/site` route
+needs the one for its area:
+
+- `site.design`: pages, both Studios, media, the look and menus, every `/site/module-settings`
+  route (the data the site shows), «يظهر في جوجل» and publishing.
+- `site.orders`: website orders and repair tracking (`/site/orders`, `/site/maintenance`).
+- `site.customers`: visitor accounts and their pending sign-in codes (`/site/customers`).
+- `site.messages`: form messages (`/site/forms`).
+- `site.settings`: delivery (`/site/delivery`).
+
+They replaced `site.manage` (v159): a role that held it holds all five, and the owner narrows it.
+
 ## 2a. Sales and the POS
 
 | Permission | Who holds it by default | What it allows |

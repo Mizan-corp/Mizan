@@ -11,10 +11,10 @@ const definition: ModuleDefinition = {
   status: "active",
   screens: {},
   widgets: {},
-  // Gated twice on purpose: the role needs site.manage, and the workspace needs the
+  // Gated twice on purpose: the role needs one of the site's areas (ERP-GAPS G6), and the workspace needs the
   // website module active. Without the module the shell shows the "not enabled" panel
   // instead of a page whose every request would 404.
-  routes: [{ path: "website", perm: "site.manage", module: "website", component: lazy(() => import("./WebsitePage")) }],
+  routes: [{ path: "website", perm: "site.design|site.orders|site.customers|site.messages|site.settings", module: "website", component: lazy(() => import("./WebsitePage")) }],
 };
 
 export default definition;

@@ -286,7 +286,7 @@ class RouteTests(unittest.TestCase):
     def setUp(self):
         from app.activities.general.modules.inventory.storefront.router import router
 
-        self.perms = {'site.manage', 'inventory'}
+        self.perms = {'site.design', 'inventory'}
         self.flag = True
         self.db = MagicMock()
         self.db.execute = AsyncMock()
@@ -346,7 +346,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.client.put(PATH + '/display', json=DISPLAY).status_code, 404)
 
     def test_missing_permissions_are_403(self):
-        for perms in ({'site.manage'}, {'inventory'}, set()):
+        for perms in ({'site.design'}, {'inventory'}, set()):
             self.perms = perms
             self.assertEqual(self.client.get(PATH).status_code, 403, perms)
             self.assertEqual(self.client.put(PATH + '/products', json=BODY).status_code, 403, perms)
