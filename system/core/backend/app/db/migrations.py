@@ -5358,6 +5358,27 @@ MIGRATIONS.append(("v156_site_orders_exact", """
     )
     UPDATE storefront_orders o SET order_number = o.order_number || '-' || r.n
         FROM repeated r WHERE r.id = o.id AND r.n > 1;
+    -- A converted cart names its order by code, and the cart cookie opens that order's confirmation.
+    -- Where a code repeated, the cart follows the order it became: the checkout converts the cart and
+    -- inserts the order in one transaction, so the cart's updated_at is that order's created_at. A
+    -- cart no single order matches forgets the code, so it never opens another visitor's order.
+    WITH followed AS (
+        SELECT c.id, (
+            SELECT CASE WHEN count(*) = 1 THEN min(o.order_number) END FROM storefront_orders o
+            WHERE o.tenant_id = c.tenant_id AND o.created_at = c.updated_at
+              AND (o.order_number = c.order_number
+                   OR (left(o.order_number, length(c.order_number) + 1) = c.order_number || '-'
+                       AND substring(o.order_number from length(c.order_number) + 2) ~ '^[0-9]+$'))
+        ) AS code
+        FROM site_carts c
+        WHERE c.order_number IS NOT NULL AND EXISTS (
+            SELECT 1 FROM storefront_orders r
+            WHERE r.tenant_id = c.tenant_id
+              AND left(r.order_number, length(c.order_number) + 1) = c.order_number || '-'
+              AND substring(r.order_number from length(c.order_number) + 2) ~ '^[0-9]+$')
+    )
+    UPDATE site_carts c SET order_number = f.code FROM followed f
+        WHERE f.id = c.id AND c.order_number IS DISTINCT FROM f.code;
     CREATE UNIQUE INDEX IF NOT EXISTS uq_storefront_orders_tenant_code ON storefront_orders (tenant_id, order_number);
 
     ALTER TABLE storefront_orders ADD COLUMN IF NOT EXISTS access_token varchar(64);

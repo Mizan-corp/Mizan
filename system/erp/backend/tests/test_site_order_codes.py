@@ -235,7 +235,10 @@ CREATE TABLE {s}.storefront_configs (
     free_delivery_above double precision, min_order_amount double precision NOT NULL);
 CREATE TABLE {s}.storefront_coupons (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, code varchar(32) NOT NULL,
-    discount_percent double precision, discount_amount double precision, min_order_amount double precision NOT NULL)
+    discount_percent double precision, discount_amount double precision, min_order_amount double precision NOT NULL);
+CREATE TABLE {s}.site_carts (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, token_hash varchar(64) NOT NULL, status varchar(16) NOT NULL,
+    order_number varchar(32), updated_at timestamptz)
 """
 
 STOREFRONT_TABLES = ("storefront_orders", "storefront_order_items", "storefront_configs", "storefront_coupons")
@@ -278,6 +281,14 @@ async def test_the_migration_moves_production_data_without_drift():
             await conn.execute(text(
                 f"INSERT INTO {schema}.storefront_configs VALUES (:id, :t, 30.000000000000004, 500, 49.99)"),
                 {"id": uuid.uuid4(), "t": a})
+            # The checkout converts the cart and inserts the order in one transaction: the cart's
+            # updated_at is its order's created_at. The third cart matches no order.
+            carts = [(a, rows[0][7]), (a, rows[1][7]), (a, datetime(2026, 12, 9, tzinfo=clock.TZ)), (b, rows[3][7])]
+            cart_ids = [uuid.uuid4() for _ in carts]
+            for cid, (tid, at) in zip(cart_ids, carts, strict=True):
+                await conn.execute(text(
+                    f"INSERT INTO {schema}.site_carts VALUES (:id, :t, :h, 'converted', 'ORD-202612-4919', :at)"),
+                    {"id": cid, "t": tid, "h": uuid.uuid4().hex, "at": at})
 
             await _migrate(conn, schema)
             got = {r.id: r for r in (await conn.execute(text(
@@ -297,6 +308,11 @@ async def test_the_migration_moves_production_data_without_drift():
             # The first order keeps its code; later repeats in the same workspace get a suffix.
             assert [got[o].order_number for o in (o1, o2, o3, o4)] == [
                 "ORD-202612-4919", "ORD-202612-4919-2", "ORD-202612-4919-3", "ORD-202612-4919"]
+            # A cart follows the order it became, so an old confirmation link never opens another
+            # visitor's order; a cart no order matches forgets the code.
+            held = dict((await conn.execute(text(
+                f"SELECT id, order_number FROM {schema}.site_carts"))).all())
+            assert [held[c] for c in cart_ids] == ["ORD-202612-4919", "ORD-202612-4919-2", None, "ORD-202612-4919"]
             assert [got[o].payment_status for o in (o1, o2, o3, o4)] == ["unpaid", "paid", "unpaid", "unpaid"]
             tokens = [got[o].access_token for o in (o1, o2, o3, o4)]
             assert all(TOKEN.fullmatch(t) for t in tokens) and len(set(tokens)) == 4
@@ -310,6 +326,7 @@ async def test_the_migration_moves_production_data_without_drift():
             again = {r.id: (r.order_number, r.access_token) for r in (await conn.execute(text(
                 f"SELECT id, order_number, access_token FROM {schema}.storefront_orders"))).all()}
             assert again == {o: (got[o].order_number, got[o].access_token) for o in got}
+            assert dict((await conn.execute(text(f"SELECT id, order_number FROM {schema}.site_carts"))).all()) == held
     finally:
         async with engine.begin() as conn:
             await conn.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
