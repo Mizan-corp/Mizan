@@ -154,6 +154,9 @@ class SiteDeliveryZone(TenantScoped, Base):
     free_above: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    # How long a delivery there takes, in days (both None: the shop doesn't say; 0: the same day).
+    days_min: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    days_max: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

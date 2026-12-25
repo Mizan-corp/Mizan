@@ -39,7 +39,7 @@ function money(price: string | null, lang: Lang): string {
   const n = Number(price);
   if (price === null || !Number.isFinite(n)) return '';
   const v = n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-  return lang === 'ar' ? `${v} ج.م` : `EGP ${v}`;
+  return lang === 'ar' ? `${v} ج.م` : `${v} EGP`;
 }
 
 export function peekTree(a: Answers, products: ChoiceProduct[], lang: Lang): PageNode {

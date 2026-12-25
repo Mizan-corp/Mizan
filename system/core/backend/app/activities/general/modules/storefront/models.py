@@ -68,6 +68,7 @@ class StorefrontOrder(Base):
     # deleting a zone later keeps the order as it was placed.
     zone_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     zone_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    zone_name_en: Mapped[str | None] = mapped_column(String(128), nullable=True)
     table_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 

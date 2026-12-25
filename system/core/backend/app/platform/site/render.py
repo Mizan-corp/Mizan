@@ -523,11 +523,12 @@ def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
         except (InvalidOperation, TypeError, ValueError):
             free = False
         cost = ("التوصيل مجاني" if ar else "Free delivery") if free else amount(charge)
-        note = ""
+        from app.platform.site.shop_render import days_text
+        notes = [days_text(z.get("days_min"), z.get("days_max"), lang)]
         if z.get("free_above") and not free:
-            note = (f"مجاني للطلبات من {amount(z['free_above'])}" if ar
-                    else f"Free on orders from {amount(z['free_above'])}")
-        options.append(("zone:" + z["id"], name, cost, note))
+            notes.append(f"مجاني للطلبات من {amount(z['free_above'])}" if ar
+                         else f"Free on orders from {amount(z['free_above'])}")
+        options.append(("zone:" + z["id"], name, cost, " · ".join(n for n in notes if n)))
     shop = delivery.get("pickup")
     if isinstance(shop, dict):
         where = (shop.get("address_en") if not ar and shop.get("address_en") else shop.get("address")) or ""
@@ -540,8 +541,10 @@ def _delivery_choices(delivery: dict, lang: str, node_id: str) -> str:
     for i, (value, name, cost, note) in enumerate(options):
         field_id = f"mz-f-{node_id}-delivery-{i}"
         checked = " checked" if i == 0 else ""
+        # mz-dopt-<i>: the summary beside the form shows option i's fee and total while it is
+        # chosen (CSS :has, no script; shop_render.checkout_steps).
         rows.append(f'<label class="mz-delivery-option" for="{_esc(field_id)}">'
-                    f'<input type="radio" id="{_esc(field_id)}" name="delivery" value="{_esc(value)}" required{checked}>'
+                    f'<input type="radio" class="mz-dopt-{i}" id="{_esc(field_id)}" name="delivery" value="{_esc(value)}" required{checked}>'
                     f'<span class="mz-delivery-name" dir="auto">{_esc(name)}</span>'
                     f'<span class="mz-delivery-cost">{_esc(cost)}</span>'
                     + (f'<span class="mz-delivery-note" dir="auto">{_esc(note)}</span>' if note else "")

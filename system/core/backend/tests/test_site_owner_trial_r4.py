@@ -70,7 +70,7 @@ class PhoneNumbersReadAsWritten(unittest.TestCase):
                          'هاتف: <bdi dir="ltr">010 6779 0350</bdi> · info@x.live')
         self.assertEqual(_isolate_phones("Call +20 (10) 677-90350"), 'Call <bdi dir="ltr">+20 (10) 677-90350</bdi>')
         self.assertEqual(_isolate_phones("كلمنا على 01067790350."), 'كلمنا على <bdi dir="ltr">01067790350</bdi>.')
-        for text in ("السعر 43,200.00 ج.م", "37495.00 EGP", "1440000 ج.م", "مفتوح 24 ساعة", "كود 12345",
+        for text in ("السعر 43,200.00 ج.م", "37,495 EGP", "1440000 ج.م", "مفتوح 24 ساعة", "كود 12345",
                      "Order ORD-202612-4919", "0.0000001"):
             with self.subTest(text=text):
                 self.assertEqual(_isolate_phones(text), text)

@@ -40,6 +40,20 @@ class ZoneIn(BaseModel):
     fee: Decimal = Field(Decimal("0"), ge=0, le=MONEY_MAX, decimal_places=2)
     free_above: Decimal | None = Field(None, gt=0, le=MONEY_MAX, decimal_places=2)
     active: bool = True
+    # How long a delivery there takes, in days: both empty when the shop doesn't say, 0 for the
+    # same day; one of them alone is that many days.
+    days_min: int | None = Field(None, ge=0, le=60)
+    days_max: int | None = Field(None, ge=0, le=60)
+
+    @model_validator(mode="after")
+    def _days_in_order(self):
+        if self.days_min is None and self.days_max is not None:
+            self.days_min = self.days_max
+        if self.days_max is None and self.days_min is not None:
+            self.days_max = self.days_min
+        if self.days_min is not None and self.days_max < self.days_min:
+            raise ValueError("أقل مدة توصيل لازم تكون أقل من أو قد أطول مدة.")
+        return self
 
 
 class OrderIn(BaseModel):
@@ -66,7 +80,8 @@ def _money(v) -> str:
 def zone_view(z: SiteDeliveryZone) -> dict:
     return {"id": str(z.id), "name": z.name, "name_en": z.name_en, "fee": _money(z.fee),
             "free_above": _money(z.free_above) if z.free_above is not None else None,
-            "active": z.active, "position": z.position}
+            "active": z.active, "position": z.position,
+            "days_min": getattr(z, "days_min", None), "days_max": getattr(z, "days_max", None)}
 
 
 async def zones(db: AsyncSession, *, active_only: bool = False) -> list[SiteDeliveryZone]:
@@ -114,17 +129,17 @@ def zone_fee(zone: dict, subtotal: Decimal) -> Decimal:
 
 def delivery_charge(options: dict | None, choice: str | None, subtotal: Decimal) -> dict | None:
     """The delivery a posted `choice` ("zone:<id>" or "pickup") buys: {type, zone_id, zone_name,
-    fee}. None when the choice is not one the checkout offers (an inactive, deleted or made-up
+    zone_name_en, fee}. None when the choice is not one the checkout offers (an inactive, deleted or made-up
     zone, or pickup while it is off). With no options at all, plain delivery with no fee."""
     if options is None:
-        return {"type": "delivery", "zone_id": None, "zone_name": None, "fee": Decimal("0")}
+        return {"type": "delivery", "zone_id": None, "zone_name": None, "zone_name_en": None, "fee": Decimal("0")}
     if choice == "pickup" and options.get("pickup"):
-        return {"type": "pickup", "zone_id": None, "zone_name": None, "fee": Decimal("0")}
+        return {"type": "pickup", "zone_id": None, "zone_name": None, "zone_name_en": None, "fee": Decimal("0")}
     if isinstance(choice, str) and choice.startswith("zone:"):
         for z in options["zones"]:
             if z["id"] == choice[5:]:
                 return {"type": "delivery", "zone_id": uuid.UUID(z["id"]), "zone_name": z["name"],
-                        "fee": zone_fee(z, subtotal)}
+                        "zone_name_en": z.get("name_en") or None, "fee": zone_fee(z, subtotal)}
     return None
 
 
@@ -162,6 +177,7 @@ async def add_zone(data: ZoneIn, db: AsyncSession = Depends(get_db), user: User 
     await _name_free(db, data.name)
     last = await db.scalar(select(func.max(SiteDeliveryZone.position)))
     zone = SiteDeliveryZone(name=data.name, name_en=data.name_en or None, fee=data.fee, free_above=data.free_above,
+                            days_min=data.days_min, days_max=data.days_max,
                             active=data.active, position=(last or 0) + 1)
     db.add(zone)
     await db.flush()
@@ -189,6 +205,7 @@ async def update_zone(zone_id: uuid.UUID, data: ZoneIn, db: AsyncSession = Depen
     before = zone_view(zone)
     zone.name, zone.name_en, zone.fee, zone.free_above, zone.active = (
         data.name, data.name_en or None, data.fee, data.free_above, data.active)
+    zone.days_min, zone.days_max = data.days_min, data.days_max
     await _audit(db, user, "update", zone.id, {"before": before, "after": zone_view(zone)}, f"تعديل منطقة توصيل: {data.name}")
     await db.commit()
     return await view(db)

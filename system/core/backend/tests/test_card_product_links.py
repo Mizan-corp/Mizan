@@ -87,7 +87,7 @@ class CardLinkTests(unittest.TestCase):
         # Both targets carry the site-prefixed canonical address, and the card still sells.
         self.assertEqual(html.count('href="/site/allwirya/product/msi-modern-15"'), 2)
         self.assertIn('MSI Modern 15', html)
-        self.assertIn('37495.00 EGP', html)
+        self.assertIn('37,495 EGP', html)
         self.assertIn('Add to cart', html)
 
     def test_no_published_product_page_means_no_link(self):

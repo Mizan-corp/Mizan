@@ -6,7 +6,7 @@ import {createElement as h} from 'react';
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {setUILang} from '../studio/uiStrings';
 import {DeliverySummary} from './Delivery';
-import {createDeliveryClient,feeText,summaryText,zoneBody,zoneProblem,type DeliveryView} from './deliveryModel';
+import {createDeliveryClient,daysText,feeText,summaryText,zoneBody,zoneProblem,type DeliveryView} from './deliveryModel';
 import {deliveryText} from './todayModel';
 
 const SUEZ={id:'z1',name:'السويس',name_en:'Suez',fee:'50.00',free_above:'1000.00',active:true,position:1};
@@ -20,7 +20,18 @@ describe('the delivery model',()=>{
   expect(zoneProblem({name:'x',name_en:'',fee:'1.234',free_above:'',active:true})).toMatch(/قرشين/);
   expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'0',active:true})).toMatch(/مجاني من/);
   expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'',active:true})).toBeNull();
-  expect(zoneBody({name:' السويس ',name_en:'',fee:'',free_above:'',active:true})).toEqual({name:'السويس',name_en:null,fee:'0',free_above:null,active:true});
+  expect(zoneBody({name:' السويس ',name_en:'',fee:'',free_above:'',active:true})).toEqual({name:'السويس',name_en:null,fee:'0',free_above:null,active:true,days_min:null,days_max:null});
+  // Delivery time per zone (sf2 trial): days, 0 for the same day, one alone is both.
+  expect(zoneBody({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'1',days_max:'2'})).toMatchObject({days_min:1,days_max:2});
+  expect(zoneBody({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'',days_max:'3'})).toMatchObject({days_min:3,days_max:3});
+  expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'3',days_max:'1'})).toMatch(/أقل مدة/);
+  expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'x',days_max:''})).toMatch(/عدد أيام/);
+  expect(daysText(1,2,'ar')).toBe('يصلك خلال 1\u20132 يوم');
+  expect(daysText(3,5,'ar')).toBe('يصلك خلال 3\u20135 أيام');
+  expect(daysText(2,2,'ar')).toBe('يصلك خلال يومين');
+  expect(daysText(0,0,'en')).toBe('Arrives the same day');
+  expect(daysText(1,2,'en')).toBe('Arrives in 1\u20132 days');
+  expect(daysText(null,null,'ar')).toBe('');
  });
  it('says what the checkout offers',()=>{
   setUILang('ar');
@@ -36,6 +47,8 @@ describe('the delivery model',()=>{
   expect(deliveryText({...base,zone:'السويس',fee:50},'ar')).toBe('التوصيل لـ «السويس»: 50 ج.م');
   expect(deliveryText({...base,delivery:'pickup'},'ar')).toBe('استلام من المحل');
   expect(deliveryText(base,'ar')).toBe('');
+  // The English name on an English screen (sf2 trial).
+  expect(deliveryText({...base,zone:'داخل السويس',zone_en:'Inside Suez',fee:50},'en')).toContain('Inside Suez');
  });
 });
 
@@ -59,12 +72,13 @@ describe('«التوصيل» on the ready screen',()=>{
   fireEvent.change(within(sheet).getByLabelText('اسم المنطقة'),{target:{value:'السويس'}});
   fireEvent.change(within(sheet).getByLabelText('مصاريف التوصيل (ج.م)'),{target:{value:'50'}});
   fireEvent.click(within(sheet).getByRole('button',{name:'احفظ المنطقة'}));
-  await waitFor(()=>expect(calls.find(c=>c.method==='POST')?.body).toEqual({name:'السويس',name_en:null,fee:'50',free_above:null,active:true}));
+  await waitFor(()=>expect(calls.find(c=>c.method==='POST')?.body).toEqual({name:'السويس',name_en:null,fee:'50',free_above:null,active:true,days_min:null,days_max:null}));
   await within(sheet).findByText('السويس');
   fireEvent.click(within(sheet).getByRole('switch',{name:/العميل يقدر يستلم من المحل/}));
   fireEvent.change(within(sheet).getByLabelText('عنوان المحل'),{target:{value:'شارع الجيش'}});
+  fireEvent.change(within(sheet).getByLabelText('العنوان بالإنجليزي (اختياري)'),{target:{value:'El Geish St'}});
   fireEvent.click(within(sheet).getByRole('button',{name:'احفظ الاستلام'}));
-  await waitFor(()=>expect(calls.find(c=>c.path==='/site/delivery/pickup')?.body).toEqual({enabled:true,address:'شارع الجيش',address_en:null}));
+  await waitFor(()=>expect(calls.find(c=>c.path==='/site/delivery/pickup')?.body).toEqual({enabled:true,address:'شارع الجيش',address_en:'El Geish St'}));
   fireEvent.click(within(sheet).getByRole('button',{name:'خلاص'}));
   expect(await within(card).findByText('التوصيل لـ «السويس» · الاستلام من المحل')).toBeTruthy();
  });

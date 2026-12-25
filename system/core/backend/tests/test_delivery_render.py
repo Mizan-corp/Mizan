@@ -45,7 +45,7 @@ def test_each_zone_says_its_fee_for_this_cart_and_pickup_is_offered():
 
 def test_english_names_and_amounts():
     html = checkout("en")
-    assert ">Suez<" in html and "50.00 EGP" in html and "Pickup at the shop" in html and "El Geish St" in html
+    assert ">Suez<" in html and "50 EGP" in html and "Pickup at the shop" in html and "El Geish St" in html
     assert ">الأربعين<" in html   # a zone with no English name keeps its own
 
 

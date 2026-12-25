@@ -74,14 +74,12 @@ CONTRACT_V1 = {'schema': 'mizan.collection.experimental.v0', 'module': 'helpdesk
 
 
 def price_text(amount, currency, language):
-    """A starting price the way the page writes money: "50 ج.م" on an Arabic page, the
-    amount and ISO code on an English one. An amount or currency outside the reviewed money
-    bound keeps the plain text rather than failing the page."""
+    """A starting price the way the page writes money (storefront_values.money_display): "50 ج.م"
+    on an Arabic page, "1,500 EGP" on an English one. An amount or currency outside the reviewed
+    money bound keeps the plain text rather than failing the page."""
     plain = f'{amount} {currency.upper()}'
-    if str(language or '').split('-')[0] != 'ar':
-        return plain
     try:
-        return money_display(money_value(amount, currency.upper()), 'ar')
+        return money_display(money_value(amount, currency.upper()), language)
     except ProjectionInvalid:
         return plain
 

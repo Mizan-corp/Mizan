@@ -127,11 +127,11 @@ export function validCardMedia(src:unknown):src is string{
  if(path.test(src))return true;
  try{const u=new URL(src);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.hostname.endsWith('.public.blob.vercel-storage.com')&&/^\/t\/[a-f0-9-]{36}\/product_image\/[A-Za-z0-9._/-]+\.(png|jpe?g|gif|webp)$/i.test(u.pathname)}catch{return false}
 }
-/** A card's price as storefront_values.money_display writes it: English keeps the exact amount
-    and ISO code ("37495.00 EGP"); Arabic groups thousands, drops a whole pound's ".00" and
-    names the currency in Arabic ("37,495 ج.م"). */
+/** A card's price as storefront_values.money_display writes it: thousands grouped, a whole
+    amount without ".00", then the ISO code ("37,495 EGP") or, on an Arabic page, the currency in
+    Arabic ("37,495 ج.م"). */
 const cardPrice:Record<'en'|'ar',RegExp>={
- en:/^<p>(0|[1-9]\d{0,9})\.\d{2} (EGP|USD|EUR|GBP|SAR|AED)<\/p>$/,
+ en:/^<p>(0|[1-9]\d{0,2}(,\d{3}){0,3})(\.\d{2})? (EGP|USD|EUR|GBP|SAR|AED)<\/p>$/,
  ar:/^<p>(0|[1-9]\d{0,2}(,\d{3}){0,3})(\.\d{2})? (ج\.م|دولار|يورو|جنيه إسترليني|ر\.س|د\.إ)<\/p>$/,
 };
 /** Exact native render-copy verification, with bounded mapped fields only. */

@@ -77,13 +77,13 @@ describe('native card repeats (v1)',()=>{
   const source=changeCardRepeat(tree,column.id,'en',slots,plan);
   const resolved=structuredClone(tree);
   resolved.children![0].children=[
-   clone(column,'n_aaaaaaaaaaaaaaa1','Widget','10.00 EGP',IMG),
+   clone(column,'n_aaaaaaaaaaaaaaa1','Widget','10 EGP',IMG),
    clone(column,'n_bbbbbbbbbbbbbbb2','Gadget','25.50 EGP',IMG),
   ];
   expect(validResolvedTree(source,resolved,'en')).toBe(true);
   expect(validResolvedTree(source,tree,'en')).toBe(false); // unresolved template refused
   const tampered=structuredClone(resolved);
-  tampered.children![0].children![0].children![1].content.en={html:'<p><b>10.00 EGP</b></p>'};
+  tampered.children![0].children![0].children![1].content.en={html:'<p><b>10 EGP</b></p>'};
   expect(validResolvedTree(source,tampered,'en')).toBe(false); // unescaped markup refused
   const settings=structuredClone(resolved);
   settings.children![0].children![0].settings={desktop:{align:'end'}};
@@ -98,7 +98,7 @@ describe('native card repeats (v1)',()=>{
   badScheme.children![0].children![0].children![2].content.en={src:'javascript:alert(1)',alt:'Widget'};
   expect(validResolvedTree(source,badScheme,'en')).toBe(false);
   const over=structuredClone(resolved);
-  over.children![0].children!.push(clone(column,'n_ccccccccccccccc3','Extra','1.00 EGP',IMG),clone(column,'n_ddddddddddddddd4','Extra2','2.00 EGP',IMG));
+  over.children![0].children!.push(clone(column,'n_ccccccccccccccc3','Extra','1 EGP',IMG),clone(column,'n_ddddddddddddddd4','Extra2','2 EGP',IMG));
   expect(validResolvedTree(source,over,'en')).toBe(false); // over plan.limit
   const otherLang=structuredClone(resolved);
   otherLang.children![0].children![0].children![0].content.ar={text:'تغيير'};
@@ -116,7 +116,7 @@ describe('native card repeats (v1)',()=>{
   const odd=structuredClone(resolved);odd.children![1].settings={desktop:{align:'end'}};
   expect(validResolvedTree(source,odd,'en')).toBe(false); // a sibling row with different settings is refused
   const over=structuredClone(resolved);
-  over.children!.push(rowOf('n_aaaaaaaaaaaaaaa2',[clone(column,'n_555555555555555a','P5','5.00 EGP',IMG),clone(column,'n_666666666666666b','P6','6.00 EGP',IMG),clone(column,'n_777777777777777c','P7','7.00 EGP',IMG)]));
+  over.children!.push(rowOf('n_aaaaaaaaaaaaaaa2',[clone(column,'n_555555555555555a','P5','5 EGP',IMG),clone(column,'n_666666666666666b','P6','6 EGP',IMG),clone(column,'n_777777777777777c','P7','7 EGP',IMG)]));
   expect(validResolvedTree(source,over,'en')).toBe(false); // total still bounded by the plan limit
  });
  it('accepts the product grid count the server writes onto split rows',()=>{
@@ -154,7 +154,7 @@ describe('native card repeats (v1)',()=>{
   const source=changeCardRepeat(tree,column.id,'en',slots,plan);
   const before=JSON.stringify(source);
   const resolved=structuredClone(tree);
-  const c1=clone(column,'n_aaaaaaaaaaaaaaa1','Widget','10.00 EGP',IMG),c2=clone(column,'n_bbbbbbbbbbbbbbb2','Gadget',null,null);
+  const c1=clone(column,'n_aaaaaaaaaaaaaaa1','Widget','10 EGP',IMG),c2=clone(column,'n_bbbbbbbbbbbbbbb2','Gadget',null,null);
   resolved.children![0].children=[c1,c2];
   const map=nativeProjectionMap(source,resolved,'en');
   expect(map[c1.id]).toBe(column.id);
@@ -165,7 +165,7 @@ describe('native card repeats (v1)',()=>{
   expect(map[c2.children![0].id]).toBe(column.children![0].id);
   expect(JSON.stringify(source)).toBe(before);
   const bad=structuredClone(resolved);
-  bad.children![0].children![0].children![1].content.en={html:'<p><b>10.00 EGP</b></p>'};
+  bad.children![0].children![0].children![1].content.en={html:'<p><b>10 EGP</b></p>'};
   expect(nativeProjectionMap(source,bad,'en')).toEqual({}); // unverified copies are never mapped
  });
 
@@ -175,7 +175,7 @@ describe('native card repeats (v1)',()=>{
   const source=changeCardRepeat(tree,column.id,'en',slots,category);
   expect(source.children![0].children![0].repeat?.schema).toBe(repeatCategorySchema);
   const resolved=structuredClone(tree);
-  const c1=clone(column,'n_aaaaaaaaaaaaaaa1','Widget','10.00 EGP',IMG),c2=clone(column,'n_bbbbbbbbbbbbbbb2','Gadget',null,null);
+  const c1=clone(column,'n_aaaaaaaaaaaaaaa1','Widget','10 EGP',IMG),c2=clone(column,'n_bbbbbbbbbbbbbbb2','Gadget',null,null);
   resolved.children![0].children=[c1,c2];
   const map=nativeProjectionMap(source,resolved,'en');
   expect(map[c1.id]).toBe(column.id);

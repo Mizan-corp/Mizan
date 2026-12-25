@@ -63,7 +63,7 @@ class RouteCardRenderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(page_problems(out, ('en', 'ar')), [])
         html = render_document(out, {}, lang='en')
         self.assertIn('MSI Modern 15', html)
-        self.assertIn('37495.00 EGP', html)
+        self.assertIn('37,495 EGP', html)
         # The authored placeholder copy is replaced, never shown next to the record.
         for value in ['NEVER', 'never-image']:
             self.assertNotIn(value, html)

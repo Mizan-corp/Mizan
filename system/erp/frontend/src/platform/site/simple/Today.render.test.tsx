@@ -103,7 +103,7 @@ describe('«اللي وصلك من موقعك»',()=>{
   expect(decodeURIComponent(wa.href)).toContain('طلبك رقم ORD-202612-4919 خرج للتوصيل وهيوصلك قريب. المطلوب عند الاستلام 1,855 ج.م.');
   fireEvent.click(within(sheet).getByRole('button',{name:'English'}));
   wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
-  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=Hello منى علي, this is Wirya. Your order ORD-202612-4919 is out for delivery and will reach you soon. Amount due on delivery: EGP 1,855.');
+  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=Hello منى علي, this is Wirya. Your order ORD-202612-4919 is out for delivery and will reach you soon. Amount due on delivery: 1,855 EGP.');
   fireEvent.click(within(sheet).getByRole('button',{name:'اقفل'}));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect((within(o).getByRole('link',{name:'افتح في ميزان'}) as HTMLAnchorElement).getAttribute('href')).toBe('/website');

@@ -62,6 +62,9 @@ async def delivery_summary(db) -> dict | None:
     pickup = options.get("pickup") or None
     return {"zones": len(options["zones"]), "from": str(min(fees)) if fees else None,
             "free": any(z.get("free_above") is not None for z in options["zones"]),
+            # Each zone as the box lists it: its name in both languages, fee, free-above and days.
+            "list": [{k: z.get(k) for k in ("name", "name_en", "fee", "free_above", "days_min", "days_max")}
+                     for z in options["zones"]],
             "pickup": bool(pickup),
             "pickup_address": (pickup or {}).get("address"), "pickup_address_en": (pickup or {}).get("address_en")}
 

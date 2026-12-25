@@ -42,7 +42,7 @@ SET_BASE = "/cart/mysite/shop/set"
 LIVE_CART = {
     "lines": [
         {"id": PRODUCT_A, "name": "Lens", "qty": 1, "unit": "12.50 EGP", "total": "12.50 EGP"},
-        {"id": PRODUCT_B, "name": "Strap", "qty": 2, "unit": "5.00 EGP", "total": "10.00 EGP"},
+        {"id": PRODUCT_B, "name": "Strap", "qty": 2, "unit": "5 EGP", "total": "10 EGP"},
     ],
     "total": "22.50 EGP",
     "set_base": SET_BASE,
@@ -130,8 +130,8 @@ class LiveRender(unittest.TestCase):
 
     def test_h_line_text_is_escaped(self):
         cart = {"lines": [{"id": PRODUCT_A, "name": "<script>x</script>", "qty": 1,
-                           "unit": "1.00 EGP", "total": "1.00 EGP"}],
-                "total": "1.00 EGP", "set_base": SET_BASE}
+                           "unit": "1 EGP", "total": "1 EGP"}],
+                "total": "1 EGP", "set_base": SET_BASE}
         html = render_page(cart_tree({}, FULL_CONTENT), lang="en", cart=cart)
         self.assertNotIn("<script>", html)
         self.assertIn("&lt;script&gt;", html)

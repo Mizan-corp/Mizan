@@ -15,7 +15,7 @@ export type Lang='ar'|'en';
 type Base={id:string;ref:string|null;at:string|null;new:boolean;status:string;next:string|null;waiting:boolean;name:string;phone:string;wa:string|null;lang?:Lang|null};
 export type OrderItem=Base&{kind:'order';amount:number;payment:string;paid:boolean;address:string|null;note:string|null;lines:{name:string;qty:number}[];delivery?:string;
  /** ADR-020 P2-D4: the subtotal, the delivery fee and the zone the visitor chose. */
- subtotal?:number;fee?:number;zone?:string|null};
+ subtotal?:number;fee?:number;zone?:string|null;zone_en?:string|null};
 export type RequestItem=Base&{kind:'request';service:string;note:string};
 export type MessageItem=Base&{kind:'message';email:string;message:string;page:string|null};
 export type TrackingItem=Base&{kind:'tracking';device:string;times:number;request_id:string};
@@ -156,12 +156,13 @@ export function deliveryText(i:OrderItem,lang:'ar'|'en'):string{
  if(i.delivery==='pickup')return t('استلام من المحل');
  if(!i.zone)return '';
  const fee=i.fee&&i.fee>0?money(i.fee,lang):t('التوصيل مجاني');
- return tf('التوصيل لـ «{zone}»: {fee}',{zone:i.zone,fee});
+ // The zone in the screen's language: its English name on an English screen when it has one.
+ return tf('التوصيل لـ «{zone}»: {fee}',{zone:lang==='en'&&i.zone_en?i.zone_en:i.zone,fee});
 }
 
 export function money(amount:number,lang:'ar'|'en'):string{
  const v=amount.toLocaleString('en-US',{maximumFractionDigits:2});
- return lang==='ar'?`${v} ج.م`:`EGP ${v}`;
+ return lang==='ar'?`${v} ج.م`:`${v} EGP`;
 }
 
 /** «من 5 دقايق», «النهارده 3:15 م», «امبارح», or the date; Latin digits like the rest of the Studio. */

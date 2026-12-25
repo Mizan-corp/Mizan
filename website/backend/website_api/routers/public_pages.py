@@ -955,9 +955,15 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         options = await checkout_options(db)
         if options is not None:
             from decimal import Decimal
-            fees = [Decimal(z["fee"]) for z in options["zones"]]
-            if fees and cart_data.get("currency"):
+            from app.platform.site.delivery import zone_fee
+            subtotal = Decimal(str(cart_data.get("subtotal") or "0"))
+            fees = [zone_fee(z, subtotal) for z in options["zones"]]
+            if len(options["zones"]) == 1:
+                # One area: its name, its fee for this cart and its days, not "from".
+                cart_data["delivery_zone"] = {**options["zones"][0], "charge": str(fees[0])}
+            elif fees and cart_data.get("currency"):
                 cart_data["delivery_from"] = _money(min(fees), cart_data["currency"], ctx.language)
+            cart_data["delivery_pickup"] = bool(options.get("pickup"))
             cart_data["delivery_choice"] = True
     if cart_added and cart_data is not None:
         cart_data["added"] = cart_added
@@ -1056,7 +1062,7 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str) -> 
     if not number or number != ordered:
         return None
     order = (await db.execute(text(
-        "SELECT id, order_number, subtotal, delivery_fee, total_amount, delivery_type, zone_name"
+        "SELECT id, order_number, subtotal, delivery_fee, total_amount, delivery_type, zone_name, zone_name_en"
         " FROM storefront_orders WHERE order_number = :n ORDER BY created_at DESC LIMIT 1"), {"n": number})).first()
     if order is None:
         return None
@@ -1067,7 +1073,13 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str) -> 
     currency = "EGP"
     money = (lambda v: _money(Decimal(str(v or 0)), currency, language))
     fee = Decimal(str(order.delivery_fee or 0))
-    return {"number": order.order_number, "delivery_type": order.delivery_type, "zone_name": order.zone_name,
+    where = None
+    if order.delivery_type == "pickup":
+        from app.platform.site.delivery import pickup
+        shop = await pickup(db)
+        where = (shop.get("address_en") if language != "ar" and shop.get("address_en") else shop.get("address")) or None
+    return {"number": order.order_number, "pickup_address": where, "delivery_type": order.delivery_type, "zone_name": order.zone_name,
+            "zone_name_en": order.zone_name_en,
             "lines": [{"name": i.product_name, "qty": int(i.quantity), "total": money(i.total_price)} for i in items],
             "subtotal": money(order.subtotal), "fee": money(fee) if fee else None, "total": money(order.total_amount)}
 
