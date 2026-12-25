@@ -13,6 +13,31 @@ ROLE_LABELS = {
     "pharmacist":    "صيدلي",
 }
 
+# The same roles in English (E1-06b): the top bar and Users › Roles in English mode.
+ROLE_LABELS_EN = {
+    "admin":         "General manager",
+    "manager":       "Supervisor",
+    "cashier":       "Cashier",
+    "storekeeper":   "Storekeeper",
+    "accountant":    "Accountant",
+    "doctor":        "Doctor",
+    "nurse":         "Nurse",
+    "receptionist":  "Receptionist",
+    "lab_tech":      "Lab technician",
+    "pharmacist":    "Pharmacist",
+}
+
+
+def role_name_en(role) -> str | None:
+    """A role's English name, or None when it has none (screens then show its Arabic name). A
+    standard role's is the platform's. A workspace role's is the one stored with it, unless that is
+    only its Arabic name or its code again, as roles made before E1-06b stored."""
+    standard = role.get("standard", role.get("tenant_id") is None)
+    if standard and role["code"] in ROLE_LABELS_EN:
+        return ROLE_LABELS_EN[role["code"]]
+    stored = (role.get("name_en") or "").strip()
+    return stored if stored and stored not in (role["code"], (role.get("name") or "").strip()) else None
+
 # Default permissions per role (used when creating new users)
 ROLE_DEFAULT_PERMISSIONS = {
     "admin": [

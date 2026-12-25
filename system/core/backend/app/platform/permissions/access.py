@@ -51,7 +51,7 @@ async def ensure_standard_roles(db: AsyncSession | None = None) -> None:
     import json
 
     from app.db.base import AsyncSessionLocal
-    from app.platform.permissions.roles import ROLE_LABELS, standard_permissions
+    from app.platform.permissions.roles import ROLE_LABELS, ROLE_LABELS_EN, standard_permissions
     from app.platform.tenancy.context import current_tenant_id
 
     token = current_tenant_id.set(None)
@@ -61,9 +61,10 @@ async def ensure_standard_roles(db: AsyncSession | None = None) -> None:
             for code, label in ROLE_LABELS.items():
                 await own.execute(text("""
                     INSERT INTO sys_roles (id, tenant_id, code, name, name_en, is_system, is_clinical, grants)
-                    VALUES (gen_random_uuid(), NULL, :code, :name, :code, true, :clinical, CAST(:grants AS jsonb))
-                    ON CONFLICT (code) WHERE tenant_id IS NULL DO UPDATE SET grants = EXCLUDED.grants, name = EXCLUDED.name
-                """), {"code": code, "name": label, "clinical": code in CLINICAL_ROLES,
+                    VALUES (gen_random_uuid(), NULL, :code, :name, :name_en, true, :clinical, CAST(:grants AS jsonb))
+                    ON CONFLICT (code) WHERE tenant_id IS NULL
+                    DO UPDATE SET grants = EXCLUDED.grants, name = EXCLUDED.name, name_en = EXCLUDED.name_en
+                """), {"code": code, "name": label, "name_en": ROLE_LABELS_EN[code], "clinical": code in CLINICAL_ROLES,
                        "grants": json.dumps(standard_permissions(code))})
             await own.commit()
     finally:
@@ -146,14 +147,18 @@ async def set_access(db: AsyncSession, user, role_code: str, permissions: list[s
     unknown = set(permissions) - set(all_permissions())
     if unknown:
         raise HTTPException(400, f"صلاحيات غير معروفة: {', '.join(sorted(unknown))}")
+    from app.platform.permissions.roles import ROLE_LABELS_EN
+
     code = f"{role_code}-{str(user.id)[:8]}"
-    label = (standard["name"] if standard else role_code) + f" — {user.full_name or user.username}"
+    who = f" — {user.full_name or user.username}"
+    label = (standard["name"] if standard else role_code) + who
+    label_en = ROLE_LABELS_EN.get(role_code, role_code) + who
     rid = (await db.execute(text("""
         INSERT INTO sys_roles (id, tenant_id, code, name, name_en, is_system, is_clinical, grants)
-        VALUES (gen_random_uuid(), :t, :code, :name, :code, false, :clinical, CAST(:g AS jsonb))
-        ON CONFLICT (code, tenant_id) DO UPDATE SET grants = EXCLUDED.grants, name = EXCLUDED.name
+        VALUES (gen_random_uuid(), :t, :code, :name, :name_en, false, :clinical, CAST(:g AS jsonb))
+        ON CONFLICT (code, tenant_id) DO UPDATE SET grants = EXCLUDED.grants, name = EXCLUDED.name, name_en = EXCLUDED.name_en
         RETURNING id
-    """), {"t": user.tenant_id, "code": code, "name": label, "clinical": role_code in CLINICAL_ROLES,
+    """), {"t": user.tenant_id, "code": code, "name": label, "name_en": label_en, "clinical": role_code in CLINICAL_ROLES,
            "g": json.dumps(sorted(set(permissions)))})).scalar_one()
     await assign_roles(db, user, [rid])
 

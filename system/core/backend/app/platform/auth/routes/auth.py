@@ -24,6 +24,13 @@ password_limiter = RateLimiter(max_requests=3, window_seconds=300)
 reauth_limiter = RateLimiter(max_requests=5, window_seconds=60)
 
 
+def _role_ref(role: dict) -> dict:
+    """A role as the shell shows it: in both languages (name_en is None when it has no English)."""
+    from app.platform.permissions.roles import role_name_en
+
+    return {"id": str(role["id"]), "code": role["code"], "name": role["name"], "name_en": role_name_en(role)}
+
+
 @router.post("/login")
 async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends(get_db), _=Depends(login_limiter)):
     user = await auth_service.authenticate(db, data.username, data.password, tenant_slug=data.tenant_slug)
@@ -96,7 +103,7 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
     # The acting role's permissions (ADR-006 phase 3): no "*", even for admins.
     perms = sorted(getattr(current_user, "effective_permissions", frozenset()))
     acting = getattr(current_user, "acting_role", None)
-    roles = [{"id": str(r["id"]), "code": r["code"], "name": r["name"]} for r in getattr(current_user, "assigned_roles", [])]
+    roles = [_role_ref(r) for r in getattr(current_user, "assigned_roles", [])]
 
     return {
         "id": str(user.id),
@@ -105,7 +112,7 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
         "role": user.role,
         "tenant_id": str(user.tenant_id) if user.tenant_id else None,
         "permissions": perms,
-        "acting_role": {"id": str(acting["id"]), "code": acting["code"], "name": acting["name"]} if acting else None,
+        "acting_role": _role_ref(acting) if acting else None,
         "roles": roles,
         "is_manager": bool(user.is_manager) if user.is_manager is not None else False,
         "is_superadmin": bool(user.is_superadmin),
@@ -189,5 +196,5 @@ async def switch_acting_role(data: ActingRoleIn, current_user: User = Depends(ge
 
     role = await switch_role(db, current_user, data.role_id)
     await db.commit()
-    return {"acting_role": {"id": str(role["id"]), "code": role["code"], "name": role["name"]},
+    return {"acting_role": _role_ref(role),
             "permissions": sorted(current_user.effective_permissions)}

@@ -419,8 +419,10 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
   const { warehouses, branchId, branchName, setBranchId } = useBranch();
   const { density, toggleDensity, soundMuted, toggleSound, setAppearanceModalOpen } = useUiStore();
   const { locale, toggleLocale } = useI18nStore();
-  const { t, tf } = useErpText();
+  const { t, tf, named, lang } = useErpText();
   const [automationOpen, setAutomationOpen] = useState(false);
+  // The role the user acts as, in the shell's language (a role the owner named shows as written).
+  const actingRole = user?.acting_role ? named(user.acting_role.name, user.acting_role.name_en) : "";
 
   const shift = useQuery({
     queryKey: ["shift", "topbar", branchId],
@@ -529,7 +531,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
             <span className="hidden flex-col items-start leading-tight md:flex">
               <span className="text-xs font-semibold text-foreground">{user?.full_name}</span>
               <span className="text-[10px] text-muted-foreground">
-                {user?.acting_role ? `${user.acting_role.name}${tenant?.name ? ` · ${tenant.name}` : ""}` : (tenant?.name ?? user?.role)}
+                {actingRole ? <><span lang={lang(actingRole)}>{actingRole}</span>{tenant?.name ? ` · ${tenant.name}` : ""}</> : (tenant?.name ?? user?.role)}
               </span>
             </span>
             <ChevronDown className="size-3 text-muted-foreground/60 hidden md:block" />
@@ -538,7 +540,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
             <DropdownMenuGroup>
               <DropdownMenuLabel className="text-xs font-semibold px-2 py-1.5">
                 <p className="font-bold text-foreground">{user?.full_name}</p>
-                <p className="text-[10px] text-muted-foreground font-normal">{user?.username} · {user?.acting_role?.name ?? user?.role}</p>
+                <p className="text-[10px] text-muted-foreground font-normal">{user?.username} · <span lang={lang(actingRole)}>{actingRole || user?.role}</span></p>
               </DropdownMenuLabel>
               <div className="h-px bg-border/60 my-1" />
             </DropdownMenuGroup>
@@ -551,7 +553,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
                 >
                   {user?.roles?.map((r) => (
                     <DropdownMenuRadioItem key={r.id} value={r.id} disabled={switchRole.isPending}>
-                      {r.name}
+                      <span lang={lang(named(r.name, r.name_en))}>{named(r.name, r.name_en)}</span>
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>

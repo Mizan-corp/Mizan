@@ -85,6 +85,22 @@ def test_every_checked_permission_is_declared_once():
     assert checked - set(owners) == set()
 
 
+def test_every_declared_permission_is_named_in_both_languages():
+    """Users › Permissions shows each permission by its name, in the screen's language (E1-06b,
+    sf7: 24 had only an id, so their boxes were blank in both languages)."""
+    from app.platform.permissions.access import declared_permissions
+
+    arabic = re.compile(r"[\u0600-\u06FF]")
+    wrong = []
+    for p in declared_permissions():
+        name, name_en = (p.get("name") or "").strip(), (p.get("name_en") or "").strip()
+        if not name or not arabic.search(name):
+            wrong.append(f"{p['module']}: {p['id']} has no Arabic name")
+        if not name_en or arabic.search(name_en):
+            wrong.append(f"{p['module']}: {p['id']} has no English name")
+    assert not wrong, "\n".join(wrong)
+
+
 @pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 async def test_active_modules_live_on_the_workspace():
     from sqlalchemy import delete, text

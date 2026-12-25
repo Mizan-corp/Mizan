@@ -25,6 +25,8 @@ export interface RoleRef {
   id: string;
   code: string;
   name: string;
+  /** The role's English name; null when it has none (a role the owner named), shown as `name`. */
+  name_en?: string | null;
 }
 
 export interface LoginConfig {

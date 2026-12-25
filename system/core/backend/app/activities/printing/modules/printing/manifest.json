@@ -14,12 +14,36 @@
     "manufacturing"
   ],
   "permissions": [
-    "prn.view",
-    "prn.jobs.create",
-    "prn.jobs.execute",
-    "prn.imposition.manage",
-    "prn.finishing.track",
-    "prn.mhr.cost"
+    {
+      "id": "prn.view",
+      "name": "عرض الطباعة والتغليف",
+      "name_en": "View printing and packaging"
+    },
+    {
+      "id": "prn.jobs.create",
+      "name": "إنشاء تذاكر الشغل",
+      "name_en": "Create job dockets"
+    },
+    {
+      "id": "prn.jobs.execute",
+      "name": "تنفيذ تذاكر الشغل وتحديث حالتها",
+      "name_en": "Run job dockets and update their status"
+    },
+    {
+      "id": "prn.imposition.manage",
+      "name": "إدارة المونتاج وتوزيع الصفحات",
+      "name_en": "Manage imposition"
+    },
+    {
+      "id": "prn.finishing.track",
+      "name": "تسجيل أعمال التشطيب",
+      "name_en": "Record finishing work"
+    },
+    {
+      "id": "prn.mhr.cost",
+      "name": "تكلفة ساعات تشغيل الماكينات",
+      "name_en": "Machine-hour costing"
+    }
   ],
   "routes": [
     {
