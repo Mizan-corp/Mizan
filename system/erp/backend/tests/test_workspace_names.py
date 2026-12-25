@@ -106,7 +106,7 @@ class FreeNames:
         self.asked: list[str] = []
 
     async def scalar(self, stmt):
-        slug = next(iter(stmt.compile().params.values()))
+        slug = next(v for k, v in stmt.compile().params.items() if k.startswith("slug"))
         self.asked.append(slug)
         return uuid.uuid4() if slug in self.taken else None
 
@@ -136,3 +136,39 @@ def test_a_wanted_name_is_checked_before_it_is_looked_up():
     with pytest.raises(HTTPException) as e:
         asyncio.run(unique_slug(FreeNames("shop"), "shop", "Shop"))
     assert e.value.status_code == 409
+
+
+# --- the reverse case: a name whose shop site would be another workspace's subdomain --------------
+
+@pytest.mark.parametrize("host, label", [
+    (PRODUCTION, "shop-c"),
+    ("site-{slug}.allmizan.live", "site-shop"),
+    ("sites.allmizan.live", None),          # one literal host: no shop host per workspace
+    ("{slug}.c.allmizan.live", None),       # two levels down: never a workspace's subdomain
+    ("{slug}.allmizan.live", None),         # the workspace's own subdomain
+    ("shop.{slug}.allmizan.live", None),
+    ("", None),
+])
+def test_the_shop_host_a_name_would_take(host, label):
+    from app.platform.tenancy.service import shop_host_label
+
+    with patch.object(settings, "PUBLIC_SITE_HOST", host):
+        assert shop_host_label("shop") == label
+
+
+def test_a_derived_name_skips_names_whose_shop_site_is_another_workspace():
+    """"Shop" while `shop-c` exists (a workspace from before the rule) gets `shop-2`."""
+    assert derive("Shop", PRODUCTION, "shop-c") == "shop-2"
+    assert derive("Shop", PRODUCTION, "shop-c", "shop-2") == "shop-3"
+    assert derive("Shop", PRODUCTION, "shop-c", "shop-2-c") == "shop-3"
+    assert derive("Shop", "sites.allmizan.live", "shop-c") == "shop"  # a literal host: no reverse check
+    assert derive("Shop", "", "shop-c") == "shop"                     # no shop hosts
+
+
+def test_a_wanted_name_whose_shop_site_is_another_workspace_is_refused():
+    with patch.object(settings, "PUBLIC_SITE_HOST", PRODUCTION), pytest.raises(HTTPException) as e:
+        asyncio.run(unique_slug(FreeNames("shop-c"), "shop", "Shop"))
+    assert e.value.status_code == 422 and e.value.detail == SITE_HOST_EN
+    for host in ("", "sites.allmizan.live"):
+        with patch.object(settings, "PUBLIC_SITE_HOST", host):
+            assert asyncio.run(unique_slug(FreeNames("shop-c"), "shop", "Shop")) == "shop"

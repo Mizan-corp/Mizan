@@ -86,3 +86,38 @@ async def test_creating_or_renaming_a_workspace_to_a_shop_host_is_refused(shop_h
             assert r.status_code == 200, r.text
     finally:
         await _forget(tag, login)
+
+
+async def test_a_name_whose_shop_site_is_another_workspaces_address_is_refused(shop_hosts):
+    """The reverse case: `x` while a workspace `x-c` exists (made before the rule): x's shop site
+    would be x-c's address. Creating or renaming to `x` is refused with the same message."""
+    tag = uuid.uuid4().hex[:6]
+    h = await admin_headers(tag)
+    login = f"slug-rev-{tag}"
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        db.add(Tenant(id=uuid.uuid4(), name=f"Before the rule {tag}", slug=f"x{tag}-c"))
+        await db.commit()
+    body = {"company_name": f"X{tag}", "sector": "retail", "owner_full_name": "Owner",
+            "owner_username": login, "owner_password": "secret123"}
+    try:
+        async with client() as c:
+            r = await c.post("/admoon/tenants", headers=h, json={**body, "slug": f"x{tag}"})
+            assert r.status_code == 422, r.text
+            assert r.json()["detail"] == SITE_HOST_EN
+
+            r = await c.post("/admoon/tenants", headers=h, json=body)  # derived from "X<tag>"
+            assert r.status_code == 201, r.text
+            tenant_id, slug = r.json()["id"], r.json()["slug"]
+            assert slug == f"x{tag}-2"
+
+            r = await c.patch(f"/admoon/tenants/{tenant_id}", headers=h, json={"slug": f"x{tag}"})
+            assert r.status_code == 422 and r.json()["detail"] == SITE_HOST_EN, r.text
+            r = await c.patch(f"/admoon/tenants/{tenant_id}", headers=h, json={"name": "Renamed", "slug": slug})
+            assert r.status_code == 200, r.text  # keeping its own name
+    finally:
+        await _forget(tag, login)
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            await db.execute(text("DELETE FROM tenants WHERE slug = :s"), {"s": f"x{tag}-c"})
+            await db.commit()
