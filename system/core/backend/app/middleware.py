@@ -49,6 +49,9 @@ CSRF_EXEMPT_SUFFIXES = (
     # Forgot password (#71): signed-out, like login; they hold no session to forge.
     "/account/password/forgot",
     "/account/password/reset",
+    # Undoing an owner's email change from the old address (owner API): signed-out too; its signed,
+    # single-use token is the authority, and it holds no session to forge.
+    "/account/email/undo",
     # The developer portal (ADR-007); its other routes take a bearer token only.
     "/developers/signup",
     "/developers/login",

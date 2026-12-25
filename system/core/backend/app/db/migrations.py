@@ -5520,6 +5520,23 @@ MIGRATIONS.append(("v159_site_permissions", """
      WHERE jsonb_typeof(permissions) = 'array' AND permissions @> '["site.manage"]'::jsonb;
 """))
 
+# Changing an owner's email (security, 2026-12-25): the new address is pending until its code
+# proves it, and the verified address it replaces can undo the change once (owner_mail). Matches
+# the model (OwnerEmailChange): the same defaults, NOT NULLs and owner_id index.
+MIGRATIONS.append(("v166_owner_email_changes", """
+    CREATE TABLE IF NOT EXISTS owner_email_changes (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        owner_id uuid NOT NULL REFERENCES owner_accounts(id) ON DELETE CASCADE,
+        old_email varchar(254),
+        new_email varchar(254) NOT NULL,
+        requested_at timestamptz NOT NULL DEFAULT now(),
+        verified_at timestamptz,
+        cancelled_at timestamptz,
+        undone_at timestamptz
+    );
+    CREATE INDEX IF NOT EXISTS ix_owner_email_changes_owner_id ON owner_email_changes (owner_id);
+"""))
+
 # The admin panel's second step (E1-12). One row per platform admin with a staff address or an
 # authenticator app (app/platform/auth/admin_two_step.py and admin_email.py, raw SQL: no model, so
 # this migration alone makes the tables on every install).

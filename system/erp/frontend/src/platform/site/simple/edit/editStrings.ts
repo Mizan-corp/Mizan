@@ -145,6 +145,8 @@ export const EDIT_STRINGS:Record<string,string>={
  'الموقع بيضيفها على أيام التوصيل. لو كتبتها هنا بتتكتب لكل المنتجات؛ فاضية: كل منتج بمدته.':'The site adds it to the delivery days. Written here it is set on every product; empty, each keeps its own.',
  'اسمح بالبيع لو مش متوفر لكل المنتجات ({n})':'Allow selling when out of stock for all products ({n})',
  'اتغيّر {n} منتج ✓':'{n} products changed ✓',
+ 'مدة التجهيز دلوقتي:':'Preparation time now:',
+ 'الزرار بيكتب المدة دي على كل المنتجات، حتى الـ {n} اللي مدتهم مختلفة.':'The button writes this time on every product, including the {n} with a different time.',
  'مدة التجهيز عدد أيام من 0 لـ 90، و«من» أقل من «إلى» أو زيها.':'The preparation time is days from 0 to 90, the first no more than the second.',
 };
 addStrings(EDIT_STRINGS);

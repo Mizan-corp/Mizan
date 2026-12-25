@@ -129,6 +129,9 @@ async def send_reset_code(owner_id: uuid.UUID, request: Request, db: AsyncSessio
     o = await _get(db, owner_id)
     if not (o.email and o.email_verified_at):
         raise HTTPException(409, "This owner has no verified email. Set a temporary password instead.")
+    if await owner_mail.is_staff_linked(db, o):
+        raise HTTPException(409, "This owner account is linked to platform staff, so its password is not reset by "
+                                 "email. Set a temporary password instead.")
     await owner_mail.send_code(db, o, "reset_password", o.email)
     await record(db, admin, "owner_reset_code_sent", request=request, owner=o.login)
     return {"sent_to": owner_mail.mask(o.email)}

@@ -77,6 +77,75 @@ def code_email(name: str, code: str, purpose: str, minutes: int) -> tuple[str, s
     return subject, _layout(title, body), text
 
 
+# What undoing an email change does, said before the owner confirms: in the notice below and on the
+# owner panel's /email-undo page (owner/frontend/src/pages/EmailUndo.tsx), in Arabic and English.
+_UNDO_POINTS_AR = (
+    "يُسجَّل خروجك من كل مكان: لوحة المالك وكل مساحات العمل.",
+    "تختار كلمة مرور جديدة من «نسيت كلمة المرور»، ويصل رمزها إلى هذا البريد (الحسابات المرتبطة بفريق ميزان تحتفظ بكلمة مرورها).",
+    "لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك، لأنها تستخدم كلمة المرور نفسها.",
+)
+_UNDO_POINTS_EN = (
+    "You'll be signed out everywhere: the owner panel and every workspace.",
+    "You'll set a new password with {forgot} on the sign-in page; the code goes to this address "
+    "(accounts linked to the Mizan team keep their password).",
+    "Your workspace (ERP) logins stop working until then, because they share this password.",
+)
+_FORGOT_EN = '"Forgot password" (نسيت كلمة المرور)'
+_FORGOT_EN_HTML = '"Forgot password" (<span dir="rtl" lang="ar">نسيت كلمة المرور</span>)'
+
+
+def email_change_email(name: str, login: str, new_email: str, undo_url: str, hours: int) -> tuple[str, str, str]:
+    """To the verified address an owner is moving away from, with the link that undoes it.
+
+    Arabic, then English: whoever reads this mailbox must understand what undoing does before
+    pressing the button (the same three points as the page it opens)."""
+    first = escape((name or "").split(" ")[0] or "")
+    points_ar = "".join(f"<li>{escape(p)}</li>" for p in _UNDO_POINTS_AR)
+    points_en = "".join(f"<li>{escape(p).format(forgot=_FORGOT_EN_HTML)}</li>" for p in _UNDO_POINTS_EN)
+    subject = "طلب تغيير البريد الإلكتروني لحسابك على ميزان · Email change requested on your Mizan account"
+    body = ('<div dir="rtl" lang="ar">'
+            f"<p>مرحبًا {first}،</p>"
+            f"<p>طُلب تغيير البريد الإلكتروني لحسابك على ميزان (<span dir='ltr'>{escape(login)}</span>) إلى "
+            f"<b dir='ltr'>{escape(new_email)}</b>.</p>"
+            "<p>يبقى هذا البريد هو المعتمد لحسابك، تصله الإيصالات ورمز استعادة كلمة المرور، حتى يُؤكَّد البريد الجديد بالرمز الذي أرسلناه إليه. "
+            "إن كنتَ أنت من طلب التغيير فلا تفعل شيئًا.</p>"
+            f"<p><b>إن لم تطلبه</b> فاضغط «تراجع عن التغيير» خلال {hours} ساعة، فيعود حسابك إلى هذا البريد. عند التراجع:</p>"
+            f'<ol style="margin:8px 0;padding:0 22px 0 0">{points_ar}</ol></div>'
+            '<div dir="ltr" lang="en" style="text-align:left;margin-top:20px;padding-top:14px;border-top:1px solid #efe9e4">'
+            f"<p>Hello {first},</p>"
+            f"<p>Someone asked to change the email address of your Mizan account (<span>{escape(login)}</span>) to "
+            f"<b>{escape(new_email)}</b>.</p>"
+            "<p>This address remains your account's email, and keeps getting receipts and password reset codes, until the new "
+            "address is confirmed with the code we sent to it. If you asked for the change, do nothing.</p>"
+            f"<p><b>If you didn't</b>, press \"Undo the change\" within {hours} hours, and your account goes back to this address. "
+            "When you undo:</p>"
+            f'<ol style="margin:8px 0;padding:0 0 0 22px">{points_en}</ol></div>')
+    text = (f"مرحبًا {name},\n\nطُلب تغيير البريد الإلكتروني لحسابك على ميزان ({login}) إلى {new_email}.\n"
+            "يبقى هذا البريد هو المعتمد حتى يُؤكَّد البريد الجديد. إن كنتَ أنت من طلبه فلا تفعل شيئًا.\n"
+            f"إن لم تطلبه فافتح هذا الرابط خلال {hours} ساعة للتراجع، فيعود حسابك إلى هذا البريد:\n{undo_url}\n"
+            "عند التراجع:\n" + "".join(f"{i}. {p}\n" for i, p in enumerate(_UNDO_POINTS_AR, 1)) +
+            f"\nHello {name},\n\nSomeone asked to change the email address of your Mizan account ({login}) to {new_email}.\n"
+            "This address remains your account's email until the new address is confirmed. If you asked for the change, do nothing.\n"
+            f"If you didn't, open this link within {hours} hours to undo it, and your account goes back to this address:\n{undo_url}\n"
+            "When you undo:\n" + "".join(f"{i}. {p.format(forgot=_FORGOT_EN)}\n" for i, p in enumerate(_UNDO_POINTS_EN, 1)) +
+            "\nميزان · Mizan · allmizan.live")
+    footer = ("وصلتك هذه الرسالة لأن هذا البريد مسجّل في حسابك على ميزان.<br>"
+              '<span dir="ltr" lang="en">You received this because this address is on your Mizan account.</span>')
+    return subject, _layout("طلب تغيير البريد الإلكتروني", body, ("تراجع عن التغيير · Undo the change", undo_url), footer), text
+
+
+def reset_off_email(name: str, login: str) -> tuple[str, str, str]:
+    """Instead of a reset code, to an owner account linked to platform staff."""
+    first = escape((name or "").split(" ")[0] or "")
+    subject = "استعادة كلمة المرور غير متاحة لهذا الحساب"
+    intro = (f"طُلبت استعادة كلمة مرور حسابك على ميزان ({login}). هذا الحساب مرتبط بحساب في فريق ميزان، "
+             "فلا تُستعاد كلمة مروره برمز في البريد.")
+    help_ = "اطلب من زميل في الفريق أو من مشغّل المنصة أن يساعدك. إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك لم تتغير."
+    body = f"<p>مرحبًا {first}،</p><p>{escape(intro)}</p><p>{help_}</p>"
+    text = f"مرحبًا {name},\n\n{intro}\n{help_}\n\nميزان · allmizan.live"
+    return subject, _layout("استعادة كلمة المرور غير متاحة", body), text
+
+
 def receipt_email(name: str, workspace: str, ref: str, amount: str, plan: str, period: str, url: str) -> tuple[str, str, str]:
     subject = f"إيصال دفع ميزان {ref}"
     rows = "".join(f'<tr><td style="padding:6px 0;color:{MUTE}">{k}</td><td style="padding:6px 0;font-weight:bold">{escape(v)}</td></tr>'

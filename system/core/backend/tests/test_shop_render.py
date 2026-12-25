@@ -487,3 +487,90 @@ def test_the_window_rules():
     assert longest([None, {"days_min": 1, "days_max": 2}, {"days_min": 2, "days_max": 3}]) == {"days_min": 2, "days_max": 3}
     assert longest([{"days_min": 1, "days_max": 2}, {"unknown": True}]) == {"unknown": True}
     assert longest([None, None]) is None
+
+
+# ── sf6 trial: delivery dates, pickup readiness ─────────────────────────────────────────────
+
+CAL = {"today": "2026-12-25", "closed": []}  # a Friday
+
+
+def test_delivery_dates_the_way_allwirya_shows_them():
+    # «يصلك بين الأحد، 27 ديسمبر والأربعاء، 30 ديسمبر», calendar days from today in Cairo.
+    from app.platform.site.delivery import zone_days_text
+    z = {**ZONE, "days_min": 2, "days_max": 5, "calendar": CAL}
+    assert zone_days_text(z, "ar") == "يصلك بين الأحد، 27 ديسمبر والأربعاء، 30 ديسمبر"
+    assert zone_days_text(z, "en") == "Arrives Sunday 27 December \u2013 Wednesday 30 December"
+    one = {**z, "days_min": 2, "days_max": 2}
+    assert zone_days_text(one, "ar") == "يصلك الأحد، 27 ديسمبر" and zone_days_text(one, "en") == "Arrives Sunday 27 December"
+    today = {**z, "days_min": 0, "days_max": 0}
+    assert zone_days_text(today, "ar") == "يصلك النهارده" and zone_days_text(today, "en") == "Arrives today"
+    # Where space is short (the cart line): the day count, the dates in brief.
+    assert zone_days_text(z, "ar", short=True) == "يصلك خلال 2\u20135 أيام (27\u201330 ديسمبر)"
+    assert zone_days_text(z, "en", short=True) == "Arrives in 2\u20135 days (27\u201330 Dec)"
+    # Across a month and a year.
+    late = {**z, "days_min": 1, "days_max": 3, "calendar": {"today": "2026-12-30", "closed": []}}
+    assert zone_days_text(late, "ar") == "يصلك بين الخميس، 31 ديسمبر والسبت، 2 يناير"
+    assert zone_days_text(late, "ar", short=True) == "يصلك خلال 1\u20133 أيام (31 ديسمبر \u2013 2 يناير)"
+    assert zone_days_text(late, "en", short=True) == "Arrives in 1\u20133 days (31 Dec \u2013 2 Jan)"
+    # No calendar (an older caller): the days as before. Phone: no date at all.
+    assert zone_days_text({**ZONE}, "ar") == "يصلك خلال 1\u20132 أيام"
+    assert zone_days_text({**z, "by_phone": True, "days_min": None, "days_max": None}, "ar").startswith("ميعاد التوصيل")
+
+
+def test_the_days_the_shop_does_not_deliver_are_skipped():
+    from datetime import date
+    from app.platform.site.delivery import open_day, zone_days_text
+    fri = date(2026, 12, 25)
+    assert open_day(fri, 0, ["fri"]) == date(2026, 12, 26)           # closed today: the next open day
+    assert open_day(fri, 2, ["fri", "sat"]) == date(2026, 12, 28)    # Sun 27 is the 1st, Mon 28 the 2nd
+    assert open_day(date(2026, 12, 24), 1, ["fri"]) == date(2026, 12, 26)
+    every_day = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    assert open_day(fri, 3, every_day) == date(2026, 12, 28)          # nothing open: read as nothing closed
+    z = {**ZONE, "days_min": 1, "days_max": 2, "calendar": {"today": "2026-12-24", "closed": ["fri"]}}
+    assert zone_days_text(z, "ar") == "يصلك بين السبت، 26 ديسمبر والأحد، 27 ديسمبر"
+    # The short form counts the calendar days the dates are away.
+    assert zone_days_text(z, "ar", short=True) == "يصلك خلال 2\u20133 أيام (26\u201327 ديسمبر)"
+
+
+def test_the_product_page_cart_and_checkout_print_the_dates():
+    lead = {"days_min": 1, "days_max": 2}
+    one = {**ONE_ZONE, "list": [{**ZONE, "calendar": CAL}]}
+    ar = _pdp(one, lead=lead)
+    assert "يصلك بين الأحد، 27 ديسمبر والثلاثاء، 29 ديسمبر" in ar          # 1–2 + 1–2 = 2–4 days
+    assert "جاهز للاستلام خلال 1\u20132 أيام" in ar
+    en = _pdp(one, "en", lead=lead)
+    assert "Arrives Sunday 27 December \u2013 Tuesday 29 December" in en
+    from app.platform.site.shop_render import cart_summary
+    line = cart_summary({"delivery_zone": {**ZONE, "charge": "50.00", "days_min": 2, "days_max": 4, "calendar": CAL},
+                         "delivery_pickup": True}, "ar")
+    assert "<small>يصلك خلال 2\u20134 أيام (27\u201329 ديسمبر)</small>" in line
+    tree = page(node("n_chk001", "checkout"))
+    delivery = {"zones": [{**ZONE, "charge": "50.00", "days_min": 2, "days_max": 4, "calendar": CAL}],
+                "pickup": {"enabled": True, "address": "شارع الجيش", "address_en": None, "show_ready": True},
+                "lead": lead, "subtotal": "265.00", "currency": "EGP", "has_lines": True}
+    checkout = {"post_base": "/cart/s/checkout/checkout", "ordered": None, "delivery": delivery,
+                "summary": {"lines": [{"name": "Logitech B100", "qty": 1, "total": "265 EGP"}], "total": "265 EGP"}}
+    html = doc(tree, checkout=checkout)
+    assert re.search(r'class="mz-dopt-0".*?يصلك بين الأحد، 27 ديسمبر والثلاثاء، 29 ديسمبر', html, re.S)
+    assert re.search(r"mz-co-sum-opt-0\">.*?يصلك بين الأحد، 27 ديسمبر", html)
+
+
+def test_pickup_without_a_readiness_time_when_the_owner_says_so():
+    # sf6 trial: allwirya.live promises no readiness time: «نبلغك عندما يكون طلبك جاهزًا».
+    from app.platform.site.delivery import pickup_days_text
+    off = {"show_ready": False}
+    assert pickup_days_text({"days_min": 1, "days_max": 3}, "ar", off) == "هنبلغك لما طلبك يجهز"
+    assert pickup_days_text(None, "en", off) == "We'll tell you when it's ready"
+    assert pickup_days_text({"unknown": True}, "ar", off) == "هنبلغك لما طلبك يجهز"
+    assert pickup_days_text({"days_min": 1, "days_max": 3}, "ar", {"show_ready": True}) == "جاهز للاستلام خلال 1\u20133 أيام"
+    assert pickup_days_text({"days_min": 1, "days_max": 3}, "ar") == "جاهز للاستلام خلال 1\u20133 أيام"  # absent: on
+    lead = {"days_min": 1, "days_max": 3}
+    ar = _pdp({**ONE_ZONE, "pickup_show_ready": False}, lead=lead)
+    assert "هنبلغك لما طلبك يجهز" in ar and "جاهز للاستلام" not in ar
+    tree = page(node("n_chk001", "checkout"))
+    delivery = {"zones": [{**ZONE, "charge": "50.00"}], "lead": lead, "subtotal": "265.00", "currency": "EGP",
+                "has_lines": True, "pickup": {"enabled": True, "address": "شارع الجيش", "address_en": None, "show_ready": False}}
+    html = doc(tree, checkout={"post_base": "/x", "ordered": None, "delivery": delivery,
+                               "summary": {"lines": [{"name": "x", "qty": 1, "total": "265 EGP"}], "total": "265 EGP"}})
+    assert re.search(r'class="mz-dopt-1".*?شارع الجيش · هنبلغك لما طلبك يجهز', html, re.S)
+    assert re.search(r"mz-co-sum-opt-1\">.*?هنبلغك لما طلبك يجهز", html) and "جاهز للاستلام" not in html

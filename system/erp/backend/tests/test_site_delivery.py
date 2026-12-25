@@ -37,7 +37,8 @@ async def test_zones_and_pickup_as_the_owner_keeps_them():
     h = env["h"]
     async with _client() as c:
         empty = (await c.get("/site/delivery", headers=h)).json()
-        assert empty == {"zones": [], "pickup": {"enabled": False, "address": None, "address_en": None}}
+        assert empty == {"zones": [], "pickup": {"enabled": False, "address": None, "address_en": None, "show_ready": True},
+                         "closed_days": []}
         v = (await c.post("/site/delivery/zones", json={"name": "السويس", "name_en": "Suez", "fee": "50",
                                                         "free_above": "1000"}, headers=h)).json()
         v = (await c.post("/site/delivery/zones", json={"name": "الأربعين", "fee": "30", "active": False}, headers=h)).json()
@@ -56,7 +57,7 @@ async def test_zones_and_pickup_as_the_owner_keeps_them():
         no_address = await c.put("/site/delivery/pickup", json={"enabled": True}, headers=h)
         assert no_address.status_code == 422
         v = (await c.put("/site/delivery/pickup", json={"enabled": True, "address": "شارع الجيش"}, headers=h)).json()
-        assert v["pickup"] == {"enabled": True, "address": "شارع الجيش", "address_en": None}
+        assert v["pickup"] == {"enabled": True, "address": "شارع الجيش", "address_en": None, "show_ready": True}
         v = (await c.delete(f"/site/delivery/zones/{ids[0]}", headers=h)).json()
         assert [z["name"] for z in v["zones"]] == ["الأربعين"]
         assert (await c.delete(f"/site/delivery/zones/{uuid.uuid4()}", headers=h)).status_code == 404
@@ -135,3 +136,37 @@ async def test_the_shops_warranty_and_returns_lines():
                      "returns_en": None}
         assert (await c.put("/site/delivery/promises", json={"warranty": "x" * 161}, headers=h)).status_code == 422
         assert (await c.get("/site/delivery/promises")).status_code in (401, 403)
+
+
+async def test_pickup_readiness_and_the_days_with_no_delivery(monkeypatch):
+    # sf6 trial: «اعرض مدة التجهيز للاستلام» (on unless turned off), and the weekdays the delivery
+    # dates skip. The dates count from today on the platform clock (Africa/Cairo).
+    from datetime import datetime
+    from app.db.base import AsyncSessionLocal
+    from app.platform.site.delivery import checkout_options, zone_days_text
+    from app.platform.tenancy import clock
+    from app.platform.tenancy.context import bind_tenant
+    env = await _workspace()
+    h = env["h"]
+    async with _client() as c:
+        v = (await c.put("/site/delivery/pickup", json={"enabled": True, "address": "شارع الجيش", "show_ready": False},
+                         headers=h)).json()
+        assert v["pickup"]["show_ready"] is False
+        v = (await c.put("/site/delivery/pickup", json={"enabled": True, "address": "شارع الجيش"}, headers=h)).json()
+        assert v["pickup"]["show_ready"] is True
+        v = (await c.put("/site/delivery/calendar", json={"closed_days": ["fri", "sat", "fri"]}, headers=h)).json()
+        assert v["closed_days"] == ["fri", "sat"]
+        for bad in ({"closed_days": ["friday"]}, {"closed_days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}):
+            assert (await c.put("/site/delivery/calendar", json=bad, headers=h)).status_code == 422, bad
+        await c.post("/site/delivery/zones", json={"name": "السويس", "fee": "50", "days_min": 1, "days_max": 2}, headers=h)
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 12, 24, 23, 30, tzinfo=clock.TZ))  # Thursday night
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        options = await checkout_options(s)
+    zone = options["zones"][0]
+    assert zone["calendar"] == {"today": "2026-12-24", "closed": ["fri", "sat"]}
+    # 1–2 days from Thursday, Friday and Saturday closed: Sunday and Monday.
+    assert zone_days_text(zone, "ar") == "يصلك بين الأحد، 27 ديسمبر والاثنين، 28 ديسمبر"
+    async with _client() as c:
+        assert (await c.put("/site/delivery/calendar", json={"closed_days": []}, headers=h)).json()["closed_days"] == []
+

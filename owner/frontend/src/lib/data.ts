@@ -11,6 +11,8 @@ export interface Owner {
   email: string | null;
   /** The address was proved with a code (#72); receipts, reminders and password reset use it. */
   email_verified: boolean;
+  /** A new address waiting for its code; `email` stays in force until it is verified. */
+  pending_email: string | null;
   /** Whether this server can send email at all. */
   email_service: boolean;
   phone: string | null;
@@ -274,7 +276,13 @@ export function useAction<TVars, TResult = unknown>(fn: (vars: TVars) => Promise
 }
 
 export const actions = {
-  updateMe: (v: { full_name?: string; email?: string; phone?: string }) => api.patch<Owner>("/account/me", v),
+  /** A new email needs `current_password`, and stays pending until its code is typed back. */
+  updateMe: (v: { full_name?: string; email?: string; phone?: string; current_password?: string }) =>
+    api.patch<Owner>("/account/me", v),
+  cancelPendingEmail: () => api.del<Owner>("/account/email/pending"),
+  /** From the link in the notice to the old address; needs no session. */
+  undoEmailChange: (token: string) =>
+    api.post<{ ok: boolean; email: string; login: string; new_password_needed: boolean }>("/account/email/undo", { token }),
   // Ends every other session (#77); this one continues with the fresh token, stored before the
   // queries refetch.
   changePassword: async (v: { current_password: string; new_password: string }) => {
