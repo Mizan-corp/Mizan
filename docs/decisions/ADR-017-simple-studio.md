@@ -1,6 +1,10 @@
 # ADR-017: The Simple Studio for shop owners
 
 ## Status
+**Partly superseded on 2026-12-25 by [ADR-021](ADR-021-section-types-themes-and-one-editor.md)** (its D20 lists each part): the Simple Studio becomes the only
+editor and the advanced Studio is deleted. Kept: D2 (the kit, writing schema-2 documents), D3, Phase 2's
+one-transaction publish and checklist, trusted outside links, and A1. Superseded parts are marked below.
+
 Proposed 2026-12-22. The owner approved building it from the clickable mockup
 (`mizan-redesign/studio-simple/`: BRIEF, MAPPING, RESEARCH, USER_TEST and the six screens). This ADR
 is the build contract. Nothing here is built yet. Consent v5 is still waiting for the owner's decision
@@ -53,6 +57,9 @@ Facts from the code that shape the decision (master `f6741b1b`):
 ## Decision
 
 ### D1. Where it lives
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D18 (25 Dec 2026):** one editor; no «وضع متقدّم», `?mode=advanced`, stored mode or `?page=`
+hand-off to the advanced Studio.
+
 - **App and route.** The Simple Studio ships in the existing standalone Studio bundle, at the same
   address the Website tab already opens: `/studio-preview.html` on the ERP host
   (`WebsitePage.tsx:47-53`, `deploy/server/Dockerfile.web:28-33, 60-61`). Code goes in a new
@@ -158,6 +165,8 @@ for the copy, but it never changes the workspace's activity.
 default whenever it is present (`public_pages.py:491-499`). Every string the kit writes exists in
 every site language, so a fresh site has no translation gaps. Product names come from `name_en` on
 English pages, falling back to the name (`product_name_for_language`).
+
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D2 (25 Dec 2026):** kit marks are per section (`origin`), not one hash per page.
 
 **D2.4 Marking pages as kit-made, and idempotency.** There is no migration. A new
 `StoreSetting` row, key `site_simple_studio_v0`, holds:
@@ -381,7 +390,8 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
   - A header and footer draft from Phase 3 is applied here, followed by a re-snapshot of all
     activation rows. Today's refresh only touches sites that follow the workspace
     (`service.py:1161`).
-- **Phase 3: menu and footer.** The menu screen edits `header.links`, `bar_links` and the footer
+- **Phase 3: menu and footer.** *(Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D7: the drafted site document and groups replace `chrome_draft`,
+  `chrome_base_token` and `menu_parked`.)* The menu screen edits `header.links`, `bar_links` and the footer
   within `check_settings`' bounds. On a site that is not live it writes `PUT /site/settings` with
   the edit token. On a live site it writes `chrome_draft` plus `chrome_base_token` into the Simple
   state record. Publish applies the draft and refuses with a 409 if the live settings changed since
@@ -421,7 +431,8 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
       home page whose first main heading is only its title above another (an advanced-Studio
       title card, Wirya) gets the checklist item `home_title`; `POST /site/simple/home-title`
       takes the card out of the draft (snapshotted) and it leaves the site with «انشر».
-- **Phase 4: the on-page editor.**
+- **Phase 4: the on-page editor.** *(Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D3 and D4: section types and their forms replace per-node taps
+  and `POST /site/simple/sections/{kind}` primitive rows.)*
   - The canvas is the signed-in data preview (`POST /site/data/preview`,
     `storefront/router.py:81`).
   - Text and photo sheets edit `content[lang]` of one node. The product sheet uses Inventory's
@@ -459,6 +470,9 @@ generic 422 and the full problem goes to the log. Repeated submits are safe: the
   - Editing a kit page in the editor makes it "owner_edited", and the kit never overwrites it.
 
 ### D6. Rollout
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D18 (25 Dec 2026):** every workspace uses the one editor; the flag, the opt-in and the environment
+list go.
+
 - **Flag.** A new core setting, `SIMPLE_STUDIO_WORKSPACES: str = ""`. It is a comma list of
   workspace slugs, or `*` for all, read like `PAYMOB_TEST_OWNERS` (`core/config.py:56`).
   `GET /site/simple/state.enabled` reports it, and the frontend falls back to the advanced Studio
