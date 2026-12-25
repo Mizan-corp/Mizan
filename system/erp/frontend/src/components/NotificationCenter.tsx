@@ -56,17 +56,17 @@ interface NotificationsResponse {
   items: InAppNotification[];
 }
 
-function formatRelativeTime(dateStr: string): string {
+function formatRelativeTime(dateStr: string, en = false): string {
   try {
     const d = new Date(dateStr);
     const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
-    if (diffSec < 60) return "الآن";
+    if (diffSec < 60) return en ? "just now" : "الآن";
     const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `منذ ${diffMin} دقيقة`;
+    if (diffMin < 60) return en ? `${diffMin} min ago` : `منذ ${diffMin} دقيقة`;
     const diffHours = Math.floor(diffMin / 60);
-    if (diffHours < 24) return `منذ ${diffHours} ساعة`;
+    if (diffHours < 24) return en ? `${diffHours} h ago` : `منذ ${diffHours} ساعة`;
     const diffDays = Math.floor(diffHours / 24);
-    return `منذ ${diffDays} يوم`;
+    return en ? `${diffDays} ${diffDays === 1 ? "day" : "days"} ago` : `منذ ${diffDays} يوم`;
   } catch {
     return "";
   }
@@ -113,7 +113,7 @@ export function NotificationCenter() {
     },
     onSuccess: () => {
       sound.click();
-      toast.success("تم تحديد كافة التنبيهات كمقروءة");
+      toast.success(L("تم تحديد كافة التنبيهات كمقروءة", "All notifications are marked as read"));
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
@@ -171,11 +171,11 @@ export function NotificationCenter() {
   function getSeverityBadge(severity: string) {
     switch (severity) {
       case "error":
-        return <Badge variant="destructive" className="text-[9px] px-1 py-0">هام جداً</Badge>;
+        return <Badge variant="destructive" className="text-[9px] px-1 py-0">{L("هام جداً", "Urgent")}</Badge>;
       case "warning":
-        return <Badge variant="outline" className="text-[9px] px-1 py-0 text-amber-600 border-amber-500/30">تحذير</Badge>;
+        return <Badge variant="outline" className="text-[9px] px-1 py-0 text-amber-600 border-amber-500/30">{L("تحذير", "Warning")}</Badge>;
       case "success":
-        return <Badge variant="outline" className="text-[9px] px-1 py-0 text-emerald-600 border-emerald-500/30">نجاح</Badge>;
+        return <Badge variant="outline" className="text-[9px] px-1 py-0 text-emerald-600 border-emerald-500/30">{L("نجاح", "Done")}</Badge>;
       default:
         return null;
     }
@@ -208,17 +208,17 @@ export function NotificationCenter() {
       <PopoverContent
         align="end"
         sideOffset={6}
-        className="w-[360px] sm:w-[420px] p-0 rounded-2xl bg-popover border border-border shadow-2xl overflow-hidden text-right"
-        dir="rtl"
+        className="w-[360px] sm:w-[420px] p-0 rounded-2xl bg-popover border border-border shadow-2xl overflow-hidden text-start"
+        dir={en ? "ltr" : "rtl"}
       >
         {/* Header */}
         <div className="p-3.5 border-b border-border bg-muted/30 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Bell aria-hidden="true" className="size-4 text-primary" />
-            <h3 className="text-sm font-black text-foreground">مركز التنبيهات</h3>
+            <h3 className="text-sm font-black text-foreground">{L("مركز التنبيهات", "Notifications")}</h3>
             {unreadCount > 0 && (
               <Badge variant="outline" className="text-[10px] text-primary border-primary/30 num font-bold">
-                {unreadCount} جديد
+                {L(`${unreadCount} جديد`, `${unreadCount} new`)}
               </Badge>
             )}
           </div>
@@ -247,7 +247,7 @@ export function NotificationCenter() {
                 className="text-[11px] font-bold gap-1 text-primary hover:text-primary"
               >
                 <CheckCheck aria-hidden="true" className="size-3.5" />
-                <span>قراءة الكل</span>
+                <span>{L("قراءة الكل", "Mark all read")}</span>
               </Button>
             )}
           </div>
@@ -256,11 +256,11 @@ export function NotificationCenter() {
         {/* Filter Pills */}
         <div className="px-3 pt-2.5 pb-2 flex items-center gap-1.5 overflow-x-auto text-[11px] border-b border-border/60 bg-muted/10 no-scrollbar">
           {[
-            { id: "all", label: "الكل", count: items.length },
-            { id: "unread", label: "غير مقروءة", count: unreadCount },
-            { id: "storefront_order", label: "الطلبات" },
-            { id: "low_stock", label: "المخزون" },
-            { id: "billing", label: "المالية" },
+            { id: "all", label: L("الكل", "All"), count: items.length },
+            { id: "unread", label: L("غير مقروءة", "Unread"), count: unreadCount },
+            { id: "storefront_order", label: L("الطلبات", "Orders") },
+            { id: "low_stock", label: L("المخزون", "Stock") },
+            { id: "billing", label: L("المالية", "Billing") },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -289,16 +289,16 @@ export function NotificationCenter() {
           {isLoading ? (
             <div className="py-12 text-center text-muted-foreground space-y-2">
               <span className="size-5 inline-block animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              <p className="text-xs">جاري تحميل التنبيهات...</p>
+              <p className="text-xs">{L("جاري تحميل التنبيهات...", "Loading notifications…")}</p>
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground space-y-2 px-4">
               <div className="size-10 rounded-full bg-muted/60 text-muted-foreground/60 mx-auto flex items-center justify-center">
                 <CheckCircle2 aria-hidden="true" className="size-5" />
               </div>
-              <p className="text-xs font-bold text-foreground">لا توجد تنبيهات جديدة</p>
+              <p className="text-xs font-bold text-foreground">{L("لا توجد تنبيهات جديدة", "No new notifications")}</p>
               <p className="text-[11px] text-muted-foreground">
-                كافة عمليات مساحة العمل تسير بشكل طبيعي ومحدثة.
+                {L("كافة عمليات مساحة العمل تسير بشكل طبيعي ومحدثة.", "Everything in this workspace is up to date.")}
               </p>
             </div>
           ) : (
@@ -318,7 +318,7 @@ export function NotificationCenter() {
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h4 className={`text-xs ${!n.is_read ? "font-black text-foreground" : "font-medium text-muted-foreground"}`}>
+                      <h4 dir="auto" className={`text-xs ${!n.is_read ? "font-black text-foreground" : "font-medium text-muted-foreground"}`}>
                         {n.title}
                       </h4>
                       {getSeverityBadge(n.severity)}
@@ -333,14 +333,14 @@ export function NotificationCenter() {
                     )}
                   </div>
 
-                  <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
+                  <p dir="auto" className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
                     {n.body}
                   </p>
 
                   <div className="flex items-center justify-between pt-1 text-[10px]">
                     <span className="text-muted-foreground/80 flex items-center gap-1">
                       <Clock aria-hidden="true" className="size-3" />
-                      <span>{formatRelativeTime(n.created_at)}</span>
+                      <span>{formatRelativeTime(n.created_at, en)}</span>
                     </span>
 
                     <div className="flex items-center gap-1">
@@ -354,7 +354,7 @@ export function NotificationCenter() {
                           aria-label={L(`عرض التنبيه: ${n.title}`, `View notification: ${n.title}`)}
                           className="font-bold text-primary hover:underline flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-primary/10 transition"
                         >
-                          <span>عرض</span>
+                          <span>{L("عرض", "View")}</span>
                           <ExternalLink aria-hidden="true" className="size-2.5" />
                         </Link>
                       )}
@@ -389,7 +389,7 @@ export function NotificationCenter() {
         {/* Footer info */}
         <div className="p-2 border-t border-border bg-muted/20 text-center text-[10px] text-muted-foreground flex items-center justify-center gap-1">
           <Sparkles aria-hidden="true" className="size-3 text-primary" />
-          <span>تنبيهات فورية متزامنة مع المتجر ونقاط البيع</span>
+          <span>{L("تنبيهات فورية متزامنة مع المتجر ونقاط البيع", "Live alerts from the shop and the tills")}</span>
         </div>
       </PopoverContent>
     </Popover>

@@ -7,6 +7,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/kit/input-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
 import { Skeleton } from '@/components/kit/skeleton'
+import { useTranslation } from '@/i18n'
 import { formatMoney, formatNumber } from '@/lib/format'
 import { sound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
@@ -111,15 +112,16 @@ export function ListState({
   skeleton = 'table',
   children,
 }: ListStateProps) {
+  const { t } = useTranslation()
   if (status === 'loading') {
     return skeleton === 'grid' ? (
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label="جارٍ التحميل">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label={t('common.loadingShort')}>
         {Array.from({ length: 8 }).map((_, i) => (
           <Skeleton key={i} className="aspect-[4/5] rounded-xl" />
         ))}
       </div>
     ) : (
-      <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
+      <div className="flex flex-col gap-2" aria-busy="true" aria-label={t('common.loadingShort')}>
         <Skeleton className="h-10 w-full" />
         {Array.from({ length: 6 }).map((_, i) => (
           <Skeleton key={i} className="h-12 w-full" />
@@ -135,13 +137,13 @@ export function ListState({
           <EmptyMedia variant="icon">
             <AlertTriangle className="text-destructive-ink" />
           </EmptyMedia>
-          <EmptyTitle>تعذّر تحميل البيانات</EmptyTitle>
-          <EmptyDescription>حدث خطأ أثناء الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.</EmptyDescription>
+          <EmptyTitle>{t('common.loadFailed')}</EmptyTitle>
+          <EmptyDescription>{t('common.loadFailedHint')}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button variant="outline" onClick={onRetry}>
             <RotateCcw data-icon="inline-start" />
-            إعادة المحاولة
+            {t('common.retry')}
           </Button>
         </EmptyContent>
       </Empty>

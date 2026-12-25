@@ -28,8 +28,14 @@ export function iconFor(name: string | null | undefined): LucideIcon {
   return (name && ICONS[name]) || Circle;
 }
 
-export interface ScreenItem { id: string; path: string; label: string; icon: string | null; module?: string }
-export interface MenuGroup { id: string; label: string; items: ScreenItem[] }
+/** `label_en`: the English declared beside the label (E1-06b); null when nobody wrote one. */
+export interface ScreenItem { id: string; path: string; label: string; label_en?: string | null; icon: string | null; module?: string }
+export interface MenuGroup { id: string; label: string; label_en?: string | null; items: ScreenItem[] }
+
+/** A menu entry's name in the ERP's language: its English when it has one, else its label. */
+export function menuLabel(entry: { label: string; label_en?: string | null }, locale: string): string {
+  return (locale === "en" && entry.label_en) || entry.label;
+}
 export interface DashboardWidget { id: string; label: string; size: "s" | "m" | "l" | null; module: string }
 export interface RoleScreens {
   home: string;

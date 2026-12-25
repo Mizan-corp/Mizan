@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import { arabicShown } from "@app/testing/arabicShown";
 
 const ORDER = "طلب جديد من الموقع #1042";
 const STOCK = "Low stock: Panadol 500";
@@ -196,5 +197,43 @@ describe("NotificationCenter icons and links", () => {
     // Refresh, «قراءة الكل», five filters, mark as read on two rows, delete on three, two «عرض».
     expect(names).toHaveLength(14);
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+  });
+});
+
+// The panel in English (E1-06b, sf4): the bell, the rows, «عرض», «تحديد كمقروء», the filters and the
+// empty state had English names (#507) but Arabic words. A notification's own title and body are
+// written when it is created, in Arabic today (gap list), so this workspace's are English.
+describe("NotificationCenter in English", () => {
+  const english = () => {
+    state.data = {
+      unread_count: 1,
+      total_count: 2,
+      items: [
+        item("e1", "New website order #1042", false, { type: "storefront_order", link: "/sales/1042", body: "Wirya: 315 EGP" }),
+        item("e2", STOCK, true, { type: "low_stock", severity: "warning", body: "3 left" }),
+      ],
+    };
+  };
+
+  it("writes the panel, its rows and its filters in English, left to right", async () => {
+    state.locale = "en";
+    english();
+    const bell = renderBell();
+    await waitFor(() => expect(bell.textContent).toContain("1"));
+    fireEvent.click(bell);
+    await screen.findByText("New website order #1042");
+    expect(panel().getAttribute("dir")).toBe("ltr");
+    for (const text of ["Notifications", "1 new", "Mark all read", "All", "Unread", "Orders", "Stock", "Billing", "View", "Warning"]) {
+      expect(within(panel()).getAllByText(text).length, text).toBeGreaterThan(0);
+    }
+    expect(arabicShown()).toEqual([]);
+  });
+
+  it("says there is nothing new in English", async () => {
+    state.locale = "en";
+    state.data = { unread_count: 0, total_count: 0, items: [] };
+    fireEvent.click(renderBell());
+    await screen.findByText("No new notifications");
+    expect(arabicShown()).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { D, money, moneyEGP, qty } from "@/lib/format";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { D, date, dateTime, formatTime, money, moneyEGP, qty } from "@/lib/format";
 
 describe("decimal-safe money math", () => {
   it("adds without float drift", () => {
@@ -25,5 +25,35 @@ describe("decimal-safe money math", () => {
 
   it("formats quantities with up to 3 decimals", () => {
     expect(qty("2.5")).toMatch(/2\.5/);
+  });
+});
+
+// The ERP in English (E1-06b, sf4): dates and money follow the page's language (<html lang>, which
+// the ERP sets from its locale). Arabic keeps its words with Latin digits, as before.
+describe("dates and money in the page's language", () => {
+  const page = (lang: string) => vi.stubGlobal("document", { documentElement: { lang } });
+  afterEach(() => vi.unstubAllGlobals());
+  const AT = "2026-12-24T10:41:00Z"; // 12:41 in Cairo
+
+  it("writes English in English", () => {
+    page("en");
+    expect(dateTime(AT)).toBe("24 Dec 2026, 12:41");
+    expect(date(AT)).toBe("24 Dec 2026");
+    expect(formatTime(AT)).toBe("12:41");
+    expect(moneyEGP("1855.5")).toBe("1,855.50 EGP");
+  });
+
+  it("keeps Arabic words with Latin digits in Arabic", () => {
+    page("ar");
+    for (const text of [dateTime(AT), date(AT), moneyEGP("48")]) {
+      expect(text).not.toMatch(/[\u0660-\u0669]/);
+    }
+    expect(date(AT)).toBe("24\u200f/12\u200f/2026");
+    expect(dateTime(AT)).toBe("24\u200f/12\u200f/2026، 12:41 م");
+    expect(moneyEGP("48")).toBe("48.00 ج.م");
+  });
+
+  it("stays Arabic where there is no page", () => {
+    expect(moneyEGP("48")).toBe("48.00 ج.م");
   });
 });

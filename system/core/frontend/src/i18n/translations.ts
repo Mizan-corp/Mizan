@@ -22,6 +22,10 @@ export const translations: { ar: TranslationDict; en: TranslationDict } = {
       status: "الحالة",
       actions: "الإجراءات",
       close: "إغلاق",
+      loadingShort: "جارٍ التحميل",
+      loadFailed: "تعذّر تحميل البيانات",
+      loadFailedHint: "حدث خطأ أثناء الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.",
+      retry: "إعادة المحاولة",
     },
     nav: {
       pos: "نقطة البيع (POS)",
@@ -96,6 +100,10 @@ export const translations: { ar: TranslationDict; en: TranslationDict } = {
       status: "Status",
       actions: "Actions",
       close: "Close",
+      loadingShort: "Loading",
+      loadFailed: "Couldn't load the data",
+      loadFailedHint: "Something went wrong reaching the server. Check your connection, then try again.",
+      retry: "Try again",
     },
     nav: {
       pos: "Point of Sale (POS)",
