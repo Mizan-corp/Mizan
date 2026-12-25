@@ -123,6 +123,15 @@ def test_no_http_route_runs_migrations():
     assert not [p for p in paths if "migrate" in p], "migrations never run over HTTP (POST /platform/migrate-schema is gone)"
 
 
+def test_migration_ids_are_unique():
+    """The executor skips a migration whose id is recorded, so a second one with the same id would
+    never run. Ids are applied in list order, not by number: a lower number merged later (v166 before
+    #494's v162) is fine."""
+    ids = [mid for mid, _ in MIGRATIONS]
+    twice = sorted({mid for mid in ids if ids.count(mid) > 1})
+    assert not twice, f"migration ids used twice: {twice}; give the later one a new id"
+
+
 def _python_files():
     for top in ("system/core/backend/app", "system/erp/backend", "website/backend", "owner/backend",
                 "admin/backend", "installer/server/mizan_server"):
@@ -133,8 +142,10 @@ def _python_files():
 
 def test_only_the_install_path_imports_the_executor():
     # Request handlers never run DDL (#112): auto_heal ran the migrations from healthcare list
-    # routes when a query failed. Only the executor itself and on-site setup may import it.
-    allowed = {"system/core/backend/app/db/migrate.py", "system/core/backend/app/onprem/setup.py"}
+    # routes when a query failed. Only the executor itself, on-site setup and the CI schema check
+    # (which builds a scratch database migration by migration) may import it.
+    allowed = {"system/core/backend/app/db/migrate.py", "system/core/backend/app/onprem/setup.py",
+               "system/core/backend/app/db/schema_diff.py"}
     found = []
     for path in _python_files():
         rel = path.relative_to(REPO).as_posix()

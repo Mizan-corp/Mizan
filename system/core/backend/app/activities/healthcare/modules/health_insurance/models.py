@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class InsuranceClaimRecord(TenantScoped, Base):
     __tablename__ = "hlt_insurance_claims"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     claim_number = Column(String(50), nullable=False, index=True)
     provider_name = Column(String(100), nullable=False)
     patient_id = Column(Integer, nullable=False, index=True)

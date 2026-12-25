@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class MedicationAdminRecord(TenantScoped, Base):
     __tablename__ = "hlt_mar_records"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     patient_id = Column(Integer, nullable=False, index=True)
     medication_name = Column(String(150), nullable=False)
     dosage = Column(String(50), nullable=False)

@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class MedicalSupplyItem(TenantScoped, Base):
     __tablename__ = "hlt_medical_items"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     item_code = Column(String(50), nullable=False)
     name = Column(String(150), nullable=False)
     category = Column(String(50), default="consumable")

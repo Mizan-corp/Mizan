@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class BiomedicalDevice(TenantScoped, Base):
     __tablename__ = "hlt_biomedical_devices"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     asset_tag = Column(String(50), nullable=False, index=True)
     device_name = Column(String(150), nullable=False)
     serial_number = Column(String(100), nullable=True)

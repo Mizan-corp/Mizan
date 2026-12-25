@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class MedicationProduct(TenantScoped, Base):
     __tablename__ = "hlt_pharmacy_formulary"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     code = Column(String(50), nullable=False)
     trade_name = Column(String(150), nullable=False)
     generic_name = Column(String(150), nullable=False)
@@ -16,7 +16,7 @@ class MedicationProduct(TenantScoped, Base):
 
 class MedicationDispenseRecord(TenantScoped, Base):
     __tablename__ = "hlt_prescription_dispense"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     patient_id = Column(Integer, nullable=False, index=True)
     medication_id = Column(Integer, nullable=False)
     quantity = Column(Integer, default=1)

@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class InpatientAdmission(TenantScoped, Base):
     __tablename__ = "hlt_inpatient_admissions"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     admission_number = Column(String(50), nullable=False, index=True)
     patient_id = Column(Integer, nullable=False, index=True)
     doctor_id = Column(Integer, nullable=False)

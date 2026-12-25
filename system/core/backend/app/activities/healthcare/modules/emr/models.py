@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class PatientVitalRecord(TenantScoped, Base):
     __tablename__ = "hlt_patient_vitals"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     patient_id = Column(Integer, nullable=False, index=True)
     systolic_bp = Column(Integer, nullable=True)
     diastolic_bp = Column(Integer, nullable=True)
@@ -19,7 +19,7 @@ class PatientVitalRecord(TenantScoped, Base):
 
 class PatientAllergyRecord(TenantScoped, Base):
     __tablename__ = "hlt_patient_allergies"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     patient_id = Column(Integer, nullable=False, index=True)
     allergen = Column(String(150), nullable=False)
     allergy_type = Column(String(50), default="medication")  # medication, food, environmental

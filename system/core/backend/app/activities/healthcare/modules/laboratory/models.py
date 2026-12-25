@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class LabTestItem(TenantScoped, Base):
     __tablename__ = "hlt_lab_catalog"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     code = Column(String(50), nullable=False)
     name = Column(String(150), nullable=False)
     category = Column(String(50), default="biochemistry")
@@ -15,7 +15,7 @@ class LabTestItem(TenantScoped, Base):
 
 class LabSpecimenOrder(TenantScoped, Base):
     __tablename__ = "hlt_lab_specimens"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     barcode = Column(String(50), nullable=False, index=True)
     patient_id = Column(Integer, nullable=False, index=True)
     test_id = Column(Integer, nullable=False)
