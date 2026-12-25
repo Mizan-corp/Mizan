@@ -1,6 +1,10 @@
 # ADR-015: The website builder and storefront
 
 ## Status
+**Partly superseded on 2026-12-25 by [ADR-021](ADR-021-section-types-themes-and-one-editor.md)** (its D20): D4 (free canvas) by section types; D5 (themes as
+template kits) narrowed to token packages; D2's sanitised custom CSS dropped; D1's shared origin not
+followed; Q3 (guest checkout) answered yes.
+
 Accepted in principle by the owner on 2026-11-17 (answers recorded below); not built. Replaces the
 current `storefront` module, which the module audit of 2026-11-17 found not production-ready
 (docs/PRODUCTION_READINESS.md). No workspace has the storefront enabled (checked in production on
@@ -74,6 +78,8 @@ product, cart, checkout, account). Activity blocks come later through the same e
 and table ordering, clinic and salon booking, hotel rooms, school registration.
 
 ### D4. The builder
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D2–D4 (25 Dec 2026):** owners compose section types with variants in structured slots.
+
 - **Sections → columns → blocks** (Elementor style): drag to reorder, per-device settings (desktop,
   tablet, mobile: visibility, spacing, size, layout), reusable sections and global blocks.
 - **A free-form canvas section** (Wix style) where blocks are positioned freely, with its own mobile
@@ -86,6 +92,8 @@ and table ordering, clinic and salon booking, hotel rooms, school registration.
   the same tree renders in the studio and on the server.
 
 ### D5. Themes (full template kits)
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D8 (25 Dec 2026)** in part: themes are token packages, never markup.
+
 A site theme contains: global styles, header and footer, templates (home, product, category/collection,
 search, cart, checkout, account pages, blog list and post, static page, 404), demo pages and demo
 content, fonts and images. A workspace can:

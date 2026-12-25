@@ -13,7 +13,7 @@ Files stay where they are for now: `MODULE_STANDARD.md` alone has ~280 inbound r
 - [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) — the product requirements document
 - [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) — where the product is going
 - [srs/00_MASTER_INDEX.md](srs/00_MASTER_INDEX.md) — requirements, one SRS per industry phase
-- [decisions/](decisions/) — architecture decision records (ADR-001 through ADR-020; 013 was never used)
+- [decisions/](decisions/) — architecture decision records (ADR-001 through ADR-021; 013 was never used)
 - [deploy-homie.md](deploy-homie.md) — deploying to the production server
 - [homie-maintenance.md](homie-maintenance.md) — the production server: backups, health checks, housekeeping
 
@@ -43,6 +43,11 @@ The canon. Code, reviews and designs are measured against these.
 
 ## Studio and websites
 
+- [decisions/ADR-021-section-types-themes-and-one-editor.md](decisions/ADR-021-section-types-themes-and-one-editor.md) — the contract for public sites: section types with variants, themes, motion, the public runtime, one editor (supersedes parts of ADR-015, ADR-017 and ADR-020)
+- [blocks/PLAN.md](blocks/PLAN.md) — milestones and PR-sized slices for ADR-021
+- [blocks/CATALOGUE.md](blocks/CATALOGUE.md) — every section type and variant from the four reference sites
+- [blocks/ERP-GAPS.md](blocks/ERP-GAPS.md) — what the ERP must add for those sites, with the three activity packages
+- [blocks/SYSTEM-REVIEW.md](blocks/SYSTEM-REVIEW.md) — ranked review of the current system: mistakes, risks, fixes
 - [studio-gap-register.md](studio-gap-register.md) — Studio gap register
 - [studio-allwirya-recreation-gaps.md](studio-allwirya-recreation-gaps.md) — allwirya.live recreation: capability map and gaps
 - [studio-render-parity-checkpoint.md](studio-render-parity-checkpoint.md) — render parity checkpoint

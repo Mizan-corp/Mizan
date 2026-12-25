@@ -1,6 +1,11 @@
 # ADR-020: Storefront blocks and theme tokens for public sites
 
 ## Status
+**Partly superseded on 2026-12-25 by [ADR-021](ADR-021-section-types-themes-and-one-editor.md)** (its D20 lists each part). Kept: D2 (derived tokens with
+contrast guarantees, extended), P2-D1, P2-D2 until the per-record flag replaces the lists, P2-D4, P2-D5,
+P2-D7's principle, and the Phase 2 fixes from the owner trial except the hash-pinned share script.
+Superseded parts are marked below.
+
 Accepted 2026-12-23. The owner compared the site Mizan builds with allwirya.live and judged the
 blocks and the design «سيئين جدا جدا جدا». He approved the storefront block system from the
 clickable mockup (`mizan-redesign/storefront-blocks/`: GAP, REQUIREMENTS, SYSTEM, BLOCKS, MODULES,
@@ -49,6 +54,10 @@ Facts from master `f83f561a`.
 ## Decision
 
 ### The system (all phases)
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D10 and D2–D4 (25 Dec 2026)** for two rules: "nothing needs JavaScript" becomes "every action works
+without JavaScript; a first-party runtime enhances it", and owners compose sections instead of layout
+primitives. The phase table is replaced by [PLAN.md](../blocks/PLAN.md).
+
 Storefront blocks are **composite, data-bound blocks**:
 
 - The block owns its markup and receives typed records from module providers.
@@ -71,6 +80,8 @@ shipping working blocks end to end:
 ### Phase 1
 
 #### D1. One opt-in key: `storefront`
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D6 (25 Dec 2026):** themes and groups replace the opt-in; there is no legacy mode.
+
 Site settings gain one key, validated by `check_settings`:
 
 ```json
@@ -110,6 +121,8 @@ shared `platform/site/tokens.py`.
 every pair above meets its ratio. Owner colours are never refused; the derived tokens adapt.
 
 #### D3. Header, storefront shape
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D6 (25 Dec 2026):** the header becomes the `header` group section with variants.
+
 The storefront chrome reuses the header settings that exist and changes the shape:
 
 - **Desktop**, row 1: logo or name, the search (wide), icons (WhatsApp, account, cart with count),
@@ -141,6 +154,8 @@ the owner had:
 - **Canvas.** The canvas reads the same categories from `GET /site/data/shop-categories`.
 
 #### D4. Tab bar on phones
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D6 (25 Dec 2026):** the tab bar becomes the `tab-bar` group section; the derived bar is its default preset.
+
 The tab bar is `<nav class="mz-tabbar">`, fixed to the bottom under 900 px (58 px plus the safe
 area, about 7% of a 390 × 844 screen). It holds 3–5 tabs with an icon and a label; the current page
 is marked `aria-current="page"` and the cart shows its count.
@@ -157,6 +172,8 @@ With fewer than 3 tabs there is no bar. Pages that carry the tab bar reserve its
 bottom, so content is never covered.
 
 #### D5. Footer columns and the trust strip
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D6 (25 Dec 2026):** they become the `footer` and `trust-strip` group sections.
+
 In storefront mode the footer draws, in this order:
 
 1. The trust strip: `storefront.trust`, 2×2 on phones and 4 across on desktop.
@@ -180,6 +197,8 @@ the dark band:
 The trust strip stays above the footer.
 
 #### D6. `page_band` block (replaces the white title card)
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D3 (25 Dec 2026):** it becomes the `page-header` section type.
+
 `PAGE_BLOCKS["page_band"]`, category `basic`, in both manifest copies:
 
 - **settings:** `visible`, `size` (`compact` | `normal`), `surface` (`dark` | `primary` | `card`),
@@ -205,6 +224,8 @@ records. It is the page's level-1 heading.
 - `simple/titles.py` gains «حوّل كروت العناوين لشريط العنوان» for existing pages (D9).
 
 #### D7. `empty_state` block, 404 and empty states
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D3 and D6 (25 Dec 2026):** it becomes the `empty-state` section type and the `not-found` template.
+
 `PAGE_BLOCKS["empty_state"]`, category `basic`:
 
 - **settings:** `visible`, `icon` (`PAGE_ICONS`), `search` (bool: draw the site search form when
@@ -223,6 +244,8 @@ It renders an icon, the title, the text, an optional search form and up to two l
 - The cart block's empty message gets the empty-state markup.
 
 #### D8. One source for the stylesheet, one contract for the markup
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D3 and D18 (25 Dec 2026):** every preview is server-rendered; the generated Studio copy and the TypeScript chrome go.
+
 **CSS.**
 
 - The storefront rules live in one file, `platform/site/assets/storefront.css`. It is written
@@ -244,6 +267,8 @@ It renders an icon, the title, the text, an optional search form and up to two l
   English, dark and light.
 
 #### D9. Adoption and migration
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D5 (25 Dec 2026):** schema-1 pages are reset, not rendered byte for byte.
+
 There is no database migration. Every change is opt-in through `storefront.version` or through new
 blocks in a page.
 
@@ -258,6 +283,10 @@ blocks in a page.
 Rollback: switch `storefront` off (one switch) or restore a page draft. Both are ordinary edits.
 
 #### D10. Budgets and rules
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D10 and D16 (25 Dec 2026)** for the performance rules (JavaScript allowed, no CSS or HTML caps,
+performance measured against allwirya.live). The accessibility and Arabic typography rules are kept
+and extended (ADR-021 D11, D17).
+
 - **Performance:**
   - no JavaScript on the public page;
   - the storefront CSS is ≤ 16 KB raw;
@@ -317,6 +346,9 @@ v3 or v4 row still renders exactly as before: brand, specs, extra photos and the
 are read only under v5. The Simple Studio and the ERP's website switches record v5 from now on.
 
 #### P2-D3. Blocks
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D3 and D6 (25 Dec 2026):** these blocks become section types and template cores
+(`product-listing`, `product-main`, `product-rail`, `category-nav`, `hero`); the card is the shared `product-card` partial.
+
 Four new blocks (manifest category `basic`, like `cart` and `checkout`). Every one is data-bound and resolved on the server
 before rendering, the way `cart` and `checkout` are: `render_document(..., shop=...)` gets the
 records, and the block draws them. A block without data renders its inert sample (Studio) or
@@ -431,6 +463,8 @@ completes:
   collection screen comes later.
 
 #### P2-D6. The kit and adoption
+> **Superseded by [ADR-021](ADR-021-section-types-themes-and-one-editor.md) D5 and D18 (25 Dec 2026):** the kit writes schema-2 documents (`KIT_VERSION` 4).
+
 - `KIT_VERSION` 3.
   - **Shop:** `page_band` + `product_listing`.
   - **Category:** `page_band` (the category name) + `product_listing` scoped by the route.
