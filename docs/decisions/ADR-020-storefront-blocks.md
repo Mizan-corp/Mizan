@@ -452,6 +452,14 @@ one older than 30 minutes is never shown, and the nightly `idempotency_cleanup` 
 stored rather than drawn in the POST's response because the page is drawn by the visitor route from
 the GET request, and a refusal that redirects never sends the order again on reload.
 
+**A cart is not kept forever (#521).** An open cart is removed 30 days after its last change, or 90
+days when a signed-in customer last changed it (`site_carts.customer_id`, set from the session
+cookie on each add or change; signing out never clears it, and a removed customer leaves a guest's
+cart). The nightly `idempotency_cleanup` removes them in every workspace
+(`platform/site/cart_retention.py`); the items live on the row and go with it. A cart that became an
+order is never touched: its cookie opens that order's confirmation. The store kit's privacy text
+says so on a site with a cart (the 90 days only where visitors can sign in).
+
 **Owner screens:**
 - ERP Website tab «التوصيل»: zones table (name AR/EN, fee, free above, on/off, order) and pickup.
 - Simple Studio card «التوصيل» on the ready screen: the same list, in plain words.

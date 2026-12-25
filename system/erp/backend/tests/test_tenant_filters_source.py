@@ -28,6 +28,10 @@ ALLOWED = {
     "system/core/backend/app/platform/site/checkout_draft.py:UPDATE:site_carts":
         "purge_expired, the nightly cleanup (idempotency_cleanup job): clears refused checkouts' drafts "
         "older than 30 minutes, under app.bypass with no workspace bound, over every workspace",
+    "system/core/backend/app/platform/site/cart_retention.py:DELETE:site_carts":
+        "purge_abandoned, the nightly cleanup (idempotency_cleanup job, #521): removes open carts 30 "
+        "days unchanged (a signed-in customer's 90), under app.bypass with no workspace bound, over "
+        "every workspace",
     "system/core/backend/app/framework/files.py:DELETE:workspace_file_blobs":
         "delete_prefix: a deleted workspace's uploads under app.bypass, by a path prefix that names the "
         "workspace (files._prefix: t/<tenant_id>/)",

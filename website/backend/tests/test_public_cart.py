@@ -341,6 +341,28 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(update_call.args[1]["items"], f'[{{"p": "{PRODUCT}", "q": 3}}]')
         db.commit.assert_awaited()
 
+    async def test_a_signed_in_visitors_cart_names_them_and_a_guest_never_clears_it(self):
+        # #521: a customer's cart is kept 90 days, a guest's 30 (cart_retention.py), so the write
+        # records who changed it. The id is the session cookie's; signing out keeps it.
+        customer = uuid.uuid4()
+        signed_in = patch.object(pc, "_visitor", new=AsyncMock(return_value={"customer_id": customer}))
+        db = db_scripted(add_script(cart=None) + [None])  # +INSERT
+        m1, m2 = patched()
+        with m1, m2, signed_in:
+            await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, cookie=TOKEN), db)
+        insert_call = db.execute.await_args_list[-1]
+        self.assertIn("customer_id", str(insert_call.args[0]))
+        self.assertEqual(insert_call.args[1]["c"], customer)
+
+        guest = patch.object(pc, "_visitor", new=AsyncMock(return_value=None))
+        db = db_scripted(add_script(cart_row([{"p": PRODUCT, "q": 2}])) + [None])  # +UPDATE
+        m1, m2 = patched()
+        with m1, m2, guest:
+            await pc.cart_add("site", "shop", make_request(form=GOOD_ADD, cookie=TOKEN), db)
+        update_call = db.execute.await_args_list[-1]
+        self.assertIn("customer_id = COALESCE(CAST(:c AS uuid), customer_id)", str(update_call.args[0]))
+        self.assertIsNone(update_call.args[1]["c"])
+
     async def test_set_zero_removes_the_line(self):
         db = db_scripted(add_script(cart_row([{"p": PRODUCT, "q": 2}])) + [None])  # +UPDATE
         m1, m2 = patched()

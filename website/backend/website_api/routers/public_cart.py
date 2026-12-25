@@ -365,18 +365,23 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             elif qty > 0:
                 return back
 
+        # A signed-in visitor's cart is kept longer than a guest's (#521, cart_retention.py); the
+        # id comes from the session cookie's row, and signing out never makes it a guest's.
+        visitor = await _visitor(db, request, slug)
+        customer_id = visitor["customer_id"] if visitor else None
         if cart_id is None:
             if not items:
                 return back
             await db.execute(text(
-                "INSERT INTO site_carts (id, token_hash, items, updated_at)"
-                " VALUES (:id, :h, CAST(:items AS jsonb), now())"
-            ), {"id": uuid.uuid4(), "h": _token_hash(token), "items": json.dumps(items)})
+                "INSERT INTO site_carts (id, token_hash, items, customer_id, updated_at)"
+                " VALUES (:id, :h, CAST(:items AS jsonb), :c, now())"
+            ), {"id": uuid.uuid4(), "h": _token_hash(token), "items": json.dumps(items), "c": customer_id})
         else:
             await db.execute(text(
-                "UPDATE site_carts SET items = CAST(:items AS jsonb), updated_at = now()"
+                "UPDATE site_carts SET items = CAST(:items AS jsonb), updated_at = now(),"
+                " customer_id = COALESCE(CAST(:c AS uuid), customer_id)"
                 " WHERE id = :id AND status = 'open'"
-            ), {"id": cart_id, "items": json.dumps(items)})
+            ), {"id": cart_id, "items": json.dumps(items), "c": customer_id})
         await db.commit()
 
         # Land the visitor back on the record they added instead of on the page

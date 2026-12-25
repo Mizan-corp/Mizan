@@ -493,11 +493,19 @@ def build_account(answers, copy, facts, roles):
 def build_policies(answers, copy, facts, roles):
     p = _Page("policies", tuple(answers["languages"]))
     rows = [p.title_band("head")]
+    from app.platform.site.cart_retention import privacy_sentence
+
+    def body(key, entry, lang):
+        # A site with a cart says how long a cart is kept (#521).
+        if key == "privacy" and "cart" in roles:
+            return entry["body"][lang] + " " + privacy_sentence(lang, "account" in roles)
+        return entry["body"][lang]
+
     for key in ("returns", "shipping", "warranty", "privacy"):
         entry = copy["policies"][key]
         rows.append(p.band(key, [
             p.heading(key + "/title", lambda lang, e=entry: e["title"][lang]),
-            p.text(key + "/body", lambda lang, e=entry: e["body"][lang]),
+            p.text(key + "/body", lambda lang, k=key, e=entry: body(k, e, lang)),
         ], column_settings={"desktop": {"padding": "m", "background": "card", "rounded": True}, "mobile": {"padding": "s"}}))
     return p.root(rows)
 
