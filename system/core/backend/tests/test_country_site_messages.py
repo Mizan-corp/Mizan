@@ -20,7 +20,8 @@ class CheckoutPhoneTests(unittest.TestCase):
         for lang, text in (("en", EN), ("ar", AR)):
             html = render_page(checkout_tree(), lang=lang, checkout={"post_base": POST_BASE, "ordered": None},
                                cart={"error": "phone"})
-            self.assertIn(f'<p class="mz-form-error" role="alert">{text}</p>', html)
+            # Beside the phone field (sf7 trial), which the reason describes.
+            self.assertIn(f'<p class="mz-form-error mz-field-error" id="mz-f-n_chk001-phone-err">{text}</p>', html)
 
 
 class AccountPhoneTests(unittest.TestCase):
@@ -54,5 +55,10 @@ class DocumentCountryTests(unittest.TestCase):
         html = render_document(checkout_tree(), meta, lang="en", checkout={"post_base": POST_BASE, "ordered": None},
                                cart={"error": "phone"}, country="eg")
         self.assertIn(EN, html)
+        # A refused checkout's page carries the error styles (sf7 trial); a plain one does not.
+        refused = render_document(checkout_tree(), meta, lang="en", cart={"error": "phone"},
+                                  checkout={"post_base": POST_BASE, "ordered": None, "draft": None})
+        self.assertIn(".mz-form-input[aria-invalid=true]", refused)
+        self.assertNotIn(".mz-form-input[aria-invalid=true]", html)
         with self.assertRaises(KeyError):
             render_document(checkout_tree(), meta, lang="en", country="zz")

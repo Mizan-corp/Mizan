@@ -1035,6 +1035,10 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             checkout = {**checkout, "delivery": {**options, "subtotal": str(subtotal), "currency": currency,
                                                  "has_lines": bool(basket.get("lines"))}}
     from app.platform.site.render import storefront_of as _storefront_of
+    if checkout is not None and cart_error and cart_allow_data and _find_cart(tree, "checkout") is not None:
+        # A refused checkout comes back filled with what the visitor sent (sf7 trial).
+        from .public_cart import checkout_draft
+        checkout = {**checkout, "draft": await checkout_draft(db, tenant_id, cart_cookie, cart_error)}
     if checkout is not None and _find_cart(tree, "checkout") is not None:
         # After the order, its confirmation (ADR-020 P2-D3): only for the browser whose cart placed
         # it or the holder of its token, on every site. Without it the block confirms nothing, so

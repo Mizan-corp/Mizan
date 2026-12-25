@@ -225,11 +225,15 @@ async def recurring_expenses(db: AsyncSession) -> dict[str, Any]:
 
 
 async def idempotency_cleanup(db: AsyncSession) -> dict[str, Any]:
-    """Idempotency keys older than a week, in every workspace (app/framework/idempotency.py)."""
+    """Idempotency keys older than a week, in every workspace (app/framework/idempotency.py), and
+    the refused checkouts' drafts older than half an hour (app/platform/site/checkout_draft.py)."""
     from app.framework.idempotency import KEEP_DAYS, purge_old
+    from app.platform.site.checkout_draft import KEEP_MINUTES, purge_expired
 
     n = await purge_old(db)
-    return {"message": f"حُذف {n} مفتاح منع تكرار أقدم من {KEEP_DAYS} أيام", "items_processed": n}
+    drafts = await purge_expired(db)
+    return {"message": f"حُذف {n} مفتاح منع تكرار أقدم من {KEEP_DAYS} أيام، واتمسحت {drafts} بيانات طلب "
+                       f"مرفوض أقدم من {KEEP_MINUTES} دقيقة", "items_processed": n + drafts}
 
 
 async def owner_billing_reminders(db: AsyncSession) -> dict[str, Any]:
@@ -320,7 +324,8 @@ JOB_REGISTRY = {
     "idempotency_cleanup": {
         "title": "تنظيف مفاتيح منع التكرار القديمة",
         "title_en": "Idempotency keys clean-up",
-        "description": "حذف مفاتيح منع تكرار العمليات (إعادة الإرسال) التي مضى عليها أكثر من 7 أيام",
+        "description": "حذف مفاتيح منع تكرار العمليات (إعادة الإرسال) التي مضى عليها أكثر من 7 أيام، "
+                       "ومسح بيانات الطلبات المرفوضة في صفحة إتمام الطلب بعد نص ساعة",
         "cron": "15 2 * * *",
         "handler": idempotency_cleanup,
     },

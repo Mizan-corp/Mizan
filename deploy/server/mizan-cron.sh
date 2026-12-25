@@ -10,7 +10,8 @@
 #   nightly     auto_close_shifts generate_daily_metrics_digest purge_removed_module_data measure_storage
 #               accounting_reconciliation                      (the ledger against the balances, ADR-014 D8)
 #               recurring_expenses                             (the next draft of each recurring expense, FIN-9)
-#               idempotency_cleanup                            (Idempotency-Key answers older than 7 days)
+#               idempotency_cleanup                            (Idempotency-Key answers older than 7 days;
+#                                                              refused checkouts' drafts older than 30 minutes)
 #   weekly      cleanup_system_stale_data
 #   daily       owner_billing_reminders                        (trial and renewal emails to owners, #72)
 # Each job is a POST to the API on loopback (no Cloudflare, no second machine), authenticated by

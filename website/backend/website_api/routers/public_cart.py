@@ -109,6 +109,47 @@ _CART_WITH_ORDER = (
     " LEFT JOIN storefront_orders o ON o.tenant_id = c.tenant_id AND o.order_number = c.order_number")
 
 
+_DELIVERY_VALUE = re.compile(r"pickup|zone:[0-9a-f-]{36}")
+# The refusals the checkout form answers next to a field or above it (render.py `_checkout_error`).
+CHECKOUT_REFUSALS = frozenset({"name", "phone", "address", "zone", "checkout_stock", "busy"})
+
+
+def _draft(name: str, phone: str, address: str, notes: str, delivery) -> dict:
+    """The checkout's fields as the visitor sent them, each within its form limit."""
+    out = {"name": name, "phone": phone[:_PHONE_MAX], "address": address, "notes": notes}
+    if isinstance(delivery, str) and _DELIVERY_VALUE.fullmatch(delivery):
+        out["delivery"] = delivery
+    return {k: v for k, v in out.items() if v}
+
+
+async def _keep_draft(db: AsyncSession, tid, token: str, draft: dict) -> None:
+    """Keep `draft` on the visitor's open cart (their cookie's), for the refused form to show."""
+    from app.platform.site import checkout_draft as drafts
+    try:
+        await bind_tenant(db, tid)
+        await drafts.keep(db, tid, _token_hash(token), draft)
+        await db.commit()
+    except Exception:  # the form comes back empty, as before: never a failed refusal
+        await db.rollback()
+
+
+async def checkout_draft(db: AsyncSession, tid, cookie_token, reason) -> dict | None:
+    """What the visitor typed into the checkout when it refused `reason`, for the form to show
+    again: only for the browser holding the cart's cookie, only with that refusal on the page,
+    once (reading it clears it) and never after half an hour (platform/site/checkout_draft.py).
+    The values are the visitor's own: the form escapes them like any value."""
+    from app.platform.site import checkout_draft as drafts
+    if reason not in CHECKOUT_REFUSALS or not isinstance(cookie_token, str) or not _CART_TOKEN_RE.fullmatch(cookie_token):
+        return None
+    raw = await drafts.take(db, tid, _token_hash(cookie_token))
+    await db.commit()
+    await bind_tenant(db, tid)
+    if not isinstance(raw, dict) or raw.get("error") != reason:
+        return None
+    limits = {"name": _NAME_MAX, "phone": _PHONE_MAX, "address": _TEXT_MAX, "notes": _TEXT_MAX, "delivery": 41}
+    return {k: v for k, v in raw.items() if k in limits and isinstance(v, str) and len(v) <= limits[k]}
+
+
 def _ordered(cart) -> str:
     """The confirmation's query for a converted cart: its order's code, and its token when known."""
     token = getattr(cart, "access_token", None)
@@ -497,28 +538,38 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     phone = (values.get("phone") or "").strip()
     address = (values.get("address") or "").strip()[:_TEXT_MAX]
     notes = (values.get("notes") or "").strip()[:_TEXT_MAX]
-    # Phone is required (the merchant calls to confirm, matching the COD flow)
-    # and must fit the model's column whole: a silently truncated phone number
-    # is a wrong number.
-    if not name or not phone or len(phone) > _PHONE_MAX:
-        raise HTTPException(400, "Invalid checkout submission")
 
     row = await _activation(db, host, slug, page_path)
     if row is None or row.tstatus != "active":
         raise _not_found()
+    token = request.cookies.get(_CART_COOKIE)
+    if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):
+        return back
+    # What the visitor typed, kept on their own cart when the order is refused so the form comes
+    # back filled (sf7 trial): these five fields only, never the honeypot or anything else posted.
+    draft = _draft(name, phone, address, notes, values.get("delivery"))
+
+    async def refuse(reason: str) -> RedirectResponse:
+        await db.rollback()
+        await _keep_draft(db, row.tid, token, {**draft, "error": reason})
+        return back_to(f"cart_error={reason}")
+
+    # Name and phone are required (the merchant calls to confirm, matching the COD flow); the
+    # phone must fit the model's column whole: a silently truncated phone number is a wrong number.
+    if not name:
+        return await refuse("name")
+    if not phone or len(phone) > _PHONE_MAX:
+        return await refuse("phone")
     # One shape for every way of writing the number, by the workspace's country profile (E1-03);
     # a number it refuses goes back to the form, which says what to write.
     phone = country_phone.normalize(phone, countries.known(getattr(row, "country", None)))
     if phone is None:
-        return back_to("cart_error=phone")
+        return await refuse("phone")
 
-    token = request.cookies.get(_CART_COOKIE)
-    if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):
-        return back
     token_key = f"token:{_token_hash(token)}"
     if not await ratelimit.allow(f"checkout:{token_key}", _CART_RATE_WINDOW_SECONDS,
                                  _CHECKOUT_RATE_MAX_REQUESTS, lambda: _checkout_rate_ok(token_key)):
-        return back
+        return await refuse("busy")
 
     try:
         await bind_tenant(db, row.tid)
@@ -544,7 +595,8 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
         # Claim the cart before creating anything: the conditional update is
         # what makes a racing double-submit convert exactly one cart.
         claimed = (await db.execute(text(
-            "UPDATE site_carts SET status = 'converted', updated_at = now()"
+            "UPDATE site_carts SET status = 'converted', checkout_draft = NULL, checkout_draft_at = NULL,"
+            " updated_at = now()"
             " WHERE id = :id AND status = 'open'"
         ), {"id": cart.id})).rowcount
         if not claimed:
@@ -598,11 +650,10 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             from app.activities.general.modules.inventory.storefront import stock as stock_rules
             available, allow_backorder = await stock_rules.stock_state(db, row.tid, product_id)
             if stock_rules.exceeds_available(available, i["q"], allow_backorder):
-                await db.rollback()
                 # The checkout is what refused here, and the checkout form is the
                 # only block that says so: its own code keeps the notice from
                 # also landing above an add button on the same page.
-                return back_to("cart_error=checkout_stock")
+                return await refuse("checkout_stock")
             # The product's name and its English name, as the order keeps its zone's (E1-06): the
             # confirmation, the shop's screens and the books each show their own language's.
             names = item.get("names") if isinstance(item.get("names"), dict) else {}
@@ -623,11 +674,9 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
         options = await checkout_options(db)
         charge = delivery_charge(options, values.get("delivery"), subtotal)
         if charge is None:
-            await db.rollback()
-            return back_to("cart_error=zone")
+            return await refuse("zone")
         if options is not None and charge["type"] == "delivery" and not address:
-            await db.rollback()
-            return back_to("cart_error=address")
+            return await refuse("address")
 
         from app.activities.general.modules.storefront import service as orders
         from app.activities.general.modules.storefront.models import (

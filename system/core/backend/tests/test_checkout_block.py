@@ -62,6 +62,75 @@ class CheckoutBlockTests(unittest.TestCase):
         self.assertIn('role="alert"', html)
         self.assertIn("The requested quantity is more than we have in stock.", html)
 
+    # ── sf7 trial: a refused checkout comes back filled, the reason beside its field ──────────
+
+    DRAFT = {"name": "منى", "phone": "+447911123456", "address": "شارع الجيش", "notes": "اتصل قبلها",
+             "delivery": "pickup"}
+    DELIVERY = {"zones": [{"id": "d4e297df-65df-7b46-c867-f75291939f82", "name": "داخل السويس", "fee": "50.00",
+                           "charge": "50.00"}],
+                "pickup": {"enabled": True, "address": "المحل", "address_en": None}, "subtotal": "100.00",
+                "currency": "EGP", "has_lines": True}
+
+    def refused(self, error, draft=None, lang="ar", **more):
+        checkout = {"post_base": POST_BASE, "ordered": None, "draft": self.DRAFT if draft is None else draft, **more}
+        return render_page(checkout_tree(), lang=lang, checkout=checkout, cart={"error": error})
+
+    def test_a_refused_phone_keeps_everything_the_visitor_typed(self):
+        html = self.refused("phone", delivery=self.DELIVERY)
+        self.assertIn('name="name" type="text" maxlength="128" required value="منى"', html)
+        self.assertIn('value="+447911123456"', html)
+        self.assertIn('name="address" maxlength="1000" rows="3">شارع الجيش</textarea>', html)
+        self.assertIn('name="notes" maxlength="1000" rows="3">اتصل قبلها</textarea>', html)
+        # Pickup stays chosen; it was reset to the first zone before.
+        self.assertRegex(html, r'name="delivery" value="pickup" required checked')
+        self.assertNotRegex(html, r'value="zone:[^"]+" required checked')
+
+    def test_the_reason_sits_beside_its_field_which_takes_the_focus(self):
+        html = self.refused("phone")
+        field = "mz-f-n_chk001-phone"
+        self.assertIn(f'maxlength="32" required aria-invalid="true" aria-describedby="{field}-err" autofocus', html)
+        self.assertIn(f'<p class="mz-form-error mz-field-error" id="{field}-err">اكتب رقم موبايل مصري', html)
+        self.assertEqual(html.count("autofocus"), 1)
+        self.assertEqual(html.count('aria-invalid="true"'), 1)
+        # One short line on top for screen readers, linking to the field.
+        self.assertIn(f'<div class="mz-form-error mz-form-summary" role="alert">الطلب ما اتبعتش. راجع: '
+                      f'<a href="#{field}">رقم الهاتف</a></div>', html)
+        self.assertEqual(html.count('role="alert"'), 1)
+        en = self.refused("phone", lang="en")
+        self.assertIn('Your order wasn&#x27;t sent. Check: <a href="#mz-f-n_chk001-phone">Phone</a>', en)
+        self.assertIn("Enter an Egyptian mobile number", en)
+
+    def test_each_refusal_points_at_its_own_field(self):
+        for error, field, text in (("name", "name", "Write your name."),
+                                   ("address", "address", "Write the address we deliver to.")):
+            html = self.refused(error, lang="en")
+            self.assertIn(f'aria-describedby="mz-f-n_chk001-{field}-err" autofocus', html, error)
+            self.assertIn(f'id="mz-f-n_chk001-{field}-err">{text}</p>', html, error)
+        html = self.refused("zone", lang="en", delivery=self.DELIVERY)
+        self.assertIn('<fieldset class="mz-form-field mz-delivery" role="radiogroup" aria-invalid="true" '
+                      'aria-describedby="mz-f-n_chk001-delivery-err">', html)
+        self.assertRegex(html, r'value="pickup" required checked autofocus')
+        self.assertIn('<a href="#mz-f-n_chk001-delivery-0">How you get it</a>', html)
+        # The order as a whole: the line on top, no field marked.
+        for error, text in (("checkout_stock", "more than we have in stock"), ("busy", "Wait a minute")):
+            html = self.refused(error, lang="en")
+            self.assertIn('<p class="mz-form-error" role="alert">', html, error)
+            self.assertIn(text, html, error)
+            self.assertNotIn("aria-invalid", html, error)
+            self.assertIn('value="منى"', html, error)
+
+    def test_a_draft_is_escaped_like_any_value(self):
+        html = self.refused("phone", draft={"name": 'A"><script>x</script>', "address": "</textarea><b>x</b>"})
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("</textarea><b>", html)
+        self.assertIn("&lt;/textarea&gt;&lt;b&gt;x&lt;/b&gt;", html)
+
+    def test_without_a_refusal_nothing_is_marked(self):
+        html = render_page(checkout_tree(), lang="en", checkout={"post_base": POST_BASE, "ordered": None})
+        self.assertNotIn("aria-invalid", html)
+        self.assertNotIn("autofocus", html)
+        self.assertNotIn(".mz-form-summary", html)
+
     def test_the_checkout_does_not_answer_an_add_refusal(self):
         # An add refusal belongs next to the add button; the checkout form stays
         # quiet so the page says the sentence once.

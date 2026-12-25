@@ -57,6 +57,46 @@ describe("Website tab delivery", () => {
     expect(await within(section).findByText("محافظة السويس")).toBeTruthy();
   });
 
+  it("a governorate never renames a zone the owner named (sf7 trial)", async () => {
+    setUILang("ar");
+    const INSIDE = { ...SUEZ, name: "داخل السويس", name_en: "Inside Suez" };
+    state.get.mockResolvedValue({ ...NONE, zones: [INSIDE] });
+    state.country.mockResolvedValue(EGYPT);
+    state.updateZone.mockResolvedValue({ ...NONE, zones: [{ ...INSIDE, region: "EG-SUZ" }] });
+    render(<WebsiteDelivery apiBase="/api" />);
+    const section = await screen.findByRole("region", { name: "التوصيل" });
+    fireEvent.click(await within(section).findByRole("button", { name: /عدّل|تعديل/ }));
+    const name = () => (within(section).getByLabelText("اسم المنطقة") as HTMLInputElement).value;
+    const nameEn = () => (within(section).getByLabelText("الاسم بالإنجليزي (اختياري)") as HTMLInputElement).value;
+    fireEvent.change(await within(section).findByLabelText("المحافظة"), { target: { value: "EG-SUZ" } });
+    expect([name(), nameEn()]).toEqual(["داخل السويس", "Inside Suez"]);
+    fireEvent.click(within(section).getByRole("button", { name: "حفظ المنطقة" }));
+    await waitFor(() => expect(state.updateZone).toHaveBeenCalledWith("z1", expect.objectContaining({
+      region: "EG-SUZ", name: "داخل السويس", name_en: "Inside Suez" })));
+  });
+
+  it("fills only the empty name, and follows a governorate it filled", async () => {
+    setUILang("ar");
+    state.get.mockResolvedValue(NONE);
+    state.country.mockResolvedValue(EGYPT);
+    render(<WebsiteDelivery apiBase="/api" />);
+    const section = await screen.findByRole("region", { name: "التوصيل" });
+    fireEvent.click(within(section).getByRole("button", { name: /منطقة توصيل/ }));
+    const pick = await within(section).findByLabelText("المحافظة");
+    const name = within(section).getByLabelText("اسم المنطقة") as HTMLInputElement;
+    const nameEn = within(section).getByLabelText("الاسم بالإنجليزي (اختياري)") as HTMLInputElement;
+    // An English name of the owner's own stays; the empty Arabic one takes the governorate's.
+    fireEvent.change(nameEn, { target: { value: "Suez downtown" } });
+    fireEvent.change(pick, { target: { value: "EG-SUZ" } });
+    expect([name.value, nameEn.value]).toEqual(["السويس", "Suez downtown"]);
+    // The name the governorate gave follows the next governorate; the owner's own doesn't.
+    fireEvent.change(pick, { target: { value: "EG-C" } });
+    expect([name.value, nameEn.value]).toEqual(["القاهرة", "Suez downtown"]);
+    // Back to an area of the owner's own: the names stay as they are.
+    fireEvent.change(pick, { target: { value: "" } });
+    expect([name.value, nameEn.value]).toEqual(["القاهرة", "Suez downtown"]);
+  });
+
   it("works without the profile: the zone is the owner's own area", async () => {
     setUILang("ar");
     state.get.mockResolvedValue(NONE);
