@@ -10,12 +10,17 @@ import { Input } from "@/components/kit/input";
 import { Badge } from "@/components/kit/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
+import { useUILang } from "@app/platform/site/studio/uiStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import { inLang } from "./websiteStrings";
 import {
   EMPTY_ZONE, createDeliveryClient, daysText, feeText, summaryText, zoneDraft, zoneProblem,
   type CountryProfile, type DeliveryView, type Pickup, type ZoneDraft,
 } from "@app/platform/site/simple/deliveryModel";
 
 export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
+  const lang = useUILang();
+  const en = lang === "en";
   const client = useMemo(() => createDeliveryClient({ baseUrl: apiBase }), [apiBase]);
   const [view, setView] = useState<DeliveryView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -30,7 +35,7 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
     client.get().then((v) => { setView(v); setPickup(v.pickup); }).catch(() => setFailed(true));
     client.country().then(setCountry).catch(() => setCountry(null));
   }, [client]);
-  const regionName = (id: string | null | undefined) => country?.regions.find((r) => r.id === id)?.ar;
+  const regionName = (id: string | null | undefined) => country?.regions.find((r) => r.id === id)?.[lang];
   const pickRegion = (draft: ZoneDraft, id: string): ZoneDraft => {
     const r = country?.regions.find((x) => x.id === id);
     const was = country?.regions.find((x) => x.id === draft.region);
@@ -45,11 +50,11 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
   async function run(task: () => Promise<DeliveryView>) {
     setBusy(true); setError("");
     try { const v = await task(); setView(v); setPickup(v.pickup); return true; }
-    catch (e) { setError(e instanceof SiteApiError && e.detail ? e.detail : "ما اتحفظش. جرّب تاني."); return false; }
+    catch (e) { setError(e instanceof SiteApiError && e.detail ? e.detail : t("ما اتحفظش. جرّب تاني.")); return false; }
     finally { setBusy(false); }
   }
   if (failed) return null;
-  if (!view || !pickup) return <section aria-label="التوصيل"><p role="status" className="text-sm text-muted-foreground">بنحمّل التوصيل…</p></section>;
+  if (!view || !pickup) return <section aria-label={t("التوصيل")}><p role="status" className="text-sm text-muted-foreground">{t("بنحمّل التوصيل…")}</p></section>;
   const problem = editing ? zoneProblem(editing.draft) : null;
   const move = (i: number, by: -1 | 1) => {
     const ids = view.zones.map((z) => z.id); const j = i + by;
@@ -64,38 +69,45 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
     <section aria-labelledby="website-delivery-title" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 id="website-delivery-title" className="text-lg font-semibold">التوصيل</h2>
+          <h2 id="website-delivery-title" className="text-lg font-semibold">{t("التوصيل")}</h2>
           <p className="m-0 text-sm text-muted-foreground">{summaryText(view)}</p>
         </div>
-        {!editing && <Button type="button" variant="outline" onClick={() => setEditing({ id: null, draft: EMPTY_ZONE })}><Plus data-icon="inline-start" /> منطقة توصيل</Button>}
+        {!editing && <Button type="button" variant="outline" onClick={() => setEditing({ id: null, draft: EMPTY_ZONE })}><Plus data-icon="inline-start" /> {t("منطقة توصيل")}</Button>}
       </div>
       {view.zones.length > 0 && (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>المنطقة</TableHead>
-              <TableHead>المصاريف</TableHead>
-              <TableHead className="hidden sm:table-cell">الحالة</TableHead>
-              <TableHead className="text-end">تعديل</TableHead>
+              <TableHead>{t("المنطقة")}</TableHead>
+              <TableHead>{t("المصاريف")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("الحالة")}</TableHead>
+              <TableHead className="text-end">{t("تعديل")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {view.zones.map((z, i) => (
+            {view.zones.map((z, i) => {
+              // In English the zone's English name leads and its Arabic one (the `name` field) follows.
+              const shown = (en && z.name_en) || z.name;
+              return (
               <TableRow key={z.id}>
-                <TableCell><span className="font-medium me-2">{z.name}</span>{z.name_en && <span className="text-xs text-muted-foreground" dir="ltr">{z.name_en}</span>}
-                  {regionName(z.region) && <span className="block text-xs text-muted-foreground">محافظة {regionName(z.region)}</span>}</TableCell>
-                <TableCell>{feeText(z)}{daysText(z.days_min, z.days_max, "ar") && <span className="block text-xs text-muted-foreground">{daysText(z.days_min, z.days_max, "ar")}</span>}</TableCell>
-                <TableCell className="hidden sm:table-cell"><Badge variant={z.active ? "default" : "secondary"}>{z.active ? "شغّالة" : "مقفولة"}</Badge></TableCell>
+                <TableCell>
+                  {en && z.name_en
+                    ? <><span className="font-medium me-2">{z.name_en}</span><span className="text-xs text-muted-foreground" lang="ar" dir="rtl">{z.name}</span></>
+                    : <><span className="font-medium me-2" lang={en ? "ar" : undefined}>{z.name}</span>{z.name_en && <span className="text-xs text-muted-foreground" dir="ltr">{z.name_en}</span>}</>}
+                  {regionName(z.region) && <span className="block text-xs text-muted-foreground">{tf("محافظة {region}", { region: regionName(z.region) ?? "" })}</span>}</TableCell>
+                <TableCell>{feeText(z)}{daysText(z.days_min, z.days_max, lang) && <span className="block text-xs text-muted-foreground">{daysText(z.days_min, z.days_max, lang)}</span>}</TableCell>
+                <TableCell className="hidden sm:table-cell"><Badge variant={z.active ? "default" : "secondary"}>{z.active ? t("شغّالة") : inLang("مقفولة", "Off")}</Badge></TableCell>
                 <TableCell className="text-end">
                   <div className="inline-flex items-center gap-1">
-                    <Button type="button" size="sm" variant="ghost" aria-label={`«${z.name}» لفوق`} disabled={busy || i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
-                    <Button type="button" size="sm" variant="ghost" aria-label={`«${z.name}» لتحت`} disabled={busy || i === view.zones.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
-                    <Button type="button" size="sm" variant="ghost" aria-label={`عدّل «${z.name}»`} onClick={() => setEditing({ id: z.id, draft: zoneDraft(z) })}><Pencil /></Button>
-                    <Button type="button" size="sm" variant="ghost" aria-label={`امسح «${z.name}»`} disabled={busy} onClick={() => void run(() => client.deleteZone(z.id))}><Trash2 /></Button>
+                    <Button type="button" size="sm" variant="ghost" aria-label={tf("«{zone}» لفوق", { zone: shown })} disabled={busy || i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
+                    <Button type="button" size="sm" variant="ghost" aria-label={tf("«{zone}» لتحت", { zone: shown })} disabled={busy || i === view.zones.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
+                    <Button type="button" size="sm" variant="ghost" aria-label={tf("عدّل «{zone}»", { zone: shown })} onClick={() => setEditing({ id: z.id, draft: zoneDraft(z) })}><Pencil /></Button>
+                    <Button type="button" size="sm" variant="ghost" aria-label={tf("امسح «{zone}»", { zone: shown })} disabled={busy} onClick={() => void run(() => client.deleteZone(z.id))}><Trash2 /></Button>
                   </div>
                 </TableCell>
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       )}
@@ -103,49 +115,49 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
         <form className="grid gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-2"
               onSubmit={(e) => { e.preventDefault(); if (!problem) void run(() => editing.id ? client.updateZone(editing.id, editing.draft) : client.addZone(editing.draft)).then((ok) => ok && setEditing(null)); }}>
           {country && country.regions.length > 0 && (
-            <label className="flex flex-col gap-1 text-sm sm:col-span-2">{country.regions_label.ar}
+            <label className="flex flex-col gap-1 text-sm sm:col-span-2">{country.regions_label[lang]}
               <select className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm" value={editing.draft.region ?? ""}
                       onChange={(e) => setEditing({ ...editing, draft: pickRegion(editing.draft, e.target.value) })}>
-                <option value="">منطقة من عندك</option>
-                {country.regions.map((r) => <option key={r.id} value={r.id}>{r.ar}</option>)}
+                <option value="">{t("منطقة من عندك")}</option>
+                {country.regions.map((r) => <option key={r.id} value={r.id}>{r[lang]}</option>)}
               </select></label>
           )}
-          <label className="flex flex-col gap-1 text-sm">اسم المنطقة
+          <label className="flex flex-col gap-1 text-sm">{t("اسم المنطقة")}
             <Input value={editing.draft.name} maxLength={128} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name: e.target.value } })} /></label>
-          <label className="flex flex-col gap-1 text-sm">الاسم بالإنجليزي (اختياري)
+          <label className="flex flex-col gap-1 text-sm">{t("الاسم بالإنجليزي (اختياري)")}
             <Input dir="ltr" value={editing.draft.name_en} maxLength={128} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name_en: e.target.value } })} /></label>
-          <label className="flex flex-col gap-1 text-sm">مصاريف التوصيل (ج.م)
+          <label className="flex flex-col gap-1 text-sm">{t("مصاريف التوصيل (ج.م)")}
             <Input dir="ltr" inputMode="decimal" value={editing.draft.fee} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, fee: e.target.value } })} /></label>
-          <label className="flex flex-col gap-1 text-sm">مجاني من (اختياري)
+          <label className="flex flex-col gap-1 text-sm">{t("مجاني من (اختياري)")}
             <Input dir="ltr" inputMode="decimal" value={editing.draft.free_above} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, free_above: e.target.value } })} /></label>
-          <label className="flex flex-col gap-1 text-sm">بيوصل في (أقل عدد أيام، اختياري)
+          <label className="flex flex-col gap-1 text-sm">{t("بيوصل في (أقل عدد أيام، اختياري)")}
             <Input dir="ltr" inputMode="numeric" value={editing.draft.days_min ?? ""} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, days_min: e.target.value } })} /></label>
-          <label className="flex flex-col gap-1 text-sm">لحد (أكتر عدد أيام، اختياري)
+          <label className="flex flex-col gap-1 text-sm">{t("لحد (أكتر عدد أيام، اختياري)")}
             <Input dir="ltr" inputMode="numeric" value={editing.draft.days_max ?? ""} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, days_max: e.target.value } })} /></label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={editing.draft.active} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, active: e.target.checked } })} />
-            شغّالة (بتظهر للعميل وهو بيطلب)</label>
+            {t("شغّالة (بتظهر للعميل وهو بيطلب)")}</label>
           <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit" disabled={busy || !!problem}>حفظ المنطقة</Button>
-            <Button type="button" variant="ghost" onClick={() => setEditing(null)}>إلغاء</Button>
+            <Button type="submit" disabled={busy || !!problem}>{t("حفظ المنطقة")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t("إلغاء")}</Button>
           </div>
           {problem && editing.draft.name && <p role="alert" className="m-0 text-sm text-destructive sm:col-span-2">{problem}</p>}
         </form>
       )}
       <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
-        <legend className="px-1 text-sm font-semibold">الاستلام من المحل</legend>
+        <legend className="px-1 text-sm font-semibold">{t("الاستلام من المحل")}</legend>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={pickup.enabled} onChange={(e) => setPickup({ ...pickup, enabled: e.target.checked })} />
-          العميل يقدر يستلم من المحل من غير مصاريف توصيل</label>
+          {t("العميل يقدر يستلم من المحل من غير مصاريف توصيل")}</label>
         {pickup.enabled && (
           <div className="grid gap-2 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm">عنوان المحل
+            <label className="flex flex-col gap-1 text-sm">{t("عنوان المحل")}
               <Input value={pickup.address ?? ""} maxLength={300} onChange={(e) => setPickup({ ...pickup, address: e.target.value })} /></label>
-            <label className="flex flex-col gap-1 text-sm">العنوان بالإنجليزي (اختياري)
+            <label className="flex flex-col gap-1 text-sm">{t("العنوان بالإنجليزي (اختياري)")}
               <Input dir="ltr" value={pickup.address_en ?? ""} maxLength={300} onChange={(e) => setPickup({ ...pickup, address_en: e.target.value })} /></label>
           </div>
         )}
-        {pickupDirty && <Button type="button" className="self-start" disabled={busy || (pickup.enabled && !(pickup.address ?? "").trim())} onClick={() => void run(() => client.putPickup(pickup))}>حفظ الاستلام</Button>}
+        {pickupDirty && <Button type="button" className="self-start" disabled={busy || (pickup.enabled && !(pickup.address ?? "").trim())} onClick={() => void run(() => client.putPickup(pickup))}>{t("حفظ الاستلام")}</Button>}
       </fieldset>
       {error && <p role="alert" className="m-0 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
     </section>

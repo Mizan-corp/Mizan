@@ -161,7 +161,7 @@ describe("WebsiteOrders", () => {
       state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
       state.updateStatus.mockRejectedValue(new SiteApiError(403, "ليس لديك صلاحية لهذه العملية"));
       render(<WebsiteOrders apiBase="/api" />);
-      fireEvent.change(await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" }), { target: { value: "cancelled" } });
+      fireEvent.change(await screen.findByRole("combobox", { name: "Order WEB-1001 status" }), { target: { value: "cancelled" } });
       const ask = await screen.findByRole("group", { name: "Cancel the order" });
       expect(within(ask).getByLabelText("Reason for cancelling (optional)")).toBeTruthy();
       fireEvent.click(within(ask).getByRole("button", { name: "Yes, cancel it" }));
@@ -319,7 +319,7 @@ describe("WebsiteOrders", () => {
       state.listOrders.mockResolvedValue({ items: [{ ...order, moves: [{ id: "confirmed", how: "forward" }, { id: "cancelled", how: "cancel" }] }],
         page: 1, page_size: 50, statuses: STATUSES, stages });
       render(<WebsiteOrders apiBase="/api" />);
-      const select = (await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" })) as HTMLSelectElement;
+      const select = (await screen.findByRole("combobox", { name: "Order WEB-1001 status" })) as HTMLSelectElement;
       // A stage with no English name keeps its Arabic one.
       expect(Array.from(select.options).map((o) => o.text)).toEqual(["New", "Accepted", "ملغي"]);
     } finally {
@@ -402,7 +402,8 @@ describe("WebsiteOrders", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Order WEB-1001 details" }));
       const moves = await screen.findByRole("list", { name: "Stage history" });
       const move = within(moves).getAllByRole("listitem")[0];
-      expect(move.textContent).toContain("جديد → ملغي");
+      // The stage names are English too (E1-06b); before, only the arrow was.
+      expect(move.textContent).toContain("New → Cancelled");
       expect(move.querySelector("[dir=ltr]")).toBeTruthy();
     } finally {
       setUILang("ar");

@@ -31,7 +31,7 @@ import { PageHeader } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
 import { useI18nStore } from "@/i18n";
 import { useAuth } from "@/stores/auth";
-import { syncUILang } from "@app/platform/site/studio/uiStrings";
+import { syncUILang, t, useUILang } from "@app/platform/site/studio/uiStrings";
 import { createSitePagesClient, type PageSummary } from "@app/platform/site/studio/sitePages";
 import WebsiteModuleSettings from "@app/platform/site/studio/WebsiteModuleSettings";
 import WebsiteCustomers from "./WebsiteCustomers";
@@ -41,6 +41,7 @@ import WebsiteDelivery from "./WebsiteDelivery";
 import WebsitePublishedProducts from "./WebsitePublishedProducts";
 import WebsiteSubmissions from "./WebsiteSubmissions";
 import "./website.css";
+import "./websiteStrings";
 
 const API_BASE: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
@@ -65,6 +66,7 @@ export default function WebsitePage() {
   useEffect(() => {
     syncUILang(locale);
   }, [locale]);
+  useUILang();
   const can = useAuth((s) => s.can);
   const design = can("site.design");
 
@@ -93,38 +95,38 @@ export default function WebsitePage() {
   return (
     <div className="website-module-page flex flex-col gap-8">
       <PageHeader
-        title="الموقع"
+        title={t("الموقع")}
         description={
           design
-            ? "بيانات موقعك وطلباته. دورة الصفحات كلها (إنشاء، تصميم، نشر) في Studio - بيفتح في تبويب جديد منفصل."
-            : "اللي وصلك من موقعك، على قد صلاحيات دورك."
+            ? t("بيانات موقعك وطلباته. دورة الصفحات كلها (إنشاء، تصميم، نشر) في Studio - بيفتح في تبويب جديد منفصل.")
+            : t("اللي وصلك من موقعك، على قد صلاحيات دورك.")
         }
         actions={
           design && (
             <Button type="button" variant="outline" onClick={() => openStudio()}>
               <Globe data-icon="inline-start" />
-              فتح Studio
+              {t("فتح Studio")}
             </Button>
           )
         }
       />
 
       {design && (
-        <section aria-label="صفحات الموقع" className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">صفحات الموقع</h2>
+        <section aria-label={t("صفحات الموقع")} className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">{t("صفحات الموقع")}</h2>
           {pages === null ? (
-            <p role="status" className="text-sm text-muted-foreground">بنحمّل الصفحات…</p>
+            <p role="status" className="text-sm text-muted-foreground">{t("بنحمّل الصفحات…")}</p>
           ) : pagesFailed ? (
             <p role="alert" className="flex items-center gap-3 text-sm">
-              مقدرناش نحمّل الصفحات. مفيش حاجة اتغيرت.
+              {t("مقدرناش نحمّل الصفحات. مفيش حاجة اتغيرت.")}
               <Button type="button" variant="outline" onClick={() => setPagesReload((n) => n + 1)}>
-                حاول تاني
+                {t("حاول تاني")}
               </Button>
             </p>
           ) : pages.length === 0 ? (
-            <p className="text-sm text-muted-foreground">لسه مفيش صفحات. اعمل أول صفحة من Studio.</p>
+            <p className="text-sm text-muted-foreground">{t("لسه مفيش صفحات. اعمل أول صفحة من Studio.")}</p>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul aria-label={t("الصفحات")} className="flex flex-col gap-2">
               {pages.map((page) => (
                 <li key={page.id}>
                   <button
@@ -137,8 +139,8 @@ export default function WebsitePage() {
                       <small dir="ltr" className="truncate text-muted-foreground">/{page.slug}</small>
                     </span>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                      {page.is_home ? "الصفحة الرئيسية · " : ""}
-                      {page.status === "published" ? "منشورة" : page.status === "draft" ? "مسودة" : "مؤرشفة"}
+                      {page.is_home ? `${t("الصفحة الرئيسية")} · ` : ""}
+                      {t(page.status === "published" ? "منشورة" : page.status === "draft" ? "مسودة" : "مؤرشفة")}
                       <Globe aria-hidden="true" className="size-4" />
                     </span>
                   </button>
@@ -162,8 +164,8 @@ export default function WebsitePage() {
       {design && <WebsitePublishedProducts apiBase={API_BASE} />}
 
       {design && (
-        <section aria-label="بيانات الموقع" className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">بيانات الموقع</h2>
+        <section aria-label={t("بيانات الموقع")} className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">{t("بيانات الموقع")}</h2>
           <WebsiteModuleSettings apiBase={API_BASE} onSaved={() => {}} onDirty={() => {}} />
         </section>
       )}

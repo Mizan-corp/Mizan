@@ -84,7 +84,7 @@ export function summaryText(v:DeliveryView):string{
  const on=v.zones.filter(z=>z.active);
  if(!on.length&&!v.pickup.enabled)return t('التوصيل مش متظبط: الطلبات بتتسجل من غير مصاريف توصيل.');
  const parts:string[]=[];
- if(on.length===1)parts.push(tf('التوصيل لـ «{zone}»',{zone:on[0].name}));
+ if(on.length===1)parts.push(tf('التوصيل لـ «{zone}»',{zone:(getUILang()==='en'&&on[0].name_en)||on[0].name}));
  else if(on.length>1)parts.push(tf('التوصيل لـ {n} مناطق',{n:on.length}));
  if(v.pickup.enabled)parts.push(t('الاستلام من المحل'));
  return parts.join(' · ');

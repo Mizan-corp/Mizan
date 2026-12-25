@@ -147,21 +147,24 @@ class CatalogSelectionSaveTests(unittest.IsolatedAsyncioTestCase):
 
 class CategoryChoicesTests(unittest.IsolatedAsyncioTestCase):
     """The Data panel and the category picker list subcategories too, each right under its
-    parent and named after it, since two parents may share a child's name."""
+    parent and named after it, since two parents may share a child's name. Each carries its
+    English name (#510) so the panels can show it in English mode (E1-06b); a subcategory's
+    reads "Parent › Child" in English only when both have one."""
 
     async def test_subcategories_follow_their_parent(self):
         tools, mice = UUID('66666666-6666-4666-8666-666666666666'), UUID('77777777-7777-4777-8777-777777777777')
         wired, pads = UUID('88888888-8888-4888-8888-888888888888'), UUID('99999999-9999-4999-8999-999999999999')
         db = AsyncMock()
         result = MagicMock()
-        result.all.return_value = [(wired, 'سلكي', mice), (pads, 'لوحات', mice)]
+        result.all.return_value = [(wired, 'سلكي', mice, 'Wired'), (pads, 'لوحات', mice, None)]
         db.execute.return_value = result
-        items, truncated = await rtr.category_choices(db, uuid4(), [(mice, 'ماوس'), (tools, 'أدوات')])
+        items, truncated = await rtr.category_choices(db, uuid4(), [(mice, 'ماوس', 'Mice'), (tools, 'أدوات', '')])
         self.assertFalse(truncated)
         self.assertEqual(items, [
-            {'id': str(mice), 'name': 'ماوس'},
-            {'id': str(wired), 'name': 'ماوس › سلكي', 'parent_id': str(mice)},
-            {'id': str(pads), 'name': 'ماوس › لوحات', 'parent_id': str(mice)},
-            {'id': str(tools), 'name': 'أدوات'},
+            {'id': str(mice), 'name': 'ماوس', 'name_en': 'Mice'},
+            {'id': str(wired), 'name': 'ماوس › سلكي', 'name_en': 'Mice › Wired', 'parent_id': str(mice)},
+            {'id': str(pads), 'name': 'ماوس › لوحات', 'name_en': None, 'parent_id': str(mice)},
+            {'id': str(tools), 'name': 'أدوات', 'name_en': None},
         ])
+        self.assertIn('subcategories.name_en', str(db.execute.call_args.args[0]))
         self.assertIn('subcategories.tenant_id', str(db.execute.call_args.args[0]))

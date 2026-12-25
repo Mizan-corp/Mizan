@@ -8,6 +8,8 @@ import { stockWarehouseCalls } from "@app/platform/site/simple/orderWarehouse";
 /** Money is the API's exact decimal text ("265.00"), never a float (sf5). */
 export type SiteOrderItem = {
   product_name: string;
+  /** The product's English name when the order was placed (E1-06); null when it had none. */
+  product_name_en?: string | null;
   unit_price: string;
   quantity: number;
   total_price: string;
@@ -24,6 +26,7 @@ export type SiteOrder = {
   delivery_address: string | null;
   /** The delivery zone chosen at checkout, as it was named then (ADR-020 P2-D4). */
   zone_name?: string | null;
+  zone_name_en?: string | null;
   table_number: string | null;
   notes: string | null;
   subtotal: string;

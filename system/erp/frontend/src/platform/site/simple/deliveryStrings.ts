@@ -38,8 +38,8 @@ export const DELIVERY_STRINGS:Record<string,string>={
  'اكتب اسم المنطقة.':'Write the area’s name.',
  'مصاريف التوصيل رقم، والكسور لحد قرشين.':'The delivery fee is a number, with up to two decimals.',
  '«مجاني من» رقم أكبر من صفر، أو سيبه فاضي.':'“Free from” is a number above zero, or leave it empty.',
- '{fee} ج.م':'EGP {fee}',
- '{base} · مجاني من {above} ج.م':'{base} · free from EGP {above}',
+ '{fee} ج.م':'{fee} EGP',
+ '{base} · مجاني من {above} ج.م':'{base} · free from {above} EGP',
  'التوصيل مجاني':'Free delivery',
  // sf6 trial: the pickup readiness line and the days the shop doesn't deliver.
  'اعرض مدة التجهيز للاستلام':'Show the preparation time for pickup',

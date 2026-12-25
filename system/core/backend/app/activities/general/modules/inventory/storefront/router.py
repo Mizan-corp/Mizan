@@ -78,7 +78,7 @@ async def choices(db=Depends(get_db),_=Depends(require_perm('site.design')),__=D
                          Product.image_url,Product.stock_status).where(
                 Product.tenant_id==tid,Product.is_active.is_(True))
         else:
-            query=select(model.id,model.name).where(model.tenant_id==tid)
+            query=select(model.id,model.name,model.name_en).where(model.tenant_id==tid)
         rows=(await db.execute(query.order_by(model.name,model.id).limit(201))).all()
         if kind=='products':
             items=[{'id':str(r[0]),'name':r[1],'name_en':r[2] or None,
@@ -99,15 +99,17 @@ async def category_choices(db,tid,categories):
     """Categories with their subcategories right under them: a subcategory can be
     published on its own, so the panels that choose categories list it too, named
     after its parent ("Parent › Child") because two parents may share a child's name.
-    At most 200 entries, like every other choice list."""
-    subs=(await db.execute(select(Subcategory.id,Subcategory.name,Subcategory.category_id).where(
+    Each carries its English name for English mode; a subcategory has one only when it and
+    its parent both do. At most 200 entries, like every other choice list."""
+    subs=(await db.execute(select(Subcategory.id,Subcategory.name,Subcategory.category_id,Subcategory.name_en).where(
         Subcategory.tenant_id==tid).order_by(Subcategory.name,Subcategory.id).limit(401))).all()
     children={}
     for s in subs:children.setdefault(s[2],[]).append(s)
     items=[]
     for c in categories[:200]:
-        items.append({'id':str(c[0]),'name':c[1]})
-        items+=[{'id':str(s[0]),'name':f'{c[1]} › {s[1]}','parent_id':str(c[0])} for s in children.get(c[0],[])]
+        items.append({'id':str(c[0]),'name':c[1],'name_en':c[2] or None})
+        items+=[{'id':str(s[0]),'name':f'{c[1]} › {s[1]}','name_en':f'{c[2]} › {s[3]}' if c[2] and s[3] else None,
+                 'parent_id':str(c[0])} for s in children.get(c[0],[])]
     return items[:200],len(categories)>200 or len(subs)>400 or len(items)>200
 
 async def unavailable_products(db,tid,raw,items):
