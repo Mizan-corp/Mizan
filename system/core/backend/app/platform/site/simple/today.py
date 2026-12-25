@@ -36,7 +36,7 @@ from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
-from app.platform.site.order_names import english_today, line_english, zone_english
+from app.platform.site.order_names import english_today, line_arabic, line_english, zone_english
 
 from .kit import whatsapp_digits
 
@@ -186,11 +186,11 @@ async def _stage_notes(db: AsyncSession, orders) -> dict[uuid.UUID, str]:
 
 
 def _order(o, since, stages: list[dict], names: dict[str, dict], stage_note: str | None = None,
-           english=({}, {})) -> dict:
+           english=({}, {}, {})) -> dict:
     from app.framework.stages import CLOSED
 
     # Both names of each line and of the zone (E1-06); the screen shows its language's.
-    lines = [{"name": i.product_name, "name_en": line_english(i, english[0]), "qty": i.quantity}
+    lines = [{"name": line_arabic(i, english), "name_en": line_english(i, english[0]), "qty": i.quantity}
              for i in (o.items or [])]
     path = order_path(o.status, o.delivery_type, stages)
     at = next((st for st in stages if st["id"] == o.status), None)

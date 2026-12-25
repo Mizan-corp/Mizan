@@ -410,6 +410,45 @@ describe("WebsiteOrders", () => {
     }
   });
 
+  // sf8 (English pass after #510): the server sends each line's and the zone's English name, and the
+  // ERP's list and details kept the Arabic ones on an English screen.
+  it("names the products and the zone in the screen's language", async () => {
+    const placed = { ...order, order_number: "ORD-2612-0001", delivery_type: "delivery", delivery_fee: "50.00",
+      zone_name: "داخل السويس", zone_name_en: "Inside Suez", delivery_address: "Suez, El Arbeen", items: [
+        { product_name: "ماوس لوجيتك B100 سلك", product_name_en: "Logitech B100 wired mouse", unit_price: "120.00",
+          quantity: 1, total_price: "120.00", notes: null },
+        // A product with no English name keeps its Arabic one.
+        { product_name: "كابل شاحن", product_name_en: null, unit_price: "40.00", quantity: 2, total_price: "80.00", notes: null },
+      ] };
+    const open = async () => {
+      const toggle = (await screen.findAllByRole("button", { name: /ORD-2612-0001/ })).find((b) => b.hasAttribute("aria-expanded"))!;
+      fireEvent.click(toggle);
+      return screen.findByRole("region", { name: /ORD-2612-0001/ });
+    };
+    state.listOrders.mockResolvedValue({ items: [placed], page: 1, page_size: 50, statuses: STATUSES });
+    state.history.mockResolvedValue({ items: [] });
+    setUILang("en");
+    try {
+      render(<WebsiteOrders apiBase="/api" />);
+      expect((await screen.findAllByText("Delivery to “Inside Suez”: 50 EGP")).length).toBeGreaterThan(0);
+      const details = await open();
+      expect(within(details).getByText("Logitech B100 wired mouse × 1")).toBeTruthy();
+      expect(within(details).getByText("كابل شاحن × 2")).toBeTruthy();
+      expect(within(details).getByText("Delivery to “Inside Suez”: 50 EGP")).toBeTruthy();
+      expect(details.textContent).not.toContain("ماوس لوجيتك");
+      expect(document.body.textContent).not.toContain("داخل السويس");
+    } finally {
+      setUILang("ar");
+    }
+    cleanup();
+
+    render(<WebsiteOrders apiBase="/api" />);
+    expect((await screen.findAllByText("توصيل لـ «داخل السويس»: 50 ج.م")).length).toBeGreaterThan(0);
+    const details = await open();
+    expect(within(details).getByText("ماوس لوجيتك B100 سلك × 1")).toBeTruthy();
+    expect(details.textContent).not.toContain("Logitech");
+  });
+
   it("shows the empty state when there are no orders", async () => {
     state.listOrders.mockResolvedValue({ items: [], page: 1, page_size: 50, statuses: STATUSES });
     render(<WebsiteOrders apiBase="/api" />);

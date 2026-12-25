@@ -36,7 +36,7 @@ from app.platform.auth.models.user import User
 from app.platform.settings import countries
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
-from app.platform.site.order_names import english_today, line_english, zone_english
+from app.platform.site.order_names import english_today, line_arabic, line_english, zone_english
 
 orders_router = APIRouter(prefix="/site/orders", tags=["Site orders"])
 
@@ -140,7 +140,7 @@ def _tenant_id(user: User) -> uuid.UUID:
     return tid
 
 
-def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {})) -> dict:
+def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}, {})) -> dict:
     return {
         "id": str(o.id),
         "order_number": o.order_number,
@@ -168,7 +168,7 @@ def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}
         "created_at": o.created_at.isoformat() if o.created_at else None,
         "items": [
             {
-                "product_name": itm.product_name,
+                "product_name": line_arabic(itm, english),
                 "product_name_en": line_english(itm, english[0]),
                 "unit_price": money.exact(itm.unit_price),
                 "quantity": itm.quantity,
