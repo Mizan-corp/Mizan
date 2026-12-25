@@ -11,8 +11,15 @@ export type DeliveryZone={id:string;name:string;name_en:string|null;fee:string;f
  region?:string|null;
  /** How long a delivery there takes, in days (both null: not said; 0: the same day). */
  days_min?:number|null;days_max?:number|null};
-export type Pickup={enabled:boolean;address:string|null;address_en:string|null};
-export type DeliveryView={zones:DeliveryZone[];pickup:Pickup};
+export type Pickup={enabled:boolean;address:string|null;address_en:string|null;
+ /** «اعرض مدة التجهيز للاستلام»: off, pickup says «هنبلغك لما طلبك يجهز» (absent: on). */
+ show_ready?:boolean};
+/** The weekdays the shop doesn't deliver, as the API names them. */
+export type Weekday='mon'|'tue'|'wed'|'thu'|'fri'|'sat'|'sun';
+/** Saturday first, as an Egyptian week reads. */
+export const WEEK:Weekday[]=['sat','sun','mon','tue','wed','thu','fri'];
+export const WEEKDAY_NAMES:Record<Weekday,string>={sat:'السبت',sun:'الأحد',mon:'الاتنين',tue:'التلات',wed:'الأربع',thu:'الخميس',fri:'الجمعة'};
+export type DeliveryView={zones:DeliveryZone[];pickup:Pickup;closed_days?:Weekday[]};
 /** The shop's warranty and returns lines on every product page (empty: not shown). */
 export type Promises={warranty:string|null;warranty_en:string|null;returns:string|null;returns_en:string|null};
 export const PROMISE_MAX=160;
@@ -104,7 +111,9 @@ export function createDeliveryClient(options:{baseUrl:string;fetchImpl?:FetchLik
   updateZone:(id:string,d:ZoneDraft)=>call<DeliveryView>('PUT',`/site/delivery/zones/${id}`,zoneBody(d)),
   deleteZone:(id:string)=>call<DeliveryView>('DELETE',`/site/delivery/zones/${id}`),
   orderZones:(ids:string[])=>call<DeliveryView>('PUT','/site/delivery/zones/order',{ids}),
-  putPickup:(p:Pickup)=>call<DeliveryView>('PUT','/site/delivery/pickup',{enabled:p.enabled,address:p.address||null,address_en:p.address_en||null}),
+  putPickup:(p:Pickup)=>call<DeliveryView>('PUT','/site/delivery/pickup',{enabled:p.enabled,address:p.address||null,address_en:p.address_en||null,
+   show_ready:p.show_ready!==false}),
+  putClosedDays:(days:Weekday[])=>call<DeliveryView>('PUT','/site/delivery/calendar',{closed_days:days}),
   country:()=>call<CountryProfile>('GET','/settings/country'),
   promises:()=>call<Promises>('GET','/site/delivery/promises'),
   putPromises:(p:Promises)=>call<Promises>('PUT','/site/delivery/promises',{warranty:p.warranty?.trim()||null,

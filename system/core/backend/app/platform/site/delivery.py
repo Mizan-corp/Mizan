@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import date, timedelta
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
@@ -25,6 +27,11 @@ from app.platform.auth.models.user import User
 from app.platform.site.models import SiteDeliveryZone
 
 PICKUP_KEY = "site_pickup"
+# The days of the week the shop doesn't deliver (sf6 trial): delivery dates skip them. Empty by
+# default, so the dates are calendar days from today, as allwirya.live counts them.
+CALENDAR_KEY = "site_delivery_calendar"
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # date.weekday() order
+Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 # The shop's warranty and returns lines on every product page (sf2 trial gap c), in both
 # languages; empty lines are not shown. A product's own warranty (products.warranty) wins.
 PROMISES_KEY = "site_promises"
@@ -85,6 +92,8 @@ class PromisesIn(BaseModel):
 class PickupIn(BaseModel):
     model_config = {"str_strip_whitespace": True}
     enabled: bool
+    # «اعرض مدة التجهيز للاستلام»: off, pickup says «هنبلغك لما طلبك يجهز» instead of a time.
+    show_ready: bool = True
     address: str | None = Field(None, max_length=300)
     address_en: str | None = Field(None, max_length=300)
 
@@ -92,6 +101,16 @@ class PickupIn(BaseModel):
     def _address_when_on(self):
         if self.enabled and not (self.address or self.address_en):
             raise ValueError("اكتب عنوان المحل اللي العميل هيستلم منه.")
+        return self
+
+
+class CalendarIn(BaseModel):
+    # At most six: the shop delivers on at least one day of the week.
+    closed_days: list[Weekday] = Field(default_factory=list, max_length=6)
+
+    @model_validator(mode="after")
+    def _once_each(self):
+        self.closed_days = [d for d in WEEKDAYS if d in set(self.closed_days)]
         return self
 
 
@@ -125,7 +144,36 @@ async def pickup(db: AsyncSession) -> dict:
     if not isinstance(value, dict):
         value = {}
     return {"enabled": value.get("enabled") is True, "address": value.get("address") or None,
-            "address_en": value.get("address_en") or None}
+            "address_en": value.get("address_en") or None,
+            # Absent on shops saved before the switch: on, as they behaved.
+            "show_ready": value.get("show_ready") is not False}
+
+
+async def closed_days(db: AsyncSession) -> list[str]:
+    """The weekdays the shop doesn't deliver ("fri", ...), in week order."""
+    from app.platform.settings.models import StoreSetting
+
+    raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.key == CALENDAR_KEY))
+    try:
+        value = json.loads(raw) if raw else {}
+    except (TypeError, ValueError):
+        value = {}
+    days = value.get("closed_days") if isinstance(value, dict) else None
+    days = {d for d in days if d in WEEKDAYS} if isinstance(days, list) else set()
+    return [d for d in WEEKDAYS if d in days][:6]
+
+
+async def calendar(db: AsyncSession) -> dict:
+    """What the delivery dates are counted from: today in the time zone of the workspace's country
+    profile (E1-03; Egypt: Africa/Cairo), on the platform clock, and the closed weekdays."""
+    from zoneinfo import ZoneInfo
+
+    from app.platform.settings import countries
+    from app.platform.tenancy import clock
+
+    zone = countries.profile(await countries.workspace_country(db)).get("time_zone") or clock.TZ_NAME
+    today = clock.now().astimezone(ZoneInfo(zone)).date()
+    return {"today": today.isoformat(), "closed": await closed_days(db)}
 
 
 async def promises(db: AsyncSession) -> dict:
@@ -143,7 +191,8 @@ async def promises(db: AsyncSession) -> dict:
 
 
 async def view(db: AsyncSession) -> dict:
-    return {"zones": [zone_view(z) for z in await zones(db)], "pickup": await pickup(db)}
+    return {"zones": [zone_view(z) for z in await zones(db)], "pickup": await pickup(db),
+            "closed_days": await closed_days(db)}
 
 
 async def checkout_options(db: AsyncSession, lead: dict | None = None) -> dict | None:
@@ -152,12 +201,18 @@ async def checkout_options(db: AsyncSession, lead: dict | None = None) -> dict |
 
     `lead` is how long the order takes to get ready before it can leave (`order_lead`): with it,
     each zone's days are the order's delivery window (`with_lead`), so every page that prints a
-    zone's days prints the window, and the options carry `lead` for the pickup line."""
+    zone's days prints the window, and the options carry `lead` for the pickup line.
+
+    Each zone carries the `calendar` its days are counted on, so the same zone prints dates
+    («يصلك بين الأحد، 27 ديسمبر والأربعاء، 30 ديسمبر») wherever it goes: the product page, the cart
+    line and the checkout."""
     active = await zones(db, active_only=True)
     shop = await pickup(db)
     if not active and not shop["enabled"]:
         return None
-    out = {"zones": [with_lead(zone_view(z), lead) for z in active], "pickup": shop if shop["enabled"] else None}
+    cal = await calendar(db)
+    out = {"zones": [{**with_lead(zone_view(z), lead), "calendar": cal} for z in active],
+           "pickup": shop if shop["enabled"] else None, "calendar": cal}
     if lead:
         out["lead"] = lead
     return out
@@ -175,6 +230,13 @@ async def order_lead(db: AsyncSession, tenant_id, lines) -> dict | None:
 
 PHONE_DELIVERY = ("ميعاد التوصيل بنأكده معاك في التليفون", "We confirm the delivery date with you by phone")
 PHONE_PICKUP = ("ميعاد الاستلام بنأكده معاك في التليفون", "We confirm the pickup date with you by phone")
+NOTIFY_PICKUP = ("هنبلغك لما طلبك يجهز", "We'll tell you when it's ready")
+AR_WEEKDAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
+EN_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر",
+             "نوفمبر", "ديسمبر")
+EN_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+             "November", "December")
 
 
 def _ar(lang) -> bool:
@@ -242,15 +304,90 @@ def with_lead(zone: dict, lead: dict | None) -> dict:
     return out
 
 
-def zone_days_text(zone: dict, lang: str) -> str:
-    """The days line under a zone: the window, or that the date is confirmed by phone."""
+def open_day(today: date, n: int, closed=()) -> date:
+    """The day a delivery `n` days from `today` arrives: the n-th day after today the shop
+    delivers (today itself for 0, or the next day it delivers when today is closed)."""
+    shut = {WEEKDAYS.index(d) for d in closed if d in WEEKDAYS}
+    if len(shut) >= 7:
+        shut = set()
+    d, left = today, max(int(n), 0)
+    if not left:
+        while d.weekday() in shut:
+            d += timedelta(days=1)
+        return d
+    while left:
+        d += timedelta(days=1)
+        if d.weekday() not in shut:
+            left -= 1
+    return d
+
+
+def window_dates(zone: dict) -> tuple[date, date, date] | None:
+    """(today, first day, last day) of the zone's window on its `calendar`; None when the zone
+    has no days or no calendar."""
+    cal = zone.get("calendar")
+    d = _days(zone.get("days_min"), zone.get("days_max"))
+    if not isinstance(cal, dict) or d is None:
+        return None
+    try:
+        today = date.fromisoformat(str(cal.get("today")))
+    except ValueError:
+        return None
+    closed = cal.get("closed") if isinstance(cal.get("closed"), list) else ()
+    return today, open_day(today, d[0], closed), open_day(today, d[1], closed)
+
+
+def day_name(d: date, lang: str) -> str:
+    """«الأحد، 27 ديسمبر» / "Sunday 27 December" (allwirya.live's day format)."""
+    if _ar(lang):
+        return f"{AR_WEEKDAYS[d.weekday()]}، {d.day} {AR_MONTHS[d.month - 1]}"
+    return f"{EN_WEEKDAYS[d.weekday()]} {d.day} {EN_MONTHS[d.month - 1]}"
+
+
+def dates_text(today: date, a: date, b: date, lang: str) -> str:
+    """«يصلك بين الأحد، 27 ديسمبر والأربعاء، 30 ديسمبر» / "Arrives Sunday 27 December – Wednesday
+    30 December"; one day «يصلك الأحد، 27 ديسمبر»; today «يصلك النهارده»."""
+    ar = _ar(lang)
+    if a == b == today:
+        return "يصلك النهارده" if ar else "Arrives today"
+    if a == b:
+        return f"يصلك {day_name(a, lang)}" if ar else f"Arrives {day_name(a, lang)}"
+    return (f"يصلك بين {day_name(a, lang)} و{day_name(b, lang)}" if ar
+            else f"Arrives {day_name(a, lang)} – {day_name(b, lang)}")
+
+
+def short_dates(a: date, b: date, lang: str) -> str:
+    """«27–30 ديسمبر», «30 ديسمبر – 2 يناير», "27–30 Dec"."""
+    month = (lambda d: AR_MONTHS[d.month - 1]) if _ar(lang) else (lambda d: EN_MONTHS[d.month - 1][:3])
+    if a == b:
+        return f"{a.day} {month(a)}"
+    if (a.year, a.month) == (b.year, b.month):
+        return f"{a.day}\u2013{b.day} {month(b)}"
+    return f"{a.day} {month(a)} \u2013 {b.day} {month(b)}"
+
+
+def zone_days_text(zone: dict, lang: str, short: bool = False) -> str:
+    """The days line under a zone: the dates of the window (the day count with the dates in
+    brief where space is short: the cart line), the days alone when the zone carries no
+    calendar, or that the date is confirmed by phone."""
     if zone.get("by_phone"):
         return PHONE_DELIVERY[0 if _ar(lang) else 1]
-    return days_text(zone.get("days_min"), zone.get("days_max"), lang)
+    win = window_dates(zone)
+    if win is None:
+        return days_text(zone.get("days_min"), zone.get("days_max"), lang)
+    today, a, b = win
+    if not short:
+        return dates_text(today, a, b, lang)
+    if a == b == today:
+        return "يصلك النهارده" if _ar(lang) else "Arrives today"
+    return f"{days_text((a - today).days, (b - today).days, lang)} ({short_dates(a, b, lang)})"
 
 
-def pickup_days_text(lead: dict | None, lang: str) -> str:
-    """When an order that needs `lead` can be picked up; "" when it is ready at once."""
+def pickup_days_text(lead: dict | None, lang: str, pickup: dict | None = None) -> str:
+    """When an order that needs `lead` can be picked up; "" when it is ready at once. When the
+    owner turned «اعرض مدة التجهيز للاستلام» off: «هنبلغك لما طلبك يجهز», whatever the lead."""
+    if isinstance(pickup, dict) and pickup.get("show_ready") is False:
+        return NOTIFY_PICKUP[0 if _ar(lang) else 1]
     if not lead:
         return ""
     if lead.get("unknown"):
@@ -384,14 +521,30 @@ async def delete_zone(zone_id: uuid.UUID, db: AsyncSession = Depends(get_db), us
 async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     from app.platform.settings.models import StoreSetting
 
-    value = json.dumps({"enabled": data.enabled, "address": data.address or None, "address_en": data.address_en or None},
-                       ensure_ascii=False)
+    value = json.dumps({"enabled": data.enabled, "address": data.address or None, "address_en": data.address_en or None,
+                        "show_ready": data.show_ready}, ensure_ascii=False)
     row = (await db.execute(select(StoreSetting).where(StoreSetting.key == PICKUP_KEY))).scalar_one_or_none()
     if row is None:
         db.add(StoreSetting(key=PICKUP_KEY, value=value))
     else:
         row.value = value
     await _audit(db, user, "pickup", None, json.loads(value), "الاستلام من المحل" + (" شغال" if data.enabled else " مقفول"))
+    await db.commit()
+    return await view(db)
+
+
+@delivery_router.put("/calendar")
+async def put_calendar(data: CalendarIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
+    """The weekdays the shop doesn't deliver: the delivery dates skip them."""
+    from app.platform.settings.models import StoreSetting
+
+    value = json.dumps({"closed_days": data.closed_days})
+    row = (await db.execute(select(StoreSetting).where(StoreSetting.key == CALENDAR_KEY))).scalar_one_or_none()
+    if row is None:
+        db.add(StoreSetting(key=CALENDAR_KEY, value=value))
+    else:
+        row.value = value
+    await _audit(db, user, "calendar", None, {"closed_days": data.closed_days}, "أيام من غير توصيل")
     await db.commit()
     return await view(db)
 

@@ -235,4 +235,28 @@ describe('«الضمان والاسترجاع»',()=>{
   expect(bulkDays('91','')).toBe('bad');
   expect(bulkDays('x','')).toBe('bad');
  });
+ it('shows the preparation times that are set and keeps them in the boxes (sf6 trial)',async()=>{
+  routes['GET /site/module-settings/inventory/simple/backorder']=()=>({json:{products:12,allowed:12,tracked:0,with_days:12,
+   lead_days:[{days_min:1,days_max:2,count:7},{days_min:1,days_max:3,count:5}]}});
+  routes['PUT /site/module-settings/inventory/simple/backorder']=()=>({json:{products:12,allowed:12,tracked:0,with_days:12,
+   lead_days:[{days_min:1,days_max:2,count:12}],changed:5}});
+  mount();
+  const summary=await screen.findByTestId('lead-summary');
+  expect(summary.textContent).toBe('مدة التجهيز دلوقتي: 7 منتجات 1–2 أيام · 5 منتجات 1–3 أيام · 0 من غير مدة');
+  const [from,to]=screen.getAllByRole('textbox').filter(x=>(x as HTMLInputElement).inputMode==='numeric') as HTMLInputElement[];
+  expect([from.value,to.value]).toEqual(['1','2']);
+  expect(screen.getByRole('note').textContent).toContain('حتى الـ 5 اللي مدتهم مختلفة');
+  fireEvent.click(screen.getByRole('button',{name:'اسمح بالبيع لو مش متوفر لكل المنتجات (12)'}));
+  await waitFor(()=>expect(put('/site/module-settings/inventory/simple/backorder').map(c=>c.body)).toEqual([{days_min:1,days_max:2}]));
+  expect(await screen.findByText('اتغيّر 5 منتج ✓')).toBeTruthy();
+  expect(screen.getByTestId('lead-summary').textContent).toBe('مدة التجهيز دلوقتي: 12 منتج 1–2 أيام · 0 من غير مدة');
+  expect([from.value,to.value]).toEqual(['1','2']);
+  expect(screen.queryByRole('note')).toBeNull();
+ });
+ it('says the breakdown in English',async()=>{
+  const {leadSummary}=await import('./BackorderCard');
+  expect(leadSummary({products:3,allowed:3,tracked:0,with_days:2,lead_days:[{days_min:2,days_max:2,count:1},{days_min:1,days_max:3,count:1}]},true))
+   .toBe('1 product 2 days · 1 product 1–3 days · 1 without a time');
+  expect(leadSummary({products:3,allowed:3,tracked:0,with_days:2,lead_days:[{days_min:2,days_max:2,count:2}]},false)).toBe('منتجين يومين · 1 من غير مدة');
+ });
 });

@@ -41,4 +41,12 @@ export const DELIVERY_STRINGS:Record<string,string>={
  '{fee} ج.م':'EGP {fee}',
  '{base} · مجاني من {above} ج.م':'{base} · free from EGP {above}',
  'التوصيل مجاني':'Free delivery',
+ // sf6 trial: the pickup readiness line and the days the shop doesn't deliver.
+ 'اعرض مدة التجهيز للاستلام':'Show the preparation time for pickup',
+ 'العميل بيشوف «جاهز للاستلام خلال 1–3 أيام» للمنتجات المتاحة بالطلب.':'Customers see “Ready to pick up in 1–3 days” for products available to order.',
+ 'العميل بيشوف «هنبلغك لما طلبك يجهز» من غير مدة.':'Customers see “We’ll tell you when it’s ready”, with no time.',
+ 'أيام من غير توصيل':'Days with no delivery',
+ 'مواعيد التوصيل اللي بتظهر للعميل بتعدّي الأيام دي.':'The delivery dates customers see skip these days.',
+ 'احفظ الأيام':'Save the days',
+ 'السبت':'Saturday','الأحد':'Sunday','الاتنين':'Monday','التلات':'Tuesday','الأربع':'Wednesday','الخميس':'Thursday','الجمعة':'Friday',
 };

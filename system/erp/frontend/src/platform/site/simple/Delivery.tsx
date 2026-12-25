@@ -4,7 +4,7 @@
 import {useEffect,useState} from 'react';
 import {SiteApiError} from '../studio/sitePages';
 import {t,tf} from './simpleStrings';
-import {EMPTY_ZONE,daysText,feeText,summaryText,zoneDraft,zoneProblem,type DeliveryClient,type DeliveryView,type ZoneDraft} from './deliveryModel';
+import {EMPTY_ZONE,WEEK,WEEKDAY_NAMES,daysText,feeText,summaryText,zoneDraft,zoneProblem,type DeliveryClient,type DeliveryView,type Weekday,type ZoneDraft} from './deliveryModel';
 
 function errorText(e:unknown):string{
  return e instanceof SiteApiError&&e.detail?e.detail:t('ما اتحفظتش. جرّب تاني.');
@@ -13,6 +13,7 @@ function errorText(e:unknown):string{
 export function DeliverySheet({client,view,onChange,onClose}:{client:DeliveryClient;view:DeliveryView;onChange:(v:DeliveryView)=>void;onClose:()=>void}){
  const [editing,setEditing]=useState<{id:string|null;draft:ZoneDraft}|null>(view.zones.length?null:{id:null,draft:EMPTY_ZONE});
  const [pickup,setPickup]=useState(view.pickup);
+ const [closed,setClosed]=useState<Weekday[]>(view.closed_days??[]);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const problem=editing?zoneProblem(editing.draft):null;
  async function run(task:()=>Promise<DeliveryView>){
@@ -30,7 +31,9 @@ export function DeliverySheet({client,view,onChange,onClose}:{client:DeliveryCli
   [ids[i],ids[j]]=[ids[j],ids[i]];
   void run(()=>client.orderZones(ids));
  }
- const pickupDirty=pickup.enabled!==view.pickup.enabled||(pickup.address??'')!==(view.pickup.address??'')||(pickup.address_en??'')!==(view.pickup.address_en??'');
+ const pickupDirty=pickup.enabled!==view.pickup.enabled||(pickup.address??'')!==(view.pickup.address??'')||(pickup.address_en??'')!==(view.pickup.address_en??'')
+  ||(pickup.show_ready!==false)!==(view.pickup.show_ready!==false);
+ const closedDirty=WEEK.some(d=>closed.includes(d)!==(view.closed_days??[]).includes(d));
  return <div className="sm-sheet-wrap" role="presentation" onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
   <div className="sm-sheet sm-delivery" role="dialog" aria-modal="true" aria-labelledby="sm-delivery-title">
    <div className="sm-sheet-head"><h2 id="sm-delivery-title">{t('التوصيل')}</h2><button type="button" className="mz-btn ghost" onClick={onClose}>{t('خلاص')}</button></div>
@@ -80,7 +83,17 @@ export function DeliverySheet({client,view,onChange,onClose}:{client:DeliveryCli
      <input className="sm-inp" dir="auto" maxLength={300} value={pickup.address??''} onChange={e=>setPickup({...pickup,address:e.target.value})}/></label>}
     {pickup.enabled&&<label className="sm-field"><span>{t('العنوان بالإنجليزي (اختياري)')}</span>
      <input className="sm-inp" dir="ltr" lang="en" maxLength={300} value={pickup.address_en??''} onChange={e=>setPickup({...pickup,address_en:e.target.value})}/></label>}
+    {pickup.enabled&&<label className="sm-shop-show"><span className="sm-tgl"><input type="checkbox" role="switch" checked={pickup.show_ready!==false} onChange={e=>setPickup({...pickup,show_ready:e.target.checked})}/><span/></span>
+     <span><b>{t('اعرض مدة التجهيز للاستلام')}</b><small>{pickup.show_ready!==false?t('العميل بيشوف «جاهز للاستلام خلال 1–3 أيام» للمنتجات المتاحة بالطلب.'):t('العميل بيشوف «هنبلغك لما طلبك يجهز» من غير مدة.')}</small></span></label>}
     {pickupDirty&&<button type="button" className="mz-btn primary" disabled={busy||(pickup.enabled&&!(pickup.address??'').trim())} onClick={()=>void run(()=>client.putPickup(pickup))}>{t('احفظ الاستلام')}</button>}
+   </fieldset>
+   <fieldset className="sm-pickup sm-closed-days">
+    <legend>{t('أيام من غير توصيل')}</legend>
+    <p className="sm-hint">{t('مواعيد التوصيل اللي بتظهر للعميل بتعدّي الأيام دي.')}</p>
+    <div className="sm-chips">{WEEK.map(d=>{const on=closed.includes(d);
+     return <button key={d} type="button" className={on?'on':''} aria-pressed={on} disabled={busy||(!on&&closed.length>=6)}
+      onClick={()=>setClosed(on?closed.filter(x=>x!==d):[...closed,d])}>{t(WEEKDAY_NAMES[d])}</button>})}</div>
+    {closedDirty&&<button type="button" className="mz-btn primary" disabled={busy} onClick={()=>void run(()=>client.putClosedDays(WEEK.filter(d=>closed.includes(d))))}>{t('احفظ الأيام')}</button>}
    </fieldset>
    {error&&<p className="sm-err" role="alert">{error}</p>}
   </div>
