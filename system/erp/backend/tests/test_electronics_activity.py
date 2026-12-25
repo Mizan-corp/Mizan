@@ -1,0 +1,157 @@
+"""The electronics shop and repair activity (ERP-GAPS §3.1): what the package declares, and what a
+new workspace of it gets at sign-up: its variants, the repair tickets' stages and fields, the
+products' fields and demo products, and a repair ticket booked and moved with them. The workspace
+tests run on a real, migrated Postgres (DATABASE_URL)."""
+import os
+import uuid
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import delete, text
+
+from app.models.registry import load_all_models
+from app.platform.tenancy.context import install_tenancy_events
+
+load_all_models()
+install_tenancy_events()  # as the app does at start: new rows take the bound workspace
+
+REPAIR_STAGES = ["received", "diagnosing", "quote_sent", "approved", "declined", "waiting_parts", "repairing",
+                 "ready", "delivered", "returned_unrepaired", "cancelled"]
+REPAIR_FIELDS = ["device_type", "brand", "model", "serial", "device_condition", "accessories", "important_data",
+                 "handover", "device_password"]
+
+
+def test_the_package_declares_its_variants_stages_fields_and_settings():
+    from app.catalog.sectors import OFFERED, SECTOR_PRIMARY_ROUTES, SECTORS
+    from app.framework import fields as F
+    from app.framework import stages as S
+    from app.framework import variants
+    from app.framework.composition import base_modules
+
+    assert "electronics" in SECTORS and SECTOR_PRIMARY_ROUTES["electronics"] == "/pos"
+    # Not finished by the sign-up rule (PLAN E1-08): no intake receipt, repair price or customer
+    # messages yet (M3-06, M3-07, M3-09, M3-10). Admins and tests still create it.
+    assert "electronics" not in OFFERED
+    assert {"pos", "inventory", "website", "site", "helpdesk"} <= set(base_modules("electronics"))
+    assert variants.variants_for("electronics") == {"inventory": "electronics", "helpdesk": "electronics",
+                                                    "site": "electronics"}
+    stages = S.declared("repair_ticket", "electronics")
+    assert [s["id"] for s in stages] == REPAIR_STAGES
+    by_id = {s["id"]: s for s in stages}
+    # The quote waits on the customer, who is told; a declined one goes back unrepaired, as step 6.
+    assert (by_id["quote_sent"]["kind"], by_id["quote_sent"]["notify"], by_id["quote_sent"]["public"]) == ("waiting", True, 3)
+    assert (by_id["returned_unrepaired"]["kind"], by_id["returned_unrepaired"]["public"]) == ("done", 6)
+    # Website orders keep the standard set (their ids are the orders' statuses).
+    assert S.declared("website_order", "electronics") == S.declared("website_order", None)
+
+    fields = {f["key"]: f for f in F.variant_fields("repair_ticket", "electronics")}
+    assert list(fields) == REPAIR_FIELDS
+    assert fields["device_password"]["sensitive"] and not fields["device_password"].get("public")
+    assert fields["serial"]["searchable"]
+    assert F.option_values(fields["accessories"]) == ["charger", "bag", "battery", "cable", "box"]
+    product = {f["key"]: f for f in F.variant_fields("product", "electronics")}
+    assert list(product) == ["condition", "warranty_months", "box_contents"]
+    assert all(f["public"] for f in product.values())  # the site may show them (none is sensitive)
+    assert variants.setting("site", "order_code", "electronics") == "WO-{YYMM}-{seq4}"
+    # The clerk types brand and model once; the ticket's device line is built from them.
+    assert variants.setting("site", "device_label_from", "electronics") == ["brand", "model"]
+    assert variants.terms_for("electronics")["ticket"] == "تذكرة صيانة"
+
+
+def test_other_activities_keep_the_standard_repair_ladder():
+    from app.framework import stages as S
+
+    assert [s["id"] for s in S.declared("repair_ticket", "retail")] == [
+        "received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered", "cancelled"]
+
+
+def test_the_site_kit_tracks_repairs_and_sells_products_and_services():
+    from app.platform.site.simple.site_kit import site_kit
+
+    kit = site_kit("electronics")
+    assert kit["activity"] == "electronics"
+    assert kit["sells"] == {"products": True, "services": True, "track": True, "accounts": False}
+
+
+def test_the_demo_products_say_their_condition_and_warranty():
+    from types import SimpleNamespace as P
+
+    from app.activities.electronics import seed
+
+    products = [P(name=n, unit=None, extra=None) for _, items in seed.CATALOG for n, _ in items]
+
+    class Db:
+        async def flush(self):
+            pass
+
+    import asyncio
+
+    asyncio.run(seed.seed(Db(), P(products=products)))
+    conditions = {p.name: (p.extra["condition"], p.extra["warranty_months"]) for p in products}
+    assert conditions["لابتوب Dell Latitude 5490 مستعمل"] == ("used", 3)
+    assert conditions["موبايل iPhone 11 64 جيجا مجدد"] == ("refurbished", 3)
+    assert conditions["رامة DDR4 8 جيجا 3200"] == ("new", 12)
+    assert {p.unit for p in products} == {"عدد"}
+
+
+@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+async def test_a_new_electronics_workspace_gets_the_package():
+    from app.db.base import AsyncSessionLocal, engine
+    from app.framework import fields as F
+    from app.framework import stages as S
+    from app.framework.activation import get_active_modules
+    from app.platform.site.maintenance import (MaintenanceIn, MaintenanceStageIn, create_maintenance,
+                                               list_maintenance, move_maintenance)
+    from app.platform.tenancy.context import bind_tenant, current_tenant_id
+    from app.platform.tenancy.models import Tenant
+    from app.platform.tenancy.service import create_workspace
+
+    await engine.dispose()
+    current_tenant_id.set(None)
+    created = []
+    try:
+        async with AsyncSessionLocal() as db:
+            tenant, owner = await create_workspace(
+                db, name=f"Wirya-like {uuid.uuid4().hex[:6]}", sector="electronics", scale="small",
+                admin_username=f"elec_{uuid.uuid4().hex[:8]}", admin_full_name="Owner", admin_password_hash="x")
+            await db.commit()
+            created.append(tenant.id)
+        async with AsyncSessionLocal() as db:
+            await bind_tenant(db, tenant.id)
+            assert await db.scalar(text("SELECT sector FROM tenants WHERE id = :t"), {"t": tenant.id}) == "electronics"
+            assert {"website", "helpdesk", "pos", "inventory"} <= set(await get_active_modules(db))
+            assert [s["id"] for s in await S.stages_for(db, "repair_ticket")] == REPAIR_STAGES
+            fields = {f["key"]: f for f in await F.fields_for(db, "repair_ticket", "electronics")}
+            assert list(fields) == REPAIR_FIELDS and fields["device_password"]["sensitive"]
+            used = await db.scalar(text("SELECT count(*) FROM products WHERE tenant_id = :t AND extra ->> 'condition' = 'used'"),
+                                   {"t": tenant.id})
+            assert used and used > 0
+
+            # A ticket booked as the front desk would, by someone without the privacy permission.
+            desk = SimpleNamespace(tenant_id=tenant.id, id=owner.id, full_name="الاستقبال", effective_permissions=frozenset())
+            out = await create_maintenance(MaintenanceIn(
+                customer_name="منى", customer_phone="01012345678", fault="الشاشة مش بتنور",
+                extra={"device_type": "laptop", "brand": "Lenovo", "model": "IdeaPad 3", "serial": "PF3ABC12",
+                       "accessories": ["charger", "bag"], "device_password": "2468"}), db=db, user=desk)
+            item = out["item"]
+            assert item["device_label"] == "Lenovo IdeaPad 3"  # typed once, as brand and model
+            assert (item["stage"], item["extra"]["device_password"], item["extra"]["accessories"]) == (
+                "received", F.MASK, ["charger", "bag"])
+            stored = await db.scalar(text("SELECT extra ->> 'device_password' FROM site_maintenance_requests WHERE id = :i"),
+                                     {"i": uuid.UUID(item["id"])})
+            assert stored == "2468"
+            for stage in ("diagnosing", "quote_sent"):
+                item = (await move_maintenance(uuid.UUID(item["id"]), MaintenanceStageIn(stage=stage), db=db, user=desk))["item"]
+            assert (item["stage"], item["step"]) == ("quote_sent", 2)
+            found = await list_maintenance(search="PF3ABC", page=1, page_size=50, db=db, user=desk)
+            assert [i["tracking_code"] for i in found["items"]] == [item["tracking_code"]]
+            assert [s["id"] for s in found["stages"]] == REPAIR_STAGES
+            assert found["label_from"] == ["brand", "model"]
+    finally:
+        current_tenant_id.set(None)
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            await db.execute(text("DELETE FROM record_stage_events WHERE tenant_id = ANY(:t)"), {"t": created})
+            await db.execute(delete(Tenant).where(Tenant.id.in_(created)))
+            await db.commit()
+        await engine.dispose()

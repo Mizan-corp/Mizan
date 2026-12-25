@@ -25,7 +25,9 @@ export type OrderItem=Base&{kind:'order';amount:string;payment:string;paid:boole
  stage_note?:string|null};
 export type RequestItem=Base&{kind:'request';service:string;note:string};
 export type MessageItem=Base&{kind:'message';email:string;message:string;page:string|null};
-export type TrackingItem=Base&{kind:'tracking';device:string;times:number;request_id:string};
+export type TrackingItem=Base&{kind:'tracking';device:string;times:number;request_id:string;
+ /** The shop's names for the repair stages the ladder's words can't name (renamed, or the activity's own). */
+ names?:Record<string,{name:string;name_en:string|null}>};
 export type TodayItem=OrderItem|RequestItem|MessageItem|TrackingItem;
 
 export type Section={allowed:boolean;can_act?:boolean;new?:number;waiting?:number;module?:boolean};
@@ -94,13 +96,13 @@ export const ASK_OWNER:Record<SectionName,string>={
 };
 
 /** A stage's name as the shop set it, in the screen's language; null when these words name it. */
-function shopName(i:OrderItem,id:string):string|null{
+function shopName(i:OrderItem|TrackingItem,id:string):string|null{
  const n=i.names?.[id];
  return n?(getUILang()==='en'&&n.name_en)||n.name:null;
 }
 
 export function statusText(i:TodayItem):string{
- if(i.kind==='order'){const own=shopName(i,i.status);if(own)return own;}
+ if(i.kind==='order'||i.kind==='tracking'){const own=shopName(i,i.status);if(own)return own;}
  const map=i.kind==='order'?ORDER_STATUS:i.kind==='request'?REQUEST_STATUS:i.kind==='message'?MESSAGE_STATUS:TRACK_STEP;
  return map[i.status]?t(map[i.status]):i.status;
 }

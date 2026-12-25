@@ -1,0 +1,50 @@
+{
+  "id": "electronics",
+  "family": "commerce",
+  "order": 36,
+  "offered": false,
+  "name": "محل صيانة وإلكترونيات",
+  "name_en": "Repair & electronics shop",
+  "description": "بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل وضمان",
+  "branding": {
+    "themes": [
+      "cobalt",
+      "midnight",
+      "ocean"
+    ],
+    "fonts": {
+      "body": "Tajawal",
+      "display": "Cairo"
+    },
+    "note": "تقنية وثقة: أزرق هادي ولمسة إشارة."
+  },
+  "modules": [
+    "pos",
+    "inventory",
+    "sales",
+    "purchases",
+    "finance",
+    "hr",
+    "helpdesk",
+    "website",
+    "site"
+  ],
+  "variants": {
+    "inventory": "electronics",
+    "helpdesk": "electronics",
+    "site": "electronics"
+  },
+  "optional": [],
+  "terms": {
+    "item": "منتج",
+    "items": "منتجات",
+    "ticket": "تذكرة صيانة",
+    "tickets": "تذاكر الصيانة",
+    "service": "خدمة",
+    "request": "طلب خدمة"
+  },
+  "positions": [],
+  "settings": {
+    "site.order_code": "WO-{YYMM}-{seq4}"
+  }
+}

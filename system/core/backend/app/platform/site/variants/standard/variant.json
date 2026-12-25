@@ -2,7 +2,7 @@
   "id": "standard",
   "module": "site",
   "status": "active",
-  "description": "The module as it is, for every activity. An activity's variant of the site can replace the website orders' stages.",
+  "description": "The module as it is, for every activity. An activity's variant of the site can replace the website orders' and the repair tickets' stages.",
   "screens": {},
   "fields": {},
   "uses": [],
@@ -19,6 +19,15 @@
       {"id": "out_for_delivery", "name": "في الطريق", "name_en": "On the way", "kind": "active", "public": 4, "notify": true},
       {"id": "completed", "name": "مكتمل", "name_en": "Completed", "kind": "done", "public": 5, "notify": true, "required": true},
       {"id": "cancelled", "name": "ملغي", "name_en": "Cancelled", "kind": "cancelled", "public": null, "notify": true, "required": true}
+    ],
+    "repair_ticket": [
+      {"id": "received", "name": "تم الاستلام", "name_en": "Received", "kind": "open", "public": 1, "required": true},
+      {"id": "diagnosis", "name": "الفحص والتشخيص", "name_en": "Diagnosis", "kind": "active", "public": 2},
+      {"id": "waiting_parts", "name": "بانتظار قطع غيار", "name_en": "Waiting for parts", "kind": "waiting", "public": 3},
+      {"id": "repairing", "name": "جارٍ الإصلاح", "name_en": "Repairing", "kind": "active", "public": 4},
+      {"id": "ready", "name": "جاهز للاستلام", "name_en": "Ready for pickup", "kind": "active", "public": 5, "notify": true, "required": true},
+      {"id": "delivered", "name": "تم التسليم", "name_en": "Delivered", "kind": "done", "public": 6, "required": true},
+      {"id": "cancelled", "name": "ملغي", "name_en": "Cancelled", "kind": "cancelled", "public": null, "required": true}
     ]
   }
 }
