@@ -7,8 +7,8 @@
 # The site answers all the way through a release (deploy/server/compose.yaml):
 #   1. the new API is migrated first; a failed migration stops here, the running code keeps
 #      the schema it works with and the old slot keeps serving;
-#   2. the idle slot comes up on the new tag on its own loopback port and has to answer
-#      /api/health before any traffic moves;
+#   2. the idle slot comes up on the new tag on its own loopback port and /api/health has to
+#      answer 200 (ready: database, migrations, workspace role) before any traffic moves;
 #   3. the edge (what the public hosts resolve to) is pointed at the new slot with a
 #      graceful nginx reload, and /api/version through the edge has to report the new commit;
 #   4. only then is the old slot stopped.
@@ -115,12 +115,14 @@ dump_edge() {   # dump_edge "<why>": print the edge's state, then abandon with t
   abandon "$1"
 }
 
-# 2. The new API has to answer on its own port before any traffic moves. 60 x 5 s.
+# 2. The new API has to be ready on its own port before any traffic moves. 60 x 5 s. /api/health
+# answers 200 only once the database answers, has every migration of this release and the
+# workspace role is usable; otherwise 503 with what is not ready (app/db/readiness.py).
 tries=0
 while :; do
   if curl -fsS -m 5 -H "Host: api.allmizan.live" "http://127.0.0.1:$API_PORT/api/health" >/dev/null 2>&1; then break; fi
   tries=$((tries + 1))
-  [ "$tries" -lt 60 ] || abandon "The new API ($NEXT, $TAG) never answered /api/health on $API_PORT in 300 s."
+  [ "$tries" -lt 60 ] || abandon "The new API ($NEXT, $TAG) never answered /api/health with 200 on $API_PORT in 300 s. Last answer: $(curl -sS -m 5 -H "Host: api.allmizan.live" "http://127.0.0.1:$API_PORT/api/health" 2>&1 | head -c 400)"
   sleep 5
 done
 tries=0

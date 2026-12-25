@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import os
 import platform
 import re
@@ -233,33 +234,57 @@ def require_db() -> None:
         die("The database isn't running. Start the stack: python manage.py stack up")
 
 
-def api_health() -> dict[str, bool]:
-    status = {}
-    for app in APPS.values():
+def _health(app: App) -> tuple[int, str]:
+    """GET /health, which is readiness (system/core/backend/app/db/readiness.py): (200, "") ready;
+    (503, what) answering but not ready - the database, its migrations or the workspace role;
+    (0, "") not answering at all."""
+    try:
+        with urllib.request.urlopen(app.health_url, timeout=4) as r:
+            return (200, "") if b'"ok"' in r.read() else (503, "")
+    except urllib.error.HTTPError as e:
         try:
-            with urllib.request.urlopen(app.health_url, timeout=4) as r:
-                status[app.api_service] = b'"ok"' in r.read()
-        except (urllib.error.URLError, OSError):
-            status[app.api_service] = False
-    return status
+            return e.code, ", ".join(json.loads(e.read()).get("not_ready", []))
+        except ValueError:
+            return e.code, ""
+    except (urllib.error.URLError, OSError):
+        return 0, ""
 
 
-def wait_for_apis(timeout: int = 180) -> None:
+def api_health() -> dict[str, bool]:
+    """Which APIs are ready."""
+    return {app.api_service: _health(app)[0] == 200 for app in APPS.values()}
+
+
+def wait_for_apis(timeout: int = 180, *, ready: bool = True) -> None:
+    """Until every API is ready, or with ready=False until every API answers at all: on a database
+    that still needs `db migrate`, /health answers 503, so the commands that migrate next wait for
+    the APIs to be up, not ready."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if all(api_health().values()):
+        codes = [_health(app)[0] for app in APPS.values()]
+        if all(code == 200 if ready else code for code in codes):
             return
         time.sleep(2)
-    down = [name for name, up in api_health().items() if not up]
-    die(f"Not healthy after {timeout}s: {', '.join(down)}. See: python manage.py stack logs")
+    down = []
+    for app in APPS.values():
+        code, why = _health(app)
+        if code != 200 and (ready or not code):
+            down.append(f"{app.api_service} ({why or code or 'not answering'})")
+    die(f"Not {'ready' if ready else 'answering'} after {timeout}s: {', '.join(down)}. "
+        "See: python manage.py stack logs (and python manage.py db migrate if the migrations are behind)")
 
 
 def print_stack_status() -> None:
     compose("ps", check=False)
     info("")
+    not_ready = False
     for app in APPS.values():
-        up = api_health()[app.api_service]
-        info(f"  {_c('32', '●') if up else _c('31', '●')} {app.api_service:<12} {app.health_url}")
+        code, why = _health(app)
+        mark = _c("32", "●") if code == 200 else _c("33", "●") if code else _c("31", "●")
+        info(f"  {mark} {app.api_service:<12} {app.health_url}" + ("" if code in (0, 200) else f"  not ready: {why or code}"))
+        not_ready = not_ready or code not in (0, 200)
+    if not_ready:
+        warn("An API answers but is not ready. If the migrations are behind: python manage.py db migrate")
 
 
 # ─── Migrations ─────────────────────────────────────────────────────────────
@@ -601,8 +626,9 @@ def cmd_setup(opts: argparse.Namespace) -> None:
 
     step("Database + system, website, owner and admin APIs")
     compose("up", "-d", "--build")
-    wait_for_apis()
+    wait_for_apis(ready=False)
     migrate()
+    wait_for_apis(60)
 
     info("")
     ok("Ready. Sign in with ammar / changeme (unless you set MIZAN_ADMIN_USERNAME / MIZAN_ADMIN_PASSWORD).")
@@ -673,14 +699,14 @@ def cmd_stack(opts: argparse.Namespace) -> None:
     action = opts.action
     if action == "up":
         compose("up", "-d", *(["--build"] if opts.build else []))
-        wait_for_apis()
+        wait_for_apis(ready=False)
         print_stack_status()
     elif action == "down":
         compose("down")
         ok("Stopped (data kept). `db reset` wipes it.")
     elif action == "restart":
         compose("restart", *([opts.service] if opts.service else []))
-        wait_for_apis()
+        wait_for_apis(ready=False)
         print_stack_status()
     elif action == "status":
         print_stack_status()
@@ -696,8 +722,9 @@ def cmd_stack(opts: argparse.Namespace) -> None:
         confirm("Back up, rebuild and restart the stack, then migrate?", opts)
         _backup()
         compose("up", "-d", "--build")
-        wait_for_apis()
+        wait_for_apis(ready=False)
         migrate()
+        wait_for_apis(60)
         ok("Updated")
     elif action == "shell":
         service = opts.service or SYSTEM.api_service
@@ -766,15 +793,17 @@ def cmd_db(opts: argparse.Namespace) -> None:
         if errors:
             warn(f"{len(errors)} errors while restoring, first: {errors[0]}")
         compose("start", *services)
-        wait_for_apis()
+        wait_for_apis(ready=False)
         migrate()
+        wait_for_apis(60)
         ok(f"Restored {path.name}")
     elif action == "reset":
         confirm("⚠️  Delete ALL data and start from an empty database?", opts)
         compose("down", "-v")
         compose("up", "-d")
-        wait_for_apis()
+        wait_for_apis(ready=False)
         migrate()
+        wait_for_apis(60)
         ok("Empty database with the first admin")
     elif action == "baseline":
         require_db()
@@ -818,7 +847,7 @@ def cmd_dev(opts: argparse.Namespace) -> None:
     apps = pick_apps(opts.app)
     down = [a.api_service for a in apps if not api_health()[a.api_service]]
     if down:
-        warn(f"API not running: {', '.join(down)}. Start it with: python manage.py stack up")
+        warn(f"API not running or not ready: {', '.join(down)}. See: python manage.py stack status")
     for a in apps:
         info(f"  {a.name:<8} http://localhost:{a.dev_port}   ({a.title})")
     procs: list[subprocess.Popen] = []
@@ -902,7 +931,7 @@ def _test_backend() -> None:
 def _test_e2e() -> None:
     require_db()
     if not api_health()[SYSTEM.api_service]:
-        die("system-api isn't running. Start the stack: python manage.py stack up")
+        die("system-api isn't running or isn't ready. See: python manage.py stack status")
     step("End-to-end API suite (e2e/)")
     run([python_bin(), "-m", "pytest", "-q", "--no-header"], cwd=ROOT / "e2e",
         env={"E2E_API_BASE": f"http://localhost:{SYSTEM.api_port}", "E2E_DATABASE_URL": DB_URL_HOST})

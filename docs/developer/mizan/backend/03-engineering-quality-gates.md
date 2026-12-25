@@ -71,7 +71,7 @@ GPT model: gpt-6
 ### 7. Observability: How Will You Know It Is Broken?
 - Structured logging (JSON format, not print statements)
 - Sentry or equivalent for error tracking with context
-- `/health` endpoint: `{"status":"ok","database":"connected"}`
+- `/health` endpoint (readiness): 200 `{"status":"ok","database":"connected",...}` only when the database answers, has every migration and the `mizan_app` role is usable; 503 naming what is not (`deploy/server/README.md`, "Readiness and liveness")
 - Alert on error rate spike and p95 latency increase
 - Log tenant ID on every request for debugging
 

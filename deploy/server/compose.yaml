@@ -40,6 +40,8 @@ x-api: &api
     - /srv/data/mizan/private_uploads:/data/private_uploads
   depends_on:
     postgres: {condition: service_healthy}
+  # Liveness (asgi.py answers /healthz without the database). Readiness is /api/health, which the
+  # release waits on (deploy.sh); README.md, "Readiness and liveness".
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
     interval: 30s

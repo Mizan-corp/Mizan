@@ -86,7 +86,10 @@ A release (`deploy.sh <sha>`):
 
 1. backs up and migrates the new tag (a failed migration stops here, the old slot keeps serving);
 2. starts the idle slot on the new tag, from `.env.next`, on its own port;
-3. waits up to 300 s for `/api/health` on that slot, and 150 s for the web slot;
+3. waits up to 300 s for `/api/health` on that slot to answer 200 (ready: the database answers,
+   has this release's migrations and the `mizan_app` role is usable; a 503 names what is not, and
+   the job log carries the last answer; `deploy/server/README.md`, "Readiness and liveness"), and
+   150 s for the web slot;
 4. rewrites `edge/active.conf` in place and reloads the edge (`nginx -t` first; a graceful
    reload, so connections in flight finish on the slot that answered them);
 5. proves it through the edge - `/api/version` must report the new commit and the website host
