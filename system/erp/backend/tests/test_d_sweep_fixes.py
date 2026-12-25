@@ -3,6 +3,8 @@
 - Modules' settings hold secrets (the WhatsApp access token): they were readable by every signed-in
   user through GET /modules/{id}/settings and GET /settings.
 - POST /notifications/create let anyone send colleagues a notice with any title and link.
+- POST /notifications/{id}/read and DELETE /notifications/{id} reached a colleague's own
+  notifications too (found by the permission rule of PLAN E1-09, which lists them as one's own).
 - GET /customers gave balances and credit limits to every signed-in user.
 - The receipt printer's settings could be changed by anyone; its test print was a 500.
 - GET /billing/subscription (Mizan's invoices to the workspace) and the WhatsApp message log
@@ -76,6 +78,23 @@ async def test_sending_a_notification_by_hand_needs_settings():
     async with _client() as c:
         assert (await c.post("/notifications/create", headers=cashier, json=body)).status_code == 403
         assert (await c.post("/notifications/create", headers=admin, json=body)).status_code == 200
+
+
+async def test_a_colleagues_notification_cannot_be_read_or_deleted():
+    tid = await _workspace()
+    admin, cashier = await _user(tid, "admin"), await _user(tid, "cashier")
+    async with _client() as c:
+        admin_id = (await c.get("/auth/me", headers=admin)).json()["id"]
+        own = (await c.post("/notifications/create", headers=admin,
+                            json={"title": "للمدير", "body": "خاص", "user_id": admin_id})).json()["id"]
+        shared = (await c.post("/notifications/create", headers=admin, json={"title": "للجميع", "body": "عام"})).json()["id"]
+        assert (await c.post(f"/notifications/{own}/read", headers=cashier)).status_code == 404
+        assert (await c.delete(f"/notifications/{own}", headers=cashier)).status_code == 404
+        mine = (await c.get("/notifications", headers=admin)).json()["items"]
+        assert [n["is_read"] for n in mine if n["id"] == own] == [False]
+        assert (await c.post(f"/notifications/{shared}/read", headers=cashier)).status_code == 200
+        assert (await c.post(f"/notifications/{own}/read", headers=admin)).status_code == 200
+        assert (await c.delete(f"/notifications/{own}", headers=admin)).status_code == 200
 
 
 async def test_the_customer_picker_shows_balances_only_to_who_works_with_customers():

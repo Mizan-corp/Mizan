@@ -146,12 +146,13 @@ async def mark_notification_read(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Mark a single notification as read."""
+    """Mark one of one's notifications (or a shared one) as read; another user's is a 404."""
     stmt = (
         update(Notification)
         .where(
             Notification.id == notification_id,
             Notification.tenant_id == current_user.tenant_id,
+            or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
         )
         .values(is_read=True, read_at=datetime.now(UTC))
     )
@@ -188,10 +189,11 @@ async def delete_notification(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Delete a notification."""
+    """Delete one of one's notifications (or a shared one); another user's is a 404."""
     stmt = delete(Notification).where(
         Notification.id == notification_id,
         Notification.tenant_id == current_user.tenant_id,
+        or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
     )
     res = await db.execute(stmt)
     await db.commit()

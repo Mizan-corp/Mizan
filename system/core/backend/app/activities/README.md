@@ -22,3 +22,8 @@ modules are the core ERP. A module's own defaults are its `standard` variant
 
 Create modules with `python manage.py module new <activity> <id> "<name>"`. Activity packages
 from developers use the same layout (ADR-010 D2).
+
+A new activity passes the route sweep from day one (`docs/SECURITY_STANDARDS.md` §7): every route
+of its modules checks a permission its manifest declares. The prototypes on the sweep's
+`PROTOTYPES` list are the only exception, and nothing joins that list. No new activity that runs one
+of them may be offered at signup (today's 28 are pinned until `activity.json` says which are offered).

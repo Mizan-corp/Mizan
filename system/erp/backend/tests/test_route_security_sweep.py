@@ -3,12 +3,18 @@
 1. Inventory: a route is public by design (PUBLIC, a reason each) or protected by its dependency
    tree: an ERP sign-in (get_current_user), a print token (get_print_user) or an installed module's
    installation token. A new route that is none of these fails here, so no route is public by
-   accident.
+   accident. Anything else mounted (static files, the API's docs) is on NOT_API_ROUTES.
+   Every route that needs a sign-in, a print token or an installation token checks a permission in
+   its dependency tree (require_perm…), or is listed: open to every signed-in user (SIGNED_IN), its
+   permission or scope checked in the handler (CHECKED_INSIDE), or one of the activity prototypes'
+   routes, counted per module (PROTOTYPES). Nothing is added to PROTOTYPES: a new module, a new
+   activity or a new route in a listed module that checks no permission fails, and no activity that
+   signup offers runs a prototype module.
 2. Anonymous: every signed-in route answers 401 without a session.
 3. Permissions: a user whose role holds no permission calls every signed-in route (random ids,
    minimal bodies built from the OpenAPI schema). A route with a permission check in its dependency
-   tree answers 401/403. A route without one is open to every signed-in user by design (SIGNED_IN, a
-   reason each), an activity prototype (PROTOTYPES), or refuses by itself (4xx).
+   tree answers 401/403; a CHECKED_INSIDE route refuses (4xx); SIGNED_IN routes and the prototypes'
+   may answer.
 4. No 500: the same user, then the workspace's admin, call every route; nothing answers 500, and
    no answer is the database refusing the input (an unknown id, a text too long) instead of the
    route checking it (activity prototypes excepted: factory.database_refused_input turns those
@@ -26,11 +32,17 @@ import re
 import uuid
 
 import pytest
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from main import app
+from system_api.router import _activity_gate
+from app.catalog import activities
+from app.catalog.sectors import SECTORS
 from app.db.base import AsyncSessionLocal
+from app.dependencies import get_current_user, require_perm
 from app.factory import DB_INPUT_ERRORS
 from app.framework.loader import manifest_index, registry
 from app.middleware import CSRF_COOKIE, CSRF_HEADER
@@ -75,7 +87,10 @@ PUBLIC = {
 # Signed-in routes without a permission, on purpose: every signed-in user may call them.
 SIGNED_IN = {
     ("GET", "/auth/me"): "one's own profile",
+    ("POST", "/auth/me/acting-role"): "act as another of one's own assigned roles (403 for any other)",
+    ("PUT", "/auth/me/password"): "one's own password (asks for the current one)",
     ("POST", "/auth/print-token"): "a print token opens documents only, each with its own permission check",
+    ("POST", "/auth/reauthenticate"): "a colleague's password for a handover or approval (5 a minute); answers their name only",
     ("GET", "/auth/roles"): "the names of the standard roles",
     ("GET", "/community/menu"): "the installed modules' screens this user may open",
     ("GET", "/customers"): "picker fields only (id, name, phone) unless customers/sales/pos/finance/reports",
@@ -90,10 +105,15 @@ SIGNED_IN = {
     ("POST", "/notifications/register"): "one's own device for push notifications",
     ("POST", "/notifications/unregister"): "one's own device for push notifications",
     ("POST", "/notifications/generate-system-alerts"): "the notification centre's scan (low stock, trial end)",
+    ("DELETE", "/notifications/{notification_id}"): "one's own notifications and the workspace's shared ones (404 otherwise)",
+    ("POST", "/notifications/{notification_id}/read"): "one's own notifications and the workspace's shared ones (404 otherwise)",
+    ("POST", "/pharmacy/prescriptions"): "retired: always 410 (dispensing is a sale at the POS)",
+    ("POST", "/pharmacy/prescriptions/dispense"): "retired: always 410 (dispensing is a sale at the POS)",
     ("GET", "/platform/me/tenant"): "the workspace's name, plan and colours",
     ("GET", "/safes"): "picker fields only; balances and stopped safes to finance/reports",
     ("GET", "/wallets"): "picker fields only; balances and stopped wallets to finance/reports",
     ("GET", "/settings"): "the store's profile (name, address, currency); modules' settings left out",
+    ("GET", "/settings/forms/{record}"): "a record type's form: its sections and field labels, no records",
     ("GET", "/settings/product-options"): "the product form's option lists",
     ("GET", "/settings/screens"): "the acting role's menu and home screen",
     ("GET", "/settings/vat"): "whether prices include VAT (every sale screen needs it)",
@@ -107,15 +127,94 @@ SIGNED_IN = {
     ("PUT", "/users/me/settings"): "one's own preferences",
 }
 
-# Activities' modules (out of scope of the production plan: PRODUCTION_READINESS.md). They need a
-# sign-in and the activity switched on in the workspace (require_activity / require_module), but
-# check no permission: their manifests declare none. Known limit, reported.
+# Routes whose permission (an installed module's token: its approved scope) is checked in the
+# handler, where the dependency tree doesn't show it. Each names the check.
+_PRINT = "print token; checked in the handler: {}"
+_COMMUNITY = "an installed module's screen: its permission (community service.module_entity → may_use)"
+_STORE = "community.manage or themes.manage (marketplace _may_browse)"
+CHECKED_INSIDE = {
+    ("GET", "/community/{module_id}/{entity}"): _COMMUNITY,
+    ("GET", "/community/{module_id}/{entity}/options/{key}"): _COMMUNITY,
+    ("GET", "/community/{module_id}/{entity}/records"): _COMMUNITY,
+    ("POST", "/community/{module_id}/{entity}/records"): _COMMUNITY,
+    ("DELETE", "/community/{module_id}/{entity}/records/{record_id}"): _COMMUNITY,
+    ("GET", "/community/{module_id}/{entity}/records/{record_id}"): _COMMUNITY,
+    ("PUT", "/community/{module_id}/{entity}/records/{record_id}"): _COMMUNITY,
+    ("GET", "/ext/v1/branches"): "installation token; scope branches:read",
+    ("GET", "/ext/v1/customers"): "installation token; scope customers:read",
+    ("POST", "/ext/v1/customers"): "installation token; scope customers:write",
+    ("GET", "/ext/v1/employees"): "installation token; scope employees:read",
+    ("GET", "/ext/v1/me"): "installation token; the installation's own module and scopes",
+    ("GET", "/ext/v1/products"): "installation token; scope products:read",
+    ("GET", "/ext/v1/records/{entity}"): "installation token; the module's own records (no scope, ADR-007)",
+    ("POST", "/ext/v1/records/{entity}"): "installation token; the module's own records (no scope, ADR-007)",
+    ("DELETE", "/ext/v1/records/{entity}/{record_id}"): "installation token; the module's own records (no scope, ADR-007)",
+    ("GET", "/ext/v1/records/{entity}/{record_id}"): "installation token; the module's own records (no scope, ADR-007)",
+    ("PATCH", "/ext/v1/records/{entity}/{record_id}"): "installation token; the module's own records (no scope, ADR-007)",
+    ("GET", "/ext/v1/sales"): "installation token; scope sales:read",
+    ("GET", "/ext/v1/stock"): "installation token; scope stock:read",
+    ("GET", "/ext/v1/suppliers"): "installation token; scope suppliers:read",
+    ("GET", "/hr/attendance/report"): _PRINT.format("payroll (hr _report_auth)"),
+    ("GET", "/hr/payroll/report/employee/{emp_id}"): _PRINT.format("payroll (hr _report_auth)"),
+    ("GET", "/hr/payroll/report/monthly"): _PRINT.format("payroll (hr _report_auth)"),
+    ("GET", "/modules/store"): _STORE,
+    ("GET", "/modules/store/{item_id}"): _STORE,
+    ("GET", "/modules/store/{item_id}/media/{path:path}"): _STORE,
+    ("POST", "/modules/store/{item_id}/install"): "community.manage or themes.manage, by the listing's kind",
+    ("POST", "/platform/wipe-demo"): "settings",
+    ("GET", "/print/archive/{doc_id}"): _PRINT.format("archive, in the document's branch (printing guard)"),
+    ("GET", "/print/dispatch/{doc_number}"): _PRINT.format("operations or inventory, in the branches (printing guard)"),
+    ("GET", "/print/handover/{doc_number}"): _PRINT.format("a party to it, or supervise; in its branch (printing guard)"),
+    ("GET", "/print/inventory/{warehouse_id}"): _PRINT.format("inventory or reports, in a branch the user reaches"),
+    ("GET", "/print/pdf/archive/{doc_id}"): _PRINT.format("as /print/archive/{doc_id}"),
+    ("GET", "/print/pdf/dispatch/{doc_number}"): _PRINT.format("as /print/dispatch/{doc_number}"),
+    ("GET", "/print/pdf/handover/{doc_number}"): _PRINT.format("as /print/handover/{doc_number}"),
+    ("GET", "/print/pdf/inventory/{warehouse_id}"): _PRINT.format("as /print/inventory/{warehouse_id}"),
+    ("GET", "/print/pdf/purchase/{po_id}"): _PRINT.format("as /print/purchase/{po_id}"),
+    ("GET", "/print/pdf/sale/{sale_id}"): _PRINT.format("as /print/sale/{sale_id}"),
+    ("GET", "/print/pdf/shift/{shift_id}"): _PRINT.format("as /print/shift/{shift_id}"),
+    ("GET", "/print/purchase/{po_id}"): _PRINT.format("purchases, in the order's branch (printing guard)"),
+    ("GET", "/print/sale/{sale_id}"): _PRINT.format("sales, pos or accounting:view, in the sale's branch (printing guard)"),
+    ("GET", "/print/shift/{shift_id}"): _PRINT.format("one's own shift, or supervise; in its branch (printing guard)"),
+    ("GET", "/reports/inventory/print"): _PRINT.format("reports or inventory, in a branch the user reaches"),
+}
+
+# Activity prototypes (SYSTEM-REVIEW R7): the only modules whose signed-in routes may check no
+# permission, each with the number of such routes. They need a sign-in and the activity switched on
+# in the workspace (require_activity / require_module), but their manifests declare no permission
+# yet. This list only shrinks (docs/SECURITY_STANDARDS.md §7): lower a count when routes gain a
+# permission, remove the module at 0, and never add a module or raise a count. A new module, a new
+# activity, or a new route in a listed module that checks no permission fails
+# test_every_route_checks_a_permission_or_is_listed.
 PROTOTYPES = {
-    "agency", "agriculture", "banking", "banquet_events", "billing_folio", "construction", "ecommerce",
-    "energy", "events", "field_service", "food_manufacturing", "government", "gym", "hospitality",
-    "hotel_pms", "housekeeping", "insurance", "kitchen_display", "law", "logistics", "manufacturing",
-    "night_audit", "oil_gas", "pharma_manufacturing", "printing", "real_estate", "restaurant", "salon",
-    "school", "services", "travel", "wholesale", "wms",
+    "agency": 13, "agriculture": 12, "banking": 10, "banquet_events": 5, "billing_folio": 5,
+    "construction": 14, "ecommerce": 16, "energy": 12, "events": 11, "field_service": 12,
+    "food_manufacturing": 13, "government": 10, "gym": 16, "hospitality": 13, "hotel_pms": 9,
+    "housekeeping": 7, "insurance": 10, "kitchen_display": 2, "law": 15, "logistics": 18,
+    "manufacturing": 13, "night_audit": 4, "oil_gas": 12, "pharma_manufacturing": 15, "printing": 11,
+    "real_estate": 13, "restaurant": 8, "salon": 11, "school": 7, "services": 9, "travel": 12,
+    "wholesale": 17, "wms": 17,
+}
+
+# SYSTEM-REVIEW R7, open until PLAN E1-08: signup still accepts every activity
+# (app.catalog.sectors.SECTORS), and these run a module on PROTOTYPES. E1-08 hides them ("offered" in
+# activity.json) and deletes this set; until then it only shrinks. No other activity signup offers
+# may run a prototype module, and once activity.json carries "offered" none may
+# (test_no_offered_activity_runs_a_prototype_module).
+PROTOTYPE_ACTIVITIES_AT_SIGNUP = {
+    "agency", "agriculture", "banking", "construction", "consulting", "ecommerce", "energy",
+    "entertainment", "food", "government", "gym", "hotel", "insurance", "legal", "logistics",
+    "maintenance", "manufacturing", "petroleum", "pharmaceuticals", "printing", "property",
+    "restaurant", "salon", "school", "services", "travel", "warehousing", "wholesale",
+}
+
+# Mounted routes that are not API operations.
+NOT_API_ROUTES = {
+    "/openapi.json": "the API's description (routes and schemas, no data; the repository is public)",
+    "/docs": "the API's description as a page",
+    "/docs/oauth2-redirect": "part of /docs",
+    "/redoc": "the API's description as a page",
+    "/updates": "static desktop release files (public downloads, no workspace data)",
 }
 
 # Not called by the sweep at all.
@@ -135,16 +234,16 @@ UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 TIMEOUT = 20
 
 
-def _module_of() -> dict[tuple[str, str], str]:
+def _module_of(routers: dict[str, APIRouter]) -> dict[tuple[str, str], str]:
     out = {}
-    for module_id, router in registry.get_routers().items():
+    for module_id, router in routers.items():
         for r in router.routes:
             for m in getattr(r, "methods", ()):
                 out[(m, r.path)] = module_id
     return out
 
 
-MODULE_OF = _module_of()
+MODULE_OF = _module_of(registry.get_routers())
 
 
 def _key(method: str, route) -> tuple[str, str]:
@@ -199,11 +298,134 @@ def test_every_route_is_public_by_design_or_needs_a_sign_in():
         "PUBLIC allow-list (docs/SECURITY_STANDARDS.md §7):\n" + "\n".join(unprotected))
 
 
+def test_everything_mounted_is_an_api_route_or_listed():
+    """Static files or a sub-application check nothing (a blanket /uploads mount once served every
+    workspace's files to anyone): each is listed with a reason."""
+    mounted = {r.path for r in app.routes if not isinstance(r, APIRoute)}
+    assert mounted == set(NOT_API_ROUTES), (
+        f"Mounted outside the API's routes and not on NOT_API_ROUTES: {sorted(mounted - set(NOT_API_ROUTES))}; "
+        f"listed but not mounted: {sorted(set(NOT_API_ROUTES) - mounted)}")
+
+
+def _permission_gaps(ops, module_of: dict[tuple[str, str], str]) -> list[str]:
+    """What the permission rule refuses among `ops`: a route behind a sign-in, a print token or an
+    installation token that checks no permission in its dependency tree and is on no list, and a
+    prototype module whose number of such routes is not the one PROTOTYPES pins."""
+    gaps, unchecked = [], {}
+    for method, route in ops:
+        key = _key(method, route)
+        kind = classify(route)
+        if kind == "none" or has_perm_check(route) or key in SIGNED_IN or key in CHECKED_INSIDE:
+            continue
+        module = module_of.get(key)
+        if kind == "signed_in" and module in PROTOTYPES:
+            unchecked.setdefault(module, []).append(f"{method} {route.path}")
+        else:
+            gaps.append(f"{method} {route.path} ({module or 'platform'}, {kind}): checks no permission")
+    for module, pinned in sorted(PROTOTYPES.items()):
+        found = unchecked.get(module, [])
+        if len(found) > pinned:
+            gaps.append(f"{module}: {len(found)} routes check no permission, PROTOTYPES pins {pinned}; a new "
+                        "route needs a permission:\n    " + "\n    ".join(found))
+        elif len(found) < pinned:
+            gaps.append(f"{module}: {len(found)} routes check no permission, PROTOTYPES pins {pinned}; lower "
+                        f"it to {len(found)} (remove the module at 0)")
+    return gaps
+
+
+def test_every_route_checks_a_permission_or_is_listed():
+    gaps = _permission_gaps(operations(app), MODULE_OF)
+    print(f"\nprototypes: {len(PROTOTYPES)} modules, {sum(PROTOTYPES.values())} routes without a permission")
+    assert not gaps, (
+        "Routes that check no permission (docs/SECURITY_STANDARDS.md §7): add require_perm, or list the "
+        "route with its reason (SIGNED_IN, CHECKED_INSIDE). PROTOTYPES only shrinks.\n" + "\n".join(gaps))
+
+
+def _new_module() -> APIRouter:
+    """A module's router as a new activity might write it: one route checks no permission (it
+    refuses unknown ids by itself, so calling it with random input would not tell), one does."""
+    router = APIRouter()
+
+    @router.get("/items/{item_id}")
+    async def item(item_id: uuid.UUID, _=Depends(get_current_user)):
+        raise HTTPException(404, "not found")
+
+    @router.get("/items")
+    async def items(_=Depends(require_perm("settings"))):
+        return []
+
+    return router
+
+
+def _gaps_with(module_id: str, prefix: str) -> list[str]:
+    """The rule over the System API plus _new_module() mounted under `prefix` as one of
+    `module_id`'s routers, with the dependencies system_api.router mounts a module with."""
+    module = APIRouter(prefix=prefix)
+    module.include_router(_new_module())
+    extra = FastAPI()
+    extra.include_router(module, dependencies=_activity_gate(module_id, module))
+    return _permission_gaps(operations(app) + operations(extra), {**MODULE_OF, **_module_of({module_id: module})})
+
+
+def test_a_module_off_the_allow_list_fails():
+    assert _gaps_with("new_activity_module", "/new-activity") == [
+        "GET /new-activity/items/{item_id} (new_activity_module, signed_in): checks no permission"]
+
+
+def test_a_route_added_to_a_listed_prototype_fails():
+    if not PROTOTYPES:
+        pytest.skip("no prototype left")
+    module = min(PROTOTYPES)
+    gaps = _gaps_with(module, f"/{module}-new")
+    assert len(gaps) == 1 and gaps[0].startswith(
+        f"{module}: {PROTOTYPES[module] + 1} routes check no permission, PROTOTYPES pins {PROTOTYPES[module]};"), gaps
+    assert f"GET /{module}-new/items/{{item_id}}" in gaps[0]
+
+
+def test_a_prototype_count_above_its_routes_fails(monkeypatch):
+    """A prototype whose routes gained permissions must lower its count: the list only shrinks."""
+    if not PROTOTYPES:
+        pytest.skip("no prototype left")
+    module = min(PROTOTYPES)
+    monkeypatch.setitem(PROTOTYPES, module, PROTOTYPES[module] + 1)
+    assert _permission_gaps(operations(app), MODULE_OF) == [
+        f"{module}: {PROTOTYPES[module] - 1} routes check no permission, PROTOTYPES pins {PROTOTYPES[module]}; "
+        f"lower it to {PROTOTYPES[module] - 1} (remove the module at 0)"]
+
+
+def _runs(activity_id: str) -> set[str]:
+    """The modules a workspace of the activity runs or may switch on: the activity's own (their
+    manifests name it as home), the ones signup turns on, and its optional ones."""
+    a = activities()[activity_id]
+    own = {m for m, manifest in manifest_index().items() if manifest.get("activity") == activity_id}
+    return own | set(a.get("modules", [])) | set(a.get("optional", []))
+
+
+def test_no_offered_activity_runs_a_prototype_module():
+    """What signup offers is productised: no module on PROTOTYPES. Offered is activity.json "offered"
+    once E1-08 adds it (an activity without the key counts as offered); until then it is every
+    activity signup accepts (SECTORS), less the R7 gap pinned in PROTOTYPE_ACTIVITIES_AT_SIGNUP."""
+    flag = any("offered" in a for a in activities().values())
+    offered = {a for a in SECTORS if activities()[a].get("offered", True)}
+    excused = set() if flag else PROTOTYPE_ACTIVITIES_AT_SIGNUP
+    assert offered, "signup offers no activity"
+    wrong = [f"{a}: {', '.join(sorted(_runs(a) & PROTOTYPES.keys()))}" for a in sorted(offered - excused)
+             if _runs(a) & PROTOTYPES.keys()]
+    stale = sorted(a for a in PROTOTYPE_ACTIVITIES_AT_SIGNUP
+                   if a not in offered or a not in excused or not _runs(a) & PROTOTYPES.keys())
+    assert not wrong, ("Activities signup offers that run a module on PROTOTYPES (give its routes permissions "
+                       "first, or stop offering the activity):\n" + "\n".join(wrong))
+    assert not stale, ("Remove from PROTOTYPE_ACTIVITIES_AT_SIGNUP (no longer offered, no prototype module left, "
+                       f"or activity.json now says \"offered\"): {stale}")
+
+
 def test_the_lists_name_existing_routes_only():
     ops = {_key(m, r): r for m, r in operations(app)}
     stale = [f"PUBLIC {k}" for k in PUBLIC if k not in ops or classify(ops[k]) != "none"]
     stale += [f"SIGNED_IN {k}" for k in SIGNED_IN if k not in ops or classify(ops[k]) != "signed_in"
               or has_perm_check(ops[k])]
+    stale += [f"CHECKED_INSIDE {k}" for k in CHECKED_INSIDE if k not in ops or classify(ops[k]) == "none"
+              or has_perm_check(ops[k]) or k in SIGNED_IN]
     stale += [f"SKIP {k}" for k in SKIP if k not in ops]
     stale += [f"PROTOTYPES {m}" for m in PROTOTYPES if m not in registry.get_routers()]
     assert not stale, "Entries to remove or fix:\n" + "\n".join(stale)
@@ -301,8 +523,8 @@ async def test_signed_in_routes_refuse_anonymous_callers():
 @needs_db
 async def test_permission_sweep_and_no_500():
     """A user whose role holds no permission, in a workspace with every module on: permission-checked
-    routes answer 401/403; the others are listed (SIGNED_IN, PROTOTYPES) or refuse by themselves.
-    Then the admin calls everything too: nothing answers 500."""
+    routes answer 401/403, CHECKED_INSIDE routes refuse (4xx), SIGNED_IN and the prototypes' may
+    answer. Then the admin calls everything too: nothing answers 500."""
     tid = await _workspace()
     nobody = await _user(tid, "cashier", [])
     admin = await _user(tid, "admin")
@@ -328,8 +550,8 @@ async def test_permission_sweep_and_no_500():
             elif key in SIGNED_IN or MODULE_OF.get(key) in PROTOTYPES:
                 open_by_design.append(key)
             elif status < 400:
-                refused.append(f"{method} {route.path} → {status}: answered a user without permissions, "
-                               "and has no permission check (add one, or list it in SIGNED_IN with a reason)")
+                refused.append(f"{method} {route.path} → {status}: answered a user without permissions, and "
+                               "checks no permission in its dependencies (CHECKED_INSIDE says the handler does)")
         for method, route in operations(app):
             if classify(route) != "signed_in" or _key(method, route) in SKIP or route.path == "/auth/logout":
                 continue
