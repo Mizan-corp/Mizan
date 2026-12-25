@@ -64,10 +64,20 @@ class OwnerEmailLog(Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-def _hash(owner_id, purpose: str, code: str) -> str:
-    from app.core.config import settings
+def _hash(owner_id, purpose: str, code: str, key: bytes | None = None) -> str:
+    from app.core import keys
 
-    return hmac.new(settings.SECRET_KEY.encode(), f"{owner_id}:{purpose}:{code}".encode(), hashlib.sha256).hexdigest()
+    return hmac.new(key or keys.derive(keys.OWNER_CODE), f"{owner_id}:{purpose}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def _matches(row: OwnerCode, owner_id, purpose: str, code: str) -> bool:
+    """The code's hash with the owners' code key, or (codes sent before it, until keys.LEGACY_UNTIL)
+    with SECRET_KEY itself."""
+    from app.core import keys
+
+    legacy = keys.legacy()
+    return hmac.compare_digest(row.code_hash, _hash(owner_id, purpose, code)) or (
+        legacy is not None and hmac.compare_digest(row.code_hash, _hash(owner_id, purpose, code, legacy)))
 
 
 def mask(email: str) -> str:
@@ -119,7 +129,7 @@ async def check_code(db: AsyncSession, owner, purpose: str, code: str) -> OwnerC
     wrong = HTTPException(400, "الرمز غير صحيح أو انتهت صلاحيته؛ اطلب رمزًا جديدًا إن لزم.")
     if row is None or row.attempts >= MAX_ATTEMPTS:
         raise wrong
-    if not hmac.compare_digest(row.code_hash, _hash(owner.id, purpose, "".join(c for c in code if c.isdigit()))):
+    if not _matches(row, owner.id, purpose, "".join(c for c in code if c.isdigit())):
         row.attempts += 1
         if row.attempts >= MAX_ATTEMPTS:
             row.used_at = now  # spent: ask for a new one

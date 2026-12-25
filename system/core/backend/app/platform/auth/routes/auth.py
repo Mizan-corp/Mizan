@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.ratelimit import RateLimiter
-from app.platform.auth.security import create_access_token
+from app.platform.auth.security import create_access_token, session_key
 from app.db.base import get_db
 from app.dependencies import ensure_workspace_open, get_current_user
 from app.platform.auth.models.user import User
@@ -27,7 +27,7 @@ reauth_limiter = RateLimiter(max_requests=5, window_seconds=60)
 async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends(get_db), _=Depends(login_limiter)):
     user = await auth_service.authenticate(db, data.username, data.password, tenant_slug=data.tenant_slug)
     await ensure_workspace_open(db, user)
-    token = auth_service.issue_token(user)
+    token = auth_service.issue_token(user, key=session_key(request))
     body = TokenResponse(
         access_token=token["access_token"],
         token_type="bearer",
@@ -120,7 +120,7 @@ def _session_cookie(resp: JSONResponse, token: str) -> JSONResponse:
 
 
 @router.put("/me/password")
-async def change_password(data: UserPasswordUpdate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db), _=Depends(password_limiter)):
+async def change_password(data: UserPasswordUpdate, request: Request, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db), _=Depends(password_limiter)):
     """Ends every other session (#77) and returns a fresh token for this one."""
     if current_user.owner_account_id:
         from fastapi import HTTPException
@@ -132,7 +132,7 @@ async def change_password(data: UserPasswordUpdate, current_user: User = Depends
     user = await db.merge(current_user)
     user.tokens_valid_after = sessions_end_now()
     await auth_service.change_password(db, user, data.current_password, data.new_password)
-    token = auth_service.issue_token(user)["access_token"]
+    token = auth_service.issue_token(user, key=session_key(request))["access_token"]
     return _session_cookie(JSONResponse({"detail": "Password updated", "access_token": token}), token)
 
 
@@ -149,7 +149,7 @@ async def logout(request: Request, db: AsyncSession = Depends(get_db)):
         if not raw:
             continue
         try:
-            await revoke(db, decode_token(raw))
+            await revoke(db, decode_token(raw, key=session_key(request)))
         except Exception:
             continue  # an invalid or expired token is already signed out
     await db.commit()

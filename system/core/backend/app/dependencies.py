@@ -6,7 +6,8 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.platform.auth.security import decode_token
+from app.core import keys
+from app.platform.auth.security import decode_token, session_key
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from app.db.base import get_db
 from app.platform.auth.models.user import User, user_warehouses
@@ -66,16 +67,17 @@ async def get_current_user(
     # the owner or admin panel must not be overridden by an older sign-in's
     # cookie in the same browser.
     payload = None
+    key = session_key(request)  # an ERP session does not open the admin API, nor the other way round
     if token:
         try:
-            payload = decode_token(token)
+            payload = decode_token(token, key=key)
         except HTTPException:
             payload = None
 
     cookie_token = request.cookies.get("access_token")
     if not payload and cookie_token:
         try:
-            payload = decode_token(cookie_token)
+            payload = decode_token(cookie_token, key=key)
         except HTTPException:
             payload = None
 
@@ -143,7 +145,7 @@ async def get_print_user(request: Request, token: str | None = None, db: AsyncSe
     t = token or request.cookies.get("access_token")
     if not t:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token required")
-    payload = decode_token(t)
+    payload = decode_token(t, key=keys.PRINT_TOKEN)
     # Validate print scope
     if payload.get("scope") != "print":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid token scope for print")

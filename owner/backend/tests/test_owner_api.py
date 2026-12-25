@@ -203,9 +203,10 @@ async def test_open_hands_over_an_erp_session_for_the_owners_user():
         h = await login(c, owner)
         r = await c.post(f"/account/workspaces/{tenant.id}/open", headers=h)
         assert r.status_code == 200
+        from app.core import keys
         from app.platform.auth.security import decode_token
 
-        claims = decode_token(r.json()["access_token"])
+        claims = decode_token(r.json()["access_token"], key=keys.ERP_SESSION)  # an ERP session
         assert claims["sub"] == str(user.id) and claims["tid"] == str(tenant.id) and "scope" not in claims
 
 

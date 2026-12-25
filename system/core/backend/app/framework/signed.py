@@ -1,8 +1,9 @@
 """Short-lived signed links (#43, #44): an HMAC-SHA256 token over a small JSON payload with an expiry,
 for URLs that can't carry the session (an <img src>, a download link).
 
-The key is derived from SECRET_KEY and the token's purpose, so a token made for one purpose is
-refused for another, and it never passes for a session JWT (a different format and key).
+The key is derived from SECRET_KEY and the token's purpose (app/core/keys.py, `SIGNED_LINK` +
+purpose), so a token made for one purpose is refused for another, and it never passes for a session
+JWT (a different format and key).
 The token only proves that the server issued this link recently: the route serving it still
 checks that the user it names may read the resource now.
 """
@@ -24,9 +25,18 @@ class ExpiredToken(InvalidToken):
 
 
 def _key(purpose: str) -> bytes:
-    from app.core.config import settings
+    from app.core import keys
 
-    return hmac.new(settings.SECRET_KEY.encode(), f"mizan-signed:{purpose}".encode(), hashlib.sha256).digest()
+    return keys.derive(keys.SIGNED_LINK + purpose)
+
+
+def _keys(purpose: str) -> list[bytes]:
+    """The key, and until keys.LEGACY_UNTIL the one links were signed with before (an HMAC of
+    SECRET_KEY itself), so a link handed out just before the change still opens."""
+    from app.core import keys
+
+    legacy = keys.legacy()
+    return [_key(purpose)] + ([hmac.new(legacy, f"mizan-signed:{purpose}".encode(), hashlib.sha256).digest()] if legacy else [])
 
 
 def _b64(raw: bytes) -> str:
@@ -47,8 +57,8 @@ def verify(purpose: str, token: str, *, now: float | None = None) -> dict:
     """The payload, or InvalidToken (tampered, other purpose) / ExpiredToken."""
     try:
         payload, mac = token.split(".")
-        expected = _b64(hmac.new(_key(purpose), payload.encode(), hashlib.sha256).digest())
-        if not hmac.compare_digest(mac, expected):
+        if not any(hmac.compare_digest(mac, _b64(hmac.new(key, payload.encode(), hashlib.sha256).digest()))
+                   for key in _keys(purpose)):
             raise InvalidToken("bad signature")
         data = json.loads(_unb64(payload))
     except InvalidToken:

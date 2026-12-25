@@ -17,6 +17,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import keys
 from app.platform.auth.security import create_access_token, decode_token, verify_password
 from app.db.base import get_db
 from app.platform.auth.models.owner import OwnerAccount
@@ -54,7 +55,7 @@ def issue_owner_token(owner: OwnerAccount) -> str:
 async def get_current_owner(token: str | None = Depends(_bearer), db: AsyncSession = Depends(get_db)) -> OwnerAccount:
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    payload = decode_token(token)
+    payload = decode_token(token, key=keys.OWNER_SESSION)
     if payload.get("scope") != OWNER_SCOPE:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="هذا الحساب ليس حساب مالك")
     try:

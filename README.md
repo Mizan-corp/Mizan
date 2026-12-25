@@ -376,7 +376,8 @@ migrations, and a failed migration stops the release.
 - **Changing `system/core/` affects every product**, so check every app that uses what you changed.
 - **Rollback**: on the server, `/srv/mizan/deploy.sh <previous commit>` (the previous release's
   images are kept). Make a release: Actions → Deploy (homie) → Run workflow, then approve it.
-- The four APIs share one database and one `SECRET_KEY`; production settings live in
+- The four APIs share one database and one `SECRET_KEY`, from which each purpose's key is derived
+  (sessions of each API, codes, links: `app/core/keys.py`); production settings live in
   `/srv/mizan/mizan.env` on the server (`deploy/server/README.md`).
 - **Installers ship separately**: a `v*` tag builds them and publishes to the public
   [mizan-releases](https://github.com/mizan-corp/mizan-releases); the owner panel links there

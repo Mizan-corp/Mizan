@@ -1,0 +1,53 @@
+"""Keys derived from SECRET_KEY, one per purpose (SYSTEM-REVIEW R17).
+
+SECRET_KEY itself signs nothing. Each purpose below has its own 256-bit key, HKDF-SHA256 (RFC 5869)
+of SECRET_KEY with the purpose's label as `info`, so what is made for one purpose (a session for one
+API, an emailed code, a signed link, a licence) never verifies for another, and one derived key
+reveals neither SECRET_KEY nor the other keys. A label never changes: changing it ends everything
+made with it. Rotating SECRET_KEY changes every key at once.
+
+Until LEGACY_UNTIL, what SECRET_KEY itself signed before these keys existed still verifies
+(`legacy()`; nothing is signed with it any more), so nobody is signed out at the deploy. All of it
+expires on its own: sessions after ACCESS_TOKEN_EXPIRE_MINUTES (8 hours), owners' codes after 15
+minutes, signed links after 5. After LEGACY_UNTIL `legacy()` is None, and the fallbacks that call it
+can be deleted.
+"""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from functools import lru_cache
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+# Sessions (JWT), one key per API audience.
+ERP_SESSION = "mizan/jwt/erp/v1"            # system API (and the website and owner APIs' ERP routes)
+ADMIN_SESSION = "mizan/jwt/admin/v1"        # admin API: platform staff signed in to the control plane
+OWNER_SESSION = "mizan/jwt/owner/v1"        # owner API: owner accounts
+DEVELOPER_SESSION = "mizan/jwt/developer/v1"  # developer portal (website API)
+PRINT_TOKEN = "mizan/jwt/print/v1"          # 60-second print tokens, which travel in URLs
+# Other secrets.
+OWNER_CODE = "mizan/owner-code/v1"          # keyed hash of the codes emailed to owners
+SIGNED_LINK = "mizan/signed-link/v1/"       # + the link's purpose (app/framework/signed.py)
+DEV_LICENCE = "mizan/dev-licence/v1"        # licences of stacks without LICENSE_SIGNING_KEY (never production)
+
+LEGACY_UNTIL = datetime(2027, 2, 1, tzinfo=UTC)
+
+
+def derive(label: str) -> bytes:
+    """The 32-byte key for `label`."""
+    from app.core.config import settings
+
+    return _derive(settings.SECRET_KEY, label)
+
+
+@lru_cache(maxsize=64)
+def _derive(secret: str, label: str) -> bytes:
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=label.encode()).derive(secret.encode())
+
+
+def legacy(now: datetime | None = None) -> bytes | None:
+    """SECRET_KEY as everything used it before, to verify (never to sign) until LEGACY_UNTIL."""
+    from app.core.config import settings
+
+    return settings.SECRET_KEY.encode() if (now or datetime.now(UTC)) < LEGACY_UNTIL else None
