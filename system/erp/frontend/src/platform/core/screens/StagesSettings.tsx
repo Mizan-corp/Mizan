@@ -11,6 +11,7 @@ import { api, ApiError } from "@/lib/api";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal } from "@/components/ui";
 import { Skeleton } from "@/components/kit/skeleton";
 import { useTranslation } from "@/i18n";
+import { dataLang } from "@app/lib/erpStrings";
 
 type Kind = "open" | "active" | "waiting" | "done" | "cancelled";
 export interface Stage {
@@ -122,7 +123,7 @@ export default function StagesSettings() {
               <div className="flex min-w-0 items-start gap-3">
                 <span aria-hidden className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold">{i + 1}</span>
                 <div className="min-w-0">
-                  <p className="font-semibold">{name(st)}
+                  <p className="font-semibold">{dataLang(locale, name(st)) ? <span lang="ar">{name(st)}</span> : name(st)}
                     {st.name !== st.declared.name && <span className="ms-2 text-xs font-normal text-muted-foreground">{t.was} {locale === "en" && st.declared.name_en ? st.declared.name_en : st.declared.name}</span>}
                   </p>
                   <div className="mt-1 flex flex-wrap gap-1">
