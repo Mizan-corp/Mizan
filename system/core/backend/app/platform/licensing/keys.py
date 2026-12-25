@@ -35,10 +35,22 @@ def _b64d(text: str) -> bytes:
 
 
 def _dev_private_key() -> Ed25519PrivateKey:
-    """Outside production, without a configured key: a key derived from SECRET_KEY,
-    so local stacks and tests can issue and verify licences."""
+    """Outside production, without a configured key: a key derived from SECRET_KEY
+    (app/core/keys.py), so local stacks and tests can issue and verify licences."""
+    from app.core import keys
+
+    return Ed25519PrivateKey.from_private_bytes(keys.derive(keys.DEV_LICENCE))
+
+
+def _legacy_dev_public_key() -> Ed25519PublicKey | None:
+    """The development key as it was derived before per-purpose keys, until keys.LEGACY_UNTIL, so
+    licences a local stack issued before still verify there."""
+    from app.core import keys
+
+    if keys.legacy() is None:
+        return None
     seed = hashlib.sha256(f"mizan-dev-licence:{settings.SECRET_KEY}".encode()).digest()
-    return Ed25519PrivateKey.from_private_bytes(seed)
+    return Ed25519PrivateKey.from_private_bytes(seed).public_key()
 
 
 def _signing_key() -> Ed25519PrivateKey:
@@ -55,6 +67,9 @@ def _public_keys() -> list[Ed25519PublicKey]:
         keys.append(_signing_key().public_key())
     if not settings.is_production:
         keys.append(_dev_private_key().public_key())
+        legacy = _legacy_dev_public_key()
+        if legacy is not None:
+            keys.append(legacy)
     return keys
 
 

@@ -17,6 +17,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from main import app
+from app.core import keys
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.security import create_access_token, hash_password
 from app.dependencies import require_superadmin
@@ -164,13 +165,13 @@ async def _create_security_test_env():
         await give_roles(session)
         await session.commit()
 
-        def make_token(u):
+        def make_token(u, key=None):
             return create_access_token({
                 "sub": str(u.id),
                 "role": u.role,
                 "username": u.username,
                 "tid": str(u.tenant_id),
-            })
+            }, key=key)
 
         return {
             "t1_id": str(t1_id),
@@ -189,6 +190,10 @@ async def _create_security_test_env():
             "h_t1_cashier": {"Authorization": f"Bearer {make_token(u_t1_cashier)}"},
             "h_t1_doc": {"Authorization": f"Bearer {make_token(u_t1_doc)}"},
             "h_t2_user": {"Authorization": f"Bearer {make_token(u_t2_user)}"},
+            # Signed in to the admin API itself (its sessions have their own key).
+            "a_ammar": {"Authorization": f"Bearer {make_token(u_ammar, keys.ADMIN_SESSION)}"},
+            "a_admoon": {"Authorization": f"Bearer {make_token(u_admoon, keys.ADMIN_SESSION)}"},
+            "a_super": {"Authorization": f"Bearer {make_token(u_super, keys.ADMIN_SESSION)}"},
         }
 
 
@@ -236,16 +241,19 @@ async def test_sec_01_backdoor_superadmin_elimination():
     # HTTP endpoint test via /admoon/overview on the admin API
     async with AsyncClient(transport=ASGITransport(app=_load_admin_app()), base_url="http://test") as c:
         # ammar must be rejected
-        res_ammar = await c.get("/admoon/overview", headers=env["h_ammar"])
+        res_ammar = await c.get("/admoon/overview", headers=env["a_ammar"])
         assert res_ammar.status_code == 403
 
         # admoon must be rejected
-        res_admoon = await c.get("/admoon/overview", headers=env["h_admoon"])
+        res_admoon = await c.get("/admoon/overview", headers=env["a_admoon"])
         assert res_admoon.status_code == 403
 
         # real superadmin gets 200
-        res_super = await c.get("/admoon/overview", headers=env["h_super"])
+        res_super = await c.get("/admoon/overview", headers=env["a_super"])
         assert res_super.status_code == 200
+
+        # an ERP session does not open the control plane, not even a superadmin's
+        assert (await c.get("/admoon/overview", headers=env["h_super"])).status_code == 401
 
 
 @pytest.mark.asyncio

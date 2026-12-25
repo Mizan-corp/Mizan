@@ -28,14 +28,25 @@ exception is a fixed, shrinking list of today's activity prototypes.
 
 ## 3. Cryptographic & Data Protection Controls
 - Passwords hashed with bcrypt (per-password salt).
-- Session tokens are JWTs signed with HMAC-SHA256 (`SECRET_KEY`, shared by the four APIs), with
-  a token id: signing out revokes it (`revoked_tokens`) and a password change ends every earlier
-  session (#77). Tokens carry a scope (workspace, `owner`, `developer`, `print`) and each API
-  refuses the others'. A print token opens only documents, and each document still checks its own
-  permission and branch (`app/platform/printing`); every text a document prints is HTML-escaped.
+- **One key per purpose** (`app/core/keys.py`). `SECRET_KEY` itself signs nothing: each purpose has
+  its own 256-bit key, HKDF-SHA256 of `SECRET_KEY` with a fixed label (`mizan/jwt/erp/v1`,
+  `mizan/jwt/admin/v1`, `mizan/jwt/owner/v1`, `mizan/jwt/developer/v1`, `mizan/jwt/print/v1`,
+  `mizan/owner-code/v1`, `mizan/signed-link/v1/<purpose>`, `mizan/dev-licence/v1`). What is made
+  for one purpose never verifies for another, and one key reveals neither `SECRET_KEY` nor the
+  others. Labels never change; rotating `SECRET_KEY` changes every key (everyone signs in again).
+  Until `keys.LEGACY_UNTIL` (1 Feb 2027) what `SECRET_KEY` itself signed before still verifies,
+  never signs; after it, the fallbacks are dead code to delete.
+- Session tokens are JWTs signed with HMAC-SHA256, with the key of their API: workspace sessions
+  (the system API, also those the owner and admin panels hand over), the admin API's own sessions
+  (signed in there; a superadmin's ERP session does not open it, nor the other way round), owner
+  sessions, developer sessions and print tokens. They carry a token id: signing out revokes it
+  (`revoked_tokens`) and a password change ends every earlier session (#77). Tokens also carry a
+  scope (workspace, `owner`, `developer`, `print`) and each API refuses the others'. A print token
+  opens only documents, and each document still checks its own permission and branch
+  (`app/platform/printing`); every text a document prints is HTML-escaped.
 - Machine tokens (installation tokens `mzx_`, CLI tokens `mzd_`) are random, shown once, and
   stored only as SHA-256.
-- Owners' email codes (#71, #72) are 6 random digits stored only as an HMAC (`SECRET_KEY`),
+- Owners' email codes (#71, #72) are 6 random digits stored only as an HMAC (their own key),
   valid 15 minutes, single use, locked after 5 wrong tries, limited to one a minute and three an
   hour per owner; reset codes go only to a verified address, and "forgot password" answers the
   same whether the account exists or not.
@@ -52,7 +63,8 @@ exception is a fixed, shrinking list of today's activity prototypes.
   branches (404 otherwise).
 
 ## 4. Owner Accounts & Payments (ADR-004)
-- Owner tokens carry `scope: owner`: the ERP refuses them, and the owner API refuses ERP tokens.
+- Owner tokens carry `scope: owner` and are signed with the owner key: the ERP refuses them, and
+  the owner API refuses ERP tokens.
 - Paymob callbacks are verified with HMAC-SHA512 over Paymob's field list before anything is
   activated, and recorded once per Paymob transaction id (idempotent). Plans change only through
   `activate_invoice`, never from inside a workspace.
@@ -63,8 +75,8 @@ exception is a fixed, shrinking list of today's activity prototypes.
   production). It is the platform's most sensitive secret: leaked, anyone can mint licences and
   certify developer keys; lost, every install needs an update with a new public key. Keep an
   offline copy. The production public key is built into the app (`app.platform.licensing.keys`);
-  outside production a development key derived from `SECRET_KEY` is used, which production
-  installs never accept.
+  outside production a development key derived from `SECRET_KEY` (its own label) is used, which
+  production installs never accept.
 - **Offline enforcement.** An expired or revoked licence makes the install read-only (sign-in and
   licence endpoints still work). A copied key can't be prevented offline; installs are visible
   to the admin panel once they check in, and a licence is bound to one computer (#92).

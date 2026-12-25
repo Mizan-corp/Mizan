@@ -54,13 +54,14 @@ async def authenticate(db: AsyncSession, username: str, password: str, tenant_sl
     return user
 
 
-def issue_token(user: User) -> dict:
+def issue_token(user: User, key: str | None = None) -> dict:
+    """A session for `user`: an ERP session, or the admin API's with `key=keys.ADMIN_SESSION`."""
     token = create_access_token({
         "sub": str(user.id),
         "role": user.role,
         "username": user.username,
         "tid": str(user.tenant_id) if user.tenant_id else None,
-    })
+    }, key=key)
     return {"access_token": token, "token_type": "bearer", "user_id": str(user.id),
             "username": user.username, "role": user.role, "full_name": user.full_name or user.username,
             "tenant_id": str(user.tenant_id) if user.tenant_id else None}

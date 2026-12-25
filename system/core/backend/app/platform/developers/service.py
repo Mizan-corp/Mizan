@@ -116,10 +116,11 @@ async def user_from_token(db: AsyncSession, token: str) -> DeveloperUser:
         row.last_used_at = datetime.now(UTC)
         await db.commit()
         return user
+    from app.core import keys
     from app.platform.auth.security import decode_token
     from app.platform.auth.sessions import ensure_live
 
-    payload = decode_token(token)
+    payload = decode_token(token, key=keys.DEVELOPER_SESSION)
     if payload.get("scope") != SCOPE:
         raise HTTPException(401, _("Not a developer session", "هذه الجلسة ليست جلسة مطور"))
     try:

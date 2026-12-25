@@ -9,6 +9,7 @@ from sqlalchemy import select, text
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.auth.models.user import User
+from app.core import keys
 from app.platform.auth.security import create_access_token, hash_password, verify_password
 from app.platform.tenancy.models import Tenant
 from main import app
@@ -63,7 +64,7 @@ async def admin_headers() -> dict:
                     is_superadmin=True, password_hash=hash_password("x"))
         db.add(user)
         await db.commit()
-        return {"Authorization": f"Bearer {create_access_token({'sub': str(user.id)})}"}
+        return {"Authorization": f"Bearer {create_access_token({'sub': str(user.id)}, key=keys.ADMIN_SESSION)}"}
     finally:
         await db.close()
 
