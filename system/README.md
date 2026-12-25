@@ -14,7 +14,9 @@ reports, the 48 industry modules, and public storefronts.
   (each activity's screens, ADR-010). Kit components, the API client and stores come from `system/core/frontend` (`@/`).
 - Accepts sessions handed off by the website (new owner after onboarding) and the admin
   panel (impersonation) through `#session=` on first load.
-- Owns schema bootstrap (`create_all`) and the tracked migrations run by `python manage.py db migrate`.
+- Owns the tracked migrations run by `python manage.py db migrate`. Its boot creates missing tables
+  (`create_all`) on local stacks and in CI only; in production (`APP_ENV=production`) a missing table
+  stops the boot instead (`app.factory.prepare_tables`, docs/DATABASE_DESIGN.md).
 - Applies the workspace's theme pack (from the workspace resolve and `/auth/me`); the module
   centre (`src/platform/marketplace/screens/`) holds the themes section and developers' modules
   (`src/platform/themes/`, `src/platform/community/`), and `/x/<module>/<entity>` renders a

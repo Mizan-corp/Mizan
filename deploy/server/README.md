@@ -76,25 +76,24 @@ Every boot prints where its time went, so the next question about a slow release
 
 ```
 startup: imports system 12.3 s, website 3.1 s, owner 1.4 s, admin 1.6 s (total 18.4 s) at 18.4 s
-startup: create_all 19.8 s (327 tables checked)
-startup: doc_type_enum alter 0.05 s
-startup: system lifespan 19.9 s
+startup: no create_all in production: 333 tables checked, none missing (0.03 s)
+startup: system lifespan 0.1 s
 startup: website lifespan 0.0 s
-startup: ready to serve at 38.5 s
+startup: ready to serve at 18.6 s
 ```
 
-`imports` is the four backends `asgi.py` loads into one interpreter, `create_all` is the
-metadata-wide table check the system app runs at startup, and `ready to serve` is the moment
+`imports` is the four backends `asgi.py` loads into one interpreter, the `create_all` line is the
+table check the system app runs at startup, and `ready to serve` is the moment
 uvicorn can answer - the number the release waits on. The clock behind those numbers is
 `startup_clock.py`, which reads the process's own age from `/proc`, so they line up with
 `docker logs --timestamps`.
 
-`create_all` is skipped when every table the models declare is already in the database, which is the
-normal case on this host: one query with the declared names as an array, asking which of them are
-missing, instead of a round trip per table. The line then reads `create_all skipped in 0.03 s: all
-327 tables the models declare are in the database`. A first boot on a machine with no schema is
-missing all of them and runs the walk as before, and so does any answer short of a clean "none
-missing" - including a query that fails.
+Production never runs `create_all` (`APP_ENV=production`, SYSTEM-REVIEW R4): one query with the
+declared names as an array asks which of them are missing. When one is, the boot stops with
+`startup: refused: N of the 333 tables the models declare are not in the database (...)`, the slot
+never answers and the release does not move the edge to it; the release's migrate step refuses the
+same thing before that (`--check-drift`). The fix is a migration that creates the table, with its
+row-level security (docs/DATABASE_DESIGN.md). Local stacks and CI still create what is missing.
 
 Most of `imports` is route assembly rather than business code, and three pieces of it were done
 twice on every boot:

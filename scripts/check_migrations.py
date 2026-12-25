@@ -9,17 +9,21 @@ The command under test is the one deploy/server/deploy.sh runs in a release:
   (a) an empty database, twice: the first run builds it from nothing (as a new install does), the
       second must find nothing pending;
   (b) the previous release's database: <commit> (the pull request's base) builds a database the way
-      that release builds a new one (app.onprem.setup.build_schema, its own code from a worktree),
-      then this checkout's migrations are applied on top.
+      that release builds a new one (app.onprem.setup.build_schema, its own code from a worktree)
+      and boots on it the way production did (create_all over the API's models, after the
+      migrations, so a table no migration creates has no row-level security); then this checkout's
+      migrations are applied on top, with no create_all after them.
 
   (c) the schema (a) built, the way a new install builds it (the models' tables first), against one
       built the way the server has it (each migration makes its own tables): app.db.schema_diff
       compares tables, columns, types, defaults, NOT NULL, indexes, unique, check and foreign-key
       constraints and row-level security. A difference not in its ALLOWED list fails.
 
-Either run failing, a migration failing, a model column missing or a schema difference fails the
-check. The Unit tests job (.github/workflows/ci.yml) runs it on every pull request. The databases
-are created on --server (dropped first if they exist); the server's own databases are not touched.
+Either run failing, a migration failing, a model table or column missing, a schema difference, or a
+TenantScoped table without row-level security afterwards (app.db.migrate --check-rls, SYSTEM-REVIEW
+R4) fails the check. The Unit tests job (.github/workflows/ci.yml) runs it on every pull request.
+The databases are created on --server (dropped first if they exist); the server's own databases are
+not touched.
 """
 from __future__ import annotations
 
@@ -35,12 +39,39 @@ ROOT = Path(__file__).resolve().parents[1]
 EMPTY, PREVIOUS, BY_MIGRATIONS = "migrate_check_empty", "migrate_check_previous", "migrate_check_by_migrations"
 
 BUILD_PREVIOUS = """
-import asyncio, os, uuid
+import asyncio, os, re, sys, uuid
+from pathlib import Path
 import app
 assert os.path.realpath(app.__file__).startswith(os.path.realpath(os.environ["PREVIOUS_ROOT"])), app.__file__
+sys.path.insert(0, os.path.join(os.environ["PREVIOUS_ROOT"], "system", "erp", "backend"))
+from sqlalchemy import text
 from app.onprem.setup import build_schema
-applied = asyncio.run(build_schema(uuid.uuid4(), "previous release"))
-print(f"previous release: {len(applied)} migrations applied by its own code")
+
+# Its production boot came after: create_all over every model the API declares (main), once the
+# migrations had run. A table made then never saw v45's row-level security loop, so the tables none
+# of its migrations (nor the baseline) creates are left the way such a boot left them.
+creates = re.compile(r'CREATE TABLE (?:IF NOT EXISTS )?(?:public\\.)?"?(\\w+)', re.I)
+
+async def build():
+    applied = await build_schema(uuid.uuid4(), "previous release")
+    print(f"previous release: {len(applied)} migrations applied by its own code")
+    import main  # noqa: F401
+    from app.db.base import Base, engine
+    from app.db.migrations import MIGRATIONS
+    made = set(creates.findall((Path(app.__file__).parent / "db" / "baseline_schema.sql").read_text()))
+    for _, sql in MIGRATIONS:
+        made |= set(creates.findall(sql))
+    by_boot = sorted(set(Base.metadata.tables) - made)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        for t in by_boot:
+            await conn.execute(text(f'ALTER TABLE "{t}" NO FORCE ROW LEVEL SECURITY'))
+            await conn.execute(text(f'ALTER TABLE "{t}" DISABLE ROW LEVEL SECURITY'))
+            await conn.execute(text(f'DROP POLICY IF EXISTS tenant_isolation ON "{t}"'))
+    await engine.dispose()
+    print(f"previous release's boot: create_all; the {len(by_boot)} tables no migration creates have no RLS")
+
+asyncio.run(build())
 """
 
 
@@ -64,6 +95,18 @@ def release_migrate(url: str) -> subprocess.CompletedProcess:
     """deploy/server/deploy.sh's migration step, against `url`."""
     cmd = [sys.executable, "manage.py", "db", "migrate", "--production", "--yes", "--no-backup"]
     r = subprocess.run(cmd, cwd=ROOT, env={**os.environ, "MIZAN_PROD_DATABASE_URL": url},
+                       capture_output=True, text=True, check=False)
+    sys.stdout.write(r.stdout + r.stderr)
+    sys.stdout.flush()
+    return r
+
+
+def rls_check(url: str) -> subprocess.CompletedProcess:
+    """This checkout's check that every TenantScoped table has row-level security, against `url`."""
+    r = subprocess.run([sys.executable, "-m", "app.db.migrate", "--check-rls"], cwd=ROOT / "system" / "core" / "backend",
+                       env={**os.environ, "DATABASE_URL": url.replace("postgresql://", "postgresql+asyncpg://", 1),
+                            "SECRET_KEY": os.environ.get("SECRET_KEY", "migration-check-" + "x" * 32),
+                            "MIZAN_DB_APP_ROLE": ""},
                        capture_output=True, text=True, check=False)
     sys.stdout.write(r.stdout + r.stderr)
     sys.stdout.flush()
@@ -97,6 +140,8 @@ def main() -> int:
         again = release_migrate(f"{server}/{EMPTY}")
         if again.returncode != 0 or "Nothing pending" not in again.stdout:
             failures.append("(a) a second run did not find the database up to date")
+        if rls_check(f"{server}/{EMPTY}").returncode != 0:
+            failures.append("(a) TenantScoped tables without row-level security on a new database")
 
         say(f"(c) the same schema built migration by migration: {BY_MIGRATIONS}")
         diff = subprocess.run(
@@ -127,6 +172,8 @@ def main() -> int:
                 failures.append(f"(b) {base[:12]} could not build its own database (exit {build.returncode})")
             elif release_migrate(f"{server}/{PREVIOUS}").returncode != 0:
                 failures.append("(b) the release migration failed on the previous release's database")
+            elif rls_check(f"{server}/{PREVIOUS}").returncode != 0:
+                failures.append("(b) TenantScoped tables without row-level security after the upgrade")
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(previous)], cwd=ROOT, check=False)
 
@@ -135,7 +182,8 @@ def main() -> int:
         print(f"✘ {f}", file=sys.stderr)
     if not failures:
         print("✔ The release migration runs cleanly on an empty database and on the previous release's, "
-              "and the migrations build the schema the models do.")
+              "the migrations build the schema the models do, and every TenantScoped table has "
+              "row-level security.")
     return 1 if failures else 0
 
 

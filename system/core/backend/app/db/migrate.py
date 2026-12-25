@@ -1,6 +1,6 @@
 """The one migration executor (SYSTEM-REVIEW R2).
 
-    python -m app.db.migrate [--foundation] [--check-drift] [--status]     (DATABASE_URL names the database)
+    python -m app.db.migrate [--foundation] [--check-drift] [--status] [--check-rls]   (DATABASE_URL: the database)
 
 Every path that changes a database's schema runs this code: a release (`manage.py db migrate
 --production`, which deploy/server/deploy.sh runs in the new API image), local stacks and CI
@@ -40,6 +40,7 @@ BASELINE = Path(__file__).resolve().parent / "baseline_schema.sql"
 BASELINE_SEQUENCES = ("dispatch_seq", "invoice_seq", "purchase_seq", "quotation_seq")
 _BYPASS = "SELECT set_config('app.bypass', 'on', true)"
 DRIFT_EXIT = 3
+RLS_EXIT = 4
 
 
 class MigrationError(RuntimeError):
@@ -195,9 +196,10 @@ async def migrate(engine: AsyncEngine, *, foundation: bool = False, say: Callabl
 
 
 async def schema_drift(conn: AsyncConnection) -> list[str]:
-    """Model columns missing from tables the database has ("table.column"). Local databases get
-    their tables from create_all, which hides a missing migration; a release only has what
-    migrations added."""
+    """What the models declare and the database lacks: whole tables ("table") and columns
+    ("table.column"). Local databases get their tables from create_all, which hides a missing
+    migration; a release only has what migrations made, and production never runs create_all
+    (app.factory.prepare_tables), so a missing table stops the release here."""
     from app.db.base import Base
     from app.models.registry import load_all_models
 
@@ -207,8 +209,39 @@ async def schema_drift(conn: AsyncConnection) -> list[str]:
     have: dict[str, set[str]] = {}
     for table, column in rows:
         have.setdefault(table, set()).add(column)
-    return sorted(f"{t.name}.{c.name}" for t in Base.metadata.sorted_tables if t.name in have
-                  for c in t.columns if c.name not in have[t.name])
+    return sorted([t.name for t in Base.metadata.sorted_tables if t.name not in have]
+                  + [f"{t.name}.{c.name}" for t in Base.metadata.sorted_tables if t.name in have
+                     for c in t.columns if c.name not in have[t.name]])
+
+
+def tenant_scoped_tables() -> list[str]:
+    """The tables of every TenantScoped model: tenant data, which RLS isolates."""
+    from app.db.base import Base
+    from app.models.registry import load_all_models
+    from app.platform.tenancy.context import TenantScoped
+
+    load_all_models()
+    return sorted({m.local_table.name for m in Base.registry.mappers
+                   if issubclass(m.class_, TenantScoped) and m.local_table is not None})
+
+
+async def rls_gaps(conn: AsyncConnection) -> list[str]:
+    """TenantScoped tables short of v45's state - row-level security enabled and forced, and a
+    tenant_isolation policy - as "table: what is missing" (SYSTEM-REVIEW R4)."""
+    rows = await conn.execute(text("""
+        SELECT t.name, c.relrowsecurity, c.relforcerowsecurity,
+               EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public'
+                       AND p.tablename = t.name AND p.policyname = 'tenant_isolation')
+        FROM unnest(CAST(:names AS text[])) AS t(name)
+        LEFT JOIN pg_class c ON c.oid = to_regclass(format('public.%I', t.name))
+        ORDER BY 1"""), {"names": tenant_scoped_tables()})
+    gaps = []
+    for name, enabled, forced, policy in rows:
+        lacks = (["table"] if enabled is None else
+                 [what for what, ok in (("RLS", enabled), ("FORCE RLS", forced), ("tenant_isolation", policy)) if not ok])
+        if lacks:
+            gaps.append(f"{name}: no {', no '.join(lacks)}")
+    return gaps
 
 
 async def _main(args: argparse.Namespace) -> int:
@@ -219,14 +252,22 @@ async def _main(args: argparse.Namespace) -> int:
             async with engine.connect() as conn:
                 print(json.dumps(await status(conn)))
             return 0
+        if args.check_rls:
+            async with engine.connect() as conn:
+                gaps = await rls_gaps(conn)
+            for gap in gaps:
+                print(f"  ✘ {gap}", file=sys.stderr)
+            print(f"{len(gaps)} TenantScoped table(s) short of row-level security." if gaps else
+                  "Every TenantScoped table has RLS enabled and forced and a tenant_isolation policy.")
+            return RLS_EXIT if gaps else 0
         applied = await migrate(engine, foundation=args.foundation)
         print(f"{len(applied)} migration(s) applied, {len(MIGRATIONS)} known.", flush=True)
         if args.check_drift:
             async with engine.connect() as conn:
                 drift = await schema_drift(conn)
             if drift:
-                print(f"Columns the code expects but the database lacks (write a migration): {', '.join(drift)}",
-                      file=sys.stderr)
+                print(f"Tables and columns the code expects but the database lacks (write a migration): "
+                      f"{', '.join(drift)}", file=sys.stderr)
                 return DRIFT_EXIT
             print("Schema matches the models.")
         return 0
@@ -241,7 +282,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m app.db.migrate", description=__doc__.strip().splitlines()[0])
     p.add_argument("--status", action="store_true", help="print the pending and unknown migrations as JSON, change nothing")
     p.add_argument("--foundation", action="store_true", help="run the foundation SQL first (local stacks)")
-    p.add_argument("--check-drift", action="store_true", help=f"exit {DRIFT_EXIT} when a model column is missing (releases)")
+    p.add_argument("--check-drift", action="store_true", help=f"exit {DRIFT_EXIT} when a model table or column is missing (releases)")
+    p.add_argument("--check-rls", action="store_true",
+                   help=f"exit {RLS_EXIT} when a TenantScoped table lacks row-level security; migrates nothing")
     return asyncio.run(_main(p.parse_args(argv)))
 
 

@@ -82,6 +82,77 @@ async def missing_tables(conn, names) -> int | None:
         return None
 
 
+class TablesMissing(RuntimeError):
+    """A production boot found tables the models declare but the database lacks."""
+
+
+async def missing_table_names(conn, names) -> list[str]:
+    """The declared tables the database lacks, by name (for the refusal message)."""
+    stmt = text(
+        "SELECT t.name FROM unnest(:names) AS t(name) WHERE to_regclass(format('%I', t.name)) IS NULL ORDER BY 1"
+    ).bindparams(bindparam("names", type_=ARRAY(String)))
+    return list((await conn.execute(stmt, {"names": list(names)})).scalars())
+
+
+async def prepare_tables() -> None:
+    """The system API's schema check at startup.
+
+    Production (APP_ENV=production, the server's API slots) never runs DDL at boot: migrations are
+    the only DDL there (SYSTEM-REVIEW R4). A table that create_all made at boot had no row-level
+    security, because the RLS migrations had already run. A missing table means the release lacks a
+    migration, so the boot refuses: the release (deploy/server/deploy.sh) never moves traffic to a
+    slot that did not start, and its migration step refuses first (app.db.migrate --check-drift).
+
+    Elsewhere (local stacks, CI) create_all still makes what is missing, as a convenience; on-site
+    installs build their schema in app.onprem.setup, not here.
+    """
+    declared = sorted(Base.metadata.tables)
+    started = time.monotonic()
+    try:
+        async with engine.begin() as conn:
+            # One query answers what the walk would: which of the tables the models declare are not
+            # there. Outside production, a database with no schema at all is missing all of them, so
+            # a first boot still builds everything; anything short of a clean "none missing"
+            # (including a query that fails) runs create_all exactly as before.
+            missing = await missing_tables(conn, declared)
+            if settings.is_production:
+                if missing:
+                    absent = await missing_table_names(conn, declared)
+                    raise TablesMissing(
+                        f"startup: refused: {missing} of the {len(declared)} tables the models declare are not in the "
+                        f"database ({', '.join(absent[:20])}{', ...' if len(absent) > 20 else ''}). Production never "
+                        f"runs create_all: write the migration that creates them (docs/DATABASE_DESIGN.md)."
+                    )
+                print(
+                    f"startup: no create_all in production: {len(declared)} tables checked, "
+                    f"{'none' if missing == 0 else '?'} missing ({time.monotonic() - started:.2f} s)",
+                    flush=True,
+                )
+                return
+            if create_all_needed(missing):
+                await conn.run_sync(Base.metadata.create_all)
+                # Printed because this is the expensive part of a boot (deploy/server/asgi.py prints
+                # the import cost and the total): a number here ends the guessing about what a start
+                # spends its time on.
+                print(
+                    f"startup: create_all {time.monotonic() - started:.1f} s "
+                    f"({len(declared)} tables checked, {missing if missing is not None else '?'} were missing)",
+                    flush=True,
+                )
+            else:
+                print(
+                    f"startup: create_all skipped in {time.monotonic() - started:.2f} s: "
+                    f"all {len(declared)} tables the models declare are in the database",
+                    flush=True,
+                )
+            # Ensure safe_deposit exists in the doc_type_enum (added after initial creation)
+            await conn.execute(text("ALTER TYPE doc_type_enum ADD VALUE IF NOT EXISTS 'safe_deposit'"))
+    except TablesMissing:
+        raise
+    except Exception as e:
+        logging.getLogger("startup").warning("Lifespan DB initialization notice: %s", e)
+
+
 def create_app(
     *,
     title: str,
@@ -97,8 +168,8 @@ def create_app(
         route into the app it is included into, so passing the routers straight in means each
         one is assembled once; gathering them into a single APIRouter first assembles all of
         them twice, which is what a boot used to do.
-    create_tables: run Base.metadata.create_all at startup (outside Vercel).
-        Only the system service owns schema bootstrap.
+    create_tables: check the models' tables at startup and, outside production, create the
+        missing ones (prepare_tables). Only the system service owns schema bootstrap.
     serve_files: mount /uploads and /updates static directories.
     """
     load_all_models()
@@ -107,37 +178,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if create_tables and not os.environ.get("VERCEL"):
-            try:
-                declared = sorted(Base.metadata.tables)
-                started = time.monotonic()
-                async with engine.begin() as conn:
-                    # One query answers what the walk would: which of the tables the models declare
-                    # are not there. A database with no schema at all is missing all of them, so a
-                    # first boot still builds everything; anything short of a clean "none missing"
-                    # (including a query that fails) runs create_all exactly as before.
-                    missing = await missing_tables(conn, declared)
-                    if create_all_needed(missing):
-                        await conn.run_sync(Base.metadata.create_all)
-                        # Printed because this is the expensive part of a boot (deploy/server/asgi.py
-                        # prints the import cost and the total): a number here ends the guessing
-                        # about what a start spends its time on.
-                        print(
-                            f"startup: create_all {time.monotonic() - started:.1f} s "
-                            f"({len(declared)} tables checked, {missing if missing is not None else '?'} were missing)",
-                            flush=True,
-                        )
-                    else:
-                        print(
-                            f"startup: create_all skipped in {time.monotonic() - started:.2f} s: "
-                            f"all {len(declared)} tables the models declare are in the database",
-                            flush=True,
-                        )
-                    started = time.monotonic()
-                    # Ensure safe_deposit exists in the doc_type_enum (added after initial creation)
-                    await conn.execute(text("ALTER TYPE doc_type_enum ADD VALUE IF NOT EXISTS 'safe_deposit'"))
-                    print(f"startup: doc_type_enum alter {time.monotonic() - started:.2f} s", flush=True)
-            except Exception as e:
-                logging.getLogger("startup").warning("Lifespan DB initialization notice: %s", e)
+            await prepare_tables()
         from app.framework import package_activities
 
         package_activities.start()  # developers' activities (ADR-012), once per process
