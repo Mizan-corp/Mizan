@@ -55,8 +55,11 @@ _BOUND_KEYS = ("bindings", "card", "repeat")
 # Anonymous rate limit: fixed window per (client address, host), counted in
 # site_rate_hits like the other public routes (docs/anonymous-rate-limits.md);
 # the bounded in-memory store is only the fallback while the database is down.
+# Page views get a generous limit: Egyptian mobile carriers put many visitors behind
+# one address, and Cloudflare already absorbs floods. Forms, sign-in and checkout
+# keep their own, stricter limits.
 _RATE_WINDOW_SECONDS = 60
-_RATE_MAX_REQUESTS = 60
+_RATE_MAX_REQUESTS = 300
 _rate_hits = BoundedHits()
 
 _HEADERS = {
@@ -297,13 +300,14 @@ def _has_account_block(node) -> bool:
 
 
 def _rate_ok(key: str) -> bool:
-    now = time.monotonic()
-    hits = [t for t in _rate_hits.get(key, []) if now - t < _RATE_WINDOW_SECONDS]
-    if len(hits) >= _RATE_MAX_REQUESTS:
-        _rate_hits[key] = hits
+    """The in-memory fallback, counted in the same fixed windows as site_rate_hits: one
+    (window, count) pair per key, so the limit's size costs no memory."""
+    window = int(time.time()) // _RATE_WINDOW_SECONDS
+    started, count = _rate_hits.get(key, (window, 0))
+    count = count if started == window else 0
+    if count >= _RATE_MAX_REQUESTS:
         return False
-    hits.append(now)
-    _rate_hits[key] = hits
+    _rate_hits[key] = (window, count + 1)
     return True
 
 
@@ -317,6 +321,14 @@ def _not_found() -> HTTPException:
     # One generic response for unknown host, unknown/disabled site, unknown,
     # draft or archived page: no existence oracle, no private reason.
     return HTTPException(404, "Not found")
+
+
+def _slow_down() -> HTTPException:
+    """A page view over the limit: 429 until the counting window ends. Search engines read 404
+    as "gone" and 429 as "slow down". The limit is checked before any lookup, so the answer says
+    nothing about which sites or pages exist."""
+    wait = _RATE_WINDOW_SECONDS - int(time.time()) % _RATE_WINDOW_SECONDS
+    return HTTPException(429, "Too many requests", headers={"Retry-After": str(wait)})
 
 
 logger = logging.getLogger(__name__)
@@ -1347,7 +1359,7 @@ async def _unknown_address(slug: str, request: Request, db: AsyncSession) -> HTM
     if not _SLUG_RE.fullmatch(slug):
         raise _not_found()
     if not await _page_rate_ok(request, host):
-        raise _not_found()
+        raise _slow_down()
     return await _site_not_found(db, host, slug, request)
 
 
@@ -1360,6 +1372,11 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
     # Per-workspace host: the workspace is the tenant whose own slug fills the
     # configured pattern. The URL path never selects it; it must agree with it.
     _workspace_gate(host, slug)
+    if not _SLUG_RE.fullmatch(slug):
+        raise _not_found()
+    # Before any lookup, the site root's home page included.
+    if not await _page_rate_ok(request, host):
+        raise _slow_down()
     if at_root:
         # The root carries no page path, and serving is keyed by (host, slug, page_path).
         # Resolve the page the workspace marked as its home and serve it through that
@@ -1369,10 +1386,6 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         if home is None:
             return HTMLResponse(_no_home_page_html(), status_code=404)
         page_path = home
-    if not _SLUG_RE.fullmatch(slug):
-        raise _not_found()
-    if not await _page_rate_ok(request, host):
-        raise _not_found()
     if not _SLUG_RE.fullmatch(page_path):
         return await _site_not_found(db, host, slug, request)
     tidy = _tidy_query(request)

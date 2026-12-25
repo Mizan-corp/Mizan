@@ -197,12 +197,23 @@ class AnUnknownPageOfALiveSite(_Base):
                 await pp.public_page("site", "about", request(), site.db)
             self.assertEqual(cm.exception.status_code, 404)
 
-    async def test_a_rate_limited_visitor_gets_the_generic_404_and_no_read(self):
-        pp._rate_hits["203.0.113.7:" + HOST] = [__import__("time").monotonic()] * pp._RATE_MAX_REQUESTS
-        site = a_live_site()
-        with self.assertRaises(pp.HTTPException):
-            await pp.public_page("site", "about", request(), site.db)
-        site.db.execute.assert_not_awaited()
+    async def test_a_rate_limited_visitor_is_asked_to_slow_down_before_any_read(self):
+        """The same 429 for a live page, an unknown address and the site root, so it says nothing
+        about what exists; nothing is read."""
+        import time
+
+        for call in (lambda db: pp.public_page("site", "about", request(), db),
+                     lambda db: pp.public_page("nothing-here", "about", request(), db),
+                     lambda db: pp.public_unknown("site", "en/about", request(), db),
+                     lambda db: pp.public_home("site", request(), db)):
+            pp._rate_hits["203.0.113.7:" + HOST] = (int(time.time()) // pp._RATE_WINDOW_SECONDS,
+                                                    pp._RATE_MAX_REQUESTS)
+            site = a_live_site()
+            with self.assertRaises(pp.HTTPException) as cm:
+                await call(site.db)
+            self.assertEqual((cm.exception.status_code, cm.exception.detail), (429, "Too many requests"))
+            self.assertIn("Retry-After", cm.exception.headers)
+            site.db.execute.assert_not_awaited()
 
     async def test_the_host_gate_still_comes_first(self):
         site = a_live_site()
