@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class MedicalStaff(TenantScoped, Base):
     __tablename__ = "hlt_medical_staff"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     staff_type = Column(String(50), default="physician")  # physician, surgeon, nurse, technician, pharmacist
     first_name = Column(String(100), nullable=False)
     last_name = Column(String(100), nullable=False)

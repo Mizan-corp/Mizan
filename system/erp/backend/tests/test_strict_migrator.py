@@ -133,8 +133,10 @@ def _python_files():
 
 def test_only_the_install_path_imports_the_executor():
     # Request handlers never run DDL (#112): auto_heal ran the migrations from healthcare list
-    # routes when a query failed. Only the executor itself and on-site setup may import it.
-    allowed = {"system/core/backend/app/db/migrate.py", "system/core/backend/app/onprem/setup.py"}
+    # routes when a query failed. Only the executor itself, on-site setup and the CI schema check
+    # (which builds a scratch database migration by migration) may import it.
+    allowed = {"system/core/backend/app/db/migrate.py", "system/core/backend/app/onprem/setup.py",
+               "system/core/backend/app/db/schema_diff.py"}
     found = []
     for path in _python_files():
         rel = path.relative_to(REPO).as_posix()

@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class RadiologyStudyOrder(TenantScoped, Base):
     __tablename__ = "hlt_radiology_orders"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     order_number = Column(String(50), nullable=False, index=True)
     patient_id = Column(Integer, nullable=False, index=True)
     doctor_id = Column(Integer, nullable=False)

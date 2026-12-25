@@ -29,7 +29,7 @@ class WalletTransaction(TenantScoped, Base):
     __tablename__ = "wallet_transactions"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    wallet_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("payment_wallets.id", ondelete="CASCADE"))
+    wallet_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("payment_wallets.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     tx_type: Mapped[str] = mapped_column(String(32), nullable=False)  # deposit/withdrawal/transfer_in/transfer_out
     ref_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)

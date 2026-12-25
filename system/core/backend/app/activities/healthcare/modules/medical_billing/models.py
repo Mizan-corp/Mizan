@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class PatientInvoice(TenantScoped, Base):
     __tablename__ = "hlt_patient_invoices"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     invoice_number = Column(String(50), nullable=False, index=True)
     patient_id = Column(Integer, nullable=False, index=True)
     total_amount = Column(Numeric(10, 2), default=0.0)

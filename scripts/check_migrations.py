@@ -12,9 +12,14 @@ The command under test is the one deploy/server/deploy.sh runs in a release:
       that release builds a new one (app.onprem.setup.build_schema, its own code from a worktree),
       then this checkout's migrations are applied on top.
 
-Either run failing, a migration failing or a model column missing fails the check. The Unit tests
-job (.github/workflows/ci.yml) runs it on every pull request. The databases are created on --server
-(dropped first if they exist); the server's own databases are not touched.
+  (c) the schema (a) built, the way a new install builds it (the models' tables first), against one
+      built the way the server has it (each migration makes its own tables): app.db.schema_diff
+      compares tables, columns, types, defaults, NOT NULL, indexes, unique, check and foreign-key
+      constraints and row-level security. A difference not in its ALLOWED list fails.
+
+Either run failing, a migration failing, a model column missing or a schema difference fails the
+check. The Unit tests job (.github/workflows/ci.yml) runs it on every pull request. The databases
+are created on --server (dropped first if they exist); the server's own databases are not touched.
 """
 from __future__ import annotations
 
@@ -27,7 +32,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EMPTY, PREVIOUS = "migrate_check_empty", "migrate_check_previous"
+EMPTY, PREVIOUS, BY_MIGRATIONS = "migrate_check_empty", "migrate_check_previous", "migrate_check_by_migrations"
 
 BUILD_PREVIOUS = """
 import asyncio, os, uuid
@@ -82,7 +87,7 @@ def main() -> int:
     p.add_argument("--base", default="", help="the previous release's commit (default: origin/master)")
     args = p.parse_args()
     server = args.server.rstrip("/")
-    asyncio.run(recreate(server, EMPTY, PREVIOUS))
+    asyncio.run(recreate(server, EMPTY, PREVIOUS, BY_MIGRATIONS))
     failures = []
 
     say(f"(a) an empty database: {EMPTY}")
@@ -92,6 +97,17 @@ def main() -> int:
         again = release_migrate(f"{server}/{EMPTY}")
         if again.returncode != 0 or "Nothing pending" not in again.stdout:
             failures.append("(a) a second run did not find the database up to date")
+
+        say(f"(c) the same schema built migration by migration: {BY_MIGRATIONS}")
+        diff = subprocess.run(
+            [sys.executable, "-m", "app.db.schema_diff", "--models", f"{server}/{EMPTY}",
+             "--migrations", f"{server}/{BY_MIGRATIONS}"],
+            cwd=ROOT / "system" / "core" / "backend", text=True, check=False,
+            env={**os.environ, "SECRET_KEY": os.environ.get("SECRET_KEY", "migration-check-" + "x" * 32),
+                 "MIZAN_DB_APP_ROLE": "",
+                 "DATABASE_URL": f"{server}/{BY_MIGRATIONS}".replace("postgresql://", "postgresql+asyncpg://", 1)})
+        if diff.returncode != 0:
+            failures.append("(c) the migrations and the models build different schemas (above)")
 
     base = resolve_base(args.base)
     say(f"(b) the previous release's database: {PREVIOUS}, built by {base[:12]}")
@@ -118,7 +134,8 @@ def main() -> int:
     for f in failures:
         print(f"✘ {f}", file=sys.stderr)
     if not failures:
-        print("✔ The release migration runs cleanly on an empty database and on the previous release's.")
+        print("✔ The release migration runs cleanly on an empty database and on the previous release's, "
+              "and the migrations build the schema the models do.")
     return 1 if failures else 0
 
 

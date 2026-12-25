@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class PatientIdentity(TenantScoped, Base):
     __tablename__ = "hlt_patients"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     mrn = Column(String(50), nullable=False, index=True)
     national_id = Column(String(50), nullable=True, index=True)
     first_name = Column(String(100), nullable=False)

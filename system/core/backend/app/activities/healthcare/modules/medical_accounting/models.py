@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class HealthcareCostCenter(TenantScoped, Base):
     __tablename__ = "hlt_cost_centers"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     code = Column(String(50), nullable=False)
     name = Column(String(100), nullable=False)
     center_type = Column(String(50), default="cost_center")  # cost_center, revenue_center

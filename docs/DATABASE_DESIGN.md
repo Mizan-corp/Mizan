@@ -220,6 +220,20 @@ licence and installation identity live in files under the data folder
   migration must work with the code that's still running.
 - CI (the Unit tests job) runs the release's step on an empty database and on a database the pull
   request's base commit built (`scripts/check_migrations.py`); a failing migration fails the job.
+- **The migrations and the models must build one schema.** The same job builds a database the way a
+  new install does (the models' tables first, then the migrations) and one the way the server has
+  it (each migration makes its own tables), and compares them (`app/db/schema_diff.py`): tables,
+  columns (type, default, NOT NULL), indexes, unique, check and foreign-key constraints, enum
+  labels, row-level security and policies. Index and constraint names are ignored. Run it with
+  `python scripts/check_migrations.py --server postgresql://postgres:postgres@localhost:5433`.
+  Fix a difference with a migration that brings both shapes to one (the helpers in
+  `v163_schema_convergence` act only where a database differs), or with the model. A new table's
+  migration does both at once when its `CREATE TABLE` gives the model's defaults, NOT NULLs and
+  indexes. A difference that has to stay goes in `ALLOWED` in `app/db/schema_diff.py`, keyed as the
+  check prints it, with the reason as the value; an entry that no longer matches fails the check
+  too, so it is removed. Open follow-up from v163: it dropped the NOT NULL that only the models
+  declared (81 columns, `created_at` and similar) because the server never had it; adding it back
+  needs a look at the server's rows first.
 - **Models must match their migrations.** Local stacks, CI and on-site setup also create tables
   from the models (`create_all`) before migrations run, so a model declares the same primary key
   and database defaults (`server_default`, e.g. `gen_random_uuid()`) as its migration; otherwise

@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class PatientPortalRequest(TenantScoped, Base):
     __tablename__ = "hlt_portal_requests"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     patient_id = Column(Integer, nullable=False, index=True)
     request_type = Column(String(50), nullable=False)  # appointment_booking, refill, report_copy
     details = Column(Text, nullable=True)

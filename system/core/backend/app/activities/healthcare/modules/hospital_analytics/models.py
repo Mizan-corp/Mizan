@@ -4,7 +4,7 @@ from app.platform.tenancy.context import TenantScoped
 
 class HealthcareDailyMetric(TenantScoped, Base):
     __tablename__ = "hlt_daily_metrics"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     metric_date = Column(Date, nullable=False, index=True)
     total_visits = Column(Integer, default=0)
     admissions_count = Column(Integer, default=0)

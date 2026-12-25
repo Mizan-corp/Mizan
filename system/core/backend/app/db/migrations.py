@@ -5446,3 +5446,490 @@ MIGRATIONS.append(("v168_site_cart_checkout_draft", """
     ALTER TABLE site_carts ADD COLUMN IF NOT EXISTS checkout_draft jsonb;
     ALTER TABLE site_carts ADD COLUMN IF NOT EXISTS checkout_draft_at timestamptz;
 """))
+
+# The shop's visitor tables as their migrations (v127 site_carts, v131-v134 site_customer_*) and
+# models together describe them, on every database (M0-03). A new install, a local stack or CI made
+# them from the models before those migrations ran, so they had no default for id, tenant_id and the
+# rest, and the raw SQL that relies on them failed there: adding to the cart and a visitor's sign-in
+# code (found by E1-A). The server got the migrations' tables, without the models' NOT NULL on
+# created_at and their indexes. Each statement is a no-op where the database already has it; a busy
+# table fails the release within 3 s instead of queueing the shop's requests.
+MIGRATIONS.append(("v162_site_visitor_tables", """
+    SET LOCAL lock_timeout = '3s';
+    ALTER TABLE site_carts ALTER COLUMN id SET DEFAULT gen_random_uuid(),
+        ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        ALTER COLUMN status SET DEFAULT 'open',
+        ALTER COLUMN updated_at SET DEFAULT now(),
+        ALTER COLUMN created_at SET DEFAULT now();
+    UPDATE site_carts SET created_at = COALESCE(updated_at, now()) WHERE created_at IS NULL;
+    ALTER TABLE site_carts ALTER COLUMN created_at SET NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_site_carts_tenant_id ON site_carts (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_site_carts_token_hash ON site_carts (token_hash);
+    ALTER TABLE site_customers ALTER COLUMN id SET DEFAULT gen_random_uuid(),
+        ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        ALTER COLUMN updated_at SET DEFAULT now(),
+        ALTER COLUMN created_at SET DEFAULT now();
+    UPDATE site_customers SET created_at = COALESCE(updated_at, now()) WHERE created_at IS NULL;
+    ALTER TABLE site_customers ALTER COLUMN created_at SET NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_site_customers_tenant_id ON site_customers (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_site_customers_phone_e164 ON site_customers (phone_e164);
+    ALTER TABLE site_customer_codes ALTER COLUMN id SET DEFAULT gen_random_uuid(),
+        ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        ALTER COLUMN attempts SET DEFAULT 0,
+        ALTER COLUMN sent_via SET DEFAULT 'merchant_visible',
+        ALTER COLUMN created_at SET DEFAULT now();
+    UPDATE site_customer_codes SET created_at = now() WHERE created_at IS NULL;
+    ALTER TABLE site_customer_codes ALTER COLUMN created_at SET NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_site_customer_codes_tenant_id ON site_customer_codes (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_site_customer_codes_phone_e164 ON site_customer_codes (phone_e164);
+    ALTER TABLE site_customer_sessions ALTER COLUMN id SET DEFAULT gen_random_uuid(),
+        ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        ALTER COLUMN created_at SET DEFAULT now();
+    UPDATE site_customer_sessions SET created_at = now() WHERE created_at IS NULL;
+    ALTER TABLE site_customer_sessions ALTER COLUMN created_at SET NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_site_customer_sessions_tenant_id ON site_customer_sessions (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_site_customer_sessions_customer_id ON site_customer_sessions (customer_id);
+    ALTER TABLE site_customer_addresses ALTER COLUMN id SET DEFAULT gen_random_uuid(),
+        ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        ALTER COLUMN label SET DEFAULT '',
+        ALTER COLUMN is_default SET DEFAULT false,
+        ALTER COLUMN created_at SET DEFAULT now();
+    UPDATE site_customer_addresses SET created_at = now() WHERE created_at IS NULL;
+    ALTER TABLE site_customer_addresses ALTER COLUMN created_at SET NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_site_customer_addresses_tenant_id ON site_customer_addresses (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_site_customer_addresses_customer_id ON site_customer_addresses (customer_id);
+    ALTER TABLE site_customer_wishlist_items ALTER COLUMN id SET DEFAULT gen_random_uuid(),
+        ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        ALTER COLUMN created_at SET DEFAULT now();
+    UPDATE site_customer_wishlist_items SET created_at = now() WHERE created_at IS NULL;
+    ALTER TABLE site_customer_wishlist_items ALTER COLUMN created_at SET NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_site_customer_wishlist_items_tenant_id ON site_customer_wishlist_items (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_site_customer_wishlist_items_customer_id ON site_customer_wishlist_items (customer_id);
+"""))
+
+# Every database ends with the same schema, however its tables were made (M0-03). A new install, a
+# local stack and CI create the tables from the models before the migrations run, so there a
+# migration's CREATE TABLE IF NOT EXISTS is skipped; the server migrates before it boots, so there
+# the table is the migration's. The two shapes differed on about 600 points (app.db.schema_diff,
+# run by scripts/check_migrations.py). This brings either shape to one:
+#   - defaults: the migrations'. Types: timestamptz, text, jsonb (the migrations'), and
+#     sale_payments.amount numeric(14,2) (the model's: wider, so no rewrite).
+#   - A NOT NULL only the models declared is dropped: the server never had it, and adding it there
+#     could fail on existing rows (docs/DATABASE_DESIGN.md, follow-up).
+#   - The models' indexes are created where missing; the hlt_* indexes on id (a copy of the primary
+#     key, now gone from the models) are dropped.
+#   - Checks and foreign keys are added where missing: NOT VALID first, validated only when no
+#     existing row breaks them, so old data never fails a release (the constraint still holds for
+#     new rows). wallet_transactions.wallet_id keeps the server's rule: no cascade.
+# Every step acts only where the database differs, so a table already in shape is not locked, and a
+# lock that does not come within 3 s fails the release instead of queueing requests behind it.
+MIGRATIONS.append(("v163_schema_convergence", """
+    SET LOCAL lock_timeout = '3s';
+    SET LOCAL TimeZone = 'UTC';  -- timestamp -> timestamptz reads the values as UTC, with no rewrite
+    CREATE OR REPLACE FUNCTION pg_temp.attr(tc text) RETURNS pg_attribute LANGUAGE sql AS $f$
+        SELECT a.* FROM pg_attribute a WHERE a.attrelid = to_regclass(format('public.%I', split_part(tc, '.', 1)))
+            AND a.attname = split_part(tc, '.', 2) AND a.attnum > 0 AND NOT a.attisdropped
+    $f$;
+    CREATE OR REPLACE FUNCTION pg_temp.add_column(tc text, def text) RETURNS void LANGUAGE plpgsql AS $f$
+    BEGIN
+        IF (pg_temp.attr(tc)).attrelid IS NULL AND to_regclass(format('public.%I', split_part(tc, '.', 1))) IS NOT NULL THEN
+            EXECUTE format('ALTER TABLE public.%I ADD COLUMN %I %s', split_part(tc, '.', 1), split_part(tc, '.', 2), def);
+        END IF;
+    END $f$;
+    CREATE OR REPLACE FUNCTION pg_temp.retype(typ text, cols text[]) RETURNS void LANGUAGE plpgsql AS $f$
+    DECLARE tc text; a pg_attribute;
+    BEGIN
+        FOREACH tc IN ARRAY cols LOOP
+            a := pg_temp.attr(tc);
+            CONTINUE WHEN a.attrelid IS NULL OR format_type(a.atttypid, a.atttypmod) = typ;
+            EXECUTE format('ALTER TABLE %s ALTER COLUMN %I TYPE %s USING %I::%s', a.attrelid::regclass, a.attname, typ, a.attname, typ);
+        END LOOP;
+    END $f$;
+    CREATE OR REPLACE FUNCTION pg_temp.set_default(d text, cols text[]) RETURNS void LANGUAGE plpgsql AS $f$
+    DECLARE tc text; a pg_attribute;
+    BEGIN
+        FOREACH tc IN ARRAY cols LOOP
+            a := pg_temp.attr(tc);
+            CONTINUE WHEN a.attrelid IS NULL OR d IS NOT DISTINCT FROM
+                (SELECT pg_get_expr(adbin, adrelid) FROM pg_attrdef WHERE adrelid = a.attrelid AND adnum = a.attnum);
+            EXECUTE format('ALTER TABLE %s ALTER COLUMN %I SET DEFAULT %s', a.attrelid::regclass, a.attname, d);
+        END LOOP;
+    END $f$;
+    CREATE OR REPLACE FUNCTION pg_temp.drop_not_null(cols text[]) RETURNS void LANGUAGE plpgsql AS $f$
+    DECLARE tc text; a pg_attribute;
+    BEGIN
+        FOREACH tc IN ARRAY cols LOOP
+            a := pg_temp.attr(tc);
+            CONTINUE WHEN a.attrelid IS NULL OR NOT a.attnotnull;
+            EXECUTE format('ALTER TABLE %s ALTER COLUMN %I DROP NOT NULL', a.attrelid::regclass, a.attname);
+        END LOOP;
+    END $f$;
+    CREATE OR REPLACE FUNCTION pg_temp.add_index(name text, def text) RETURNS void LANGUAGE plpgsql AS $f$
+    DECLARE rel regclass := to_regclass(substring(def from ' ON (public\\.\\w+) '));
+    BEGIN  -- unless the table has an index with this definition, under any name
+        IF rel IS NOT NULL AND to_regclass(format('public.%I', name)) IS NULL AND NOT EXISTS (
+                SELECT 1 FROM pg_index WHERE indrelid = rel AND regexp_replace(pg_get_indexdef(indexrelid),
+                    ' INDEX \\S+ ON ', ' INDEX ON ') = regexp_replace(def, ' INDEX \\S+ ON ', ' INDEX ON ')) THEN
+            EXECUTE def;
+        END IF;
+    END $f$;
+    CREATE OR REPLACE FUNCTION pg_temp.index_columns(cols text[]) RETURNS void LANGUAGE plpgsql AS $f$
+    DECLARE tc text;
+    BEGIN
+        FOREACH tc IN ARRAY cols LOOP  -- 'table.column' -> ix_table_column, as the models name it
+            PERFORM pg_temp.add_index('ix_' || replace(tc, '.', '_'), format('CREATE INDEX %I ON public.%I USING btree (%I)',
+                'ix_' || replace(tc, '.', '_'), split_part(tc, '.', 1), split_part(tc, '.', 2)));
+        END LOOP;
+    END $f$;
+    CREATE OR REPLACE FUNCTION pg_temp.add_constraint(t text, n text, d text) RETURNS void LANGUAGE plpgsql AS $f$
+    DECLARE rel regclass := to_regclass(format('public.%I', t)); fk text[]; dirty boolean;
+    BEGIN
+        IF rel IS NULL OR EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = rel
+                                  AND (conname = n OR pg_get_constraintdef(oid) IN (d, d || ' NOT VALID'))) THEN
+            RETURN;
+        END IF;
+        IF d LIKE 'UNIQUE %' THEN
+            EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I %s', rel, n, d);
+            RETURN;
+        END IF;
+        EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I %s NOT VALID', rel, n, d);
+        IF d LIKE 'CHECK %' THEN
+            EXECUTE format('SELECT EXISTS (SELECT 1 FROM %s WHERE NOT %s)', rel, substr(d, 7)) INTO dirty;
+        ELSE
+            fk := regexp_match(d, '^FOREIGN KEY \\((\\w+)\\) REFERENCES (\\w+)\\((\\w+)\\)');
+            EXECUTE format('SELECT EXISTS (SELECT 1 FROM %s c WHERE c.%I IS NOT NULL AND NOT EXISTS '
+                           '(SELECT 1 FROM public.%I r WHERE r.%I = c.%I))', rel, fk[1], fk[2], fk[3], fk[1]) INTO dirty;
+        END IF;
+        IF dirty THEN
+            RAISE NOTICE '% on %: existing rows break it, so it stays NOT VALID (new rows must keep it)', n, t;
+        ELSE
+            EXECUTE format('ALTER TABLE %s VALIDATE CONSTRAINT %I', rel, n);
+        END IF;
+    END $f$;
+    CREATE OR REPLACE FUNCTION pg_temp.drop_constraint(t text, d text) RETURNS void LANGUAGE plpgsql AS $f$
+    DECLARE k record;
+    BEGIN
+        FOR k IN SELECT conname FROM pg_constraint
+                 WHERE conrelid = to_regclass(format('public.%I', t)) AND pg_get_constraintdef(oid) = d LOOP
+            EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT %I', t, k.conname);
+        END LOOP;
+    END $f$;
+
+    SELECT pg_temp.add_column('collection_items.created_at', 'timestamptz NOT NULL DEFAULT now()');
+    SELECT pg_temp.add_column('product_collections.updated_at', 'timestamptz NOT NULL DEFAULT now()');
+    SELECT pg_temp.add_column('sale_payments.created_at', 'timestamptz NOT NULL DEFAULT now()');
+    SELECT pg_temp.retype('jsonb', ARRAY[
+        'hlt_facilities.operating_hours']);
+    SELECT pg_temp.retype('numeric(14,2)', ARRAY[
+        'sale_payments.amount']);
+    SELECT pg_temp.retype('text', ARRAY[
+        'hr_payroll_periods.month', 'hr_payroll_periods.status', 'product_barcodes.barcode',
+        'sale_payments.method', 'subscriptions.contact_phone', 'subscriptions.plan',
+        'subscriptions.status', 'supplier_prices.currency', 'supplier_prices.notes',
+        'tenants.plan', 'tenants.scale', 'tenants.storefront_slug', 'wallet_transactions.note',
+        'wallet_transactions.tx_type']);
+    SELECT pg_temp.retype('timestamp with time zone', ARRAY[
+        'hlt_alerts.created_at', 'hlt_appointments.created_at',
+        'hlt_clinical_encounters.created_at', 'hlt_clinical_encounters.signed_at',
+        'hlt_daily_metrics.created_at', 'hlt_departments.created_at',
+        'hlt_emergency_admissions.arrived_at', 'hlt_facilities.created_at',
+        'hlt_facilities.updated_at', 'hlt_inpatient_admissions.admission_date',
+        'hlt_inpatient_admissions.discharge_date', 'hlt_insurance_claims.created_at',
+        'hlt_lab_specimens.completed_at', 'hlt_lab_specimens.created_at',
+        'hlt_mar_records.administered_at', 'hlt_medical_staff.created_at',
+        'hlt_patient_invoices.created_at', 'hlt_patient_vitals.recorded_at',
+        'hlt_patients.created_at', 'hlt_patients.updated_at', 'hlt_portal_requests.created_at',
+        'hlt_prescription_dispense.dispensed_at', 'hlt_radiology_orders.created_at',
+        'hlt_surgical_cases.created_at', 'hlt_teleconsultations.created_at',
+        'hlt_teleconsultations.scheduled_at']);
+    SELECT pg_temp.set_default($d$gen_random_uuid()$d$, ARRAY[
+        'acc_accounts.id', 'acc_draft_lines.id', 'acc_drafts.id', 'acc_entries.id', 'acc_lines.id',
+        'acc_money_accounts.id', 'acc_settings.id', 'attribute_defs.id', 'batches_lot_movements.id',
+        'batches_lots.id', 'brands.id', 'import_batches.id', 'licences.id', 'module_retention.id',
+        'module_reviews.id', 'org_positions.id', 'owner_accounts.id',
+        'patient_access_assignments.id', 'payment_transactions.id', 'platform_layout_overrides.id',
+        'purchase_receipt_items.id', 'purchase_receipts.id', 'purchase_return_items.id',
+        'purchase_returns.id', 'site_delivery_zones.id', 'site_form_submissions.id',
+        'site_maintenance_lookups.id', 'site_maintenance_requests.id',
+        'site_page_draft_snapshots.id', 'site_page_revisions.id', 'site_pages.id',
+        'site_settings.id', 'sys_permissions.id', 'sys_role_permissions.id', 'sys_roles.id',
+        'temporary_access_grants.id', 'user_access_audits.id', 'user_facility_assignments.id',
+        'user_permission_overrides.id', 'user_positions.id', 'user_role_assignments.id',
+        'workspace_branding_profiles.id', 'workspace_fields.id', 'workspace_file_blobs.id',
+        'workspace_files.id', 'workspace_layouts.id']);
+    SELECT pg_temp.set_default($d$(NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid$d$, ARRAY[
+        'acc_accounts.tenant_id', 'acc_draft_lines.tenant_id', 'acc_drafts.tenant_id',
+        'acc_entries.tenant_id', 'acc_lines.tenant_id', 'acc_money_accounts.tenant_id',
+        'acc_settings.tenant_id', 'attribute_defs.tenant_id', 'batches_lot_movements.tenant_id',
+        'batches_lots.tenant_id', 'brands.tenant_id', 'community_modules.tenant_id',
+        'community_webhook_deliveries.tenant_id', 'customer_adjustments.tenant_id',
+        'doc_counters.tenant_id', 'ext_records.tenant_id', 'helpdesk_enquiries.tenant_id',
+        'idempotency_keys.tenant_id', 'module_retention.tenant_id', 'product_attributes.tenant_id',
+        'purchase_receipt_items.tenant_id', 'purchase_receipts.tenant_id',
+        'purchase_return_items.tenant_id', 'purchase_returns.tenant_id',
+        'site_delivery_zones.tenant_id', 'site_form_submissions.tenant_id',
+        'site_maintenance_lookups.tenant_id', 'site_maintenance_requests.tenant_id',
+        'site_page_draft_snapshots.tenant_id', 'site_page_revisions.tenant_id',
+        'site_pages.tenant_id', 'site_settings.tenant_id', 'workspace_branding_profiles.tenant_id',
+        'workspace_fields.tenant_id', 'workspace_file_blobs.tenant_id', 'workspace_files.tenant_id',
+        'workspace_layouts.tenant_id', 'workspace_themes.tenant_id']);
+    SELECT pg_temp.set_default($d$0$d$, ARRAY[
+        'acc_lines.credit', 'acc_lines.debit', 'clinic_insurance_claims.approved_amount',
+        'clinic_insurance_claims.claimed_amount', 'clinic_insurance_claims.copay_percent',
+        'clinic_invoices.copay_percent', 'clinic_invoices.insurance_amount',
+        'clinic_invoices.paid_amount', 'clinic_invoices.patient_amount', 'clinic_invoices.total',
+        'hlt_daily_metrics.admissions_count', 'hlt_daily_metrics.average_wait_minutes',
+        'hlt_daily_metrics.discharges_count', 'hlt_daily_metrics.total_visits',
+        'hlt_medical_items.stock_qty', 'hlt_pharmacy_formulary.stock_qty',
+        'payment_transactions.amount_cents', 'purchase_returns.refund_amount',
+        'purchase_returns.total', 'site_delivery_zones.fee', 'site_maintenance_requests.step',
+        'stock_balances.qty', 'storage_usage.total_bytes', 'workspace_fields.position',
+        'workspace_files.size']);
+    SELECT pg_temp.set_default($d$now()$d$, ARRAY[
+        'hlt_alerts.created_at', 'hlt_appointments.created_at',
+        'hlt_clinical_encounters.created_at', 'hlt_daily_metrics.created_at',
+        'hlt_departments.created_at', 'hlt_emergency_admissions.arrived_at',
+        'hlt_facilities.created_at', 'hlt_facilities.updated_at',
+        'hlt_inpatient_admissions.admission_date', 'hlt_insurance_claims.created_at',
+        'hlt_lab_specimens.created_at', 'hlt_mar_records.administered_at',
+        'hlt_medical_staff.created_at', 'hlt_patient_invoices.created_at',
+        'hlt_patient_vitals.recorded_at', 'hlt_patients.created_at', 'hlt_patients.updated_at',
+        'hlt_portal_requests.created_at', 'hlt_prescription_dispense.dispensed_at',
+        'hlt_radiology_orders.created_at', 'hlt_surgical_cases.created_at',
+        'hlt_teleconsultations.created_at', 'site_maintenance_requests.updated_at',
+        'temporary_access_grants.starts_at']);
+    SELECT pg_temp.set_default($d$0.0$d$, ARRAY[
+        'hlt_cost_centers.actual_spent', 'hlt_cost_centers.budget',
+        'hlt_daily_metrics.bed_occupancy_rate', 'hlt_hospital_beds.daily_rate',
+        'hlt_insurance_claims.approved_amount', 'hlt_insurance_claims.claimed_amount',
+        'hlt_lab_catalog.price', 'hlt_medical_items.cost_price',
+        'hlt_medical_staff.commission_rate', 'hlt_medical_staff.consultation_fee',
+        'hlt_patient_invoices.insurance_share', 'hlt_patient_invoices.paid_amount',
+        'hlt_patient_invoices.patient_share', 'hlt_patient_invoices.total_amount',
+        'hlt_pharmacy_formulary.unit_price', 'hotel_banquet_events.deposit_amount',
+        'hotel_banquet_events.total_amount']);
+    SELECT pg_temp.set_default($d$false$d$, ARRAY[
+        'hlt_alerts.is_read', 'hlt_lab_specimens.is_abnormal', 'hlt_lab_specimens.is_critical',
+        'hlt_patients.is_merged', 'hlt_pharmacy_formulary.is_controlled',
+        'hlt_surgical_cases.who_checklist_completed', 'product_barcodes.is_primary',
+        'sys_permissions.is_clinical', 'sys_roles.is_clinical', 'sys_roles.is_system',
+        'temporary_access_grants.is_revoked', 'user_access_audits.is_clinical',
+        'user_facility_assignments.can_switch_facility']);
+    SELECT pg_temp.set_default($d$true$d$, ARRAY[
+        'hlt_departments.is_active', 'hlt_facilities.is_active', 'hlt_hospital_wards.is_active',
+        'hlt_medical_staff.is_active', 'hlt_patient_allergies.is_active',
+        'org_positions.is_active', 'patient_access_assignments.is_active',
+        'user_facility_assignments.is_primary', 'user_positions.is_primary',
+        'user_role_assignments.is_active']);
+    SELECT pg_temp.set_default($d$'{}'::jsonb$d$, ARRAY[
+        'ext_records.data', 'payment_transactions.raw', 'storage_usage.by_module',
+        'user_access_audits.details', 'workspace_fields.definition', 'workspace_layouts.layout']);
+    SELECT pg_temp.set_default($d$'scheduled'::character varying$d$, ARRAY[
+        'hlt_appointments.status', 'hlt_radiology_orders.status', 'hlt_surgical_cases.status']);
+    SELECT pg_temp.set_default($d$'submitted'::character varying$d$, ARRAY[
+        'clinic_insurance_claims.status', 'hlt_insurance_claims.status',
+        'hlt_portal_requests.status']);
+    SELECT pg_temp.set_default($d$''::character varying$d$, ARRAY[
+        'platform_layout_overrides.role_code']);
+    SELECT pg_temp.set_default($d$''::text$d$, ARRAY[
+        'clinic_insurance_claims.notes', 'site_maintenance_requests.fault']);
+    SELECT pg_temp.set_default($d$'[]'::jsonb$d$, ARRAY[
+        'clinic_invoices.charges', 'temporary_access_grants.granted_permissions']);
+    SELECT pg_temp.set_default($d$'draft'::character varying$d$, ARRAY[
+        'hlt_clinical_encounters.status', 'site_pages.status']);
+    SELECT pg_temp.set_default($d$'normal'::character varying$d$, ARRAY[
+        'hlt_alerts.priority', 'sys_permissions.data_sensitivity']);
+    SELECT pg_temp.set_default($d$(gen_random_uuid())::text$d$, ARRAY[
+        'clinic_insurance_claims.id', 'clinic_invoices.id']);
+    SELECT pg_temp.set_default($d$'procedure'::character varying$d$, ARRAY['clinic_consent_forms.kind']);
+    SELECT pg_temp.set_default($d$'self'::character varying$d$, ARRAY['clinic_consent_forms.signer_relation']);
+    SELECT pg_temp.set_default($d$'other'::character varying$d$, ARRAY['clinic_images.modality']);
+    SELECT pg_temp.set_default($d$'N/A'::character varying$d$, ARRAY['clinic_insurance_claims.policy_no']);
+    SELECT pg_temp.set_default($d$'cash'::character varying$d$, ARRAY['clinic_invoices.payment_method']);
+    SELECT pg_temp.set_default($d$'pending'::character varying$d$, ARRAY['clinic_invoices.status']);
+    SELECT pg_temp.set_default($d$'consultation'::character varying$d$, ARRAY['hlt_appointments.service_type']);
+    SELECT pg_temp.set_default($d$'operational'::character varying$d$, ARRAY['hlt_biomedical_devices.status']);
+    SELECT pg_temp.set_default($d$'active'::character varying$d$, ARRAY['hlt_clinical_credentials.status']);
+    SELECT pg_temp.set_default($d$'cost_center'::character varying$d$, ARRAY['hlt_cost_centers.center_type']);
+    SELECT pg_temp.set_default($d$'outpatient'::character varying$d$, ARRAY['hlt_departments.dept_type']);
+    SELECT pg_temp.set_default($d$'walk_in'::character varying$d$, ARRAY['hlt_emergency_admissions.arrival_mode']);
+    SELECT pg_temp.set_default($d$'triaged'::character varying$d$, ARRAY['hlt_emergency_admissions.status']);
+    SELECT pg_temp.set_default($d$3$d$, ARRAY['hlt_emergency_admissions.triage_level']);
+    SELECT pg_temp.set_default($d$'SAR'::character varying$d$, ARRAY['hlt_facilities.currency']);
+    SELECT pg_temp.set_default($d$'clinic'::character varying$d$, ARRAY['hlt_facilities.facility_type']);
+    SELECT pg_temp.set_default($d$'standard'::character varying$d$, ARRAY['hlt_hospital_beds.bed_type']);
+    SELECT pg_temp.set_default($d$'available'::character varying$d$, ARRAY['hlt_hospital_beds.status']);
+    SELECT pg_temp.set_default($d$'general'::character varying$d$, ARRAY['hlt_hospital_wards.ward_type']);
+    SELECT pg_temp.set_default($d$'admitted'::character varying$d$, ARRAY['hlt_inpatient_admissions.status']);
+    SELECT pg_temp.set_default($d$'biochemistry'::character varying$d$, ARRAY['hlt_lab_catalog.category']);
+    SELECT pg_temp.set_default($d$'blood'::character varying$d$, ARRAY['hlt_lab_catalog.sample_type']);
+    SELECT pg_temp.set_default($d$'collected'::character varying$d$, ARRAY['hlt_lab_specimens.status']);
+    SELECT pg_temp.set_default($d$'oral'::character varying$d$, ARRAY['hlt_mar_records.route']);
+    SELECT pg_temp.set_default($d$'given'::character varying$d$, ARRAY['hlt_mar_records.status']);
+    SELECT pg_temp.set_default($d$'consumable'::character varying$d$, ARRAY['hlt_medical_items.category']);
+    SELECT pg_temp.set_default($d$10$d$, ARRAY['hlt_medical_items.min_alert_qty']);
+    SELECT pg_temp.set_default($d$'piece'::character varying$d$, ARRAY['hlt_medical_items.unit']);
+    SELECT pg_temp.set_default($d$'physician'::character varying$d$, ARRAY['hlt_medical_staff.staff_type']);
+    SELECT pg_temp.set_default($d$'medication'::character varying$d$, ARRAY['hlt_patient_allergies.allergy_type']);
+    SELECT pg_temp.set_default($d$'moderate'::character varying$d$, ARRAY['hlt_patient_allergies.severity']);
+    SELECT pg_temp.set_default($d$'unpaid'::character varying$d$, ARRAY['hlt_patient_invoices.payment_status']);
+    SELECT pg_temp.set_default($d$'unknown'::character varying$d$, ARRAY['hlt_patients.gender']);
+    SELECT pg_temp.set_default($d$'tablet'::character varying$d$, ARRAY['hlt_pharmacy_formulary.dosage_form']);
+    SELECT pg_temp.set_default($d$1$d$, ARRAY['hlt_prescription_dispense.quantity']);
+    SELECT pg_temp.set_default($d$'waiting'::character varying$d$, ARRAY['hlt_teleconsultations.status']);
+    SELECT pg_temp.set_default($d$100$d$, ARRAY['hotel_banquet_events.guest_count']);
+    SELECT pg_temp.set_default($d$'confirmed'::character varying$d$, ARRAY['hotel_banquet_events.status']);
+    SELECT pg_temp.set_default($d$'draft'::text$d$, ARRAY['hr_payroll_periods.status']);
+    SELECT pg_temp.set_default($d$'approved'::character varying$d$, ARRAY['module_reviews.decision']);
+    SELECT pg_temp.set_default($d$'full'::character varying$d$, ARRAY['patient_access_assignments.access_level']);
+    SELECT pg_temp.set_default($d$'primary_physician'::character varying$d$, ARRAY['patient_access_assignments.assignment_type']);
+    SELECT pg_temp.set_default($d$'EGP'::character varying$d$, ARRAY['payment_transactions.currency']);
+    SELECT pg_temp.set_default($d$'requested'::text$d$, ARRAY['subscriptions.status']);
+    SELECT pg_temp.set_default($d$'EGP'::text$d$, ARRAY['supplier_prices.currency']);
+    SELECT pg_temp.set_default($d$'trial'::text$d$, ARRAY['tenants.plan']);
+    SELECT pg_temp.set_default($d$'medium'::text$d$, ARRAY['tenants.scale']);
+    SELECT pg_temp.set_default($d$'plumbing'::text$d$, ARRAY['tenants.sector']);
+    SELECT pg_temp.set_default($d$'employee'::character varying$d$, ARRAY['user_access_audits.account_type']);
+    SELECT pg_temp.set_default($d$'granted'::character varying$d$, ARRAY['user_access_audits.decision']);
+    SELECT pg_temp.set_default($d$CURRENT_DATE$d$, ARRAY['user_positions.start_date']);
+    SELECT pg_temp.set_default($d$'untracked'::text$d$, ARRAY['warehouse_product_status.status']);
+    SELECT pg_temp.drop_not_null(ARRAY[
+        'attribute_defs.created_at', 'batches_lot_movements.created_at', 'batches_lots.created_at',
+        'batches_lots.received_at', 'brands.created_at', 'community_modules.installed_at',
+        'community_modules.updated_at', 'community_webhook_deliveries.created_at',
+        'community_webhook_deliveries.next_attempt_at', 'developer_cli_tokens.created_at',
+        'developer_keys.created_at', 'developer_team_members.created_at',
+        'developer_teams.created_at', 'developer_users.created_at', 'doc_counters.updated_at',
+        'ext_records.created_at', 'ext_records.updated_at', 'helpdesk_enquiries.created_at',
+        'hotel_banquet_events.deposit_amount', 'hotel_banquet_events.guest_count',
+        'hotel_banquet_events.status', 'hotel_banquet_events.total_amount',
+        'hr_payroll_periods.created_at', 'hr_payroll_periods.updated_at', 'hr_sync_log.added',
+        'hr_sync_log.fetched', 'hr_sync_log.synced_at', 'hr_sync_log.updated',
+        'import_batches.created_at', 'installations.first_seen_at', 'installations.last_seen_at',
+        'licences.created_at', 'licences.updated_at', 'module_retention.removed_at',
+        'org_positions.is_active', 'owner_accounts.created_at',
+        'patient_access_assignments.access_level', 'patient_access_assignments.assignment_type',
+        'patient_access_assignments.is_active', 'payment_transactions.created_at',
+        'product_barcodes.created_at', 'product_collections.created_at',
+        'product_collections.is_active', 'product_collections.retail_price',
+        'product_collections.wholesale_price', 'schema_migrations.applied_at',
+        'site_delivery_zones.created_at', 'site_form_submissions.created_at',
+        'site_maintenance_lookups.created_at', 'site_maintenance_requests.created_at',
+        'site_page_draft_snapshots.created_at', 'site_page_revisions.created_at',
+        'site_pages.created_at', 'site_settings.created_at', 'stock_balances.updated_at',
+        'storage_usage.measured_at', 'supplier_prices.created_at', 'supplier_prices.currency',
+        'supplier_prices.is_active', 'supplier_prices.min_qty', 'supplier_prices.updated_at',
+        'sys_permissions.data_sensitivity', 'sys_permissions.is_clinical', 'sys_roles.is_clinical',
+        'sys_roles.is_system', 'temporary_access_grants.is_revoked',
+        'temporary_access_grants.starts_at', 'user_access_audits.account_type',
+        'user_access_audits.decision', 'user_access_audits.details',
+        'user_access_audits.is_clinical', 'user_facility_assignments.can_switch_facility',
+        'user_facility_assignments.is_primary', 'user_positions.is_primary',
+        'user_role_assignments.is_active', 'wallet_transactions.created_at',
+        'workspace_branding_profiles.created_at', 'workspace_fields.created_at',
+        'workspace_file_blobs.created_at', 'workspace_files.created_at',
+        'workspace_themes.installed_at']);
+    DROP INDEX IF EXISTS
+        ix_hlt_alerts_id, ix_hlt_appointments_id, ix_hlt_biomedical_devices_id,
+        ix_hlt_clinical_credentials_id, ix_hlt_clinical_encounters_id,
+        ix_hlt_cost_centers_id, ix_hlt_daily_metrics_id, ix_hlt_departments_id,
+        ix_hlt_emergency_admissions_id, ix_hlt_facilities_id, ix_hlt_hospital_beds_id,
+        ix_hlt_hospital_wards_id, ix_hlt_inpatient_admissions_id, ix_hlt_insurance_claims_id,
+        ix_hlt_lab_catalog_id, ix_hlt_lab_specimens_id, ix_hlt_mar_records_id,
+        ix_hlt_medical_items_id, ix_hlt_medical_staff_id, ix_hlt_patient_allergies_id,
+        ix_hlt_patient_invoices_id, ix_hlt_patient_vitals_id, ix_hlt_patients_id,
+        ix_hlt_pharmacy_formulary_id, ix_hlt_portal_requests_id,
+        ix_hlt_prescription_dispense_id, ix_hlt_radiology_orders_id,
+        ix_hlt_surgical_cases_id, ix_hlt_teleconsultations_id;
+    SELECT pg_temp.index_columns(ARRAY[
+        'attribute_defs.tenant_id', 'brands.tenant_id', 'clinic_insurance_claims.claim_ref',
+        'clinic_insurance_claims.invoice_id', 'clinic_insurance_claims.patient_id',
+        'clinic_insurance_claims.tenant_id', 'clinic_invoices.appointment_id',
+        'clinic_invoices.invoice_ref', 'clinic_invoices.patient_id', 'clinic_invoices.tenant_id',
+        'community_webhook_deliveries.tenant_id', 'ext_records.tenant_id',
+        'helpdesk_enquiries.tenant_id', 'hlt_alerts.tenant_id', 'hlt_appointments.appointment_date',
+        'hlt_appointments.appointment_number', 'hlt_appointments.doctor_id',
+        'hlt_appointments.patient_id', 'hlt_appointments.tenant_id',
+        'hlt_biomedical_devices.asset_tag', 'hlt_biomedical_devices.tenant_id',
+        'hlt_clinical_credentials.staff_id', 'hlt_clinical_credentials.tenant_id',
+        'hlt_clinical_encounters.doctor_id', 'hlt_clinical_encounters.encounter_number',
+        'hlt_clinical_encounters.patient_id', 'hlt_clinical_encounters.tenant_id',
+        'hlt_cost_centers.tenant_id', 'hlt_daily_metrics.metric_date',
+        'hlt_daily_metrics.tenant_id', 'hlt_departments.facility_id', 'hlt_departments.tenant_id',
+        'hlt_emergency_admissions.case_number', 'hlt_emergency_admissions.patient_id',
+        'hlt_emergency_admissions.tenant_id', 'hlt_facilities.code', 'hlt_facilities.tenant_id',
+        'hlt_hospital_beds.tenant_id', 'hlt_hospital_beds.ward_id', 'hlt_hospital_wards.tenant_id',
+        'hlt_inpatient_admissions.admission_number', 'hlt_inpatient_admissions.patient_id',
+        'hlt_inpatient_admissions.tenant_id', 'hlt_insurance_claims.claim_number',
+        'hlt_insurance_claims.patient_id', 'hlt_insurance_claims.tenant_id',
+        'hlt_lab_catalog.tenant_id', 'hlt_lab_specimens.barcode', 'hlt_lab_specimens.patient_id',
+        'hlt_lab_specimens.tenant_id', 'hlt_mar_records.patient_id', 'hlt_mar_records.tenant_id',
+        'hlt_medical_items.tenant_id', 'hlt_medical_staff.tenant_id',
+        'hlt_patient_allergies.patient_id', 'hlt_patient_allergies.tenant_id',
+        'hlt_patient_invoices.invoice_number', 'hlt_patient_invoices.patient_id',
+        'hlt_patient_invoices.tenant_id', 'hlt_patient_vitals.patient_id',
+        'hlt_patient_vitals.tenant_id', 'hlt_patients.mrn', 'hlt_patients.national_id',
+        'hlt_patients.phone', 'hlt_patients.tenant_id', 'hlt_pharmacy_formulary.tenant_id',
+        'hlt_portal_requests.patient_id', 'hlt_portal_requests.tenant_id',
+        'hlt_prescription_dispense.patient_id', 'hlt_prescription_dispense.tenant_id',
+        'hlt_radiology_orders.order_number', 'hlt_radiology_orders.patient_id',
+        'hlt_radiology_orders.tenant_id', 'hlt_surgical_cases.case_number',
+        'hlt_surgical_cases.patient_id', 'hlt_surgical_cases.tenant_id',
+        'hlt_teleconsultations.patient_id', 'hlt_teleconsultations.session_id',
+        'hlt_teleconsultations.tenant_id', 'hotel_banquet_events.booking_ref',
+        'hotel_banquet_events.client_name', 'hotel_banquet_events.hall_name',
+        'import_batches.tenant_id', 'site_delivery_zones.tenant_id',
+        'site_form_submissions.page_id', 'site_form_submissions.tenant_id',
+        'site_maintenance_lookups.tenant_id', 'site_maintenance_lookups.token_hash',
+        'site_maintenance_requests.tenant_id', 'site_maintenance_requests.tracking_code',
+        'site_page_draft_snapshots.page_id', 'site_page_draft_snapshots.tenant_id',
+        'site_page_revisions.page_id', 'site_page_revisions.tenant_id', 'site_pages.tenant_id',
+        'site_settings.tenant_id', 'subscriptions.tenant_id']);
+    SELECT pg_temp.add_index('idx_access_audit_created', $i$CREATE INDEX idx_access_audit_created ON public.user_access_audits USING btree (created_at)$i$);
+    SELECT pg_temp.add_index('idx_access_audit_resource', $i$CREATE INDEX idx_access_audit_resource ON public.user_access_audits USING btree (resource_type, resource_id)$i$);
+    SELECT pg_temp.add_index('idx_access_audit_user', $i$CREATE INDEX idx_access_audit_user ON public.user_access_audits USING btree (user_id)$i$);
+    SELECT pg_temp.add_index('idx_pt_access_patient', $i$CREATE INDEX idx_pt_access_patient ON public.patient_access_assignments USING btree (patient_id)$i$);
+    SELECT pg_temp.add_index('idx_pt_access_user', $i$CREATE INDEX idx_pt_access_user ON public.patient_access_assignments USING btree (user_id)$i$);
+    SELECT pg_temp.add_index('idx_sys_roles_tenant', $i$CREATE INDEX idx_sys_roles_tenant ON public.sys_roles USING btree (tenant_id)$i$);
+    SELECT pg_temp.add_index('idx_user_facility_assign_user', $i$CREATE INDEX idx_user_facility_assign_user ON public.user_facility_assignments USING btree (user_id)$i$);
+    SELECT pg_temp.add_index('idx_user_positions_user', $i$CREATE INDEX idx_user_positions_user ON public.user_positions USING btree (user_id)$i$);
+    SELECT pg_temp.add_index('idx_user_role_assign_role', $i$CREATE INDEX idx_user_role_assign_role ON public.user_role_assignments USING btree (role_id)$i$);
+    SELECT pg_temp.add_index('idx_user_role_assign_user', $i$CREATE INDEX idx_user_role_assign_user ON public.user_role_assignments USING btree (user_id)$i$);
+    SELECT pg_temp.add_index('ux_sys_roles_code_any_tenant', $i$CREATE UNIQUE INDEX ux_sys_roles_code_any_tenant ON public.sys_roles USING btree (code, COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid))$i$);
+    SELECT pg_temp.add_constraint(t, t || '_tenant_id_fkey', 'FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE')
+    FROM unnest(ARRAY[
+        'clinic_insurance_claims', 'clinic_invoices', 'hlt_alerts', 'hlt_appointments',
+        'hlt_biomedical_devices', 'hlt_clinical_credentials', 'hlt_clinical_encounters',
+        'hlt_cost_centers', 'hlt_daily_metrics', 'hlt_departments', 'hlt_emergency_admissions',
+        'hlt_facilities', 'hlt_hospital_beds', 'hlt_hospital_wards', 'hlt_inpatient_admissions',
+        'hlt_insurance_claims', 'hlt_lab_catalog', 'hlt_lab_specimens', 'hlt_mar_records',
+        'hlt_medical_items', 'hlt_medical_staff', 'hlt_patient_allergies', 'hlt_patient_invoices',
+        'hlt_patient_vitals', 'hlt_patients', 'hlt_pharmacy_formulary', 'hlt_portal_requests',
+        'hlt_prescription_dispense', 'hlt_radiology_orders', 'hlt_surgical_cases',
+        'hlt_teleconsultations', 'hotel_banquet_events', 'storage_usage', 'user_access_audits']) AS t;
+    SELECT pg_temp.add_constraint('acc_accounts', 'acc_accounts_type_check', $c$CHECK (type IN ('asset', 'liability', 'equity', 'income', 'expense'))$c$);
+    SELECT pg_temp.add_constraint('acc_lines', 'acc_lines_credit_check', $c$CHECK ((credit >= (0)::numeric))$c$);
+    SELECT pg_temp.add_constraint('acc_lines', 'acc_lines_debit_check', $c$CHECK ((debit >= (0)::numeric))$c$);
+    SELECT pg_temp.add_constraint('acc_lines', 'acc_lines_one_side', $c$CHECK ((((debit > (0)::numeric) AND (credit = (0)::numeric)) OR ((credit > (0)::numeric) AND (debit = (0)::numeric))))$c$);
+    SELECT pg_temp.add_constraint('acc_lines', 'acc_lines_party_type_check', $c$CHECK (party_type IN ('customer', 'supplier', 'employee'))$c$);
+    SELECT pg_temp.add_constraint('acc_money_accounts', 'acc_money_accounts_kind_check', $c$CHECK (kind IN ('safe', 'wallet', 'drawer', 'default_bank'))$c$);
+    SELECT pg_temp.add_constraint('clinic_consent_forms', 'clinic_consent_forms_kind_check', $c$CHECK (kind IN ('procedure', 'surgery', 'data_sharing', 'other'))$c$);
+    SELECT pg_temp.add_constraint('clinic_doctor_schedules', 'clinic_doctor_schedules_weekday_check', $c$CHECK (((weekday >= 0) AND (weekday <= 6)))$c$);
+    SELECT pg_temp.add_constraint('clinic_images', 'clinic_images_modality_check', $c$CHECK (modality IN ('XR', 'US', 'CT', 'MRI', 'other'))$c$);
+    SELECT pg_temp.add_constraint('clinic_referrals', 'clinic_referrals_priority_check', $c$CHECK (priority IN ('routine', 'urgent', 'emergency'))$c$);
+    SELECT pg_temp.add_constraint('clinic_referrals', 'clinic_referrals_status_check', $c$CHECK (status IN ('pending', 'accepted', 'declined', 'completed'))$c$);
+    SELECT pg_temp.add_constraint('hlt_hospital_beds', 'hlt_hospital_beds_ward_id_fkey', $c$FOREIGN KEY (ward_id) REFERENCES hlt_hospital_wards(id) ON DELETE CASCADE$c$);
+    SELECT pg_temp.add_constraint('hr_payroll_periods', 'hr_payroll_periods_status_check', $c$CHECK ((status = ANY (ARRAY['draft'::text, 'review'::text, 'approved'::text, 'paid'::text])))$c$);
+    SELECT pg_temp.add_constraint('site_delivery_zones', 'site_delivery_zones_days_max_check', $c$CHECK (((days_max IS NULL) OR ((days_max >= 0) AND (days_max <= 60))))$c$);
+    SELECT pg_temp.add_constraint('site_delivery_zones', 'site_delivery_zones_days_min_check', $c$CHECK (((days_min IS NULL) OR ((days_min >= 0) AND (days_min <= 60))))$c$);
+    SELECT pg_temp.add_constraint('site_delivery_zones', 'site_delivery_zones_fee_check', $c$CHECK ((fee >= (0)::numeric))$c$);
+    SELECT pg_temp.add_constraint('site_delivery_zones', 'site_delivery_zones_free_above_check', $c$CHECK (((free_above IS NULL) OR (free_above > (0)::numeric)))$c$);
+    SELECT pg_temp.add_constraint('wallet_transactions', 'wallet_transactions_created_by_fkey', $c$FOREIGN KEY (created_by) REFERENCES users(id)$c$);
+    SELECT pg_temp.add_constraint('wallet_transactions', 'wallet_transactions_wallet_id_fkey', $c$FOREIGN KEY (wallet_id) REFERENCES payment_wallets(id)$c$);
+    SELECT pg_temp.drop_constraint('wallet_transactions', 'FOREIGN KEY (wallet_id) REFERENCES payment_wallets(id) ON DELETE CASCADE');
+    SELECT pg_temp.add_constraint('marketplace_versions', 'marketplace_versions_item_id_version_key', 'UNIQUE (item_id, version)');
+    SELECT pg_temp.add_constraint('sys_roles', 'sys_roles_code_tenant_id_key', 'UNIQUE (code, tenant_id)');
+
+    DROP FUNCTION pg_temp.attr, pg_temp.add_column, pg_temp.retype, pg_temp.set_default, pg_temp.drop_not_null,
+        pg_temp.index_columns, pg_temp.add_index, pg_temp.add_constraint, pg_temp.drop_constraint;
+"""))
