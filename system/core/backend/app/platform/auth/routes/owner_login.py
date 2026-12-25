@@ -53,6 +53,7 @@ async def owner_login(data: OwnerLogin, db: AsyncSession = Depends(get_db), _=De
 # ── Forgot password (#71): a code to the account's verified email, then a new password ───────
 
 reset_limiter = RateLimiter(max_requests=5, window_seconds=900)
+FORGOT_ANSWER = {"ok": True, "detail": "إن كان الحساب مرتبطًا ببريد مؤكَّد فقد أرسلنا إليه رمزًا صالحًا 15 دقيقة."}
 
 
 class ForgotPassword(BaseModel):
@@ -62,18 +63,22 @@ class ForgotPassword(BaseModel):
 @router.post("/password/forgot")
 async def forgot_password(data: ForgotPassword, db: AsyncSession = Depends(get_db), _=Depends(reset_limiter)):
     """Email a reset code if the account has a verified address. The answer is the same either
-    way, so it doesn't reveal which accounts exist."""
+    way, so it doesn't reveal which accounts exist, nor which belong to platform staff: those get
+    no code (their password is a staff password), only a note to the verified address."""
     from app.platform.auth.services import owner_mail
 
     owner_mail.require_email_service()
     owner = await owner_mail.find_for_reset(db, data.login)
     if owner is not None and owner.email and owner.email_verified_at:
+        if await owner_mail.is_staff_linked(db, owner):
+            await owner_mail.send_reset_off_notice(db, owner)
+            return FORGOT_ANSWER
         try:
             await owner_mail.send_code(db, owner, "reset_password", owner.email)
         except HTTPException as e:
             if e.status_code != 429:  # too soon / too many: answer as if sent
                 raise
-    return {"ok": True, "detail": "إن كان الحساب مرتبطًا ببريد مؤكَّد فقد أرسلنا إليه رمزًا صالحًا 15 دقيقة."}
+    return FORGOT_ANSWER
 
 
 class ResetPassword(BaseModel):
@@ -92,6 +97,9 @@ async def reset_password(data: ResetPassword, db: AsyncSession = Depends(get_db)
     if owner is None:
         raise HTTPException(400, "الرمز غير صحيح أو انتهت صلاحيته؛ اطلب رمزًا جديدًا إن لزم.")
     await owner_mail.check_code(db, owner, "reset_password", data.code)
+    if await owner_mail.is_staff_linked(db, owner):  # a code issued before the deploy, or by the admin panel
+        raise HTTPException(403, "لا تُستعاد كلمة مرور هذا الحساب برمز البريد لأنه مرتبط بحساب في فريق ميزان؛ "
+                                 "اطلب من زميل في الفريق أو من مشغّل المنصة أن يساعدك.")
     await owner_mail.set_owner_password(db, owner, hash_password(data.new_password))
     await db.commit()
     return {"access_token": issue_owner_token(owner)}

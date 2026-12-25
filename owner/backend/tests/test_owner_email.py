@@ -74,10 +74,10 @@ async def test_verifying_the_email(inbox):
         assert me["email_verified"] is False and me["email_service"] is True
         assert (await c.post("/account/email/send-code", headers=h)).status_code == 422  # no address yet
 
+        # The address is set with the current password; the code goes out with the request.
         mail_a = f"owner-{uuid.uuid4().hex[:8]}@example.com"
-        await c.patch("/account/me", headers=h, json={"email": mail_a.upper()})
-        r = await c.post("/account/email/send-code", headers=h)
-        assert r.status_code == 200 and r.json()["to"].endswith("@example.com")
+        r = await c.patch("/account/me", headers=h, json={"email": mail_a.upper(), "current_password": "secret123"})
+        assert r.status_code == 200 and r.json()["pending_email"] == mail_a
         assert inbox[-1]["to"] == mail_a and "تأكيد" in inbox[-1]["subject"]
         assert (await c.post("/account/email/send-code", headers=h)).status_code == 429  # one a minute
         code = code_in(inbox[-1])
@@ -85,22 +85,20 @@ async def test_verifying_the_email(inbox):
         wrong = "000000" if code != "000000" else "111111"
         assert (await c.post("/account/email/verify", headers=h, json={"code": wrong})).status_code == 400
         r = await c.post("/account/email/verify", headers=h, json={"code": code})
-        assert r.status_code == 200 and r.json()["email_verified"] is True
+        assert r.status_code == 200 and r.json()["email_verified"] is True and r.json()["email"] == mail_a
         assert (await c.post("/account/email/verify", headers=h, json={"code": code})).status_code == 400  # used once
 
-        # A new address needs proving again.
-        await c.patch("/account/me", headers=h, json={"email": f"other-{mail_a}"})
-        assert (await c.get("/account/me", headers=h)).json()["email_verified"] is False
+        # A new address needs proving again; until then the verified one stays.
+        await forget_codes(owner.id)
+        await c.patch("/account/me", headers=h, json={"email": f"other-{mail_a}", "current_password": "secret123"})
+        me = (await c.get("/account/me", headers=h)).json()
+        assert (me["email"], me["email_verified"], me["pending_email"]) == (mail_a, True, f"other-{mail_a}")
 
     # The same address can't be verified on a second account.
     other, _, _ = await make_owner()
     async with client() as c:
         h2 = await login(c, other)
-        await c.patch("/account/me", headers=h2, json={"email": f"other-{mail_a}"})
-        async with AsyncSessionLocal() as db:
-            await db.execute(text("UPDATE owner_accounts SET email_verified_at = now() WHERE id = :o"), {"o": owner.id})
-            await db.commit()
-        await c.post("/account/email/send-code", headers=h2)
+        assert (await c.patch("/account/me", headers=h2, json={"email": mail_a, "current_password": "secret123"})).status_code == 200
         r = await c.post("/account/email/verify", headers=h2, json={"code": code_in(inbox[-1])})
         assert r.status_code == 409
 

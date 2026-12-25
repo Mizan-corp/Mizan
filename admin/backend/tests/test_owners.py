@@ -175,6 +175,33 @@ async def test_send_reset_code_needs_a_verified_email(monkeypatch):
         assert detail["email_verified"] is True
 
 
+async def test_send_reset_code_refuses_an_owner_linked_to_staff(monkeypatch):
+    """Its password is a staff password: the owner API's reset refuses it, so no code is sent."""
+    from app.platform.notifications import service as mail
+
+    sent = []
+
+    async def fake_send(to_email, subject, html_content, attachments=None, text=None, reply_to=None):
+        sent.append(to_email)
+        return {"ok": True}
+
+    monkeypatch.setattr(mail, "send_email", fake_send)
+    monkeypatch.setattr(mail, "email_enabled", lambda: True)
+    owner, tenants = await make_owner()
+    db = await _session()
+    try:
+        await db.execute(text("UPDATE owner_accounts SET email = :e, email_verified_at = now() WHERE id = :o"),
+                         {"e": f"staff-{owner.login}@example.com", "o": owner.id})
+        db.add(User(id=uuid.uuid4(), tenant_id=tenants[0].id, username=f"staff-{owner.login}", full_name="Staff",
+                    role="superadmin", password_hash=hash_password("x"), owner_account_id=owner.id))
+        await db.commit()
+    finally:
+        await db.close()
+    async with client() as c:
+        r = await c.post(f"/admoon/owners/{owner.id}/send-reset-code", headers=await admin_headers())
+        assert r.status_code == 409 and "staff" in r.json()["detail"] and sent == []
+
+
 async def test_move_merge_and_delete():
     a, a_ws = await make_owner(2)
     b, _ = await make_owner(1)

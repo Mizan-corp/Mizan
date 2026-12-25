@@ -50,6 +50,10 @@ exception is a fixed, shrinking list of today's activity prototypes.
   valid 15 minutes, single use, locked after 5 wrong tries, limited to one a minute and three an
   hour per owner; reset codes go only to a verified address, and "forgot password" answers the
   same whether the account exists or not.
+- An owner's email changes only with the current password; the new address is pending (the old
+  one in force) until its code proves it, and the old address can undo the change for 48 hours
+  (signed single-use link: the old address back, every session ended, the password voided).
+  Owner accounts linked to platform staff never get a reset code (ADR-004).
 - Sensitive patient identifiers (Egyptian National ID, Passport) masked in non-clinical views (e.g., `2980101****512`).
 
 ## 3a. Workspace isolation
