@@ -10,7 +10,8 @@ database the previous release built and booted, upgraded by this checkout's migr
 
 Here the test database stands in for the previous release: the tables none of its migrations creates
 lose their RLS (the state a boot's create_all left them in), then the migrations since that release
-run, with no create_all, in one transaction that is rolled back.
+run, with no create_all, in one transaction that is rolled back. On this branch the upgrade ends with
+the break-glass revert of v164 (v199), which must undo exactly what v164 recorded and nothing else.
 """
 import os
 import re
@@ -21,7 +22,7 @@ from sqlalchemy import text
 
 import main  # noqa: F401  (loads every model)
 from app.db.base import Base
-from app.db.migrate import BASELINE, _execute_script, _run_python, rls_gaps, tenant_scoped_tables
+from app.db.migrate import BASELINE, _execute_script, _run_python, reverted_by_break_glass, rls_gaps, tenant_scoped_tables
 from app.db.migrations import MIGRATIONS
 
 # The last migration of the release before this check: the ones after it are the upgrade.
@@ -57,7 +58,7 @@ def _made_by_boot(migrations) -> list[str]:
 
 
 @needs_db
-async def test_an_upgraded_database_has_rls_on_every_tenant_scoped_table():
+async def test_an_upgraded_database_has_rls_on_every_tenant_scoped_table_until_the_break_glass_revert():
     from app.db.base import engine
 
     ids = [mid for mid, _ in MIGRATIONS]
@@ -72,19 +73,40 @@ async def test_an_upgraded_database_has_rls_on_every_tenant_scoped_table():
                 await conn.execute(text(f'DROP POLICY IF EXISTS tenant_isolation ON "{table}"'))
             short = {gap.split(":")[0] for gap in await rls_gaps(conn)}
             assert short, "the previous release's state was not reproduced"
-            for _, sql in upgrade:
-                if sql.startswith("python:"):
-                    await _run_python(conn, sql.removeprefix("python:"))
-                else:
-                    await _execute_script(conn, sql)
+            at = [mid for mid, _ in upgrade].index("v164_tenant_scoped_rls") + 1
+            for _, sql in upgrade[:at]:
+                await _migrate(conn, sql)
             gaps = await rls_gaps(conn)
             recorded = {r.table_name: (r.enabled, r.forced, r.policy) for r in (await conn.execute(text(
                 "SELECT table_name, enabled, forced, policy FROM rls_v164_changes WHERE reverted_at IS NULL"))).all()}
+            # The break-glass revert (v199) and anything after it.
+            for _, sql in upgrade[at:]:
+                await _migrate(conn, sql)
+            known = await reverted_by_break_glass(conn)
+            gaps_after_revert = await rls_gaps(conn)
+            states = dict((await conn.execute(text("""
+                SELECT c.relname, ARRAY[c.relrowsecurity, c.relforcerowsecurity,
+                       EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public'
+                               AND p.tablename = c.relname AND p.policyname = 'tenant_isolation')]
+                FROM pg_class c WHERE c.oid = ANY(SELECT to_regclass(format('public.%I', n)) FROM unnest(CAST(:t AS text[])) n)
+            """), {"t": sorted(short)})).all())
         finally:
             await tx.rollback()
-    assert gaps == [], f"{len(gaps)} TenantScoped tables short of RLS after the upgrade: {gaps}"
-    # v164 keeps what it changed, so that exactly that can be undone (the break-glass revert).
+    assert gaps == [], f"{len(gaps)} TenantScoped tables short of RLS after v164: {gaps}"
+    # v164 keeps what it changed, so that exactly that can be undone.
     assert {t: recorded.get(t) for t in short} == {t: (True, True, True) for t in short}
+    # The revert undoes exactly that: the tables v164 fixed are back to no RLS, no FORCE, no policy,
+    # known to the check, and nothing else is short.
+    assert known == recorded
+    assert states == {t: [False, False, False] for t in short}
+    assert gaps_after_revert == [], f"short of RLS beyond what the revert undid: {gaps_after_revert}"
+
+
+async def _migrate(conn, sql: str) -> None:
+    if sql.startswith("python:"):
+        await _run_python(conn, sql.removeprefix("python:"))
+    else:
+        await _execute_script(conn, sql)
 
 
 @needs_db
