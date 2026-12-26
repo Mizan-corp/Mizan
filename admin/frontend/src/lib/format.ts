@@ -49,6 +49,7 @@ export const PLANS: Record<string, { label: string; price: number }> = Object.fr
 export const planLabel = (p: string) => PLANS[p]?.label ?? p;
 
 const SECTORS: Record<string, string> = {
+  fashion: "Fashion retail",
   retail: "Retail",
   restaurant: "Restaurant & café",
   pharmacy: "Pharmacy",

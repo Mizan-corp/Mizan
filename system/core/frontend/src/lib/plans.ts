@@ -78,6 +78,7 @@ export const SECTOR_OPTIONS = [
   // Phase 1: Core Business Systems
   { value: "retail", label: "تجارة، تجزئة، وسوبرماركت (Retail)", desc: "سوبرماركت، معارض، ومخازن تجارية وRetail-POS مع موازين وباركود" },
   { value: "electronics", label: "محل صيانة وإلكترونيات (Repair & electronics shop)", desc: "لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل" },
+  { value: "fashion", label: "محل ملابس (Fashion retail)", desc: "ملابس رجالي وحريمي وأطفال: كاشير ومخزون القطع، وموقع بيستقبل الطلبات" },
   { value: "restaurant", label: "مطاعم، كافيهات، وضيافة (Restaurant)", desc: "إدارة صالة، طاولات، وشاشات مطبخ KDS تفاعلية وRestaurant-POS" },
   { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", desc: "دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي" },
   { value: "consulting", label: "مكاتب محاسبة واستشارات (Consulting)", desc: "ساعات قابلة للفوترة، خطابات تكليف، عقود، وتقارير أرباح المشروعات" },
@@ -177,6 +178,7 @@ export const SECTOR_PRIMARY_ROUTES: Record<string, string> = {
   government: "/gov",
   entertainment: "/ent",
   petroleum: "/oil",
+  fashion: "/pos",
   retail: "/pos",
   electronics: "/pos",
   plumbing: "/pos",
@@ -423,6 +425,13 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
     { id: "finance", label: "الخزينة والمالية وتقفيل اليومية", desc: "تقفيل الوردية ومطابقة النقدية والفيزا وحسابات البنوك", badge: "مالية", defaultChecked: true },
     { id: "hr", label: "الموظفون ورواتب الكاشير", desc: "ساعات الحضور، الورديات، ومسيرات الأجور والخصومات", badge: "رواتب", defaultChecked: true },
   ],
+  fashion: [
+    { id: "pos", label: "كاشير وفواتير البيع", desc: "بيع القطع بالباركود، والفواتير والمرتجعات والاستبدال من الكاشير", badge: "كاشير", defaultChecked: true },
+    { id: "inventory", label: "القطع والمخزون", desc: "لمين القطعة، خامتها وطريقة العناية بيها، والموديل في الصور، وأرصدة الفروع", badge: "مخزون", defaultChecked: true },
+    { id: "website", label: "الموقع وطلباته", desc: "موقع بيعرض القطع ويستقبل الطلبات بمراحلها: جديد، مؤكد، اتشحن، اتسلّم", badge: "أونلاين", defaultChecked: true },
+    { id: "purchases", label: "المشتريات والموردين", desc: "توريدات المصانع والموردين وفواتير الشراء", badge: "مشتريات", defaultChecked: true },
+    { id: "finance", label: "الخزينة والمالية", desc: "الخزينة والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
+  ],
 };
 
 export function getSectorModules(sector: string): SectorModuleItem[] {
@@ -522,4 +531,5 @@ export const SECTOR_BADGES: Record<string, string> = {
   services: "خدمات عامة ومقاولات",
   plumbing: "معارض ومواد بناء",
   retail: "تجزئة وسوبرماركت",
+  fashion: "محل ملابس",
 };

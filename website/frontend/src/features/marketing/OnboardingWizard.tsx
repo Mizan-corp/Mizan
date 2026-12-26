@@ -33,6 +33,7 @@ import {
   Dumbbell,
   Wrench,
   Laptop,
+  Shirt,
   Factory,
   Apple,
   FlaskConical,
@@ -131,6 +132,7 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
   // Commerce & Retail
   retail: { category: "commerce", icon: ShoppingCart, badge: "Retail-POS", popular: true },
   electronics: { category: "commerce", icon: Laptop, badge: "صيانة وتتبع" },
+  fashion: { category: "commerce", icon: Shirt, badge: "قطع وطلبات" },
   wholesale: { category: "commerce", icon: Truck, badge: "تسعير كميات", popular: true },
   ecommerce: { category: "commerce", icon: Globe, badge: "ربط متجر", popular: true },
   warehousing: { category: "commerce", icon: Warehouse, badge: "مستودعات 3PL" },

@@ -1,0 +1,67 @@
+{
+  "id": "fashion",
+  "module": "inventory",
+  "status": "active",
+  "description": "Fashion retail (ERP-GAPS §3.3): a piece says who it is for, its fabric, how to care for it and what the model in its photos wears. All four are public (the site may show them); the product page lists only product attributes today. Sizes and colours wait for option sets (G9, M2-17).",
+  "screens": {},
+  "fields": {
+    "product": [
+      {
+        "key": "gender",
+        "label": "لمين",
+        "label_en": "For",
+        "type": "choice",
+        "public": true,
+        "options": [
+          {
+            "value": "men",
+            "label": "رجالي",
+            "label_en": "Men"
+          },
+          {
+            "value": "women",
+            "label": "حريمي",
+            "label_en": "Women"
+          },
+          {
+            "value": "kids",
+            "label": "أطفال",
+            "label_en": "Kids"
+          },
+          {
+            "value": "unisex",
+            "label": "للجنسين",
+            "label_en": "Unisex"
+          }
+        ]
+      },
+      {
+        "key": "fabric",
+        "label": "الخامة",
+        "label_en": "Fabric",
+        "type": "text",
+        "public": true
+      },
+      {
+        "key": "care",
+        "label": "طريقة العناية",
+        "label_en": "Care",
+        "type": "long_text",
+        "public": true
+      },
+      {
+        "key": "model_info",
+        "label": "الموديل في الصور",
+        "label_en": "Model in the photos",
+        "type": "text",
+        "public": true
+      }
+    ]
+  },
+  "uses": [],
+  "terms": {},
+  "settings": {},
+  "permissions": [],
+  "templates": {},
+  "widgets": []
+}
