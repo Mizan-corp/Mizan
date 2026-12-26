@@ -171,7 +171,7 @@ async def calendar(db: AsyncSession) -> dict:
     from app.platform.settings import countries
     from app.platform.tenancy import clock
 
-    zone = countries.profile(await countries.workspace_country(db)).get("time_zone") or clock.TZ_NAME
+    zone = await countries.workspace_time_zone(db)
     today = clock.now().astimezone(ZoneInfo(zone)).date()
     return {"today": today.isoformat(), "closed": await closed_days(db)}
 

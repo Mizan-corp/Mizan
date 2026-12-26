@@ -75,7 +75,8 @@ export type StageEvent = {
 
 /** An order's stage history: its moves, when this database began recording moves (`since`) and
  * whether the order is older than that (`older`), so its moves before it aren't listed. */
-export type StageHistory = { items: StageEvent[]; since?: string | null; older?: boolean };
+/** `time_zone`: the workspace's, which `since` is read in. */
+export type StageHistory = { items: StageEvent[]; since?: string | null; older?: boolean; time_zone?: string | null };
 
 export async function siteJsonRequest<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
   const headers = siteRequestHeaders(baseUrl, method, body !== undefined, typeof document === "undefined" ? "" : document.cookie);

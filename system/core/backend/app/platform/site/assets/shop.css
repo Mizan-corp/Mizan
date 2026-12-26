@@ -312,6 +312,9 @@ a.mz-hero-feat:hover{outline:1px solid var(--sf-primary-on-dark)}
 .mz-order-next li{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.55}
 .mz-order-next .mz-sf-ic{color:#15803D;flex:none}
 .mz-order-done .mz-btn-wa{justify-self:start}
+.mz-order-cancelled .mz-order-mark{background:#F3F1EF;color:#6B6460}
+.mz-order-reach{margin:4px 0 0;font-size:15px;line-height:1.55}
+.mz-order-actions{display:flex;flex-wrap:wrap;gap:8px}
 @media (max-width:768px){
   .mz-checkout-sf{grid-template-columns:minmax(0,1fr)}
   .mz-co-sum{position:static;order:-1}

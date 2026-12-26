@@ -311,6 +311,54 @@ def test_the_cart_names_its_one_zone_and_the_confirmation_names_it_in_english():
     assert "Pickup at the shop · El Geish St" in done
 
 
+def test_a_confirmation_opened_again_says_the_order_was_cancelled_or_delivered():
+    """sf8 follow-up: the confirmation address opened after the order closed said «طلبك وصلنا» above
+    «حالة الطلب: ملغي». Cancelled says so and how to reach the shop (its WhatsApp, its phone when the
+    chrome has one); delivered says so, in the shop's words when it renamed that stage."""
+    tree = page(node("n_chk001", "checkout"))
+    conf = {"number": "ORD-2612-0001", "lines": [], "subtotal": "265 EGP", "total": "265 EGP", "delivery_type": "pickup"}
+
+    def confirm(stage, lang="ar", theme=THEME):
+        """The confirmation block alone (the page's CSS names its classes too)."""
+        html = doc(tree, checkout={"post_base": "/x", "ordered": "ORD-2612-0001", "confirmation": {**conf, "stage": stage}},
+                   lang=lang, theme=theme)
+        start = html.index('<div class="mz-form mz-checkout mz-checkout-done')
+        depth = 0
+        for m in re.finditer(r"<div\b|</div>", html[start:]):
+            depth += 1 if m.group(0) == "<div" else -1
+            if depth == 0:
+                return html[start:start + m.end()]
+        raise AssertionError("the confirmation block isn't closed")
+
+    cancelled = {"name": "ملغي", "name_en": "Cancelled", "kind": "cancelled", "renamed": False}
+    html = confirm(cancelled)
+    assert "<h2>الطلب ده اتلغى</h2>" in html and "طلبك وصلنا" not in html and "mz-order-cancelled" in html
+    assert "عندك سؤال عن الإلغاء؟ كلّمنا على واتساب." in html and "https://wa.me/201000000000?text=" in html
+    assert "tel:" not in html and "mz-order-next" not in html
+    en = confirm(cancelled, "en")
+    assert "<h2>This order was cancelled</h2>" in en and "Questions about the cancellation? Message us on WhatsApp." in en
+    # A phone in the chrome (a header icon here) adds a call button.
+    phone = {**THEME, "header": {"icons": [*THEME["header"]["icons"], {"icon": "phone", "href": "tel:+201000000000"}]}}
+    html = confirm(cancelled, theme=phone)
+    assert "عندك سؤال عن الإلغاء؟ كلّمنا على واتساب أو اتصل بينا." in html
+    assert 'href="tel:+201000000000"' in html and "اتصل بالمحل" in html
+    only_phone = {"storefront": {"version": 1}, "footer": {"links": [{"label": "اتصل", "href": "tel:0100"}]}}
+    html = confirm(cancelled, theme=only_phone)
+    assert "عندك سؤال عن الإلغاء؟ اتصل بينا." in html and 'href="tel:0100"' in html and "wa.me" not in html
+    html = confirm(cancelled, theme={"storefront": {"version": 1}})
+    assert "عندك سؤال عن الإلغاء؟ كلّم المحل." in html and "mz-order-actions" not in html
+
+    done = {"name": "مكتمل", "name_en": "Completed", "kind": "done", "renamed": False}
+    assert "<h2>الطلب اتسلّم</h2>" in confirm(done) and "<h2>This order was delivered</h2>" in confirm(done, "en")
+    assert "عندك سؤال عن الإلغاء" not in confirm(done)
+    renamed = {"name": "اتسلم للعميل", "name_en": "Handed over", "kind": "done", "renamed": True}
+    assert "<h2>اتسلم للعميل</h2>" in confirm(renamed) and "<h2>Handed over</h2>" in confirm(renamed, "en")
+    # Every other stage keeps the received heading and what happens next.
+    for kind in ("open", "active", "waiting"):
+        html = confirm({"name": "مؤكد", "name_en": "Confirmed", "kind": kind, "renamed": True})
+        assert "<h2>طلبك وصلنا</h2>" in html and "mz-order-next" in html and "mz-order-cancelled" not in html
+
+
 def test_money_reads_the_same_way_in_both_languages():
     # sf2 trial: English pages printed "43200.00 EGP".
     from app.framework.storefront_values import money_display, money_value

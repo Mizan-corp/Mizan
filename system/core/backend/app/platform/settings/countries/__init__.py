@@ -74,3 +74,11 @@ async def workspace_country(db, tenant_id=None) -> str:
         return DEFAULT
     return known(await db.scalar(text("SELECT country FROM tenants WHERE id = CAST(:t AS uuid)"),
                                  {"t": str(tid)}))
+
+
+async def workspace_time_zone(db, tenant_id=None) -> str:
+    """The time zone a workspace's dates are read in: its country profile's (Egypt: Africa/Cairo),
+    else the platform clock's."""
+    from app.platform.tenancy import clock
+
+    return _read(await workspace_country(db, tenant_id)).get("time_zone") or clock.TZ_NAME

@@ -2527,6 +2527,16 @@ def _whatsapp_href(theme: dict) -> str | None:
     return None
 
 
+def _phone_href(theme: dict) -> str | None:
+    """The shop's phone as a tel: link the chrome already gives (a header icon or any link), else None."""
+    header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
+    for e in list(header.get("icons") or []) + _chrome_entries(theme):
+        href = _safe_href(e.get("href")) if isinstance(e, dict) else None
+        if href and href.lower().startswith("tel:"):
+            return href
+    return None
+
+
 def _storefront_icons(theme: dict) -> list:
     """The storefront header's icons (ADR-020 D3): the owner's, plus WhatsApp, the account and the
     cart when the site has them (a WhatsApp link anywhere in the chrome, a link to /account or
@@ -2896,6 +2906,7 @@ def _shop_page_ctx(shop: dict, theme, canonical: str, link_base, link_lang, lang
     out = {"shop": shop, "cart": cart, "cart_add_base": cart_add_base, "account": account, "lang": lang,
            "link_base": link_base, "link_lang": link_lang, "origin": origin,
            "whatsapp": _whatsapp_href(theme) if isinstance(theme, dict) else None,
+           "phone": _phone_href(theme) if isinstance(theme, dict) else None,
            "shop_href": _site_link(shop_path or "/shop", link_base, None)}
     if isinstance(shop.get("route_title"), str) and shop["route_title"].strip():
         # A category's page is titled for the category its address names.
@@ -3072,6 +3083,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                 "title": titles.get(lang) or next(iter(titles.values()), ""), "is_home": is_home, "notice": notice,
                 "storefront": sf is not None, "lang": lang, "link_base": link_base, "link_lang": link_lang,
                 "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
+                "phone": _phone_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
                 "home_href": (_site_link(brand_href, None, link_lang) if brand_href
                               else ("/" if link_base is None else None))}

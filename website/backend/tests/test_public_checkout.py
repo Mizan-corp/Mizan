@@ -665,7 +665,19 @@ class OrderConfirmationTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(status=status):
                 conf = await pp._order_confirmation(self._db(None, self._order(status=status)), None, CODE, "en",
                                                     ORDER_TOKEN)
-                self.assertEqual(conf["stage"], dict(zip(("name", "name_en", "kind"), stage)))
+                self.assertEqual(conf["stage"], {**dict(zip(("name", "name_en", "kind"), stage)), "renamed": False})
+
+    async def test_a_stage_the_shop_renamed_says_so(self):
+        """sf8 follow-up: a delivered order's heading is the shop's own name for that stage."""
+        from app.framework import stages as S
+
+        shipped = [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]}}
+                   for st in S.declared("website_order", None)]
+        renamed = [{**st, "name": "اتسلم للعميل", "name_en": "Handed over"} if st["id"] == "completed" else st for st in shipped]
+        with patch("app.framework.stages.stages_for", AsyncMock(return_value=renamed)):
+            conf = await pp._order_confirmation(self._db(None, self._order(status="completed")), None, CODE, "en",
+                                                ORDER_TOKEN)
+        self.assertEqual(conf["stage"], {"name": "اتسلم للعميل", "name_en": "Handed over", "kind": "done", "renamed": True})
 
     async def test_the_cart_cookie_opens_it_as_before(self):
         conf = await pp._order_confirmation(self._db(CODE, self._order()), TOKEN, CODE, "en")

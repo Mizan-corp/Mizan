@@ -66,11 +66,23 @@ export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | 
   return `توصيل لـ «${o.zone_name}»: ${Number(o.delivery_fee) > 0 ? money(o.delivery_fee, "ar") : "مجاني"}`;
 }
 
-/** The day a record's stage history starts, in the screen's language ("" when unknown). */
-export function historyStart(iso: string | null | undefined, lang: "ar" | "en"): string {
+/** When a record's stage history starts, in the screen's language with Latin digits and the
+ * workspace's time zone: «25 ديسمبر 2026، 11:40 ص», "25 December 2026, 11:40 AM" ("" when unknown). */
+export function historyStart(iso: string | null | undefined, lang: "ar" | "en", timeZone?: string | null): string {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(lang === "en" ? "en-GB" : "ar-EG", { day: "numeric", month: "long", year: "numeric" });
+  const en = lang === "en";
+  const write = (zone: string) =>
+    d.toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: zone })
+    + (en ? ", " : "، ")
+    + d.toLocaleTimeString(en ? "en-US" : "ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: zone });
+  let out: string;
+  try {
+    out = write(timeZone || "Africa/Cairo");
+  } catch {
+    out = write("Africa/Cairo"); // a zone this browser doesn't know
+  }
+  return out.replace(/[\u202f\u00a0]/g, " ");
 }
 
 /** An order's money as the shop writes it, in the screen's language: «265 ج.م», "265.50 EGP" (sf5). */
@@ -92,7 +104,7 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
   const moves = typeof history === "object" ? history.items : null;
   // An order older than the stage history has no moves from before it (one placed before #497 has
   // none at all): say where it is and when the history starts, never that it hasn't moved.
-  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, lang) : "";
+  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, lang, history.time_zone) : "";
   const before = startsOn ? tf("سجل المراحل بيبدأ من {date}", { date: startsOn }) : "";
   return (
     <div role="region" aria-label={tf("تفاصيل الطلب {order}", { order: order.order_number })}

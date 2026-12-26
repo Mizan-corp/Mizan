@@ -1203,7 +1203,7 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
     from app.framework.stages import by_id, for_customer, stages_for
     stages = await stages_for(db, "website_order")
     shown = for_customer(stages, order.status)
-    stage = None if shown is None else {"name": shown["name"], "name_en": shown["name_en"],
+    stage = None if shown is None else {"name": shown["name"], "name_en": shown["name_en"], "renamed": shown["renamed"],
                                         "kind": (by_id(stages, shown["id"]) or {}).get("kind")}
     return {"number": order.order_number, "pickup_address": where, "delivery_type": order.delivery_type, "zone_name": order.zone_name,
             "zone_name_en": order.zone_name_en, "stage": stage,
