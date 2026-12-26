@@ -16,4 +16,7 @@ core
 (`deploy/server/mizan-cron.sh`). Nightly: `auto_close_shifts`, `generate_daily_metrics_digest`,
 `purge_removed_module_data`, `measure_storage`, `accounting_reconciliation`, `recurring_expenses`,
 `idempotency_cleanup` (the `Idempotency-Key` answers older than 7 days, every workspace:
-`app/framework/idempotency.purge_old`).
+`app/framework/idempotency.purge_old`; refused checkouts' drafts older than 30 minutes:
+`app/platform/site/checkout_draft.purge_expired`; open site carts 30 days after their last change,
+90 when a signed-in customer last changed them, never one that became an order:
+`app/platform/site/cart_retention.purge_abandoned`, #521).

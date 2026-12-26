@@ -185,6 +185,27 @@ class WhatIsBuilt(unittest.TestCase):
         self.assertEqual(site_kit(None)['activity'], 'general')
 
 
+    def test_a_site_with_a_cart_says_how_long_a_cart_is_kept(self):
+        # #521: the privacy text the site shows states the carts' retention, once, in each language.
+        def privacy(pages, lang):  # the last of the four policies' texts
+            return [n for n in nodes(pages['policies']['tree']) if n['type'] == 'text'][-1]['content'][lang]['html']
+        pages, _ = build()
+        ar, en = privacy(pages, 'ar'), privacy(pages, 'en')
+        self.assertIn('السلة التي لا تُكمل بها طلبًا نحذفها بعد 30 يومًا من آخر تعديل عليها، '
+                      'أو بعد 90 يومًا إذا كنت مسجّلًا الدخول.', ar)
+        self.assertIn('A cart you leave without ordering is deleted 30 days after its last change, '
+                      'or 90 days if you are signed in.', en)
+        self.assertEqual(ar.count('السلة'), 1)
+        # No accounts: the guest's days alone.
+        pages, _ = build(sells={'products': True, 'services': False, 'track': False, 'accounts': False})
+        self.assertIn('deleted 30 days after its last change.', privacy(pages, 'en'))
+        self.assertNotIn('90', privacy(pages, 'en'))
+        # No cart: no line about carts.
+        pages, _ = build(sells={'products': False, 'services': True, 'track': False, 'accounts': True})
+        self.assertNotIn('cart', privacy(pages, 'en').lower())
+        self.assertNotIn('السلة', privacy(pages, 'ar'))
+
+
 class Determinism(unittest.TestCase):
     def test_two_builds_are_byte_identical(self):
         first = json.dumps(kit.build_pages(answers(), site_kit('retail'), FACTS), ensure_ascii=False)

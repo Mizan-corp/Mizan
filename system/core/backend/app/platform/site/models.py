@@ -158,6 +158,10 @@ class SiteCart(TenantScoped, Base):
     # comes back filled (sf7 trial), and when; short-lived (platform/site/checkout_draft.py).
     checkout_draft: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     checkout_draft_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The signed-in customer who last changed it (#521), None for a guest's: a guest's cart is
+    # kept 30 days after its last change, a customer's 90 (platform/site/cart_retention.py).
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("site_customers.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
 

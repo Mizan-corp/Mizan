@@ -11,7 +11,8 @@
 #               accounting_reconciliation                      (the ledger against the balances, ADR-014 D8)
 #               recurring_expenses                             (the next draft of each recurring expense, FIN-9)
 #               idempotency_cleanup                            (Idempotency-Key answers older than 7 days;
-#                                                              refused checkouts' drafts older than 30 minutes)
+#                                                              refused checkouts' drafts older than 30 minutes;
+#                                                              open site carts 30 days unchanged, 90 signed in)
 #   weekly      cleanup_system_stale_data
 #   daily       owner_billing_reminders                        (trial and renewal emails to owners, #72)
 # Each job is a POST to the API on loopback (no Cloudflare, no second machine), authenticated by

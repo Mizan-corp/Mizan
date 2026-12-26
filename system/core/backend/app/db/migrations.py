@@ -6083,3 +6083,13 @@ MIGRATIONS.append(("v164_tenant_scoped_rls", """
         END LOOP;
     END $$;
 """))
+
+MIGRATIONS.append(("v171_site_cart_customer", """
+    -- Whose cart it is when a signed-in visitor changed it (#521): carts are kept 30 days after
+    -- their last change, a signed-in customer's 90 (app/platform/site/cart_retention.py, the
+    -- nightly job). NULL is a guest's cart, as every cart before this was. A removed customer
+    -- leaves their cart a guest's. No index: the nightly purge reads the whole table once, and
+    -- nothing looks carts up by customer.
+    ALTER TABLE site_carts ADD COLUMN IF NOT EXISTS customer_id uuid
+        REFERENCES site_customers(id) ON DELETE SET NULL;
+"""))
