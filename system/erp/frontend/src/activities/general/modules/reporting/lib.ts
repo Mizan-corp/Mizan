@@ -5,6 +5,20 @@ import { D } from "@/lib/format";
 import { type Cell, SOURCE_LABEL } from "@activities/general/modules/accounting/lib";
 import type { AgingSide, Bucket, CashFlowReport, ProfitReport } from "./api";
 
+/** Today's change against yesterday in percent, with its sign; null with nothing to compare against
+ * (yesterday was nothing, or below zero after returns), where a percent would mislead (sf10). */
+export function changeFromYesterday(today: number, yesterday: number): number | null {
+  if (!(yesterday > 0) || !Number.isFinite(today)) return null;
+  return ((today - yesterday) / yesterday) * 100;
+}
+
+/** A change in percent with its sign and one decimal at most: "-200%", "+12.3%", "0%". */
+export function changeText(change: number): string {
+  const rounded = Math.round(change * 10) / 10;
+  if (rounded === 0) return "0%";
+  return `${rounded > 0 ? "+" : "-"}${Math.abs(rounded)}%`;
+}
+
 export const BUCKETS: Bucket[] = ["0-30", "30-60", "60-90", "90+"];
 export const BUCKET_LABEL: Record<Bucket, string> = { "0-30": "حتى 30 يوماً", "30-60": "30–60", "60-90": "60–90", "90+": "أكثر من 90" };
 

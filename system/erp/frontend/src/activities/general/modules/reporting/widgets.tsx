@@ -4,7 +4,28 @@ import { Money, Num } from "@/components/app/shared";
 import { Skeleton } from "@/components/kit/skeleton";
 import { formatNumber } from "@/lib/format";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
+import { useErpText } from "@app/lib/erpStrings";
 import { useDailySales, useMonthlySales, useSalesTrend } from "./api";
+import { changeFromYesterday, changeText } from "./lib";
+
+/** Today against yesterday, with its sign and direction; "No comparison" when yesterday was nothing
+ * or below zero (sf10: a full return showed «200.0% عن أمس»). */
+function YesterdayChange({ today, yesterday }: { today: number; yesterday: number }) {
+  const { en } = useErpText();
+  const change = changeFromYesterday(today, yesterday);
+  const direction = change === null ? "none" : change > 0 ? "up" : change < 0 ? "down" : "flat";
+  const look = direction === "up" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+    : direction === "down" ? "bg-destructive/10 text-destructive-ink" : "border border-border text-muted-foreground";
+  return (
+    <span data-change={direction} className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${look}`}>
+      {direction === "up" && <ArrowUpRight aria-hidden="true" className="size-3" />}
+      {direction === "down" && <ArrowDownRight aria-hidden="true" className="size-3" />}
+      {change === null ? (en ? "No comparison" : "مفيش مقارنة") : (
+        <><bdi dir="ltr" className="num">{changeText(change)}</bdi>{" "}{en ? "vs yesterday" : "عن أمس"}</>
+      )}
+    </span>
+  );
+}
 
 export function SalesToday() {
   const daily = useDailySales();
@@ -13,19 +34,13 @@ export function SalesToday() {
   const count = daily.data?.invoice_count ?? 0;
   const days = trend.data ?? [];
   const yesterday = Number(days[days.length - 2]?.total_sales ?? 0);
-  const delta = yesterday > 0 ? ((total - yesterday) / yesterday) * 100 : null;
   return (
     <KpiCard
       label="إجمالي إيراد اليوم"
       icon={Receipt}
       footer={
         <>
-          {delta !== null && (
-            <span className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold ${delta >= 0 ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-destructive/10 text-destructive-ink"}`}>
-              {delta >= 0 ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
-              {Math.abs(delta).toFixed(1)}% عن أمس
-            </span>
-          )}
+          {!trend.isLoading && !trend.isError && <YesterdayChange today={total} yesterday={yesterday} />}
           <span><strong className="num text-foreground">{count}</strong> فواتير</span>
           <span className="text-border">·</span>
           <span>متوسط: <strong className="num text-foreground"><Money value={count > 0 ? total / count : 0} /></strong></span>
