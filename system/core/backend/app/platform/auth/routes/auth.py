@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.cookies import secure_cookie
 from app.core.ratelimit import RateLimiter
 from app.platform.auth.security import create_access_token, session_key
 from app.db.base import get_db
@@ -41,7 +42,9 @@ async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends
         key="access_token",
         value=token["access_token"],
         httponly=True,
-        secure=settings.is_production,
+        # The one rule (app/core/cookies.py), and never weaker than before: Secure whenever APP_ENV
+        # is production.
+        secure=secure_cookie(request) or settings.is_production,
         samesite="lax",
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         path="/",
@@ -113,8 +116,9 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
     }
 
 
-def _session_cookie(resp: JSONResponse, token: str) -> JSONResponse:
-    resp.set_cookie(key="access_token", value=token, httponly=True, secure=settings.is_production,
+def _session_cookie(resp: JSONResponse, token: str, request: Request) -> JSONResponse:
+    resp.set_cookie(key="access_token", value=token, httponly=True,
+                    secure=secure_cookie(request) or settings.is_production,
                     samesite="lax", max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/")
     return resp
 
@@ -133,7 +137,7 @@ async def change_password(data: UserPasswordUpdate, request: Request, current_us
     user.tokens_valid_after = sessions_end_now()
     await auth_service.change_password(db, user, data.current_password, data.new_password)
     token = auth_service.issue_token(user, key=session_key(request))["access_token"]
-    return _session_cookie(JSONResponse({"detail": "Password updated", "access_token": token}), token)
+    return _session_cookie(JSONResponse({"detail": "Password updated", "access_token": token}), token, request)
 
 
 @router.post("/logout", status_code=204)
