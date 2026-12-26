@@ -753,7 +753,7 @@ def _delivery_box(lang: str, p: dict | None = None) -> str:
         rows = _promise_rows(lang, p)
         return (f'<section class="mz-pd-box" aria-label="{R._esc(_t(lang, "delivery_box"))}">{"".join(rows)}</section>'
                 if rows else "")
-    from app.platform.site.delivery import pickup_days_text, with_lead, zone_days_text
+    from app.platform.site.delivery import pickup_days_text, with_lead, zone_count_text, zone_days_text
     currency = (_ctx().get("currency") or "EGP")
     rows = []
     # Sold without stock (sf3 trial): the zone's days plus the product's preparation time, or no
@@ -763,8 +763,11 @@ def _delivery_box(lang: str, p: dict | None = None) -> str:
     if len(zones) == 1:
         z = zones[0]
         small = " · ".join(x for x in (zone_days_text(z, lang), free_above_text(z, lang, currency)) if x)
+        # Under the dates, the day count (sf8 trial: allwirya.live shows both).
+        count = zone_count_text(z, lang)
         rows.append(f'<div class="mz-pd-row">{_g("truck")}<p dir="auto">{R._esc(zone_line(z, lang, currency))}'
-                    + (f'<small>{R._esc(small)}</small>' if small else "") + '</p></div>')
+                    + (f'<small>{R._esc(small)}</small>' if small else "")
+                    + (f'<small class="mz-pd-days">{R._esc(count)}</small>' if count else "") + '</p></div>')
     elif zones:
         fees = [Decimal(str(z.get("fee") or 0)) for z in zones]
         low = _money({"schema": MONEY, "amount": f"{min(fees):.2f}", "currency": currency}, lang)
@@ -773,8 +776,10 @@ def _delivery_box(lang: str, p: dict | None = None) -> str:
         items = []
         for z in zones:
             extra = " · ".join(x for x in (zone_days_text(z, lang), free_above_text(z, lang, currency)) if x)
+            count = zone_count_text(z, lang)
             items.append(f'<li><span dir="auto">{R._esc(zone_name(z, lang))}</span><bdi>{R._esc(fee_text(z, lang, currency))}</bdi>'
-                         + (f'<small dir="auto">{R._esc(extra)}</small>' if extra else "") + '</li>')
+                         + (f'<small dir="auto">{R._esc(extra)}</small>' if extra else "")
+                         + (f'<small class="mz-pd-days" dir="auto">{R._esc(count)}</small>' if count else "") + '</li>')
         rows.append(f'<div class="mz-pd-row">{_g("truck")}<details class="mz-pd-zones"><summary>{R._esc(head)}</summary>'
                     f'<ul>{"".join(items)}</ul></details></div>')
     if info.get("pickup"):
