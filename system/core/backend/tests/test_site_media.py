@@ -1,7 +1,10 @@
 """Offline tests for the site media library (app/platform/site/media.py):
 upload validation matches the established image rules (types, 5MB cap, empty),
 storage goes through the shared files service as multi-file site_image records
-(replace=False, no owner), and list/delete stay inside the bound workspace."""
+(replace=False, no owner) with their widths owned by the original (PLAN M1-08a), the
+focal point is set per photo, an in-use file is found in site_media_refs, and
+list/delete stay inside the bound workspace. The database side is in
+test_site_media_pipeline_pg.py."""
 
 import io
 import os
@@ -99,84 +102,121 @@ class UploadValidationTests(unittest.IsolatedAsyncioTestCase):
             await media.upload_media(make_upload(b"", "image/png"), self.db, self.user)
         self.assertEqual(ctx.exception.status_code, 400)
 
-    async def test_stores_as_multi_file_site_image(self):
+    async def test_stores_as_multi_file_site_image_with_its_widths(self):
         stored = media.WorkspaceFile(id=uuid.uuid4(), kind=media.KIND, owner_id=None,
                                url=f"/uploads/t/{TID}/site_image/file-abc.png",
                                size=3, content_type="image/png")
         result = MagicMock()
         result.scalar_one.return_value = stored
         self.db.execute.return_value = result
-        with patch.object(media.files, "store", new=AsyncMock(return_value=stored.url)) as store:
+        self.db.add = MagicMock()
+        urls = iter([stored.url, "/uploads/w-8.avif", "/uploads/w-8.webp"])
+        with patch.object(media.files, "store", new=AsyncMock(side_effect=lambda *a, **k: next(urls))) as store:
             out = await media.upload_media(make_upload(VALID_PNG, "image/png"), self.db, self.user)
-        kwargs = store.await_args.kwargs
-        self.assertEqual(kwargs["kind"], "site_image")
-        self.assertIsNone(kwargs["owner_id"])
-        self.assertIs(kwargs["replace"], False)  # a library: new uploads never replace others
-        self.assertEqual(kwargs["content_type"], "image/png")
-        self.assertEqual(out["url"], stored.url)
+        original, *widths = [c.kwargs for c in store.await_args_list]
+        self.assertEqual(original["kind"], "site_image")
+        self.assertIsNone(original["owner_id"])
+        self.assertIs(original["replace"], False)  # a library: new uploads never replace others
+        self.assertEqual(original["content_type"], "image/png")
+        # An 8 px photo gets one width, its own, in AVIF and WebP, owned by the original.
+        self.assertEqual([(w["kind"], w["owner_id"], w["content_type"], w["filename"], w["replace"]) for w in widths],
+                         [("site_image_width", str(stored.id), "image/avif", "shot-8w.avif", False),
+                          ("site_image_width", str(stored.id), "image/webp", "shot-8w.webp", False)])
+        row = self.db.add.call_args.args[0]
+        self.assertIsInstance(row, media.SiteMedia)
+        self.assertEqual((row.file_id, row.url, row.width, row.height), (stored.id, stored.url, 8, 8))
+        self.assertEqual([(w["w"], w["h"], w["type"], w["url"]) for w in row.widths],
+                         [(8, 8, "image/avif", "/uploads/w-8.avif"), (8, 8, "image/webp", "/uploads/w-8.webp")])
+        self.assertEqual((out["url"], out["width"], out["height"], out["widths"]), (stored.url, 8, 8, [8]))
         self.db.commit.assert_awaited()
+
+    async def test_a_photo_too_large_to_decode_is_refused_before_anything_is_stored(self):
+        with patch.object(media.images, "MAX_PIXELS", 63), \
+                patch.object(media.files, "store", new=AsyncMock()) as store:
+            with self.assertRaises(HTTPException) as ctx:
+                await media.upload_media(make_upload(VALID_PNG, "image/png"), self.db, self.user)
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertIn("8 × 8 px", ctx.exception.detail)
+        store.assert_not_awaited()
+
+
+def found(file=None, facts=None):
+    result = MagicMock()
+    result.first.return_value = (file, facts) if file is not None else None
+    return result
+
+
+def refs(hit):
+    result = MagicMock()
+    result.first.return_value = (uuid.uuid4(),) if hit else None
+    return result
 
 
 class DeleteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.db = AsyncMock()
         self.user = SimpleNamespace(tenant_id=TID)
+        self.stored = media.WorkspaceFile(id=uuid.uuid4(), kind=media.KIND, owner_id=None,
+                                          url=f"/uploads/t/{TID}/site_image/file-abc.png",
+                                          size=3, content_type="image/png")
 
     async def test_missing_or_other_workspace_file_is_404(self):
-        result = MagicMock()
-        result.scalar_one_or_none.return_value = None
-        self.db.execute.return_value = result
+        self.db.execute.return_value = found()
         with self.assertRaises(HTTPException) as ctx:
             await media.delete_media(uuid.uuid4(), self.db, self.user)
         self.assertEqual(ctx.exception.status_code, 404)
 
     async def test_in_use_file_is_refused_with_409(self):
-        stored = media.WorkspaceFile(id=uuid.uuid4(), kind=media.KIND, owner_id=None,
-                               url=f"/uploads/t/{TID}/site_image/file-abc.png",
-                               size=3, content_type="image/png")
-        found = MagicMock()
-        found.scalar_one_or_none.return_value = stored
-        in_use = MagicMock()
-        in_use.first.return_value = (uuid.uuid4(),)  # a page tree references the URL
-        self.db.execute.side_effect = [found, in_use]
+        self.db.execute.side_effect = [found(self.stored), refs(True)]  # a page or the site settings name it
         with patch.object(media.files, "remove", new=AsyncMock()) as remove:
             with self.assertRaises(HTTPException) as ctx:
-                await media.delete_media(stored.id, self.db, self.user)
+                await media.delete_media(self.stored.id, self.db, self.user)
         self.assertEqual(ctx.exception.status_code, 409)
         remove.assert_not_awaited()  # an in-use image is never deleted
 
-    async def test_file_referenced_by_site_settings_is_refused_with_409(self):
-        stored = media.WorkspaceFile(id=uuid.uuid4(), kind=media.KIND, owner_id=None,
-                               url=f"/uploads/t/{TID}/site_image/file-logo.png",
-                               size=3, content_type="image/png")
-        found = MagicMock()
-        found.scalar_one_or_none.return_value = stored
-        pages_miss = MagicMock()
-        pages_miss.first.return_value = None
-        settings_hit = MagicMock()
-        settings_hit.first.return_value = (uuid.uuid4(),)  # logo/theme references the URL
-        self.db.execute.side_effect = [found, pages_miss, settings_hit]
-        with patch.object(media.files, "remove", new=AsyncMock()) as remove:
-            with self.assertRaises(HTTPException) as ctx:
-                await media.delete_media(stored.id, self.db, self.user)
-        self.assertEqual(ctx.exception.status_code, 409)
-        remove.assert_not_awaited()
+    async def test_in_use_reads_the_refs_of_this_workspace_by_url(self):
+        self.db.execute.side_effect = [refs(False)]
+        await media._in_use(self.db, TID, self.stored.url)
+        sql = str(self.db.execute.await_args.args[0].compile(compile_kwargs={"literal_binds": True}))
+        self.assertIn("FROM site_media_refs", sql)
+        self.assertIn(f"site_media_refs.tenant_id = '{TID.hex}'", sql.replace("-", ""))
+        self.assertIn(f"site_media_refs.url = '{self.stored.url}'", sql)
+        self.assertNotIn("LIKE", sql)
 
-    async def test_delete_goes_through_shared_remove_by_url(self):
-        stored = media.WorkspaceFile(id=uuid.uuid4(), kind=media.KIND, owner_id=None,
-                               url=f"/uploads/t/{TID}/site_image/file-abc.png",
-                               size=3, content_type="image/png")
-        found = MagicMock()
-        found.scalar_one_or_none.return_value = stored
-        not_in_use = MagicMock()
-        not_in_use.first.return_value = None
-        # pages miss, then site-settings miss: both durable references are checked
-        self.db.execute.side_effect = [found, not_in_use, not_in_use]
+    async def test_delete_removes_the_widths_then_the_file(self):
+        self.db.execute.side_effect = [found(self.stored), refs(False)]
         with patch.object(media.files, "remove", new=AsyncMock()) as remove:
-            await media.delete_media(stored.id, self.db, self.user)
-        remove.assert_awaited_once()
-        self.assertEqual(remove.await_args.kwargs["url"], stored.url)
+            await media.delete_media(self.stored.id, self.db, self.user)
+        self.assertEqual([c.kwargs for c in remove.await_args_list],
+                         [{"kind": "site_image_width", "owner_id": str(self.stored.id)}, {"url": self.stored.url}])
         self.db.commit.assert_awaited()
+
+
+class FocalTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.db = AsyncMock()
+        self.user = SimpleNamespace(tenant_id=TID)
+        self.stored = media.WorkspaceFile(id=uuid.uuid4(), kind=media.KIND, owner_id=None,
+                                          url=f"/uploads/t/{TID}/site_image/file-abc.png",
+                                          size=3, content_type="image/png")
+
+    async def test_sets_the_photos_focal_point(self):
+        facts = media.SiteMedia(file_id=self.stored.id, url=self.stored.url, width=40, height=30,
+                                focal_x=0.5, focal_y=0.5, widths=[])
+        self.db.execute.return_value = found(self.stored, facts)
+        out = await media.set_focal(self.stored.id, media.FocalIn(focal=[0.25, 0.8]), self.db, self.user)
+        self.assertEqual((facts.focal_x, facts.focal_y, out["focal"]), (0.25, 0.8, [0.25, 0.8]))
+        self.db.commit.assert_awaited()
+
+    async def test_refuses_a_point_off_the_photo_and_an_upload_from_before_the_pipeline(self):
+        with self.assertRaises(HTTPException) as ctx:
+            await media.set_focal(self.stored.id, media.FocalIn(focal=[1.2, 0.5]), self.db, self.user)
+        self.assertEqual(ctx.exception.status_code, 422)
+        self.db.execute.return_value = found(self.stored, None)
+        with self.assertRaises(HTTPException) as ctx:
+            await media.set_focal(self.stored.id, media.FocalIn(focal=[0.2, 0.5]), self.db, self.user)
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.db.commit.assert_not_awaited()
 
 
 if __name__ == "__main__":

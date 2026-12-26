@@ -51,7 +51,10 @@ Copy goes through `| tx` (text), `| rich` (written copy, cleaned again) and `| p
 attribute); `x is shown` says whether a field has copy in the page's language. Links go through
 `partials/link.html`, which draws nothing when the target does not resolve. The shared partials in
 `_partials/` (heading, link, media, price, rating, status rail, product card) are imported
-`with context`. The platform draws the `<section>` around the template, the skip link, `<main>` and
+`with context`. `media(m, sizes=…)` draws a photo with its widths (AVIF and WebP `srcset`),
+`width` and `height` when the media pipeline made them (`site/images.py`, at upload): give
+`sizes` as wide as the variant draws it (`100vw` by default), and `eager=true` for the first
+large photo of a page. The platform draws the `<section>` around the template, the skip link, `<main>` and
 the groups; `_base.css` holds the skeleton, the surfaces and the `classic` tokens. Templates never
 carry a `<script>`: behaviour comes from the runtime modules a variant names (`runtime=`), which the
 runtime's core loads on the page (`system/site-runtime`, PLAN M1-13).

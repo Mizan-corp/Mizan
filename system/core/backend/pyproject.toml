@@ -21,6 +21,7 @@ dependencies = [
     "reportlab==4.2.5",
     "python-dotenv==1.0.1",
     "weasyprint==68.1",
+    "pillow==13.0.0",  # site photo widths in AVIF and WebP (site/images.py): its wheels carry libavif and libwebp
     "openpyxl==3.1.5",
     "firebase-admin==6.6.0",
     "redis[hiredis]==5.2.1",

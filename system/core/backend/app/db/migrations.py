@@ -6093,3 +6093,104 @@ MIGRATIONS.append(("v171_site_cart_customer", """
     ALTER TABLE site_carts ADD COLUMN IF NOT EXISTS customer_id uuid
         REFERENCES site_customers(id) ON DELETE SET NULL;
 """))
+
+# The media pipeline (PLAN M1-08a, SYSTEM-REVIEW R14). `site_media`: an uploaded photo's size as a
+# browser draws it, its focal point and its widths in AVIF and WebP (site/images.py, written at
+# upload by site/media.py). `site_media_refs`: every uploaded file a page's draft or published tree,
+# or the site settings, names, kept by a trigger on every save whichever code writes, so "is this
+# image still used" reads an index instead of a LIKE over every document's JSON. The refs of the
+# documents already stored are written here. The trigger takes site_pages' and site_settings' lock
+# for a moment: a busy table fails the release within 3 s instead of queueing the shop's requests.
+# v172: v171 is #532's (merged); v165 (#511) and v167 (#522, #535) are held by open pull requests.
+MIGRATIONS.append(("v172_site_media", """
+    SET LOCAL lock_timeout = '3s';
+    CREATE TABLE IF NOT EXISTS site_media (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        file_id uuid NOT NULL REFERENCES workspace_files(id) ON DELETE CASCADE,
+        url varchar(1024) NOT NULL,
+        width integer NOT NULL,
+        height integer NOT NULL,
+        focal_x double precision NOT NULL DEFAULT 0.5,
+        focal_y double precision NOT NULL DEFAULT 0.5,
+        widths jsonb NOT NULL DEFAULT '[]'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT uq_site_media_file UNIQUE (file_id),
+        CONSTRAINT ck_site_media_size CHECK (width > 0 AND height > 0),
+        CONSTRAINT ck_site_media_focal CHECK (focal_x >= 0 AND focal_x <= 1 AND focal_y >= 0 AND focal_y <= 1)
+    );
+    CREATE INDEX IF NOT EXISTS ix_site_media_tenant_id ON site_media (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_site_media_url ON site_media (tenant_id, url);
+    ALTER TABLE site_media ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_media FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_media;
+    CREATE POLICY tenant_isolation ON site_media
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+
+    CREATE TABLE IF NOT EXISTS site_media_refs (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        page_id uuid REFERENCES site_pages(id) ON DELETE CASCADE,
+        settings_id uuid REFERENCES site_settings(id) ON DELETE CASCADE,
+        place varchar(16) NOT NULL,
+        url varchar(1024) NOT NULL,
+        CONSTRAINT ck_site_media_refs_source CHECK ((page_id IS NULL) <> (settings_id IS NULL)),
+        CONSTRAINT ck_site_media_refs_place CHECK (place IN ('draft', 'published', 'settings'))
+    );
+    CREATE INDEX IF NOT EXISTS ix_site_media_refs_tenant_id ON site_media_refs (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_site_media_refs_page_id ON site_media_refs (page_id);
+    CREATE INDEX IF NOT EXISTS ix_site_media_refs_settings_id ON site_media_refs (settings_id);
+    CREATE INDEX IF NOT EXISTS ix_site_media_refs_url ON site_media_refs (tenant_id, url);
+    ALTER TABLE site_media_refs ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_media_refs FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_media_refs;
+    CREATE POLICY tenant_isolation ON site_media_refs
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+
+    -- Every uploaded file a stored JSON document names, anywhere in it (a media field, a schema-1
+    -- block, an <img> inside rich text): the disk and database backends' /uploads/ addresses and
+    -- Vercel Blob's, as the files service stores them (app/framework/files.py).
+    CREATE OR REPLACE FUNCTION site_media_urls(doc jsonb) RETURNS SETOF text LANGUAGE sql IMMUTABLE AS $f$
+        SELECT DISTINCT rtrim(m[1], '._-') FROM regexp_matches(COALESCE(doc::text, ''),
+            '(/uploads/[A-Za-z0-9_-][A-Za-z0-9/_.-]*|https://[a-z0-9-]+[.]public[.]blob[.]vercel-storage[.]com/[A-Za-z0-9/_.-]+)',
+            'g') AS m
+    $f$;
+    CREATE OR REPLACE FUNCTION site_media_refs_sync() RETURNS trigger LANGUAGE plpgsql AS $f$
+    BEGIN
+        IF TG_TABLE_NAME = 'site_settings' THEN
+            IF TG_OP = 'INSERT' OR NEW.value IS DISTINCT FROM OLD.value THEN
+                DELETE FROM site_media_refs WHERE settings_id = NEW.id;
+                INSERT INTO site_media_refs (tenant_id, settings_id, place, url)
+                    SELECT NEW.tenant_id, NEW.id, 'settings', u FROM site_media_urls(NEW.value) u;
+            END IF;
+            RETURN NULL;
+        END IF;
+        IF TG_OP = 'INSERT' OR NEW.draft_tree IS DISTINCT FROM OLD.draft_tree THEN
+            DELETE FROM site_media_refs WHERE page_id = NEW.id AND place = 'draft';
+            INSERT INTO site_media_refs (tenant_id, page_id, place, url)
+                SELECT NEW.tenant_id, NEW.id, 'draft', u FROM site_media_urls(NEW.draft_tree) u;
+        END IF;
+        IF TG_OP = 'INSERT' OR NEW.published_tree IS DISTINCT FROM OLD.published_tree THEN
+            DELETE FROM site_media_refs WHERE page_id = NEW.id AND place = 'published';
+            INSERT INTO site_media_refs (tenant_id, page_id, place, url)
+                SELECT NEW.tenant_id, NEW.id, 'published', u FROM site_media_urls(NEW.published_tree) u;
+        END IF;
+        RETURN NULL;
+    END $f$;
+    DROP TRIGGER IF EXISTS site_pages_media_refs ON site_pages;
+    CREATE TRIGGER site_pages_media_refs AFTER INSERT OR UPDATE OF draft_tree, published_tree ON site_pages
+        FOR EACH ROW EXECUTE FUNCTION site_media_refs_sync();
+    DROP TRIGGER IF EXISTS site_settings_media_refs ON site_settings;
+    CREATE TRIGGER site_settings_media_refs AFTER INSERT OR UPDATE OF value ON site_settings
+        FOR EACH ROW EXECUTE FUNCTION site_media_refs_sync();
+
+    DELETE FROM site_media_refs;
+    INSERT INTO site_media_refs (tenant_id, page_id, place, url)
+        SELECT p.tenant_id, p.id, 'draft', u FROM site_pages p, site_media_urls(p.draft_tree) u;
+    INSERT INTO site_media_refs (tenant_id, page_id, place, url)
+        SELECT p.tenant_id, p.id, 'published', u FROM site_pages p, site_media_urls(p.published_tree) u;
+    INSERT INTO site_media_refs (tenant_id, settings_id, place, url)
+        SELECT s.tenant_id, s.id, 'settings', u FROM site_settings s, site_media_urls(s.value) u;
+"""))

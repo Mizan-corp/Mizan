@@ -139,9 +139,31 @@ def _media_file(context, media):
     return _page(context).media_file(media)
 
 
-def _focal(media) -> str:
-    x, y = media["focal"]
+@pass_context
+def _image(context, media, cls="", eager=False, decorative=False, sizes="100vw"):
+    return _page(context).image(media, cls=cls, eager=eager, decorative=decorative, sizes=sizes)
+
+
+def _focal_css(point) -> str:
+    x, y = point
     return f"{round(x * 100, 2)}% {round(y * 100, 2)}%"
+
+
+def _focal(media) -> str:
+    return _focal_css(media["focal"])
+
+
+def _point(value) -> tuple[float, float] | None:
+    if (isinstance(value, (list, tuple)) and len(value) == 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 for v in value)):
+        return float(value[0]), float(value[1])
+    return None
+
+
+def _srcset(facts: Mapping, content_type: str) -> str:
+    widths = sorted((w for w in facts.get("widths") or () if isinstance(w, dict) and w.get("type") == content_type
+                     and isinstance(w.get("url"), str) and isinstance(w.get("w"), int)), key=lambda w: w["w"])
+    return ", ".join(f"{quote(w['url'], safe='/:._-~')} {w['w']}w" for w in widths)
 
 
 def _stars(value):
@@ -159,7 +181,7 @@ def environment() -> SandboxedEnvironment:
     env.filters.update(tx=_tx, rich=_rich, plain=_plain)
     env.tests["shown"] = _shown
     env.globals.update(resolve=_resolve, ui=_ui, money=_money, media_file=_media_file, focal=_focal,
-                       stars=_stars)
+                       image=_image, stars=_stars)
     return env
 
 
@@ -188,6 +210,7 @@ class PageRender:
     contacts: Mapping[str, str] = field(default_factory=dict)
     record_href: Callable[[str, str], str | None] | None = None
     data: Mapping[str, Mapping[str, list]] = field(default_factory=dict)
+    media: Mapping[str, Mapping] = field(default_factory=dict)
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
 
@@ -275,6 +298,37 @@ class PageRender:
         own = by_lang.get(self.lang)
         file = own["file"] if isinstance(own, dict) and isinstance(own.get("file"), str) else media.get("file")
         return file if isinstance(file, str) and UPLOAD.match(file) and ".." not in file else None
+
+    def image(self, media, *, cls: str = "", eager: bool = False, decorative: bool = False,
+              sizes: str = "100vw", alt: str | None = None, base: str = "mz-media", lazy: bool = True) -> Markup:
+        """An uploaded photo as an <img>. With what the media pipeline knows of the file (`media`,
+        from `media_facts`): its widths (AVIF in a <picture>, WebP in `srcset`, chosen by `sizes`),
+        its `width` and `height`, and the photo's focal point when the use sets none. Without (a
+        file uploaded before the pipeline, a fixture), the file alone. `eager`: the page's first
+        large photo, fetched first; otherwise it loads lazily unless `lazy` is off (the logo)."""
+        file = self.media_file(media)
+        if file is None:
+            return Markup("")
+        facts = self.media.get(file)
+        focal = _point(media.get("focal"))
+        if focal is None and facts and _point(facts.get("focal")) not in (None, (0.5, 0.5)):
+            focal = _point(facts["focal"])
+        text = "" if decorative else (alt if alt is not None else self.plain(media.get("alt")))
+        loading = Markup(' fetchpriority="high"') if eager else Markup(' loading="lazy"') if lazy else ""
+        style = Markup(' style="--mz-focal:{}"').format(_focal_css(focal)) if focal else ""
+        tail = Markup(' alt="{}"{} decoding="async"{}').format(text, loading, style)
+        css = " ".join(c for c in (base, cls) if c)
+        head = Markup('<img class="{}" src="{}"').format(css, file) if css else Markup('<img src="{}"').format(file)
+        if not facts or not isinstance(facts.get("width"), int) or not isinstance(facts.get("height"), int):
+            return head + tail + Markup(">")
+        webp, avif = _srcset(facts, "image/webp"), _srcset(facts, "image/avif")
+        img = head + Markup('{} width="{}" height="{}"').format(
+            Markup(' srcset="{}" sizes="{}"').format(webp, sizes) if webp else "", facts["width"], facts["height"]
+        ) + tail + Markup(">")
+        if not avif:
+            return img
+        return Markup('<picture class="mz-picture"><source type="image/avif" srcset="{}" sizes="{}">{}</picture>').format(
+            avif, sizes, img)
 
     # Links -----------------------------------------------------------------------------------
     def internal(self, path: str) -> str:
@@ -477,12 +531,20 @@ _DOCUMENT = (
     '{footer}{phone}{overlays}</body>\n</html>\n')
 
 
+def _logo_sizes(facts) -> str:
+    """The logo's drawn width: 2.25rem high (`.mz-brand img`), as wide as its proportions make it."""
+    if not facts or not facts.get("height"):
+        return "36px"
+    return f"{max(1, round(36 * facts['width'] / facts['height']))}px"
+
+
 def _fallback_header(site: dict, page: PageRender, home: str | None) -> str:
     """The header while a site has no header group yet: its name or logo, and its languages."""
     identity = site.get("identity") if isinstance(site.get("identity"), dict) else {}
     logo = page.media_file(identity.get("logo"))
     name = page.text(identity.get("name"))
-    brand = (Markup('<img src="{}" alt="{}">').format(logo, page.plain(identity.get("name"))) if logo else name)
+    brand = (page.image(identity["logo"], alt=page.plain(identity.get("name")), base="", lazy=False,
+                        sizes=_logo_sizes(page.media.get(logo))) if logo else name)
     if not brand:
         brand_html = Markup("<span></span>")  # keeps the languages at the end of the bar
     elif home is not None:
@@ -615,6 +677,35 @@ async def resolve_data(runtime, context, sections, link_base: str = "") -> dict[
     return out
 
 
+def media_files(*documents) -> set[str]:
+    """Every uploaded file the documents name: a media field's file and its per-language files."""
+    out: set[str] = set()
+    stack = list(documents)
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+        elif isinstance(value, str) and UPLOAD.match(value) and ".." not in value:
+            out.add(value)
+    return out
+
+
+async def media_facts(db, tenant_id, files) -> dict[str, dict]:
+    """What the media pipeline knows of these files (`site_media`, PLAN M1-08a): file → width,
+    height, focal point and widths. A file it never saw (an older upload) is left out."""
+    from sqlalchemy import text
+
+    if not files:
+        return {}
+    rows = (await db.execute(text(
+        "SELECT url, width, height, focal_x, focal_y, widths FROM site_media WHERE tenant_id = :t AND url = ANY(:u)"
+    ), {"t": tenant_id, "u": sorted(files)})).all()
+    return {r.url: {"width": r.width, "height": r.height, "focal": [r.focal_x, r.focal_y], "widths": r.widths}
+            for r in rows}
+
+
 def has_data_bindings(doc) -> bool:
     """Whether a schema-2 document reads ERP records anywhere."""
     return is_schema2(doc) and any(isinstance(s, dict) and s.get("data") for s in doc.get("sections") or [])
@@ -656,6 +747,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
         from .storefront.registry import collection_registry
         context = SourceContext(tenant_id, chosen, frozenset(await get_active_modules(db)), audience="public")
         page.data = await resolve_data(collection_registry(db), context, doc["sections"], link_base)
+    page.media = await media_facts(db, tenant_id, media_files(doc, site, *groups.values()))
     home = page.internal("/") if has_home else None
     return render_page(doc, page, types=types, title=titles, site=site, groups=groups, canonical=canonical, home=home,
                        indexable=indexable)

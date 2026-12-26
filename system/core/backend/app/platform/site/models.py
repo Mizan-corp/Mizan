@@ -12,11 +12,12 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import (Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text,
+from sqlalchemy import (Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text,
                         UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+import app.framework.files  # noqa: F401  (workspace_files, which site_media references)
 from app.db.base import Base
 from app.platform.tenancy.context import TenantScoped
 
@@ -364,3 +365,55 @@ class SiteCustomerSession(TenantScoped, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SiteMedia(TenantScoped, Base):
+    """What the media pipeline knows about one uploaded photo (PLAN M1-08a, site/images.py): its
+    size as a browser draws it, its focal point (where a crop keeps it) and its widths. One row
+    per library file (`workspace_files` of kind site_image); each width is a workspace file of its
+    own (kind site_image_width, owned by the original's id), so the storage quota counts it and it
+    is deleted with the original. `widths`: [{w, h, type, url, size}], AVIF and WebP."""
+
+    __tablename__ = "site_media"
+    __table_args__ = (
+        UniqueConstraint("file_id", name="uq_site_media_file"),
+        CheckConstraint("width > 0 AND height > 0", name="ck_site_media_size"),
+        CheckConstraint("focal_x >= 0 AND focal_x <= 1 AND focal_y >= 0 AND focal_y <= 1", name="ck_site_media_focal"),
+        Index("ix_site_media_url", "tenant_id", "url"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspace_files.id", ondelete="CASCADE"), nullable=False)
+    url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    focal_x: Mapped[float] = mapped_column(Float, nullable=False, default=0.5, server_default=text("0.5"))
+    focal_y: Mapped[float] = mapped_column(Float, nullable=False, default=0.5, server_default=text("0.5"))
+    widths: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class SiteMediaRef(TenantScoped, Base):
+    """Where a stored document names an uploaded file: one row per file URL in a page's draft or
+    published tree, or in the site settings. The database writes them whenever one of those is
+    saved (the trigger of v172, whichever code saves), so a file still in use is found by its URL
+    instead of a scan over every document (SYSTEM-REVIEW R14). Revisions and draft snapshots are
+    not counted, as before."""
+
+    __tablename__ = "site_media_refs"
+    __table_args__ = (
+        CheckConstraint("(page_id IS NULL) <> (settings_id IS NULL)", name="ck_site_media_refs_source"),
+        CheckConstraint("place IN ('draft', 'published', 'settings')", name="ck_site_media_refs_place"),
+        Index("ix_site_media_refs_url", "tenant_id", "url"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
+    page_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("site_pages.id", ondelete="CASCADE"), nullable=True, index=True)
+    settings_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("site_settings.id", ondelete="CASCADE"), nullable=True, index=True)
+    place: Mapped[str] = mapped_column(String(16), nullable=False)
+    url: Mapped[str] = mapped_column(String(1024), nullable=False)
