@@ -2,7 +2,7 @@
 cookieless visit counters (ADR-016)."""
 from app.factory import create_app
 from app.platform.site.fonts import fonts_router
-from website_api.routers import (analytics, branding, developers, public_accounts, public_cart, public_forms,
+from website_api.routers import (analytics, branding, dev_sections, developers, public_accounts, public_cart, public_forms,
                                  public_pages, public_requests, public_robots, public_runtime, public_track, signup,
                                  uploads)
 
@@ -10,7 +10,7 @@ app = create_app(
     title="Mizan Website API",
     routers=[signup.router, signup.assets_router, developers.router, fonts_router, public_pages.router,
              public_cart.router, public_accounts.router, public_forms.router, public_requests.router,
-             public_track.router, public_robots.router, public_runtime.router,
+             public_track.router, public_robots.router, public_runtime.router, dev_sections.router,
              branding.router, uploads.router,
              analytics.router],
     # No blanket /uploads mount here: uploads.router serves only recorded
