@@ -874,6 +874,36 @@ asyncio.run(go())
     compose("exec", "-T", SYSTEM.api_service, "python", "-c", script)
 
 
+# ─── site ───────────────────────────────────────────────────────────────────
+
+
+def cmd_site(opts: argparse.Namespace) -> None:
+    """Site tools (ADR-021). `seed-bench <name>` creates a bench workspace, an example workspace for
+    tests and browser checks (app/platform/site/bench), or brings it back to its file. The admin's
+    password is $MIZAN_BENCH_PASSWORD when set; otherwise a new bench gets one, printed once."""
+    if not opts.name:
+        die("Name the bench: python manage.py site seed-bench bench-electronics")
+    require_db()
+    script = f"""
+import asyncio
+import main  # noqa: F401  (loads models and settings)
+from app.platform.site.bench import run
+
+raise SystemExit(asyncio.run(run({opts.name!r})))
+"""
+    step(f"Bench workspace: {opts.name}")
+    if compose("ps", "-q", SYSTEM.api_service, capture=True).stdout.strip():
+        password = os.environ.get("MIZAN_BENCH_PASSWORD", "")
+        env = ["-e", f"MIZAN_BENCH_PASSWORD={password}"] if password else []
+        r = compose("exec", "-T", *env, SYSTEM.api_service, "python", "-c", script, check=False)
+    else:
+        r = _local_backend_run(script)  # a db-only lane: this interpreter, against the compose database
+        sys.stdout.write(r.stdout)
+        sys.stderr.write(r.stderr)
+    if r.returncode != 0:
+        die("seed-bench stopped at the error above.")
+
+
 # ─── module ─────────────────────────────────────────────────────────────────
 
 
@@ -969,6 +999,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("cron", cmd_cron, "Run background automation jobs in the system API")
     p.add_argument("--job", help="One job, e.g. auto_close_shifts (default: all)")
+
+    p = add("site", cmd_site, "Site tools: seed-bench <name> makes an example workspace for tests and browser checks")
+    p.add_argument("action", choices=["seed-bench"])
+    p.add_argument("name", nargs="?", help="With `seed-bench`: the bench, e.g. bench-electronics")
     return parser
 
 

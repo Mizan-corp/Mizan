@@ -1,0 +1,393 @@
+{
+  "workspace": {
+    "name": "متجر إلكترونيات تجريبي",
+    "admin": "مدير المتجر التجريبي",
+    "activity": "retail",
+    "modules": ["helpdesk", "website"],
+    "plan": "enterprise"
+  },
+  "settings": {
+    "helpdesk": {"service_catalog": true}
+  },
+  "branch": {"code": "WH1", "name": "الفرع الرئيسي"},
+  "brands": [
+    "Dell", "HP", "Lenovo", "ASUS", "Kingston", "Crucial", "AMD", "Intel", "Corsair", "Samsung",
+    "Western Digital", "SanDisk", "Seagate", "LG", "AOC", "Logitech", "Anker", "UGREEN", "TP-Link"
+  ],
+  "specs": [
+    {"key": "cpu", "name": "المعالج", "name_en": "Processor", "on_card": true},
+    {"key": "ram", "name": "الرامات", "name_en": "Memory", "on_card": true},
+    {"key": "storage", "name": "التخزين", "name_en": "Storage", "on_card": true},
+    {"key": "screen", "name": "الشاشة", "name_en": "Display", "on_card": false},
+    {"key": "capacity", "name": "السعة", "name_en": "Capacity", "on_card": true},
+    {"key": "memory-type", "name": "نوع الذاكرة", "name_en": "Memory type", "on_card": true},
+    {"key": "cores", "name": "الأنوية", "name_en": "Cores", "on_card": true},
+    {"key": "speed", "name": "السرعة", "name_en": "Speed", "on_card": true},
+    {"key": "socket", "name": "السوكت", "name_en": "Socket", "on_card": true},
+    {"key": "power", "name": "القدرة", "name_en": "Power", "on_card": true},
+    {"key": "efficiency", "name": "الكفاءة", "name_en": "Efficiency", "on_card": true},
+    {"key": "interface", "name": "الواجهة", "name_en": "Interface", "on_card": true},
+    {"key": "form-factor", "name": "الحجم", "name_en": "Form factor", "on_card": false},
+    {"key": "size", "name": "المقاس", "name_en": "Size", "on_card": true},
+    {"key": "resolution", "name": "الدقة", "name_en": "Resolution", "on_card": true},
+    {"key": "refresh-rate", "name": "معدل التحديث", "name_en": "Refresh rate", "on_card": true},
+    {"key": "panel", "name": "نوع اللوحة", "name_en": "Panel", "on_card": true},
+    {"key": "wifi", "name": "الواي فاي", "name_en": "Wi-Fi", "on_card": true},
+    {"key": "ports", "name": "المنافذ", "name_en": "Ports", "on_card": true},
+    {"key": "connection", "name": "الاتصال", "name_en": "Connection", "on_card": true},
+    {"key": "length", "name": "الطول", "name_en": "Length", "on_card": true}
+  ],
+  "categories": [
+    {
+      "code": "C01", "name": "لابتوبات", "name_en": "Laptops",
+      "products": [
+        {
+          "slug": "dell-latitude-5420", "code": "LAP-5420", "brand": "Dell",
+          "name": "لابتوب Dell Latitude 5420", "name_en": "Dell Latitude 5420 laptop",
+          "price": 18500, "cost": 15800, "stock": 6,
+          "description": "لابتوب أعمال 14 بوصة بمعالج Core i5 من الجيل الحادي عشر.",
+          "description_en": "A 14-inch business laptop with an 11th-generation Core i5.",
+          "specs": {"cpu": "Intel Core i5-1145G7", "ram": ["8 جيجا DDR4", "8 GB DDR4"],
+                    "storage": ["256 جيجا SSD", "256 GB SSD"], "screen": ["14 بوصة FHD", "14 in FHD"]}
+        },
+        {
+          "slug": "hp-elitebook-840-g7", "code": "LAP-840G7", "brand": "HP",
+          "name": "لابتوب HP EliteBook 840 G7", "name_en": "HP EliteBook 840 G7 laptop",
+          "price": 21000, "compare_at": 22500, "cost": 17900, "stock": 4,
+          "description": "لابتوب أعمال 14 بوصة بمعالج Core i5 من الجيل العاشر و16 جيجا رامات.",
+          "description_en": "A 14-inch business laptop with a 10th-generation Core i5 and 16 GB of memory.",
+          "specs": {"cpu": "Intel Core i5-10310U", "ram": ["16 جيجا DDR4", "16 GB DDR4"],
+                    "storage": ["512 جيجا SSD", "512 GB SSD"], "screen": ["14 بوصة FHD", "14 in FHD"]}
+        },
+        {
+          "slug": "lenovo-thinkpad-t14-gen-2", "code": "LAP-T14G2", "brand": "Lenovo",
+          "name": "لابتوب Lenovo ThinkPad T14 Gen 2", "name_en": "Lenovo ThinkPad T14 Gen 2 laptop",
+          "price": 23500, "cost": 20000, "stock": 3,
+          "description": "لابتوب ThinkPad مقاس 14 بوصة بمعالج Ryzen 5 PRO.",
+          "description_en": "A 14-inch ThinkPad with a Ryzen 5 PRO processor.",
+          "specs": {"cpu": "AMD Ryzen 5 PRO 5650U", "ram": ["16 جيجا DDR4", "16 GB DDR4"],
+                    "storage": ["512 جيجا SSD", "512 GB SSD"], "screen": ["14 بوصة FHD", "14 in FHD"]}
+        },
+        {
+          "slug": "lenovo-ideapad-3-15", "code": "LAP-IP315", "brand": "Lenovo",
+          "name": "لابتوب Lenovo IdeaPad 3 مقاس 15.6", "name_en": "Lenovo IdeaPad 3 15.6-inch laptop",
+          "price": 19000, "cost": 16500, "stock": 0,
+          "description": "لابتوب 15.6 بوصة للاستخدام اليومي.",
+          "description_en": "A 15.6-inch laptop for everyday use.",
+          "specs": {"cpu": "Intel Core i3-1215U", "ram": ["8 جيجا DDR4", "8 GB DDR4"],
+                    "storage": ["256 جيجا SSD", "256 GB SSD"], "screen": ["15.6 بوصة FHD", "15.6 in FHD"]}
+        },
+        {
+          "slug": "asus-vivobook-15-i7", "code": "LAP-VB15", "brand": "ASUS",
+          "name": "لابتوب ASUS Vivobook 15 بمعالج Core i7", "name_en": "ASUS Vivobook 15 laptop, Core i7",
+          "price": 32000, "cost": 27500, "stock": 2,
+          "description": "لابتوب 15.6 بوصة بمعالج Core i7 من الجيل الثاني عشر.",
+          "description_en": "A 15.6-inch laptop with a 12th-generation Core i7.",
+          "specs": {"cpu": "Intel Core i7-1255U", "ram": ["16 جيجا DDR4", "16 GB DDR4"],
+                    "storage": ["512 جيجا SSD", "512 GB SSD"], "screen": ["15.6 بوصة FHD", "15.6 in FHD"]}
+        }
+      ]
+    },
+    {
+      "code": "C02", "name": "قطع كمبيوتر", "name_en": "Components",
+      "products": [
+        {
+          "slug": "kingston-fury-beast-16gb-ddr4-3200", "code": "CMP-KF16", "brand": "Kingston",
+          "name": "رامة Kingston FURY Beast 16 جيجا DDR4", "name_en": "Kingston FURY Beast 16 GB DDR4 memory",
+          "price": 2400, "cost": 2000, "stock": 12,
+          "description": "رامة 16 جيجا DDR4 للكمبيوتر المكتبي.",
+          "description_en": "A 16 GB DDR4 memory module for desktop PCs.",
+          "specs": {"capacity": ["16 جيجا", "16 GB"], "memory-type": "DDR4", "speed": ["3200 ميجاهرتز", "3200 MHz"],
+                    "form-factor": ["DIMM للكمبيوتر المكتبي", "Desktop DIMM"]}
+        },
+        {
+          "slug": "crucial-8gb-ddr4-3200-sodimm", "code": "CMP-CR8S", "brand": "Crucial",
+          "name": "رامة لابتوب Crucial 8 جيجا DDR4", "name_en": "Crucial 8 GB DDR4 laptop memory",
+          "price": 1350, "cost": 1100, "stock": 15,
+          "description": "رامة 8 جيجا DDR4 للابتوب.",
+          "description_en": "An 8 GB DDR4 memory module for laptops.",
+          "specs": {"capacity": ["8 جيجا", "8 GB"], "memory-type": "DDR4", "speed": ["3200 ميجاهرتز", "3200 MHz"],
+                    "form-factor": ["SO-DIMM للابتوب", "Laptop SO-DIMM"]}
+        },
+        {
+          "slug": "amd-ryzen-5-5600", "code": "CMP-R55600", "brand": "AMD",
+          "name": "معالج AMD Ryzen 5 5600", "name_en": "AMD Ryzen 5 5600 processor",
+          "price": 5200, "cost": 4500, "stock": 5,
+          "description": "معالج مكتبي بست أنوية على سوكت AM4.",
+          "description_en": "A six-core desktop processor for the AM4 socket.",
+          "specs": {"cores": ["6 أنوية و12 مسار", "6 cores, 12 threads"], "speed": ["حتى 4.4 جيجاهرتز", "Up to 4.4 GHz"],
+                    "socket": "AM4"}
+        },
+        {
+          "slug": "intel-core-i5-12400f", "code": "CMP-I512400F", "brand": "Intel",
+          "name": "معالج Intel Core i5-12400F", "name_en": "Intel Core i5-12400F processor",
+          "price": 5800, "cost": 5000, "stock": 4,
+          "description": "معالج مكتبي بست أنوية على سوكت LGA1700، ومحتاج كارت شاشة.",
+          "description_en": "A six-core desktop processor for the LGA1700 socket; it needs a graphics card.",
+          "specs": {"cores": ["6 أنوية و12 مسار", "6 cores, 12 threads"], "speed": ["حتى 4.4 جيجاهرتز", "Up to 4.4 GHz"],
+                    "socket": "LGA1700"}
+        },
+        {
+          "slug": "corsair-cv550", "code": "CMP-CV550", "brand": "Corsair",
+          "name": "باور سبلاي Corsair CV550", "name_en": "Corsair CV550 power supply",
+          "price": 2900, "cost": 2450, "stock": 7,
+          "description": "باور سبلاي 550 وات بشهادة 80 PLUS Bronze.",
+          "description_en": "A 550 W power supply with 80 PLUS Bronze certification.",
+          "specs": {"power": ["550 وات", "550 W"], "efficiency": "80 PLUS Bronze"}
+        }
+      ]
+    },
+    {
+      "code": "C03", "name": "تخزين", "name_en": "Storage",
+      "products": [
+        {
+          "slug": "samsung-980-1tb-nvme", "code": "STO-S980-1T", "brand": "Samsung",
+          "name": "هارد Samsung 980 NVMe بسعة 1 تيرا", "name_en": "Samsung 980 1 TB NVMe SSD",
+          "price": 4200, "compare_at": 4600, "cost": 3600, "stock": 8,
+          "description": "هارد SSD من نوع NVMe بسعة 1 تيرا.",
+          "description_en": "A 1 TB NVMe SSD.",
+          "specs": {"capacity": ["1 تيرا", "1 TB"], "interface": "NVMe PCIe 3.0", "form-factor": "M.2 2280",
+                    "speed": ["قراءة حتى 3500 ميجابايت/ث", "Reads up to 3,500 MB/s"]}
+        },
+        {
+          "slug": "kingston-a400-480gb", "code": "STO-A400-480", "brand": "Kingston",
+          "name": "هارد Kingston A400 SSD بسعة 480 جيجا", "name_en": "Kingston A400 480 GB SSD",
+          "price": 1450, "cost": 1200, "stock": 20,
+          "description": "هارد SSD ساتا 2.5 بوصة بسعة 480 جيجا.",
+          "description_en": "A 2.5-inch SATA SSD with 480 GB.",
+          "specs": {"capacity": ["480 جيجا", "480 GB"], "interface": "SATA III", "form-factor": ["2.5 بوصة", "2.5 in"],
+                    "speed": ["قراءة حتى 500 ميجابايت/ث", "Reads up to 500 MB/s"]}
+        },
+        {
+          "slug": "wd-blue-1tb-hdd", "code": "STO-WDB-1T", "brand": "Western Digital",
+          "name": "هارد ديسك WD Blue بسعة 1 تيرا", "name_en": "WD Blue 1 TB hard drive",
+          "price": 2300, "cost": 1950, "stock": 6,
+          "description": "هارد ديسك 3.5 بوصة للكمبيوتر المكتبي.",
+          "description_en": "A 3.5-inch hard drive for desktop PCs.",
+          "specs": {"capacity": ["1 تيرا", "1 TB"], "interface": "SATA III", "form-factor": ["3.5 بوصة", "3.5 in"],
+                    "speed": ["7200 لفة في الدقيقة", "7200 rpm"]}
+        },
+        {
+          "slug": "sandisk-ultra-64gb-usb", "code": "STO-SDU-64", "brand": "SanDisk",
+          "name": "فلاشة SanDisk Ultra بسعة 64 جيجا", "name_en": "SanDisk Ultra 64 GB flash drive",
+          "price": 260, "cost": 200, "stock": 40,
+          "description": "فلاشة USB 3.0 بسعة 64 جيجا.",
+          "description_en": "A 64 GB USB 3.0 flash drive.",
+          "specs": {"capacity": ["64 جيجا", "64 GB"], "interface": "USB 3.0"}
+        },
+        {
+          "slug": "seagate-one-touch-2tb", "code": "STO-SOT-2T", "brand": "Seagate",
+          "name": "هارد خارجي Seagate One Touch بسعة 2 تيرا", "name_en": "Seagate One Touch 2 TB external drive",
+          "price": 4600, "cost": 3950, "stock": 3,
+          "description": "هارد خارجي محمول بسعة 2 تيرا.",
+          "description_en": "A 2 TB portable external drive.",
+          "specs": {"capacity": ["2 تيرا", "2 TB"], "interface": "USB 3.0", "form-factor": ["2.5 بوصة خارجي", "2.5 in, external"]}
+        }
+      ]
+    },
+    {
+      "code": "C04", "name": "شاشات", "name_en": "Monitors",
+      "products": [
+        {
+          "slug": "dell-p2422h", "code": "MON-P2422H", "brand": "Dell",
+          "name": "شاشة Dell P2422H مقاس 24", "name_en": "Dell P2422H 24-inch monitor",
+          "price": 7800, "cost": 6700, "stock": 5,
+          "description": "شاشة مكتبية 24 بوصة بلوحة IPS وقاعدة بيتعدل ارتفاعها.",
+          "description_en": "A 24-inch office monitor with an IPS panel and a height-adjustable stand.",
+          "specs": {"size": ["23.8 بوصة", "23.8 in"], "resolution": "1920 × 1080", "refresh-rate": ["60 هرتز", "60 Hz"],
+                    "panel": "IPS", "ports": ["HDMI و DisplayPort و VGA و USB", "HDMI, DisplayPort, VGA, USB"]}
+        },
+        {
+          "slug": "lg-27mp400", "code": "MON-27MP400", "brand": "LG",
+          "name": "شاشة LG 27MP400 مقاس 27", "name_en": "LG 27MP400 27-inch monitor",
+          "price": 6900, "cost": 5900, "stock": 4,
+          "description": "شاشة 27 بوصة بلوحة IPS.",
+          "description_en": "A 27-inch monitor with an IPS panel.",
+          "specs": {"size": ["27 بوصة", "27 in"], "resolution": "1920 × 1080", "refresh-rate": ["75 هرتز", "75 Hz"],
+                    "panel": "IPS", "ports": ["HDMI و VGA", "HDMI, VGA"]}
+        },
+        {
+          "slug": "samsung-odyssey-g3-24", "code": "MON-G3-24", "brand": "Samsung",
+          "name": "شاشة Samsung Odyssey G3 مقاس 24", "name_en": "Samsung Odyssey G3 24-inch monitor",
+          "price": 7400, "cost": 6300, "stock": 3,
+          "description": "شاشة ألعاب 24 بوصة بمعدل تحديث 144 هرتز.",
+          "description_en": "A 24-inch gaming monitor at 144 Hz.",
+          "specs": {"size": ["24 بوصة", "24 in"], "resolution": "1920 × 1080", "refresh-rate": ["144 هرتز", "144 Hz"],
+                    "panel": "VA", "ports": ["HDMI و DisplayPort", "HDMI, DisplayPort"]}
+        },
+        {
+          "slug": "aoc-24b2xh", "code": "MON-24B2XH", "brand": "AOC",
+          "name": "شاشة AOC 24B2XH مقاس 24", "name_en": "AOC 24B2XH 24-inch monitor",
+          "price": 4700, "cost": 4000, "stock": 9,
+          "description": "شاشة 24 بوصة بلوحة IPS للبيت والمكتب.",
+          "description_en": "A 24-inch IPS monitor for home and office.",
+          "specs": {"size": ["23.8 بوصة", "23.8 in"], "resolution": "1920 × 1080", "refresh-rate": ["75 هرتز", "75 Hz"],
+                    "panel": "IPS", "ports": ["HDMI و VGA", "HDMI, VGA"]}
+        },
+        {
+          "slug": "hp-m27f", "code": "MON-M27F", "brand": "HP",
+          "name": "شاشة HP M27f مقاس 27", "name_en": "HP M27f 27-inch monitor",
+          "price": 8200, "cost": 7000, "stock": 2,
+          "description": "شاشة 27 بوصة رفيعة بلوحة IPS.",
+          "description_en": "A slim 27-inch monitor with an IPS panel.",
+          "specs": {"size": ["27 بوصة", "27 in"], "resolution": "1920 × 1080", "refresh-rate": ["75 هرتز", "75 Hz"],
+                    "panel": "IPS", "ports": ["HDMI و VGA", "HDMI, VGA"]}
+        }
+      ]
+    },
+    {
+      "code": "C05", "name": "إكسسوارات", "name_en": "Accessories",
+      "products": [
+        {
+          "slug": "logitech-mk270", "code": "ACC-MK270", "brand": "Logitech",
+          "name": "كيبورد وماوس Logitech MK270 لاسلكي", "name_en": "Logitech MK270 wireless keyboard and mouse",
+          "price": 1050, "cost": 850, "stock": 14,
+          "description": "كيبورد وماوس لاسلكي بمستقبل USB واحد.",
+          "description_en": "A wireless keyboard and mouse that share one USB receiver.",
+          "specs": {"connection": ["لاسلكي 2.4 جيجاهرتز بمستقبل USB", "2.4 GHz wireless, USB receiver"]}
+        },
+        {
+          "slug": "logitech-m185", "code": "ACC-M185", "brand": "Logitech",
+          "name": "ماوس Logitech M185 لاسلكي", "name_en": "Logitech M185 wireless mouse",
+          "price": 450, "cost": 360, "stock": 25,
+          "description": "ماوس لاسلكي صغير.",
+          "description_en": "A compact wireless mouse.",
+          "specs": {"connection": ["لاسلكي 2.4 جيجاهرتز بمستقبل USB", "2.4 GHz wireless, USB receiver"]}
+        },
+        {
+          "slug": "anker-715-65w-charger", "code": "ACC-ANK715", "brand": "Anker",
+          "name": "شاحن Anker 715 بقدرة 65 وات", "name_en": "Anker 715 65 W charger",
+          "price": 1900, "cost": 1600, "stock": 6,
+          "description": "شاحن USB-C بقدرة 65 وات للابتوب والموبايل.",
+          "description_en": "A 65 W USB-C charger for laptops and phones.",
+          "specs": {"power": ["65 وات", "65 W"], "ports": ["منفذ USB-C واحد", "One USB-C port"]}
+        },
+        {
+          "slug": "hp-prelude-15-backpack", "code": "ACC-HPPRE15", "brand": "HP",
+          "name": "شنطة ضهر HP Prelude للابتوب", "name_en": "HP Prelude laptop backpack",
+          "price": 900, "cost": 720, "stock": 10,
+          "description": "شنطة ضهر للابتوب لحد 15.6 بوصة.",
+          "description_en": "A backpack for laptops up to 15.6 inches.",
+          "specs": {"size": ["لحد 15.6 بوصة", "Up to 15.6 in"]}
+        },
+        {
+          "slug": "ugreen-hdmi-2m", "code": "ACC-UGHDMI2", "brand": "UGREEN",
+          "name": "كابل HDMI من UGREEN بطول 2 متر", "name_en": "UGREEN HDMI cable, 2 m",
+          "price": 280, "cost": 210, "stock": 30,
+          "description": "كابل HDMI بطول 2 متر.",
+          "description_en": "A 2 m HDMI cable.",
+          "specs": {"connection": "HDMI 2.0", "length": ["2 متر", "2 m"], "resolution": ["4K بتردد 60 هرتز", "4K at 60 Hz"]}
+        }
+      ]
+    },
+    {
+      "code": "C06", "name": "شبكات", "name_en": "Networking",
+      "products": [
+        {
+          "slug": "tp-link-archer-c6", "code": "NET-ARC6", "brand": "TP-Link",
+          "name": "راوتر TP-Link Archer C6", "name_en": "TP-Link Archer C6 router",
+          "price": 1700, "cost": 1400, "stock": 8,
+          "description": "راوتر واي فاي بالترددين 2.4 و5 جيجاهرتز.",
+          "description_en": "A dual-band Wi-Fi router (2.4 and 5 GHz).",
+          "specs": {"wifi": ["Wi-Fi 5 (AC1200) بالترددين", "Wi-Fi 5 (AC1200), dual band"],
+                    "ports": ["4 منافذ جيجابت ومنفذ WAN", "4 gigabit LAN ports and a WAN port"]}
+        },
+        {
+          "slug": "tp-link-tl-sg108", "code": "NET-SG108", "brand": "TP-Link",
+          "name": "سويتش TP-Link TL-SG108 بـ 8 منافذ", "name_en": "TP-Link TL-SG108 8-port switch",
+          "price": 1100, "cost": 900, "stock": 6,
+          "description": "سويتش 8 منافذ جيجابت من غير إعدادات.",
+          "description_en": "An unmanaged 8-port gigabit switch.",
+          "specs": {"ports": ["8 منافذ جيجابت", "8 gigabit ports"]}
+        },
+        {
+          "slug": "tp-link-re305", "code": "NET-RE305", "brand": "TP-Link",
+          "name": "مقوي واي فاي TP-Link RE305", "name_en": "TP-Link RE305 Wi-Fi extender",
+          "price": 1500, "cost": 1250, "stock": 4,
+          "description": "مقوي واي فاي بيوسّع تغطية الشبكة.",
+          "description_en": "A Wi-Fi range extender.",
+          "specs": {"wifi": ["Wi-Fi 5 (AC1200) بالترددين", "Wi-Fi 5 (AC1200), dual band"],
+                    "ports": ["منفذ إيثرنت واحد", "One Ethernet port"]}
+        },
+        {
+          "slug": "tp-link-archer-t2u-nano", "code": "NET-T2UN", "brand": "TP-Link",
+          "name": "كارت واي فاي USB من TP-Link Archer T2U Nano", "name_en": "TP-Link Archer T2U Nano USB Wi-Fi adapter",
+          "price": 550, "cost": 430, "stock": 12,
+          "description": "كارت واي فاي USB صغير للكمبيوتر.",
+          "description_en": "A small USB Wi-Fi adapter for PCs.",
+          "specs": {"wifi": ["Wi-Fi 5 (AC600) بالترددين", "Wi-Fi 5 (AC600), dual band"], "interface": "USB 2.0"}
+        },
+        {
+          "slug": "ugreen-cat6-5m", "code": "NET-UGC6-5", "brand": "UGREEN",
+          "name": "كابل شبكة Cat6 من UGREEN بطول 5 متر", "name_en": "UGREEN Cat6 network cable, 5 m",
+          "price": 160, "cost": 110, "stock": 35,
+          "description": "كابل شبكة Cat6 بطول 5 متر.",
+          "description_en": "A 5 m Cat6 network cable.",
+          "specs": {"connection": "RJ45 Cat6", "length": ["5 متر", "5 m"]}
+        }
+      ]
+    }
+  ],
+  "services": [
+    {
+      "name": "فحص وتشخيص لابتوب", "name_en": "Laptop check and diagnosis", "from": 150,
+      "description": "فحص الجهاز لتحديد العطل وتكلفة إصلاحه.",
+      "description_en": "Checking the device to find the fault and the cost of the repair."
+    },
+    {
+      "name": "تنظيف داخلي وتغيير المعجون الحراري", "name_en": "Internal cleaning and new thermal paste", "from": 350,
+      "description": "تنظيف المراوح ومجاري الهوا وتغيير المعجون الحراري للمعالج.",
+      "description_en": "Cleaning the fans and air paths and replacing the processor's thermal paste."
+    },
+    {
+      "name": "تغيير شاشة لابتوب", "name_en": "Laptop screen replacement", "from": 400,
+      "description": "تركيب شاشة جديدة. سعر الشاشة نفسها حسب الموديل.",
+      "description_en": "Fitting a new screen. The screen itself is priced by model."
+    },
+    {
+      "name": "تغيير كيبورد لابتوب", "name_en": "Laptop keyboard replacement", "from": 250,
+      "description": "تركيب كيبورد جديد. سعر الكيبورد نفسه حسب الموديل.",
+      "description_en": "Fitting a new keyboard. The keyboard itself is priced by model."
+    },
+    {
+      "name": "تغيير بطارية لابتوب", "name_en": "Laptop battery replacement", "from": 200,
+      "description": "تركيب بطارية جديدة. سعر البطارية نفسها حسب الموديل.",
+      "description_en": "Fitting a new battery. The battery itself is priced by model."
+    },
+    {
+      "name": "إصلاح مدخل الشحن", "name_en": "Charging port repair", "from": 350,
+      "description": "إصلاح مدخل الشحن في اللابتوب أو تغييره.",
+      "description_en": "Repairing or replacing a laptop's charging port."
+    },
+    {
+      "name": "صيانة بوردة لابتوب", "name_en": "Laptop motherboard repair", "from": 800,
+      "description": "إصلاح أعطال البوردة بعد الفحص.",
+      "description_en": "Repairing motherboard faults after a check."
+    },
+    {
+      "name": "تسطيب ويندوز وتعريفات", "name_en": "Windows installation and drivers", "from": 200,
+      "description": "تسطيب ويندوز والتعريفات والبرامج الأساسية.",
+      "description_en": "Installing Windows, the drivers and the basic programs."
+    },
+    {
+      "name": "استرجاع بيانات", "name_en": "Data recovery", "from": 600,
+      "description": "محاولة استرجاع الملفات من هارد أو فلاشة. السعر النهائي حسب حالة الهارد.",
+      "description_en": "Trying to recover files from a drive or a flash drive. The final price depends on the drive's state."
+    },
+    {
+      "name": "تركيب رامات أو هارد SSD", "name_en": "Memory or SSD upgrade", "from": 100,
+      "description": "تركيب رامة أو هارد SSD، ونقل النظام عليه لو محتاج.",
+      "description_en": "Fitting a memory module or an SSD, and moving the system over if needed."
+    },
+    {
+      "name": "تجميع كمبيوتر مكتبي", "name_en": "Desktop PC assembly", "from": 500,
+      "description": "تجميع القطع وتسطيب ويندوز واختبار الجهاز.",
+      "description_en": "Assembling the parts, installing Windows and testing the PC."
+    },
+    {
+      "name": "ضبط شبكة البيت أو المكتب", "name_en": "Home or office network setup", "from": 400,
+      "description": "تركيب وضبط الراوتر والسويتش ومقويات الواي فاي.",
+      "description_en": "Installing and setting up the router, the switch and the Wi-Fi extenders."
+    }
+  ]
+}
