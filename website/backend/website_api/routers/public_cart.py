@@ -33,6 +33,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.client_ip import client_ip
+from app.core.cookies import secure_cookie
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.activation import get_active_modules
@@ -438,7 +439,7 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             # every workspace is served from its own subdomain, so the reach is
             # the same workspace and nothing else.
             back.set_cookie(_CART_COOKIE, token, max_age=_CART_COOKIE_MAX_AGE,
-                            path="/", httponly=True, secure=True,
+                            path="/", httponly=True, secure=secure_cookie(request),
                             samesite="lax")
         return back
     finally:
