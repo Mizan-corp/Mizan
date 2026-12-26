@@ -107,8 +107,12 @@ async def test_approving_converts_the_workspace():
         assert leaving <= kept  # hidden for 30 days, not deleted
         change = await db.get(changes.ActivityChange, change_id)
         assert change.result["removed"] and set(change.result["added"]) == joining
-        note = await db.scalar(text("SELECT title FROM notifications WHERE tenant_id = :t ORDER BY created_at DESC LIMIT 1"), {"t": tenant.id})
-        assert note == "تغيّر نشاط المنشأة"
+        note = (await db.execute(text("SELECT title, title_en, body_en FROM notifications WHERE tenant_id = :t"
+                                      " ORDER BY created_at DESC LIMIT 1"), {"t": tenant.id})).one()
+        assert note.title == "تغيّر نشاط المنشأة"
+        # In English too, with the activity's English name (E1-06b, v170).
+        assert note.title_en == "Your business activity changed"
+        assert note.body_en == "The workspace's activity is now “Restaurant”. Menus and screens follow the new activity."
 
 
 async def test_rejecting_needs_a_reason_and_one_open_request_at_a_time():

@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.notifications.models.notification import Notification
+from app.platform.notifications.write import add_notification, count
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
@@ -90,14 +90,15 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
         tenant.status = "expired"
 
         # Emit high-priority in-app alert
-        notification = Notification(
+        add_notification(
+            db,
             tenant_id=tenant.id,
-            title="انتهاء فترة الاشتراك التجريبي",
-            body=f"انتهت الفترة التجريبية لمنشأة '{tenant.name}'. يرجى ترقية باقتك للاستمرار بالوصول الكامل لجميع العمليات.",
+            title=("انتهاء فترة الاشتراك التجريبي", "The free trial has ended"),
+            body=(f"انتهت الفترة التجريبية لمنشأة '{tenant.name}'. يرجى ترقية باقتك للاستمرار بالوصول الكامل لجميع العمليات.",
+                  f"The free trial of '{tenant.name}' has ended. Upgrade your plan to keep full access to everything."),
             type="billing_alert",
             severity="warning",
         )
-        db.add(notification)
         processed_count += 1
 
     # Plans paid ahead that start now (a downgrade after the dearer period, #68).
@@ -112,13 +113,16 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
     ))).scalars().all()
     for tenant in paid:
         tenant.status = "expired"
-        db.add(Notification(
+        add_notification(
+            db,
             tenant_id=tenant.id,
-            title="انتهت فترة الاشتراك المدفوعة",
-            body=f"انتهت فترة اشتراك «{tenant.name}» وأصبحت مساحة العمل للقراءة فقط، وبياناتك محفوظة. جدّد الاشتراك من لوحة المالك.",
+            title=("انتهت فترة الاشتراك المدفوعة", "The paid subscription has ended"),
+            body=(f"انتهت فترة اشتراك «{tenant.name}» وأصبحت مساحة العمل للقراءة فقط، وبياناتك محفوظة. جدّد الاشتراك من لوحة المالك.",
+                  f"The subscription of “{tenant.name}” has ended: the workspace is now read-only and your data is kept. "
+                  "Renew it from the owner portal."),
             type="billing_alert",
             severity="error",
-        ))
+        )
         processed_count += 1
 
     await db.commit()
@@ -158,17 +162,19 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
         low_stock_cnt = low_stock_res.scalar_one()
 
         # Create daily digest notification
-        note = Notification(
+        add_notification(
+            db,
             tenant_id=tenant.id,
-            title="تقرير الأداء والعمليات اليومي (Daily Digest)",
+            title=("تقرير الأداء والعمليات اليومي (Daily Digest)", "Daily performance digest"),
             body=(
                 f"ملخص نشاط اليوم: تم تسجيل مبيعات إجمالية بقيمة {float(sales_sum):,.2f} ج.م عبر {sales_cnt} فاتورة. "
-                f"يوجد {low_stock_cnt} أصناف وصلت لحد إعادة الطلب وتحتاج تزويد."
+                f"يوجد {low_stock_cnt} أصناف وصلت لحد إعادة الطلب وتحتاج تزويد.",
+                f"Today: sales of {float(sales_sum):,.2f} EGP over {count(sales_cnt, 'invoice')}. "
+                f"{count(low_stock_cnt, 'item')} reached the reorder level and need restocking.",
             ),
             type="system",
             severity="info",
         )
-        db.add(note)
         digests_created += 1
 
     await db.commit()

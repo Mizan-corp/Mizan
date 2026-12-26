@@ -26,6 +26,10 @@ class Notification(TenantScoped, Base):
     # severity: info, warning, error, success
     title: Mapped[str] = mapped_column(String(256), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    # The English (v170), written beside the Arabic by app/platform/notifications/write.py; None on
+    # the rows from before, which show their Arabic.
+    title_en: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    body_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     link: Mapped[str | None] = mapped_column(String(256), nullable=True)
     data_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     # One's own notification (user_id set): read here. A shared one (user_id NULL) is read and hidden

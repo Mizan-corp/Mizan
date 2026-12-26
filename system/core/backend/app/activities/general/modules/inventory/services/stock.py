@@ -341,9 +341,9 @@ async def reorder_alerts_enabled(db: AsyncSession) -> bool:
 
 async def products_at_reorder_level(db: AsyncSession, limit: int = 50) -> list:
     """Active tracked products whose stock in all warehouses is at or below their reorder level
-    (when they have one), lowest stock first: (id, name, qty, level)."""
+    (when they have one), lowest stock first: (id, name, qty, level, name_en)."""
     return (await db.execute(text("""
-        SELECT p.id, p.name, COALESCE(b.qty, 0) AS qty, p.reorder_level AS level
+        SELECT p.id, p.name, COALESCE(b.qty, 0) AS qty, p.reorder_level AS level, p.name_en
         FROM products p
         LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :tid GROUP BY product_id) b
                ON b.product_id = p.id
@@ -367,6 +367,7 @@ async def check_low_stock_and_notify(
     """
     from datetime import datetime, UTC, timedelta
     from app.platform.notifications.models.notification import Notification
+    from app.platform.notifications.write import add_notification, count
 
     if not await reorder_alerts_enabled(db):
         return
@@ -403,18 +404,18 @@ async def check_low_stock_and_notify(
         return
 
     sample_str = "، ".join([f"{p.name} (رصيد: {q})" for p, q, _ in low_stock_items[:3]])
-    notif = Notification(
-        id=uuid.uuid4(),
+    sample_en = ", ".join([f"{p.name_en or p.name} (in stock: {q})" for p, q, _ in low_stock_items[:3]])
+    add_notification(
+        db,
         tenant_id=tenant_id,
         type="low_stock",
         severity="warning",
-        title="تنبيه: انخفاض المخزون عن حد إعادة الطلب",
-        body=f"وصلت {len(low_stock_items)} منتجات للحد الأدنى لإعادة الطلب: {sample_str}. يُرجى مراجعة المخزون وتوريد كميات جديدة.",
+        title=("تنبيه: انخفاض المخزون عن حد إعادة الطلب", "Stock below the reorder level"),
+        body=(f"وصلت {len(low_stock_items)} منتجات للحد الأدنى لإعادة الطلب: {sample_str}. يُرجى مراجعة المخزون وتوريد كميات جديدة.",
+              f"{count(len(low_stock_items), 'product')} reached the reorder level: {sample_en}. Check the stock and order more."),
         link="/inventory",
-        data_json={"count": len(low_stock_items), "items": [str(p.id) for p, _, _ in low_stock_items]},
-        is_read=False,
+        data={"count": len(low_stock_items), "items": [str(p.id) for p, _, _ in low_stock_items]},
     )
-    db.add(notif)
     await db.commit()
 
     # Optional email notification (behind feature flag)

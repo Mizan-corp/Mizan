@@ -69,6 +69,10 @@ def _name(activity_id: str) -> str:
     return a.get("name") or activity_id
 
 
+def _name_en(activity_id: str) -> str:
+    return _activity(activity_id).get("name_en") or activity_id
+
+
 def check_target(tenant, to: str, offered_only: bool = False) -> str:
     """The activity id to change to, or a 4xx explaining why not. The owner (`offered_only`) can
     only ask for an activity sign-up offers (PLAN E1-08); the team can still apply any."""

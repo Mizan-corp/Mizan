@@ -570,9 +570,11 @@ async def break_glass(
         f"وصول طارئ إلى الملف الطبي للمريض {patient.full_name} — السبب: {reason}",
     )
     await access.notify_privacy_officers(
-        db, current_user.tenant_id, "وصول طارئ إلى ملف طبي",
-        f"{current_user.full_name} فتح الملف الطبي للمريض {patient.full_name} بالوصول الطارئ. السبب: {reason}",
-        {"grant_id": grant.id, "patient_id": patient.id},
+        db, current_user.tenant_id, title=("وصول طارئ إلى ملف طبي", "Emergency access to a medical record"),
+        body=(f"{current_user.full_name} فتح الملف الطبي للمريض {patient.full_name} بالوصول الطارئ. السبب: {reason}",
+              f"{current_user.full_name} opened the medical record of {patient.full_name} with emergency access. "
+              f"Reason: {reason}"),
+        data={"grant_id": grant.id, "patient_id": patient.id},
     )
     await db.commit()
     return {"id": grant.id, "patient_id": patient.id, "expires_at": grant.expires_at,

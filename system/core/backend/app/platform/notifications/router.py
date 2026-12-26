@@ -20,6 +20,7 @@ from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.notifications.models.device_token import DeviceToken
 from app.platform.notifications.models.notification import Notification, NotificationUserState
+from app.platform.notifications.write import add_notification, count
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 
@@ -71,6 +72,8 @@ class CreateInAppNotificationIn(BaseModel):
     severity: str = "info"  # info, warning, error, success
     title: str
     body: str
+    title_en: str | None = None  # the sender's English, when they give one; else it shows as written
+    body_en: str | None = None
     link: str | None = None
     data_json: dict | None = None
     user_id: uuid.UUID | None = None
@@ -149,6 +152,8 @@ async def get_notifications(
                 "severity": n.severity,
                 "title": n.title,
                 "body": n.body,
+                "title_en": n.title_en,
+                "body_en": n.body_en,
                 "link": n.link,
                 "data": n.data_json or {},
                 "is_read": bool(is_read),
@@ -246,19 +251,17 @@ async def create_in_app_notification(
 ):
     """Send an in-app notification by hand (title, text and a link) to one user or everyone. It
     needs `settings`: with a sign-in alone anyone could send colleagues a notice with any link."""
-    notif = Notification(
-        id=uuid.uuid4(),
+    notif = add_notification(
+        db,
         tenant_id=current_user.tenant_id,
         user_id=payload.user_id,
         type=payload.type,
         severity=payload.severity,
-        title=payload.title,
-        body=payload.body,
+        title=(payload.title, payload.title_en),
+        body=(payload.body, payload.body_en),
         link=payload.link,
-        data_json=payload.data_json,
-        is_read=False,
+        data=payload.data_json,
     )
-    db.add(notif)
     await db.commit()
     return {"ok": True, "id": str(notif.id), "detail": "تم إرسال التنبيه"}
 
@@ -297,17 +300,19 @@ async def generate_system_alerts(
         )
         if not (await db.execute(existing_stmt.limit(1))).scalars().first():
             sample_names = "، ".join([str(p.name) for p in low_stock_prods[:3]])
-            db.add(Notification(
-                id=uuid.uuid4(),
+            sample_en = ", ".join([str(p.name_en or p.name) for p in low_stock_prods[:3]])
+            add_notification(
+                db,
                 tenant_id=current_user.tenant_id,
                 type="low_stock",
                 severity="warning",
-                title="تنبيه: أصناف قاربت على النفاد بالمستودع",
-                body=f"يوجد {len(low_stock_prods)} منتجات وصلت للحد الأدنى للمخزون ومنها: ({sample_names}). يُرجى إصدار أمر شراء.",
+                title=("تنبيه: أصناف قاربت على النفاد بالمستودع", "Products running low in stock"),
+                body=(f"يوجد {len(low_stock_prods)} منتجات وصلت للحد الأدنى للمخزون ومنها: ({sample_names}). يُرجى إصدار أمر شراء.",
+                      f"{count(len(low_stock_prods), 'product')} reached the minimum stock, including: ({sample_en}). "
+                      "Please raise a purchase order."),
                 link="/inventory",
-                data_json={"count": len(low_stock_prods)},
-                is_read=False,
-            ))
+                data={"count": len(low_stock_prods)},
+            )
             generated_count += 1
 
     # 2. Storefront pending orders
@@ -325,17 +330,18 @@ async def generate_system_alerts(
                 Notification.created_at >= cutoff,
             )
             if not (await db.execute(existing_order_notif.limit(1))).scalars().first():
-                db.add(Notification(
-                    id=uuid.uuid4(),
+                add_notification(
+                    db,
                     tenant_id=current_user.tenant_id,
                     type="storefront_order",
                     severity="info",
-                    title="طلبات متجر إلكتروني بانتظار التأكيد",
-                    body=f"لديك {pending_orders_count} طلبات واردة من المتجر الإلكتروني بانتظار موافقة التجهيز والشحن.",
+                    title=("طلبات متجر إلكتروني بانتظار التأكيد", "Online shop orders waiting for confirmation"),
+                    body=(f"لديك {pending_orders_count} طلبات واردة من المتجر الإلكتروني بانتظار موافقة التجهيز والشحن.",
+                          f"You have {count(pending_orders_count, 'online shop order')} waiting to be approved for "
+                          "preparing and shipping."),
                     link="/storefront",
-                    data_json={"pending_count": pending_orders_count},
-                    is_read=False,
-                ))
+                    data={"pending_count": pending_orders_count},
+                )
                 generated_count += 1
     except Exception as e:
         logger.debug(f"Storefront check skipped: {e}")
@@ -354,18 +360,22 @@ async def generate_system_alerts(
                 Notification.created_at >= cutoff,
             )
             if not (await db.execute(recent)).scalars().first():
-                db.add(Notification(
-                    id=uuid.uuid4(),
+                add_notification(
+                    db,
                     tenant_id=current_user.tenant_id,
                     type="billing_alert",
                     severity="warning" if left > 0 else "error",
-                    title="اقتراب انتهاء فترة الاشتراك" if left > 0 else "انتهت فترة الاشتراك",
+                    title=("اقتراب انتهاء فترة الاشتراك" if left > 0 else "انتهت فترة الاشتراك",
+                           "Your subscription ends soon" if left > 0 else "Your subscription has ended"),
                     body=(f"تنتهي فترة اشتراك «{tenant.name}» خلال {max(0, left)} أيام، وبعدها تصبح مساحة العمل للقراءة فقط. جدّد من لوحة المالك."
-                          if left > 0 else f"انتهت فترة اشتراك «{tenant.name}»: مساحة العمل للقراءة فقط وبياناتك محفوظة. جدّد من لوحة المالك."),
+                          if left > 0 else f"انتهت فترة اشتراك «{tenant.name}»: مساحة العمل للقراءة فقط وبياناتك محفوظة. جدّد من لوحة المالك.",
+                          f"The subscription of “{tenant.name}” ends in {count(max(0, left), 'day')}; after that the workspace "
+                          "becomes read-only. Renew it from the owner portal." if left > 0 else
+                          f"The subscription of “{tenant.name}” has ended: the workspace is read-only and your data is kept. "
+                          "Renew it from the owner portal."),
                     link="/billing",
-                    data_json={"remaining_days": left},
-                    is_read=False,
-                ))
+                    data={"remaining_days": left},
+                )
                 generated_count += 1
     if tenant and tenant.plan == "trial" and tenant.trial_ends_at:
         trial_end = tenant.trial_ends_at
@@ -379,17 +389,18 @@ async def generate_system_alerts(
                 Notification.created_at >= cutoff,
             )
             if not (await db.execute(existing_trial_notif.limit(1))).scalars().first():
-                db.add(Notification(
-                    id=uuid.uuid4(),
+                add_notification(
+                    db,
                     tenant_id=current_user.tenant_id,
                     type="billing_alert",
                     severity="warning" if remaining_days > 0 else "error",
-                    title="تنبيه: اقتراب انتهاء الفترة التجريبية لمساحة العمل",
-                    body=f"متبقي {max(0, remaining_days)} أيام على انتهاء التجربة المجانية لمساحة عملك «{tenant.name}». قم بترقية باقتك للاستمرار دون انقطاع.",
+                    title=("تنبيه: اقتراب انتهاء الفترة التجريبية لمساحة العمل", "Your free trial ends soon"),
+                    body=(f"متبقي {max(0, remaining_days)} أيام على انتهاء التجربة المجانية لمساحة عملك «{tenant.name}». قم بترقية باقتك للاستمرار دون انقطاع.",
+                          f"{count(max(0, remaining_days), 'day')} left in the free trial of “{tenant.name}”. "
+                          "Upgrade your plan to carry on without a break."),
                     link="/pricing",
-                    data_json={"remaining_days": remaining_days},
-                    is_read=False,
-                ))
+                    data={"remaining_days": remaining_days},
+                )
                 generated_count += 1
 
     await db.commit()

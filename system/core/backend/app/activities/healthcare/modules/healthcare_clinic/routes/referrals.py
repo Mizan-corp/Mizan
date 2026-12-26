@@ -39,6 +39,7 @@ from app.platform.permissions.access import can
 router = APIRouter()
 
 PRIORITY_AR = {"routine": "عادية", "urgent": "عاجلة", "emergency": "طارئة"}
+PRIORITY_EN = {"routine": "Routine", "urgent": "Urgent", "emergency": "Emergency"}
 STATUS_AR = {"pending": "بانتظار الرد", "accepted": "مقبولة", "declined": "مرفوضة", "completed": "مكتملة"}
 
 
@@ -199,8 +200,9 @@ async def create_referral(
     await access.notify_users(
         db, tid, [u for u in recipients if u != current_user.id], type="clinic_referral",
         severity="warning" if ref.priority != "routine" else "info",
-        title=f"إحالة {PRIORITY_AR[ref.priority]} إلى {dep.name}",
-        body=f"{ref.from_doctor_name} أحال المريض {patient.full_name} ({ref.referral_ref})",
+        title=(f"إحالة {PRIORITY_AR[ref.priority]} إلى {dep.name}", f"{PRIORITY_EN[ref.priority]} referral to {dep.name}"),
+        body=(f"{ref.from_doctor_name} أحال المريض {patient.full_name} ({ref.referral_ref})",
+              f"{ref.from_doctor_name} referred the patient {patient.full_name} ({ref.referral_ref})"),
         link="/clinic?tab=referrals", data={"referral_id": ref.id, "patient_id": patient.id},
     )
     await audit_log(db, "clinic_referral", "create", current_user.id, current_user.full_name, None,
@@ -268,7 +270,9 @@ async def accept_referral(
     await access.add_to_care_team(db, current_user.tenant_id, r.patient_id, current_user.id, "consultant", current_user.id)
     patient_name = await db.scalar(select(ClinicPatient.full_name).where(ClinicPatient.id == r.patient_id))
     await access.notify_users(db, current_user.tenant_id, [r.from_doctor_user_id], type="clinic_referral",
-                              title="قُبلت الإحالة", body=f"{current_user.full_name} قبل إحالة المريض {patient_name} ({r.referral_ref})",
+                              title=("قُبلت الإحالة", "Referral accepted"),
+                              body=(f"{current_user.full_name} قبل إحالة المريض {patient_name} ({r.referral_ref})",
+                                    f"{current_user.full_name} accepted the referral of {patient_name} ({r.referral_ref})"),
                               link="/clinic?tab=referrals", data={"referral_id": r.id}, severity="success")
     await audit_log(db, "clinic_referral", "accept", current_user.id, current_user.full_name, None,
                     {"referral_ref": r.referral_ref, "patient_id": r.patient_id},
@@ -288,7 +292,9 @@ async def decline_referral(
         raise HTTPException(status_code=400, detail="اذكر سبب الاعتذار عن الإحالة")
     r = await _respond(db, current_user, referral_id, "declined", payload.note)
     await access.notify_users(db, current_user.tenant_id, [r.from_doctor_user_id], type="clinic_referral",
-                              title="اعتُذر عن الإحالة", body=f"{current_user.full_name}: {r.response_note} ({r.referral_ref})",
+                              title=("اعتُذر عن الإحالة", "Referral declined"),
+                              body=(f"{current_user.full_name}: {r.response_note} ({r.referral_ref})",
+                                    f"{current_user.full_name} declined the referral ({r.referral_ref}): {r.response_note}"),
                               link="/clinic?tab=referrals", data={"referral_id": r.id}, severity="warning")
     await audit_log(db, "clinic_referral", "decline", current_user.id, current_user.full_name, None,
                     {"referral_ref": r.referral_ref, "note": r.response_note}, f"الاعتذار عن الإحالة {r.referral_ref}")
