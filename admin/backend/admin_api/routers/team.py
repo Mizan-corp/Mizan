@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from admin_api.common import iso, record, tenant_names
 from app.db.base import get_db
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.tenancy.models import PlatformAuditLog
 from app.platform.auth.models.user import User
 
@@ -33,7 +33,7 @@ async def _people(db: AsyncSession, users: list[User]) -> list[dict]:
 
 
 @router.get("")
-async def list_team(db: AsyncSession = Depends(get_db), me: User = Depends(require_superadmin)):
+async def list_team(db: AsyncSession = Depends(get_db), me: User = Depends(require_admin)):
     staff = (await db.execute(select(User).where(IS_STAFF).order_by(User.created_at))).scalars().all()
     return {"items": await _people(db, list(staff)), "me": str(me.id)}
 
@@ -42,7 +42,7 @@ async def list_team(db: AsyncSession = Depends(get_db), me: User = Depends(requi
 async def find_people(
     q: str = Query(min_length=2),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_superadmin),
+    _: User = Depends(require_admin),
 ):
     like = f"%{q.lower()}%"
     users = (await db.execute(
@@ -58,7 +58,7 @@ class Grant(BaseModel):
 
 @router.post("")
 async def grant_access(body: Grant, request: Request, db: AsyncSession = Depends(get_db),
-                       me: User = Depends(require_superadmin)):
+                       me: User = Depends(require_admin)):
     user = await db.get(User, body.user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -70,7 +70,7 @@ async def grant_access(body: Grant, request: Request, db: AsyncSession = Depends
 
 @router.delete("/{user_id}")
 async def revoke_access(user_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db),
-                        me: User = Depends(require_superadmin)):
+                        me: User = Depends(require_admin)):
     if user_id == me.id:
         raise HTTPException(status_code=409, detail="You can't remove your own access")
     user = await db.get(User, user_id)

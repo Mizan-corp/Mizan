@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from admin_api.common import iso, tenant_names, user_names
 from app.db.base import get_db
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.tenancy.models import PlatformAuditLog
 from app.platform.auth.models.user import User
 
@@ -52,7 +52,7 @@ async def list_activity(
     tenant_id: uuid.UUID | None = None,
     before: str | None = Query(None, description="ISO timestamp; page backwards"),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_superadmin),
+    _: User = Depends(require_admin),
 ):
     items = await recent_activity(db, limit=limit, tenant_id=tenant_id, action=action, before=before)
     return {"items": items, "next_before": items[-1]["at"] if len(items) == limit else None}

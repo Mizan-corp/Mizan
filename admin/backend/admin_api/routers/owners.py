@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from admin_api.common import iso, record
 from app.db.base import get_db
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.auth.models.user import User
 from app.platform.auth.security import hash_password
@@ -48,7 +48,7 @@ def _out(o: OwnerAccount, workspaces: list[Tenant] | None = None, paid_egp: floa
 
 @router.get("")
 async def list_owners(q: str | None = None, without_workspaces: bool = False,
-                      db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+                      db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     counts = (select(Tenant.owner_account_id.label("oid"), func.count(Tenant.id).label("n"))
               .group_by(Tenant.owner_account_id).subquery())
     paid = (select(Tenant.owner_account_id.label("oid"), func.coalesce(func.sum(BillingInvoice.amount_egp), 0).label("egp"))
@@ -69,7 +69,7 @@ async def list_owners(q: str | None = None, without_workspaces: bool = False,
 
 
 @router.get("/{owner_id}")
-async def owner_detail(owner_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def owner_detail(owner_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     o = await _get(db, owner_id)
     workspaces = (await db.execute(select(Tenant).where(Tenant.owner_account_id == o.id).order_by(Tenant.created_at))).scalars().all()
     paid = await db.scalar(select(func.coalesce(func.sum(BillingInvoice.amount_egp), 0))
@@ -80,7 +80,7 @@ async def owner_detail(owner_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
 
 @router.post("/{owner_id}/reset-password")
 async def reset_password(owner_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_superadmin)):
+                         admin: User = Depends(require_admin)):
     """A new temporary password, shown once; every session of the owner ends, and the owner's
     workspace logins take the same password (as when the owner changes it)."""
     from app.platform.auth.services.owner_mail import set_owner_password
@@ -95,7 +95,7 @@ async def reset_password(owner_id: uuid.UUID, request: Request, db: AsyncSession
 
 @router.post("/{owner_id}/send-reset-code")
 async def send_reset_code(owner_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db),
-                          admin: User = Depends(require_superadmin)):
+                          admin: User = Depends(require_admin)):
     """Email the owner a code to choose a new password themselves (#71): only to a verified address."""
     from app.platform.auth.services import owner_mail
 
@@ -116,7 +116,7 @@ class Active(BaseModel):
 
 @router.post("/{owner_id}/active")
 async def set_active(owner_id: uuid.UUID, body: Active, request: Request, db: AsyncSession = Depends(get_db),
-                     admin: User = Depends(require_superadmin)):
+                     admin: User = Depends(require_admin)):
     """Disable or enable an owner account. Disabling refuses their sign-in and ends their sessions,
     and does the same for their own logins in their workspaces (otherwise they'd still run them as
     admin); the workspaces keep running for their staff. Enabling turns back on only the logins
@@ -148,7 +148,7 @@ class MoveWorkspace(BaseModel):
 
 @router.post("/{owner_id}/workspaces")
 async def move_workspace(owner_id: uuid.UUID, body: MoveWorkspace, request: Request, db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_superadmin)):
+                         admin: User = Depends(require_admin)):
     """Give a workspace to this owner. The previous owner's link to their user in it is removed,
     so the new owner opens it as its first admin."""
     o = await _get(db, owner_id)
@@ -172,7 +172,7 @@ class Merge(BaseModel):
 
 @router.post("/{owner_id}/merge")
 async def merge(owner_id: uuid.UUID, body: Merge, request: Request, db: AsyncSession = Depends(get_db),
-                admin: User = Depends(require_superadmin)):
+                admin: User = Depends(require_admin)):
     """Move every workspace of this owner account into another, then delete this one. Their
     users keep their link, now to the other account."""
     if owner_id == body.into:
@@ -190,7 +190,7 @@ async def merge(owner_id: uuid.UUID, body: Merge, request: Request, db: AsyncSes
 
 @router.delete("/{owner_id}", status_code=204)
 async def delete_owner(owner_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db),
-                       admin: User = Depends(require_superadmin)):
+                       admin: User = Depends(require_admin)):
     """Delete an owner account left with no workspaces."""
     o = await _get(db, owner_id)
     if await db.scalar(select(func.count()).select_from(Tenant).where(Tenant.owner_account_id == o.id)):
