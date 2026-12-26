@@ -183,12 +183,29 @@ class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
             (insert["s"] + ":" + insert["plain"]).encode("ascii")).hexdigest())
         db.commit.assert_awaited()
 
+    async def test_the_code_step_learns_which_code_from_a_short_lived_cookie(self):
+        # sf9 trial: the code step says where the code went. The cookie names the code row only (no
+        # number, no code), lives as long as the code and is scoped to the site's pages.
+        db = db_scripted([types.SimpleNamespace(n=0), None])
+        res = await self._post(db, "code", [("phone", "01012345678")])
+        insert = next(c.args[1] for c in db.execute.await_args_list
+                      if "INSERT INTO site_customer_codes" in c.args[0].text)
+        cookie = res.headers["set-cookie"]
+        self.assertTrue(cookie.startswith(f"mizan_acode_site={insert['id']};"), cookie)
+        self.assertIn(f"Max-Age={pa._CODE_TTL_SECONDS}", cookie)
+        self.assertIn("Path=/site/site;", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=lax", cookie)
+        self.assertNotIn("1012345678", cookie)
+        self.assertNotIn(insert["plain"], cookie)
+
     async def test_a_repeat_inside_the_cooldown_stores_nothing(self):
         db = db_scripted([types.SimpleNamespace(n=1), types.SimpleNamespace(id=1)])
         res = await self._post(db, "code", [("phone", "01012345678")])
         self.assertIn("account=back", res.headers["location"])
         self.assertEqual(db.execute.await_count, 2)
         db.commit.assert_not_awaited()
+        self.assertNotIn("set-cookie", res.headers)
 
     async def test_a_phone_over_its_daily_allowance_stores_nothing(self):
         db = db_scripted([types.SimpleNamespace(n=pa._PHONE_DAILY_MAX)])
@@ -453,7 +470,12 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         cookie = res.headers["set-cookie"]
         self.assertIn("mizan_acct_site=", cookie)
         self.assertIn("HttpOnly", cookie)
-        self.assertIn("Path=/site", cookie)
+        # The pages are /site/<slug>/...: a cookie on /<slug> never came back, and the visitor
+        # stayed signed out after a right code (sf9 trial).
+        self.assertIn("Path=/site/site;", cookie)
+        # The code is used: its cookie goes.
+        self.assertTrue(any(v.startswith("mizan_acode_site=") and "Max-Age=0" in v and "Path=/site/site" in v
+                            for v in res.headers.getlist("set-cookie")), res.headers)
         self.assertIn("SameSite=lax", cookie)
         self.assertIn(f"Max-Age={pa._SESSION_TTL_SECONDS}", cookie)
         # The cookie value is the token whose hash the row keeps.
@@ -471,6 +493,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         cookie = res.headers["set-cookie"]
         self.assertIn("mizan_acct_site=", cookie)
         self.assertIn("Max-Age=0", cookie)
+        self.assertIn("Path=/site/site;", cookie)
 
     async def test_signout_without_a_cookie_answers_the_same_and_deletes_nothing(self):
         db = db_scripted([None])
@@ -483,3 +506,41 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CodeSentTests(unittest.IsolatedAsyncioTestCase):
+    """sf9 trial: the code step reads the code row its cookie names, in this workspace, while the
+    code lives, and says whether WhatsApp carried it or the shop passes it on from its list."""
+
+    def request(self, value):
+        return types.SimpleNamespace(cookies={} if value is None else {"mizan_acode_site": value})
+
+    async def read(self, value, row):
+        db = db_scripted([row])
+        got = await pp._code_sent(db, self.request(value), "site", types.SimpleNamespace(tid=TID, country="EG"))
+        return got, db
+
+    async def test_without_a_cookie_or_with_a_made_up_one_nothing_is_read(self):
+        for value in (None, "", "not-a-uuid", "../x"):
+            got, db = await self.read(value, None)
+            self.assertIsNone(got)
+            db.execute.assert_not_called()
+
+    async def test_the_code_row_in_this_workspace_while_it_lives(self):
+        code_id = uuid.uuid4()
+        row = types.SimpleNamespace(phone_e164="+201012345678", sent_via="whatsapp", can_resend=False)
+        got, db = await self.read(str(code_id), row)
+        self.assertEqual(got, {"phone": "+201012345678", "masked": "+20 101 \u2022\u2022\u2022 \u2022\u202278",
+                               "via": "whatsapp", "minutes": 5, "resend_after": 60, "can_resend": False})
+        statement, params = db.execute.await_args.args
+        self.assertIn("tenant_id = :t AND id = :id AND used_at IS NULL AND expires_at > now()", statement.text)
+        self.assertEqual((params["t"], params["id"], params["cool"]), (TID, code_id, pa._RESEND_COOLDOWN_SECONDS))
+
+    async def test_a_code_no_sender_carried_is_the_shops_to_pass_on(self):
+        row = types.SimpleNamespace(phone_e164="+201012345678", sent_via="merchant_visible", can_resend=True)
+        got, _ = await self.read(str(uuid.uuid4()), row)
+        self.assertEqual((got["via"], got["can_resend"]), ("shop", True))
+
+    async def test_a_used_or_expired_code_says_nothing(self):
+        got, _ = await self.read(str(uuid.uuid4()), None)
+        self.assertIsNone(got)

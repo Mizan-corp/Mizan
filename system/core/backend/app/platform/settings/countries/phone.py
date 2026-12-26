@@ -46,6 +46,19 @@ def invalid_message(lang: str | None, country: str | None = None) -> str:
     return copy["en"] if str(lang or "ar").split("-")[0] == "en" else copy["ar"]
 
 
+def masked(number: str | None, country: str | None = None) -> str | None:
+    """A number of the country written for a page someone may share: the country code, the first
+    three digits and the last two, the rest as dots ("+20 100 ••• ••67"). None for
+    any other number."""
+    local = normalize(number, country)
+    if local is None:
+        return None
+    cc = _read(country)["phone"]["country_code"]
+    national = local[1 + len(cc):]
+    hidden = "•" * (len(national) - 5) + national[-2:]
+    return f"+{cc} {national[:3]} {hidden[:3]} {hidden[3:]}"
+
+
 def wa_digits(number: str | None, country: str | None = None) -> str | None:
     """Digits for https://wa.me/<digits>: a local mobile gets its country code; any other number
     keeps its own digits without the leading 00 or +. None when there is no number."""

@@ -75,6 +75,72 @@ class CodeEntryTests(unittest.TestCase):
         self.assertNotIn('role="alert"', render(self.account()))
 
 
+SENT = {"phone": "+201001234567", "masked": "+20 100 \u2022\u2022\u2022 \u2022\u202267", "via": "whatsapp",
+        "minutes": 5, "resend_after": 60, "can_resend": False}
+
+
+class CodeSentTests(unittest.TestCase):
+    """sf9 trial: after «أرسل لي الكود» the code step says where the code went, for how long it
+    works and when a new one may be asked for, with the way back to the number."""
+
+    def account(self, lang="en", **sent):
+        return render_page(tree(), lang=lang, validate=False,
+                           account={**BASE, "state": "code_entry", "error": False, "code": {**SENT, **sent}})
+
+    def test_whatsapp_names_the_masked_number_above_the_code_field(self):
+        html = self.account()
+        line = ('<p class="mz-form-success mz-account-sent" role="status">We sent a code on WhatsApp to '
+                '<bdi dir="ltr">+20 100 \u2022\u2022\u2022 \u2022\u202267</bdi>.</p>')
+        self.assertIn(line, html)
+        self.assertLess(html.index(line), html.index('name="code"'))
+        self.assertIn("The code works for 5 minutes. You can ask for a new code after a minute.", html)
+        self.assertIn('<a class="mz-account-change" href="?lang=en">Change number</a>', html)
+        # The full number is only the form's own hidden value; nothing asks for it again.
+        self.assertIn('<input type="hidden" name="phone" value="+201001234567">', html)
+        self.assertNotIn('id="mz-acct-acct01-phone"', html)
+        self.assertEqual(html.count("+201001234567"), 1)
+        self.assertNotIn("Send again", html)
+
+    def test_the_shop_passing_it_on_says_so(self):
+        html = self.account(via="shop")
+        self.assertIn("The shop will contact you on <bdi dir=\"ltr\">+20 100", html)
+        self.assertNotIn("WhatsApp", html)
+        ar = self.account("ar", via="shop")
+        self.assertIn("المحل هيتواصل معاك على <bdi dir=\"ltr\">+20 100", ar)
+        self.assertIn("ويقولك الكود.", ar)
+
+    def test_arabic(self):
+        html = self.account("ar")
+        self.assertIn('بعتنالك كود على واتساب على <bdi dir="ltr">+20 100', html)
+        self.assertIn("الكود صالح 5 دقايق. تقدر تطلب كود جديد بعد دقيقة.", html)
+        self.assertIn('href="?lang=ar">غيّر الرقم</a>', html)
+
+    def test_send_again_once_a_new_code_is_taken(self):
+        html = self.account(can_resend=True)
+        self.assertNotIn("after a minute", html)
+        self.assertIn('<form class="mz-account-resend" method="post" action="/account/site/account/code?lang=en">'
+                      '<input type="hidden" name="phone" value="+201001234567">', html)
+        self.assertIn(">Send again</button>", html)
+        self.assertIn(">ابعت تاني</button>", self.account("ar", can_resend=True))
+
+    def test_without_a_live_code_the_step_is_as_before(self):
+        html = render({**BASE, "state": "code_entry", "error": False, "code": None})
+        self.assertIn('id="mz-acct-acct01-phone"', html)
+        self.assertNotIn("mz-account-sent", html)
+
+    def test_the_page_carries_the_lines_style_only_with_them(self):
+        from app.platform.site.render import render_document
+
+        page = {"id": "n_root1", "type": "section", "settings": {"desktop": {}}, "content": {},
+                "children": [{"id": "n_cols01", "type": "columns", "settings": {"desktop": {}}, "content": {},
+                              "children": [{"id": "n_col001", "type": "column", "settings": {}, "content": {},
+                                            "children": [tree(id="n_acct001")]}]}]}
+        meta = {"titles": {"en": "Account"}, "languages": ["en"]}
+        code = {**BASE, "state": "code_entry", "error": False}
+        self.assertIn(".mz-account-hint{", render_document(page, meta, lang="en", account={**code, "code": SENT}))
+        self.assertNotIn(".mz-account-hint{", render_document(page, meta, lang="en", account=code))
+
+
 class SignedInTests(unittest.TestCase):
     def test_it_greets_the_visitor_and_offers_sign_out(self):
         html = render({**BASE, "state": "signed_in", "name": "منى", "phone": "+201012345678"})

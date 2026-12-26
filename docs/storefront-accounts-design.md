@@ -172,6 +172,16 @@ that renders signed-out (phone form), code-entry and signed-in states on the
 published runtime; canvas previews are static sample renderings with sample
 copy, like the cart and checkout blocks.
 
+The code-entry state says where the code went (sf9 trial): «بعتنالك كود على
+واتساب على +20 100 ••• ••67» when a sender carried it, «المحل هيتواصل معاك على …
+ويقولك الكود» when it waits in the merchant's list (`sent_via`), then that the
+code works for five minutes, «غيّر الرقم» back to the phone form, and «ابعت تاني»
+once the sixty-second cooldown is over. It reads the code row named by a
+`mizan_acode_<slug>` cookie (`HttpOnly`, `SameSite=Lax`, the code's five minutes,
+the row's id only), so no number rides in a URL; the number is shown masked, and
+the verify form carries it in a hidden field instead of asking again. Both this
+cookie and the session cookie are scoped to `/site/<slug>`, where the pages are.
+
 **D12 - No oracle, no enumeration, no PII in URLs.** Every code request answers
 with the same 303 whether the phone is known or not. Account pages are
 activation-gated like any other site page, so an unknown (host, slug, path)
