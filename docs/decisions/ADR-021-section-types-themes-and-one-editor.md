@@ -271,14 +271,28 @@ Free placement on a grid (Squarespace Fluid Engine-like) was rejected; see "Alte
   I/O, no randomness. A field that disappears moves into `retired`. A removed variant declares
   its replacement (`Variant("old", replaced_by="new")`). A retired type leaves the picker and keeps
   rendering (or renders a frozen fallback) until a census shows no use.
-- **They run ahead of time.** `python manage.py site upgrade-documents [--tenant] [--dry-run]`
-  runs in the release step right after `db migrate`, per workspace, in one transaction per
-  workspace: snapshot each changed draft (`site_page_draft_snapshots`, as today), upgrade drafts,
-  published documents and the site document, audit. A failure stops the release, like a failed
-  schema migration.
-- **The renderer still reads the previous version** during a rollout window: if a stored section
-  is older than its type, it is upgraded in memory before rendering and never written back on
-  read. Revisions stay immutable and are upgraded when restored.
+- **They run ahead of time, in two steps of the release** (`deploy/server/deploy.sh`; amended
+  with PLAN M1-07, 25 Dec 2026):
+  1. Right after `db migrate`, `python manage.py site upgrade-documents --dry-run` runs every
+     stored section's chain (drafts, published documents, revisions and draft snapshots) against
+     the new release's types and checks the result like a save does, and `site census` prints
+     what is in use. A failure stops the release there, like a failed schema migration, before the
+     new release serves anything. Nothing is written.
+  2. Once the new release serves, `site upgrade-documents [--tenant]` writes the upgrade per
+     workspace, in one transaction per workspace: snapshot each changed draft
+     (`site_page_draft_snapshots`, as today), upgrade drafts and published documents, audit. A
+     failure here leaves the new release serving; the command is safe to run again.
+
+  The write waits because the release still serving until the switch, and for good if the
+  release is abandoned, must never meet a section version it does not know: its renderer would
+  drop the section and its editor would refuse to save it. The site document holds no sections
+  yet; when its own shape changes, its step joins the same command.
+- **The renderer still reads the previous version** during the rollout window between the two
+  steps, and for anything the previous release saves meanwhile: if a stored section is older than
+  its type, it is upgraded in memory before rendering and never written back on read. Revisions
+  stay immutable and are upgraded when restored. Nothing downgrades a section: a rollback to a
+  release older than a type's version bump cannot read the newer sections, and its dry run lists
+  them.
 - **Tests:** every type keeps one fixture per historical version; CI asserts that each chain
   reaches the current schema and validates. `python manage.py site census` (read-only) counts
   types, versions and variants across workspaces before anything is removed.

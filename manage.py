@@ -877,10 +877,43 @@ asyncio.run(go())
 # ─── site ───────────────────────────────────────────────────────────────────
 
 
+def _site_versions(database_url: str, *args: str) -> int:
+    """`python -m app.platform.site.versions` against `database_url` (a libpq URL), with the shared
+    backend on the path as the migrator has it: the repo's on a checkout, /shared in the server image."""
+    env = {
+        "DATABASE_URL": database_url.replace("postgresql://", "postgresql+asyncpg://", 1),
+        "SECRET_KEY": os.environ.get("SECRET_KEY", "site-versions-only-" + "x" * 32),
+        "PYTHONPATH": os.pathsep.join(p for p in (str(SHARED_BACKEND), os.environ.get("PYTHONPATH", "")) if p),
+    }
+    return run([python_bin(), "-m", "app.platform.site.versions", *args], env=env, check=False).returncode
+
+
 def cmd_site(opts: argparse.Namespace) -> None:
     """Site tools (ADR-021). `seed-bench <name>` creates a bench workspace, an example workspace for
     tests and browser checks (app/platform/site/bench), or brings it back to its file. The admin's
-    password is $MIZAN_BENCH_PASSWORD when set; otherwise a new bench gets one, printed once."""
+    password is $MIZAN_BENCH_PASSWORD when set; otherwise a new bench gets one, printed once.
+
+    `upgrade-documents` moves every stored section to its type's current version, one transaction
+    per workspace; `--dry-run` runs every chain and writes nothing. `census` counts the types,
+    versions and variants in use (read-only). Both take `--production` (MIZAN_PROD_DATABASE_URL),
+    as the release runs them (deploy/server/deploy.sh); app/platform/site/versions.py."""
+    if opts.action in ("upgrade-documents", "census"):
+        if opts.production:
+            url = _production_url()
+        else:
+            require_db()
+            url = DB_URL_HOST
+        args = [opts.action]
+        if opts.action == "upgrade-documents":
+            args += ["--tenant", opts.tenant] if opts.tenant else []
+            args += ["--dry-run"] if opts.dry_run else []
+        elif opts.json:
+            args.append("--json")
+        if _site_versions(url, *args) != 0:
+            die(f"site {opts.action} failed (above).")
+        return
+    if opts.production:
+        die("seed-bench never runs against production.")
     if not opts.name:
         die("Name the bench: python manage.py site seed-bench bench-electronics")
     require_db()
@@ -1000,9 +1033,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("cron", cmd_cron, "Run background automation jobs in the system API")
     p.add_argument("--job", help="One job, e.g. auto_close_shifts (default: all)")
 
-    p = add("site", cmd_site, "Site tools: seed-bench <name> makes an example workspace for tests and browser checks")
-    p.add_argument("action", choices=["seed-bench"])
+    p = add("site", cmd_site, "Site tools: seed-bench <name> makes an example workspace for tests and browser checks; "
+                               "upgrade-documents and census handle section versions (ADR-021 D5)")
+    p.add_argument("action", choices=["seed-bench", "upgrade-documents", "census"])
     p.add_argument("name", nargs="?", help="With `seed-bench`: the bench, e.g. bench-electronics")
+    p.add_argument("--tenant", help="With `upgrade-documents`: one workspace, by slug or id")
+    p.add_argument("--dry-run", dest="dry_run", action="store_true",
+                   help="With `upgrade-documents`: run every chain and check the result; write nothing")
+    p.add_argument("--json", action="store_true", help="With `census`: print JSON")
+    p.add_argument("--production", action="store_true",
+                   help="Against production (MIZAN_PROD_DATABASE_URL), as deploy/server/deploy.sh runs it")
     return parser
 
 

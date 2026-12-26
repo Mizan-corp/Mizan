@@ -29,6 +29,7 @@ from app.platform.site.documents import clean_document, document_problems, is_sc
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.site.site_document import SITE_KIND, default_site_document, languages_of, site_document_problems
+from app.platform.site.versions import restored
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
@@ -412,7 +413,7 @@ async def rollback(db: AsyncSession, page_id: uuid.UUID, revision_id: uuid.UUID)
     revision = await db.get(SitePageRevision, revision_id)
     if revision is None or revision.page_id != page.id:
         raise HTTPException(404, "المراجعة غير موجودة")
-    page.draft_tree = await check_page_tree(db, page, revision.tree)
+    page.draft_tree = await check_page_tree(db, page, restored(revision.tree))
     page.titles = dict(revision.titles or page.titles)
     await db.commit()
     # func.now() onupdate leaves updated_at expired; refresh it inside the session,
@@ -472,7 +473,7 @@ async def restore_draft_snapshot(db: AsyncSession, page_id: uuid.UUID, snapshot_
     if snapshot is None:
         raise HTTPException(404, "النسخة المطلوبة مش موجودة للصفحة دي")
     await _snapshot_draft(db, page, user_id)
-    page.draft_tree = snapshot.tree
+    page.draft_tree = restored(snapshot.tree)
     page.titles = dict(snapshot.titles or {})
     await db.commit()
     await db.refresh(page)

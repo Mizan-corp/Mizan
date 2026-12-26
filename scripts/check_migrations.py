@@ -4,7 +4,9 @@
     python scripts/check_migrations.py --server postgresql://postgres:postgres@localhost:5433 --base <commit>
 
 The command under test is the one deploy/server/deploy.sh runs in a release:
-`python manage.py db migrate --production --yes --no-backup` (app.db.migrate). It runs on:
+`python manage.py db migrate --production --yes --no-backup` (app.db.migrate), followed by the
+release's site steps: `site upgrade-documents --dry-run`, `site census` and `site upgrade-documents`
+(ADR-021 D5, app/platform/site/versions.py). It runs on:
 
   (a) an empty database, twice: the first run builds it from nothing (as a new install does), the
       second must find nothing pending;
@@ -120,6 +122,20 @@ def rls_check(url: str) -> subprocess.CompletedProcess:
     return r
 
 
+def release_site(url: str) -> bool:
+    """deploy/server/deploy.sh's site steps (ADR-021 D5) against `url`, in its order: check, census,
+    then the upgrade it writes once the release serves."""
+    for args in (["upgrade-documents", "--dry-run"], ["census"], ["upgrade-documents"]):
+        r = subprocess.run([sys.executable, "manage.py", "site", *args, "--production"], cwd=ROOT,
+                           env={**os.environ, "MIZAN_PROD_DATABASE_URL": url}, capture_output=True, text=True,
+                           check=False)
+        sys.stdout.write(r.stdout + r.stderr)
+        sys.stdout.flush()
+        if r.returncode != 0:
+            return False
+    return True
+
+
 def resolve_base(base: str) -> str:
     """The commit to build the previous release from; fetched when the checkout is shallow."""
     if not base or set(base) == {"0"}:
@@ -144,6 +160,8 @@ def main() -> int:
     if release_migrate(f"{server}/{EMPTY}").returncode != 0:
         failures.append("(a) the release migration failed on an empty database")
     else:
+        if not release_site(f"{server}/{EMPTY}"):
+            failures.append("(a) the release's site documents steps failed on an empty database")
         again = release_migrate(f"{server}/{EMPTY}")
         if again.returncode != 0 or "Nothing pending" not in again.stdout:
             failures.append("(a) a second run did not find the database up to date")
@@ -181,6 +199,8 @@ def main() -> int:
                 failures.append("(b) the release migration failed on the previous release's database")
             elif rls_check(f"{server}/{PREVIOUS}").returncode != 0:
                 failures.append("(b) TenantScoped tables without row-level security after the upgrade")
+            elif not release_site(f"{server}/{PREVIOUS}"):
+                failures.append("(b) the release's site documents steps failed on the previous release's database")
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(previous)], cwd=ROOT, check=False)
 
@@ -188,8 +208,8 @@ def main() -> int:
     for f in failures:
         print(f"✘ {f}", file=sys.stderr)
     if not failures:
-        print("✔ The release migration runs cleanly on an empty database and on the previous release's, "
-              "the migrations build the schema the models do, and every TenantScoped table has "
+        print("✔ The release migration and its site steps run cleanly on an empty database and on the previous "
+              "release's, the migrations build the schema the models do, and every TenantScoped table has "
               "row-level security.")
     return 1 if failures else 0
 
