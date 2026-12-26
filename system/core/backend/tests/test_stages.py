@@ -64,7 +64,7 @@ class ShippedSets(unittest.TestCase):
         from app.framework.package import known_catalogue
 
         known = known_catalogue()
-        self.assertEqual(known["stage_records"]["site"], {"website_order"})
+        self.assertEqual(known["stage_records"]["site"], {"website_order", "repair_ticket"})
         files = activity_package_files("retail", "mizan")
         module = next(n.split("/")[1] for n in files if n.startswith("variants/"))
 

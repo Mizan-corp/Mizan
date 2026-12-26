@@ -109,6 +109,12 @@ Turns on: `ecommerce`, `inventory`, `sales`, `finance`.
 |---|---|---|---|
 | `ecommerce` | Omnichannel E-commerce & Fulfillment | **active** | ربط ومزامنة منصات المتاجر الرقمية (Shopify, WooCommerce, Amazon, Noon, Salla, Zid)، إدارة مخزون الأمان العازل لمنع الإفراط في البيع، خط… |
 
+## Repair & electronics shop (`electronics`, commerce)
+
+بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل وضمان
+
+Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `helpdesk`, `website`, `site`. Adapts: `helpdesk`, `inventory`, `site`.
+
 ## Energy & Utilities (`energy`, projects)
 
 أصول، صيانة تنبؤية، قراءات عدادات، وتصاريح عمل وأمان بيئي

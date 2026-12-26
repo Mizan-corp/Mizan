@@ -234,8 +234,22 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any("INSERT" in sql for sql, _ in db.calls))
 
 
+def run_stages(activity=None, **changes):
+    """A workspace's repair ticket stages (app/framework/stages.py) without a database."""
+    from app.framework import stages as S
+
+    return [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
+             "changed": False, **changes.get(st["id"], {})} for st in S.declared("repair_ticket", activity)]
+
+
 class ConsumeTests(unittest.IsolatedAsyncioTestCase):
     TOKEN = "t" * 43
+
+    def setUp(self):
+        self.stages = run_stages()
+        patcher = patch.object(pt.S, "stages_for", AsyncMock(side_effect=lambda *a, **k: self.stages))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     async def asyncSetUp(self):
         from app.platform.tenancy.context import current_tenant_id
@@ -248,7 +262,8 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
         current_tenant_id.reset(self._bound)
 
     def req_row(self, **over):
-        base = dict(step=2, cancelled_at=None, device_label="HP EliteBook", public_note="بانتظار القطعة",
+        base = dict(tracking_code="MNT-7K3Q9X2M", stage="waiting_parts", cancelled_at=None, device_label="HP EliteBook",
+                    public_note="بانتظار القطعة",
                     updated_at=datetime.datetime(2026, 12, 2, 15, 0, tzinfo=datetime.timezone.utc),
                     created_at=datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc))
         base.update(over)
@@ -257,15 +272,17 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
     async def test_consume_returns_exactly_the_public_view(self):
         db = db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()), self.req_row()])
         view = await pt.consume_lookup(db, self.TOKEN)
-        self.assertEqual(view, {"device_label": "HP EliteBook", "step_key": "waiting_parts",
+        self.assertEqual(view, {"device_label": "HP EliteBook", "tracking_code": "MNT-7K3Q9X2M", "step_key": "waiting_parts",
+                                "step_name": "بانتظار قطع غيار", "step_name_en": "Waiting for parts",
                                 "step_position": 3, "step_total": 6,
                                 "public_note": "بانتظار القطعة", "updated_on": "2026-12-02"})
         sql = db.calls[0][0]
         self.assertIn("used_at IS NULL", sql)
         self.assertIn("expires_at > now()", sql)
-        # The read never selects name, phone or internal note.
+        # The read never selects name, phone or internal note. The code is the one the visitor
+        # typed; it tells two devices apart on the result.
         read_sql = db.calls[1][0]
-        for forbidden in ("customer_name", "customer_phone", "internal_note", "tracking_code"):
+        for forbidden in ("customer_name", "customer_phone", "internal_note"):
             self.assertNotIn(forbidden, read_sql)
 
     async def test_spent_expired_or_unknown_token_is_none(self):
@@ -281,10 +298,29 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancelled_request_shows_no_step(self):
         db = db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()),
-                          self.req_row(cancelled_at=datetime.datetime(2026, 12, 2, tzinfo=datetime.timezone.utc))])
+                          self.req_row(stage="cancelled", cancelled_at=datetime.datetime(2026, 12, 2, tzinfo=datetime.timezone.utc))])
         view = await pt.consume_lookup(db, self.TOKEN)
-        self.assertEqual(view["step_key"], "cancelled")
+        self.assertEqual((view["step_key"], view["step_name"]), ("cancelled", "ملغي"))
         self.assertIsNone(view["step_position"])
+
+    async def test_the_shop_s_names_and_hidden_stages_are_what_the_visitor_reads(self):
+        # Renamed in Settings › Stages: the visitor reads the new name.
+        self.stages = run_stages(waiting_parts={"name": "مستنيين القطعة", "name_en": "Part on order"})
+        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()), self.req_row()]), self.TOKEN)
+        self.assertEqual((view["step_name"], view["step_name_en"], view["step_position"]), ("مستنيين القطعة", "Part on order", 3))
+        # Kept from visitors: they read the step before it, and the rail has one step fewer.
+        self.stages = run_stages(waiting_parts={"public": None})
+        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()), self.req_row()]), self.TOKEN)
+        self.assertEqual((view["step_key"], view["step_name"], view["step_position"], view["step_total"]),
+                         ("diagnosis", "الفحص والتشخيص", 2, 5))
+
+    async def test_an_activity_s_own_stages_name_the_step(self):
+        # The electronics shop's quote, which waits on the customer: step 3 of 6.
+        self.stages = run_stages("electronics")
+        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()),
+                                                    self.req_row(stage="quote_sent")]), self.TOKEN)
+        self.assertEqual((view["step_key"], view["step_name_en"], view["step_position"], view["step_total"]),
+                         ("quote_sent", "Waiting for your approval of the cost", 3, 6))
 
     async def test_empty_note_is_none(self):
         db = db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()), self.req_row(public_note="")])

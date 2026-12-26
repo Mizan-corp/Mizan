@@ -188,9 +188,10 @@ class SiteDeliveryZone(TenantScoped, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-# The repair ladder (maintenance tracking D5): stored as an index on
-# SiteMaintenanceRequest.step; cancelled is cancelled_at, not a step. The
-# bilingual display labels live with the renderers (slices 3-4).
+# The standard repair ladder (maintenance tracking D5), now the site's standard stage set for
+# repair tickets (variants/standard/variant.json, ERP-GAPS G3); an activity's site variant may
+# replace it. A request's stage is SiteMaintenanceRequest.stage; `step` keeps the index of the
+# stage on this ladder (its public step's for another set's stages) for one release.
 MAINTENANCE_STEPS = ("received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered")
 
 
@@ -201,9 +202,10 @@ class SiteMaintenanceRequest(TenantScoped, Base):
     Website-side per G11: written by the merchant from the Website tab, read by
     visitors only through the code+phone lookup, which returns the public minimum.
     tracking_code is the capability (D2): MNT- + 8 Crockford-base32 characters from
-    a cryptographic RNG - never sequential. step indexes MAINTENANCE_STEPS;
-    cancelled_at marks a cancelled request, which the visitor sees as a plain
-    cancellation without a step. internal_note never leaves the back office."""
+    a cryptographic RNG - never sequential. stage is one of the workspace's repair
+    ticket stages (app/framework/stages.py); cancelled_at marks a cancelled request,
+    which the visitor sees as a plain cancellation without a step. internal_note
+    never leaves the back office."""
 
     __tablename__ = "site_maintenance_requests"
     __table_args__ = (UniqueConstraint("tenant_id", "tracking_code", name="uq_site_maintenance_code"),)
@@ -220,6 +222,8 @@ class SiteMaintenanceRequest(TenantScoped, Base):
     device_label: Mapped[str] = mapped_column(String(255), nullable=False)
     fault: Mapped[str] = mapped_column(Text, nullable=False, default="")
     step: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False, default="received",
+                                       server_default=text("'received'"))
     public_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     internal_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

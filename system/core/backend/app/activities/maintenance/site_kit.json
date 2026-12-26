@@ -9,7 +9,7 @@
   "why": [
     {"icon": "Wrench", "ar": "بنفحص الجهاز ونحدد العطل", "en": "We check the device and find the fault"},
     {"icon": "Banknote", "ar": "السعر يوصلك قبل ما نبدأ", "en": "You get the price before we start"},
-    {"icon": "MessageCircle", "ar": "بنبلغك أول ما جهازك يجهز", "en": "We tell you as soon as your device is ready"}
+    {"icon": "Search", "ar": "تابع جهازك بالكود ورقم موبايلك", "en": "Follow your device with its code and your phone number"}
   ],
   "sells": {"products": true, "services": true, "track": true, "accounts": false},
   "labels": {
@@ -33,8 +33,8 @@
     "warranty": {
       "title": {"ar": "الضمان والشروط", "en": "Warranty and terms"},
       "body": {
-        "ar": "لا نبدأ أي إصلاح إلا بعد موافقتك على السعر. مدة ضمان الإصلاح مكتوبة على إيصال الاستلام. الطلب عبر الموقع طلب وليس دفعًا، ونؤكد التفاصيل عند التواصل معك.",
-        "en": "We start no repair before you approve the price. The repair warranty period is written on your receipt. An order on the site is a request, not a payment; we confirm the details when we contact you."
+        "ar": "لا نبدأ أي إصلاح إلا بعد موافقتك على السعر. مدة ضمان الإصلاح بنتفق عليها معاك وقت التسليم. الطلب عبر الموقع طلب وليس دفعًا، ونؤكد التفاصيل عند التواصل معك.",
+        "en": "We start no repair before you approve the price. We agree the repair warranty with you when you collect the device. An order on the site is a request, not a payment; we confirm the details when we contact you."
       }
     },
     "privacy": {

@@ -1,0 +1,41 @@
+[
+  {
+    "code": "shop_manager",
+    "name": "مدير المحل",
+    "name_en": "Shop Manager",
+    "suggested_roles": [
+      "manager"
+    ]
+  },
+  {
+    "code": "repair_technician",
+    "name": "فني صيانة",
+    "name_en": "Repair Technician",
+    "suggested_roles": []
+  },
+  {
+    "code": "front_desk",
+    "name": "استقبال الأجهزة",
+    "name_en": "Front Desk",
+    "suggested_roles": [
+      "receptionist",
+      "cashier"
+    ]
+  },
+  {
+    "code": "sales_associate",
+    "name": "موظف مبيعات",
+    "name_en": "Sales Associate",
+    "suggested_roles": [
+      "cashier"
+    ]
+  },
+  {
+    "code": "stock_clerk",
+    "name": "أمين المخزن",
+    "name_en": "Stock Clerk",
+    "suggested_roles": [
+      "storekeeper"
+    ]
+  }
+]

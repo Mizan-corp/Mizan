@@ -39,13 +39,18 @@ def _by_id(items, sid):
     return next(i for i in items if i["id"] == sid)
 
 
+def _record(settings, record):
+    """One record's entry in Settings › Stages (website orders and repair tickets are both there)."""
+    return next(r for r in settings["records"] if r["record"] == record)
+
+
 async def test_the_owner_renames_hides_and_keeps_stages_from_customers():
     env = await _shop()
     admin, clerk = _auth(env["admin"], env["tenant_id"]), _auth(env["clerk"], env["tenant_id"])
     async with _client() as c:
         r = await c.get("/settings/stages", headers=admin)
         assert r.status_code == 200, r.text
-        record = next(x for x in r.json()["records"] if x["record"] == "website_order")
+        record = _record(r.json(), "website_order")
         assert [s["id"] for s in record["stages"]] == ["pending", "confirmed", "preparing", "out_for_delivery",
                                                         "completed", "cancelled"]
         assert record["label_en"] == "Website orders"
@@ -80,14 +85,14 @@ async def test_the_owner_renames_hides_and_keeps_stages_from_customers():
 
         # Reset: the activity's own again.
         assert (await c.delete("/settings/stages/website_order/confirmed", headers=admin)).status_code == 204
-        stages = (await c.get("/settings/stages", headers=admin)).json()["records"][0]["stages"]
+        stages = _record((await c.get("/settings/stages", headers=admin)).json(), "website_order")["stages"]
         assert _by_id(stages, "confirmed")["name"] == "مؤكد" and _by_id(stages, "confirmed")["changed"] is False
 
     # Another workspace runs the activity's stages untouched.
     other = await _shop()
     async with _client() as c:
         stages = (await c.get("/settings/stages", headers=_auth(other["admin"], other["tenant_id"]))).json()
-    assert not any(s["hidden"] or s["changed"] for s in stages["records"][0]["stages"])
+    assert not any(s["hidden"] or s["changed"] for s in _record(stages, "website_order")["stages"])
 
 
 async def test_orders_move_only_as_the_stages_allow_and_each_move_is_an_event():
@@ -253,7 +258,7 @@ async def test_customers_always_see_how_an_order_ended():
         r = await c.put("/settings/stages/website_order/cancelled", json={"name_en": "Called off", "customer_sees": True},
                         headers=admin)
         assert r.status_code == 200 and r.json()["public"] is not None
-        stages = (await c.get("/settings/stages", headers=admin)).json()["records"][0]["stages"]
+        stages = _record((await c.get("/settings/stages", headers=admin)).json(), "website_order")["stages"]
         assert all(_by_id(stages, sid)["public"] is not None for sid in ("completed", "cancelled"))
         for step in ("confirmed", "completed"):
             assert (await c.post(f"/site/orders/{done}/status", json={"status": step}, headers=admin)).status_code == 200

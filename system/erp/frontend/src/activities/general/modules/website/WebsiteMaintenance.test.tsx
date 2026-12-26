@@ -1,30 +1,52 @@
 // @vitest-environment jsdom
 // Website tab maintenance section (approved Arabic mockup 2026-12-05): lists repair
-// requests with a per-step filter, creates a request, moves it along the ladder while
-// setting both notes, and cancels without deleting. The step column header must read
-// "المرحلة" (the mockup had "المحلة"), and the current-step label is its own line.
+// requests with a per-stage filter, creates a request with the activity's fields, moves it
+// through the workspace's stages (ERP-GAPS G3) while setting both notes, and cancels without
+// deleting. The step column header must read "المرحلة" (the mockup had "المحلة"), and the
+// current-step label is its own line.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
   list: vi.fn(),
   create: vi.fn(),
-  setStep: vi.fn(),
+  setStage: vi.fn(),
   cancel: vi.fn(),
+  history: vi.fn(),
 }));
 
 vi.mock("./siteMaintenance", () => ({
   createSiteMaintenanceClient: () => ({
     list: state.list,
     create: state.create,
-    setStep: state.setStep,
+    setStage: state.setStage,
     cancel: state.cancel,
+    history: state.history,
   }),
 }));
 
 import WebsiteMaintenance from "./WebsiteMaintenance";
+import { setUILang } from "@app/platform/site/studio/uiStrings";
 
-const STEPS = ["received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered"];
+type Kind = "open" | "active" | "waiting" | "done" | "cancelled";
+const stage = (id: string, name: string, kind: Kind, name_en: string | null = null) => ({ id, name, name_en, kind, hidden: false });
+// The site's standard repair ticket stages (the old ladder).
+const STAGES = [
+  stage("received", "تم الاستلام", "open", "Received"),
+  stage("diagnosis", "الفحص والتشخيص", "active", "Diagnosis"),
+  stage("waiting_parts", "بانتظار قطع غيار", "waiting", "Waiting for parts"),
+  stage("repairing", "جارٍ الإصلاح", "active", "Repairing"),
+  stage("ready", "جاهز للاستلام", "active", "Ready for pickup"),
+  stage("delivered", "تم التسليم", "done", "Delivered"),
+  stage("cancelled", "ملغي", "cancelled", "Cancelled"),
+];
+const MOVES = [
+  { id: "repairing", how: "forward" },
+  { id: "ready", how: "forward" },
+  { id: "delivered", how: "forward" },
+  { id: "diagnosis", how: "back" },
+  { id: "cancelled", how: "cancel" },
+];
 
 const row = {
   id: "m1",
@@ -33,8 +55,11 @@ const row = {
   customer_phone: "01001234567",
   device_label: "HP EliteBook 840",
   fault: "مش بيفتح",
+  stage: "waiting_parts",
   step: 2,
   step_key: "waiting_parts",
+  moves: MOVES,
+  extra: {},
   public_note: "القطعة هتوصل الأحد",
   internal_note: "طلبنا من المورد",
   cancelled: false,
@@ -48,8 +73,10 @@ const cancelledRow = {
   tracking_code: "MNT-6HF3J8KD",
   customer_name: "يوسف طارق",
   device_label: "Samsung A54",
+  stage: "cancelled",
   step: 3,
-  step_key: "repairing",
+  step_key: "cancelled",
+  moves: [],
   cancelled: true,
 };
 
@@ -60,7 +87,7 @@ afterEach(() => {
 
 describe("WebsiteMaintenance", () => {
   it("lists requests and labels the step column المرحلة", async () => {
-    state.list.mockResolvedValue({ items: [row], steps: STEPS });
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
     render(<WebsiteMaintenance apiBase="/api" />);
     expect(await screen.findByText("MNT-7K3Q9X2M")).toBeTruthy();
     expect(screen.getByText("أحمد سمير")).toBeTruthy();
@@ -70,37 +97,37 @@ describe("WebsiteMaintenance", () => {
     expect(screen.queryByText("المحلة")).toBeNull();
   });
 
-  it("filters by a step and by the cancelled chip", async () => {
-    state.list.mockResolvedValue({ items: [row], steps: STEPS });
+  it("filters by a stage and by the cancelled chip", async () => {
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
     render(<WebsiteMaintenance apiBase="/api" />);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.click(screen.getByRole("button", { name: "جار الإصلاح" }));
-    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ step: "3", search: "" }));
+    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "repairing", search: "" }));
     fireEvent.click(screen.getByRole("button", { name: "ملغي" }));
-    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ step: "cancelled", search: "" }));
+    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "cancelled", search: "" }));
   });
 
   it("searches by code or phone", async () => {
-    state.list.mockResolvedValue({ items: [row], steps: STEPS });
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
     render(<WebsiteMaintenance apiBase="/api" />);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.change(screen.getByRole("searchbox", { name: "ابحث بالكود أو الرقم أو الجهاز" }), {
       target: { value: " 01001234567 " },
     });
-    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ step: "all", search: "01001234567" }));
+    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "all", search: "01001234567" }));
   });
 
   it("creates a request from the dialog and reloads the list", async () => {
-    state.list.mockResolvedValue({ items: [row], steps: STEPS });
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
     state.create.mockResolvedValue({ ok: true, item: { ...row, id: "m3", tracking_code: "MNT-NEW00001" } });
     render(<WebsiteMaintenance apiBase="/api" />);
     await screen.findByText("MNT-7K3Q9X2M");
-    fireEvent.click(screen.getByRole("button", { name: /طلب جديد/ }));
+    fireEvent.click(screen.getByRole("button", { name: /تذكرة جديدة/ }));
     fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: "منى علي" } });
     fireEvent.change(screen.getByLabelText("رقم التليفون"), { target: { value: "01112223334" } });
     fireEvent.change(screen.getByLabelText("الجهاز"), { target: { value: "Dell Inspiron" } });
     fireEvent.change(screen.getByLabelText("العطل"), { target: { value: "شاشة مكسورة" } });
-    fireEvent.click(screen.getByRole("button", { name: "إنشاء الطلب" }));
+    fireEvent.click(screen.getByRole("button", { name: "إنشاء التذكرة" }));
     await waitFor(() =>
       expect(state.create).toHaveBeenCalledWith({
         customer_name: "منى علي",
@@ -113,21 +140,22 @@ describe("WebsiteMaintenance", () => {
   });
 
   it("keeps the create button disabled until the required fields are filled", async () => {
-    state.list.mockResolvedValue({ items: [row], steps: STEPS });
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
     render(<WebsiteMaintenance apiBase="/api" />);
     await screen.findByText("MNT-7K3Q9X2M");
-    fireEvent.click(screen.getByRole("button", { name: /طلب جديد/ }));
-    const submit = screen.getByRole("button", { name: "إنشاء الطلب" }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole("button", { name: /تذكرة جديدة/ }));
+    const submit = screen.getByRole("button", { name: "إنشاء التذكرة" }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: "منى علي" } });
     expect(submit.disabled).toBe(true);
   });
 
-  it("moves the step with both notes and shows the current step on its own line", async () => {
-    state.list.mockResolvedValue({ items: [row], steps: STEPS });
-    state.setStep.mockResolvedValue({
+  it("moves the stage with both notes and shows the current stage on its own line", async () => {
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
+    state.history.mockResolvedValue({ items: [] });
+    state.setStage.mockResolvedValue({
       ok: true,
-      item: { ...row, step: 4, step_key: "ready", public_note: "جاهز للاستلام", internal_note: null },
+      item: { ...row, stage: "ready", step: 4, step_key: "ready", public_note: "جاهز للاستلام", internal_note: null },
     });
     render(<WebsiteMaintenance apiBase="/api" />);
     await screen.findByText("MNT-7K3Q9X2M");
@@ -150,8 +178,8 @@ describe("WebsiteMaintenance", () => {
     fireEvent.click(screen.getByRole("button", { name: "حفظ المرحلة" }));
 
     await waitFor(() =>
-      expect(state.setStep).toHaveBeenCalledWith("m1", {
-        step: 4,
+      expect(state.setStage).toHaveBeenCalledWith("m1", {
+        stage: "ready",
         public_note: "جاهز للاستلام",
         internal_note: null,
       }),
@@ -159,24 +187,151 @@ describe("WebsiteMaintenance", () => {
     expect(await screen.findByText("جاهز للاستلام")).toBeTruthy();
   });
 
-  it("cancels after confirmation and keeps the row as ملغي with no actions", async () => {
-    state.list.mockResolvedValue({ items: [row], steps: STEPS });
-    state.cancel.mockResolvedValue({ ok: true, item: { ...row, cancelled: true } });
+  // sf7 (Wirya acceptance of #497): a ticket from before v167 has no moves recorded.
+  it("says where a ticket older than the stage history is and when the history starts", async () => {
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
+    state.history.mockResolvedValue({ items: [], since: "2026-12-25T05:58:51+00:00", older: true, time_zone: "Africa/Cairo" });
     render(<WebsiteMaintenance apiBase="/api" />);
     await screen.findByText("MNT-7K3Q9X2M");
-    fireEvent.click(screen.getByRole("button", { name: "إلغاء الطلب MNT-7K3Q9X2M" }));
-    expect(await screen.findByText("إلغاء طلب الصيانة؟")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "أيوه، الغِ الطلب" }));
-    await waitFor(() => expect(state.cancel).toHaveBeenCalledWith("m1"));
+    fireEvent.click(screen.getByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" }));
+    // In the workspace's time zone, with Latin digits, as for orders (#531): 05:58 UTC is 7:58 in Cairo.
+    const starts = await screen.findByText("سجل المراحل بيبدأ من 25 ديسمبر 2026، 7:58 ص");
+    expect(starts.parentElement?.textContent).toContain("دلوقتي: بانتظار قطع غيار");
+    expect(screen.queryByText("مفيش تحركات متسجلة لسه")).toBeNull();
+  });
+
+  it("offers only the moves the stage rules allow, and asks for a note to go back", async () => {
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
+    state.history.mockResolvedValue({
+      items: [{ from: "diagnosis", to: "waiting_parts", name: "بانتظار قطع غيار", name_en: null,
+                public_note: null, internal_note: "طلبنا الشاشة", user_name: "سارة", at: "2026-12-05T09:00:00+00:00" }],
+    });
+    render(<WebsiteMaintenance apiBase="/api" />);
+    await screen.findByText("MNT-7K3Q9X2M");
+    fireEvent.click(screen.getByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" }));
+    // More than one back isn't offered; one back is.
+    expect((screen.getByRole("radio", { name: "تم الاستلام" }) as HTMLInputElement).disabled).toBe(true);
+    const back = screen.getByRole("radio", { name: "الفحص والتشخيص" }) as HTMLInputElement;
+    expect(back.disabled).toBe(false);
+    fireEvent.click(back);
+    expect(screen.getByText(/الرجوع مرحلة لازم معاه ملاحظة جديدة/)).toBeTruthy();
+    // The stage history is in the dialog: who moved it, and the team's note.
+    const moves = await screen.findByRole("list", { name: "سجل المراحل" });
+    expect(within(moves).getByText("طلبنا الشاشة")).toBeTruthy();
+    expect(within(moves).getByText(/سارة/)).toBeTruthy();
+  });
+
+  it("names an activity's own stages and books the activity's fields", async () => {
+    const own = [
+      stage("received", "تم الاستلام", "open", "Received"),
+      stage("quote_sent", "بانتظار موافقتك على التكلفة", "waiting", "Waiting for your approval of the cost"),
+      stage("ready", "جاهز للاستلام", "active", "Ready for pickup"),
+      stage("cancelled", "ملغي", "cancelled", "Cancelled"),
+    ];
+    const fields = [
+      { key: "serial", label: "السيريال أو IMEI", label_en: "Serial or IMEI", type: "text", searchable: true },
+      { key: "accessories", label: "المستلم مع الجهاز", type: "multi_choice",
+        options: [{ value: "charger", label: "شاحن" }, { value: "bag", label: "شنطة" }] },
+      { key: "device_password", label: "باسورد الجهاز", type: "text", sensitive: true },
+    ];
+    const booked = { ...row, stage: "quote_sent", step_key: "quote_sent", moves: [],
+                     extra: { serial: "PF3ABC12", accessories: ["charger"], device_password: "••••" } };
+    state.list.mockResolvedValue({ items: [booked], stages: own, fields });
+    state.create.mockResolvedValue({ ok: true, item: booked });
+    render(<WebsiteMaintenance apiBase="/api" />);
+    // The row names the stage as the activity does, and shows what was booked, the password left out.
+    expect(await screen.findByText("بانتظار موافقتك على التكلفة", { selector: "[data-slot=badge], span" })).toBeTruthy();
+    expect(screen.getByText("السيريال أو IMEI: PF3ABC12 · المستلم مع الجهاز: شاحن")).toBeTruthy();
+    expect(screen.queryByText(/2468|باسورد الجهاز:/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /تذكرة جديدة/ }));
+    fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: "منى علي" } });
+    fireEvent.change(screen.getByLabelText("رقم التليفون"), { target: { value: "01112223334" } });
+    fireEvent.change(screen.getByLabelText("الجهاز"), { target: { value: "Lenovo IdeaPad 3" } });
+    fireEvent.change(screen.getByLabelText("السيريال أو IMEI"), { target: { value: "PF3ABC12" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "شاحن" }));
+    fireEvent.change(screen.getByLabelText("باسورد الجهاز"), { target: { value: "2468" } });
+    fireEvent.click(screen.getByRole("button", { name: "إنشاء التذكرة" }));
+    await waitFor(() =>
+      expect(state.create).toHaveBeenCalledWith({
+        customer_name: "منى علي",
+        customer_phone: "01112223334",
+        device_label: "Lenovo IdeaPad 3",
+        fault: "",
+        extra: { serial: "PF3ABC12", accessories: ["charger"], device_password: "2468" },
+      }),
+    );
+  });
+
+  it("builds the device line from the brand and model, and keeps what the clerk types in it", async () => {
+    const fields = [
+      { key: "brand", label: "الماركة", type: "text" },
+      { key: "model", label: "الموديل", type: "text" },
+      { key: "serial", label: "السيريال أو IMEI", type: "text", searchable: true },
+    ];
+    state.list.mockResolvedValue({ items: [], stages: STAGES, fields, label_from: ["brand", "model"] });
+    state.create.mockResolvedValue({ ok: true, item: row });
+    render(<WebsiteMaintenance apiBase="/api" />);
+    fireEvent.click(await screen.findByRole("button", { name: /تذكرة جديدة/ }));
+    const device = screen.getByLabelText("الجهاز") as HTMLInputElement;
+    expect(screen.getByText("بيتكتب لوحده من «الماركة» و«الموديل»، وتقدر تعدّله.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: "منى" } });
+    fireEvent.change(screen.getByLabelText("رقم التليفون"), { target: { value: "01012345678" } });
+    fireEvent.change(screen.getByLabelText("الماركة"), { target: { value: "Lenovo" } });
+    expect(device.value).toBe("Lenovo");
+    fireEvent.change(screen.getByLabelText("الموديل"), { target: { value: "IdeaPad 3" } });
+    expect(device.value).toBe("Lenovo IdeaPad 3");
+    // Typed in, the line is the clerk's: the brand no longer rewrites it.
+    fireEvent.change(device, { target: { value: "Lenovo IdeaPad 3 (الشغل)" } });
+    fireEvent.change(screen.getByLabelText("الماركة"), { target: { value: "LENOVO" } });
+    expect(device.value).toBe("Lenovo IdeaPad 3 (الشغل)");
+    // Emptied, it follows the brand and model again.
+    fireEvent.change(device, { target: { value: "" } });
+    expect(device.value).toBe("LENOVO IdeaPad 3");
+    fireEvent.click(screen.getByRole("button", { name: "إنشاء التذكرة" }));
+    await waitFor(() =>
+      expect(state.create).toHaveBeenCalledWith({
+        customer_name: "منى",
+        customer_phone: "01012345678",
+        device_label: "LENOVO IdeaPad 3",
+        fault: "",
+        extra: { brand: "LENOVO", model: "IdeaPad 3" },
+      }),
+    );
+  });
+
+  it("names the stages in English on an English screen", async () => {
+    setUILang("en");
+    try {
+      state.list.mockResolvedValue({ items: [row], stages: STAGES });
+      render(<WebsiteMaintenance apiBase="/api" />);
+      await screen.findByText("MNT-7K3Q9X2M");
+      expect(within(screen.getByRole("table")).getByText("Waiting for parts")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Repairing" })).toBeTruthy();
+    } finally {
+      setUILang("ar");
+    }
+  });
+
+  it("cancels after confirmation, with an optional reason, and keeps the row as ملغي with no actions", async () => {
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
+    state.cancel.mockResolvedValue({ ok: true, item: { ...row, stage: "cancelled", moves: [], cancelled: true } });
+    render(<WebsiteMaintenance apiBase="/api" />);
+    await screen.findByText("MNT-7K3Q9X2M");
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء التذكرة MNT-7K3Q9X2M" }));
+    expect(await screen.findByText("إلغاء تذكرة الصيانة؟")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("سبب الإلغاء (اختياري)"), { target: { value: " العميل لغى " } });
+    fireEvent.click(screen.getByRole("button", { name: "أيوه، الغِ التذكرة" }));
+    await waitFor(() => expect(state.cancel).toHaveBeenCalledWith("m1", "العميل لغى"));
     expect(within(screen.getByRole("table")).getByText("ملغي")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" })).toBeNull();
   });
 
   it("shows no actions on an already cancelled row", async () => {
-    state.list.mockResolvedValue({ items: [cancelledRow], steps: STEPS });
+    state.list.mockResolvedValue({ items: [cancelledRow], stages: STAGES });
     render(<WebsiteMaintenance apiBase="/api" />);
     await screen.findByText("MNT-6HF3J8KD");
-    expect(screen.queryByRole("button", { name: "إلغاء الطلب MNT-6HF3J8KD" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "إلغاء التذكرة MNT-6HF3J8KD" })).toBeNull();
     expect(screen.queryByRole("button", { name: "تغيير مرحلة MNT-6HF3J8KD" })).toBeNull();
   });
 
@@ -184,8 +339,8 @@ describe("WebsiteMaintenance", () => {
     state.list.mockRejectedValueOnce(new Error("boom"));
     render(<WebsiteMaintenance apiBase="/api" />);
     const retry = await screen.findByRole("button", { name: /إعادة المحاولة/ });
-    state.list.mockResolvedValueOnce({ items: [], steps: STEPS });
+    state.list.mockResolvedValueOnce({ items: [], stages: STAGES });
     fireEvent.click(retry);
-    expect(await screen.findByText("لسه مفيش طلبات صيانة")).toBeTruthy();
+    expect(await screen.findByText("لسه مفيش تذاكر صيانة")).toBeTruthy();
   });
 });
