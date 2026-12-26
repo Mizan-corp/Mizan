@@ -1,0 +1,48 @@
+{
+  "schema": "mizan.site-kit.experimental.v0",
+  "activity": "fashion",
+  "banner_line": {
+    "ar": "تشكيلتنا على الموقع. اطلب أونلاين وادفع عند الاستلام.",
+    "en": "Our collection, online. Order on the site and pay on delivery."
+  },
+  "why_title": {"ar": "ليه تشتري مننا", "en": "Why shop with us"},
+  "why": [
+    {"icon": "ShoppingBag", "ar": "اطلب أونلاين في دقايق", "en": "Order online in minutes"},
+    {"icon": "Banknote", "ar": "ادفع كاش عند الاستلام", "en": "Pay cash on delivery"},
+    {"icon": "MessageCircle", "ar": "بنأكد طلبك معاك قبل الشحن", "en": "We confirm your order with you before shipping"}
+  ],
+  "sells": {"products": true, "services": false, "track": false, "accounts": false},
+  "labels": {
+    "services": {"ar": "الخدمات", "en": "Services"}
+  },
+  "policies": {
+    "returns": {
+      "title": {"ar": "الاسترجاع والاستبدال", "en": "Returns and exchanges"},
+      "body": {
+        "ar": "تقدر تستبدل القطعة أو ترجعها خلال 14 يومًا من الاستلام، بشرط تكون بحالتها الأصلية بالتيكت بتاعها، ما اتلبستش ولا اتغسلت، وفق قانون حماية المستهلك. لو فيها عيب بنستبدلها أو نرد ثمنها.",
+        "en": "You can exchange or return a piece within 14 days of delivery, in its original condition with its tags, unworn and unwashed, under the consumer protection law. If a piece is faulty we replace it or refund it."
+      }
+    },
+    "shipping": {
+      "title": {"ar": "الشحن والتوصيل", "en": "Shipping and delivery"},
+      "body": {
+        "ar": "بنتواصل معاك نأكد الطلب وموعد التوصيل ورسومه قبل الشحن. الاستلام من المحل متاح، والدفع عند الاستلام.",
+        "en": "We contact you to confirm the order, the delivery time and its fee before shipping. You can also pick up from the shop, and you pay on delivery."
+      }
+    },
+    "warranty": {
+      "title": {"ar": "الشروط", "en": "Terms"},
+      "body": {
+        "ar": "الطلب عبر الموقع طلب شراء وليس دفعًا، وبنأكد التوفر والسعر النهائي لما نتواصل معاك. الألوان في الصور ممكن تختلف شوية حسب الشاشة.",
+        "en": "An order on the site is a purchase request, not a payment; we confirm availability and the final price when we contact you. Colours in photos can look slightly different depending on the screen."
+      }
+    },
+    "privacy": {
+      "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
+      "body": {
+        "ar": "لما تطلب أو تتواصل معانا بنجمع الاسم ورقم الهاتف والعنوان عند الحاجة، عشان ننفذ طلبك ونتواصل معاك بخصوصه. ما بنبيعش بياناتك ولا بنشاركها لأغراض تسويقية.",
+        "en": "When you order or contact us we collect your name, phone number and, when needed, your address, to fulfil your order and contact you about it. We do not sell your data or share it for marketing."
+      }
+    }
+  }
+}

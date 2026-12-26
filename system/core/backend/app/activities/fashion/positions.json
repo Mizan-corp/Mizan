@@ -1,0 +1,42 @@
+[
+  {
+    "code": "shop_manager",
+    "name": "مدير المحل",
+    "name_en": "Shop Manager",
+    "suggested_roles": [
+      "manager"
+    ]
+  },
+  {
+    "code": "sales_associate",
+    "name": "بائع ملابس",
+    "name_en": "Sales Associate",
+    "suggested_roles": [
+      "cashier"
+    ]
+  },
+  {
+    "code": "online_orders",
+    "name": "مسؤول طلبات الأونلاين",
+    "name_en": "Online Orders",
+    "suggested_roles": [
+      "cashier"
+    ]
+  },
+  {
+    "code": "visual_merchandiser",
+    "name": "منسق عرض",
+    "name_en": "Visual Merchandiser",
+    "suggested_roles": [
+      "storekeeper"
+    ]
+  },
+  {
+    "code": "stock_clerk",
+    "name": "أمين المخزن",
+    "name_en": "Stock Clerk",
+    "suggested_roles": [
+      "storekeeper"
+    ]
+  }
+]

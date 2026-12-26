@@ -1,0 +1,45 @@
+{
+  "id": "fashion",
+  "family": "commerce",
+  "order": 38,
+  "offered": false,
+  "name": "محل ملابس",
+  "name_en": "Fashion retail",
+  "description": "ملابس رجالي وحريمي وأطفال: كاشير ومخزون القطع، وموقع بيستقبل الطلبات بمراحلها",
+  "branding": {
+    "themes": [
+      "rose",
+      "grape",
+      "slate"
+    ],
+    "fonts": {
+      "body": "Tajawal",
+      "display": "Cairo"
+    },
+    "note": "أناقة هادية تخلّي القطع هي اللي تتكلم."
+  },
+  "modules": [
+    "pos",
+    "inventory",
+    "sales",
+    "purchases",
+    "finance",
+    "hr",
+    "website",
+    "site"
+  ],
+  "variants": {
+    "inventory": "fashion",
+    "site": "fashion"
+  },
+  "optional": [],
+  "terms": {
+    "item": "قطعة",
+    "items": "قطع",
+    "collection": "تشكيلة"
+  },
+  "positions": [],
+  "settings": {
+    "site.order_code": "ORD-{seq5}"
+  }
+}

@@ -95,7 +95,8 @@
   "variants": [
     "standard",
     "pharmacy",
-    "electronics"
+    "electronics",
+    "fashion"
   ],
   "forms": {
     "product": {

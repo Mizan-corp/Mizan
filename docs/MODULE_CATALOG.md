@@ -141,6 +141,12 @@ Turns on: `events`, `pos`, `finance`, `operations`.
 | `tickets` | Tickets, capacity, scanning, pricing, refunds | *planned* |  |
 | `venues` | Event scheduling and venues | *planned* |  |
 
+## Fashion retail (`fashion`, commerce)
+
+ملابس رجالي وحريمي وأطفال: كاشير ومخزون القطع، وموقع بيستقبل الطلبات بمراحلها
+
+Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `website`, `site`. Adapts: `inventory`, `site`.
+
 ## Food Mfg (`food`, industry)
 
 وصفات وخلطات، تتبع تشغيلات، صلاحيات، ورقابة سلامة الغذاء
