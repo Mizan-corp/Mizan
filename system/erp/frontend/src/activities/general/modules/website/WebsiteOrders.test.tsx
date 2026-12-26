@@ -161,7 +161,7 @@ describe("WebsiteOrders", () => {
       state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
       state.updateStatus.mockRejectedValue(new SiteApiError(403, "ليس لديك صلاحية لهذه العملية"));
       render(<WebsiteOrders apiBase="/api" />);
-      fireEvent.change(await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" }), { target: { value: "cancelled" } });
+      fireEvent.change(await screen.findByRole("combobox", { name: "Order WEB-1001 status" }), { target: { value: "cancelled" } });
       const ask = await screen.findByRole("group", { name: "Cancel the order" });
       expect(within(ask).getByLabelText("Reason for cancelling (optional)")).toBeTruthy();
       fireEvent.click(within(ask).getByRole("button", { name: "Yes, cancel it" }));
@@ -319,7 +319,7 @@ describe("WebsiteOrders", () => {
       state.listOrders.mockResolvedValue({ items: [{ ...order, moves: [{ id: "confirmed", how: "forward" }, { id: "cancelled", how: "cancel" }] }],
         page: 1, page_size: 50, statuses: STATUSES, stages });
       render(<WebsiteOrders apiBase="/api" />);
-      const select = (await screen.findByRole("combobox", { name: "حالة الطلب WEB-1001" })) as HTMLSelectElement;
+      const select = (await screen.findByRole("combobox", { name: "Order WEB-1001 status" })) as HTMLSelectElement;
       // A stage with no English name keeps its Arabic one.
       expect(Array.from(select.options).map((o) => o.text)).toEqual(["New", "Accepted", "ملغي"]);
     } finally {
@@ -390,6 +390,32 @@ describe("WebsiteOrders", () => {
     }
   });
 
+  // sf10: a move's time was written in Arabic-Indic digits («٢٦‏/١٢‏/٢٠٢٦، ٤:٤٠ ص») beside the start
+  // line's Latin ones. Both are written the same way now: Latin digits, the screen's language and the
+  // workspace's time zone.
+  it.each([
+    ["ar", "تفاصيل الطلب WEB-1001", "سجل المراحل", "صاحب المحل · 26 ديسمبر 2026، 12:40 م", "سجل المراحل بيبدأ من 25 ديسمبر 2026، 1:14 م"],
+    ["en", "Order WEB-1001 details", "Stage history", "صاحب المحل · 26 December 2026, 12:40 PM", "Stage history starts 25 December 2026, 1:14 PM"],
+  ] as const)("writes a move's time like the line where the history starts (%s)", async (lang, open, list, when, starts) => {
+    setUILang(lang);
+    try {
+      state.listOrders.mockResolvedValue({ items: [{ ...order, status: "cancelled", moves: [] }], page: 1, page_size: 50, statuses: STATUSES });
+      state.history.mockResolvedValue({ since: "2026-12-25T10:14:00+00:00", older: true, time_zone: "Asia/Riyadh", items: [
+        { to: "cancelled", from: "pending", name: "ملغي", name_en: "Cancelled", public_note: null, internal_note: null,
+          user_name: "صاحب المحل", at: "2026-12-26T09:40:00+00:00" },
+      ] });
+      render(<WebsiteOrders apiBase="/api" />);
+      fireEvent.click(await screen.findByRole("button", { name: open }));
+      const moves = await screen.findByRole("list", { name: list });
+      const line = within(moves).getByText(/صاحب المحل/);
+      expect(line.textContent).toBe(when);
+      expect(line.textContent).not.toMatch(/[\u0660-\u0669]/);
+      expect(screen.getByText(starts)).toBeTruthy();
+    } finally {
+      setUILang("ar");
+    }
+  });
+
   it("points the history's arrow the way the move went in English too", async () => {
     setUILang("en");
     try {
@@ -402,11 +428,51 @@ describe("WebsiteOrders", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Order WEB-1001 details" }));
       const moves = await screen.findByRole("list", { name: "Stage history" });
       const move = within(moves).getAllByRole("listitem")[0];
-      expect(move.textContent).toContain("جديد → ملغي");
+      // The stage names are English too (E1-06b); before, only the arrow was.
+      expect(move.textContent).toContain("New → Cancelled");
       expect(move.querySelector("[dir=ltr]")).toBeTruthy();
     } finally {
       setUILang("ar");
     }
+  });
+
+  // sf8 (English pass after #510): the server sends each line's and the zone's English name, and the
+  // ERP's list and details kept the Arabic ones on an English screen.
+  it("names the products and the zone in the screen's language", async () => {
+    const placed = { ...order, order_number: "ORD-2612-0001", delivery_type: "delivery", delivery_fee: "50.00",
+      zone_name: "داخل السويس", zone_name_en: "Inside Suez", delivery_address: "Suez, El Arbeen", items: [
+        { product_name: "ماوس لوجيتك B100 سلك", product_name_en: "Logitech B100 wired mouse", unit_price: "120.00",
+          quantity: 1, total_price: "120.00", notes: null },
+        // A product with no English name keeps its Arabic one.
+        { product_name: "كابل شاحن", product_name_en: null, unit_price: "40.00", quantity: 2, total_price: "80.00", notes: null },
+      ] };
+    const open = async () => {
+      const toggle = (await screen.findAllByRole("button", { name: /ORD-2612-0001/ })).find((b) => b.hasAttribute("aria-expanded"))!;
+      fireEvent.click(toggle);
+      return screen.findByRole("region", { name: /ORD-2612-0001/ });
+    };
+    state.listOrders.mockResolvedValue({ items: [placed], page: 1, page_size: 50, statuses: STATUSES });
+    state.history.mockResolvedValue({ items: [] });
+    setUILang("en");
+    try {
+      render(<WebsiteOrders apiBase="/api" />);
+      expect((await screen.findAllByText("Delivery to “Inside Suez”: 50 EGP")).length).toBeGreaterThan(0);
+      const details = await open();
+      expect(within(details).getByText("Logitech B100 wired mouse × 1")).toBeTruthy();
+      expect(within(details).getByText("كابل شاحن × 2")).toBeTruthy();
+      expect(within(details).getByText("Delivery to “Inside Suez”: 50 EGP")).toBeTruthy();
+      expect(details.textContent).not.toContain("ماوس لوجيتك");
+      expect(document.body.textContent).not.toContain("داخل السويس");
+    } finally {
+      setUILang("ar");
+    }
+    cleanup();
+
+    render(<WebsiteOrders apiBase="/api" />);
+    expect((await screen.findAllByText("توصيل لـ «داخل السويس»: 50 ج.م")).length).toBeGreaterThan(0);
+    const details = await open();
+    expect(within(details).getByText("ماوس لوجيتك B100 سلك × 1")).toBeTruthy();
+    expect(details.textContent).not.toContain("Logitech");
   });
 
   it("shows the empty state when there are no orders", async () => {

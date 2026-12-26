@@ -36,6 +36,7 @@
   "menu": [
     {
       "id": "helpdesk",
+      "label_en": "Services and support",
       "label": "الخدمات والدعم",
       "items": [
         {
@@ -45,10 +46,12 @@
     },
     {
       "id": "properties",
+      "label_en": "Properties and units",
       "label": "إدارة العقارات والوحدات",
       "items": [
         {
           "screen": "real_estate.rec",
+          "label_en": "Buildings and units dashboard",
           "label": "لوحة الأبراج والوحدات العقارية"
         },
         {
@@ -59,16 +62,19 @@
         },
         {
           "screen": "finance.customers",
+          "label_en": "Tenant directory and records",
           "label": "دليل المستأجرين وسجلاتهم"
         }
       ]
     },
     {
       "id": "rec_finance",
+      "label_en": "Finance and owner accounts",
       "label": "المالية وحسابات الملاك",
       "items": [
         {
           "screen": "finance.finance",
+          "label_en": "Cash box and rent cheques",
           "label": "الخزينة وحافظة شيكات الإيجار"
         },
         {
@@ -85,24 +91,29 @@
         },
         {
           "screen": "finance.suppliers",
+          "label_en": "Lift and facility maintenance companies",
           "label": "شركات صيانة المصاعد والمرافق"
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Owner statements and net income",
           "label": "كشوف حسابات الملاك وصافي الإيراد"
         }
       ]
     },
     {
       "id": "rec_admin",
+      "label_en": "Management and system",
       "label": "الإدارة والنظام",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Supervision and collection team",
           "label": "فريق الإشراف والتحصيل"
         },
         {
           "screen": "core.settings",
+          "label_en": "Property and commission settings",
           "label": "إعدادات العقارات والعمولات"
         }
       ]

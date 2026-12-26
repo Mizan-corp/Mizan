@@ -50,6 +50,7 @@
     {
       "id": "inventory.inventory",
       "path": "/inventory",
+      "label_en": "Stock and valuation",
       "label": "المخزون والتقييم",
       "icon": "Boxes",
       "permission": "inventory"
@@ -57,6 +58,7 @@
     {
       "id": "inventory.operations",
       "path": "/operations",
+      "label_en": "Stock operations",
       "label": "العمليات المخزنية",
       "icon": "ArrowLeftRight",
       "permission": "operations"
@@ -64,6 +66,7 @@
     {
       "id": "inventory.products",
       "path": "/products",
+      "label_en": "Products",
       "label": "المنتجات",
       "icon": "Package",
       "permission": "inventory"
@@ -71,6 +74,7 @@
     {
       "id": "inventory.purchases",
       "path": "/purchases",
+      "label_en": "Purchasing and supply",
       "label": "المشتريات والتوريد",
       "icon": "Truck",
       "permission": "purchases"

@@ -34,6 +34,8 @@ import { Badge } from "@/components/kit/badge";
 import { useModulesStore } from "@app/stores/modules";
 import { useTenantNav } from "@app/lib/tenant";
 import { sound } from "@/lib/sound";
+import { useErpText } from "@app/lib/erpStrings";
+import "./shellStrings";
 
 interface AppTile {
   id: string;
@@ -198,6 +200,7 @@ export function MizanAppLauncher() {
   const [search, setSearch] = useState("");
   const { activeModules, hasModule } = useModulesStore();
   const { tenantTo } = useTenantNav();
+  const { en, t, tf } = useErpText();
 
   // Filter apps installed in this tenant + core apps
   const installedApps = ALL_SYSTEM_APPS.filter(
@@ -221,7 +224,8 @@ export function MizanAppLauncher() {
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-lg border border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground transition"
-            title="تطبيقات ميزان (Mizan Apps Launcher)"
+            title={t("تطبيقات ميزان (Mizan Apps Launcher)")}
+            aria-label={t("تطبيقات ميزان (Mizan Apps Launcher)")}
           />
         }
       >
@@ -241,10 +245,10 @@ export function MizanAppLauncher() {
             </div>
             <div>
               <h3 className="text-xs font-bold text-foreground">
-                تطبيقات ميزان (Mizan Apps)
+                {t("تطبيقات ميزان (Mizan Apps)")}
               </h3>
               <p className="text-[10px] text-muted-foreground">
-                {installedApps.length} تطبيق مفعل في المنشأة
+                {tf("{n} تطبيق مفعل في المنشأة", { n: installedApps.length })}
               </p>
             </div>
           </div>
@@ -256,10 +260,11 @@ export function MizanAppLauncher() {
         {/* Quick Search inside Launcher */}
         <div className="px-3 pt-3">
           <div className="relative">
-            <Search className="absolute right-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Search className="absolute end-2.5 top-2.5 size-3.5 text-muted-foreground" />
             <input
               type="text"
-              placeholder="ابحث عن تطبيق أو قسم…"
+              placeholder={t("ابحث عن تطبيق أو قسم…")}
+              aria-label={t("ابحث عن تطبيق أو قسم…")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full rounded-xl border border-white/10 bg-white/5 py-1.5 pe-8 ps-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
@@ -288,11 +293,13 @@ export function MizanAppLauncher() {
                 </div>
                 <div className="w-full">
                   <div className="text-[11px] font-bold text-foreground truncate">
-                    {app.label.split(" ")[0]}
+                    {en ? app.labelEn : app.label.split(" ")[0]}
                   </div>
-                  <div className="text-[9px] text-muted-foreground truncate">
-                    {app.labelEn}
-                  </div>
+                  {!en && (
+                    <div className="text-[9px] text-muted-foreground truncate">
+                      {app.labelEn}
+                    </div>
+                  )}
                 </div>
               </Link>
             );
@@ -311,7 +318,7 @@ export function MizanAppLauncher() {
           >
             <div className="flex items-center gap-2">
               <Blocks className="size-4" />
-              <span>سوق التطبيقات والوحدات (App Store)</span>
+              <span>{t("سوق التطبيقات والوحدات (App Store)")}</span>
             </div>
             <ExternalLink className="size-3.5 opacity-70" />
           </Link>

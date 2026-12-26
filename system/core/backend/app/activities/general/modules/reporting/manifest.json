@@ -27,6 +27,7 @@
     {
       "id": "reporting.reports",
       "path": "/reports",
+      "label_en": "Reports",
       "label": "التقارير",
       "icon": "ChartColumn",
       "permission": "reports"

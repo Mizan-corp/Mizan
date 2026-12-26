@@ -36,6 +36,7 @@
   "menu": [
     {
       "id": "helpdesk",
+      "label_en": "Services and support",
       "label": "الخدمات والدعم",
       "items": [
         {

@@ -122,7 +122,7 @@ describe("WebsiteCustomers", () => {
     setUILang("en");
     try {
       render(<WebsiteCustomers apiBase="/api" />);
-      fireEvent.click(await screen.findByRole("button", { name: "طلبات +201012345678" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Orders of +201012345678" }));
       expect(await screen.findByText("Accepted")).toBeTruthy();
     } finally {
       setUILang("ar");

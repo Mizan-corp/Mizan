@@ -18,7 +18,10 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
-import { iconFor, useRoleScreens } from "@app/lib/nav";
+import { iconFor, menuLabel, useRoleScreens } from "@app/lib/nav";
+import { useErpText } from "@app/lib/erpStrings";
+import { moneyEGP } from "@/lib/format";
+import "./shellStrings";
 import { Dialog, DialogContent, DialogTitle } from "@/components/kit/dialog";
 import { Kbd } from "@/components/kit/kbd";
 import { sound } from "@/lib/sound";
@@ -42,6 +45,7 @@ export function useHotkeySearch(open: () => void) {
 /** Where the workspace stands: trial days, a paid period about to end, or read-only (#66). */
 export function TrialBanner() {
   const { tenant } = useAuth();
+  const { t, tf } = useErpText();
   if (!tenant) return null;
   const end = tenant.plan === "trial" ? tenant.trial_ends_at : tenant.paid_until;
   if (!end) return null;
@@ -55,15 +59,17 @@ export function TrialBanner() {
         <span className="font-bold flex items-center gap-1.5">
           <span aria-hidden>⚠️</span>
           <span>
-            {isTrial ? "انتهت الفترة التجريبية" : "انتهت فترة الاشتراك"} لمساحة العمل «{tenant.name}» — وضع القراءة فقط
+            {tf(isTrial ? "انتهت الفترة التجريبية لمساحة العمل «{name}» — وضع القراءة فقط"
+              : "انتهت فترة الاشتراك لمساحة العمل «{name}» — وضع القراءة فقط", { name: tenant.name })}
           </span>
         </span>
         <span className="text-xs text-muted-foreground">
-          بياناتك محفوظة ويمكن عرضها وتصديرها، لكن لا يمكن إضافة أو تعديل شيء حتى {isTrial ? "الاشتراك" : "التجديد"} من لوحة المالك.
+          {t(isTrial ? "بياناتك محفوظة ويمكن عرضها وتصديرها، لكن لا يمكن إضافة أو تعديل شيء حتى الاشتراك من لوحة المالك."
+            : "بياناتك محفوظة ويمكن عرضها وتصديرها، لكن لا يمكن إضافة أو تعديل شيء حتى التجديد من لوحة المالك.")}
         </span>
         <Link to="/pricing" className="inline-flex items-center gap-1 font-bold text-primary underline hover:opacity-90">
-          {isTrial ? "اختر باقتك" : "جدّد الاشتراك"}
-          <ArrowLeft className="size-4" aria-hidden />
+          {t(isTrial ? "اختر باقتك" : "جدّد الاشتراك")}
+          <ArrowLeft className="size-4 ltr:rotate-180" aria-hidden />
         </Link>
       </div>
     );
@@ -74,11 +80,11 @@ export function TrialBanner() {
     return (
       <div role="status" className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
         <span>
-          <strong className="font-bold">ينتهي الاشتراك</strong> خلال <span className="num font-bold">{days}</span> يوم — بعدها تصبح «{tenant.name}» للقراءة فقط
+          <strong className="font-bold">{t("ينتهي الاشتراك")}</strong> {tf("خلال {days} يوم — بعدها تصبح «{name}» للقراءة فقط", { days, name: tenant.name })}
         </span>
         <Link to="/pricing" className="inline-flex items-center gap-1 font-bold text-primary hover:underline">
-          جدّد الآن
-          <ArrowLeft className="size-4" aria-hidden />
+          {t("جدّد الآن")}
+          <ArrowLeft className="size-4 ltr:rotate-180" aria-hidden />
         </Link>
       </div>
     );
@@ -87,12 +93,11 @@ export function TrialBanner() {
   return (
     <div className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-primary/20 bg-primary/10 px-4 py-2 text-sm">
       <span>
-        <strong className="font-bold">تجربة مجانية</strong> — باقي{" "}
-        <span className="num font-bold">{days}</span> يوم على «{tenant.name}»
+        <strong className="font-bold">{t("تجربة مجانية")}</strong> — {tf("باقي {days} يوم على «{name}»", { days, name: tenant.name })}
       </span>
       <Link to="/pricing" className="inline-flex items-center gap-1 font-bold text-primary hover:underline">
-        فعّل خطتك الآن
-        <ArrowLeft className="size-4" aria-hidden />
+        {t("فعّل خطتك الآن")}
+        <ArrowLeft className="size-4 ltr:rotate-180" aria-hidden />
       </Link>
     </div>
   );
@@ -127,6 +132,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { can, tenant } = useAuth();
   const { hasModule } = useModulesStore();
   const nav = useNavigate();
+  const { locale, t, tf } = useErpText();
   const [q, setQ] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -172,8 +178,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       ? [
           {
             id: "act-new-clinic-appt",
-            label: "حجز موعد كشف جديد",
-            hint: "العيادات والمواعيد",
+            label: t("حجز موعد كشف جديد"),
+            hint: t("العيادات والمواعيد"),
             kbd: "F2",
             group: "action",
             icon: <Calendar className="size-4 text-teal-400" />,
@@ -181,8 +187,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           },
           {
             id: "act-new-clinic-patient",
-            label: "فتح ملف مريض جديد (EMR)",
-            hint: "سجل المرضى",
+            label: t("فتح ملف مريض جديد (EMR)"),
+            hint: t("سجل المرضى"),
             kbd: "N",
             group: "action",
             icon: <Users className="size-4 text-teal-400" />,
@@ -190,8 +196,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           },
           {
             id: "act-new-clinic-shift",
-            label: "نوبتجيات الكادر الطبي",
-            hint: "مناوبات الأطباء والتمريض",
+            label: t("نوبتجيات الكادر الطبي"),
+            hint: t("مناوبات الأطباء والتمريض"),
             kbd: "S",
             group: "action",
             icon: <Clock className="size-4 text-amber-500" />,
@@ -201,8 +207,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       : [
           {
             id: "act-new-sale",
-            label: "فاتورة بيع جديدة",
-            hint: "نقطة البيع السريعة",
+            label: t("فاتورة بيع جديدة"),
+            hint: t("نقطة البيع السريعة"),
             kbd: "F2",
             group: "action",
             icon: <ShoppingCart className="size-4 text-primary" />,
@@ -210,8 +216,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           },
           {
             id: "act-new-product",
-            label: "إضافة صنف جديد",
-            hint: "الكتالوج",
+            label: t("إضافة صنف جديد"),
+            hint: t("الكتالوج"),
             kbd: "N",
             group: "action",
             icon: <Plus className="size-4 text-emerald-500" />,
@@ -219,8 +225,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           },
           {
             id: "act-new-shift",
-            label: "إدارة وردية الصندوق",
-            hint: "الورديات والخزائن",
+            label: t("إدارة وردية الصندوق"),
+            hint: t("الورديات والخزائن"),
             kbd: "S",
             group: "action",
             icon: <Clock className="size-4 text-amber-500" />,
@@ -228,8 +234,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           },
           {
             id: "act-sales-log",
-            label: "سجل الفواتير والمردودات",
-            hint: "المبيعات",
+            label: t("سجل الفواتير والمردودات"),
+            hint: t("المبيعات"),
             kbd: "V",
             group: "action",
             icon: <Receipt className="size-4 text-blue-500" />,
@@ -240,16 +246,16 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     if (hasModule("restaurant")) {
       list.push({
         id: "act-dining-tables",
-        label: "إدارة طاولات الصالة والضيافة",
-        hint: "المطاعم والكافيهات",
+        label: t("إدارة طاولات الصالة والضيافة"),
+        hint: t("المطاعم والكافيهات"),
         group: "action",
         icon: <UtensilsCrossed className="size-4 text-amber-500" />,
         run: () => nav("/restaurant/tables"),
       });
       list.push({
         id: "act-kds-kitchen",
-        label: "شاشة تحضير المطبخ (KDS)",
-        hint: "المطاعم والكافيهات",
+        label: t("شاشة تحضير المطبخ (KDS)"),
+        hint: t("المطاعم والكافيهات"),
         group: "action",
         icon: <ChefHat className="size-4 text-amber-500" />,
         run: () => nav("/restaurant/kitchen"),
@@ -259,8 +265,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     if (hasModule("school")) {
       list.push({
         id: "act-school-students",
-        label: "شؤون الطلاب والأقساط الدراسية",
-        hint: "المدارس والأكاديميات",
+        label: t("شؤون الطلاب والأقساط الدراسية"),
+        hint: t("المدارس والأكاديميات"),
         group: "action",
         icon: <GraduationCap className="size-4 text-primary" />,
         run: () => nav("/school/students"),
@@ -272,15 +278,16 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       const Icon = iconFor(n.icon);
       list.push({
         id: `nav-${n.id}`,
-        label: n.label,
-        hint: n.path === "/" ? "صحيفة اليوم" : n.path.replace("/", ""),
+        label: menuLabel(n, locale),
+        hint: n.path === "/" ? t("صحيفة اليوم") : n.path.replace("/", ""),
         group: "nav",
         icon: <Icon className="size-4 text-muted-foreground" />,
         run: () => nav(n.path),
       });
     }
     return list;
-  }, [can, hasModule, nav, tenant?.sector, roleScreens]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [can, hasModule, nav, tenant?.sector, roleScreens, locale]);
 
   // Combine static and live search results
   const allResults = useMemo<PaletteAction[]>(() => {
@@ -297,7 +304,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         dynamicItems.push({
           id: `prod-${p.id}`,
           label: p.name,
-          hint: `${p.retail_price} ج.م ${p.barcode ? `· ${p.barcode}` : ""}`,
+          hint: `${moneyEGP(p.retail_price)} ${p.barcode ? `· ${p.barcode}` : ""}`,
           group: "product",
           icon: <Boxes className="size-4 text-primary" />,
           run: () => nav(`/products?search=${encodeURIComponent(p.name)}`),
@@ -311,7 +318,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         dynamicItems.push({
           id: `cust-${c.id}`,
           label: c.name,
-          hint: `رصيد: ${c.balance} ج.م`,
+          hint: tf("رصيد: {balance}", { balance: moneyEGP(c.balance) }),
           group: "customer",
           icon: <Users className="size-4 text-muted-foreground" />,
           run: () => nav(`/customers`),
@@ -332,7 +339,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         dynamicItems.push({
           id: `stu-${s.id}`,
           label: s.name,
-          hint: `طالب (${s.grade}) · متبقي: ${s.balance_due} ج.م`,
+          hint: tf("طالب ({grade}) · متبقي: {due}", { grade: s.grade, due: moneyEGP(s.balance_due) }),
           group: "student",
           icon: <GraduationCap className="size-4 text-primary" />,
           run: () => nav("/school/students"),
@@ -344,16 +351,16 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     if (Array.isArray(searchTables) && searchTables.length > 0) {
       const qLower = trimmed.toLowerCase();
       const matched = searchTables.filter(
-        (t) =>
-          `طاولة ${t.number}`.includes(qLower) ||
-          t.number.includes(qLower) ||
-          t.section?.toLowerCase().includes(qLower)
+        (tbl) =>
+          `طاولة ${tbl.number}`.includes(qLower) ||
+          tbl.number.includes(qLower) ||
+          tbl.section?.toLowerCase().includes(qLower)
       );
-      for (const t of matched.slice(0, 3)) {
+      for (const tbl of matched.slice(0, 3)) {
         dynamicItems.push({
-          id: `tbl-${t.id}`,
-          label: `طاولة رقم ${t.number} (${t.section})`,
-          hint: `سعة ${t.capacity} أفراد · ${t.status === "occupied" ? "مشغولة حالياً" : "متاحة"}`,
+          id: `tbl-${tbl.id}`,
+          label: tf("طاولة رقم {number} ({section})", { number: tbl.number, section: tbl.section }),
+          hint: tf("سعة {capacity} أفراد · {state}", { capacity: tbl.capacity, state: t(tbl.status === "occupied" ? "مشغولة حالياً" : "متاحة") }),
           group: "table",
           icon: <UtensilsCrossed className="size-4 text-amber-500" />,
           run: () => nav("/restaurant/tables"),
@@ -362,7 +369,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }
 
     return [...dynamicItems, ...items].slice(0, 14);
-  }, [staticItems, trimmed, searchProducts, searchCustomers, searchStudents, searchTables, nav]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staticItems, trimmed, searchProducts, searchCustomers, searchStudents, searchTables, nav, locale]);
 
   useEffect(() => {
     if (open) {
@@ -405,7 +413,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         className="top-[12%] translate-y-0 gap-0 overflow-hidden border border-border/80 bg-card p-0 shadow-2xl sm:max-w-xl dark:border-white/10 dark:bg-card/95 dark:backdrop-blur-xl"
         showCloseButton={false}
       >
-        <DialogTitle className="sr-only">لوحة الأوامر السريعة</DialogTitle>
+        <DialogTitle className="sr-only">{t("لوحة الأوامر السريعة")}</DialogTitle>
 
         {/* Input Bar */}
         <div className="flex h-14 items-center gap-3 border-b border-border/60 px-4">
@@ -415,8 +423,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="اكتب أمرًا، ابحث عن صنف، عميل، أو شاشة…"
-            aria-label="لوحة الأوامر"
+            placeholder={t("اكتب أمرًا، ابحث عن صنف، عميل، أو شاشة…")}
+            aria-label={t("لوحة الأوامر")}
             className="h-full w-full bg-transparent text-sm font-medium outline-none placeholder:text-muted-foreground/60"
           />
           {q && (
@@ -424,7 +432,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               onClick={() => setQ("")}
               className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
             >
-              مسح
+              {t("مسح")}
             </button>
           )}
           <Kbd className="hidden sm:inline-flex">ESC</Kbd>
@@ -434,8 +442,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         <div className="max-h-96 overflow-y-auto p-2" role="listbox">
           {allResults.length === 0 ? (
             <div className="py-10 text-center">
-              <p className="text-sm text-muted-foreground">لا توجد نتائج مطابقة لـ «{q}»</p>
-              <p className="mt-1 text-xs text-muted-foreground/60">جرّب البحث باسم الصنف، كود الباركود، أو الشاشة</p>
+              <p className="text-sm text-muted-foreground">{tf("لا توجد نتائج مطابقة لـ «{q}»", { q })}</p>
+              <p className="mt-1 text-xs text-muted-foreground/60">{t("جرّب البحث باسم الصنف، كود الباركود، أو الشاشة")}</p>
             </div>
           ) : (
             <ul className="flex flex-col gap-0.5">
@@ -472,16 +480,16 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         <div className="flex h-10 items-center justify-between border-t border-border/60 bg-muted/30 px-4 text-[11px] text-muted-foreground">
           <div className="flex items-center gap-3 font-mono">
             <span>
-              <Kbd className="me-1">↑↓</Kbd> للتنقل
+              <Kbd className="me-1">↑↓</Kbd> {t("للتنقل")}
             </span>
             <span>
-              <Kbd className="me-1">↵</Kbd> للاختيار
+              <Kbd className="me-1">↵</Kbd> {t("للاختيار")}
             </span>
             <span>
-              <Kbd className="me-1">ESC</Kbd> للإغلاق
+              <Kbd className="me-1">ESC</Kbd> {t("للإغلاق")}
             </span>
           </div>
-          <span className="font-semibold text-primary/80">ميزان · لوحة القيادة السريعة</span>
+          <span className="font-semibold text-primary/80">{t("ميزان · لوحة القيادة السريعة")}</span>
         </div>
       </DialogContent>
     </Dialog>

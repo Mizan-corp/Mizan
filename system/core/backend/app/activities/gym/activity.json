@@ -33,10 +33,12 @@
   "menu": [
     {
       "id": "fitness",
+      "label_en": "Gym floor and memberships",
       "label": "الصالة والاشتراكات",
       "items": [
         {
           "screen": "gym.gym",
+          "label_en": "Gym and members dashboard",
           "label": "لوحة تحكم الصالة والمشتركين"
         },
         {
@@ -50,34 +52,41 @@
         },
         {
           "screen": "pos.pos",
+          "label_en": "Gym café and supplements",
           "label": "كافيتيريا ومكملات الجيم"
         }
       ]
     },
     {
       "id": "gym_stock",
+      "label_en": "Supplements and stock",
       "label": "المكملات والمخزون",
       "items": [
         {
           "screen": "inventory.products",
+          "label_en": "Supplements, protein and drinks",
           "label": "المكملات والبروتين والمشروبات"
         },
         {
           "screen": "inventory.inventory",
+          "label_en": "Café and warehouse stock",
           "label": "مخزون الكافيتيريا والمستودع"
         }
       ]
     },
     {
       "id": "gym_finance",
+      "label_en": "Memberships and finance",
       "label": "الاشتراكات والمالية",
       "items": [
         {
           "screen": "pos.sales",
+          "label_en": "Membership and service invoices",
           "label": "فواتير الاشتراكات والخدمات"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash box and scheduled memberships",
           "label": "الخزينة والاشتراكات المجدولة"
         },
         {
@@ -94,24 +103,29 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Membership renewal reports",
           "label": "تقارير تجديد الاشتراكات"
         }
       ]
     },
     {
       "id": "gym_staff",
+      "label_en": "Trainers and management",
       "label": "المدربون والإدارة",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Trainers and front desk",
           "label": "المدربون وفريق الاستقبال"
         },
         {
           "screen": "pos.shifts",
+          "label_en": "Gym shifts",
           "label": "ورديات الصالة"
         },
         {
           "screen": "core.settings",
+          "label_en": "Membership plan settings",
           "label": "إعدادات باقات الاشتراكات"
         }
       ]

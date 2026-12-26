@@ -10,7 +10,8 @@ A community manifest (`manifest.json` at the root of a .mzm package):
    "kind": "community", "description": "...", "icon": "CalendarCheck",
    "entities": ["visit"],                       # entities/<id>.json
    "permissions": [{"id": "acme.visits.view", "name": "...", "name_en": "..."}],
-   "menu": [{"entity": "visit", "label": "الزيارات", "icon": "CalendarCheck", "permission": "acme.visits.view"}],
+   "menu": [{"entity": "visit", "label": "الزيارات", "label_en": "Visits", "icon": "CalendarCheck",
+             "permission": "acme.visits.view"}],
    "scopes": ["customers:read", "events:sale.confirmed"],
    "webhooks": {"url": "https://example.com/mizan", "events": ["sale.confirmed"]},
    "settings_schema": [...]}
@@ -127,6 +128,8 @@ def community_manifest_problems(m: dict, entity_ids: set[str] | None = None) -> 
             continue
         if not _text(item.get("label"), 64):
             p.append(f"menu item for {item['entity']} needs a label")
+        if item.get("label_en") is not None and not _text(item.get("label_en"), 64):
+            p.append(f"menu item for {item['entity']}: label_en up to 64 characters")
         if item.get("permission") is not None and item["permission"] not in perm_ids:
             p.append(f"menu item for {item['entity']}: permission {item['permission']} isn't declared")
 

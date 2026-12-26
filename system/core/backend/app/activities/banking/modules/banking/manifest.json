@@ -22,6 +22,7 @@
     {
       "id": "banking.bnk",
       "path": "/bnk",
+      "label_en": "Banks and financial institutions",
       "label": "البنوك والمؤسسات المصرفية",
       "icon": "Landmark",
       "permission": "finance"

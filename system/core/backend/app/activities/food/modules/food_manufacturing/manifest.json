@@ -32,6 +32,7 @@
     {
       "id": "food_manufacturing.fod",
       "path": "/fod",
+      "label_en": "Food manufacturing (HACCP)",
       "label": "الصناعات الغذائية (HACCP)",
       "icon": "Utensils",
       "permission": "operations"
@@ -39,6 +40,7 @@
     {
       "id": "food_manufacturing.fod_bom",
       "path": "/fod?tab=bom",
+      "label_en": "Bill of materials (BOM)",
       "label": "شجرة المنتج والخامات (BOM)",
       "icon": "Boxes",
       "permission": "operations"
@@ -46,6 +48,7 @@
     {
       "id": "food_manufacturing.fod_mrp",
       "path": "/fod?tab=mrp",
+      "label_en": "Material requirements planning (MRP)",
       "label": "تخطيط متطلبات المواد (MRP)",
       "icon": "ArrowLeftRight",
       "permission": "operations"

@@ -53,6 +53,7 @@
     {
       "id": "pharmacy.pharmacy",
       "path": "/pharmacy",
+      "label_en": "Pharmacy and prescriptions",
       "label": "الصيدلية والروشتات",
       "icon": "Pill",
       "permission": "pos"

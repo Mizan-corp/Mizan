@@ -43,6 +43,9 @@ def developer(name: str = "acme"):
 
 def test_a_good_module_has_no_problems():
     assert community_manifest_problems(MANIFEST, {"visit"}) == []
+    # A menu item names itself in English too (E1-06b), for the app in English.
+    english = {**MANIFEST, "menu": [{**MANIFEST["menu"][0], "label_en": "Visits"}]}
+    assert community_manifest_problems(english, {"visit"}) == []
     assert entity_problems(VISIT, {"visit"}, set(MANIFEST["scopes"])) == []
 
 
@@ -55,6 +58,8 @@ def test_a_good_module_has_no_problems():
     ({"scopes": ["customers:read"]}, "needs the scope events:sale.confirmed"),
     ({"router": "x.py"}, "'router' isn't allowed"),
     ({"permissions": [{"id": "other.view", "name": "x", "name_en": "x"}]}, "must start with the module id"),
+    ({"menu": [{"entity": "visit", "label": "الزيارات", "label_en": 7}]}, "label_en up to 64 characters"),
+    ({"menu": [{"entity": "visit", "label": "الزيارات", "label_en": "x" * 65}]}, "label_en up to 64 characters"),
 ])
 def test_manifest_problems(change, expected):
     problems = community_manifest_problems({**MANIFEST, **change}, {"visit"})

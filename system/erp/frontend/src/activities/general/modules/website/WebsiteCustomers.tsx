@@ -19,9 +19,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/kit/table";
+import { money, orderDate, statusLabel } from "./WebsiteOrders";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
-import { money, orderDate } from "./WebsiteOrders";
-import { stageLabel } from "./stageNames";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import { inLang } from "./websiteStrings";
 import {
   createSiteCustomersClient,
   type PendingCode,
@@ -32,11 +33,12 @@ import type { OrderStage, SiteOrder } from "./siteOrders";
 
 function remainingLabel(code: PendingCode, elapsedSeconds: number): string {
   const left = Math.max(0, code.seconds_left - elapsedSeconds);
-  if (left === 0) return "انتهى";
+  if (left === 0) return t("انتهى");
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 
 export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
+  useUILang();
   const [codes, setCodes] = useState<PendingCode[]>([]);
   const [customers, setCustomers] = useState<SiteCustomerRow[]>([]);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
@@ -115,13 +117,12 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
   const isEmpty = status === "ready" && codes.length === 0 && customers.length === 0;
 
   return (
-    <section aria-label="حسابات العملاء" className="flex flex-col gap-3">
+    <section aria-label={t("حسابات العملاء")} className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">حسابات العملاء</h2>
+          <h2 className="text-lg font-semibold">{t("حسابات العملاء")}</h2>
           <p className="text-muted-foreground text-sm">
-            دخول العميل بالموبايل وكود لمرة واحدة. الأكواد تحت بتتقرا للعميل بنفسك - ده المسار
-            المؤقت لحد ما إرسال واتساب يشتغل.
+            {t("دخول العميل بالموبايل وكود لمرة واحدة. الأكواد تحت بتتقرا للعميل بنفسك - ده المسار المؤقت لحد ما إرسال واتساب يشتغل.")}
           </p>
         </div>
         <Button
@@ -132,18 +133,18 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
           disabled={status === "loading"}
         >
           <RefreshCw data-icon="inline-start" />
-          تحديث
+          {t("تحديث")}
         </Button>
       </div>
 
       {sender ? (
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={sender.ready ? "success" : "warning"}>
-            {sender.channel === "whatsapp"
+            {t(sender.channel === "whatsapp"
               ? sender.ready
                 ? "واتساب متصل"
                 : "واتساب مش متصل - الأكواد هنا بس"
-              : "المسار المؤقت: الأكواد بتظهر هنا"}
+              : "المسار المؤقت: الأكواد بتظهر هنا")}
           </Badge>
           {sender.channel === "whatsapp" && !sender.ready && sender.state ? (
             <span className="text-muted-foreground text-xs" dir="ltr">
@@ -157,22 +158,22 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
         status={status}
         isEmpty={isEmpty}
         onRetry={() => void load()}
-        emptyTitle="لسه مفيش حسابات عملاء"
-        emptyDescription="لما عميل يطلب كود دخول، الكود هيظهر هنا تقراه له، وبعد ما يدخل هيظهر في قايمة العملاء."
+        emptyTitle={t("لسه مفيش حسابات عملاء")}
+        emptyDescription={t("لما عميل يطلب كود دخول، الكود هيظهر هنا تقراه له، وبعد ما يدخل هيظهر في قايمة العملاء.")}
       >
         {codes.length > 0 ? (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-              <h3 className="text-base font-semibold">أكواد الدخول المستنية</h3>
-              <Badge variant="warning">مؤقت</Badge>
+              <h3 className="text-base font-semibold">{t("أكواد الدخول المستنية")}</h3>
+              <Badge variant="warning">{t("مؤقت")}</Badge>
             </div>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>الموبايل</TableHead>
-                  <TableHead>الكود</TableHead>
-                  <TableHead>باقي</TableHead>
-                  <TableHead>محاولات</TableHead>
+                  <TableHead>{inLang("الموبايل", "Mobile")}</TableHead>
+                  <TableHead>{t("الكود")}</TableHead>
+                  <TableHead>{t("باقي")}</TableHead>
+                  <TableHead>{t("محاولات")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -202,15 +203,15 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
 
         {customers.length > 0 ? (
           <div className="mt-4 flex flex-col gap-2">
-            <h3 className="text-base font-semibold">العملاء</h3>
+            <h3 className="text-base font-semibold">{t("العملاء")}</h3>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>العميل</TableHead>
-                  <TableHead>الموبايل</TableHead>
-                  <TableHead>الطلبات</TableHead>
-                  <TableHead>آخر طلب</TableHead>
-                  <TableHead className="text-end">تفاصيل</TableHead>
+                  <TableHead>{t("العميل")}</TableHead>
+                  <TableHead>{inLang("الموبايل", "Mobile")}</TableHead>
+                  <TableHead>{t("الطلبات")}</TableHead>
+                  <TableHead>{t("آخر طلب")}</TableHead>
+                  <TableHead className="text-end">{t("تفاصيل")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -262,10 +263,10 @@ function CustomerRows({
             type="button"
             variant="ghost"
             size="sm"
-            aria-label={`طلبات ${customer.phone_e164}`}
+            aria-label={tf("طلبات {phone}", { phone: customer.phone_e164 })}
             onClick={onToggle}
           >
-            {open ? "إخفاء" : "الطلبات"}
+            {t(open ? "إخفاء" : "الطلبات")}
           </Button>
         </TableCell>
       </TableRow>
@@ -273,9 +274,9 @@ function CustomerRows({
         <TableRow>
           <TableCell colSpan={5}>
             {ordersStatus === "loading" ? (
-              <span className="text-muted-foreground text-sm">بيتحمّل الطلبات...</span>
+              <span className="text-muted-foreground text-sm">{t("بيتحمّل الطلبات...")}</span>
             ) : ordersStatus === "error" ? (
-              <span className="text-destructive-ink text-sm">تعذّر تحميل طلبات العميل</span>
+              <span className="text-destructive-ink text-sm">{t("تعذّر تحميل طلبات العميل")}</span>
             ) : orders && orders.length > 0 ? (
               <ul className="flex flex-col gap-1 text-sm">
                 {orders.map((order) => (
@@ -285,12 +286,12 @@ function CustomerRows({
                     </span>
                     <span className="text-muted-foreground">{orderDate(order.created_at)}</span>
                     <span>{money(order.total_amount, lang)}</span>
-                    <Badge variant="secondary">{stageLabel(stages, order.status, lang)}</Badge>
+                    <Badge variant="secondary">{statusLabel(order.status, stages, lang)}</Badge>
                   </li>
                 ))}
               </ul>
             ) : (
-              <span className="text-muted-foreground text-sm">مفيش طلبات على الرقم ده</span>
+              <span className="text-muted-foreground text-sm">{t("مفيش طلبات على الرقم ده")}</span>
             )}
           </TableCell>
         </TableRow>

@@ -22,6 +22,7 @@
     {
       "id": "insurance.ins",
       "path": "/ins",
+      "label_en": "Insurance and claims",
       "label": "التأمين وإدارة المطالبات",
       "icon": "Shield",
       "permission": "finance"

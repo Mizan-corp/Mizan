@@ -57,11 +57,13 @@
     {
       "id": "helpdesk.catalog",
       "path": "/helpdesk",
+      "label_en": "Help desk and support",
       "label": "مكتب الخدمات والدعم",
       "icon": "Headset",
       "permission": "helpdesk:view|helpdesk:work:view",
       "group": {
         "id": "helpdesk",
+        "label_en": "Services and support",
         "label": "الخدمات والدعم"
       }
     }

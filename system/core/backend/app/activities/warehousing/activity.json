@@ -33,38 +33,46 @@
   "menu": [
     {
       "id": "freight_ops",
+      "label_en": "Warehouses and logistics",
       "label": "المستودعات والخدمات اللوجستية",
       "items": [
         {
           "screen": "wms.wms",
+          "label_en": "Warehouse and storage dashboard (3PL)",
           "label": "لوحة المستودع والتخزين (3PL)"
         },
         {
           "screen": "pos.sales",
+          "label_en": "Shipping and handling invoices",
           "label": "فواتير الشحن والمناولة"
         },
         {
           "screen": "finance.customers",
+          "label_en": "Shipping and storage customers",
           "label": "عملاء الشحن والتخزين"
         }
       ]
     },
     {
       "id": "freight_stock",
+      "label_en": "Stock and storage locations",
       "label": "المخزون ومواقع التخزين",
       "items": [
         {
           "screen": "inventory.inventory",
+          "label_en": "Stock and bin locations",
           "label": "المخزون ومواقع الرفوف (Bins)"
         }
       ]
     },
     {
       "id": "freight_finance",
+      "label_en": "Finance and transport costs",
       "label": "المالية وتكاليف النقل",
       "items": [
         {
           "screen": "finance.finance",
+          "label_en": "Cash boxes, fuel and road expenses",
           "label": "الخزائن وتكاليف الوقود ومصاريف الطرق"
         },
         {
@@ -81,20 +89,24 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Daily shipment and route reports",
           "label": "تقارير الشحنات والمسارات اليومية"
         }
       ]
     },
     {
       "id": "freight_admin",
+      "label_en": "Drivers and operations",
       "label": "السائقون والتشغيل",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Truck drivers and loaders",
           "label": "سائقو الشاحنات وعمال التحميل"
         },
         {
           "screen": "core.settings",
+          "label_en": "Delivery area and pricing settings",
           "label": "إعدادات مناطق التوصيل والتسعير"
         }
       ]

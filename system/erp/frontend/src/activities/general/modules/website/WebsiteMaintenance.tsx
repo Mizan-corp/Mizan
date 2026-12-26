@@ -34,7 +34,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/kit/table";
+import { getUILang, useUILang } from "@app/platform/site/studio/uiStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { createSiteMaintenanceClient, type MaintenanceRequest } from "./siteMaintenance";
+import { inLang } from "./websiteStrings";
 
 // The ladder the visitor sees (app/platform/site/render.py TRACK_STEP_LABELS, ar).
 const STEP_LABELS: Record<string, string> = {
@@ -69,7 +72,7 @@ const STEP_BADGE: Record<string, "secondary" | "outline" | "warning" | "info" | 
 };
 
 function stepLabel(key: string): string {
-  return STEP_LABELS[key] ?? key;
+  return t(STEP_LABELS[key] ?? key);
 }
 
 function badgeVariant(key: string) {
@@ -83,11 +86,13 @@ function updatedLabel(iso: string | null): string {
   const today = new Date();
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((startOf(today) - startOf(d)) / 86_400_000);
+  // Latin digits in both languages, like the ERP's other dates (lib/format).
+  const locale = getUILang() === "en" ? "en-GB" : "ar-EG-u-nu-latn";
   if (days === 0) {
-    return `اليوم ${d.toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" })}`;
+    return tf("اليوم {time}", { time: d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }) });
   }
-  if (days === 1) return "أمس";
-  return d.toLocaleDateString("ar-EG", { day: "numeric", month: "long" });
+  if (days === 1) return t("أمس");
+  return d.toLocaleDateString(locale, { day: "numeric", month: "long" });
 }
 
 function currentKey(row: MaintenanceRequest): string {
@@ -95,6 +100,8 @@ function currentKey(row: MaintenanceRequest): string {
 }
 
 export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
+  const lang = useUILang();
+  const dir = lang === "en" ? "ltr" : "rtl";
   const [rows, setRows] = useState<MaintenanceRequest[] | null>(null);
   const [steps, setSteps] = useState<string[]>([]);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
@@ -159,7 +166,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
       setCreateOpen(false);
       await load();
     } catch (err) {
-      setCreateError(err instanceof Error && err.message ? err.message : "تعذر إنشاء الطلب");
+      setCreateError(err instanceof Error && err.message ? err.message : t("تعذر إنشاء الطلب"));
     } finally {
       setCreateBusy(false);
     }
@@ -196,7 +203,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
       setRows((prev) => (prev ?? []).map((r) => (r.id === out.item.id ? out.item : r)));
       setStepTarget(null);
     } catch (err) {
-      setStepError(err instanceof Error && err.message ? err.message : "تعذر حفظ المرحلة");
+      setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
     } finally {
       setStepBusy(false);
       setSavingId(null);
@@ -218,7 +225,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
       setRows((prev) => (prev ?? []).map((r) => (r.id === out.item.id ? out.item : r)));
       setCancelTarget(null);
     } catch (err) {
-      setCancelError(err instanceof Error && err.message ? err.message : "تعذر إلغاء الطلب");
+      setCancelError(err instanceof Error && err.message ? err.message : t("تعذر إلغاء الطلب"));
     } finally {
       setCancelBusy(false);
       setSavingId(null);
@@ -227,24 +234,24 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
 
   const ladder = steps.length ? steps : Object.keys(STEP_LABELS).filter((k) => k !== "cancelled");
   const chipFilters: { value: string; label: string }[] = [
-    { value: "all", label: "الكل" },
-    ...ladder.map((key, index) => ({ value: String(index), label: STEP_CHIPS[key] ?? key })),
-    { value: "cancelled", label: STEP_CHIPS.cancelled },
+    { value: "all", label: t("الكل") },
+    ...ladder.map((key, index) => ({ value: String(index), label: t(STEP_CHIPS[key] ?? key) })),
+    { value: "cancelled", label: t(STEP_CHIPS.cancelled) },
   ];
 
   return (
-    <section aria-label="الصيانة" className="website-maint flex flex-col gap-3">
+    <section aria-label={t("الصيانة")} className="website-maint flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">الصيانة</h2>
+          <h2 className="text-lg font-semibold">{t("الصيانة")}</h2>
           <p className="text-muted-foreground text-sm">
-            تتبع أجهزة العملاء. كل طلب ليه كود تتبع بيدخله العميل مع رقمه في الموقع.
+            {t("تتبع أجهزة العملاء. كل طلب ليه كود تتبع بيدخله العميل مع رقمه في الموقع.")}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button type="button" size="sm" onClick={openCreate}>
             <Plus data-icon="inline-start" />
-            طلب جديد
+            {inLang("طلب جديد", "New request")}
           </Button>
           <Button
             type="button"
@@ -254,12 +261,12 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
             disabled={status === "loading"}
           >
             <RefreshCw data-icon="inline-start" />
-            تحديث
+            {t("تحديث")}
           </Button>
         </div>
       </div>
 
-      <div className="website-maint-chips" role="group" aria-label="فلتر المرحلة">
+      <div className="website-maint-chips" role="group" aria-label={t("فلتر المرحلة")}>
         {chipFilters.map((chip) => (
           <button
             key={chip.value}
@@ -278,8 +285,8 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="ابحث بالكود أو الرقم أو الجهاز"
-          aria-label="ابحث بالكود أو الرقم أو الجهاز"
+          placeholder={t("ابحث بالكود أو الرقم أو الجهاز")}
+          aria-label={t("ابحث بالكود أو الرقم أو الجهاز")}
         />
       </div>
 
@@ -287,18 +294,18 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
         status={status}
         isEmpty={status === "ready" && !rows?.length}
         onRetry={() => void load()}
-        emptyTitle="لسه مفيش طلبات صيانة"
-        emptyDescription="أول ما تستلم جهاز، اعمل طلب من «طلب جديد» وهيظهر هنا بكود تتبع."
+        emptyTitle={t("لسه مفيش طلبات صيانة")}
+        emptyDescription={t("أول ما تستلم جهاز، اعمل طلب من «طلب جديد» وهيظهر هنا بكود تتبع.")}
       >
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>الكود</TableHead>
-              <TableHead>العميل</TableHead>
-              <TableHead>الجهاز</TableHead>
-              <TableHead>المرحلة</TableHead>
-              <TableHead>آخر تحديث</TableHead>
-              <TableHead className="text-end">إجراءات</TableHead>
+              <TableHead>{t("الكود")}</TableHead>
+              <TableHead>{t("العميل")}</TableHead>
+              <TableHead>{t("الجهاز")}</TableHead>
+              <TableHead>{t("المرحلة")}</TableHead>
+              <TableHead>{t("آخر تحديث")}</TableHead>
+              <TableHead className="text-end">{t("إجراءات")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -333,9 +340,9 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                           size="sm"
                           disabled={savingId === row.id}
                           onClick={() => openStep(row)}
-                          aria-label={`تغيير مرحلة ${row.tracking_code}`}
+                          aria-label={tf("تغيير مرحلة {code}", { code: row.tracking_code })}
                         >
-                          تغيير المرحلة
+                          {t("تغيير المرحلة")}
                         </Button>
                         <Button
                           type="button"
@@ -346,9 +353,9 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                             setCancelTarget(row);
                             setCancelError("");
                           }}
-                          aria-label={`إلغاء الطلب ${row.tracking_code}`}
+                          aria-label={tf("إلغاء الطلب {code}", { code: row.tracking_code })}
                         >
-                          إلغاء الطلب
+                          {t("إلغاء الطلب")}
                         </Button>
                       </div>
                     )}
@@ -362,14 +369,14 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
 
       {/* Create ------------------------------------------------------------ */}
       <Dialog open={createOpen} onOpenChange={(open) => !open && setCreateOpen(false)}>
-        <DialogContent dir="rtl" className="text-right sm:max-w-md">
+        <DialogContent dir={dir} className="text-start sm:max-w-md">
           <form onSubmit={submitCreate} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>طلب صيانة جديد</DialogTitle>
+              <DialogTitle>{t("طلب صيانة جديد")}</DialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-3">
               <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-name">
-                <span>اسم العميل</span>
+                <span>{t("اسم العميل")}</span>
                 <Input
                   id="maint-name"
                   value={draft.customer_name}
@@ -378,7 +385,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                 />
               </label>
               <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-phone">
-                <span>رقم التليفون</span>
+                <span>{t("رقم التليفون")}</span>
                 <Input
                   id="maint-phone"
                   dir="ltr"
@@ -389,17 +396,17 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                 />
               </label>
               <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-device">
-                <span>الجهاز</span>
+                <span>{t("الجهاز")}</span>
                 <Input
                   id="maint-device"
                   value={draft.device_label}
                   onChange={(e) => setDraft((d) => ({ ...d, device_label: e.target.value }))}
-                  placeholder="مثال: HP EliteBook 840"
+                  placeholder={t("مثال: HP EliteBook 840")}
                   autoComplete="off"
                 />
               </label>
               <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-fault">
-                <span>العطل</span>
+                <span>{t("العطل")}</span>
                 <Textarea
                   id="maint-fault"
                   rows={3}
@@ -408,7 +415,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                 />
               </label>
               <p className="text-muted-foreground text-xs">
-                هيتعمل كود تتبع بلحاله بعد الإنشاء (مثال: MNT-7K3Q9X2M).
+                {t("هيتعمل كود تتبع بلحاله بعد الإنشاء (مثال: MNT-7K3Q9X2M).")}
               </p>
               {createError && (
                 <p role="alert" className="text-destructive-ink text-sm">
@@ -418,10 +425,10 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                إلغاء
+                {t("إلغاء")}
               </Button>
               <Button type="submit" disabled={!draftValid || createBusy}>
-                {createBusy ? "جارٍ الإنشاء..." : "إنشاء الطلب"}
+                {t(createBusy ? "جارٍ الإنشاء..." : "إنشاء الطلب")}
               </Button>
             </DialogFooter>
           </form>
@@ -430,10 +437,10 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
 
       {/* Change step ------------------------------------------------------- */}
       <Dialog open={!!stepTarget} onOpenChange={(open) => !open && setStepTarget(null)}>
-        <DialogContent dir="rtl" className="text-right sm:max-w-md">
+        <DialogContent dir={dir} className="text-start sm:max-w-md">
           <form onSubmit={submitStep} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>تغيير مرحلة الطلب</DialogTitle>
+              <DialogTitle>{t("تغيير مرحلة الطلب")}</DialogTitle>
               <DialogDescription dir="ltr" className="text-start">
                 {stepTarget ? `${stepTarget.tracking_code} · ${stepTarget.device_label}` : ""}
               </DialogDescription>
@@ -441,13 +448,13 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <div className="website-maint-current text-sm">
-                  <span className="text-muted-foreground">المرحلة الحالية: </span>
+                  <span className="text-muted-foreground">{t("المرحلة الحالية:")} </span>
                   <span className="font-medium">{stepLabel(stepTarget ? currentKey(stepTarget) : "")}</span>
                 </div>
                 <div
                   className="website-maint-ladder"
                   role="progressbar"
-                  aria-label="المرحلة الحالية"
+                  aria-label={t("المرحلة الحالية")}
                   aria-valuemin={1}
                   aria-valuemax={ladder.length}
                   aria-valuenow={(stepTarget?.step ?? 0) + 1}
@@ -462,7 +469,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                 </div>
               </div>
               <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 text-sm font-medium">المرحلة الجديدة</legend>
+                <legend className="mb-1 text-sm font-medium">{t("المرحلة الجديدة")}</legend>
                 {ladder.map((key, index) => (
                   <label key={key} className="website-maint-choice" data-selected={stepValue === index ? "true" : "false"}>
                     <input
@@ -477,17 +484,17 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                 ))}
               </fieldset>
               <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-public-note">
-                <span>ملاحظة للعميل (اختياري)</span>
+                <span>{t("ملاحظة للعميل (اختياري)")}</span>
                 <Textarea
                   id="maint-public-note"
                   rows={2}
                   value={publicNote}
                   onChange={(e) => setPublicNote(e.target.value)}
-                  placeholder="مثال: القطعة هتوصل يوم الأحد"
+                  placeholder={t("مثال: القطعة هتوصل يوم الأحد")}
                 />
               </label>
               <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-internal-note">
-                <span>ملاحظة داخلية (لا تظهر للعميل)</span>
+                <span>{t("ملاحظة داخلية (لا تظهر للعميل)")}</span>
                 <Textarea
                   id="maint-internal-note"
                   rows={2}
@@ -503,10 +510,10 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setStepTarget(null)}>
-                إلغاء
+                {t("إلغاء")}
               </Button>
               <Button type="submit" disabled={stepBusy}>
-                {stepBusy ? "جارٍ الحفظ..." : "حفظ المرحلة"}
+                {t(stepBusy ? "جارٍ الحفظ..." : "حفظ المرحلة")}
               </Button>
             </DialogFooter>
           </form>
@@ -515,14 +522,14 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
 
       {/* Cancel ------------------------------------------------------------ */}
       <Dialog open={!!cancelTarget} onOpenChange={(open) => !open && setCancelTarget(null)}>
-        <DialogContent dir="rtl" className="text-right sm:max-w-sm">
+        <DialogContent dir={dir} className="text-start sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>إلغاء طلب الصيانة؟</DialogTitle>
+            <DialogTitle>{t("إلغاء طلب الصيانة؟")}</DialogTitle>
             <DialogDescription dir="ltr" className="text-start">
               {cancelTarget ? `${cancelTarget.tracking_code} · ${cancelTarget.device_label}` : ""}
             </DialogDescription>
           </DialogHeader>
-          <p className="text-sm">الطلب هيفضل في القايمة كـ«ملغي»، ومش هيتشال. مفيش حذف.</p>
+          <p className="text-sm">{t("الطلب هيفضل في القايمة كـ«ملغي»، ومش هيتشال. مفيش حذف.")}</p>
           {cancelError && (
             <p role="alert" className="text-destructive-ink text-sm">
               {cancelError}
@@ -530,10 +537,10 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setCancelTarget(null)}>
-              رجوع
+              {t("رجوع")}
             </Button>
             <Button type="button" variant="destructive" disabled={cancelBusy} onClick={() => void submitCancel()}>
-              {cancelBusy ? "جارٍ الإلغاء..." : "أيوه، الغِ الطلب"}
+              {t(cancelBusy ? "جارٍ الإلغاء..." : "أيوه، الغِ الطلب")}
             </Button>
           </DialogFooter>
         </DialogContent>

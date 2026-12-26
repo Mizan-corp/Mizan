@@ -33,32 +33,39 @@
   "menu": [
     {
       "id": "tourism",
+      "label_en": "Tourism and trips",
       "label": "السياحة والرحلات",
       "items": [
         {
           "screen": "travel.travel",
+          "label_en": "Tour programmes and groups",
           "label": "البرامج السياحية والأفواج"
         },
         {
           "screen": "pos.sales",
+          "label_en": "Booking and ticket invoices",
           "label": "فواتير الحجوزات والتذاكر"
         },
         {
           "screen": "finance.customers",
+          "label_en": "Traveller and passport records",
           "label": "سجلات المسافرين والجوازات"
         }
       ]
     },
     {
       "id": "travel_finance",
+      "label_en": "Finance and airlines",
       "label": "المالية وشركات الطيران",
       "items": [
         {
           "screen": "finance.suppliers",
+          "label_en": "Partner airlines and hotels",
           "label": "خطوط الطيران والفنادق الشريكة"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash box and travel agent accounts",
           "label": "الخزينة وحسابات وكلاء السفر"
         },
         {
@@ -75,20 +82,24 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Group and trip profit reports",
           "label": "تقارير أرباح الأفواج والرحلات"
         }
       ]
     },
     {
       "id": "travel_admin",
+      "label_en": "Bookings team and management",
       "label": "فريق الحجوزات والإدارة",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Booking agents and account managers",
           "label": "موظفو الحجز ومسؤولو العلاقات"
         },
         {
           "screen": "core.settings",
+          "label_en": "Travel programme and commission settings",
           "label": "إعدادات برامج السفر والعمولات"
         }
       ]

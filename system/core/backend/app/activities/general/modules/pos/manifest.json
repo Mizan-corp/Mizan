@@ -67,6 +67,7 @@
     {
       "id": "pos.pos",
       "path": "/pos",
+      "label_en": "Point of sale",
       "label": "نقطة البيع",
       "icon": "ShoppingCart",
       "permission": "pos"
@@ -74,6 +75,7 @@
     {
       "id": "pos.sales",
       "path": "/sales",
+      "label_en": "Sales",
       "label": "المبيعات",
       "icon": "Receipt",
       "permission": "sales"
@@ -81,6 +83,7 @@
     {
       "id": "pos.shifts",
       "path": "/shifts",
+      "label_en": "Shifts",
       "label": "الورديات",
       "icon": "Clock",
       "permission": "shifts"

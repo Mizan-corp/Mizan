@@ -4,6 +4,7 @@
   "menu": [
     {
       "id": "helpdesk",
+      "label_en": "Services and support",
       "label": "الخدمات والدعم",
       "items": [
         {
@@ -13,6 +14,7 @@
     },
     {
       "id": "main",
+      "label_en": "Operations",
       "label": "التشغيل والعمليات",
       "items": [
         {
@@ -82,6 +84,7 @@
     },
     {
       "id": "stock",
+      "label_en": "Stock and supply",
       "label": "المخزون والتوريد",
       "items": [
         {
@@ -133,6 +136,7 @@
     },
     {
       "id": "money",
+      "label_en": "Money and relationships",
       "label": "المال والعلاقات",
       "items": [
         {
@@ -169,6 +173,7 @@
     },
     {
       "id": "admin",
+      "label_en": "Management and system",
       "label": "الإدارة والنظام",
       "items": [
         {

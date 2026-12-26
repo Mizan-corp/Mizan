@@ -19,6 +19,7 @@
     {
       "id": "agriculture.agr",
       "path": "/agr",
+      "label_en": "Agriculture and farm management",
       "label": "الزراعة وإدارة المزارع",
       "icon": "Tractor",
       "permission": "operations"

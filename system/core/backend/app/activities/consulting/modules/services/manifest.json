@@ -39,6 +39,7 @@
     {
       "id": "services.services",
       "path": "/services",
+      "label_en": "Services and consulting",
       "label": "الخدمات والاستشارات",
       "icon": "Briefcase",
       "permission": "customers"

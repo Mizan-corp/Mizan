@@ -22,6 +22,7 @@ import { getUILang, useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { moneyText, type MoneyLang } from "@app/platform/site/money";
 import "./stageStrings";
+import "./websiteStrings";
 import {
   needsWarehouse,
   orderErrorText,
@@ -30,7 +31,7 @@ import {
   type WarehouseFix,
 } from "@app/platform/site/simple/orderWarehouse";
 import { createSiteOrdersClient, type OrderStage, type SiteOrder, type StageHistory } from "./siteOrders";
-import { stageLabel } from "./stageNames";
+import { ORDER_STATUS_LABELS, stageLabel } from "./stageNames";
 
 const PAYMENT_LABELS: Record<string, string> = {
   cod: "عند الاستلام",
@@ -46,28 +47,45 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
   refunded: "اترجع",
 };
 
+/** An order's stage in the screen's language: as the workspace names it (#516), or, for an answer
+ * without stages, its fixed name from the catalogue. */
+export function statusLabel(status: string, stages?: readonly OrderStage[], lang: "ar" | "en" = getUILang()): string {
+  return stages?.some((s) => s.id === status) ? stageLabel(stages, status, lang) : t(ORDER_STATUS_LABELS[status] ?? status);
+}
+
 function PaymentBadge({ state }: { state: string }) {
   return (
-    <Badge variant={state === "paid" ? "default" : "secondary"}>{PAYMENT_STATUS_LABELS[state] ?? state}</Badge>
+    <Badge variant={state === "paid" ? "default" : "secondary"}>{t(PAYMENT_STATUS_LABELS[state] ?? state)}</Badge>
   );
 }
 
-export function orderDate(iso: string | null): string {
+/** When something happened, in the screen's language with Latin digits and Cairo's time, like the
+ * ERP's other dates (lib/format) and the Studio's (sf4: Arabic-Indic digits in English mode). */
+export function orderDate(iso: string | null, lang: MoneyLang = getUILang()): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString(lang === "en" ? "en-GB" : "ar-EG-u-nu-latn",
+    { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
+}
+
+/** A name the owner gave in both languages, in the screen's: the English one when there is one. */
+export function named(ar: string, en: string | null | undefined, lang: MoneyLang = getUILang()): string {
+  return (lang === "en" && en) || ar;
 }
 
 /** How the order reaches the customer and its fee (ADR-020 P2-D4); "" for orders placed before zones. */
-export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | "delivery_fee">): string {
-  if (o.delivery_type === "pickup") return "استلام من المحل";
+export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | "zone_name_en" | "delivery_fee">): string {
+  if (o.delivery_type === "pickup") return t("استلام من المحل");
   if (!o.zone_name) return "";
-  // The sentence is still Arabic (E1-06b translates it), so its fee is written the Arabic way.
-  return `توصيل لـ «${o.zone_name}»: ${Number(o.delivery_fee) > 0 ? money(o.delivery_fee, "ar") : "مجاني"}`;
+  return tf("توصيل لـ «{zone}»: {fee}", {
+    zone: named(o.zone_name, o.zone_name_en),
+    fee: Number(o.delivery_fee) > 0 ? money(o.delivery_fee) : t("مجاني"),
+  });
 }
 
-/** When a record's stage history starts, in the screen's language with Latin digits and the
- * workspace's time zone: «25 ديسمبر 2026، 11:40 ص», "25 December 2026, 11:40 AM" ("" when unknown). */
+/** When a record's stage history starts, and when each of its moves happened, in the screen's
+ * language with Latin digits and the workspace's time zone: «25 ديسمبر 2026، 11:40 ص», "25 December
+ * 2026, 11:40 AM" ("" when unknown). */
 export function historyStart(iso: string | null | undefined, lang: "ar" | "en", timeZone?: string | null): string {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return "";
@@ -104,7 +122,8 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
   const moves = typeof history === "object" ? history.items : null;
   // An order older than the stage history has no moves from before it (one placed before #497 has
   // none at all): say where it is and when the history starts, never that it hasn't moved.
-  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, lang, history.time_zone) : "";
+  const zone = typeof history === "object" ? history.time_zone : null;
+  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, lang, zone) : "";
   const before = startsOn ? tf("سجل المراحل بيبدأ من {date}", { date: startsOn }) : "";
   return (
     <div role="region" aria-label={tf("تفاصيل الطلب {order}", { order: order.order_number })}
@@ -115,7 +134,7 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {order.items.map((i, n) => (
               <li key={n} className="flex flex-wrap items-baseline gap-x-3">
-                <span dir="auto">{`${i.product_name} × ${i.quantity}`}</span>
+                <span dir="auto">{`${named(i.product_name, i.product_name_en, lang)} × ${i.quantity}`}</span>
                 <span className="text-muted-foreground">{money(i.total_price, lang)}</span>
                 {i.notes && <span className="basis-full text-xs text-muted-foreground" dir="auto">{i.notes}</span>}
               </li>
@@ -161,7 +180,8 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
                 </span>
                 {h.internal_note && <span dir="auto">{h.internal_note}</span>}
                 {h.public_note && <span dir="auto">{tf("اتقال للعميل: {note}", { note: h.public_note })}</span>}
-                <span className="text-xs text-muted-foreground">{[h.user_name, orderDate(h.at)].filter(Boolean).join(" · ")}</span>
+                {/* When it moved, written like the line saying where the history starts (sf10). */}
+                <span className="text-xs text-muted-foreground">{[h.user_name, historyStart(h.at, lang, zone)].filter(Boolean).join(" · ")}</span>
               </li>
             ))}
           </ol>
@@ -215,7 +235,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
   const [open, setOpen] = useState<{ id: string; history: StageHistory | "loading" | "error" } | null>(null);
   // In the screen's language: a stage renamed in Settings › Stages has its English name too.
   const lang = useUILang();
-  const stageName = (id: string) => stageLabel(stages, id, lang);
+  const stageName = (id: string) => statusLabel(id, stages, lang);
   // The order's stage and where it may go, in the stages' own order.
   const choices = (o: SiteOrder) => {
     if (!o.moves) return statuses;
@@ -356,9 +376,9 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
   };
 
   return (
-    <section aria-label="طلبات الموقع" className="flex flex-col gap-3">
+    <section aria-label={t("طلبات الموقع")} className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">الطلبات</h2>
+        <h2 className="text-lg font-semibold">{t("الطلبات")}</h2>
         <Button
           type="button"
           variant="ghost"
@@ -367,7 +387,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
           disabled={status === "loading"}
         >
           <RefreshCw data-icon="inline-start" />
-          تحديث
+          {t("تحديث")}
         </Button>
       </div>
       {fix && (
@@ -405,18 +425,18 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
         status={status}
         isEmpty={status === "ready" && !orders?.length}
         onRetry={() => void load()}
-        emptyTitle="لسه مفيش طلبات"
-        emptyDescription="أول ما عميل يطلب من الموقع، الطلب هيظهر هنا."
+        emptyTitle={t("لسه مفيش طلبات")}
+        emptyDescription={t("أول ما عميل يطلب من الموقع، الطلب هيظهر هنا.")}
       >
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>الطلب</TableHead>
-              <TableHead className="hidden sm:table-cell">العميل</TableHead>
-              <TableHead className="hidden sm:table-cell">الإجمالي</TableHead>
-              <TableHead className="hidden md:table-cell">الدفع</TableHead>
-              <TableHead className="hidden md:table-cell">التاريخ</TableHead>
-              <TableHead className="text-end">الحالة</TableHead>
+              <TableHead>{t("الطلب")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("العميل")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("الإجمالي")}</TableHead>
+              <TableHead className="hidden md:table-cell">{t("الدفع")}</TableHead>
+              <TableHead className="hidden md:table-cell">{t("التاريخ")}</TableHead>
+              <TableHead className="text-end">{t("الحالة")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -461,7 +481,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
                   <div className="flex items-center gap-2">
-                    <span>{PAYMENT_LABELS[o.payment_method] ?? o.payment_method}</span>
+                    <span>{t(PAYMENT_LABELS[o.payment_method] ?? o.payment_method)}</span>
                     <PaymentBadge state={o.payment_status} />
                   </div>
                 </TableCell>
@@ -469,7 +489,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
                 <TableCell className="text-end">
                   <div className="flex flex-col items-end gap-1">
                   <select
-                    aria-label={`حالة الطلب ${o.order_number}`}
+                    aria-label={tf("حالة الطلب {order}", { order: o.order_number })}
                     className="website-order-status"
                     value={o.status}
                     disabled={savingId === o.id}

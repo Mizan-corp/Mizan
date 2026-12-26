@@ -22,6 +22,7 @@
     {
       "id": "events.ent",
       "path": "/ent",
+      "label_en": "Entertainment, events and amusement parks",
       "label": "الترفيه والفعاليات والملاهي",
       "icon": "Ticket",
       "permission": "operations"

@@ -28,6 +28,7 @@
     {
       "id": "law.law",
       "path": "/law",
+      "label_en": "Law firm and cases",
       "label": "المحاماة والقضايا",
       "icon": "Scale",
       "permission": "customers"

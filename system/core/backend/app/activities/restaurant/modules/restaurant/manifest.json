@@ -63,6 +63,7 @@
     {
       "id": "restaurant.restaurant_kitchen",
       "path": "/restaurant/kitchen",
+      "label_en": "Kitchen display (KDS)",
       "label": "شاشة المطبخ (KDS)",
       "icon": "ChefHat",
       "permission": "pos"
@@ -70,6 +71,7 @@
     {
       "id": "restaurant.restaurant_tables",
       "path": "/restaurant/tables",
+      "label_en": "Tables and dining room",
       "label": "إدارة الطاولات والصالة",
       "icon": "LayoutGrid",
       "permission": "pos"

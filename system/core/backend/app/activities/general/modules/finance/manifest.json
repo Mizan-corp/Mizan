@@ -31,6 +31,7 @@
     {
       "id": "finance.customers",
       "path": "/customers",
+      "label_en": "Customers (AR)",
       "label": "العملاء (AR)",
       "icon": "Contact",
       "permission": "customers"
@@ -38,6 +39,7 @@
     {
       "id": "finance.finance",
       "path": "/finance",
+      "label_en": "Finance and cash boxes",
       "label": "المالية والخزائن",
       "icon": "Wallet",
       "permission": "finance"
@@ -45,6 +47,7 @@
     {
       "id": "finance.suppliers",
       "path": "/suppliers",
+      "label_en": "Suppliers (AP)",
       "label": "الموردون (AP)",
       "icon": "Truck",
       "permission": "purchases|finance"

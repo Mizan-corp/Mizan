@@ -29,6 +29,7 @@
     {
       "id": "gym.gym",
       "path": "/gym",
+      "label_en": "Gym and fitness",
       "label": "الجيم واللياقة البدنية",
       "icon": "Dumbbell",
       "permission": "customers"
@@ -36,6 +37,7 @@
     {
       "id": "gym.gym_access",
       "path": "/gym?tab=access",
+      "label_en": "Live entry gates",
       "label": "بوابات الدخول اللحظية",
       "icon": "ShieldCheck",
       "permission": "customers"
@@ -43,6 +45,7 @@
     {
       "id": "gym.gym_members",
       "path": "/gym?tab=members",
+      "label_en": "Members and memberships",
       "label": "سجلات الأعضاء والاشتراكات",
       "icon": "Users",
       "permission": "customers"
@@ -50,6 +53,7 @@
     {
       "id": "gym.gym_pt",
       "path": "/gym?tab=pt",
+      "label_en": "Personal training sessions (PT)",
       "label": "حصص التدريب الخاص (PT)",
       "icon": "Clock",
       "permission": "customers"

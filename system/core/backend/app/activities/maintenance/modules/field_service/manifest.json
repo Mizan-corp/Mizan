@@ -30,6 +30,7 @@
     {
       "id": "field_service.field_service",
       "path": "/field-service",
+      "label_en": "Field service (FSM)",
       "label": "الصيانة الميدانية (FSM)",
       "icon": "Wrench",
       "permission": "operations"

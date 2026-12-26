@@ -16,11 +16,13 @@
     {
       "id": "website.pages",
       "path": "/website",
+      "label_en": "Website",
       "label": "الموقع الإلكتروني",
       "icon": "Blocks",
       "permission": "site.design|site.orders|site.customers|site.messages|site.settings",
       "group": {
         "id": "website",
+        "label_en": "Website",
         "label": "الموقع الإلكتروني"
       }
     }

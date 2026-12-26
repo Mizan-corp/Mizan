@@ -18,6 +18,7 @@
     {
       "id": "real_estate.rec",
       "path": "/rec",
+      "label_en": "Real estate development and property management",
       "label": "التطوير العقاري وإدارة الأملاك",
       "icon": "Building2",
       "permission": "operations"
@@ -25,6 +26,7 @@
     {
       "id": "real_estate.rec_leases",
       "path": "/rec?tab=leases",
+      "label_en": "Leases and rent collection",
       "label": "عقود الإيجار والتحصيل الدوري",
       "icon": "Receipt",
       "permission": "operations"
@@ -32,6 +34,7 @@
     {
       "id": "real_estate.rec_maintenance",
       "path": "/rec?tab=maintenance",
+      "label_en": "Maintenance and facility requests",
       "label": "بلاغات الصيانة والمرافق",
       "icon": "Wrench",
       "permission": "operations"

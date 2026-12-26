@@ -4,58 +4,71 @@
   "menu": [
     {
       "id": "checkout",
+      "label_en": "Cashier and sales",
       "label": "الكاشير والمبيعات",
       "items": [
         {
           "screen": "pos.pos",
+          "label_en": "Cashier (POS)",
           "label": "الكاشير (نقطة البيع)"
         },
         {
           "screen": "pos.sales",
+          "label_en": "Sales invoices and returns",
           "label": "فواتير المبيعات والمرتجعات"
         },
         {
           "screen": "pos.shifts",
+          "label_en": "Shifts and drawer handover",
           "label": "الورديات وتسليم الدرج"
         }
       ]
     },
     {
       "id": "stock",
+      "label_en": "Items and stock",
       "label": "الأصناف والمخزون",
       "items": [
         {
           "screen": "inventory.products",
+          "label_en": "Items, barcodes and scales",
           "label": "الأصناف والباركود والموازين"
         },
         {
           "screen": "inventory.inventory",
+          "label_en": "Stock and stocktaking",
           "label": "المخزون والجرد"
         },
         {
           "screen": "inventory.operations",
+          "label_en": "Transfers, adjustments and waste",
           "label": "التحويلات والتسويات والهالك"
         },
         {
           "screen": "inventory.purchases",
+          "label_en": "Supplier orders and deliveries",
           "label": "طلبيات وتوريدات الموردين"
         }
       ]
     },
     {
       "id": "money",
+      "label_en": "Customers, suppliers and finance",
       "label": "العملاء والموردون والمالية",
       "items": [
         {
           "screen": "finance.customers",
+          "label_en": "Customers and credit sales",
           "label": "العملاء والبيع الآجل"
         },
         {
           "screen": "finance.suppliers",
+          "label_en": "Suppliers and payables",
           "label": "الموردون والمستحقات"
         },
         {
           "screen": "finance.finance",
+          "label_en": "Cash boxes and expenses",
           "label": "الخزائن والمصروفات"
         },
         {
@@ -72,16 +85,19 @@
         },
         {
           "screen": "reporting.reports",
+          "label_en": "Sales and item reports",
           "label": "تقارير المبيعات والأصناف"
         }
       ]
     },
     {
       "id": "admin",
+      "label_en": "Shop team and management",
       "label": "فريق المتجر والإدارة",
       "items": [
         {
           "screen": "hr.hr",
+          "label_en": "Shop team",
           "label": "فريق المتجر"
         },
         {
@@ -117,22 +133,27 @@
       "menu": [
         {
           "id": "checkout",
+          "label_en": "Cashier",
           "label": "الكاشير",
           "items": [
             {
               "screen": "pos.pos",
+              "label_en": "Cashier (POS)",
               "label": "الكاشير (نقطة البيع)"
             },
             {
               "screen": "pos.sales",
+              "label_en": "My invoices and returns",
               "label": "فواتيري والمرتجعات"
             },
             {
               "screen": "pos.shifts",
+              "label_en": "My shift and cash drawer",
               "label": "ورديتي ودرج النقدية"
             },
             {
               "screen": "finance.customers",
+              "label_en": "Customers and credit sales",
               "label": "العملاء والبيع الآجل"
             }
           ]
@@ -149,26 +170,32 @@
       "menu": [
         {
           "id": "stock",
+          "label_en": "Warehouse",
           "label": "المخزن",
           "items": [
             {
               "screen": "inventory.inventory",
+              "label_en": "Stock and stocktaking",
               "label": "المخزون والجرد"
             },
             {
               "screen": "inventory.products",
+              "label_en": "Items, barcodes and scales",
               "label": "الأصناف والباركود والموازين"
             },
             {
               "screen": "inventory.operations",
+              "label_en": "Transfers, adjustments and waste",
               "label": "التحويلات والتسويات والهالك"
             },
             {
               "screen": "inventory.purchases",
+              "label_en": "Receiving supplier deliveries",
               "label": "استلام توريدات الموردين"
             },
             {
               "screen": "finance.suppliers",
+              "label_en": "Suppliers",
               "label": "الموردون"
             }
           ]
@@ -184,10 +211,12 @@
       "menu": [
         {
           "id": "money",
+          "label_en": "Accounts",
           "label": "الحسابات",
           "items": [
             {
               "screen": "finance.finance",
+              "label_en": "Cash boxes and expenses",
               "label": "الخزائن والمصروفات"
             },
             {
@@ -204,26 +233,32 @@
             },
             {
               "screen": "finance.customers",
+              "label_en": "Customers and credit",
               "label": "العملاء والآجل"
             },
             {
               "screen": "finance.suppliers",
+              "label_en": "Suppliers and payables",
               "label": "الموردون والمستحقات"
             },
             {
               "screen": "pos.sales",
+              "label_en": "Sales invoices",
               "label": "فواتير المبيعات"
             },
             {
               "screen": "pos.shifts",
+              "label_en": "Shifts and drawer handover",
               "label": "الورديات وتسليم الدرج"
             },
             {
               "screen": "inventory.inventory",
+              "label_en": "Stock valuation",
               "label": "تقييم المخزون"
             },
             {
               "screen": "reporting.reports",
+              "label_en": "Reports",
               "label": "التقارير"
             }
           ]

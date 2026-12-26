@@ -24,6 +24,7 @@
     {
       "id": "oil_gas.oil",
       "path": "/oil",
+      "label_en": "Oil and gas operations",
       "label": "عمليات البترول والغاز",
       "icon": "Flame",
       "permission": "operations"

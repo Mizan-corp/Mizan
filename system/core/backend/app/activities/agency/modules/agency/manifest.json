@@ -29,6 +29,7 @@
     {
       "id": "agency.agency",
       "path": "/agency",
+      "label_en": "Advertising, media and translation",
       "label": "الدعاية والإعلام والترجمة",
       "icon": "Palette",
       "permission": "operations"

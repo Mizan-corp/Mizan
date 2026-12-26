@@ -195,6 +195,43 @@ async def test_an_orders_lines_and_zone_read_in_each_language(monkeypatch):
     assert [x["name"] for x in kept["lines"]] == ["Dell (as ordered)"] and kept["zone_name_en"] == "Suez city"
 
 
+async def test_a_line_placed_in_english_before_lines_kept_both_names_reads_in_arabic_too(monkeypatch):
+    """sf8: an order placed on the English page before E1-06 kept the product's English name in the
+    line's one name, so the Arabic ERP and Studio showed it in English. When that name is the
+    product's English name today, the Arabic one is the product's Arabic name today."""
+    from app.activities.general.modules.storefront.models import StorefrontOrder, StorefrontOrderItem
+
+    env = await _shop()
+    t, h = env["tenant_id"], env["h"]
+    await _sql(env, "UPDATE sys_roles SET grants = grants || CAST('[\"site.orders\"]' AS jsonb) WHERE tenant_id = :t")
+    await _sql(env, "UPDATE users SET permissions = permissions || CAST('[\"site.orders\"]' AS jsonb) WHERE tenant_id = :t")
+    current_tenant_id.set(t)
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, t)
+        o = StorefrontOrder(tenant_id=t, order_number="ORD-202612-4383", customer_name="Ahmed", customer_phone="+201001234567",
+                            delivery_type="pickup", subtotal=D("150"), delivery_fee=D("0"), total_amount=D("150"),
+                            status="pending")
+        o.items = [StorefrontOrderItem(tenant_id=t, product_id=pid, product_name=name, product_name_en=None,
+                                       unit_price=D("50"), quantity=1, total_price=D("50"))
+                   for pid, name in (
+                       (env["hp"], "HP ProBook"),         # the English name, kept as the line's one name
+                       (env["dell"], "Dell (as ordered)"),  # a name the product no longer has: kept as it is
+                       (env["lg"], "شاشة LG 24"))]           # placed in Arabic: unchanged
+        s.add(o)
+        await s.commit()
+
+    async with _client() as c:
+        r = await c.get("/site/orders", headers=h)
+        assert r.status_code == 200, r.text
+        monkeypatch.setattr("app.platform.site.simple_flag.simple_studio_enabled", AsyncMock(return_value=True))
+        card = (await c.get("/site/simple/today", headers=h)).json()
+    listed = next(x for x in r.json()["items"] if x["order_number"] == "ORD-202612-4383")
+    expected = [("لابتوب HP ProBook", "HP ProBook"), ("Dell (as ordered)", "Dell laptop"), ("شاشة LG 24", "LG 24 monitor")]
+    assert [(i["product_name"], i["product_name_en"]) for i in listed["items"]] == expected
+    lines = next(i for i in card["items"] if i["kind"] == "order" and i["ref"] == "ORD-202612-4383")["lines"]
+    assert [(x["name"], x["name_en"]) for x in lines] == expected
+
+
 async def test_the_page_draws_the_english_description_as_rich_text():
     from app.platform.site.render import render_document
     from app.platform.site.storefront.shop import resolve_shop

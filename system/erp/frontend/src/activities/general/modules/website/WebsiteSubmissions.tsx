@@ -16,12 +16,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/kit/table";
+import { getUILang, useUILang } from "@app/platform/site/studio/uiStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { createSiteFormsClient, type SiteFormSubmission } from "./siteForms";
+import { inLang } from "./websiteStrings";
 
 function submissionDate(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString(getUILang() === "en" ? "en-GB" : "ar-EG-u-nu-latn",
+    { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
 }
 
 /**
@@ -46,6 +50,7 @@ function senderLabel(s: SiteFormSubmission): string {
 }
 
 export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
+  useUILang();
   const [submissions, setSubmissions] = useState<SiteFormSubmission[] | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -83,9 +88,9 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
   };
 
   return (
-    <section aria-label="رسائل الموقع" className="flex flex-col gap-3">
+    <section aria-label={t("رسائل الموقع")} className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">الرسائل</h2>
+        <h2 className="text-lg font-semibold">{t("الرسائل")}</h2>
         <div className="flex items-center gap-2">
           <Button
             type="button"
@@ -93,7 +98,7 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
             size="sm"
             onClick={() => setUnreadOnly((v) => !v)}
           >
-            غير المقروءة بس
+            {t("غير المقروءة بس")}
           </Button>
           <Button
             type="button"
@@ -103,7 +108,7 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
             disabled={status === "loading"}
           >
             <RefreshCw data-icon="inline-start" />
-            تحديث
+            {t("تحديث")}
           </Button>
         </div>
       </div>
@@ -111,17 +116,17 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
         status={status}
         isEmpty={status === "ready" && !submissions?.length}
         onRetry={() => void load()}
-        emptyTitle="لسه مفيش رسائل"
-        emptyDescription="أول ما زائر يبعت من فورم التواصل في صفحة منشورة، رسالته هتظهر هنا."
+        emptyTitle={t("لسه مفيش رسائل")}
+        emptyDescription={t("أول ما زائر يبعت من فورم التواصل في صفحة منشورة، رسالته هتظهر هنا.")}
       >
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>المرسل</TableHead>
-              <TableHead>الرسالة</TableHead>
-              <TableHead>الصفحة</TableHead>
-              <TableHead>التاريخ</TableHead>
-              <TableHead className="text-end">الحالة</TableHead>
+              <TableHead>{t("المرسل")}</TableHead>
+              <TableHead>{inLang("الرسالة", "Message")}</TableHead>
+              <TableHead>{t("الصفحة")}</TableHead>
+              <TableHead>{t("التاريخ")}</TableHead>
+              <TableHead className="text-end">{t("الحالة")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -147,7 +152,7 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
                               rel="noopener noreferrer"
                               className="underline"
                             >
-                              واتساب
+                              {t("واتساب")}
                             </a>
                           </>
                         )}
@@ -162,7 +167,7 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
                 <TableCell>{submissionDate(s.created_at)}</TableCell>
                 <TableCell className="text-end">
                   {s.read_at ? (
-                    <Badge variant="secondary">مقروءة</Badge>
+                    <Badge variant="secondary">{t("مقروءة")}</Badge>
                   ) : (
                     <Button
                       type="button"
@@ -170,9 +175,9 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
                       size="sm"
                       disabled={savingId === s.id}
                       onClick={() => void markRead(s)}
-                      aria-label={`تحديد رسالة ${senderLabel(s)} كمقروءة`}
+                      aria-label={tf("تحديد رسالة {sender} كمقروءة", { sender: senderLabel(s) })}
                     >
-                      تحديد كمقروءة
+                      {t("تحديد كمقروءة")}
                     </Button>
                   )}
                 </TableCell>

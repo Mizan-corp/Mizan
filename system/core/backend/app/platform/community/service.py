@@ -58,7 +58,8 @@ async def menu_items(db: AsyncSession, user) -> list[dict]:
         for item in m.manifest.get("menu") or []:
             if may_use(user, m, item["entity"]):
                 out.append({"id": f"{m.module_id}.{item['entity']}", "path": f"/x/{m.module_id}/{item['entity']}",
-                            "label": item["label"], "icon": item.get("icon") or m.manifest.get("icon") or "Blocks",
+                            "label": item["label"], "label_en": item.get("label_en"),
+                            "icon": item.get("icon") or m.manifest.get("icon") or "Blocks",
                             "module": m.module_id, "module_name": m.manifest.get("name")})
     return out
 

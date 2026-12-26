@@ -97,5 +97,56 @@ class PlacementTests(unittest.TestCase):
             resolved_screens(screens.resolve({}, activity, "owner", ALL, _modules()))
 
 
+class EnglishLabelTests(unittest.TestCase):
+    """The menu in English (E1-06b, sf4): every label goes out with the English declared beside
+    it, and the app shows that in English mode. Nothing is translated on the way."""
+
+    def test_every_group_item_and_screen_of_a_shipped_menu_carries_its_english(self):
+        for activity in (None, "general", "retail", "maintenance", "salon", "pharmacy"):
+            for role in ("owner", "cashier"):
+                out = screens.resolve({}, activity, role, ALL, _modules())
+                for g in out["menu"]:
+                    self.assertTrue(g.get("label_en"), (activity, role, g["id"]))
+                    for i in g["items"]:
+                        self.assertTrue(i.get("label_en"), (activity, role, i["path"]))
+                for s in out["screens"]:
+                    self.assertTrue(s.get("label_en"), (activity, s["id"]))
+        retail = screens.resolve({}, "retail", "owner", ALL, _modules())
+        self.assertEqual(_group_of(retail, "/pos")["label_en"], "Cashier and sales")
+        self.assertEqual(_group_of(retail, "/helpdesk")["label_en"], "Services and support")
+        fallback = next(g for g in retail["menu"] if g["id"] == screens.FALLBACK_GROUP[0])
+        self.assertEqual(fallback["label_en"], "More modules")
+
+    def test_a_renamed_entry_never_borrows_the_screens_english(self):
+        # A saved layout that renamed a screen in Arabic only: its English is unknown, so the app
+        # shows the owner's Arabic name rather than the English of a name they replaced.
+        layout = {"menu": [{"id": "mine", "label": "قسمي", "items": [{"screen": "core.settings", "label": "ظبط"}]}]}
+        out = screens.resolve(layout, "retail", "owner", ALL, _modules())
+        group = next(g for g in out["menu"] if g["id"] == "mine")
+        self.assertIsNone(group["label_en"])
+        self.assertIsNone(group["items"][0]["label_en"])
+        # Not renamed: the screen's own English.
+        layout["menu"][0]["items"][0].pop("label")
+        out = screens.resolve(layout, "retail", "owner", ALL, _modules())
+        item = next(g for g in out["menu"] if g["id"] == "mine")["items"][0]
+        self.assertEqual(item["label_en"], screens.screen("core.settings", "retail")["label_en"])
+        # Renamed in both languages.
+        layout["menu"][0].update(label_en="Mine")
+        layout["menu"][0]["items"][0].update(label="ظبط", label_en="Setup")
+        out = screens.resolve(layout, "retail", "owner", ALL, _modules())
+        group = next(g for g in out["menu"] if g["id"] == "mine")
+        self.assertEqual((group["label_en"], group["items"][0]["label_en"]), ("Mine", "Setup"))
+
+    def test_a_layout_keeps_its_english_when_checked_and_stored(self):
+        from app.framework.layout_schema import role_layout
+
+        layout = {"menu": [{"id": "main", "label": "التشغيل والعمليات", "label_en": "Operations",
+                            "items": [{"screen": "core.settings", "label": "ظبط", "label_en": "Setup"}]}]}
+        cleaned = screens.check_layout(layout)
+        self.assertEqual(cleaned["menu"][0]["label_en"], "Operations")
+        self.assertEqual(cleaned["menu"][0]["items"][0]["label_en"], "Setup")
+        role_layout(cleaned)
+
+
 if __name__ == "__main__":
     unittest.main()

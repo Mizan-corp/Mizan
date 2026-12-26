@@ -32,6 +32,7 @@
     {
       "id": "manufacturing.mfg",
       "path": "/mfg",
+      "label_en": "Mechanical manufacturing (BOM/MRP)",
       "label": "التصنيع الميكانيكي (BOM/MRP)",
       "icon": "Factory",
       "permission": "operations"
@@ -39,6 +40,7 @@
     {
       "id": "manufacturing.mfg_bom",
       "path": "/mfg?tab=bom",
+      "label_en": "Bill of materials (BOM)",
       "label": "شجرة المنتج والخامات (BOM)",
       "icon": "Boxes",
       "permission": "operations"
@@ -46,6 +48,7 @@
     {
       "id": "manufacturing.mfg_mrp",
       "path": "/mfg?tab=mrp",
+      "label_en": "Material requirements planning (MRP)",
       "label": "تخطيط متطلبات المواد (MRP)",
       "icon": "ArrowLeftRight",
       "permission": "operations"

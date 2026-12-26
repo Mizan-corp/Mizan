@@ -48,6 +48,7 @@
     {
       "id": "wms.wms",
       "path": "/wms",
+      "label_en": "3PL warehouses",
       "label": "مستودعات 3PL",
       "icon": "Warehouse",
       "permission": "inventory|operations"
