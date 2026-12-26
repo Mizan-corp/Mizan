@@ -390,6 +390,32 @@ describe("WebsiteOrders", () => {
     }
   });
 
+  // sf10: a move's time was written in Arabic-Indic digits («٢٦‏/١٢‏/٢٠٢٦، ٤:٤٠ ص») beside the start
+  // line's Latin ones. Both are written the same way now: Latin digits, the screen's language and the
+  // workspace's time zone.
+  it.each([
+    ["ar", "تفاصيل الطلب WEB-1001", "سجل المراحل", "صاحب المحل · 26 ديسمبر 2026، 12:40 م", "سجل المراحل بيبدأ من 25 ديسمبر 2026، 1:14 م"],
+    ["en", "Order WEB-1001 details", "Stage history", "صاحب المحل · 26 December 2026, 12:40 PM", "Stage history starts 25 December 2026, 1:14 PM"],
+  ] as const)("writes a move's time like the line where the history starts (%s)", async (lang, open, list, when, starts) => {
+    setUILang(lang);
+    try {
+      state.listOrders.mockResolvedValue({ items: [{ ...order, status: "cancelled", moves: [] }], page: 1, page_size: 50, statuses: STATUSES });
+      state.history.mockResolvedValue({ since: "2026-12-25T10:14:00+00:00", older: true, time_zone: "Asia/Riyadh", items: [
+        { to: "cancelled", from: "pending", name: "ملغي", name_en: "Cancelled", public_note: null, internal_note: null,
+          user_name: "صاحب المحل", at: "2026-12-26T09:40:00+00:00" },
+      ] });
+      render(<WebsiteOrders apiBase="/api" />);
+      fireEvent.click(await screen.findByRole("button", { name: open }));
+      const moves = await screen.findByRole("list", { name: list });
+      const line = within(moves).getByText(/صاحب المحل/);
+      expect(line.textContent).toBe(when);
+      expect(line.textContent).not.toMatch(/[\u0660-\u0669]/);
+      expect(screen.getByText(starts)).toBeTruthy();
+    } finally {
+      setUILang("ar");
+    }
+  });
+
   it("points the history's arrow the way the move went in English too", async () => {
     setUILang("en");
     try {

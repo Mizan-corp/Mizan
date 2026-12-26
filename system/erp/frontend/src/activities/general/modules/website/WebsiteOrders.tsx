@@ -83,8 +83,9 @@ export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | 
   });
 }
 
-/** When a record's stage history starts, in the screen's language with Latin digits and the
- * workspace's time zone: «25 ديسمبر 2026، 11:40 ص», "25 December 2026, 11:40 AM" ("" when unknown). */
+/** When a record's stage history starts, and when each of its moves happened, in the screen's
+ * language with Latin digits and the workspace's time zone: «25 ديسمبر 2026، 11:40 ص», "25 December
+ * 2026, 11:40 AM" ("" when unknown). */
 export function historyStart(iso: string | null | undefined, lang: "ar" | "en", timeZone?: string | null): string {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return "";
@@ -121,7 +122,8 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
   const moves = typeof history === "object" ? history.items : null;
   // An order older than the stage history has no moves from before it (one placed before #497 has
   // none at all): say where it is and when the history starts, never that it hasn't moved.
-  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, lang, history.time_zone) : "";
+  const zone = typeof history === "object" ? history.time_zone : null;
+  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, lang, zone) : "";
   const before = startsOn ? tf("سجل المراحل بيبدأ من {date}", { date: startsOn }) : "";
   return (
     <div role="region" aria-label={tf("تفاصيل الطلب {order}", { order: order.order_number })}
@@ -178,7 +180,8 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
                 </span>
                 {h.internal_note && <span dir="auto">{h.internal_note}</span>}
                 {h.public_note && <span dir="auto">{tf("اتقال للعميل: {note}", { note: h.public_note })}</span>}
-                <span className="text-xs text-muted-foreground">{[h.user_name, orderDate(h.at)].filter(Boolean).join(" · ")}</span>
+                {/* When it moved, written like the line saying where the history starts (sf10). */}
+                <span className="text-xs text-muted-foreground">{[h.user_name, historyStart(h.at, lang, zone)].filter(Boolean).join(" · ")}</span>
               </li>
             ))}
           </ol>
