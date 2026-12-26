@@ -50,7 +50,12 @@ everything, with subdomains only for each workspace and, later, the developer po
 - **Reserved workspace names**: `www`, `dev`, `api`, `owner-api`, `web-api`, `admin-api`, `app`,
   `admin`, `owner`, `mail`, `docs`, `status`, `help`, `support`, `blog`, `static`, `assets`, `cdn`,
   `c`, `login`, `signup`, `store`, `storefront`, `billing`, `account`. A URL name must also be a
-  valid DNS label (3–48 lowercase letters, digits or inner hyphens).
+  valid DNS label (3–48 lowercase letters, digits or inner hyphens), and not a shop site's host:
+  with `PUBLIC_SITE_HOST={slug}-c.allmizan.live`, no name ending in `-c` (`shop-c.allmizan.live`
+  is the shop site of `shop`; [public-site-per-workspace-host.md](../public-site-per-workspace-host.md)).
+  The reverse holds too: no name whose shop site would be another workspace's address (`shop`
+  while a workspace `shop-c` from before this rule exists). A name derived from the business name
+  skips both (`Shop C` gets `shop-c-2`; `Shop` gets `shop-2` while `shop-c` exists).
 - **On-site installs** (ADR-005) are unchanged: one workspace, served at the server's address.
 
 ## Consequences

@@ -189,19 +189,14 @@ async def update_workspace(tenant_id: uuid.UUID, data: WorkspaceSettings, db: As
                            owner: OwnerAccount = Depends(get_current_owner)):
     """Rename a workspace, or change its URL name, which is also its address
     (<slug>.allmizan.live): links and bookmarks to the old address stop working (#74)."""
-    from app.platform.tenancy.service import check_slug
+    from app.platform.tenancy.service import check_new_slug
 
     t = await owned_workspace(db, owner, tenant_id)
     if data.name is not None:
         t.name = data.name.strip()
-    if data.slug is not None and data.slug != t.slug:
-        slug = data.slug.strip().lower()
-        try:
-            check_slug(slug)
-        except HTTPException as e:
-            reserved = "reserved" in str(e.detail)
-            raise HTTPException(422, "هذا الاسم محجوز لميزان؛ اختر غيره." if reserved else
-                                "الرابط من 3 إلى 48 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة (-)، ولا يبدأ أو ينتهي بشرطة.") from None
+    slug = data.slug.strip().lower() if data.slug is not None else t.slug
+    if slug != t.slug:  # keeping its own name is never refused
+        await check_new_slug(db, slug, lang="ar", exclude=t.id)
         if await db.scalar(select(Tenant.id).where(Tenant.slug == slug, Tenant.id != t.id)):
             raise HTTPException(status_code=409, detail="هذا الرابط مستخدم لمساحة عمل أخرى. اختر غيره.")
         t.slug = slug

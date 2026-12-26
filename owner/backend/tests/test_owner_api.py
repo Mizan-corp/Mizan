@@ -582,6 +582,81 @@ async def test_owners_rename_and_readdress_their_workspaces():
         assert (await c.patch(f"/account/workspaces/{other_ws.id}", headers=h, json={"name": "x" * 3})).status_code == 404
 
 
+async def test_a_workspace_can_not_take_a_shop_sites_host_as_its_url_name(monkeypatch):
+    """With shop sites at {slug}-c.allmizan.live, the address shop-c.allmizan.live is the shop
+    site of the workspace `shop`: no workspace may be renamed to it (the message in Arabic)."""
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}-c.allmizan.live")
+    owner, tenant, _ = await make_owner()
+    tag = uuid.uuid4().hex[:6]
+    async with client() as c:
+        h = await login(c, owner)
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": f"shop{tag}-c"})
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"] == "هذا الاسم محجوز لمواقع المتاجر؛ اختر غيره."
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": f"shop{tag}-c2"})
+        assert r.status_code == 200 and r.json()["workspace"]["slug"] == f"shop{tag}-c2"
+        # The earlier messages stay as they were.
+        assert (await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": "admin"})).json()["detail"] \
+            == "هذا الاسم محجوز لميزان؛ اختر غيره."
+
+
+async def _bare_workspace(slug: str) -> uuid.UUID:
+    """A workspace with this URL name, as one made before the shop-host rule could be."""
+    from sqlalchemy import text
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        t = Tenant(id=uuid.uuid4(), name=f"Bare {slug}", slug=slug, plan="trial")
+        db.add(t)
+        await db.commit()
+        return t.id
+
+
+async def test_a_workspace_can_not_take_a_name_whose_shop_site_is_another_workspace(monkeypatch):
+    """The reverse case: with shop sites at {slug}-c.allmizan.live, renaming to `x` while a
+    workspace `x-c` exists (made before the rule) would put x's shop site on x-c's address."""
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}-c.allmizan.live")
+    owner, tenant, _ = await make_owner()
+    tag = uuid.uuid4().hex[:6]
+    await _bare_workspace(f"x{tag}-c")
+    await _bare_workspace(f"{tenant.slug}-c")  # its own name's shop host is taken too
+    async with client() as c:
+        h = await login(c, owner)
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": f"x{tag}"})
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"] == "هذا الاسم محجوز لمواقع المتاجر؛ اختر غيره."
+        # Keeping its own name is never refused, whatever else exists.
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"name": "اسم آخر", "slug": tenant.slug})
+        assert r.status_code == 200, r.text
+
+    # A workspace made before the rule as `y-c` may move to `y`: its own old name doesn't count.
+    old_owner, old, _ = await make_owner()
+    async with AsyncSessionLocal() as db:
+        from sqlalchemy import text
+
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        await db.execute(text("UPDATE tenants SET slug = :s WHERE id = :t"), {"s": f"y{tag}-c", "t": old.id})
+        await db.commit()
+    async with client() as c:
+        h = await login(c, old_owner)
+        r = await c.patch(f"/account/workspaces/{old.id}", headers=h, json={"slug": f"y{tag}"})
+        assert r.status_code == 200 and r.json()["workspace"]["slug"] == f"y{tag}", r.text
+
+
+async def test_without_shop_hosts_or_with_one_literal_host_no_name_is_refused_for_them(monkeypatch):
+    owner, tenant, _ = await make_owner()
+    tag = uuid.uuid4().hex[:6]
+    await _bare_workspace(f"z{tag}-c")
+    async with client() as c:
+        h = await login(c, owner)
+        for host, slug in (("", f"z{tag}"), ("", f"q{tag}-c"), ("sites.allmizan.live", f"r{tag}")):
+            monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", host)
+            r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": slug})
+            assert r.status_code == 200, (host, slug, r.text)
+        monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "sites.allmizan.live")
+        assert (await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": f"z{tag}"})).status_code == 200
+
+
 async def test_owners_delete_only_unpaid_trials():
     owner, tenant, _ = await make_owner()
     async with client() as c:

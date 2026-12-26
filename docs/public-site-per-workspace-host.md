@@ -35,6 +35,21 @@ setting. `.` and `*.` prefixes are only shorthand for `{slug}.` in front.
 - The deploy dispatcher (`deploy/server/asgi.py`) sends pattern hosts to the website
   backend. Labels already used by the four APIs (`api`, `owner-api`, `web-api`,
   `admin-api`) keep their meaning.
+- A workspace's own address is `<slug>.allmizan.live` (ADR-008), so a workspace may not take a
+  URL name that fills the first label of a shop host (`site_host_label` in
+  `app/platform/tenancy/service.py`, read from this same setting): with `{slug}-c.allmizan.live`,
+  no name ending in `-c`; with `site-{slug}.allmizan.live`, none starting with `site-`; with a
+  literal host, not its first label.
+- The reverse: a workspace may not take a URL name whose own shop host would be another
+  workspace's address (`shop_host_taken`): with `{slug}-c.allmizan.live`, not `shop` while a
+  workspace `shop-c` exists (one made before the rule above). With a literal host, a fixed first
+  label or a `{slug}.x` shape, no shop host can land on another workspace's address, so this
+  check refuses nothing. A rename that keeps the workspace's name, or moves `shop-c` itself to
+  `shop`, is not refused.
+- The owner and admin panels refuse both (422, «هذا الاسم محجوز لمواقع المتاجر؛ اختر غيره.» /
+  "This URL name is reserved for shop sites; choose another"); sign-up and new workspaces, whose
+  name is derived from the business name, skip them (`Shop C` gets `shop-c-2`; `Shop` gets
+  `shop-2` while `shop-c` exists). Existing workspaces keep their names and their own address.
 - Search engines: a pattern host does not get the APIs' `noindex` from the dispatcher. The
   website backend answers per site by the owner's «يظهر في جوجل» (off by default), and
   everything that is not a published page stays `noindex`. A literal host is always `noindex`.
