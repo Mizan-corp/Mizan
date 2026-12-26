@@ -90,3 +90,12 @@ forms, the account endpoints, the maintenance track, the service requests, and t
 uploads check that decides whether an asset is referenced publicly. On a pattern host
 each of them keys its activation row on the tenant's own slug and accepts posts only
 from that host's own origin. The literal form is unchanged on all of them.
+
+## Sessions
+
+A site host never reaches an ERP session (ADR-021 D10 "Origins"; `docs/SECURITY_STANDARDS.md` §3b):
+no API sets a cookie for a parent domain, and the four APIs give a site host's origin no CORS answer,
+whatever `CORS_ORIGINS` and `CORS_ORIGIN_REGEX` say (`app/core/origins.py` reads `PUBLIC_SITE_HOST`
+the same way as the routes above). So pick a shape that cannot match the ERP's
+`<workspace>.allmizan.live` or the panels' hosts: `{slug}.allmizan.live` would turn every workspace
+address into a site host, and those addresses would lose their CORS answer.

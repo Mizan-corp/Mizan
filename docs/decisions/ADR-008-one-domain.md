@@ -30,7 +30,8 @@ everything, with subdomains only for each workspace and, later, the developer po
   to another replaces the visitor's IP with Vercel's, which would put every customer behind one
   address for the sign-in rate limits and the audit log. So the apps call the APIs directly on
   `api.` / `owner-api.` / `web-api.` / `admin-api.allmizan.live` (CORS allows the domain and its
-  subdomains). Nobody visits these addresses.
+  subdomains, except public site hosts such as `{slug}-c.allmizan.live`, which get no CORS answer
+  since 2026-12-25: `docs/SECURITY_STANDARDS.md` §3b). Nobody visits these addresses.
 - **Workspaces by host.** `mizan-system` holds `*.allmizan.live`. The app reads the workspace
   from the host name (`VITE_WORKSPACE_DOMAIN`), so routes need no `/c/<slug>` prefix and
   `/login` is the workspace's own sign-in. `/c/<slug>` on the old address keeps working.

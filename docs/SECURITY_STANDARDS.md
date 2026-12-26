@@ -66,6 +66,27 @@ exception is a fixed, shrinking list of today's activity prototypes.
   row that has one: a user's branches are set only for a user of the bound workspace, to its own
   branches (404 otherwise).
 
+## 3b. Sessions and public sites (ADR-021 D10 "Origins")
+Public sites run on their own hosts (`PUBLIC_SITE_HOST`, `{slug}-c.allmizan.live` in production) and
+will run scripts: the site runtime and, after consent, the owner's analytics. Those hosts are
+same-site with the APIs, so a shop page's credentialed `fetch` to `api.allmizan.live` carries the
+visitor's API session cookie. Two rules keep an ERP session out of a site's reach
+(`app/core/origins.py`):
+- **Cookies are host-only.** No backend sets a cookie with a `Domain` attribute. The session
+  (`access_token`) and `csrf_token` stay on the API host that set them; a visitor's cart and account
+  cookies stay on the site host. `tests/test_site_origins.py` scans every `set_cookie` in the five
+  backends, and the frontends for cookie writes with a domain. The only one is the marketing site's
+  clean-up of Google Analytics' own cookies after consent is withdrawn.
+- **The APIs' CORS never answers a site host.** All four APIs, whatever `CORS_ORIGINS` and
+  `CORS_ORIGIN_REGEX` allow, give a site host's origin no `Access-Control-Allow-Origin` and no
+  `Access-Control-Allow-Credentials`, refuse its preflight (400), and leave the error handler's
+  answer bare. The site's own pages need no CORS: their forms and links go to their own host.
+- **Keep `PUBLIC_SITE_HOST` off the ERP's hosts.** A pattern that also matches the ERP's or the
+  panels' hosts (`{slug}.allmizan.live`) makes them site hosts, and they lose their CORS answer.
+  Production's `{slug}-c.allmizan.live` does not overlap the ERP's `<workspace>.allmizan.live`, except
+  for a workspace whose URL name ends in `-c`: its subdomain is already the site of the workspace
+  without the suffix (nginx serves it as one).
+
 ## 4. Owner Accounts & Payments (ADR-004)
 - Owner tokens carry `scope: owner` and are signed with the owner key: the ERP refuses them, and
   the owner API refuses ERP tokens.

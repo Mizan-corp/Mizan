@@ -6,7 +6,6 @@ differ only in the routers they mount.
 """
 import logging
 import os
-import re
 import tempfile
 import time
 import traceback
@@ -15,7 +14,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import String, bindparam, text
@@ -23,6 +21,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import DBAPIError
 
 from app.core.config import settings
+from app.core.origins import SessionCORSMiddleware, cors_allows
 from app.platform.tenancy.context import install_tenancy_events
 from app.db.base import Base, engine
 from app.middleware import add_csrf_middleware
@@ -220,7 +219,7 @@ def create_app(
         origin = request.headers.get("origin")
         headers = {}
         if origin:
-            if origin in settings.CORS_ORIGINS or re.match(settings.CORS_ORIGIN_REGEX, origin):
+            if cors_allows(origin):  # never a public site host (app/core/origins.py)
                 headers["Access-Control-Allow-Origin"] = origin
                 headers["Access-Control-Allow-Credentials"] = "true"
                 headers["Access-Control-Allow-Methods"] = "*"
@@ -235,9 +234,10 @@ def create_app(
     # CSRF protection (inner)
     add_csrf_middleware(app)
 
-    # CORS (outermost — guarantees headers on all responses, including errors)
+    # CORS (outermost — guarantees headers on all responses, including errors). A public site
+    # host's origin never gets an answer: ADR-021 D10 "Origins" (app/core/origins.py).
     app.add_middleware(
-        CORSMiddleware,
+        SessionCORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
         allow_origin_regex=settings.CORS_ORIGIN_REGEX,
         allow_credentials=True,
