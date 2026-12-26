@@ -84,6 +84,8 @@ const SECTORS: Record<string, string> = {
   electrical: "Electrical supplies",
   tiles: "Tiles",
   paint: "Paint",
+  electronics: "Repair & electronics shop",
+  dental: "Dental clinic",
 };
 /** An activity's name: Mizan's from the list, a developer's from `name` (ADR-012). */
 export const sectorLabel = (s: string, name?: string | null) => SECTORS[s] ?? name ?? s.replace(/_/g, " ");

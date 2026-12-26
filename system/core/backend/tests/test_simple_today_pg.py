@@ -140,7 +140,8 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
                                      payload={'name': 'سارة', 'phone': '٠١٢٢٣٣٤٤٥٥٦', 'message': 'عندكم شاحن HP؟'},
                                      created_at=self.now - timedelta(minutes=30)))
             req = SiteMaintenanceRequest(tenant_id=self.tid, tracking_code='MNT-ABCD2345', customer_name='حسن',
-                                         customer_phone='01099887766', device_label='لابتوب Dell', step=3)
+                                         customer_phone='01099887766', device_label='لابتوب Dell', step=3,
+                                         stage='repairing')
             s.add(req)
             await s.flush()
             for minutes in (25, 20):

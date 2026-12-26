@@ -28,10 +28,12 @@ import {
   Warehouse,
   Globe,
   Stethoscope,
+  Smile,
   Plane,
   Hotel,
   Dumbbell,
   Wrench,
+  Laptop,
   Factory,
   Apple,
   FlaskConical,
@@ -129,6 +131,7 @@ interface SectorMeta {
 const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: LucideIcon; badge?: string; popular?: boolean }> = {
   // Commerce & Retail
   retail: { category: "commerce", icon: ShoppingCart, badge: "Retail-POS", popular: true },
+  electronics: { category: "commerce", icon: Laptop, badge: "صيانة وتتبع" },
   wholesale: { category: "commerce", icon: Truck, badge: "تسعير كميات", popular: true },
   ecommerce: { category: "commerce", icon: Globe, badge: "ربط متجر", popular: true },
   warehousing: { category: "commerce", icon: Warehouse, badge: "مستودعات 3PL" },
@@ -144,6 +147,7 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
   // Health & Wellness
   pharmacy: { category: "health", icon: Pill, badge: "تشغيلات وصلاحية", popular: true },
   healthcare: { category: "health", icon: Stethoscope, badge: "ملفات وتأمين", popular: true },
+  dental: { category: "health", icon: Smile, badge: "مرضى ومواعيد" },
   gym: { category: "health", icon: Dumbbell, badge: "بوابات واشتراكات" },
   salon: { category: "health", icon: Sparkles, badge: "خدمات ومواعيد" },
 

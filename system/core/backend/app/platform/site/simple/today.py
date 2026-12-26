@@ -68,13 +68,15 @@ def next_order_step(status: str, delivery_type: str | None, stages: list[dict] |
     return None
 
 
-def stage_names(stages: list[dict]) -> dict[str, dict]:
+def stage_names(stages: list[dict], known: tuple[str, ...] | None = None) -> dict[str, dict]:
     """The stages the screen can't name in its own words: the ones the workspace renamed
-    (Settings › Stages), and those of an activity's set the screen doesn't know."""
-    from app.activities.general.modules.storefront.service import ORDER_STATUSES
+    (Settings › Stages), and those of an activity's set the screen doesn't know (`known`: the
+    ids it has words for; the website orders' statuses by default)."""
+    if known is None:
+        from app.activities.general.modules.storefront.service import ORDER_STATUSES as known
 
     return {st["id"]: {"name": st["name"], "name_en": st["name_en"]} for st in stages
-            if st["id"] not in ORDER_STATUSES or st.get("declared", {}).get("name", st["name"]) != st["name"]}
+            if st["id"] not in known or st.get("declared", {}).get("name", st["name"]) != st["name"]}
 
 
 def order_path(status: str, delivery_type: str | None, stages: list[dict]) -> list[str]:
@@ -240,16 +242,16 @@ def _message(s, slug, since) -> dict:
     }
 
 
-def _tracking(lookup, req, times: int, since) -> dict:
-    from app.platform.site.models import MAINTENANCE_STEPS
-    step_key = "cancelled" if req.cancelled_at else (
-        MAINTENANCE_STEPS[req.step] if 0 <= req.step < len(MAINTENANCE_STEPS) else "received")
+def _tracking(lookup, req, times: int, since, names: dict[str, dict] | None = None) -> dict:
+    # The request's repair ticket stage; `names` holds the shop's names for the stages the
+    # screen's own words (the standard ladder's) can't name.
+    step_key = req.stage or "received"
     return {
         "kind": "tracking", "id": str(lookup.id), "ref": req.tracking_code, "at": _iso(lookup.created_at),
         "new": _is_new(lookup.created_at, since), "status": step_key, "next": None, "waiting": False,
         "name": req.customer_name or "", "phone": req.customer_phone or "", "wa": wa_digits(req.customer_phone),
         "device": req.device_label or "", "times": times, "request_id": str(req.id),
-        "lang": customer_lang(req.customer_name),
+        "lang": customer_lang(req.customer_name), "names": names or {},
     }
 
 
@@ -335,7 +337,13 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
             for lookup, req in rows:
                 times[req.id] = times.get(req.id, 0) + 1
                 latest.setdefault(req.id, (lookup, req))
-            items += [_tracking(lk, rq, times[rq.id], since) for lk, rq in list(latest.values())[:PER_KIND]]
+            names: dict[str, dict] = {}
+            if latest:
+                from app.framework.stages import stages_for
+                from app.platform.site.models import MAINTENANCE_STEPS
+
+                names = stage_names(await stages_for(db, "repair_ticket"), (*MAINTENANCE_STEPS, "cancelled"))
+            items += [_tracking(lk, rq, times[rq.id], since, names) for lk, rq in list(latest.values())[:PER_KIND]]
     else:
         sections["tracking"] = {"allowed": False}
 

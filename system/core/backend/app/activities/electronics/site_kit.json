@@ -1,0 +1,48 @@
+{
+  "schema": "mizan.site-kit.experimental.v0",
+  "activity": "electronics",
+  "banner_line": {
+    "ar": "لابتوبات وموبايلات وإكسسوارات، وصيانة بكود متابعة.",
+    "en": "Laptops, phones and accessories, and repairs you can track."
+  },
+  "why_title": {"ar": "ليه تصلّح عندنا", "en": "Why repair with us"},
+  "why": [
+    {"icon": "Wrench", "ar": "بنفحص الجهاز ونحدد العطل", "en": "We check the device and find the fault"},
+    {"icon": "Banknote", "ar": "السعر يوصلك قبل ما نبدأ", "en": "You get the price before we start"},
+    {"icon": "Search", "ar": "تابع جهازك بالكود ورقم موبايلك", "en": "Follow your device with its code and your phone number"}
+  ],
+  "sells": {"products": true, "services": true, "track": true, "accounts": false},
+  "labels": {
+    "services": {"ar": "الخدمات", "en": "Services"}
+  },
+  "policies": {
+    "returns": {
+      "title": {"ar": "الاسترجاع والاستبدال", "en": "Returns and exchanges"},
+      "body": {
+        "ar": "يمكنك استبدال المنتج أو استرجاعه خلال 14 يومًا من الاستلام، بشرط أن يكون بحالته الأصلية وبعبوته وملحقاته، وفق قانون حماية المستهلك. خدمات الصيانة اللي اتنفذت بموافقتك لا تُسترجع، ونصلح أي عيب في الشغل ضمن مدة الضمان.",
+        "en": "You can exchange or return a product within 14 days of delivery, in its original condition with its box and accessories, under the consumer protection law. Repair work done with your approval is not refundable; we fix any fault in our work within the warranty period."
+      }
+    },
+    "shipping": {
+      "title": {"ar": "الشحن والتوصيل", "en": "Shipping and delivery"},
+      "body": {
+        "ar": "نتواصل معك لتأكيد الطلب وموعد التوصيل ورسومه قبل الشحن. استلام الأجهزة وتسليمها من المحل، والدفع عند الاستلام.",
+        "en": "We contact you to confirm the order, the delivery time and its fee before shipping. Devices are received and handed back at the shop, and you pay on collection."
+      }
+    },
+    "warranty": {
+      "title": {"ar": "الضمان والشروط", "en": "Warranty and terms"},
+      "body": {
+        "ar": "لا نبدأ أي إصلاح إلا بعد موافقتك على السعر. مدة ضمان الإصلاح بنتفق عليها معاك وقت التسليم. الطلب عبر الموقع طلب وليس دفعًا، ونؤكد التفاصيل عند التواصل معك.",
+        "en": "We start no repair before you approve the price. We agree the repair warranty with you when you collect the device. An order on the site is a request, not a payment; we confirm the details when we contact you."
+      }
+    },
+    "privacy": {
+      "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
+      "body": {
+        "ar": "نجمع الاسم ورقم الهاتف وبيانات الجهاز لتنفيذ طلبك ومتابعة الصيانة معك. لا نطّلع على ملفاتك إلا بالقدر اللازم للإصلاح، ولا نبيع بياناتك ولا نشاركها لأغراض تسويقية.",
+        "en": "We collect your name, phone number and device details to carry out your request and keep you updated on the repair. We look at your files only as far as the repair needs, and we do not sell your data or share it for marketing."
+      }
+    }
+  }
+}

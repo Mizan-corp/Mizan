@@ -128,6 +128,134 @@
   ],
   "roles": {}
  },
+ "dental": {
+  "dashboard": null,
+  "home": "/clinic",
+  "menu": [
+   {
+    "id": "clinic",
+    "items": [
+     {
+      "label": "لوحة العيادة",
+      "screen": "healthcare_clinic.clinic"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_appointments"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_patients"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_emr"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_rx_labs"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_labs"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_referrals"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_scheduling"
+     }
+    ],
+    "label": "العيادة والمرضى"
+   },
+   {
+    "id": "treatments",
+    "items": [
+     {
+      "label": "العلاجات وأسعارها",
+      "screen": "helpdesk.catalog"
+     },
+     {
+      "label": "موقع العيادة",
+      "screen": "website.pages"
+     }
+    ],
+    "label": "العلاجات والموقع"
+   },
+   {
+    "id": "supplies",
+    "items": [
+     {
+      "label": "مخزون المستلزمات",
+      "screen": "inventory.inventory"
+     },
+     {
+      "label": "طلبيات المستلزمات",
+      "screen": "inventory.purchases"
+     }
+    ],
+    "label": "مستلزمات العيادة"
+   },
+   {
+    "id": "money",
+    "items": [
+     {
+      "screen": "healthcare_clinic.clinic_billing"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_claims"
+     },
+     {
+      "label": "حسابات المرضى والتأمين",
+      "screen": "finance.customers"
+     },
+     {
+      "label": "الموردون ومعامل الأسنان",
+      "screen": "finance.suppliers"
+     },
+     {
+      "label": "الخزينة والإيرادات",
+      "screen": "finance.finance"
+     },
+     {
+      "screen": "accounting.journal"
+     },
+     {
+      "screen": "accounting.accounts"
+     },
+     {
+      "screen": "accounting.reports"
+     },
+     {
+      "screen": "accounting.periods"
+     },
+     {
+      "label": "التقارير",
+      "screen": "reporting.reports"
+     }
+    ],
+    "label": "المالية والفوترة"
+   },
+   {
+    "id": "admin",
+    "items": [
+     {
+      "label": "الأطباء والمساعدين",
+      "screen": "hr.hr"
+     },
+     {
+      "label": "المستخدمون والصلاحيات",
+      "screen": "core.users"
+     },
+     {
+      "label": "إعدادات العيادة",
+      "screen": "core.settings"
+     },
+     {
+      "label": "الوحدات",
+      "screen": "core.modules"
+     }
+    ],
+    "label": "الفريق والإدارة"
+   }
+  ],
+  "roles": {}
+ },
  "ecommerce": {
   "dashboard": null,
   "home": "/ecommerce",
@@ -351,6 +479,258 @@
        },
        {
         "label": "الأصناف والباركود والموازين",
+        "screen": "inventory.products"
+       },
+       {
+        "label": "التحويلات والتسويات والهالك",
+        "screen": "inventory.operations"
+       },
+       {
+        "label": "استلام توريدات الموردين",
+        "screen": "inventory.purchases"
+       },
+       {
+        "label": "الموردون",
+        "screen": "finance.suppliers"
+       }
+      ],
+      "label": "المخزن"
+     }
+    ]
+   }
+  }
+ },
+ "electronics": {
+  "dashboard": [
+   "reporting.sales_today",
+   "reporting.sales_month",
+   "pos.shift_status",
+   "inventory.low_stock_count",
+   "reporting.sales_trend",
+   "pos.recent_sales",
+   "inventory.low_stock"
+  ],
+  "home": "/pos",
+  "menu": [
+   {
+    "id": "checkout",
+    "items": [
+     {
+      "label": "الكاشير (نقطة البيع)",
+      "screen": "pos.pos"
+     },
+     {
+      "label": "فواتير المبيعات والمرتجعات",
+      "screen": "pos.sales"
+     },
+     {
+      "label": "الورديات وتسليم الدرج",
+      "screen": "pos.shifts"
+     }
+    ],
+    "label": "الكاشير والمبيعات"
+   },
+   {
+    "id": "stock",
+    "items": [
+     {
+      "label": "المنتجات والضمان والباركود",
+      "screen": "inventory.products"
+     },
+     {
+      "label": "المخزون والجرد",
+      "screen": "inventory.inventory"
+     },
+     {
+      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.operations"
+     },
+     {
+      "label": "طلبيات وتوريدات الموردين",
+      "screen": "inventory.purchases"
+     }
+    ],
+    "label": "المنتجات والمخزون"
+   },
+   {
+    "id": "repairs",
+    "items": [
+     {
+      "label": "طلبات الموقع وتذاكر الصيانة",
+      "screen": "website.pages"
+     },
+     {
+      "label": "خدمات الصيانة وطلبات الخدمة",
+      "screen": "helpdesk.catalog"
+     }
+    ],
+    "label": "الصيانة والموقع"
+   },
+   {
+    "id": "money",
+    "items": [
+     {
+      "label": "العملاء والبيع الآجل",
+      "screen": "finance.customers"
+     },
+     {
+      "label": "الموردون والمستحقات",
+      "screen": "finance.suppliers"
+     },
+     {
+      "label": "الخزائن والمصروفات",
+      "screen": "finance.finance"
+     },
+     {
+      "screen": "accounting.journal"
+     },
+     {
+      "screen": "accounting.accounts"
+     },
+     {
+      "screen": "accounting.reports"
+     },
+     {
+      "screen": "accounting.periods"
+     },
+     {
+      "label": "تقارير المبيعات والمنتجات",
+      "screen": "reporting.reports"
+     }
+    ],
+    "label": "العملاء والموردون والمالية"
+   },
+   {
+    "id": "admin",
+    "items": [
+     {
+      "label": "فريق المحل",
+      "screen": "hr.hr"
+     },
+     {
+      "screen": "hr.hr_payroll"
+     },
+     {
+      "screen": "core.users"
+     },
+     {
+      "screen": "core.settings"
+     },
+     {
+      "screen": "core.modules"
+     },
+     {
+      "screen": "core.archive"
+     }
+    ],
+    "label": "فريق المحل والإدارة"
+   }
+  ],
+  "roles": {
+   "accountant": {
+    "dashboard": [
+     "reporting.sales_today",
+     "reporting.sales_month",
+     "reporting.sales_trend"
+    ],
+    "home": "finance.finance",
+    "menu": [
+     {
+      "id": "money",
+      "items": [
+       {
+        "label": "الخزائن والمصروفات",
+        "screen": "finance.finance"
+       },
+       {
+        "screen": "accounting.journal"
+       },
+       {
+        "screen": "accounting.accounts"
+       },
+       {
+        "screen": "accounting.reports"
+       },
+       {
+        "screen": "accounting.periods"
+       },
+       {
+        "label": "العملاء والآجل",
+        "screen": "finance.customers"
+       },
+       {
+        "label": "الموردون والمستحقات",
+        "screen": "finance.suppliers"
+       },
+       {
+        "label": "فواتير المبيعات",
+        "screen": "pos.sales"
+       },
+       {
+        "label": "الورديات وتسليم الدرج",
+        "screen": "pos.shifts"
+       },
+       {
+        "label": "تقييم المخزون",
+        "screen": "inventory.inventory"
+       },
+       {
+        "label": "التقارير",
+        "screen": "reporting.reports"
+       }
+      ],
+      "label": "الحسابات"
+     }
+    ]
+   },
+   "cashier": {
+    "dashboard": [
+     "pos.shift_status",
+     "reporting.sales_today",
+     "pos.recent_sales"
+    ],
+    "home": "pos.pos",
+    "menu": [
+     {
+      "id": "checkout",
+      "items": [
+       {
+        "label": "الكاشير (نقطة البيع)",
+        "screen": "pos.pos"
+       },
+       {
+        "label": "فواتيري والمرتجعات",
+        "screen": "pos.sales"
+       },
+       {
+        "label": "ورديتي ودرج النقدية",
+        "screen": "pos.shifts"
+       },
+       {
+        "label": "العملاء والبيع الآجل",
+        "screen": "finance.customers"
+       }
+      ],
+      "label": "الكاشير"
+     }
+    ]
+   },
+   "storekeeper": {
+    "dashboard": [
+     "inventory.low_stock_count",
+     "inventory.low_stock"
+    ],
+    "home": "inventory.inventory",
+    "menu": [
+     {
+      "id": "stock",
+      "items": [
+       {
+        "label": "المخزون والجرد",
+        "screen": "inventory.inventory"
+       },
+       {
+        "label": "المنتجات والباركود",
         "screen": "inventory.products"
        },
        {

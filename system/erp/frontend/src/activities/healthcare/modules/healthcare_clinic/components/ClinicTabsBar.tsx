@@ -27,7 +27,7 @@ const Count = ({ n }: { n: number }) => <>(<span className="num">{n}</span>)</>;
 
 // The clinic's ledger tabs and the search box (?tab= in the URL).
 export default function ClinicTabsBar({ onSearch }: { onSearch: (value: string) => void }) {
-  const { perms, data, search } = useClinic();
+  const { perms, wards, data, search } = useClinic();
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-1">
       <div className="flex flex-wrap items-center gap-1">
@@ -43,9 +43,11 @@ export default function ClinicTabsBar({ onSearch }: { onSearch: (value: string) 
         <TabButton id="rx_labs" icon={<Pill className="size-3.5" />}>
           الروشتات والتحاليل <Count n={data.prescriptions.length + data.labOrders.length} />
         </TabButton>
-        <TabButton id="beds" icon={<Bed className="size-3.5" />}>
-          أسرّة التنويم <Count n={data.beds.length} />
-        </TabButton>
+        {wards && (
+          <TabButton id="beds" icon={<Bed className="size-3.5" />}>
+            أسرّة التنويم <Count n={data.beds.length} />
+          </TabButton>
+        )}
         {perms.billing && (
           <TabButton id="billing" icon={<FileText className="size-3.5" />}>
             الفواتير والتحصيل <Count n={data.invoices.length} />

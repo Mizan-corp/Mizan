@@ -45,7 +45,7 @@ class ScheduleIn(BaseModel):
     weekday: int = Field(..., ge=0, le=6)
     start_time: str
     end_time: str
-    slot_minutes: int = Field(15, ge=5, le=240)
+    slot_minutes: int | None = Field(None, ge=5, le=240)  # None: the clinic's default slot
     active: bool = True
 
 
@@ -204,10 +204,11 @@ async def _validated(db, tenant_id, payload: ScheduleIn) -> dict:
     start, end = sched.normalize_slot(payload.start_time), sched.normalize_slot(payload.end_time)
     if start >= end:
         raise HTTPException(status_code=400, detail="وقت نهاية الجدول يجب أن يكون بعد بدايته")
-    if sched.parse_slot(end) - sched.parse_slot(start) < payload.slot_minutes:
+    slot = payload.slot_minutes or await sched.default_slot_minutes(db, tenant_id)
+    if sched.parse_slot(end) - sched.parse_slot(start) < slot:
         raise HTTPException(status_code=400, detail="مدة الجدول أقصر من فترة الكشف الواحدة")
     return {"doctor_user_id": uuid.UUID(doctor["id"]), "department_id": payload.department_id, "room_id": payload.room_id or None,
-            "weekday": payload.weekday, "start_time": start, "end_time": end, "slot_minutes": payload.slot_minutes,
+            "weekday": payload.weekday, "start_time": start, "end_time": end, "slot_minutes": slot,
             "active": payload.active, "_doctor_name": doctor["full_name"]}
 
 

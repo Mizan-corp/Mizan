@@ -8,7 +8,7 @@
   "version": "0.1.0",
   "icon": "Globe",
   "description": "باني المواقع: صفحات الموقع ومسوداتها ونشرها ومراجعاتها (ADR-015، الخطوة S2).",
-  "variants": ["standard"],
+  "variants": ["standard", "electronics"],
   "dependencies": [
     "core"
   ],
@@ -40,6 +40,17 @@
     }
   ],
   "screens": [],
+  "forms": {
+    "repair_ticket": {
+      "label": "تذكرة صيانة",
+      "fields": [
+        {"key": "customer_name", "label": "اسم العميل", "locked": true},
+        {"key": "customer_phone", "label": "رقم التليفون", "locked": true},
+        {"key": "device_label", "label": "الجهاز", "locked": true},
+        {"key": "fault", "label": "العطل"}
+      ]
+    }
+  },
   "widgets": [],
   "srs": [],
   "settings_schema": [],

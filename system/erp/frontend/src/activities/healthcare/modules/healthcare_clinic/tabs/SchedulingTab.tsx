@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, CalendarClock, DoorOpen, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
+import { useWorkspaceProfile } from "@app/lib/workspace";
+import { defaultSlot } from "../clinicSettings";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
@@ -169,18 +171,25 @@ function Rooms({ departments }: { departments: Department[] }) {
 
 function Rosters({ departments }: { departments: Department[] }) {
   const run = useClinicMutation();
+  const slotDefault = defaultSlot(useWorkspaceProfile().data?.settings);
   const query = useQuery<DoctorSchedule[]>({ queryKey: CLINIC_KEYS.schedules, queryFn: () => api.get("/clinic/schedules") });
   const rooms = useQuery<Room[]>({ queryKey: CLINIC_KEYS.rooms, queryFn: () => api.get("/clinic/rooms") });
   const clinicians = useQuery<Clinician[]>({ queryKey: CLINIC_KEYS.clinicians, queryFn: () => api.get("/clinic/clinicians") });
   const doctors = (clinicians.data ?? []).filter((c) => c.is_doctor);
-  const empty = { doctor_user_id: "", department_id: "", room_id: "", weekday: "5", start_time: "09:00", end_time: "13:00", slot_minutes: "15" };
+  const empty = { doctor_user_id: "", department_id: "", room_id: "", weekday: "5", start_time: "09:00", end_time: "13:00", slot_minutes: "" };
   const [form, setForm] = useState(empty);
+  // Until the slot is typed in, it shows the default, which may arrive after the first render.
+  const [slotTyped, setSlotTyped] = useState(false);
+  const slot = slotTyped ? form.slot_minutes : slotDefault;
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     const ok = await run(() => api.post("/clinic/schedules", {
-      ...form, room_id: form.room_id || null, weekday: Number(form.weekday), slot_minutes: Number(form.slot_minutes),
+      ...form, room_id: form.room_id || null, weekday: Number(form.weekday), slot_minutes: Number(slot),
     }), "تمت إضافة الجدول", "تعذر إضافة الجدول", ["schedules"]);
-    if (ok) setForm({ ...empty, doctor_user_id: form.doctor_user_id, department_id: form.department_id });
+    if (ok) {
+      setForm({ ...empty, doctor_user_id: form.doctor_user_id, department_id: form.department_id });
+      setSlotTyped(false);
+    }
   };
   const remove = (s: DoctorSchedule) => {
     if (!window.confirm(`حذف جدول ${s.doctor_name} يوم ${s.weekday_name}؟ المواعيد المحجوزة تبقى كما هي.`)) return;
@@ -230,7 +239,7 @@ function Rosters({ departments }: { departments: Department[] }) {
         </div>
         <div>
           <label htmlFor="ros-slot" className={labelClass}>مدة الكشف (د)</label>
-          <Input id="ros-slot" type="number" min={5} max={240} required value={form.slot_minutes} onChange={(e) => setForm({ ...form, slot_minutes: e.target.value })} className="h-9 text-xs font-mono" />
+          <Input id="ros-slot" type="number" min={5} max={240} required value={slot} onChange={(e) => { setSlotTyped(true); setForm({ ...form, slot_minutes: e.target.value }); }} className="h-9 text-xs font-mono" />
         </div>
         <div className="col-span-2 lg:col-span-8 flex justify-end">
           <Button type="submit" size="sm" className="h-8 text-xs gap-1.5"><Plus className="size-3.5" />إضافة إلى الجدول</Button>

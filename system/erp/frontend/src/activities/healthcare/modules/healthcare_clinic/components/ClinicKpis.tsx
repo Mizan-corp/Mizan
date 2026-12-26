@@ -21,16 +21,19 @@ function Kpi({ label, icon, value, children }: { label: string; icon: ReactNode;
 
 // Today's operational figures (GET /clinic/summary).
 export default function ClinicKpis() {
-  const { summary, queries } = useClinic().data;
+  const { wards, data } = useClinic();
+  const { summary, queries } = data;
   return (
     <QueryState query={{ ...queries.summary, isLoading: false }} what="مؤشرات اليوم" className="">
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div className={`grid grid-cols-2 ${wards ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-3 sm:gap-4`}>
       <Kpi label="مواعيد وكشوفات اليوم" icon={<Calendar className="size-4" />} value={summary.today_appointments_count}>
         <span className="num font-semibold text-primary">{summary.waiting_queue_count}</span> في صالة الانتظار
       </Kpi>
-      <Kpi label="إشغال أسِرّة التنويم والأجنحة" icon={<Bed className="size-4" />} value={`${summary.bed_occupancy_percent}%`}>
-        <span className="num font-semibold">{summary.occupied_beds}</span> شاغر من <span className="num font-semibold">{summary.total_beds}</span> سرير
-      </Kpi>
+      {wards && (
+        <Kpi label="إشغال أسِرّة التنويم والأجنحة" icon={<Bed className="size-4" />} value={`${summary.bed_occupancy_percent}%`}>
+          <span className="num font-semibold">{summary.occupied_beds}</span> شاغر من <span className="num font-semibold">{summary.total_beds}</span> سرير
+        </Kpi>
+      )}
       <Kpi label="سجلات المرضى النشطة (Master Index)" icon={<Users className="size-4" />} value={summary.total_registered_patients}>
         ملف طبي إلكتروني معتمد
       </Kpi>

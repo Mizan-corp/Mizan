@@ -72,7 +72,9 @@
     "consulting",
     "maintenance",
     "property",
-    "salon"
+    "salon",
+    "electronics",
+    "dental"
   ],
   "settings_schema": [
     {

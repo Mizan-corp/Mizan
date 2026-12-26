@@ -2,7 +2,10 @@
 
 - Times are "HH:MM" (24h). Appointments booked before #36 hold free text such as "11:30 AM";
   `parse_slot` reads both, `normalize_slot` refuses what it can't read for new bookings.
-- An appointment lasts its doctor's roster slot on that weekday (DEFAULT_SLOT_MINUTES without one).
+- An appointment lasts its doctor's roster slot on that weekday, else the clinic's default slot
+  (`default_slot_minutes`: the activity's `healthcare_clinic.slot_minutes`, else DEFAULT_SLOT_MINUTES).
+- A clinic with no departments starts with DEFAULT_DEPARTMENTS, or those of them its activity names
+  (`healthcare_clinic.default_departments`; a dental clinic: «الأسنان» only).
 - No two non-cancelled appointments overlap for the same doctor or the same room on the same date.
 - A doctor with a roster is booked only inside it (department and room come from the roster);
   a doctor without one is booked freely, as before.
@@ -14,7 +17,7 @@ import uuid
 from datetime import date
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +27,7 @@ from app.activities.healthcare.modules.healthcare_clinic.models import (
     ClinicDoctorSchedule,
     ClinicRoom,
 )
+from app.framework import variants
 
 DEFAULT_SLOT_MINUTES = 15
 FREE_STATUSES = ("cancelled",)
@@ -77,16 +81,35 @@ def parse_date(value: str) -> date:
         raise HTTPException(status_code=400, detail="تاريخ الموعد غير صالح (YYYY-MM-DD)")
 
 
+# ── The activity's defaults ───────────────────────────────────────────────────────────────────
+
+async def _activity(db: AsyncSession, tenant_id) -> str | None:
+    return await db.scalar(text("SELECT sector FROM tenants WHERE id = CAST(:t AS uuid)"), {"t": str(tenant_id)})
+
+
+async def default_slot_minutes(db: AsyncSession, tenant_id) -> int:
+    """How long an appointment lasts without a roster, and a new roster's slot."""
+    value = variants.setting("healthcare_clinic", "slot_minutes", await _activity(db, tenant_id), DEFAULT_SLOT_MINUTES)
+    return value if isinstance(value, int) and 5 <= value <= 240 else DEFAULT_SLOT_MINUTES
+
+
+async def default_departments(db: AsyncSession, tenant_id) -> list[tuple[str, str, str]]:
+    """The departments a new clinic starts with: the activity's choice of DEFAULT_DEPARTMENTS' codes."""
+    codes = variants.setting("healthcare_clinic", "default_departments", await _activity(db, tenant_id))
+    chosen = [d for d in DEFAULT_DEPARTMENTS if isinstance(codes, list) and d[0] in codes]
+    return chosen or list(DEFAULT_DEPARTMENTS)
+
+
 # ── Department master ─────────────────────────────────────────────────────────────────────────
 
 async def ensure_default_departments(db: AsyncSession, tenant_id) -> None:
-    """A clinic with no departments gets the usual ones (idempotent; the unique code index keeps
-    two first visits at once from doubling them)."""
+    """A clinic with no departments gets the usual ones, or its activity's (idempotent; the unique
+    code index keeps two first visits at once from doubling them)."""
     if await db.scalar(select(func.count(ClinicDepartment.id)).where(ClinicDepartment.tenant_id == tenant_id)):
         return
     await db.execute(insert(ClinicDepartment).values([
         {"id": str(uuid.uuid4()), "tenant_id": tenant_id, "code": code, "name": name, "specialty_code": spec, "active": True}
-        for code, name, spec in DEFAULT_DEPARTMENTS
+        for code, name, spec in await default_departments(db, tenant_id)
     ]).on_conflict_do_nothing(index_elements=["tenant_id", "code"]))
     await db.commit()
 
@@ -167,14 +190,15 @@ async def _day_appointments(db: AsyncSession, tenant_id, day: str, doctor_id, do
 
 
 async def _durations(db: AsyncSession, tenant_id, weekday: int, appts: list[ClinicAppointment]) -> dict[str, int]:
-    """Each appointment's length: its doctor's roster slot at that time, else the default."""
+    """Each appointment's length: its doctor's roster slot at that time, else the clinic's default."""
     doctor_ids = list({a.doctor_user_id for a in appts if a.doctor_user_id})
     schedules = await schedules_for(db, tenant_id, doctor_ids, weekday)
+    default = await default_slot_minutes(db, tenant_id) if appts else DEFAULT_SLOT_MINUTES
     out = {}
     for a in appts:
         start = parse_slot(a.time_slot)
         s = _covering(schedules, a.doctor_user_id, start) if start is not None and a.doctor_user_id else None
-        out[a.id] = s.slot_minutes if s else DEFAULT_SLOT_MINUTES
+        out[a.id] = s.slot_minutes if s else default
     return out
 
 
@@ -213,7 +237,7 @@ async def resolve_booking(db: AsyncSession, tenant_id, *, doctor_id, day: str, s
                 raise HTTPException(status_code=400, detail=f"اختر بداية فترة من جدول الطبيب (كل {s.slot_minutes} دقيقة من {s.start_time})")
             return {"slot": fmt(minutes_from_midnight), "minutes": s.slot_minutes,
                     "department_id": s.department_id, "room_id": s.room_id or room_id}
-    return {"slot": fmt(minutes_from_midnight), "minutes": DEFAULT_SLOT_MINUTES,
+    return {"slot": fmt(minutes_from_midnight), "minutes": await default_slot_minutes(db, tenant_id),
             "department_id": department_id, "room_id": room_id}
 
 

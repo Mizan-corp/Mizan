@@ -6093,3 +6093,22 @@ MIGRATIONS.append(("v171_site_cart_customer", """
     ALTER TABLE site_carts ADD COLUMN IF NOT EXISTS customer_id uuid
         REFERENCES site_customers(id) ON DELETE SET NULL;
 """))
+
+# Repair tickets on stages (ERP-GAPS G3/G4): a maintenance request's stage is one of the workspace's
+# repair ticket stages (the site's standard set is the old six-step ladder; an activity's site variant
+# may ship its own). Existing requests take the stage their step or their cancel names, so none
+# reads differently (a step off the ladder read as received, and still does). `step` stays,
+# written by the app, for one release. The serial number (or IMEI) the electronics variant declares
+# is searchable, so it gets its expression index (tests/test_record_fields.py).
+MIGRATIONS.append(("v167_repair_ticket_stages", """
+    ALTER TABLE site_maintenance_requests ADD COLUMN IF NOT EXISTS stage varchar(32) NOT NULL DEFAULT 'received';
+    UPDATE site_maintenance_requests SET stage = CASE
+            WHEN cancelled_at IS NOT NULL THEN 'cancelled'
+            WHEN step BETWEEN 0 AND 5
+                THEN (ARRAY['received', 'diagnosis', 'waiting_parts', 'repairing', 'ready', 'delivered'])[step + 1]
+            ELSE 'received'
+        END
+        WHERE stage = 'received' AND (cancelled_at IS NOT NULL OR step <> 0);
+    CREATE INDEX IF NOT EXISTS ix_site_maintenance_requests_extra_serial
+        ON site_maintenance_requests (tenant_id, (extra ->> 'serial'));
+"""))

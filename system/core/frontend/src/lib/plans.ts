@@ -77,6 +77,7 @@ export const COMPARISON: { label: Text; values: Record<string, ComparisonValue> 
 export const SECTOR_OPTIONS = [
   // Phase 1: Core Business Systems
   { value: "retail", label: "تجارة، تجزئة، وسوبرماركت (Retail)", desc: "سوبرماركت، معارض، ومخازن تجارية وRetail-POS مع موازين وباركود" },
+  { value: "electronics", label: "محل صيانة وإلكترونيات (Repair & electronics shop)", desc: "لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل" },
   { value: "restaurant", label: "مطاعم، كافيهات، وضيافة (Restaurant)", desc: "إدارة صالة، طاولات، وشاشات مطبخ KDS تفاعلية وRestaurant-POS" },
   { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", desc: "دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي" },
   { value: "consulting", label: "مكاتب محاسبة واستشارات (Consulting)", desc: "ساعات قابلة للفوترة، خطابات تكليف، عقود، وتقارير أرباح المشروعات" },
@@ -90,6 +91,7 @@ export const SECTOR_OPTIONS = [
   
   // Phase 3: Service-Based Systems
   { value: "healthcare", label: "عيادات ومراكز طبية ومستشفيات (Healthcare)", desc: "ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي" },
+  { value: "dental", label: "عيادة أسنان (Dental clinic)", desc: "ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة" },
   { value: "legal", label: "مكاتب ومؤسسات المحاماة (Law Firm)", desc: "إدارة القضايا، مواعيد الجلسات، وسجلات أموال العملاء وحسابات الأمانة" },
   { value: "travel", label: "وكالات السياحة والسفر (Travel Agency)", desc: "برامج سياحية، حجوزات طيران وفنادق، وفواتير موحدة للمجموعات" },
   { value: "hotel", label: "فنادق، منتجعات، وضيافة (Hotels & Resorts)", desc: "حجوزات، غرف، فواتير إقامة، وتدقيق ليلي ومطاعم فندقية" },
@@ -177,6 +179,8 @@ export const SECTOR_PRIMARY_ROUTES: Record<string, string> = {
   entertainment: "/ent",
   petroleum: "/oil",
   retail: "/pos",
+  electronics: "/pos",
+  dental: "/clinic",
   plumbing: "/pos",
 };
 
@@ -405,6 +409,21 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
     { id: "purchases", label: "فواتير الموردين والمصانع", desc: "استلام طلبيات المصانع، مقارنة الأسعار، وتسجيل تكاليف النقل", badge: "توريد", defaultChecked: true },
     { id: "finance", label: "الخزينة وأوراق القبض والشيكات", desc: "الشيكات وسندات القبض ومصروفات المعرض وتقفيل الخزائن", badge: "مالية", defaultChecked: true },
   ],
+  electronics: [
+    { id: "pos", label: "كاشير وفواتير البيع", desc: "بيع الأجهزة والإكسسوارات بالباركود، والفواتير والمرتجعات", badge: "كاشير", defaultChecked: true },
+    { id: "inventory", label: "المنتجات والمخزون", desc: "حالة المنتج (جديد، مستعمل، مجدد)، الضمان بالشهور، ومحتويات العلبة", badge: "مخزون", defaultChecked: true },
+    { id: "website", label: "الموقع وتتبع الصيانة", desc: "تذاكر الصيانة بمراحلها وكود متابعة للعميل، وطلبات الموقع", badge: "صيانة", defaultChecked: true },
+    { id: "helpdesk", label: "خدمات الصيانة وطلبات الخدمة", desc: "الخدمات اللي بتعرضها على الموقع وطلبات العملاء ليها", badge: "خدمات", defaultChecked: true },
+    { id: "purchases", label: "المشتريات وقطع الغيار", desc: "توريدات الموردين وقطع الغيار وفواتير الشراء", badge: "مشتريات", defaultChecked: true },
+    { id: "finance", label: "الخزينة والمالية", desc: "الخزينة والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
+  ],
+  dental: [
+    { id: "healthcare_clinic", label: "ملفات المرضى والمواعيد", desc: "ملف لكل مريض بالحساسيات والأمراض المزمنة والتأمين، ومواعيد الكشف بجدول كل طبيب", badge: "أساسي", defaultChecked: true },
+    { id: "helpdesk", label: "العلاجات وأسعارها", desc: "العلاجات اللي بتعرضها على موقع العيادة بسعر يبدأ من، واستفسارات المرضى عنها", badge: "علاجات", defaultChecked: true },
+    { id: "website", label: "موقع العيادة", desc: "صفحات العيادة وعلاجاتها، وزرار واتساب واتصال للمرضى", badge: "موقع", defaultChecked: true },
+    { id: "finance", label: "الخزينة والإيرادات", desc: "تحصيل الكشوفات والعلاجات، والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
+    { id: "hr", label: "الأطباء والمساعدين", desc: "ملفات الفريق والحضور والمرتبات", badge: "فريق", defaultChecked: true },
+  ],
   retail: [
     { id: "pos", label: "نقطة بيع سريعة وباركود (Retail POS)", desc: "كاشير سريع، موازين إلكترونية، اختصارات سريعة وفواتير لحظية", badge: "كاشير", defaultChecked: true },
     { id: "inventory", label: "إدارة المخزون ونواقص الرفوف", desc: "أرصدة لحظية، تنبيهات حد الطلب، التحويلات بين الفروع، والجرد", badge: "مخزون", defaultChecked: true },
@@ -483,6 +502,7 @@ export const DEPLOYMENT_MODES = [
 
 export const SECTOR_BADGES: Record<string, string> = {
   healthcare: "عيادات ومستشفيات",
+  dental: "عيادة أسنان",
   restaurant: "مطاعم وضيافة",
   pharmacy: "صيدلية ومستلزمات",
   school: "مدارس وأكاديميات",

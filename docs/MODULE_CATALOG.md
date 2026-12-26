@@ -99,6 +99,12 @@ Turns on: `services`, `finance`, `hr`, `helpdesk`. Adapts: `helpdesk`.
 |---|---|---|---|
 | `services` | Professional Services | **active** | عروض الأسعار، عقود المشاريع، المطالبات والفوترة الزمنية، ومتابعة تسليمات العملاء. |
 
+## Dental clinic (`dental`, health)
+
+ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة
+
+Turns on: `healthcare_clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `healthcare_clinic`, `helpdesk`.
+
 ## E-commerce (`ecommerce`, commerce)
 
 ربط المتاجر، مزامنة المخزون اللحظية، وتجهيز الشحنات
@@ -108,6 +114,12 @@ Turns on: `ecommerce`, `inventory`, `sales`, `finance`.
 | Module | Name | Status | What it does |
 |---|---|---|---|
 | `ecommerce` | Omnichannel E-commerce & Fulfillment | **active** | ربط ومزامنة منصات المتاجر الرقمية (Shopify, WooCommerce, Amazon, Noon, Salla, Zid)، إدارة مخزون الأمان العازل لمنع الإفراط في البيع، خط… |
+
+## Repair & electronics shop (`electronics`, commerce)
+
+بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل وضمان
+
+Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `helpdesk`, `website`, `site`. Adapts: `helpdesk`, `inventory`, `site`.
 
 ## Energy & Utilities (`energy`, projects)
 

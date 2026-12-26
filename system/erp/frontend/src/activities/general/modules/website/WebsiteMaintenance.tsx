@@ -1,7 +1,9 @@
 /**
- * Website tab maintenance section: the merchant surface for repair-tracking records.
+ * Website tab maintenance section: the merchant surface for repair tickets.
  * The records are website-side (G11): a device that arrived by phone or in person is
- * booked here, moved along the fixed repair ladder and cancelled when it is wrong -
+ * booked here with the fields the activity adds (a serial or IMEI, what came with it, ...),
+ * moved through the workspace's repair ticket stages (ERP-GAPS G3: the standard ladder or the
+ * activity's own, as renamed in Settings › Stages) and cancelled when it is wrong -
  * editing the booking itself and deleting stay out of v1
  * (docs/studio-maintenance-tracking-design.md, D3). The visitor side is the published
  * tracking block; nothing in this panel is public.
@@ -26,6 +28,9 @@ import {
 } from "@/components/kit/dialog";
 import { Input } from "@/components/kit/input";
 import { Textarea } from "@/components/kit/textarea";
+import { CustomFieldInput } from "@app/framework/forms";
+import { MASK, optionLabel, optionValue, type FieldDef } from "@app/lib/workspace";
+import { useUILang } from "@app/platform/site/studio/uiStrings";
 import {
   Table,
   TableBody,
@@ -35,8 +40,12 @@ import {
   TableRow,
 } from "@/components/kit/table";
 import { createSiteMaintenanceClient, type MaintenanceRequest } from "./siteMaintenance";
+import type { OrderStage, StageHistory } from "./siteOrders";
+import { stageLabel } from "./stageNames";
+import { historyStart } from "./WebsiteOrders";
 
-// The ladder the visitor sees (app/platform/site/render.py TRACK_STEP_LABELS, ar).
+// The standard ladder's words (app/platform/site/render.py TRACK_STEP_LABELS, ar), which are the
+// site's standard repair ticket stages' names.
 const STEP_LABELS: Record<string, string> = {
   received: "تم الاستلام",
   diagnosis: "الفحص والتشخيص",
@@ -47,7 +56,8 @@ const STEP_LABELS: Record<string, string> = {
   cancelled: "ملغي",
 };
 
-// Filter chips carry the short form so all eight fit on one row (mockup).
+// Filter chips carry the short form so all eight fit on one row (mockup), for a standard stage
+// the workspace didn't rename.
 const STEP_CHIPS: Record<string, string> = {
   received: "تم الاستلام",
   diagnosis: "الفحص",
@@ -58,7 +68,8 @@ const STEP_CHIPS: Record<string, string> = {
   cancelled: "ملغي",
 };
 
-const STEP_BADGE: Record<string, "secondary" | "outline" | "warning" | "info" | "success" | "destructive"> = {
+type BadgeTone = "secondary" | "outline" | "warning" | "info" | "success" | "destructive";
+const STEP_BADGE: Record<string, BadgeTone> = {
   received: "secondary",
   diagnosis: "outline",
   waiting_parts: "warning",
@@ -67,13 +78,42 @@ const STEP_BADGE: Record<string, "secondary" | "outline" | "warning" | "info" | 
   delivered: "secondary",
   cancelled: "destructive",
 };
+// Another set's stages by their kind.
+const KIND_BADGE: Record<OrderStage["kind"], BadgeTone> = {
+  open: "secondary",
+  active: "info",
+  waiting: "warning",
+  done: "success",
+  cancelled: "destructive",
+};
 
-function stepLabel(key: string): string {
-  return STEP_LABELS[key] ?? key;
+function badgeVariant(stages: OrderStage[], key: string): BadgeTone {
+  const kind = stages.find((s) => s.id === key)?.kind;
+  return STEP_BADGE[key] ?? (kind ? KIND_BADGE[kind] : "secondary");
 }
 
-function badgeVariant(key: string) {
-  return STEP_BADGE[key] ?? "secondary";
+/** A field's label on this screen. */
+function fieldLabel(field: FieldDef, lang: "ar" | "en"): string {
+  return (lang === "en" && field.label_en) || field.label || field.key;
+}
+
+/** What a request's fields hold, for its row: the values the team may see, by their labels. */
+function extraSummary(fields: FieldDef[], extra: Record<string, unknown> | undefined, lang: "ar" | "en"): string {
+  if (!extra) return "";
+  return fields
+    .filter((f) => !f.sensitive && !f.hidden)
+    .map((f) => {
+      const value = extra[f.key];
+      if (value === undefined || value === null || value === "" || value === MASK) return "";
+      const named = (v: unknown) => {
+        const o = (f.options ?? []).find((x) => optionValue(x) === v);
+        return o ? optionLabel(o, lang) : String(v);
+      };
+      const text = Array.isArray(value) ? value.map(named).join("، ") : typeof value === "boolean" ? (value ? "✓" : "✗") : named(value);
+      return text ? `${fieldLabel(f, lang)}: ${text}` : "";
+    })
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function updatedLabel(iso: string | null): string {
@@ -91,12 +131,25 @@ function updatedLabel(iso: string | null): string {
 }
 
 function currentKey(row: MaintenanceRequest): string {
-  return row.cancelled ? "cancelled" : row.step_key;
+  return row.stage ?? row.step_key;
 }
 
+/** The standard stages when an answer carries none (a server before stages). */
+const STANDARD: OrderStage[] = [...Object.keys(STEP_LABELS)].map((id) => ({
+  id,
+  name: STEP_LABELS[id],
+  name_en: null,
+  kind: id === "received" ? "open" : id === "waiting_parts" ? "waiting" : id === "delivered" ? "done" : id === "cancelled" ? "cancelled" : "active",
+  hidden: false,
+}));
+
 export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
+  const lang = useUILang();
   const [rows, setRows] = useState<MaintenanceRequest[] | null>(null);
-  const [steps, setSteps] = useState<string[]>([]);
+  // The workspace's repair ticket stages and fields, from the list's answer.
+  const [stages, setStages] = useState<OrderStage[]>(STANDARD);
+  const [fields, setFields] = useState<FieldDef[]>([]);
+  const [labelFrom, setLabelFrom] = useState<string[]>([]);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
   const [filter, setFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -113,9 +166,11 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
   const load = useCallback(async () => {
     setStatus("loading");
     try {
-      const out = await api.list({ step: filter, search: query });
+      const out = await api.list({ stage: filter, search: query });
       setRows(out.items);
-      setSteps(out.steps);
+      setStages(out.stages?.length ? out.stages : STANDARD);
+      setFields((out.fields ?? []).filter((f) => !f.hidden));
+      setLabelFrom(out.label_from ?? []);
       setStatus("ready");
     } catch {
       setRows(null);
@@ -131,15 +186,65 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
   // --- create -------------------------------------------------------------
   const [createOpen, setCreateOpen] = useState(false);
   const [draft, setDraft] = useState({ customer_name: "", customer_phone: "", device_label: "", fault: "" });
+  const [extra, setExtra] = useState<Record<string, unknown>>({});
+  // The clerk types the device once: while «الجهاز» is left as it is, it is the brand and model
+  // typed under «بيانات الجهاز» (the activity names them); typing in it makes it the clerk's.
+  const [deviceOwn, setDeviceOwn] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState("");
+  const editable = fields.filter((f) => !f.readonly && f.type !== "reference" && f.type !== "structured");
+  const builtFrom = labelFrom.map((k) => editable.find((f) => f.key === k)).filter((f): f is FieldDef => !!f);
+  const builtLine = builtFrom
+    .map((f) => (typeof extra[f.key] === "string" ? (extra[f.key] as string).trim() : ""))
+    .filter(Boolean)
+    .join(" ");
+  const deviceLine = builtFrom.length && !deviceOwn ? builtLine : draft.device_label;
+  const deviceField = (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label htmlFor="maint-device">الجهاز</label>
+      <Input
+        id="maint-device"
+        value={deviceLine}
+        onChange={(e) => {
+          const typed = e.target.value;
+          setDraft((d) => ({ ...d, device_label: typed }));
+          // Emptied, it follows the brand and model again.
+          setDeviceOwn(typed.trim() !== "");
+        }}
+        placeholder={builtFrom.length ? builtFrom.map((f) => fieldLabel(f, lang)).join(" + ") : "مثال: HP EliteBook 840"}
+        aria-describedby={builtFrom.length ? "maint-device-hint" : undefined}
+        autoComplete="off"
+      />
+      {builtFrom.length > 0 && (
+        <span id="maint-device-hint" className="text-muted-foreground text-xs">
+          بيتكتب لوحده من {builtFrom.map((f) => `«${fieldLabel(f, lang)}»`).join(" و")}، وتقدر تعدّله.
+        </span>
+      )}
+    </div>
+  );
+  const faultField = (
+    <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-fault">
+      <span>العطل</span>
+      <Textarea
+        id="maint-fault"
+        rows={3}
+        value={draft.fault}
+        onChange={(e) => setDraft((d) => ({ ...d, fault: e.target.value }))}
+      />
+    </label>
+  );
+  const extraMissing = editable.some((f) => f.required && [undefined, null, ""].includes(extra[f.key] as string)
+    || (f.required && Array.isArray(extra[f.key]) && !(extra[f.key] as unknown[]).length));
   const draftValid =
     draft.customer_name.trim().length > 0 &&
     draft.customer_phone.trim().length >= 3 &&
-    draft.device_label.trim().length > 0;
+    deviceLine.trim().length > 0 &&
+    !extraMissing;
 
   const openCreate = () => {
     setDraft({ customer_name: "", customer_phone: "", device_label: "", fault: "" });
+    setExtra({});
+    setDeviceOwn(false);
     setCreateError("");
     setCreateOpen(true);
   };
@@ -150,35 +255,41 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
     setCreateBusy(true);
     setCreateError("");
     try {
+      const values = Object.fromEntries(Object.entries(extra).filter(([, v]) =>
+        v !== "" && v !== undefined && v !== null && !(Array.isArray(v) && !v.length)));
       await api.create({
         customer_name: draft.customer_name.trim(),
         customer_phone: draft.customer_phone.trim(),
-        device_label: draft.device_label.trim(),
+        device_label: deviceLine.trim(),
         fault: draft.fault.trim(),
+        ...(Object.keys(values).length ? { extra: values } : {}),
       });
       setCreateOpen(false);
       await load();
     } catch (err) {
-      setCreateError(err instanceof Error && err.message ? err.message : "تعذر إنشاء الطلب");
+      setCreateError(err instanceof Error && err.message ? err.message : "تعذر إنشاء التذكرة");
     } finally {
       setCreateBusy(false);
     }
   };
 
-  // --- change step --------------------------------------------------------
+  // --- change stage -------------------------------------------------------
   const [stepTarget, setStepTarget] = useState<MaintenanceRequest | null>(null);
-  const [stepValue, setStepValue] = useState(0);
+  const [stepValue, setStepValue] = useState("");
   const [publicNote, setPublicNote] = useState("");
   const [internalNote, setInternalNote] = useState("");
   const [stepBusy, setStepBusy] = useState(false);
   const [stepError, setStepError] = useState("");
+  const [history, setHistory] = useState<StageHistory | "loading" | "error">("loading");
 
   const openStep = (row: MaintenanceRequest) => {
     setStepTarget(row);
-    setStepValue(row.step);
+    setStepValue(currentKey(row));
     setPublicNote(row.public_note ?? "");
     setInternalNote(row.internal_note ?? "");
     setStepError("");
+    setHistory("loading");
+    api.history(row.id).then((out) => setHistory(out), () => setHistory("error"));
   };
 
   const submitStep = async (e: React.FormEvent) => {
@@ -188,8 +299,8 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
     setStepError("");
     setSavingId(stepTarget.id);
     try {
-      const out = await api.setStep(stepTarget.id, {
-        step: stepValue,
+      const out = await api.setStage(stepTarget.id, {
+        stage: stepValue,
         public_note: publicNote.trim() || null,
         internal_note: internalNote.trim() || null,
       });
@@ -205,6 +316,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
 
   // --- cancel -------------------------------------------------------------
   const [cancelTarget, setCancelTarget] = useState<MaintenanceRequest | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState("");
 
@@ -214,37 +326,52 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
     setCancelError("");
     setSavingId(cancelTarget.id);
     try {
-      const out = await api.cancel(cancelTarget.id);
+      const out = await api.cancel(cancelTarget.id, cancelReason.trim() || null);
       setRows((prev) => (prev ?? []).map((r) => (r.id === out.item.id ? out.item : r)));
       setCancelTarget(null);
     } catch (err) {
-      setCancelError(err instanceof Error && err.message ? err.message : "تعذر إلغاء الطلب");
+      setCancelError(err instanceof Error && err.message ? err.message : "تعذر إلغاء التذكرة");
     } finally {
       setCancelBusy(false);
       setSavingId(null);
     }
   };
 
-  const ladder = steps.length ? steps : Object.keys(STEP_LABELS).filter((k) => k !== "cancelled");
+  const name = (id: string) => stageLabel(stages, id, lang);
+  // A ticket older than the stage history (v167) has no moves from before it (sf7): the dialog says
+  // where it is and when the history starts, never that it hasn't moved.
+  const moves = typeof history === "object" ? history.items : null;
+  const startsOn = typeof history === "object" && history.older ? historyStart(history.since, lang, history.time_zone) : "";
+  const visible = stages.filter((s) => !s.hidden);
+  // The ladder: the visible stages a request moves through (a cancel is its own action).
+  const ladder = visible.filter((s) => s.kind !== "cancelled");
+  // A standard stage the workspace didn't rename keeps the mockup's short chip.
+  const chipLabel = (s: OrderStage) =>
+    lang !== "en" && STEP_CHIPS[s.id] && s.name === STEP_LABELS[s.id] ? STEP_CHIPS[s.id] : name(s.id);
   const chipFilters: { value: string; label: string }[] = [
     { value: "all", label: "الكل" },
-    ...ladder.map((key, index) => ({ value: String(index), label: STEP_CHIPS[key] ?? key })),
-    { value: "cancelled", label: STEP_CHIPS.cancelled },
+    ...visible.map((s) => ({ value: s.id, label: chipLabel(s) })),
   ];
+  const at = stepTarget ? ladder.findIndex((s) => s.id === currentKey(stepTarget)) : -1;
+  const movable = (row: MaintenanceRequest, id: string) =>
+    id === currentKey(row) || !row.moves || row.moves.some((m) => m.id === id && m.how !== "cancel");
+  const goesBack = !!stepTarget?.moves?.some((m) => m.id === stepValue && m.how === "back");
+  const canCancel = (row: MaintenanceRequest) =>
+    !row.cancelled && (!row.moves || row.moves.some((m) => m.how === "cancel"));
 
   return (
-    <section aria-label="الصيانة" className="website-maint flex flex-col gap-3">
+    <section aria-label="تذاكر الصيانة" className="website-maint flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">الصيانة</h2>
+          <h2 className="text-lg font-semibold">تذاكر الصيانة</h2>
           <p className="text-muted-foreground text-sm">
-            تتبع أجهزة العملاء. كل طلب ليه كود تتبع بيدخله العميل مع رقمه في الموقع.
+            أجهزة العملاء اللي بتتصلّح عندك. كل تذكرة ليها كود تتبع بيدخله العميل مع رقمه في الموقع.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button type="button" size="sm" onClick={openCreate}>
             <Plus data-icon="inline-start" />
-            طلب جديد
+            تذكرة جديدة
           </Button>
           <Button
             type="button"
@@ -287,8 +414,8 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
         status={status}
         isEmpty={status === "ready" && !rows?.length}
         onRetry={() => void load()}
-        emptyTitle="لسه مفيش طلبات صيانة"
-        emptyDescription="أول ما تستلم جهاز، اعمل طلب من «طلب جديد» وهيظهر هنا بكود تتبع."
+        emptyTitle="لسه مفيش تذاكر صيانة"
+        emptyDescription="أول ما تستلم جهاز، اعمل تذكرة من «تذكرة جديدة» وهتظهر هنا بكود تتبع."
       >
         <Table>
           <TableHeader>
@@ -317,13 +444,26 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell>{row.device_label}</TableCell>
+                  <TableCell className="min-w-48 max-w-sm whitespace-normal">
+                    <div className="flex flex-col">
+                      <span>{row.device_label}</span>
+                      {extraSummary(fields, row.extra, lang) && (
+                        <span
+                          className="text-muted-foreground line-clamp-2 text-xs"
+                          dir="auto"
+                          title={extraSummary(fields, row.extra, lang)}
+                        >
+                          {extraSummary(fields, row.extra, lang)}
+                        </span>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell>
-                    <Badge variant={badgeVariant(key)}>{stepLabel(key)}</Badge>
+                    <Badge variant={badgeVariant(stages, key)}>{name(key)}</Badge>
                   </TableCell>
                   <TableCell>{updatedLabel(row.updated_at ?? row.created_at)}</TableCell>
                   <TableCell className="text-end">
-                    {row.cancelled ? (
+                    {row.cancelled || (!row.moves?.length && row.moves !== undefined) ? (
                       <span className="text-muted-foreground text-sm">—</span>
                     ) : (
                       <div className="flex items-center justify-end gap-2">
@@ -337,19 +477,22 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                         >
                           تغيير المرحلة
                         </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={savingId === row.id}
-                          onClick={() => {
-                            setCancelTarget(row);
-                            setCancelError("");
-                          }}
-                          aria-label={`إلغاء الطلب ${row.tracking_code}`}
-                        >
-                          إلغاء الطلب
-                        </Button>
+                        {canCancel(row) && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={savingId === row.id}
+                            onClick={() => {
+                              setCancelTarget(row);
+                              setCancelReason("");
+                              setCancelError("");
+                            }}
+                            aria-label={`إلغاء التذكرة ${row.tracking_code}`}
+                          >
+                            إلغاء التذكرة
+                          </Button>
+                        )}
                       </div>
                     )}
                   </TableCell>
@@ -362,10 +505,10 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
 
       {/* Create ------------------------------------------------------------ */}
       <Dialog open={createOpen} onOpenChange={(open) => !open && setCreateOpen(false)}>
-        <DialogContent dir="rtl" className="text-right sm:max-w-md">
+        <DialogContent dir="rtl" className={`text-right ${editable.length ? "max-h-[90vh] overflow-y-auto sm:max-w-xl" : "sm:max-w-md"}`}>
           <form onSubmit={submitCreate} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>طلب صيانة جديد</DialogTitle>
+              <DialogTitle>تذكرة صيانة جديدة</DialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-3">
               <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-name">
@@ -388,25 +531,34 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                   autoComplete="off"
                 />
               </label>
-              <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-device">
-                <span>الجهاز</span>
-                <Input
-                  id="maint-device"
-                  value={draft.device_label}
-                  onChange={(e) => setDraft((d) => ({ ...d, device_label: e.target.value }))}
-                  placeholder="مثال: HP EliteBook 840"
-                  autoComplete="off"
-                />
-              </label>
-              <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-fault">
-                <span>العطل</span>
-                <Textarea
-                  id="maint-fault"
-                  rows={3}
-                  value={draft.fault}
-                  onChange={(e) => setDraft((d) => ({ ...d, fault: e.target.value }))}
-                />
-              </label>
+              {builtFrom.length === 0 && deviceField}
+              {builtFrom.length === 0 && faultField}
+              {editable.length > 0 && (
+                <fieldset className="flex flex-col gap-3 rounded-lg border border-border/70 p-3">
+                  <legend className="px-1 text-xs font-bold text-muted-foreground">بيانات الجهاز</legend>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {editable.map((f) => (
+                      <div
+                        key={f.key}
+                        className={f.type === "long_text" || f.type === "multi_choice" ? "sm:col-span-2" : undefined}
+                      >
+                        <label htmlFor={`maint-x-${f.key}`} className="mb-1.5 block text-sm">
+                          {fieldLabel(f, lang)}
+                          {f.required && " *"}
+                        </label>
+                        <CustomFieldInput
+                          id={`maint-x-${f.key}`}
+                          field={{ ...f, label: fieldLabel(f, lang), builtin: false, locked: false }}
+                          value={extra[f.key]}
+                          onChange={(v) => setExtra((x) => ({ ...x, [f.key]: v }))}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {builtFrom.length > 0 && deviceField}
+              {builtFrom.length > 0 && faultField}
               <p className="text-muted-foreground text-xs">
                 هيتعمل كود تتبع بلحاله بعد الإنشاء (مثال: MNT-7K3Q9X2M).
               </p>
@@ -421,7 +573,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                 إلغاء
               </Button>
               <Button type="submit" disabled={!draftValid || createBusy}>
-                {createBusy ? "جارٍ الإنشاء..." : "إنشاء الطلب"}
+                {createBusy ? "جارٍ الإنشاء..." : "إنشاء التذكرة"}
               </Button>
             </DialogFooter>
           </form>
@@ -430,10 +582,10 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
 
       {/* Change step ------------------------------------------------------- */}
       <Dialog open={!!stepTarget} onOpenChange={(open) => !open && setStepTarget(null)}>
-        <DialogContent dir="rtl" className="text-right sm:max-w-md">
+        <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto text-right sm:max-w-md">
           <form onSubmit={submitStep} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>تغيير مرحلة الطلب</DialogTitle>
+              <DialogTitle>تغيير مرحلة التذكرة</DialogTitle>
               <DialogDescription dir="ltr" className="text-start">
                 {stepTarget ? `${stepTarget.tracking_code} · ${stepTarget.device_label}` : ""}
               </DialogDescription>
@@ -442,7 +594,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
               <div className="flex flex-col gap-2">
                 <div className="website-maint-current text-sm">
                   <span className="text-muted-foreground">المرحلة الحالية: </span>
-                  <span className="font-medium">{stepLabel(stepTarget ? currentKey(stepTarget) : "")}</span>
+                  <span className="font-medium">{stepTarget ? name(currentKey(stepTarget)) : ""}</span>
                 </div>
                 <div
                   className="website-maint-ladder"
@@ -450,32 +602,38 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                   aria-label="المرحلة الحالية"
                   aria-valuemin={1}
                   aria-valuemax={ladder.length}
-                  aria-valuenow={(stepTarget?.step ?? 0) + 1}
+                  aria-valuenow={at + 1}
                 >
-                  {ladder.map((key, index) => (
+                  {ladder.map((s, index) => (
                     <span
-                      key={key}
+                      key={s.id}
                       className="website-maint-seg"
-                      data-done={index <= (stepTarget?.step ?? 0) ? "true" : "false"}
+                      data-done={index <= at ? "true" : "false"}
                     />
                   ))}
                 </div>
               </div>
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-sm font-medium">المرحلة الجديدة</legend>
-                {ladder.map((key, index) => (
-                  <label key={key} className="website-maint-choice" data-selected={stepValue === index ? "true" : "false"}>
+                {ladder.map((s) => (
+                  <label key={s.id} className="website-maint-choice" data-selected={stepValue === s.id ? "true" : "false"}>
                     <input
                       type="radio"
                       name="maint-step"
-                      value={index}
-                      checked={stepValue === index}
-                      onChange={() => setStepValue(index)}
+                      value={s.id}
+                      checked={stepValue === s.id}
+                      disabled={!stepTarget || !movable(stepTarget, s.id)}
+                      onChange={() => setStepValue(s.id)}
                     />
-                    <span>{stepLabel(key)}</span>
+                    <span>{name(s.id)}</span>
                   </label>
                 ))}
               </fieldset>
+              {goesBack && (
+                <p className="text-sm text-warning-ink">
+                  الرجوع مرحلة لازم معاه ملاحظة جديدة: اكتب السبب في ملاحظة للعميل أو ملاحظة داخلية.
+                </p>
+              )}
               <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-public-note">
                 <span>ملاحظة للعميل (اختياري)</span>
                 <Textarea
@@ -500,6 +658,37 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
                   {stepError}
                 </p>
               )}
+              <div className="flex flex-col gap-1 text-sm">
+                <h3 className="m-0 text-xs font-semibold text-muted-foreground">سجل المراحل</h3>
+                {history === "loading" && <p className="m-0 text-muted-foreground">بنجيب السجل…</p>}
+                {history === "error" && <p className="m-0 text-muted-foreground">مقدرناش نجيب السجل.</p>}
+                {moves && !moves.length && (startsOn ? (
+                  <p className="m-0 flex flex-col gap-0.5">
+                    <span className="font-medium">دلوقتي: <bdi>{stepTarget && name(currentKey(stepTarget))}</bdi></span>
+                    <span className="text-xs text-muted-foreground">سجل المراحل بيبدأ من {startsOn}</span>
+                  </p>
+                ) : <p className="m-0 text-muted-foreground">مفيش تحركات متسجلة لسه</p>)}
+                {moves && moves.length > 0 && (
+                  <ol aria-label="سجل المراحل" className="m-0 flex list-none flex-col gap-2 p-0">
+                    {moves.map((h, n) => (
+                      <li key={n} className="flex flex-col gap-0.5 border-s-2 border-border ps-3">
+                        <span className="font-medium" dir={lang === "en" ? "ltr" : "rtl"}>
+                          {h.from && <><bdi>{name(h.from)}</bdi>{lang === "en" ? " → " : " ← "}</>}
+                          <bdi>{name(h.to)}</bdi>
+                        </span>
+                        {h.internal_note && <span dir="auto">{h.internal_note}</span>}
+                        {h.public_note && <span dir="auto">اتقال للعميل: {h.public_note}</span>}
+                        <span className="text-xs text-muted-foreground">
+                          {[h.user_name, h.at ? updatedLabel(h.at) : null].filter(Boolean).join(" · ")}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {moves && moves.length > 0 && startsOn && (
+                  <p className="m-0 mt-1 text-xs text-muted-foreground">سجل المراحل بيبدأ من {startsOn}</p>
+                )}
+              </div>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setStepTarget(null)}>
@@ -517,12 +706,21 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
       <Dialog open={!!cancelTarget} onOpenChange={(open) => !open && setCancelTarget(null)}>
         <DialogContent dir="rtl" className="text-right sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>إلغاء طلب الصيانة؟</DialogTitle>
+            <DialogTitle>إلغاء تذكرة الصيانة؟</DialogTitle>
             <DialogDescription dir="ltr" className="text-start">
               {cancelTarget ? `${cancelTarget.tracking_code} · ${cancelTarget.device_label}` : ""}
             </DialogDescription>
           </DialogHeader>
-          <p className="text-sm">الطلب هيفضل في القايمة كـ«ملغي»، ومش هيتشال. مفيش حذف.</p>
+          <p className="text-sm">التذكرة هتفضل في القايمة كـ«ملغي»، ومش هتتشال. مفيش حذف.</p>
+          <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-cancel-reason">
+            <span>سبب الإلغاء (اختياري)</span>
+            <Textarea
+              id="maint-cancel-reason"
+              rows={2}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+            />
+          </label>
           {cancelError && (
             <p role="alert" className="text-destructive-ink text-sm">
               {cancelError}
@@ -533,7 +731,7 @@ export default function WebsiteMaintenance({ apiBase }: { apiBase: string }) {
               رجوع
             </Button>
             <Button type="button" variant="destructive" disabled={cancelBusy} onClick={() => void submitCancel()}>
-              {cancelBusy ? "جارٍ الإلغاء..." : "أيوه، الغِ الطلب"}
+              {cancelBusy ? "جارٍ الإلغاء..." : "أيوه، الغِ التذكرة"}
             </Button>
           </DialogFooter>
         </DialogContent>
