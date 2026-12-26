@@ -48,7 +48,8 @@ main:focus{outline:none}
 .mz-link--primary:hover{background:var(--mz-primary-hover)}
 .mz-link--secondary{border:1.5px solid currentColor;color:var(--mz-heading)}
 .mz-link--link{color:var(--mz-link);font-weight:600;text-underline-offset:.2em}
-.mz-media{display:block;inline-size:100%;object-fit:cover;object-position:var(--mz-focal,50% 50%)}
+.mz-picture{display:contents}
+.mz-media{display:block;inline-size:100%;block-size:auto;object-fit:cover;object-position:var(--mz-focal,50% 50%)}
 .mz-price{display:inline-flex;gap:var(--mz-gap-xs);align-items:baseline;font-variant-numeric:tabular-nums;font-weight:700}
 .mz-price-was{color:var(--mz-muted);font-weight:400}
 .mz-rating{display:inline-flex;gap:.35rem;align-items:center;font-size:var(--mz-text-small)}

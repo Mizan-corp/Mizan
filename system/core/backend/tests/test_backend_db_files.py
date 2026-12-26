@@ -218,6 +218,7 @@ class MediaQuotaTests(unittest.IsolatedAsyncioTestCase):
                + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
         db = AsyncMock()
+        db.add = MagicMock()
         from types import SimpleNamespace
         stored = SimpleNamespace(id=uuid.uuid4(), kind=media.KIND, owner_id=None,
                                  url=f"/uploads/t/{TID}/site_image/f-abc.png",
@@ -228,11 +229,16 @@ class MediaQuotaTests(unittest.IsolatedAsyncioTestCase):
         db.execute.return_value = result
         upload = UploadFile(file=io.BytesIO(png), filename="f.png",
                             headers=Headers({"content-type": "image/png"}))
-        with patch.object(media.files, "store", new=AsyncMock(return_value=stored.url)), \
+        # The photo's widths (PLAN M1-08a) count against the quota with it, before anything is stored.
+        widths = media.images.Prepared(4, 4, (media.images.Width(4, 4, "image/webp", b"w" * 10),
+                                              media.images.Width(4, 4, "image/avif", b"a" * 7)))
+        with patch.object(media.files, "store", new=AsyncMock(return_value=stored.url)) as store, \
+             patch.object(media.images, "prepare", return_value=widths), \
              patch("app.framework.storage.ensure_room", new=AsyncMock()) as room:
             await media.upload_media(upload, db, type("U", (), {"tenant_id": TID})())
         room.assert_awaited_once()
-        self.assertEqual(room.await_args.args[1], len(png))
+        self.assertEqual(room.await_args.args[1], len(png) + 17)
+        self.assertEqual(store.await_count, 3)
 
 
 if __name__ == "__main__":

@@ -48,10 +48,11 @@ async def cleanup_db_connections():
     await engine.dispose()
 
 
-def _made_by_boot(migrations) -> list[str]:
-    """The model tables neither the baseline nor `migrations` create: a production boot made them."""
+def _made_by_boot(migrations, later=()) -> list[str]:
+    """The model tables neither the baseline nor `migrations` create: a production boot made them.
+    A table one of the `later` migrations creates did not exist in that release at all."""
     made = set(CREATES.findall(BASELINE.read_text(encoding="utf-8")))
-    for _, sql in migrations:
+    for _, sql in [*migrations, *later]:
         made |= set(CREATES.findall(sql))
     return sorted(set(Base.metadata.tables) - made)
 
@@ -66,7 +67,7 @@ async def test_an_upgraded_database_has_rls_on_every_tenant_scoped_table():
     async with engine.connect() as conn:
         tx = await conn.begin()
         try:
-            for table in _made_by_boot(previous):
+            for table in _made_by_boot(previous, upgrade):
                 await conn.execute(text(f'ALTER TABLE "{table}" NO FORCE ROW LEVEL SECURITY'))
                 await conn.execute(text(f'ALTER TABLE "{table}" DISABLE ROW LEVEL SECURITY'))
                 await conn.execute(text(f'DROP POLICY IF EXISTS tenant_isolation ON "{table}"'))
