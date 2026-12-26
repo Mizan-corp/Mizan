@@ -39,7 +39,7 @@ async def login(data: SignIn, request: Request, db: AsyncSession = Depends(get_d
                             detail="This account can't use the admin panel. Ask a teammate to give you access.")
     token = session.issue(user)
     resp = JSONResponse(_answer(user, session.payload_of(token)))
-    session.set_cookie(resp, token)
+    session.set_session_cookie(resp, token)
     return resp
 
 
@@ -56,5 +56,5 @@ async def logout(request: Request, db: AsyncSession = Depends(get_db)):
         await revoke(db, payload)
         await db.commit()
     resp = Response(status_code=204)
-    session.clear_cookie(resp)
+    session.clear_session_cookie(resp)
     return resp

@@ -76,12 +76,13 @@ def from_panel(request: Request) -> bool:
     return origin is None or origin in settings.CORS_ORIGINS
 
 
-def set_cookie(response: Response, token: str) -> None:
+def set_session_cookie(response: Response, token: str) -> None:
+    # Always Secure: the __Host- prefix requires it (app/core/cookies.py's rule lists this cookie).
     response.set_cookie(COOKIE, token, max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/",
                         secure=True, httponly=True, samesite="strict")
 
 
-def clear_cookie(response: Response) -> None:
+def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
 
 
