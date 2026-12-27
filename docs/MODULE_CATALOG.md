@@ -394,7 +394,7 @@ Turns on: `restaurant`, `pos`, `inventory`, `finance`. Adapts: `pos`.
 
 ## Retail (`retail`, commerce)
 
-سوبرماركت، معارض، ومخازن تجارية وRetail-POS مع موازين وباركود
+سوبرماركت ومحلات ومعارض: بيع بالباركود والميزان، ومخزون وحسابات
 
 Turns on: `pos`, `inventory`, `sales`, `finance`, `hr`. Adapts: `pos`.
 

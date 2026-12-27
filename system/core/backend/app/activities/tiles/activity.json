@@ -2,9 +2,9 @@
   "id": "tiles",
   "family": "commerce",
   "order": 34,
-  "name": "tiles",
-  "name_en": "",
-  "description": "",
+  "name": "سيراميك وبلاط",
+  "name_en": "Ceramics and tiles",
+  "description": "معارض السيراميك والبلاط: كاشير ومخزون ومشتريات وحسابات",
   "branding": {
     "themes": [
       "olive",

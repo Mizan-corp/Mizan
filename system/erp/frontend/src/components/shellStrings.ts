@@ -28,6 +28,7 @@ addErpStrings({
   "صيدلية": "Pharmacy", "طباعة": "Printing", "عيادات": "Clinics", "فنادق": "Hotels", "قطاع": "Public sector",
   "محاماة": "Law", "محطات": "Power", "مدارس": "Schools", "مزارع": "Farms", "مستودعات": "Warehousing",
   "مصارف": "Banking", "مطاعم": "Restaurants", "معارض": "Showrooms", "مقاولات": "Contracting",
+  "سباكة": "Plumbing", "كهرباء": "Electrical", "سيراميك": "Tiles", "دهانات": "Paints",
   // Top bar
   "فتح القائمة": "Open the menu",
   "الفروع والمخازن": "Branches and warehouses",

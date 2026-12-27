@@ -2,9 +2,9 @@
   "id": "electrical",
   "family": "commerce",
   "order": 33,
-  "name": "electrical",
-  "name_en": "",
-  "description": "",
+  "name": "أدوات كهربائية",
+  "name_en": "Electrical supplies",
+  "description": "محلات الأدوات والمستلزمات الكهربائية: كاشير ومخزون ومشتريات وحسابات",
   "branding": {
     "themes": [
       "honey",

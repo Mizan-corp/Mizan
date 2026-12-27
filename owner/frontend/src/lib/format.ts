@@ -69,7 +69,7 @@ export const SECTORS: [string, string][] = [
   ["agency", "وكالة إبداعية"],
   ["legal", "مكتب محاماة"],
   ["agriculture", "زراعة"],
-  ["plumbing", "أدوات صحية"],
+  ["plumbing", "سباكة ومواد بناء"],
   ["electrical", "أدوات كهربائية"],
   ["tiles", "سيراميك وبلاط"],
   ["paint", "دهانات"],

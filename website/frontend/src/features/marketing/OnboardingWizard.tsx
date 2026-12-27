@@ -49,6 +49,8 @@ import {
   ImagePlus,
   X,
   type LucideIcon,
+  LayoutGrid,
+  PaintBucket,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { openWithSession } from "@/lib/handoff";
@@ -64,7 +66,9 @@ import {
   getSectorDefaultFeatures,
 } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 import { MizanLogo } from "@/components/MizanLogo";
+import { startingSector } from "./sectorCards";
 
 interface OwnerDraft {
   full_name: string;
@@ -117,12 +121,18 @@ interface BrandingOptions {
   offered?: string[];
 }
 
-const STEPS = ["النشاط التجاري", "بيانات المنشأة", "الهوية البصرية", "الوحدات"];
+const STEPS = [
+  ["النشاط التجاري", "Business activity"], ["بيانات المنشأة", "Your business"],
+  ["الهوية البصرية", "Look"], ["الوحدات", "Modules"],
+] as const;
 
 interface SectorMeta {
   value: string;
   label: string;
   desc: string;
+  label_en?: string;
+  tagline?: string;
+  tagline_en?: string;
   category: "commerce" | "food" | "health" | "services" | "construction" | "industry";
   icon: LucideIcon;
   badge?: string;
@@ -131,14 +141,17 @@ interface SectorMeta {
 
 const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: LucideIcon; badge?: string; popular?: boolean }> = {
   // Commerce & Retail
-  retail: { category: "commerce", icon: ShoppingCart, badge: "Retail-POS", popular: true },
+  retail: { category: "commerce", icon: ShoppingCart, popular: true },
   electronics: { category: "commerce", icon: Laptop, badge: "صيانة وتتبع" },
   fashion: { category: "commerce", icon: Shirt, badge: "قطع وطلبات" },
   wholesale: { category: "commerce", icon: Truck, badge: "تسعير كميات", popular: true },
   ecommerce: { category: "commerce", icon: Globe, badge: "ربط متجر", popular: true },
   warehousing: { category: "commerce", icon: Warehouse, badge: "مستودعات 3PL" },
   logistics: { category: "commerce", icon: Truck, badge: "بوالص وأساطيل" },
-  plumbing: { category: "commerce", icon: Store, badge: "معارض وتشطيبات" },
+  plumbing: { category: "commerce", icon: Wrench },
+  electrical: { category: "commerce", icon: Zap },
+  tiles: { category: "commerce", icon: LayoutGrid },
+  paint: { category: "commerce", icon: PaintBucket },
 
   // Food & Hospitality
   restaurant: { category: "food", icon: UtensilsCrossed, badge: "KDS وطاولات", popular: true },
@@ -147,8 +160,8 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
   entertainment: { category: "food", icon: Ticket, badge: "بوابات وتذاكر" },
 
   // Health & Wellness
-  pharmacy: { category: "health", icon: Pill, badge: "تشغيلات وصلاحية", popular: true },
-  healthcare: { category: "health", icon: Stethoscope, badge: "ملفات وتأمين", popular: true },
+  pharmacy: { category: "health", icon: Pill, popular: true },
+  healthcare: { category: "health", icon: Stethoscope, popular: true },
   dental: { category: "health", icon: Smile, badge: "مرضى ومواعيد" },
   gym: { category: "health", icon: Dumbbell, badge: "بوابات واشتراكات" },
   salon: { category: "health", icon: Sparkles, badge: "خدمات ومواعيد" },
@@ -179,13 +192,13 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
 };
 
 const CATEGORIES = [
-  { id: "all", label: "كافة القطاعات" },
-  { id: "commerce", label: "تجارة وتجزئة" },
-  { id: "food", label: "مطاعم وضيافة" },
-  { id: "health", label: "الصحة" },
-  { id: "services", label: "خدمات واستشارات" },
-  { id: "construction", label: "مقاولات وعقار" },
-  { id: "industry", label: "صناعة وإنتاج" },
+  { id: "all", label: "كافة القطاعات", label_en: "All" },
+  { id: "commerce", label: "تجارة وتجزئة", label_en: "Trade and retail" },
+  { id: "food", label: "مطاعم وضيافة", label_en: "Food and hospitality" },
+  { id: "health", label: "الصحة", label_en: "Health" },
+  { id: "services", label: "خدمات واستشارات", label_en: "Services" },
+  { id: "construction", label: "مقاولات وعقار", label_en: "Construction and property" },
+  { id: "industry", label: "صناعة وإنتاج", label_en: "Industry" },
 ] as const;
 
 export default function OnboardingWizard() {
@@ -201,9 +214,13 @@ export default function OnboardingWizard() {
     }
   })();
 
-  const initialSector = searchParams.get("sector") || "retail";
+  const { locale } = useTranslation();
+  const L = (ar: string, english: string) => (locale === "en" ? english : ar);
+  const initialSector = startingSector(searchParams.get("sector"), undefined);
   const [step, setStep] = useState(0);
   const [sector, setSector] = useState(initialSector);
+  const sectorRef = useRef(sector);
+  sectorRef.current = sector;
   const [sectorCategory, setSectorCategory] = useState<string>("all");
   const [sectorSearch, setSectorSearch] = useState<string>("");
   const [company, setCompany] = useState("");
@@ -254,6 +271,10 @@ export default function OnboardingWizard() {
     });
   }, [offered]);
 
+  /** The activity's name and its one line, in the site's language. */
+  const sectorName = (s: SectorMeta) => L(s.label.split("(")[0].trim(), s.label_en ?? s.label);
+  const sectorLine = (s: SectorMeta) => L(s.tagline ?? s.desc, s.tagline_en ?? s.desc);
+
   // Filtered sectors by search and category
   const filteredSectors = useMemo(() => {
     return enrichedSectors.filter((s) => {
@@ -263,6 +284,7 @@ export default function OnboardingWizard() {
         !q ||
         s.label.toLowerCase().includes(q) ||
         s.desc.toLowerCase().includes(q) ||
+        [s.label_en, s.tagline, s.tagline_en].some((text) => text?.toLowerCase().includes(q)) ||
         s.value.toLowerCase().includes(q) ||
         (s.badge && s.badge.toLowerCase().includes(q));
       return matchesCategory && matchesSearch;
@@ -276,9 +298,10 @@ export default function OnboardingWizard() {
       .then((b) => {
         if (!live) return;
         setBranding(b);
-        // A link may name an activity sign-up doesn't offer (?sector=…): start on retail instead.
-        if (b.offered?.length && !b.offered.includes(initialSector)) {
-          const next = b.offered.includes("retail") ? "retail" : b.offered[0];
+        // The activity on screen may be one sign-up doesn't offer (?sector=…, or picked before this
+        // answer): the picker goes back to its normal start, never to an empty selection.
+        const next = startingSector(sectorRef.current, b.offered);
+        if (next !== sectorRef.current) {
           setSector(next);
           setFeatures(getSectorDefaultFeatures(next));
         }
@@ -580,9 +603,9 @@ export default function OnboardingWizard() {
 
         <div className="rounded-2xl border border-line bg-card p-5 sm:p-8 shadow-xl backdrop-blur-sm">
           {/* Step Progress Indicator */}
-          <div className="mb-6 flex items-center gap-3" aria-label={`خطوة ${step + 1} من 4`}>
-            {STEPS.map((label, i) => (
-              <div key={label} className="flex flex-1 flex-col gap-1.5">
+          <div className="mb-6 flex items-center gap-3" aria-label={L(`خطوة ${step + 1} من 4`, `Step ${step + 1} of 4`)}>
+            {STEPS.map(([ar, english], i) => (
+              <div key={ar} className="flex flex-1 flex-col gap-1.5">
                 <div
                   className={cn(
                     "h-1.5 rounded-full transition-all duration-300",
@@ -596,7 +619,7 @@ export default function OnboardingWizard() {
                   )}
                 >
                   <span className="font-mono me-1">{i + 1}.</span>
-                  {label}
+                  {L(ar, english)}
                 </span>
               </div>
             ))}
@@ -610,10 +633,11 @@ export default function OnboardingWizard() {
               <div>
                 <legend className="flex items-center gap-2 text-lg sm:text-xl font-bold text-foreground">
                   <Building2 className="size-5 text-primary shrink-0" />
-                  ما هو نوع وطبيعة نشاطك التجاري؟
+                  {L("ما هو نوع وطبيعة نشاطك التجاري؟", "What kind of business is it?")}
                 </legend>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  سيقوم محرك ميزان بتهيئة الدليل المحاسبي، شاشات نقاط البيع، والمخزون، وقوالب الفواتير لتناسب قطاعك فورياً.
+                  {L("سيقوم محرك ميزان بتهيئة الدليل المحاسبي، شاشات نقاط البيع، والمخزون، وقوالب الفواتير لتناسب قطاعك فورياً.",
+                     "Mizan sets up the accounts, the till, the stock and the invoice templates to suit it.")}
                 </p>
               </div>
 
@@ -625,7 +649,7 @@ export default function OnboardingWizard() {
                     type="text"
                     value={sectorSearch}
                     onChange={(e) => setSectorSearch(e.target.value)}
-                    placeholder="ابحث عن نشاطك (مثال: سوبرماركت، صيدلية، عيادة، مواد بناء...)"
+                    placeholder={L("ابحث عن نشاطك (مثال: سوبرماركت، صيدلية، عيادة، مواد بناء...)", "Search (for example: supermarket, pharmacy, clinic, paint)")}
                     className="w-full h-10 rounded-xl border border-line bg-background pe-9 ps-9 text-xs font-medium placeholder:text-muted-foreground/60 focus:border-primary focus:outline-hidden focus:ring-1 focus:ring-primary transition"
                   />
                   {sectorSearch && (
@@ -633,7 +657,7 @@ export default function OnboardingWizard() {
                       type="button"
                       onClick={() => setSectorSearch("")}
                       className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md"
-                      title="مسح البحث"
+                      title={L("مسح البحث", "Clear search")}
                     >
                       <X className="size-3.5" />
                     </button>
@@ -656,7 +680,7 @@ export default function OnboardingWizard() {
                           : "border border-line bg-secondary/40 text-muted-foreground hover:text-foreground hover:bg-secondary"
                       )}
                     >
-                      {cat.label}
+                      {L(cat.label, cat.label_en)}
                     </button>
                   ))}
                 </div>
@@ -666,9 +690,9 @@ export default function OnboardingWizard() {
               <div className="max-h-[50vh] sm:max-h-[52vh] overflow-y-auto pe-1 space-y-2 focus:outline-hidden">
                 {filteredSectors.length === 0 ? (
                   <div className="py-12 text-center text-muted-foreground border border-dashed border-line rounded-xl">
-                    <p className="text-sm font-semibold">لا يوجد قطاع مطابق لبحثك: &quot;{sectorSearch}&quot;</p>
+                    <p className="text-sm font-semibold">{L("لا يوجد قطاع مطابق لبحثك:", "No activity matches your search:")} &quot;{sectorSearch}&quot;</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      جرب البحث بكلمة أبسط أو اختر &quot;تجارة وتجزئة&quot;.
+                      {L("جرب البحث بكلمة أبسط أو اختر «تجارة وتجزئة».", "Try a simpler word, or choose “Trade and retail”.")}
                     </p>
                     <button
                       type="button"
@@ -678,7 +702,7 @@ export default function OnboardingWizard() {
                       }}
                       className="mt-3 text-xs font-bold text-primary hover:underline"
                     >
-                      عرض كافة القطاعات
+                      {L("عرض كافة القطاعات", "Show them all")}
                     </button>
                   </div>
                 ) : (
@@ -739,10 +763,10 @@ export default function OnboardingWizard() {
                             </div>
 
                             <span className="block text-xs font-bold text-foreground leading-snug line-clamp-1">
-                              {o.label.split("(")[0].trim()}
+                              {sectorName(o)}
                             </span>
                             <span className="mt-1 block text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
-                              {o.desc}
+                              {sectorLine(o)}
                             </span>
                           </div>
                         </button>
@@ -761,13 +785,13 @@ export default function OnboardingWizard() {
                     </span>
                     <div className="min-w-0">
                       <p className="font-bold text-foreground truncate">
-                        القطاع المختار: {selectedSectorObj.label.split("(")[0].trim()}
+                        {L("القطاع المختار:", "Selected:")} {sectorName(selectedSectorObj)}
                       </p>
-                      <p className="text-[10px] text-muted-foreground truncate">{selectedSectorObj.desc}</p>
+                      <p className="text-[10px] text-muted-foreground truncate">{sectorLine(selectedSectorObj)}</p>
                     </div>
                   </div>
                   <span className="shrink-0 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                    جاهز للتخصيص ✓
+                    {L("جاهز للتخصيص ✓", "Ready to set up ✓")}
                   </span>
                 </div>
               )}
@@ -1341,7 +1365,7 @@ export default function OnboardingWizard() {
               onClick={() => (step === 0 ? nav("/signup") : setStep((s) => s - 1))}
               className="text-xs font-medium"
             >
-              ← رجوع
+              {L("← رجوع", "← Back")}
             </Button>
 
             {step < 3 ? (
@@ -1350,7 +1374,7 @@ export default function OnboardingWizard() {
                 disabled={step === 1 && !company.trim()}
                 className="font-bold text-xs px-6"
               >
-                التالي ←
+                {L("التالي ←", "Next →")}
               </Button>
             ) : pendingSession ? (
               // Workspace already created: replace the create action so neither
