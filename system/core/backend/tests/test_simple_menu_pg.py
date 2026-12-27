@@ -96,7 +96,7 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
 
         async def user():
             return SimpleNamespace(id=None, full_name='Owner', tenant_id=self.tid,
-                                   effective_permissions=frozenset({'site.design', 'inventory'}))
+                                   effective_permissions=frozenset({'site.design', 'site.messages', 'inventory'}))
 
         async def db():
             async with self.sm() as session:

@@ -155,6 +155,8 @@ jobs:
       - name: Unit suites
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/inventory_db
+          # The *_pg.py tests of the core and the website skip themselves without it.
+          MIZAN_SIMPLE_DB: postgresql+asyncpg://postgres:postgres@localhost:5433/inventory_db
           SECRET_KEY: ci-secret-key-not-for-production-32ch
         run: |
           # The core kernel suite runs as ONE whole-directory invocation: that is what

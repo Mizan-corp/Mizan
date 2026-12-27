@@ -14,6 +14,7 @@ import types
 import unittest
 import uuid
 from pathlib import Path
+from urllib.parse import unquote
 
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
 os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
@@ -27,9 +28,11 @@ PLAIN = {"id": "n_r000", "type": "section", "settings": {}, "content": {}, "chil
 PRODUCT_TEMPLATE = {"id": "n_r000", "type": "section", "children": [
     {"id": "n_card00", "type": "card", "card": {"content": {"ar": {
         "mode": "route", "module": "inventory", "source": "products"}}}}]}
-CATEGORY_TEMPLATE = {"id": "n_r000", "type": "section", "children": [
-    {"id": "n_card00", "type": "card", "card": {"content": {"ar": {
-        "category": "route", "module": "inventory", "source": "category_products"}}}}]}
+CATEGORY_TEMPLATE = {"id": "n_r000", "type": "section", "settings": {}, "content": {}, "children": [
+    {"id": "n_cols01", "type": "columns", "settings": {}, "content": {}, "children": [
+        {"id": "n_col001", "type": "column", "settings": {}, "content": {}, "children": [
+            {"id": "n_list01", "type": "product_listing", "settings": {"desktop": {"scope": "route"}},
+             "content": {}, "children": []}]}]}]}
 THEME = {"header": {"brand": "Wirya PG", "links": [], "actions": []}, "footer": {"lines": ["footer pg"]}}
 
 
@@ -147,11 +150,15 @@ class LiveNotFoundTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 404)
         self.assertIn('المنتج ده مش متاح دلوقتي', body)
         self.assertIn(f'href="/site/{self.slug}/shop"', body)
-        self.assertIn(f'href="/site/{self.slug}/category/c/{self.cat}"', body)
+        # The category's readable address (#559), and it opens: the notice never leads to a dead end.
+        self.assertIn(f'href="/site/{self.slug}/category/ماوسات"', unquote(body))
         self.assertNotIn('M90', body)
+        category = await self.visit('public_category', 'ماوسات')
+        self.assertEqual(category.status_code, 200)
+        self.assertIn('ماوسات', category.body.decode())
         res = await self.visit('public_product', 'never-was')
         self.assertIn(f'href="/site/{self.slug}/shop"', res.body.decode())
-        self.assertNotIn('/c/', res.body.decode())
+        self.assertNotIn('/category/', res.body.decode())
 
 
 if __name__ == '__main__':
