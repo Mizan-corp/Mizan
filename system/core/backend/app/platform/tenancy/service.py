@@ -255,6 +255,9 @@ async def create_workspace(
     from app.platform.site.simple_flag import opt_in_new_workspace
 
     opt_in_new_workspace(db, tenant.id)
+    from app.framework.loader import registry
+
+    registry.start_settings(db, sector, modules)
     admin = User(
         id=uuid.uuid4(),
         tenant_id=tenant.id,

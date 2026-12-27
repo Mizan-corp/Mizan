@@ -43,6 +43,7 @@ def test_the_package_declares_its_variants_settings_and_terms():
     assert "dental" not in OFFERED
     assert {"healthcare_clinic", "helpdesk", "finance", "hr", "website", "site"} <= set(base_modules("dental"))
     assert variants.variants_for("dental") == {"healthcare_clinic": "dental", "helpdesk": "dental"}
+    assert variants.setting_defaults("helpdesk", "dental") == {"service_catalog": True}
     assert variants.setting_defaults("healthcare_clinic", "dental") == {"default_departments": ["DENT"], "slot_minutes": 30, "wards": False}
     terms = variants.terms_for("dental")
     assert (terms["customer"], terms["booking"], terms["service"]) == ("مريض", "موعد", "علاج")
@@ -131,6 +132,101 @@ async def test_a_dental_clinic_books_30_minutes_in_its_one_department(fresh_engi
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:00"}, headers=h["reception"])).status_code == 200
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:15"}, headers=h["reception"])).status_code == 409
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:30"}, headers=h["reception"])).status_code == 200
+
+
+def test_only_dental_starts_a_module_setting_of_its_own():
+    from app.catalog import activities
+    from app.framework.composition import base_modules
+    from app.framework.loader import registry
+
+    started = {(a, m): v for a in activities() for m in base_modules(a) if (v := registry.starting_settings(m, a))}
+    assert started == {("dental", "helpdesk"): {"service_catalog": True}}
+
+
+async def _new_workspace(sector: str):
+    """A workspace signed up as `sector`, with its owner's headers."""
+    from app.db.base import AsyncSessionLocal
+    from app.platform.auth.security import create_access_token
+    from app.platform.tenancy.context import current_tenant_id
+    from app.platform.tenancy.service import create_workspace
+
+    current_tenant_id.set(None)
+    async with AsyncSessionLocal() as db:
+        tag = uuid.uuid4().hex[:8]
+        tenant, owner = await create_workspace(
+            db, name=f"{sector} {tag}", sector=sector, scale="small", admin_username=f"own_{tag}",
+            admin_full_name="Owner", admin_password_hash="x", slug=f"{sector[:6]}-{tag}")
+        await db.commit()
+    current_tenant_id.set(None)
+    return tenant, {"Authorization": "Bearer " + create_access_token(
+        {"sub": str(owner.id), "role": owner.role, "username": owner.username, "tid": str(tenant.id)})}
+
+
+async def _drop(tenants):
+    from app.db.base import AsyncSessionLocal
+    from app.platform.tenancy.context import current_tenant_id
+    from app.platform.tenancy.models import Tenant
+
+    current_tenant_id.set(None)
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        await db.execute(delete(Tenant).where(Tenant.id.in_([t.id for t in tenants])))
+        await db.commit()
+
+
+@needs_db
+async def test_a_new_clinics_site_publishes_with_its_treatments_and_nothing_to_switch_on(fresh_engine, monkeypatch):
+    from app.core.config import settings
+    from tests.test_clinic_patient_access import _client
+
+    tenant, h = await _new_workspace("dental")
+    monkeypatch.setattr(settings, "SIMPLE_STUDIO_WORKSPACES", tenant.slug)
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}.example.test")
+    try:
+        async with _client() as c:
+            assert (await c.get("/modules/helpdesk/settings", headers=h)).json()["values"]["service_catalog"] is True
+            assert len((await c.get("/helpdesk/offerings", headers=h)).json()["items"]) == 7
+            state = (await c.get("/site/simple/state", headers=h)).json()
+            r = await c.post("/site/simple/build", headers=h, json={
+                "state_token": state["state_token"], "name": {"ar": "عيادة ابتسامة", "en": "Smile Dental"},
+                "whatsapp": "01067790350", "logo": {"kind": "name", "style": "cairo"},
+                "colors": {"primary": "#0F766E", "dark": "#0B2724", "background": "#F0FDFA"},
+                "languages": ["ar", "en"], "activity": "dental",
+                "sells": {"products": False, "services": True, "track": False, "accounts": False},
+                "services": {"selection": "all_active", "show_description": True, "show_starting_price": True,
+                             "consent_version": "mizan.helpdesk-website-services.experimental.v1"}})
+            assert r.status_code == 200, r.text
+            view = (await c.get("/site/simple/publish", headers=h)).json()
+            r = await c.post("/site/simple/publish", headers=h, json={
+                "audience_version": "mizan.site-audience.connected-data.v1", "state_token": view["state_token"]})
+            assert r.status_code == 200 and r.json()["result"] == "published", r.text
+            assert "services" in {p["slug"] for p in r.json()["pages"]}
+
+            # The owner's switch: turned off it stays off.
+            assert (await c.post("/modules/helpdesk/settings", json={"settings": {"service_catalog": False}}, headers=h)).status_code == 200
+            assert (await c.get("/modules/helpdesk/settings", headers=h)).json()["values"]["service_catalog"] is False
+    finally:
+        await _drop([tenant])
+
+
+@needs_db
+async def test_other_activities_and_existing_clinics_keep_the_catalogue_off(fresh_engine):
+    from app.db.base import AsyncSessionLocal
+    from tests.test_clinic_patient_access import _client
+
+    electronics, h = await _new_workspace("electronics")
+    clinic, hc = await _new_workspace("dental")
+    try:
+        # A clinic from before this change has no saved switch.
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            await db.execute(text("DELETE FROM store_settings WHERE tenant_id = :t AND key = 'mod_settings_helpdesk'"), {"t": clinic.id})
+            await db.commit()
+        async with _client() as c:
+            for headers in (h, hc):
+                assert (await c.get("/modules/helpdesk/settings", headers=headers)).json()["values"]["service_catalog"] is False
+    finally:
+        await _drop([electronics, clinic])
 
 
 @needs_db
