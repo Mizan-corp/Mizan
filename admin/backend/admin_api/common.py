@@ -39,6 +39,7 @@ async def record(
 
     The workspace name is stored with the entry so the log stays readable
     after a workspace is renamed or deleted."""
+    await bypass_rls(db)  # the log is the platform's; signing in with a code has the admin's own workspace bound
     if tenant_id and "workspace_name" not in details:
         details["workspace_name"] = await db.scalar(select(Tenant.name).where(Tenant.id == tenant_id))
     db.add(PlatformAuditLog(

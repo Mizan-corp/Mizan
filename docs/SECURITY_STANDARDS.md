@@ -26,90 +26,60 @@ exception is a fixed, shrinking list of today's activity prototypes.
 - **Origins.** The admin session is taken only from a request with no `Origin` header, or from an
   origin listed in `CORS_ORIGINS` (in production, the apex and `dev.`). An origin that only
   `CORS_ORIGIN_REGEX` admits, such as a workspace's host, is refused.
-- **Second step.** The password alone never gives a session or an authenticator key. Code:
-  `admin/backend/admin_api/routers/session.py`, `app/platform/auth/admin_two_step.py` (the app),
-  `app/platform/auth/admin_email.py` (the staff address and emailed codes), `app/platform/auth/totp.py`
-  (RFC 6238, standard library only).
-  - After the password, the browser holds only `__Host-mizan_admin_step`, an httpOnly cookie that
-    lasts 10 minutes, works once and names the step it opens. The session cookie comes only after
-    that step.
-  - **An admin with an authenticator app** gives its code, or one of ten one-time recovery codes.
-    An emailed code never opens their session.
-  - **An admin with no app yet** gets a code at their **staff address** and signs in with it. That
-    sign-in offers the app's set-up: its key is issued only then, or later from inside a session with
-    a fresh emailed code. The app's first code, within 15 minutes, turns it on and shows the
-    recovery codes once. The session alone cannot set up an app.
-  - **The staff address** (`admin_two_step.email`) is set only by the operator, with the SQL below,
-    or by a teammate on the Team page, who confirms with a code from their own app. An admin can't
-    set or change their own, and the owner panel plays no part. The first emailed code accepted at
-    sign-in proves it. With no address, or with no mail service on the server, an admin without an
-    app can't sign in, and the panel says why. Admins with an app are not affected.
-  - **It must not be the owner account's mailbox.** A platform admin's user may be linked to an owner
-    account. That account's password is the admin's password, and the owner panel lets it change the
-    owner address and prove the new one with a code sent there (the old address can undo it for 48
-    hours, §3). So the staff address may not equal that address, case-insensitively: the Team page,
-    the SQL below and the sign-in all refuse it.
-  - **Emailed codes** follow the owners' rules (§4): 6 digits, valid 15 minutes, used once, 5 tries.
-    Asking again replaces the previous one; at most one a minute and 3 an hour per admin and purpose
-    (sign-in, set-up, confirming an action). Only a keyed hash is stored (`mizan/admin-email-code/v1`),
-    in `admin_email_codes`. They go out through the owners' mail service.
+- **Two-step sign-in is each admin's choice, off by default** (the owner's decision, 2026-12-27; until
+  then it was required). Code: `admin/backend/admin_api/routers/session.py`,
+  `app/platform/auth/admin_two_step.py`, `app/platform/auth/totp.py` (RFC 6238, standard library only).
+  - **Off:** the username and password open the session. Nothing else is asked, and the panel doesn't urge
+    anyone to turn it on. Whoever learns the password has the panel, from anywhere: use a long one that
+    isn't used elsewhere.
+  - **On** (`admin_two_step.enabled_at` is set): after the password, the browser holds only
+    `__Host-mizan_admin_step`, an httpOnly cookie that lasts 10 minutes and works once. The session comes
+    only after a code from the admin's authenticator app, or one of ten one-time recovery codes. Whoever
+    holds only that cookie gets no session and no app key, and can't change the setting.
+  - **Turning it on,** on the panel's Account page: the password, then the app's key and the recovery
+    codes, shown once. It stays off until a code from the app arrives, within 15 minutes.
+  - **Turning it off:** the password and a code from the app, or a recovery code. The key and the recovery
+    codes are forgotten.
   - **Storage:** table `admin_two_step`. The app's key is sealed (Fernet) with its own key,
     `mizan/admin-two-step/v1`, and the recovery codes are HMACs under `mizan/admin-recovery/v1`.
-    The challenge is signed with `mizan/jwt/admin-step/v1`, so it is no session anywhere.
+    The challenge is signed with `mizan/jwt/admin-step/v1`, so it is no session anywhere. Its columns
+    `email` and `email_verified_at`, and the table `admin_email_codes`, are from the emailed codes used
+    before that decision; nothing reads them.
   - App codes: each works once. One 30-second step of clock drift is allowed either way.
-  - **Limits:** 5 wrong codes per admin in 15 minutes, app and emailed codes together, then 429. The
-    sign-in routes also take 10 a minute per address.
-  - **Actions the session alone cannot take.** Each needs the acting admin's own code, from their
-    app or, while they have none, emailed to their staff address:
-    - giving someone access (Team page);
-    - resetting the password of an owner account linked to a platform admin;
-    - merging such an account;
-    - moving a workspace so that an admin's owner link changes.
+- **Limits on guessing.** The sign-in routes take 10 tries a minute per address. Wrong codes, and wrong
+  passwords typed inside a session, count together per admin: 5 in 15 minutes, then 429.
+- **The password** is changed on the Account page: the current one, and a code while two-step is on. Every
+  other session ends. Until platform staff have accounts of their own (ADR-022), it is also the password of the
+  admin's login in their workspace, and an admin linked to an owner account changes it in the owner panel.
+- **Actions the session alone cannot take.** Each needs the acting admin's own proof: a code from their app
+  while their two-step is on, their password while it is off.
+  - giving someone access (Team page);
+  - turning a teammate's two-step sign-in off;
+  - resetting the password of an owner account linked to a platform admin;
+  - merging such an account;
+  - moving a workspace so that an admin's owner link changes.
 
-    Two actions take an app code only: setting a teammate's staff address, and resetting a teammate's
-    app. New recovery codes take an app code too. An owner account linked to a platform admin can't
-    be deleted until the admin's access is removed. Each action goes to the platform audit log.
-  - **Who are the platform admins, and their addresses** (read-only):
+  An owner account linked to a platform admin can't be deleted until the admin's access is removed.
+- **The platform audit log** records each of these actions, every sign-in (and whether a code was used),
+  two-step turned on or off, and password changes.
+- **On the server:**
+  - **Who are the platform admins** (read-only):
 
     ```sh
     cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
       BEGIN READ ONLY;
       SELECT set_config('app.bypass', 'on', true);
-      SELECT u.username, u.is_active, t.slug AS home_workspace, s.email AS staff_address,
-             s.email_verified_at IS NOT NULL AS proven, s.enabled_at IS NOT NULL AS app,
-             o.email AS owner_address
+      SELECT u.username, u.is_active, t.slug AS home_workspace, s.enabled_at IS NOT NULL AS two_step
         FROM users u
         LEFT JOIN tenants t ON t.id = u.tenant_id
         LEFT JOIN admin_two_step s ON s.user_id = u.id
-        LEFT JOIN owner_accounts o ON o.id = u.owner_account_id
        WHERE u.is_superadmin OR u.role = 'superadmin'
        ORDER BY u.username;
       ROLLBACK;"
     ```
 
-  - **Set an admin's staff address.** This is the first step on a new server: the bootstrap's
-    `platform` admin has none. It is also the fix for an address that is wrong or lost. Run it once
-    per admin. It replaces any address that admin had; the new one is proven by the next sign-in.
-
-    ```sh
-    cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
-      BEGIN;
-      SELECT set_config('app.bypass', 'on', true);
-      INSERT INTO admin_two_step (user_id, email)
-        SELECT u.id, lower('<address>') FROM users u LEFT JOIN owner_accounts o ON o.id = u.owner_account_id
-         WHERE u.username = '<username>' AND (u.is_superadmin OR u.role = 'superadmin')
-           AND lower('<address>') IS DISTINCT FROM lower(o.email)
-        ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email, email_verified_at = NULL;
-      COMMIT;"
-    ```
-
-    It prints `INSERT 0 1`. `INSERT 0 0` means that no platform admin has that username, or that the
-    address is their owner account's. Local compose gives the first run's `platform` admin a Mailpit
-    address instead (`MIZAN_PLATFORM_EMAIL`, ignored in production).
-  - **Recovery when the phone and the recovery codes are both lost:** a teammate resets the app on
-    the Team page. With no teammate (one superadmin), run this on the server. It forgets that
-    admin's app and recovery codes, and keeps their staff address. They sign in with their password
-    and an emailed code again, and set up a new app.
+  - **Phone and recovery codes both lost:** a teammate turns it off on the Team page. With no teammate
+    (one superadmin), run this. They sign in with their password again.
 
     ```sh
     cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
@@ -123,8 +93,8 @@ exception is a fixed, shrinking list of today's activity prototypes.
     ```
 
     It prints `UPDATE 1`. Locally, run the same SQL in `python manage.py db psql`. After a new
-    `SECRET_KEY`, no stored app key, recovery code or emailed code works any more. Run the `UPDATE`
-    without its `WHERE` the same way, and every admin signs in with an emailed code and sets up again.
+    `SECRET_KEY`, no stored app key or recovery code works any more: run the `UPDATE` without its `WHERE`
+    the same way.
   - **On-site installs** have no admin panel or admin API (`app/onprem/server.py` serves the system
     API and the ERP only), so none of this applies there. Their database gets the empty tables.
 - **Limits.** The panel still shares its origin with the website and the owner panel (ADR-008).
@@ -137,8 +107,8 @@ exception is a fixed, shrinking list of today's activity prototypes.
   Google's tag after consent.
 - **A platform admin's login is protected inside its workspace.** It is still a `users` row of a workspace, until
   platform staff get their own table (ADR-022).
-  - Neither the owner nor the admin panel can delete a workspace one lives in: the row, the staff address
-    and the authenticator would go with it. The owner is only told to contact support; the reason is in the
+  - Neither the owner nor the admin panel can delete a workspace one lives in: the row and
+    the authenticator would go with it. The owner is only told to contact support; the reason is in the
     API's log and in the admin panel's answer.
   - The workspace's people can't reset its password, change its role or deactivate it.
   - Routes of the system API that act on every workspace (running jobs, the activities' layouts) refuse every
@@ -170,7 +140,7 @@ exception is a fixed, shrinking list of today's activity prototypes.
   `mizan/jwt/admin/v1`, `mizan/jwt/owner/v1`, `mizan/jwt/developer/v1`, `mizan/jwt/print/v1`,
   `mizan/owner-code/v1`, `mizan/signed-link/v1/<purpose>`, `mizan/dev-licence/v1`,
   `mizan/admin-csrf/v1`, `mizan/jwt/admin-step/v1`, `mizan/admin-two-step/v1`,
-  `mizan/admin-recovery/v1`, `mizan/admin-email-code/v1`). What is made
+  `mizan/admin-recovery/v1`). What is made
   for one purpose never verifies for another, and one key reveals neither `SECRET_KEY` nor the
   others. Labels never change; rotating `SECRET_KEY` changes every key (everyone signs in again).
   Until `keys.LEGACY_UNTIL` (1 Feb 2027) what `SECRET_KEY` itself signed before still verifies,
