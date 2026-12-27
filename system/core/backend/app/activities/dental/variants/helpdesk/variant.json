@@ -1,0 +1,17 @@
+{
+  "id": "dental",
+  "module": "helpdesk",
+  "status": "active",
+  "description": "Dental clinic (ERP-GAPS §3.2): the treatments the clinic lists on its site with their starting prices, and the enquiries visitors send about them, in the clinic's words.",
+  "screens": {},
+  "fields": {},
+  "uses": [],
+  "terms": {
+    "helpdesk.offering": "العلاج",
+    "helpdesk.request": "استفسار"
+  },
+  "settings": {},
+  "permissions": [],
+  "templates": {},
+  "widgets": []
+}

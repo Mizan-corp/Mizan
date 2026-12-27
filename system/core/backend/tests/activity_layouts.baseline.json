@@ -128,6 +128,134 @@
   ],
   "roles": {}
  },
+ "dental": {
+  "dashboard": null,
+  "home": "/clinic",
+  "menu": [
+   {
+    "id": "clinic",
+    "items": [
+     {
+      "label": "لوحة العيادة",
+      "screen": "healthcare_clinic.clinic"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_appointments"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_patients"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_emr"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_rx_labs"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_labs"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_referrals"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_scheduling"
+     }
+    ],
+    "label": "العيادة والمرضى"
+   },
+   {
+    "id": "treatments",
+    "items": [
+     {
+      "label": "العلاجات وأسعارها",
+      "screen": "helpdesk.catalog"
+     },
+     {
+      "label": "موقع العيادة",
+      "screen": "website.pages"
+     }
+    ],
+    "label": "العلاجات والموقع"
+   },
+   {
+    "id": "supplies",
+    "items": [
+     {
+      "label": "مخزون المستلزمات",
+      "screen": "inventory.inventory"
+     },
+     {
+      "label": "طلبيات المستلزمات",
+      "screen": "inventory.purchases"
+     }
+    ],
+    "label": "مستلزمات العيادة"
+   },
+   {
+    "id": "money",
+    "items": [
+     {
+      "screen": "healthcare_clinic.clinic_billing"
+     },
+     {
+      "screen": "healthcare_clinic.clinic_claims"
+     },
+     {
+      "label": "حسابات المرضى والتأمين",
+      "screen": "finance.customers"
+     },
+     {
+      "label": "الموردون ومعامل الأسنان",
+      "screen": "finance.suppliers"
+     },
+     {
+      "label": "الخزينة والإيرادات",
+      "screen": "finance.finance"
+     },
+     {
+      "screen": "accounting.journal"
+     },
+     {
+      "screen": "accounting.accounts"
+     },
+     {
+      "screen": "accounting.reports"
+     },
+     {
+      "screen": "accounting.periods"
+     },
+     {
+      "label": "التقارير",
+      "screen": "reporting.reports"
+     }
+    ],
+    "label": "المالية والفوترة"
+   },
+   {
+    "id": "admin",
+    "items": [
+     {
+      "label": "الأطباء والمساعدين",
+      "screen": "hr.hr"
+     },
+     {
+      "label": "المستخدمون والصلاحيات",
+      "screen": "core.users"
+     },
+     {
+      "label": "إعدادات العيادة",
+      "screen": "core.settings"
+     },
+     {
+      "label": "الوحدات",
+      "screen": "core.modules"
+     }
+    ],
+    "label": "الفريق والإدارة"
+   }
+  ],
+  "roles": {}
+ },
  "ecommerce": {
   "dashboard": null,
   "home": "/ecommerce",

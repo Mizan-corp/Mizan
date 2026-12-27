@@ -1,0 +1,20 @@
+{
+  "id": "dental",
+  "module": "healthcare_clinic",
+  "status": "active",
+  "description": "Dental clinic (ERP-GAPS §3.2): the clinic starts with the dental department only, an appointment or a new roster slot lasts 30 minutes, and it has no inpatient wards (no beds tab or figure, no hospital suite).",
+  "screens": {},
+  "fields": {},
+  "uses": [],
+  "terms": {},
+  "settings": {
+    "default_departments": [
+      "DENT"
+    ],
+    "slot_minutes": 30,
+    "wards": false
+  },
+  "permissions": [],
+  "templates": {},
+  "widgets": []
+}

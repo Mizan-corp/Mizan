@@ -38,6 +38,8 @@ export interface WorkspaceProfile {
   activity_name: string | null;
   variants: Record<string, string>;
   terms: Record<string, string>;
+  /** Per module, the defaults the activity's variant sets for its settings. */
+  settings?: Record<string, Record<string, unknown>>;
   fields: Record<string, FieldDef[]>;
 }
 
