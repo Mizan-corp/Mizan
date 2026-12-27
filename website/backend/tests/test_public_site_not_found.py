@@ -94,7 +94,7 @@ class FakeSite:
             result.all.return_value = self.live_rows
         elif "is_home FROM site_pages" in sql:
             result.first.return_value = self.site_page
-        elif "WHERE slug = :p" in sql:
+        elif "WHERE tenant_id = :t AND slug = :p" in sql:
             result.first.return_value = self.pages.get(params["p"])
         elif "SELECT slug, published_tree FROM site_pages" in sql:
             result.all.return_value = self.candidates
