@@ -1,8 +1,8 @@
-"""Owner sign-in, served by the ERP API for its /login page.
+"""Owner sign-in, served by the ERP API for the owner panel's /login page.
 
-The app's /login (no workspace in the address) is where owners sign in; it hands
-the owner session to the owner panel. Employees sign in on their workspace's
-page (/c/<workspace>/login). If an employee's username and password are typed
+A sign-in (or a password reset) answers with a one-time code, never a session: the panel trades it at
+the owner API for its httpOnly cookie (app/platform/auth/owner_session.py). Employees sign in on
+their workspace's page (/c/<workspace>/login). If an employee's username and password are typed
 here, the answer points them to that page instead of signing them in.
 """
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,7 +14,8 @@ from app.core.ratelimit import RateLimiter
 from app.db.base import get_db
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.services import auth as auth_service
-from app.platform.auth.services.owners import authenticate_owner, issue_owner_token
+from app.platform.auth.owner_session import exchange_code
+from app.platform.auth.services.owners import authenticate_owner
 
 router = APIRouter(prefix="/account", tags=["owner sign-in"])
 
@@ -47,7 +48,7 @@ async def owner_login(data: OwnerLogin, db: AsyncSession = Depends(get_db), _=De
         return {"employee_workspace": slug}
     await db.commit()
     # No cookie: the token is handed to the owner panel, which keeps it itself.
-    return {"access_token": issue_owner_token(owner)}
+    return {"exchange": exchange_code(owner)}
 
 
 # ── Forgot password (#71): a code to the account's verified email, then a new password ───────
@@ -102,4 +103,4 @@ async def reset_password(data: ResetPassword, db: AsyncSession = Depends(get_db)
                                  "اطلب من زميل في الفريق أو من مشغّل المنصة أن يساعدك.")
     await owner_mail.set_owner_password(db, owner, hash_password(data.new_password))
     await db.commit()
-    return {"access_token": issue_owner_token(owner)}
+    return {"exchange": exchange_code(owner)}

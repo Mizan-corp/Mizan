@@ -53,8 +53,7 @@ import {
   PaintBucket,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { openWithSession } from "@/lib/handoff";
-import { saveOwnerSession } from "@app/lib/ownerSession";
+import { startOwnerSession, toOwnerPanel } from "@app/lib/ownerSession";
 import { track } from "@app/analytics";
 import { type TenantInfo } from "@/stores/auth";
 import { applyTheme, type ThemePack } from "@/lib/theme";
@@ -237,7 +236,7 @@ export default function OnboardingWizard() {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
-  const [pendingSession, setPendingSession] = useState<{ access_token: string; owner_token: string } | null>(null);
+  const [pendingSession, setPendingSession] = useState<{ access_token: string } | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -442,15 +441,14 @@ export default function OnboardingWizard() {
     }
   }
 
-  function proceed(session: { owner_token: string }) {
+  function proceed() {
     sessionStorage.removeItem("mizan.owner");
     sessionStorage.removeItem("vendora.owner");
 
     // The new owner lands in the owner panel, signed in, where a short tour
     // shows their workspace, how to open it, the trial and subscriptions.
-    saveOwnerSession(session.owner_token);
     track("signup_complete");
-    openWithSession("owner", "/", session.owner_token);
+    toOwnerPanel();
   }
 
   async function create() {
@@ -459,7 +457,7 @@ export default function OnboardingWizard() {
     setError(null);
     setLogoError(null);
     try {
-      const r = await api.post<{ access_token: string; owner_token: string; tenant: TenantInfo }>("/platform/signup", {
+      const r = await api.post<{ access_token: string; owner_exchange: string; tenant: TenantInfo }>("/platform/signup", {
         company_name: company,
         sector,
         scale,
@@ -474,6 +472,10 @@ export default function OnboardingWizard() {
         owner_phone: draft!.phone ?? "",
       });
 
+      // Signs the new owner in. The code lasts a minute, so before the logo; if this fails the
+      // panel asks them to sign in.
+      await startOwnerSession(r.owner_exchange).catch(() => undefined);
+
       // Workspace exists from here on. The logo upload is a separate, retryable
       // step: it never recreates the workspace, and a failure says so plainly.
       if (logoFile) {
@@ -485,7 +487,7 @@ export default function OnboardingWizard() {
           return;
         }
       }
-      proceed(r);
+      proceed();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setError(L("اسم المستخدم محجوز — ارجع للخطوة السابقة واختر اسمًا آخر.", "This username is taken. Go back to your account and choose another."));
@@ -504,7 +506,7 @@ export default function OnboardingWizard() {
     setLogoError(null);
     try {
       await uploadLogo(pendingSession.access_token, logoFile);
-      proceed(pendingSession);
+      proceed();
     } catch (err) {
       setLogoError(err instanceof ApiError ? err.message : L("تعذر رفع الشعار — حاول مجددًا", "Could not upload the logo. Try again"));
     } finally {
@@ -1269,7 +1271,7 @@ export default function OnboardingWizard() {
                 </Button>
                 <button
                   type="button"
-                  onClick={() => proceed(pendingSession)}
+                  onClick={() => proceed()}
                   className="text-xs font-medium text-muted-foreground hover:text-foreground transition cursor-pointer"
                 >
                   {L("المتابعة بدون شعار", "Continue without a logo")}

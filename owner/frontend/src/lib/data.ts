@@ -122,7 +122,18 @@ export interface Plan {
 // ─── Queries ───────────────────────────────────────────────────────────────
 
 export const useMe = (enabled = true) =>
-  useQuery({ queryKey: ["me"], queryFn: () => api.get<Owner>("/account/me"), enabled, retry: false, staleTime: 60_000 });
+  useQuery({
+    queryKey: ["me"],
+    // It also brings the session's CSRF token, which the page keeps in memory only.
+    queryFn: async () => {
+      const me = await api.get<Owner & { csrf_token: string }>("/account/me");
+      useAuth.getState().setCsrf(me.csrf_token);
+      return me as Owner;
+    },
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
 
 export const useWorkspaces = () =>
   useQuery({ queryKey: ["workspaces"], queryFn: () => api.get<{ items: Workspace[]; offered: string[] }>("/account/workspaces") });
@@ -285,11 +296,11 @@ export const actions = {
   /** From the link in the notice to the old address; needs no session. */
   undoEmailChange: (token: string) =>
     api.post<{ ok: boolean; email: string; login: string; new_password_needed: boolean }>("/account/email/undo", { token }),
-  // Ends every other session (#77); this one continues with the fresh token, stored before the
-  // queries refetch.
+  // Ends every other session (#77); this one continues with the new cookie the answer sets, and its
+  // CSRF token, stored before the queries refetch.
   changePassword: async (v: { current_password: string; new_password: string }) => {
-    const r = await api.post<{ ok: boolean; workspace_logins_updated: number; access_token?: string }>("/account/password", v);
-    if (r.access_token) useAuth.getState().setToken(r.access_token);
+    const r = await api.post<{ ok: boolean; workspace_logins_updated: number; csrf_token: string }>("/account/password", v);
+    useAuth.getState().setCsrf(r.csrf_token);
     return r;
   },
   tourDone: () => api.post<Owner>("/account/tour-done"),

@@ -1,17 +1,20 @@
-"""The owner's profile. Owners sign in on the app's /login (app.platform.auth.routes.owner_login)."""
+"""The owner's session and profile. Signing in starts on the system API (app.platform.auth.routes.
+owner_login) and ends here, with the session's cookie (app.platform.auth.owner_session)."""
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ratelimit import RateLimiter
 from app.platform.auth.security import hash_password, verify_password
 from app.db.base import get_db
+from app.platform.auth import owner_session
+from app.platform.auth.cookie_session import from_panel
 from app.platform.auth.models.owner import OwnerAccount
-from app.platform.auth.services.owners import get_current_owner, issue_owner_token
+from app.platform.auth.services.owners import get_current_owner
 
 router = APIRouter(prefix="/account", tags=["account"])
 
@@ -57,9 +60,25 @@ async def check_current_password(owner: OwnerAccount, password: str | None, miss
         raise HTTPException(status_code=400, detail="كلمة المرور الحالية غير صحيحة")
 
 
+class SessionCode(BaseModel):
+    code: str = Field(min_length=16, max_length=1024)
+
+
+@router.post("/session")
+async def open_session(data: SessionCode, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """Trade the one-time code of a sign-in or signup for the session's cookie."""
+    if not from_panel(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sign in from the owner panel")
+    owner = await owner_session.redeem(db, data.code)
+    await db.commit()
+    return owner_session.open_on(response, owner)
+
+
 @router.get("/me")
 async def me(db: AsyncSession = Depends(get_db), owner: OwnerAccount = Depends(get_current_owner)):
-    return await profile(db, owner)
+    """The profile, and the session's CSRF token: a page keeps it in memory only, so it asks again
+    after a reload."""
+    return {**await profile(db, owner), "csrf_token": owner_session.SESSION.csrf_token(owner.token_payload)}
 
 
 class ProfileUpdate(BaseModel):
@@ -98,14 +117,15 @@ class PasswordChange(BaseModel):
 
 
 @router.post("/password")
-async def change_password(data: PasswordChange, db: AsyncSession = Depends(get_db), owner: OwnerAccount = Depends(get_current_owner)):
+async def change_password(data: PasswordChange, response: Response, db: AsyncSession = Depends(get_db),
+                          owner: OwnerAccount = Depends(get_current_owner)):
     await check_current_password(owner, data.current_password, "كلمة المرور الحالية غير صحيحة")
     from app.platform.auth.services.owner_mail import set_owner_password
 
-    # Every other session ends (#77); the workspaces' logins take the same password.
+    # Every session ends (#77), and this page gets a new one; the workspaces' logins take the same password.
     changed = await set_owner_password(db, owner, hash_password(data.new_password))
     await db.commit()
-    return {"ok": True, "workspace_logins_updated": changed, "access_token": issue_owner_token(owner)}
+    return {"ok": True, "workspace_logins_updated": changed, **owner_session.open_on(response, owner)}
 
 
 # ── Verifying the email (#72) ───────────────────────────────────────────────────
@@ -186,12 +206,17 @@ async def undo_email_change(data: EmailUndo, db: AsyncSession = Depends(get_db))
 
 
 @router.post("/logout", status_code=204)
-async def logout(db: AsyncSession = Depends(get_db), owner: OwnerAccount = Depends(get_current_owner)):
-    """Sign this session out on the server (#77). The website's copy of the token ends with it."""
+async def logout(request: Request, db: AsyncSession = Depends(get_db)):
+    """Ends this session on the server too (#77): its token is refused from now on."""
     from app.platform.auth.sessions import revoke
 
-    await revoke(db, owner.token_payload)
-    await db.commit()
+    payload = owner_session.SESSION.read(request)
+    if payload:
+        await revoke(db, payload)
+        await db.commit()
+    resp = Response(status_code=204)
+    owner_session.SESSION.clear_from(resp)
+    return resp
 
 
 @router.post("/tour-done")

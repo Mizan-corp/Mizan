@@ -19,22 +19,21 @@ the sign-in answer and from GET /auth/me. No other page can read those answers (
 cannot be forged, and a sibling host cannot plant it the way it could plant a double-submit cookie
 (app/middleware.py checks it). The session is also taken only from the panels' own origins: the
 exact CORS_ORIGINS list, never CORS_ORIGIN_REGEX, which admits every workspace's host.
-"""
-import base64
-import hashlib
-import hmac
 
-from fastapi import Depends, HTTPException, Request, Response, status
+The cookie, its CSRF token and the origin rule are shared with the owner panel (cookie_session.py).
+"""
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import keys
-from app.core.config import settings
 from app.db.base import get_db
+from app.platform.auth.cookie_session import CookieSession, from_panel
 from app.platform.auth.models.user import User
-from app.platform.auth.security import create_access_token, decode_token
+from app.platform.auth.security import create_access_token
 
 COOKIE = "__Host-mizan_admin"
 SCOPE = "admin"
+SESSION = CookieSession(cookie=COOKIE, scope=SCOPE, session_key=keys.ADMIN_SESSION, csrf_key=keys.ADMIN_CSRF)
 
 
 def is_staff(user: User) -> bool:
@@ -47,43 +46,11 @@ def issue(user: User) -> str:
                                key=keys.ADMIN_SESSION)
 
 
-def payload_of(token: str | None) -> dict | None:
-    """The claims of a valid, unexpired admin token; None for anything else (revocation is
-    checked by require_admin, which reads the database)."""
-    if not token:
-        return None
-    try:
-        payload = decode_token(token, key=keys.ADMIN_SESSION)
-    except HTTPException:
-        return None
-    return payload if payload.get("scope") == SCOPE and payload.get("jti") else None
-
-
-def csrf_token(payload: dict) -> str:
-    mac = hmac.new(keys.derive(keys.ADMIN_CSRF), str(payload["jti"]).encode(), hashlib.sha256)
-    return base64.urlsafe_b64encode(mac.digest()).rstrip(b"=").decode()
-
-
-def csrf_ok(payload: dict, header: str | None) -> bool:
-    return bool(header) and hmac.compare_digest(header.encode(), csrf_token(payload).encode())
-
-
-def from_panel(request: Request) -> bool:
-    """A browser names the page's origin on every cross-origin call, and the panel always calls
-    across origins (allmizan.live -> admin-api.allmizan.live). No Origin: a same-origin GET (the
-    local dev proxy) or not a browser."""
-    origin = request.headers.get("origin")
-    return origin is None or origin in settings.CORS_ORIGINS
-
-
-def set_session_cookie(response: Response, token: str) -> None:
-    # Always Secure: the __Host- prefix requires it (app/core/cookies.py's rule lists this cookie).
-    response.set_cookie(COOKIE, token, max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/",
-                        secure=True, httponly=True, samesite="strict")
-
-
-def clear_session_cookie(response: Response) -> None:
-    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+payload_of = SESSION.payload_of
+csrf_token = SESSION.csrf_token
+csrf_ok = SESSION.csrf_ok
+set_session_cookie = SESSION.put_on
+clear_session_cookie = SESSION.clear_from
 
 
 async def require_admin(request: Request, db: AsyncSession = Depends(get_db)) -> User:

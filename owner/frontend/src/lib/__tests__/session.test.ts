@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({ signOutSession: vi.fn() }));
+vi.mock("@/lib/api", () => ({ api: {}, signOutSession: vi.fn() }));
+vi.mock("@/lib/ownerMark", () => ({ clearOwnerMark: vi.fn(), markOwner: vi.fn() }));
 
 const replace = vi.fn();
 function at(pathname: string, search = "") {
@@ -36,7 +37,7 @@ describe("sending owners to sign in", () => {
     signOut();
     expect(api.signOutSession).toHaveBeenCalledWith("/account/logout");
     const url = String(replace.mock.calls[0][0]);
-    expect(url).toContain("/signout?to=login");
+    expect(new URL(url, "http://x").pathname.endsWith("/login")).toBe(true);
     expect(url).not.toContain("next=");
   });
 });

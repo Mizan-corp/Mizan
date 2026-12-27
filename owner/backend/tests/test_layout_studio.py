@@ -14,6 +14,7 @@ from app.platform.auth.security import hash_password
 from app.platform.permissions.models import SysRole
 from app.platform.tenancy.models import Tenant
 from main import app
+from tests.sessions import open_session
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -65,8 +66,9 @@ async def make_owner(password: str = "secret123") -> tuple[OwnerAccount, Tenant]
 async def login(owner: OwnerAccount, password: str = "secret123") -> dict:
     async with erp_login_client() as erp:
         r = await erp.post("/account/login", json={"login": owner.login, "password": password})
-    assert r.status_code == 200 and "access_token" in r.json(), r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert r.status_code == 200 and "exchange" in r.json(), r.text
+    async with client() as c:
+        return await open_session(c, r.json()["exchange"])
 
 
 def a_draft() -> dict:

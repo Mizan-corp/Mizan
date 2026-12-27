@@ -52,6 +52,12 @@ async def test_signup_takes_email_and_phone_and_sends_a_code(inbox):
             assert (await c.post("/platform/signup", json={**base, "owner_email": "not-an-email", "owner_phone": "01001234567"})).status_code == 422
             r = await c.post("/platform/signup", json={**base, "owner_email": mail_addr, "owner_phone": "+20 100 123 4567"})
             assert r.status_code == 200, r.text
+            # A one-time code for the owner API, which sets the session's cookie (E1-12): no owner token.
+            assert "owner_token" not in r.json()
+            async with AsyncSessionLocal() as db:
+                from app.platform.auth import owner_session
+
+                assert (await owner_session.redeem(db, r.json()["owner_exchange"])).login == f"su_{tag}"
         assert len(inbox) == 1 and inbox[0]["to"] == mail_addr.lower() and re.search(r"\b\d{6}\b", inbox[0]["text"])
         async with AsyncSessionLocal() as db:
             row = (await db.execute(text("SELECT email, phone, email_verified_at FROM owner_accounts WHERE login = :l"),

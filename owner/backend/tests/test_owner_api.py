@@ -15,6 +15,7 @@ from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.integrations.paymob import service as paymob
 from main import app
+from tests.sessions import cookie_pair, open_session
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -111,8 +112,8 @@ def txn(ref: str, cents: int, txn_id: int, **kw) -> dict:
 async def login(c: AsyncClient, owner: OwnerAccount, password: str = "secret123") -> dict:
     async with erp_login_client() as erp:
         r = await erp.post("/account/login", json={"login": owner.login.upper(), "password": password})
-    assert r.status_code == 200 and "access_token" in r.json(), r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert r.status_code == 200 and "exchange" in r.json(), r.text
+    return await open_session(c, r.json()["exchange"])
 
 
 def test_hmac_matches_paymob_field_order(monkeypatch):
@@ -419,7 +420,7 @@ async def test_sign_out_and_password_change_end_sessions():
         r = await c.post("/account/password", headers=mine, json={"current_password": "secret123", "new_password": "newpass123"})
         assert (await c.get("/account/me", headers=other)).status_code == 401
         assert (await c.get("/account/me", headers=mine)).status_code == 401
-        fresh = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        fresh = {"Cookie": cookie_pair(r), "X-CSRF-Token": r.json()["csrf_token"]}
         assert (await c.get("/account/me", headers=fresh)).status_code == 200
 
 
@@ -442,6 +443,10 @@ async def test_only_test_owners_can_pay_while_set(monkeypatch):
         h2 = await login(c, other)
         assert (await c.get("/account/plans", headers=h2)).json()["online_payment"] is False
         assert (await c.get("/account/plans")).json()["online_payment"] is False  # signed out
+        # Only the cookie is a session (E1-12): the test owner's token as a bearer, or a broken cookie, is a visitor.
+        session = h["Cookie"].split("=", 1)
+        for not_signed_in in ({"Authorization": f"Bearer {session[1]}"}, {"Cookie": f"{session[0]}=broken"}):
+            assert (await c.get("/account/plans", headers=not_signed_in)).json()["online_payment"] is False
         r = await c.post(f"/account/workspaces/{other_tenant.id}/checkout", headers=h2, json={"plan": "pro"})
         assert r.status_code == 503
 

@@ -20,8 +20,7 @@ import { MizanLogo } from "@/components/MizanLogo";
 import { useTranslation } from "@/i18n";
 import { appUrl } from "@/lib/urls";
 import { ALL_ACTIVITIES, TRIAL_SUMMARY } from "@/lib/plans";
-import { openWithSession } from "@/lib/handoff";
-import { useOwner } from "@app/lib/ownerSession";
+import { toOwnerPanel, useOwner } from "@app/lib/ownerSession";
 import { track } from "@app/analytics";
 
 export default function SignupPage() {
@@ -53,7 +52,7 @@ export default function SignupPage() {
   // A signed-in owner adds workspaces and picks plans in their panel, not by signing up again (#79).
   const owner = useOwner();
   useEffect(() => {
-    if (owner) openWithSession("owner", "/", owner.token);
+    if (owner) toOwnerPanel();
   }, [owner]);
 
   const setSignupDraft = () => useAuth.setState({});

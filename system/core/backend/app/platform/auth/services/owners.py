@@ -4,30 +4,27 @@ Where someone signs in decides who they are:
 - a workspace's login page (the ERP)  → an ERP user of that one workspace;
 - the Mizan platform (the owner panel) → an owner account, across all the
   workspaces it owns.
-Owner tokens carry `scope: owner` and are refused by the ERP; ERP tokens are
-refused by the owner API.
+The owner's session is an httpOnly cookie on the owner API (app/platform/auth/owner_session.py); it
+has `scope: owner` and is refused by the ERP. The owner API takes nothing else: no bearer token, no
+ERP session.
 """
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import keys
-from app.platform.auth.security import create_access_token, decode_token, verify_password
+from app.platform.auth import owner_session
+from app.platform.auth.cookie_session import from_panel
+from app.platform.auth.security import verify_password
 from app.db.base import get_db
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.platform.auth.services.staff import IS_STAFF
-
-OWNER_SCOPE = "owner"
-_bearer = OAuth2PasswordBearer(tokenUrl="/account/login", auto_error=False)
-
 
 def normalize_login(value: str) -> str:
     return value.strip().lower()
@@ -49,16 +46,13 @@ async def authenticate_owner(db: AsyncSession, login: str, password: str) -> Own
     return owner
 
 
-def issue_owner_token(owner: OwnerAccount) -> str:
-    return create_access_token({"sub": str(owner.id), "scope": OWNER_SCOPE})
-
-
-async def get_current_owner(token: str | None = Depends(_bearer), db: AsyncSession = Depends(get_db)) -> OwnerAccount:
-    if not token:
+async def get_current_owner(request: Request, db: AsyncSession = Depends(get_db)) -> OwnerAccount:
+    """The owner API's gate: a live owner session (its cookie), used from a panel origin."""
+    payload = owner_session.SESSION.read(request)
+    if payload is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    payload = decode_token(token, key=keys.OWNER_SESSION)
-    if payload.get("scope") != OWNER_SCOPE:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="هذا الحساب ليس حساب مالك")
+    if not from_panel(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="The owner session works only from the owner panel")
     try:
         owner_id = uuid.UUID(str(payload.get("sub")))
     except ValueError:
