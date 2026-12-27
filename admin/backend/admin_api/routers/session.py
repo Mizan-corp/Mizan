@@ -62,6 +62,7 @@ def _from_panel(request: Request) -> None:
 
 
 def _set_challenge(resp: JSONResponse, user: User, stage: str) -> JSONResponse:
+    # Always Secure: the __Host- prefix requires it (app/core/cookies.py's rule lists this cookie).
     resp.set_cookie(two_step.CHALLENGE_COOKIE, two_step.challenge(user, stage), max_age=two_step.CHALLENGE_MINUTES * 60,
                     path="/", secure=True, httponly=True, samesite="strict")
     return resp

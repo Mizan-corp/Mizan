@@ -36,6 +36,8 @@ DOCKERFILE_API = REPO / "deploy/server/Dockerfile.api"
 # Cookies that are Secure whatever the request says, each with its reason. Only `__Host-` cookies
 # belong here: the browser refuses one without Secure.
 ALWAYS_SECURE: dict[str, str] = {
+    "admin/backend/admin_api/routers/session.py":
+        "__Host-mizan_admin_step: the __Host- prefix requires Secure; the admin API runs only on the cloud, behind TLS",
     "system/core/backend/app/platform/auth/admin_session.py":
         "__Host-mizan_admin: the __Host- prefix requires Secure; the admin API runs only on the cloud, behind TLS",
 }
