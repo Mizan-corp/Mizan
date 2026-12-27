@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "@app/seo/LocaleLink";
 import {
   User as UserIcon,
@@ -47,6 +47,7 @@ export default function SignupPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   // A signed-in owner adds workspaces and picks plans in their panel, not by signing up again (#79).
   const owner = useOwner();
@@ -84,7 +85,9 @@ export default function SignupPage() {
       sessionStorage.setItem("mizan.owner", payload);
       setSignupDraft();
       track("signup_start");
-      navigate("/onboarding");
+      // A ?sector= link opens the setup step on its activity.
+      const sector = searchParams.get("sector");
+      navigate(sector ? `/onboarding?${new URLSearchParams({ sector })}` : "/onboarding");
     } catch (err: any) {
       sound.error();
       setError(

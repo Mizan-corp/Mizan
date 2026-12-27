@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
   SECTOR_OPTIONS,
   SECTOR_MODULES_MAP,
   SECTOR_PRIMARY_ROUTES,
+  SECTOR_BADGES,
   getSectorModules,
   getSectorDefaultFeatures,
 } from "../plans";
@@ -73,5 +76,45 @@ describe("Sector and Module Mapping (Anti-Regression)", () => {
       const defaults = getSectorDefaultFeatures(sectorKey);
       expect(defaults.length, `Default features empty for sector: ${sectorKey}`).toBeGreaterThan(0);
     }
+  });
+});
+
+// Sign-up shows a card for every activity it offers (PLAN E1-08, sf9). electrical, tiles and paint
+// were offered with no card, and the cards' tags were mixed or said nothing («Retail-POS» in Arabic,
+// «ملفات وتأمين»). Each card has one plain line in Arabic and in English saying what the owner gets.
+const ACTIVITIES = resolve(__dirname, "../../../../backend/app/activities");
+const offered = readdirSync(ACTIVITIES, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && !d.name.startsWith("_") && d.name !== "general")
+  .flatMap((d) => {
+    try {
+      return [JSON.parse(readFileSync(join(ACTIVITIES, d.name, "activity.json"), "utf8"))];
+    } catch {
+      return [];
+    }
+  })
+  .filter((a) => a.offered !== false);
+
+describe("Sign-up's cards", () => {
+  it("reads the catalogue", () => {
+    expect(offered.map((a) => a.id)).toEqual(expect.arrayContaining(
+      ["electrical", "healthcare", "paint", "pharmacy", "plumbing", "retail", "tiles"]));
+  });
+
+  it.each(offered.map((a) => [a.id, a] as const))("%s has its own card, named as in the catalogue", (id, activity) => {
+    const card = SECTOR_OPTIONS.find((s) => s.value === id);
+    expect(card, "no card").toBeDefined();
+    expect(card!.label.split("(")[0].trim()).toBe(activity.name);
+    expect(card!.label_en).toBe(activity.name_en);
+    expect(SECTOR_MODULES_MAP[id]?.length, "no modules").toBeGreaterThan(0);
+    expect(SECTOR_BADGES[id], "no badge in the ERP's header").toBeTruthy();
+  });
+
+  it.each(offered.map((a) => [a.id] as const))("%s says what the owner gets in one line per language", (id) => {
+    const { tagline, tagline_en } = SECTOR_OPTIONS.find((s) => s.value === id)!;
+    expect(tagline).toMatch(/[\u0600-\u06FF]/);
+    expect(tagline).not.toMatch(/[A-Za-z]/);
+    expect(tagline_en).toMatch(/[A-Za-z]/);
+    expect(tagline_en).not.toMatch(/[\u0600-\u06FF]/);
+    expect(Math.max(tagline!.length, tagline_en!.length)).toBeLessThanOrEqual(80);
   });
 });

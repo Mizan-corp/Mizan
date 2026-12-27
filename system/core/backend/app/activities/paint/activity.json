@@ -2,9 +2,9 @@
   "id": "paint",
   "family": "commerce",
   "order": 35,
-  "name": "paint",
-  "name_en": "",
-  "description": "",
+  "name": "دهانات",
+  "name_en": "Paints",
+  "description": "محلات الدهانات: كاشير ومخزون ومشتريات وحسابات",
   "branding": {
     "themes": [
       "violet",

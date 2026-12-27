@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import { api } from "@/lib/api";
 import { sound } from "@/lib/sound";
-import { useAuth } from "@/stores/auth";
 
 export interface SettingField {
   key: string;
@@ -110,7 +109,8 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
         isLoading: false,
       });
     } catch {
-      set({ isLoading: false });
+      // No answer: the last known list stands, and a screen stops waiting for a newer one.
+      set({ isLoading: false, isLoaded: true });
     }
   },
 
@@ -121,30 +121,6 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
     // Map aliases
     if (moduleId === "clinic" && active.includes("healthcare_clinic")) return true;
     if (moduleId === "healthcare_clinic" && active.includes("clinic")) return true;
-
-    // Safety net: sector-primary modules should always be available for their sector.
-    try {
-      const tenant = useAuth.getState().tenant;
-      const sector = tenant?.sector || tenant?.business_type;
-      if (sector === "healthcare" && (moduleId === "clinic" || moduleId === "healthcare_clinic" || moduleId === "appointments" || moduleId === "prescriptions" || moduleId === "insurance_claims" || moduleId === "lab_orders" || moduleId === "inpatient_beds")) return true;
-      if (sector === "restaurant" && (moduleId === "restaurant" || moduleId === "kitchen_kds" || moduleId === "restaurant-pos" || moduleId === "recipe_bom")) return true;
-      if (sector === "pharmacy" && (moduleId === "pharmacy" || moduleId === "fefo_expiry" || moduleId === "inn_alternatives")) return true;
-      if (sector === "school" && (moduleId === "school" || moduleId === "tuition_fees" || moduleId === "school_buses")) return true;
-      if (sector === "gym" && (moduleId === "gym" || moduleId === "access_gates" || moduleId === "personal_training" || moduleId === "inbody")) return true;
-      if (sector === "salon" && (moduleId === "salon" || moduleId === "staff_commissions" || moduleId === "color_formulas")) return true;
-      if (sector === "hotel" && (moduleId === "hospitality" || moduleId === "guest_folios" || moduleId === "housekeeping" || moduleId === "night_audit")) return true;
-      if (sector === "wholesale" && (moduleId === "wholesale" || moduleId === "credit_limits" || moduleId === "sales_reps")) return true;
-      if (sector === "construction" && (moduleId === "construction" || moduleId === "progress_invoices" || moduleId === "subcontractors" || moduleId === "heavy_equipment")) return true;
-      if (sector === "manufacturing" && (moduleId === "manufacturing" || moduleId === "work_orders" || moduleId === "mrp_planning")) return true;
-      if (sector === "property" && (moduleId === "real_estate" || moduleId === "lease_contracts" || moduleId === "cheque_portfolio" || moduleId === "facility_maintenance")) return true;
-      if (sector === "maintenance" && (moduleId === "field_service" || moduleId === "tech_dispatch" || moduleId === "mobile_parts" || moduleId === "customer_signature")) return true;
-      if (sector === "travel" && (moduleId === "travel" || moduleId === "flight_hotel" || moduleId === "commissions" || moduleId === "passports_vault")) return true;
-      if (sector === "logistics" && (moduleId === "logistics" || moduleId === "fleet_vehicles" || moduleId === "e_pod")) return true;
-      if (sector === "warehousing" && (moduleId === "wms" || moduleId === "bin_locations" || moduleId === "pick_pack")) return true;
-      if (sector === "ecommerce" && (moduleId === "ecommerce" || moduleId === "fulfillment" || moduleId === "cod_reconciliation")) return true;
-    } catch {
-      // ignore
-    }
     return false;
   },
 

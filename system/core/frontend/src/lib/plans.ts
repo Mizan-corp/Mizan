@@ -74,13 +74,26 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, Text> = {
 export type ComparisonValue = boolean | Text;
 export const COMPARISON: { label: Text; values: Record<string, ComparisonValue> }[] = data.comparison;
 
-export const SECTOR_OPTIONS = [
+/** An activity at sign-up. The ones on offer (activity.json "offered") carry `label_en` and one plain
+ * line per language saying what the owner gets, only what exists (plans.test.ts checks them). */
+export interface SectorOption {
+  value: string;
+  label: string;
+  desc: string;
+  label_en?: string;
+  tagline?: string;
+  tagline_en?: string;
+}
+
+export const SECTOR_OPTIONS: SectorOption[] = [
   // Phase 1: Core Business Systems
-  { value: "retail", label: "تجارة، تجزئة، وسوبرماركت (Retail)", desc: "سوبرماركت، معارض، ومخازن تجارية وRetail-POS مع موازين وباركود" },
+  { value: "retail", label: "تجارة، تجزئة، وسوبرماركت (Retail)", label_en: "Retail", desc: "سوبرماركت ومحلات ومعارض: بيع بالباركود والميزان، ومخزون وحسابات",
+    tagline: "بيع بالباركود والميزان، ومخزون وحسابات لمحلك", tagline_en: "Barcode and scale-label sales, stock and accounts for your shop" },
   { value: "electronics", label: "محل صيانة وإلكترونيات (Repair & electronics shop)", desc: "لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل" },
   { value: "fashion", label: "محل ملابس (Fashion retail)", desc: "ملابس رجالي وحريمي وأطفال: كاشير ومخزون القطع، وموقع بيستقبل الطلبات" },
   { value: "restaurant", label: "مطاعم، كافيهات، وضيافة (Restaurant)", desc: "إدارة صالة، طاولات، وشاشات مطبخ KDS تفاعلية وRestaurant-POS" },
-  { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", desc: "دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي" },
+  { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", label_en: "Pharmacy", desc: "دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي",
+    tagline: "بيع الأدوية من الأقرب انتهاءً، ومتابعة التشغيلات والمخزون", tagline_en: "Medicines sold nearest expiry first, with batches and stock tracked" },
   { value: "consulting", label: "مكاتب محاسبة واستشارات (Consulting)", desc: "ساعات قابلة للفوترة، خطابات تكليف، عقود، وتقارير أرباح المشروعات" },
   { value: "school", label: "مدارس ومعاهد تدريب وأكاديميات (School)", desc: "شؤون الطلاب، أقساط، وإيصالات رسوم مدرسية وحافلات نقل" },
   
@@ -91,7 +104,8 @@ export const SECTOR_OPTIONS = [
   { value: "ecommerce", label: "تجارة إلكترونية ومتاجر رقمية (E-commerce)", desc: "ربط المتاجر، مزامنة المخزون اللحظية، وتجهيز الشحنات" },
   
   // Phase 3: Service-Based Systems
-  { value: "healthcare", label: "عيادات ومراكز طبية ومستشفيات (Healthcare)", desc: "ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي" },
+  { value: "healthcare", label: "عيادات ومراكز طبية ومستشفيات (Healthcare)", label_en: "Healthcare", desc: "ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي",
+    tagline: "مواعيد وملفات مرضى وروشتات وفواتير ومطالبات تأمين", tagline_en: "Appointments, patient files, prescriptions, billing and insurance claims" },
   { value: "dental", label: "عيادة أسنان (Dental clinic)", desc: "ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة" },
   { value: "legal", label: "مكاتب ومؤسسات المحاماة (Law Firm)", desc: "إدارة القضايا، مواعيد الجلسات، وسجلات أموال العملاء وحسابات الأمانة" },
   { value: "travel", label: "وكالات السياحة والسفر (Travel Agency)", desc: "برامج سياحية، حجوزات طيران وفنادق، وفواتير موحدة للمجموعات" },
@@ -122,7 +136,16 @@ export const SECTOR_OPTIONS = [
 
   // Legacy aliases
   { value: "services", label: "خدمات عامة، مكاتب، ومقاولات", desc: "استشارات، عقود، فواتير مشاريع، وتتبع تكاليف ميدانية" },
-  { value: "plumbing", label: "توريدات ومواد بناء وتشطيبات", desc: "سباكة، كهرباء، دهانات، ومواد إنشائية ومعارض تجارية" },
+
+  // Building trades: a till, stock, purchases and accounts, each on its own card.
+  { value: "plumbing", label: "سباكة ومواد بناء", label_en: "Plumbing and building supplies", desc: "أدوات صحية ومواسير ومواد بناء: كاشير ومخزون ومشتريات وحسابات",
+    tagline: "كاشير ومخزون ومشتريات وحسابات لمحلات السباكة ومواد البناء", tagline_en: "Till, stock, purchases and accounts for plumbing and building supply shops" },
+  { value: "electrical", label: "أدوات كهربائية", label_en: "Electrical supplies", desc: "محلات الأدوات والمستلزمات الكهربائية: كاشير ومخزون ومشتريات وحسابات",
+    tagline: "كاشير ومخزون ومشتريات وحسابات لمحلات الأدوات الكهربائية", tagline_en: "Till, stock, purchases and accounts for electrical supply shops" },
+  { value: "tiles", label: "سيراميك وبلاط", label_en: "Ceramics and tiles", desc: "معارض السيراميك والبلاط: كاشير ومخزون ومشتريات وحسابات",
+    tagline: "كاشير ومخزون ومشتريات وحسابات لمعارض السيراميك والبلاط", tagline_en: "Till, stock, purchases and accounts for tile showrooms" },
+  { value: "paint", label: "دهانات", label_en: "Paints", desc: "محلات الدهانات: كاشير ومخزون ومشتريات وحسابات",
+    tagline: "كاشير ومخزون ومشتريات وحسابات لمحلات الدهانات", tagline_en: "Till, stock, purchases and accounts for paint shops" },
 ];
 
 export const SCALE_OPTIONS = [
@@ -184,7 +207,17 @@ export const SECTOR_PRIMARY_ROUTES: Record<string, string> = {
   electronics: "/pos",
   dental: "/clinic",
   plumbing: "/pos",
+  electrical: "/pos",
+  tiles: "/pos",
+  paint: "/pos",
 };
+
+const BUILDING_TRADE_MODULES: SectorModuleItem[] = [
+  { id: "pos", label: "الكاشير", desc: "بيع بالباركود، نقدي أو آجل، وطباعة الفاتورة", defaultChecked: true },
+  { id: "inventory", label: "المخزون", desc: "رصيد كل صنف في كل فرع، والجرد والتحويل بين الفروع", defaultChecked: true },
+  { id: "purchases", label: "المشتريات والموردون", desc: "أوامر الشراء واستلام البضاعة وحسابات الموردين", defaultChecked: true },
+  { id: "finance", label: "الخزائن والمصروفات", desc: "حركة الخزائن والمصروفات وتقفيل الوردية", defaultChecked: true },
+];
 
 export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
   healthcare: [
@@ -404,13 +437,10 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
     { id: "customer_signature", label: "التوقيعات الرقمية وإثبات الإصلاح", desc: "توقيع العميل على شاشة الفني، صور قبل وبعد، وإصدار الفاتورة فورياً", badge: "توقيع", defaultChecked: true },
     { id: "finance", label: "فواتير الصيانة وسندات القبض", desc: "تحصيل رسوم الزيارة الميدانية وأسعار قطع الغيار المستهلكة", badge: "مالية", defaultChecked: true },
   ],
-  plumbing: [
-    { id: "pos", label: "معرض مواد البناء والسباكة والكهرباء", desc: "كاشير سريع بالباركود مع خصومات المقاولين ومبيعات التجزئة والجملة", badge: "كاشير", defaultChecked: true },
-    { id: "inventory", label: "مستودعات الأدوات الصحية والمواسير", desc: "تتبع الأطوال والأقطار والقطع ونواقص المخزون ومواقع الرفوف", badge: "مخزون", defaultChecked: true },
-    { id: "contractor_accounts", label: "حسابات مقاولي التشطيبات والسباكة", desc: "كشوف حسابات آجلة، حدود الائتمان، ومتابعة سداد الفواتير", badge: "مقاولين", defaultChecked: true },
-    { id: "purchases", label: "فواتير الموردين والمصانع", desc: "استلام طلبيات المصانع، مقارنة الأسعار، وتسجيل تكاليف النقل", badge: "توريد", defaultChecked: true },
-    { id: "finance", label: "الخزينة وأوراق القبض والشيكات", desc: "الشيكات وسندات القبض ومصروفات المعرض وتقفيل الخزائن", badge: "مالية", defaultChecked: true },
-  ],
+  plumbing: BUILDING_TRADE_MODULES,
+  electrical: BUILDING_TRADE_MODULES,
+  tiles: BUILDING_TRADE_MODULES,
+  paint: BUILDING_TRADE_MODULES,
   electronics: [
     { id: "pos", label: "كاشير وفواتير البيع", desc: "بيع الأجهزة والإكسسوارات بالباركود، والفواتير والمرتجعات", badge: "كاشير", defaultChecked: true },
     { id: "inventory", label: "المنتجات والمخزون", desc: "حالة المنتج (جديد، مستعمل، مجدد)، الضمان بالشهور، ومحتويات العلبة", badge: "مخزون", defaultChecked: true },
@@ -539,7 +569,10 @@ export const SECTOR_BADGES: Record<string, string> = {
   petroleum: "بترول وغاز",
   consulting: "استشارات ومشاريع",
   services: "خدمات عامة ومقاولات",
-  plumbing: "معارض ومواد بناء",
+  plumbing: "سباكة ومواد بناء",
+  electrical: "كهرباء",
+  tiles: "سيراميك وبلاط",
+  paint: "دهانات",
   retail: "تجزئة وسوبرماركت",
   fashion: "محل ملابس",
 };
