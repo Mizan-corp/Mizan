@@ -22,6 +22,9 @@
     "link": "#6E5300"
   },
   "type": {
+    "arabic": "alexandria",
+    "latin": "alexandria",
+    "tracking": "normal",
     "body": "1rem",
     "lead": "1.125rem",
     "small": ".875rem",

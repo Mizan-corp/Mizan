@@ -19,6 +19,7 @@ from pathlib import Path
 
 from app.framework.manifest import theme_problems
 
+from . import typefaces
 from .tokens import site_surfaces
 
 THEMES_DIR = Path(__file__).resolve().parents[2] / "themes" / "site"
@@ -31,6 +32,8 @@ _SHADOWS = {
     "deep": ("0 1px 1px rgb(0 23 31 / .06),0 10px 30px -12px rgb(0 23 31 / .28)", "0 20px 40px -20px rgb(0 0 0 / .6)"),
 }
 _DURATIONS = {"none": ("0ms", "0ms"), "calm": ("180ms", "250ms"), "lively": ("180ms", "360ms")}
+_TRACKING = {"normal": "0", "tight": "-.02em"}
+_NOT_LENGTHS = ("heading_weight", "arabic", "latin", "tracking")
 _LENGTHS = {"type": "text", "space": "gap", "shape": "radius"}
 _NAMES = {("space", "gutter"): "gutter", ("space", "wrap"): "wrap", ("space", "section"): "section-pad"}
 
@@ -57,6 +60,18 @@ def known(theme_id) -> str:
     return theme_id if isinstance(theme_id, str) and theme_id in themes() else FIRST
 
 
+def faces(theme_id: str) -> str:
+    """The theme's @font-face rules, inline on the page so its text starts loading with it."""
+    kind = themes()[theme_id]["type"]
+    return typefaces.css(kind["arabic"], kind["latin"])
+
+
+def preloads(theme_id: str, lang: str) -> list[str]:
+    """The font files the top of a page in `lang` needs."""
+    kind = themes()[theme_id]["type"]
+    return typefaces.first_view(kind["arabic"], kind["latin"], lang, kind["heading_weight"])
+
+
 def _roles(roles: dict[str, str]) -> str:
     return ";".join(f"--mz-{name}:{value}" for name, value in roles.items())
 
@@ -69,8 +84,9 @@ def stylesheet(theme: dict) -> str:
         "ink": ink["bg"], "on-ink": ink["heading"], "on-ink-muted": ink["muted"], "brand": brand["bg"],
         "on-brand": brand["fg"], "soft": surfaces["soft"]["bg"], "paper": surfaces["paper"]["bg"],
         **{_NAMES.get((group, key), f"{prefix}-{key}"): value for group, prefix in _LENGTHS.items()
-           for key, value in theme[group].items() if key != "heading_weight"},
-        "heading-weight": str(theme["type"]["heading_weight"]),
+           for key, value in theme[group].items() if key not in _NOT_LENGTHS},
+        "font": typefaces.stack(theme["type"]["arabic"], theme["type"]["latin"]),
+        "heading-weight": str(theme["type"]["heading_weight"]), "tracking": _TRACKING[theme["type"]["tracking"]],
         "shadow-paper": _SHADOWS[theme["depth"]["shadow"]][0], "shadow-raised": _SHADOWS[theme["depth"]["shadow"]][1],
         "dur-fast": _DURATIONS[theme["motion"]["personality"]][0], "dur-base": _DURATIONS[theme["motion"]["personality"]][1],
         "ease": "cubic-bezier(.16,1,.3,1)",

@@ -24,6 +24,9 @@
     "on_ink_muted": "#A9C4CF"
   },
   "type": {
+    "arabic": "cairo",
+    "latin": "exo-2",
+    "tracking": "tight",
     "body": "1.0625rem",
     "lead": "clamp(1.0625rem, .98rem + .38vw, 1.3125rem)",
     "small": ".875rem",

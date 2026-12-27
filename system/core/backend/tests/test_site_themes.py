@@ -21,9 +21,10 @@ os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.
 os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.framework.manifest import SITE_THEME_COLORS, theme_problems
-from app.platform.site import themes
+from app.framework.manifest import SITE_THEME_CHOICES, SITE_THEME_COLORS, SITE_TYPEFACES, theme_problems
+from app.platform.site import themes, typefaces
 from app.platform.site.assemble import PageRender, render_page
+from app.platform.site.fonts import FONT_DIR, FONT_FILES
 from app.platform.site.runtime_files import APP_DIR, lookup, stylesheet_url, stylesheets
 from app.platform.site.sections import registry
 from app.platform.site.tokens import SURFACES, contrast, site_surfaces, surface_contrasts
@@ -101,6 +102,8 @@ class ValidatorTests(unittest.TestCase):
                 (lambda t: t['motion'].update(personality='wild'), 'motion.personality must be one of'),
                 (lambda t: t['motion'].update(smooth_scroll='yes'), 'motion.smooth_scroll must be true or false'),
                 (lambda t: t['type'].update(heading_weight=950), 'type.heading_weight must be'),
+                (lambda t: t['type'].update(arabic='exo-2'), 'type.arabic must be one of'),  # it has no Arabic letters
+                (lambda t: t['type'].update(latin="x';}"), 'type.latin must be one of'),
                 (lambda t: t.update(css='x'), "'css' isn't a site theme field"),
                 (lambda t: t['shape'].update(blob='1px'), "shape.blob isn't a token"),
                 (lambda t: t['type'].pop('h1'), 'type.h1 is required'),
@@ -123,6 +126,44 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(len(logs.output), 3)
         for gone in ('retired', None, 7):
             self.assertEqual(themes.known(gone), 'classic')
+
+
+class TypefaceTests(unittest.TestCase):
+    def test_the_validators_list_is_the_library(self):
+        self.assertEqual(set(SITE_TYPEFACES), set(typefaces.TYPEFACES))
+        arabic = SITE_THEME_CHOICES['type']['arabic']
+        self.assertEqual(set(arabic), {i for i, t in typefaces.TYPEFACES.items() if 'arabic' in t.scripts})
+
+    def test_every_file_ships_once_with_its_licence(self):
+        seen = {}
+        for face in typefaces.TYPEFACES.values():
+            self.assertTrue((FONT_DIR / f'OFL-{face.stem}.txt').is_file(), face.family)
+            for script in face.scripts:
+                for _, name in face.files(script):
+                    self.assertIn(name, FONT_FILES)
+                    data = (FONT_DIR / name).read_bytes()
+                    self.assertEqual(data[:4], b'wOF2')
+                    self.assertLess(len(data), 60_000, name)
+                    self.assertNotIn(data, seen, f'{name} is {seen.get(data)} again')  # one file per face (R14)
+                    seen[data] = name
+
+    def test_the_approved_faces(self):
+        stacks = {t: re.search(r'--mz-font:([^;]+);', themes.stylesheet(SHIPPED[t])).group(1) for t in SHIPPED}
+        self.assertEqual(stacks, {'classic': "'IBM Plex Sans Arabic',system-ui,sans-serif",
+                                  'tech': "'Exo 2','Cairo',system-ui,sans-serif", 'sign': "'Alexandria',system-ui,sans-serif"})
+        self.assertEqual(re.findall(r'url\(([^)]+)\)', themes.faces('tech')),
+                         ['/site/assets/fonts/Exo2-var-latin.woff2', '/site/assets/fonts/Cairo-var-arabic.woff2'])
+
+    def test_the_first_views_font_is_preloaded_in_the_pages_language(self):
+        def files(theme_id, lang):
+            return [u.rsplit('/', 1)[1] for u in themes.preloads(theme_id, lang)]
+
+        self.assertEqual((files('tech', 'ar'), files('tech', 'en')), (['Cairo-var-arabic.woff2'], ['Exo2-var-latin.woff2']))
+        self.assertEqual(files('sign', 'ar'), ['Alexandria-var-arabic.woff2'])
+        self.assertEqual(files('classic', 'ar'), ['IBMPlexSansArabic-400-arabic.woff2', 'IBMPlexSansArabic-700-arabic.woff2'])
+        html = page_html('tech')
+        self.assertIn('<link rel="preload" as="font" type="font/woff2" href="/site/assets/fonts/Cairo-var-arabic.woff2" crossorigin>', html)
+        self.assertLess(html.index('rel="preload" as="font"'), html.index('<style>'))
 
 
 class StylesheetTests(unittest.TestCase):
@@ -151,9 +192,12 @@ class StylesheetTests(unittest.TestCase):
             self.assertIn(f'<body class="mz-site mz-theme-{theme_id}">', html)
         self.assertIn(urls['classic'], page_html('no-such-theme'))
 
-    def test_a_theme_changes_nothing_in_the_page_but_its_name_and_file(self):
-        plain = {t: page_html(t).replace(stylesheet_url(f'theme-{t}'), 'THEME').replace(f'mz-theme-{t}', 'NAME') for t in SHIPPED}
-        self.assertEqual(len(set(plain.values())), 1)
+    def test_a_theme_changes_nothing_in_the_page_but_its_name_its_file_and_its_fonts(self):
+        def rest(theme_id):
+            html = page_html(theme_id).replace(stylesheet_url(f'theme-{theme_id}'), 'THEME').replace(f'mz-theme-{theme_id}', 'NAME')
+            return re.sub(r'<link rel="preload" as="font"[^>]*>\n|<style>@font-face.*?</style>', '', html)
+
+        self.assertEqual(len({rest(t) for t in SHIPPED}), 1)
 
     def test_colour_keys_have_a_use(self):
         """Every colour a theme may name changes the CSS, so none is a promise nothing keeps."""

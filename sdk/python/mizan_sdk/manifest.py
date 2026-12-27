@@ -310,7 +310,10 @@ SITE_THEME_LENGTHS = {
     "space": ("gutter", "wrap", "section", "xs", "s", "m", "l", "xl"),
     "shape": ("tile", "card", "field", "button", "sheet", "chip"),
 }
+# The self-hosted typefaces (platform/site/typefaces.py), and those with Arabic letters.
+SITE_TYPEFACES = ("plex-arabic", "cairo", "alexandria", "exo-2")
 SITE_THEME_CHOICES = {
+    "type": {"arabic": SITE_TYPEFACES[:3], "latin": SITE_TYPEFACES, "tracking": ("normal", "tight")},
     "depth": {"shadow": ("none", "soft", "deep")},
     "motion": {"personality": ("none", "calm", "lively")},
 }
@@ -338,7 +341,8 @@ def site_theme_problems(t: dict) -> list[str]:
             p.append(f"{g} is required")
     if p:
         return p
-    known = {"colors": set(SITE_THEME_COLORS), "type": {*SITE_THEME_LENGTHS["type"], "heading_weight"},
+    known = {"colors": set(SITE_THEME_COLORS),
+             "type": {*SITE_THEME_LENGTHS["type"], *SITE_THEME_CHOICES["type"], "heading_weight"},
              "space": set(SITE_THEME_LENGTHS["space"]), "shape": set(SITE_THEME_LENGTHS["shape"]),
              "depth": set(SITE_THEME_CHOICES["depth"]), "motion": {"personality", "smooth_scroll"}}
     for g in sorted(groups):

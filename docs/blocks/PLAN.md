@@ -172,7 +172,7 @@ data, so they go first.
 | Slice | What | Browser check |
 |---|---|---|
 | M1-10 | **Site theme format (D8).** `theme.json` with `"kind": "site_theme"`, the token categories, an extended `theme_problems()`, and `tokens.derive()` for the new roles and surfaces. Each theme gets one hashed CSS file. | The gallery under two themes, with each surface's contrast ratios printed in the gallery. |
-| M1-11 | **First themes and fonts (D8).** «ميزان الأساسي» `classic` (today's look, subtle motion), «تقني داكن» `tech` (allwirya.live's measured tokens and motion, smooth scrolling on) and «يافطة» `sign` (black and yellow, no motion). A curated, self-hosted, subset font list (Cairo, Exo 2, IBM Plex Sans Arabic) with one file per weight (R14) and a preload for the first-view face. | The gallery under each theme; `tech` next to allwirya.live screenshots of the same blocks. DevTools shows each font file once. |
+| M1-11 | **First themes and fonts (D8).** «ميزان الأساسي» `classic` (today's look, subtle motion), «تقني داكن» `tech` (allwirya.live's measured tokens and motion, smooth scrolling on) and «يافطة» `sign` (black and yellow, no motion). A curated, self-hosted, subset font list (Cairo, Exo 2, IBM Plex Sans Arabic, and Alexandria, which the approved mockup of «يافطة» uses) with one file per weight (R14) and a preload for the first-view face. | The gallery under each theme; `tech` next to allwirya.live screenshots of the same blocks. DevTools shows each font file once. |
 | M1-12 | **Owner overrides.** Four seed colours, faces, motion personality, smooth scroll, «قلّل الحركة لكل الزوار», and "use the workspace's colours" (today's `follow_workspace`). | Checked through the theme panel (M1-33). |
 
 ### 4.3 Public runtime
@@ -296,15 +296,16 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 ### 4.9 Order inside M1
 
 1. M1-42 (measure allwirya.live), M1-24 and M1-25 (today's code), M1-01…04, M1-13.
-2. In parallel:
-   - themes: M1-10…12;
-   - runtime modules: M1-14…19;
-   - media, bench, gallery and versions: M1-05…08;
-   - gates: M1-43.
-3. Chrome and base sections: M1-20…23.
-4. Editor: M1-26…36, then M1-44.
-5. Addresses: M1-09 (clean addresses now, Q4).
-6. Cut-over: M1-37…41, on the owner's date.
+2. Media, bench, gallery and versions (M1-05…08), addresses (M1-09), theme format and fonts (M1-10, M1-11).
+3. What the owner judges by, first (coordinator, 27 Dec 2026): M1-16 (`overlay`, which the header's and
+   the phone's menus open in), M1-20, M1-21, M1-22, M1-23. Then **a page to judge**: the home page of
+   `bench-electronics` from these sections in the `tech` theme, side by side with allwirya.live's at 390
+   and 1440 in Arabic and English, with a ranked list of differences.
+4. M1-15 (motion) straight after, since "one-to-one with allwirya" includes it. Sections declare their
+   motion slots from the start, so it changes no stored content.
+5. The rest of the themes and runtime: M1-12, M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
+6. Editor: M1-26…36, then M1-44.
+7. Cut-over: M1-37…41, on the owner's date.
 
 ### 4.10 Done when
 

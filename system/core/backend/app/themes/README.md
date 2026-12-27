@@ -73,7 +73,7 @@ the ERP's own themes above. It holds tokens only, in six groups, all checked by
 | Group | Holds |
 |---|---|
 | `colors` | `primary`, `ink` and `background`, plus any role the designer wants fixed (`card`, `paper`, `soft`, `foreground`, `heading`, `muted`, `border`, `link`, `ink_card`, `on_ink`, `on_ink_muted`, `success`, `warning`, `danger`) |
-| `type` | text sizes and the headings' weight |
+| `type` | the Arabic and the Latin typeface (`platform/site/typefaces.py`), text sizes, the headings' weight and Latin tracking |
 | `space` | gutter, page width, section padding and the gap scale |
 | `shape` | corner radii |
 | `depth` | shadow: `none`, `soft`, `deep` |
