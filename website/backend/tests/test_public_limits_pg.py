@@ -47,11 +47,12 @@ class OverTheLimitTests(unittest.IsolatedAsyncioTestCase):
         from app.core.config import settings
         from app.db import base
         from app.platform.tenancy.models import Tenant
-        from website_api import ratelimit
+        from website_api import limits, ratelimit
 
         self.engine = create_async_engine(DB_URL, poolclass=NullPool)
         self.sm = async_sessionmaker(self.engine, expire_on_commit=False)
         self.tid, self.slug = uuid.uuid4(), 'lim-' + uuid.uuid4().hex[:8]
+        clock = types.SimpleNamespace(time=lambda at=time.time(): at, monotonic=time.monotonic)
 
         async def get_db():
             async with self.sm() as s:
@@ -60,8 +61,9 @@ class OverTheLimitTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(main.app.dependency_overrides.clear)
         for p in (patch.object(base, "AsyncSessionLocal", self.sm), patch.object(settings, "PUBLIC_SITE_HOST", HOST),
                   patch.object(ratelimit, "_open_session", self.sm),  # the shared counter, which conftest cuts off
-                  # One counting window for the whole test, whatever minute turns while it runs.
-                  patch.object(ratelimit, "time", types.SimpleNamespace(time=lambda at=time.time(): at, monotonic=time.monotonic)),
+                  # One moment for the whole test, for the counter and for the wait a page tells: no
+                  # minute or hour turns between two requests, or between the two pages compared.
+                  patch.object(ratelimit, "time", clock), patch.object(limits, "time", clock),
                   patch.object(ratelimit, "_degraded", False)):
             p.start()
             self.addCleanup(p.stop)
