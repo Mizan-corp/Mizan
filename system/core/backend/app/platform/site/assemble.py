@@ -208,6 +208,7 @@ class PageRender:
     record_href: Callable[[str, str], str | None] | None = None
     data: Mapping[str, Mapping[str, list]] = field(default_factory=dict)
     media: Mapping[str, Mapping] = field(default_factory=dict)
+    prefixed: bool = False
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
 
@@ -329,13 +330,25 @@ class PageRender:
 
     # Links -----------------------------------------------------------------------------------
     def internal(self, path: str) -> str:
-        """A path of this site as a visitor's address: under the site's base, in this language.
-        Until clean addresses (PLAN M1-09), languages other than the default ride on ?lang=."""
+        """A path of this site as a visitor's address: under the site's base, in this language."""
         path = path if path.startswith("/") else "/" + path
-        out = (self.link_base.rstrip("/") + ("" if path == "/" else path)) or "/"
-        if self.lang != self.default:
-            out += ("&" if "?" in out else "?") + "lang=" + self.lang
-        return out
+        return self.address((self.link_base.rstrip("/") + ("" if path == "/" else path)) or "/", self.lang)
+
+    def address(self, url: str, lang: str) -> str:
+        """`url` (a path or an absolute address of this site, in the default language) in `lang`:
+        under the language's prefix on a shop's own host (`prefixed`, PLAN M1-09a: /en/about),
+        otherwise with ?lang= (the routes' own shape)."""
+        if lang == self.default:
+            return url
+        if not self.prefixed:
+            return url + ("&" if "?" in url else "?") + "lang=" + lang
+        origin, path = "", url
+        if "://" in url:
+            scheme, _, rest = url.partition("://")
+            host, slash, path = rest.partition("/")
+            origin, path = f"{scheme}://{host}", slash + path
+        path = path or "/"
+        return origin + f"/{lang}" + ("" if path == "/" else path if not path.startswith("/?") else path[1:])
 
     def href(self, to) -> tuple[str, bool] | None:
         """(address, is outside the site) for a link target, or None when it does not resolve."""
@@ -554,7 +567,7 @@ def _fallback_header(site: dict, page: PageRender, home: str | None) -> str:
     for lang in page.languages:
         if lang == page.lang:
             continue
-        href = switch_href(page.here, lang, page.default, page.path)
+        href = switch_href(page.here, lang, page.default, page.path, prefixed=page.prefixed)
         links.append(Markup('<a href="{}" hreflang="{}" lang="{}" dir="{}">{}</a>').format(
             href, lang, lang, direction(lang), LANGUAGE_NAMES.get(lang, lang)))
     nav = (Markup('<nav class="mz-langs" aria-label="{}">{}</nav>').format(page.ui("languages"), Markup("").join(links))
@@ -607,7 +620,7 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     if canonical:
         # `canonical` is the default language's address; each language is its own page.
         def in_lang(lang):
-            return canonical if lang == page.default else canonical + ("&" if "?" in canonical else "?") + "lang=" + lang
+            return page.address(canonical, lang)
         head.append(Markup('<link rel="canonical" href="{}">\n').format(in_lang(page.lang)))
         if len(page.languages) > 1:
             head += [Markup('<link rel="alternate" hreflang="{}" href="{}">\n').format(lang, in_lang(lang))
@@ -719,7 +732,7 @@ def has_data_bindings(doc) -> bool:
 async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: str, path: str,
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
                       served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
-                      here: str | None = None) -> str:
+                      here: str | None = None, prefixed: bool = False) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn."""
@@ -743,7 +756,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     chosen = lang if lang in languages else languages[0]
     types = registry().available(await get_active_modules(db))
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
-                      served=frozenset(served), contacts=dict(contacts or {}))
+                      served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed)
     doc = page_row.published_tree
     if allow_data and chosen in ("ar", "en") and has_data_bindings(doc):
         from app.framework.storefront_runtime import SourceContext

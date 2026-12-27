@@ -550,7 +550,7 @@ def _page_view(entry: Entry) -> dict:
 
 
 def public_url(host: str, slug: str | None) -> str | None:
-    return f"https://{host}/site/{slug}/" if host and slug else None
+    return site_service.public_address(host, slug) if host and slug else None
 
 
 async def publish_view(db: AsyncSession) -> dict:

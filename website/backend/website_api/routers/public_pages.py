@@ -39,6 +39,7 @@ from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
 from app.platform.settings import countries
+from app.platform.site.addresses import Addresses, clean_path, is_clean
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
@@ -380,7 +381,7 @@ _PAGE_NOTICE_HOME = {"en": "Go to the home page", "ar": "الرجوع للصفح
 
 def _route_notice_document(titles, lang_override: str | None, theme: dict | None,
                            link_base: str, back: bool, *, wording: dict | None = None,
-                           links: list | None = None, own_title: bool = False) -> str:
+                           links: list | None = None, own_title: bool = False, prefixed: bool = False) -> str:
     """The missing-record notice inside the site's own header and footer.
 
     It used to be a standalone bare page: a visitor who followed an old or wrong
@@ -431,9 +432,9 @@ def _route_notice_document(titles, lang_override: str | None, theme: dict | None
                        "settings": {"desktop": {"padding": "l", "align": "center"}}, "content": {},
                        "children": copy}]}]}
     meta = {"canonical": "", "titles": {lang: title}, "descriptions": {}, "languages": languages,
-            "default_language": default_lang, "noindex": True}
+            "default_language": default_lang, "noindex": True, "prefixed": prefixed}
     return render_document(tree, meta, theme if isinstance(theme, dict) else None, lang=lang,
-                           link_base=link_base, brand_href=link_base if back else None, notice=True)
+                           link_base=link_base, brand_href=(link_base or "/") if back else None, notice=True)
 
 
 async def _function_page_path(db: AsyncSession, host: str, slug: str, tenant_id, block_type: str) -> str | None:
@@ -587,10 +588,13 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
         theme = themes.get(page.slug)
         home = bool(page.is_home)
         links = [(_PAGE_NOTICE_HOME, "/")] if home else []
+        clean = is_clean(request)
+        site = Addresses(slug, _page_language(page.titles or {}, None), prefixed=clean)
+        base = site.link_base(_page_language(page.titles or {}, request.query_params.get("lang")))
         return HTMLResponse(_route_notice_document(page.titles, request.query_params.get("lang"),
                                                    theme if isinstance(theme, dict) else {},
-                                                   f"/site/{slug}", back=home, wording=_PAGE_NOTICE,
-                                                   links=links, own_title=True),
+                                                   base, back=home, wording=_PAGE_NOTICE,
+                                                   links=links, own_title=True, prefixed=clean),
                             status_code=404, headers=_HEADERS)
     finally:
         current_tenant_id.set(None)
@@ -935,6 +939,18 @@ def _page_language(titles, lang_override: str | None) -> str:
     return default_lang
 
 
+async def _page_languages(db: AsyncSession, page) -> tuple[str, ...]:
+    """The languages this page is served in, the default one first: the site document's for a page
+    built from sections, otherwise those its titles carry."""
+    from app.platform.site.documents import is_schema2
+    from app.platform.site.service import site_languages
+    titles = page.titles if isinstance(page.titles, dict) else {}
+    if is_schema2(page.published_tree):
+        return await site_languages(db) or tuple(k for k in titles if isinstance(k, str)) or ("ar",)
+    default = _page_language(titles, None)
+    return (default, *(k for k in titles if isinstance(k, str) and k and k != default))
+
+
 _LISTING_KEYS = frozenset({"q", "cat", "brand", "min", "max", "stock", "p", "sort"})
 
 
@@ -974,6 +990,10 @@ def _listing_page(request: Request) -> int | None:
 def _here(request: Request) -> str | None:
     """The path and query the visitor asked for: the language switch keeps them (lang_switch.py)."""
     url = getattr(request, "url", None)
+    asked = clean_path(request)
+    if asked is not None:
+        query = getattr(url, "query", "")
+        return asked + ("?" + query if query else "")
     path = getattr(url, "path", None)
     if not isinstance(path, str):
         return None
@@ -996,7 +1016,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          site_root: str | None = None, listing_page: int | None = None,
                          pagination_base: str | None = None, form_error: str | None = None,
                          categories: list | None = None, shop_params=None, shop_extra: dict | None = None,
-                         indexable: bool = False, country: str | None = None, here: str | None = None) -> str:
+                         indexable: bool = False, country: str | None = None, here: str | None = None,
+                         prefixed: bool = False) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -1121,7 +1142,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                          functional=True)
     meta = {"canonical": canonical, "titles": titles,
             "descriptions": {lang: description} if description else {}, "languages": languages,
-            "default_language": default_lang, ("index" if indexable else "noindex"): True, "here": here}
+            "default_language": default_lang, ("index" if indexable else "noindex"): True, "here": here,
+            "prefixed": prefixed}
     # A paged listing: page one is the canonical address and the series is described by
     # rel=prev/next, so the later pages never read as duplicates of it.
     pagination = None
@@ -1136,7 +1158,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
             if listing_query:
                 # The pages of a search stay that search (the header search, ADR-020).
                 url += "&q=" + quote(listing_query, safe="")
-            return url + (f"&lang={lang}" if lang != default_lang else "")
+            return url + (f"&lang={lang}" if lang != default_lang and not prefixed else "")
 
         pagination = {"page": number, "pages": pages,
                       "prev": _paged(number - 1) if number > 1 else None,
@@ -1490,7 +1512,21 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # The header's brand links to the site root only when the workspace has a home
         # page that address can serve. The home lookup rides along with the page read, so
         # a page view costs no extra round trip.
-        site_root = f"/site/{slug}" if getattr(page, "home_slug", None) else None
+        # On a shop's own host the visitor came by a clean address (/about, /en/about; PLAN M1-09a):
+        # its links are drawn clean too. The routes' own shapes stay for the literal host.
+        clean = is_clean(request)
+        site = Addresses(slug, _page_language(page.titles or {}, None), prefixed=clean)
+        base = site.root
+        lang_base = site.link_base(_page_language(page.titles or {}, request.query_params.get("lang")))
+        if clean and request.query_params.get("lang"):
+            # The default language has no prefix and a language the page does not have has no address:
+            # /ar/about on an Arabic site, /fr/about on one without French.
+            offered = await _page_languages(db, page)
+            if request.query_params["lang"] not in offered[1:]:
+                from app.platform.site.lang_switch import switch_href
+                return RedirectResponse(switch_href(_here(request), offered[0], offered[0], "/", prefixed=True),
+                                        status_code=302)
+        site_root = (lang_base or "/") if getattr(page, "home_slug", None) else None
         # Connected and synthetic scope both take the activation row's approval-time theme
         # snapshot; the tenant's shared site_settings are never read on this anonymous
         # route. Read here so the missing-record notice below wears the same chrome.
@@ -1513,22 +1549,22 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             from app.platform.site.render import _whatsapp_href
             if route_item is not None or route_slug is not None:
                 return await _site_not_found(db, host, slug, request)
-            path = f"/site/{slug}" if at_root else f"/site/{slug}/{page_path}"
+            path = (base or "/") if at_root else f"{base}/{page_path}"
             whatsapp = _whatsapp_href(theme)
-            html = await public_html(db, tenant_id=row.tid, page_row=page, lang=lang_q, link_base=f"/site/{slug}",
+            html = await public_html(db, tenant_id=row.tid, page_row=page, lang=lang_q, link_base=base,
                                      path=path, canonical=f"https://{host}{path}",
                                      contacts={"whatsapp": whatsapp} if whatsapp else {},
                                      served=await _served_paths(db, host, slug, row.tid),
                                      allow_data=bool(row.allow_data), indexable=indexable,
-                                     here=_here(request))
+                                     here=_here(request), prefixed=clean)
             if indexable:
                 from .public_robots import allow_indexing
                 allow_indexing(request)
             return HTMLResponse(html, headers=_SECTION_HEADERS)
 
         def notice(**wording) -> HTMLResponse:
-            return HTMLResponse(_route_notice_document(page.titles, lang_q, theme, f"/site/{slug}",
-                                                       back=site_root is not None, **wording),
+            return HTMLResponse(_route_notice_document(page.titles, lang_q, theme, lang_base,
+                                                       back=site_root is not None, prefixed=clean, **wording),
                                 status_code=404, headers=_HEADERS)
 
         if route_item is None and route_slug is None and not at_root and _reads_url_record(page.published_tree):
@@ -1701,15 +1737,16 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # address when the visitor arrived through it, never the id shape the
             # page-scoped route uses internally.
             if at_root:
-                canonical = f"https://{host}/site/{slug}"
+                canonical = f"https://{host}{base or '/'}"
             elif route_slug is not None:
-                canonical = f"https://{host}/site/{slug}/product/{route_slug}"
+                canonical = f"https://{host}{base}/product/{route_slug}"
             else:
-                canonical = f"https://{host}/site/{slug}/{page_path}{suffix}"
+                canonical = f"https://{host}{base}/{page_path}{suffix}"
             html = await _render_public(
                 db, page, theme, row.tid,
                 canonical,
-                link_base=f"/site/{slug}",
+                link_base=lang_base,
+                prefixed=clean,
                 query=request.query_params.get("q"),
                 lang_override=request.query_params.get("lang"),
                 route_item=route_item,
@@ -1736,7 +1773,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 services=services_data,
                 site_root=site_root,
                 listing_page=_listing_page(request),
-                pagination_base=f"/site/{slug}/{page_path}",
+                pagination_base=f"{lang_base}/{page_path}",
                 # Site chrome, like the menu: every page of the site shows the same category bar.
                 categories=await _shop_categories(db, host, slug, row.tid, theme),
                 shop_params=request.query_params,

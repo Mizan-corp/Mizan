@@ -2,7 +2,9 @@
 
 Status: December 2026.
 
-A product's website page answers on `/site/<site>/product/<address>`. The address is the product's
+A product's website page answers on `/product/<address>` on the shop's own host (`/en/product/…` in
+English), and on `/site/<site>/product/<address>` on a literal host; the paths below are the latter
+([public-site-per-workspace-host.md](public-site-per-workspace-host.md), "Clean addresses"). The address is the product's
 own `products.slug` when it has one, otherwise its normalized name
 (`storefront/cards.resolve_route_item_slug`; a stored address wins over a name).
 
@@ -12,7 +14,7 @@ The inventory manifest declares `slug` on the product form, labelled «عنوا�
 names. Under it the form shows (`components/ProductAddress.tsx`):
 
 - the full public address, from `GET /products/public-address` (`base` is
-  `https://<host>/site/<site>/product/`, or null when the deployment has no public site host);
+  `https://<host>/product/`, or null when the deployment has no public site host);
 - the address as it will be saved, when the server normalizes what was typed;
 - the server's refusal, inline on the field, before any save;
 - with no address typed: that the page is addressed by the name and follows it if it changes, and,

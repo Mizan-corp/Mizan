@@ -59,7 +59,7 @@ Where it lives:
 ## Checking it after a deploy
 
 ```sh
-curl -sI https://<slug>-c.allmizan.live/site/<slug>/ | grep -i x-robots-tag   # off: noindex; on: nothing
+curl -sI https://<slug>-c.allmizan.live/ | grep -i x-robots-tag               # off: noindex; on: nothing
 curl -s  https://<slug>-c.allmizan.live/robots.txt                            # off: Disallow; on: Allow
 curl -sI https://web-api.allmizan.live/health | grep -i x-robots-tag           # always noindex
 ```

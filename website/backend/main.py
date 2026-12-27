@@ -2,6 +2,7 @@
 cookieless visit counters (ADR-016)."""
 from app.factory import create_app
 from app.platform.site.fonts import fonts_router
+from website_api.site_addresses import SiteAddresses
 from website_api.routers import (analytics, branding, dev_sections, developers, public_accounts, public_cart, public_forms,
                                  public_pages, public_requests, public_robots, public_runtime, public_track, signup,
                                  uploads)
@@ -19,3 +20,5 @@ app = create_app(
 )
 # Shop sites answer search engines per site, by the owner's «يظهر في جوجل» (public_robots.py).
 app.add_middleware(public_robots.SiteRobots)
+# A shop's own host serves its pages at clean addresses (/about, /en/about; site_addresses.py).
+app.add_middleware(SiteAddresses)

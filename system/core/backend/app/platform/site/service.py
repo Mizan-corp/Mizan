@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework.manifest import page_problems, page_url
 from app.platform.site.data_reads import data_read_sources, has_data_reads
+from app.platform.site.addresses import RESERVED, Addresses
 from app.platform.site.assemble import has_data_bindings
 from app.platform.site.documents import clean_document, document_problems, is_schema2, place_problems
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
@@ -174,6 +175,8 @@ def check_titles(titles) -> dict:
 def check_slug(slug) -> str:
     if not isinstance(slug, str) or not SLUG.match(slug) or len(slug) > 80:
         raise HTTPException(422, "رابط الصفحة غير صالح (حروف وأرقام لاتينية صغيرة وشرطات فقط)")
+    if slug in RESERVED:  # /en is the site in English (site/addresses.py)
+        raise HTTPException(422, "الرابط ده محجوز، اختار رابط تاني للصفحة")
     return slug
 
 
@@ -1030,16 +1033,22 @@ def _public_host_for(slug: str | None) -> str:
     return f"{before}{slug}{after}"
 
 
+def public_address(host: str, slug: str, path: str = "/") -> str:
+    """A page of this site as its visitors see it: a clean address on a shop's own host
+    (site/addresses.py), under /site/<slug> on the literal host."""
+    return f"https://{host}{Addresses(slug, prefixed=_public_host_pattern() is not None).page(path)}"
+
+
 async def public_product_base(db: AsyncSession) -> str | None:
     """The address this workspace's product pages answer on, up to the product's own
-    segment (https://<host>/site/<slug>/product/), for the product form's hint. None
+    segment (https://<host>/product/), for the product form's hint. None
     when this deployment has no public site host or the workspace no site slug."""
     try:
         slug = await _site_slug(db)
     except HTTPException:
         return None
     host = _public_host_for(slug)
-    return f"https://{host}/site/{slug}/product/" if host else None
+    return public_address(host, slug, "/product/") if host else None
 
 
 def _require_public_host(slug: str | None) -> str:
@@ -1125,7 +1134,7 @@ async def get_public_access(db: AsyncSession, page_id: uuid.UUID) -> dict:
         if connected and isinstance(row.approved_sources, list):
             sources = [s for s in row.approved_sources if isinstance(s, str)]
     return {"enabled": enabled, "host": host,
-            "url": f"https://{host}/site/{slug}/{page.slug}" if host and enabled else None,
+            "url": public_address(host, slug, page.slug) if host and enabled else None,
             "connected_data": connected, "sources": sources}
 
 

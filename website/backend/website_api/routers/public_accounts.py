@@ -48,7 +48,7 @@ from app.platform.site.wishlist import WISHLIST_LIMIT, exposable_name
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
-from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
+from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate, _workspace_label
 
 router = APIRouter(tags=["Public site accounts"])
 
@@ -127,6 +127,12 @@ def _clear_session(res: RedirectResponse, slug: str, request: Request) -> None:
 
 def code_cookie_name(slug: str) -> str:
     return f"{_CODE_COOKIE}_{slug}"
+
+
+def _pages_path(request: Request, slug: str) -> str:
+    """Where the site's pages are, for the code cookie only they read: the whole of a shop's own
+    host (its clean addresses, PLAN M1-09a), /site/<slug> on the literal host."""
+    return "/" if _workspace_label(_public_host(request)) == slug else f"/site/{slug}"
 
 
 def _token_hash(token: str) -> str:
@@ -311,8 +317,8 @@ async def account_code(slug: str, page_path: str, request: Request,
             ), {"via": delivery.channel, "id": code_id})
             await db.commit()
         res = _back(back, "sent")
-        # The page's path, where the code step is drawn (/site/<slug>/...).
-        res.set_cookie(code_cookie_name(slug), str(code_id), max_age=_CODE_TTL_SECONDS, path=f"/site/{slug}",
+        # Where the site's pages are, so the code step drawn on them reads it.
+        res.set_cookie(code_cookie_name(slug), str(code_id), max_age=_CODE_TTL_SECONDS, path=_pages_path(request, slug),
                        httponly=True, samesite="lax", secure=secure_cookie(request))
         return res
     finally:
@@ -395,7 +401,7 @@ async def account_verify(slug: str, page_path: str, request: Request,
             )
             # The code is used: the code step has nothing left to say. A session cookie an earlier
             # release left on the site's pages goes too, so the browser holds this one only.
-            res.delete_cookie(code_cookie_name(slug), path=f"/site/{slug}", httponly=True, samesite="lax",
+            res.delete_cookie(code_cookie_name(slug), path=_pages_path(request, slug), httponly=True, samesite="lax",
                               secure=secure_cookie(request))
             res.delete_cookie(_cookie_name(slug), path=f"/site/{slug}", httponly=True, samesite="lax",
                               secure=secure_cookie(request))
@@ -475,7 +481,7 @@ async def account_delete(slug: str, page_path: str, request: Request,
             await db.commit()
         res = _back(back, marker)
         _clear_session(res, slug, request)
-        res.delete_cookie(code_cookie_name(slug), path=f"/site/{slug}", httponly=True, samesite="lax",
+        res.delete_cookie(code_cookie_name(slug), path=_pages_path(request, slug), httponly=True, samesite="lax",
                           secure=secure_cookie(request))
         return res
     finally:

@@ -125,6 +125,15 @@ class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
             res = await fn("site", "account", req, db)
         return res
 
+    async def test_on_a_shops_own_host_the_code_cookie_covers_its_clean_addresses(self):
+        # The code step is drawn at /account there, which a cookie on /site/<slug> never reaches (M1-09a).
+        pp.settings.PUBLIC_SITE_HOST = "{slug}-c.example"
+        res = await self._post(db_scripted([types.SimpleNamespace(n=0), None]), "code",
+                               [("phone", "01012345678")], host="site-c.example")
+        cookie = res.headers["set-cookie"]
+        self.assertTrue(cookie.startswith("mizan_acode_site="), cookie)
+        self.assertIn("Path=/;", cookie)
+
     async def test_host_mismatch_is_404_before_any_db_read(self):
         db = db_scripted([])
         with self.assertRaises(HTTPException) as caught:
