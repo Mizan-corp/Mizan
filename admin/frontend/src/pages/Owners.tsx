@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { actions, useAction, useOwner, useOwners, type OwnerRow } from "@app/lib/data";
 import { ago, errorText, money, planLabel } from "@app/lib/format";
-import { useWithCode } from "@app/WithCode";
+import { useConfirmed } from "@app/Confirmed";
 import {
   Badge,
   Button,
@@ -40,7 +40,7 @@ function OwnerDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const merge = useAction(actions.mergeOwner, { success: () => "Owners merged", then: () => onClose() });
   const remove = useAction(actions.deleteOwner, { success: () => "Owner deleted", then: () => onClose() });
   // A platform admin's owner account: these take your own code (E1-12).
-  const { withCode, prompt } = useWithCode();
+  const { confirmed, prompt } = useConfirmed();
 
   const o = q.data;
   const target = (others.data?.items ?? []).find((x) => x.login === mergeInto.trim().toLowerCase() && x.id !== id);
@@ -113,7 +113,7 @@ function OwnerDialog({ id, onClose }: { id: string; onClose: () => void }) {
                   <Input value={mergeInto} onChange={(e) => setMergeInto(e.target.value)} className="code w-64" placeholder="login" />
                 </Field>
                 <Button size="sm" disabled={!target} busy={merge.isPending}
-                        onClick={() => { setMergeError(null); withCode((code) => merge.mutateAsync({ id, into: target!.id, code })).catch((e) => setMergeError(errorText(e))); }}>
+                        onClick={() => { setMergeError(null); confirmed((proof) => merge.mutateAsync({ id, into: target!.id, ...proof })).catch((e) => setMergeError(errorText(e))); }}>
                   Merge into {target ? target.full_name : "…"}
                 </Button>
               </div>
@@ -129,7 +129,7 @@ function OwnerDialog({ id, onClose }: { id: string; onClose: () => void }) {
 
       <Confirm open={confirm === "reset"} onClose={() => setConfirm(null)} title="Reset this owner's password?"
                body="They get a new temporary password (also for their workspace logins) and are signed out everywhere." confirmLabel="Reset password"
-               onConfirm={() => withCode((code) => reset.mutateAsync({ id, code })).then((r) => setPassword(r.password))} />
+               onConfirm={() => confirmed((proof) => reset.mutateAsync({ id, ...proof })).then((r) => setPassword(r.password))} />
       <Confirm open={confirm === "disable"} onClose={() => setConfirm(null)} title="Disable this owner account?" danger
                body="They can't sign in to the owner panel or to their own logins in their workspaces, and every session ends. Their staff keep working. Enabling restores those logins." confirmLabel="Disable"
                onConfirm={() => active.mutateAsync({ id, active: false })} />

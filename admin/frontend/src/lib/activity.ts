@@ -61,6 +61,16 @@ export function describe(a: ActivityItem): Part[] {
       return [`Deleted owner account @${s("owner")}`];
     case "platform_access_granted":
       return [`Gave ${s("user")} access to the admin panel`];
+    case "platform_signed_in":
+      return ["Signed in to the admin panel", d.second_step === "app" ? " with a code" : d.second_step === "recovery" ? " with a recovery code" : ""];
+    case "platform_two_step_on":
+      return ["Turned on two-step sign-in for their account"];
+    case "platform_two_step_off":
+      return ["Turned off two-step sign-in for their account"];
+    case "platform_two_step_reset":
+      return [`Turned off @${s("user")}'s two-step sign-in`];
+    case "platform_password_changed":
+      return ["Changed their password"];
     case "platform_access_revoked":
       return [`Removed ${s("user")}'s access to the admin panel`];
     default: {
@@ -82,6 +92,10 @@ export const ACTION_FILTERS: { value: string; label: string }[] = [
   { value: "licence_extended", label: "Licence extended" },
   { value: "licence_revoked", label: "Licence revoked" },
   { value: "tenant_deleted", label: "Workspace deleted" },
+  { value: "platform_signed_in", label: "Admin sign-in" },
+  { value: "platform_two_step_on", label: "Two-step turned on" },
+  { value: "platform_two_step_off", label: "Two-step turned off" },
+  { value: "platform_password_changed", label: "Admin password changed" },
   { value: "platform_access_granted", label: "Access granted" },
   { value: "platform_access_revoked", label: "Access removed" },
 ];

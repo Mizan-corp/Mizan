@@ -16,12 +16,12 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from admin_api.common import iso, record
-from admin_api.routers.session import confirm_acting_admin
+from admin_api.routers.session import Confirmation, confirm_acting_admin
 from admin_api.routers.team import IS_STAFF
 from app.db.base import get_db
 from app.platform.auth.admin_session import require_admin
@@ -53,10 +53,6 @@ async def _staff_linked(db: AsyncSession, *owner_ids: uuid.UUID | None, tenant_i
         return False
     await bypass_rls(db)
     return bool(await db.scalar(select(func.count()).select_from(User).where(IS_STAFF, or_(*links))))
-
-
-class Confirm(BaseModel):
-    code: str | None = Field(default=None, max_length=24)
 
 
 def _out(o: OwnerAccount, workspaces: list[Tenant] | None = None, paid_egp: float = 0.0, count: int | None = None) -> dict:
@@ -103,7 +99,7 @@ async def owner_detail(owner_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
 
 
 @router.post("/{owner_id}/reset-password")
-async def reset_password(owner_id: uuid.UUID, request: Request, body: Confirm = Body(default_factory=Confirm),
+async def reset_password(owner_id: uuid.UUID, request: Request, body: Confirmation = Body(default_factory=Confirmation),
                          db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     """A new temporary password, shown once; every session of the owner ends, and the owner's
     workspace logins take the same password (as when the owner changes it). A platform admin's owner
@@ -111,7 +107,7 @@ async def reset_password(owner_id: uuid.UUID, request: Request, body: Confirm = 
     from app.platform.auth.services.owner_mail import set_owner_password
 
     o = await _get(db, owner_id)
-    confirmed = await confirm_acting_admin(db, admin, body.code) if await _staff_linked(db, o.id) else None
+    confirmed = await confirm_acting_admin(db, admin, body) if await _staff_linked(db, o.id) else None
     password = "Mz-" + secrets.token_urlsafe(9)
     changed = await set_owner_password(db, o, hash_password(password))
     await db.commit()
@@ -169,9 +165,8 @@ async def set_active(owner_id: uuid.UUID, body: Active, request: Request, db: As
     return _out(o, count=await db.scalar(select(func.count()).select_from(Tenant).where(Tenant.owner_account_id == o.id)))
 
 
-class MoveWorkspace(BaseModel):
+class MoveWorkspace(Confirmation):
     tenant_id: uuid.UUID
-    code: str | None = Field(default=None, max_length=24)
 
 
 @router.post("/{owner_id}/workspaces")
@@ -187,7 +182,7 @@ async def move_workspace(owner_id: uuid.UUID, body: MoveWorkspace, request: Requ
         raise HTTPException(status_code=409, detail="This owner already owns the workspace")
     previous = await db.get(OwnerAccount, t.owner_account_id) if t.owner_account_id else None
     staff = await _staff_linked(db, o.id, t.owner_account_id, tenant_id=t.id)
-    confirmed = await confirm_acting_admin(db, admin, body.code) if staff else None
+    confirmed = await confirm_acting_admin(db, admin, body) if staff else None
     await bypass_rls(db)  # an emailed code's check commits, which ends require_admin's bypass
     await db.execute(update(User).where(User.tenant_id == t.id, User.owner_account_id.is_not(None)).values(owner_account_id=None))
     t.owner_account_id = o.id
@@ -198,9 +193,8 @@ async def move_workspace(owner_id: uuid.UUID, body: MoveWorkspace, request: Requ
     return await owner_detail(owner_id, db, admin)
 
 
-class Merge(BaseModel):
+class Merge(Confirmation):
     into: uuid.UUID
-    code: str | None = Field(default=None, max_length=24)
 
 
 @router.post("/{owner_id}/merge")
@@ -211,7 +205,7 @@ async def merge(owner_id: uuid.UUID, body: Merge, request: Request, db: AsyncSes
     if owner_id == body.into:
         raise HTTPException(status_code=400, detail="Choose another owner account")
     source, target = await _get(db, owner_id), await _get(db, body.into)
-    confirmed = await confirm_acting_admin(db, admin, body.code) if await _staff_linked(db, source.id, target.id) else None
+    confirmed = await confirm_acting_admin(db, admin, body) if await _staff_linked(db, source.id, target.id) else None
     await bypass_rls(db)
     moved = (await db.execute(update(Tenant).where(Tenant.owner_account_id == source.id)
                               .values(owner_account_id=target.id).returning(Tenant.id))).scalars().all()

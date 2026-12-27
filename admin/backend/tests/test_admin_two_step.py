@@ -1,15 +1,14 @@
-"""The admin panel's second step (E1-12, SYSTEM-REVIEW R6). The password alone opens nothing and gives no
-authenticator key. An admin with an app gives its code or a recovery code; an admin with none, a code
-emailed to their staff address, and only after one is an app key issued."""
-import base64
-import hashlib
-import hmac
+"""Two-step sign-in to the admin panel (E1-12). It is off until an admin turns it on for himself, on the
+panel's Account page (the owner's decision, 2026-12-27).
+
+Off: the username and password open the session, and what a session alone must not do takes the
+password again. On: the password opens nothing but a challenge; the app's code, or a recovery code,
+opens the session. Whoever holds only a challenge never gets a session or an app key."""
 import os
 import re
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from cryptography.fernet import Fernet, InvalidToken
@@ -23,16 +22,17 @@ from app.core import keys
 from app.core.config import settings
 from app.db.base import AsyncSessionLocal
 from app.dependencies import get_current_user
-from app.platform.auth import admin_email, admin_session, totp
+from app.platform.auth import admin_session, totp
 from app.platform.auth import admin_two_step as two_step
 from app.platform.auth.models.user import User
+from app.platform.auth.security import verify_password
 from main import app
-from tests.sessions import (admin_session_headers, code_in, forget_sent_codes, fresh_code, mail_sink, set_cookie,
-                            staff_address, two_step_key)
+from tests.sessions import admin_session_headers, fresh_code, set_cookie, two_step_key
 from tests.test_admin_session import PANEL, PASSWORD, WORKSPACE, client, person, sign_in
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 DOC = Path(__file__).resolve().parents[3] / "docs" / "SECURITY_STANDARDS.md"
+NEW = "A-new-password-9"
 
 
 @pytest.fixture(autouse=True)
@@ -46,37 +46,28 @@ async def fresh_engine():
     await engine.dispose()
 
 
-@pytest.fixture
-def inbox(monkeypatch) -> list[dict]:
-    return mail_sink(monkeypatch)
-
-
 def wrong_code(secret: str) -> str:
     return next(f"{n:06d}" for n in range(10**6) if totp.matching_step(secret, f"{n:06d}") is None)
 
 
-def other_than(code: str) -> str:
-    return f"{(int(code) + 1) % 10**6:06d}"
+async def forget_failures(*users) -> None:
+    for user in users:
+        await session_routes.code_failures.reset(f"admin-two-step:{user.id}")
 
 
-async def forget_failures(user) -> None:
-    await session_routes.code_failures.reset(f"admin-two-step:{user.id}")
+async def login(c: AsyncClient, user: User, secret: str = PASSWORD, origin: str = PANEL):
+    return await c.post("/auth/login", json={"username": user.username, "password": secret}, headers={"origin": origin})
 
 
-async def password(c: AsyncClient, user: User, origin: str = PANEL, **extra):
-    """The first step; its answer and the challenge cookie."""
-    res = await c.post("/auth/login", json={"username": user.username, "password": PASSWORD, **extra}, headers={"origin": origin})
+async def password(c: AsyncClient, user: User, origin: str = PANEL):
+    """The first step, with two-step on; its answer and the challenge cookie."""
+    res = await login(c, user, origin=origin)
     assert res.status_code == 200, res.text
-    line = set_cookie(res, two_step.CHALLENGE_COOKIE)
-    return res, line.split(";")[0]
+    return res, set_cookie(res, two_step.CHALLENGE_COOKIE).split(";")[0]
 
 
 async def code(c: AsyncClient, step: str, value: str, origin: str = PANEL):
     return await c.post("/auth/login/code", json={"code": value}, headers={"origin": origin, "Cookie": step})
-
-
-async def emailed(c: AsyncClient, step: str, value: str, origin: str = PANEL):
-    return await c.post("/auth/login/email-code", json={"code": value}, headers={"origin": origin, "Cookie": step})
 
 
 async def row_of(user) -> dict | None:
@@ -85,27 +76,134 @@ async def row_of(user) -> dict | None:
     return dict(r) if r else None
 
 
-async def new_admin(addressed: bool = True) -> User:
+async def audit(actor: User, action: str) -> list[dict]:
+    async with AsyncSessionLocal() as db:
+        return list((await db.execute(text("SELECT details FROM platform_audit_logs WHERE platform_user_id = :u AND action = :a "
+                                           "ORDER BY created_at"), {"u": actor.id, "a": action})).scalars())
+
+
+def writes_of(res) -> dict:
+    """The headers of the session an answer opened: its cookie, the panel's origin and its CSRF token."""
+    return {"Cookie": set_cookie(res, admin_session.COOKIE).split(";")[0], "Origin": PANEL, "X-CSRF-Token": res.json()["csrf_token"]}
+
+
+# ── Off, as everyone starts ──────────────────────────────────────────────────────────────────────
+
+async def test_with_two_step_off_the_password_signs_in():
     user = await person(staff=True)
-    if addressed:
-        await staff_address(user)
-    return user
+    async with AsyncSessionLocal() as db:  # as the release before left an admin with a staff address and no app
+        await db.execute(text("INSERT INTO admin_two_step (user_id, email, email_verified_at) VALUES (:u, 'a@staff.example', now())"), {"u": user.id})
+        await db.commit()
+    async with client() as c:
+        assert (await login(c, user, "not-it")).status_code == 401
+        assert (await login(c, user, origin=WORKSPACE)).status_code == 403
+        res = await login(c, user)
+        assert res.status_code == 200 and res.json()["two_step"] is False and "step" not in res.json(), res.text
+        line = set_cookie(res, admin_session.COOKIE).lower()
+        assert "httponly" in line and "secure" in line and "samesite=strict" in line and "domain" not in line
+        assert set_cookie(res, admin_session.COOKIE).split("=", 1)[1].split(";")[0] not in res.text  # never in the page
+        me = (await c.get("/auth/me", headers=writes_of(res))).json()
+        assert me["two_step"] is False and me["recovery_codes_left"] is None and "secret" not in me
+        assert (await c.get("/admoon/overview", headers=writes_of(res))).status_code == 200
+    assert await audit(user, "platform_signed_in") == [{"second_step": "off"}]
 
 
-async def by_email(c: AsyncClient, user: User, inbox: list[dict]) -> dict:
-    """Password and emailed code; the session's headers (cookie, origin, CSRF) and the answer."""
-    _, step = await password(c, user)
-    res = await emailed(c, step, code_in(inbox[-1]))
-    assert res.status_code == 200, res.text
-    cookie = set_cookie(res, admin_session.COOKIE).split(";")[0]
-    return {"headers": {"Cookie": cookie, "Origin": PANEL, "X-CSRF-Token": res.json()["csrf_token"]}, "body": res.json()}
+async def test_sign_in_still_takes_ten_tries_a_minute():
+    user = await person(staff=True)
+    app.dependency_overrides.pop(session_routes.login_limiter, None)
+    where = f"203.0.113.{uuid.uuid4().int % 250 + 1}"
+    async with AsyncClient(transport=ASGITransport(app=app, client=(where, 1)), base_url="https://admin-api.test") as c:
+        answers = [(await login(c, user, f"guess-{n}")).status_code for n in range(11)]
+    assert answers == [401] * 10 + [429]
 
 
-def no_session(res) -> bool:
-    return set_cookie(res, admin_session.COOKIE) is None
+async def test_half_a_set_up_changes_nothing():
+    """A key that no code confirmed is not a second step: the password still signs in."""
+    user = await person(staff=True)
+    async with client() as c:
+        writes = writes_of(await login(c, user))
+        assert (await c.post("/auth/two-step/start", headers=writes, json={"password": PASSWORD})).status_code == 200
+        assert (await login(c, user)).json()["two_step"] is False
 
 
-# ── The password alone ───────────────────────────────────────────────────────────────────────────
+# ── Turning it on and off ────────────────────────────────────────────────────────────────────────
+
+async def test_turning_it_on_takes_the_password_and_the_apps_first_code():
+    user = await person(staff=True)
+    async with client() as c:
+        writes = writes_of(await login(c, user))
+        no_csrf = {k: v for k, v in writes.items() if k != "X-CSRF-Token"}
+        assert (await c.post("/auth/two-step/start", headers=no_csrf, json={"password": PASSWORD})).status_code == 403
+        assert (await c.post("/auth/two-step/start", headers=writes, json={})).status_code == 422
+        refused = await c.post("/auth/two-step/start", headers=writes, json={"password": "not-it"})
+        assert refused.status_code == 400 and "secret" not in refused.text
+        assert (await row_of(user)) is None
+
+        setup = (await c.post("/auth/two-step/start", headers=writes, json={"password": PASSWORD})).json()
+        assert setup["otpauth"].startswith("otpauth://totp/") and len(set(setup["recovery_codes"])) == 10
+        row = await row_of(user)
+        # Stored sealed, the codes hashed, and off until the app's first code.
+        assert row["enabled_at"] is None and setup["secret"] not in row["secret"] and two_step.unseal(row["secret"]) == setup["secret"]
+        assert not set(setup["recovery_codes"]) & set(row["recovery_codes"])
+        with pytest.raises(InvalidToken):
+            Fernet(Fernet.generate_key()).decrypt(row["secret"].encode())
+        assert (await c.post("/auth/two-step/enable", headers=writes, json={"code": wrong_code(setup["secret"])})).status_code == 400
+        assert (await c.post("/auth/two-step/enable", headers=writes, json={"code": setup["recovery_codes"][0]})).status_code == 400
+        assert (await row_of(user))["enabled_at"] is None and await audit(user, "platform_two_step_on") == []
+
+        assert (await c.post("/auth/two-step/enable", headers=writes, json={"code": totp.code_at(setup["secret"], totp.current_step())})).status_code == 200
+        assert (await c.get("/auth/me", headers=writes)).json()["two_step"] is True
+        assert (await c.post("/auth/two-step/start", headers=writes, json={"password": PASSWORD})).status_code == 409  # never replaced
+        res, step = await password(c, user)
+        assert res.json() == {"step": "code"} and set_cookie(res, admin_session.COOKIE) is None
+        used = await code(c, step, setup["recovery_codes"][0])
+        assert used.status_code == 200 and used.json()["recovery_codes_left"] == 9
+    assert await audit(user, "platform_two_step_on") == [{}]
+    assert [d["second_step"] for d in await audit(user, "platform_signed_in")] == ["off", "recovery"]
+    await forget_failures(user)
+
+
+async def test_a_key_older_than_fifteen_minutes_turns_nothing_on():
+    user = await person(staff=True)
+    async with client() as c:
+        writes = writes_of(await login(c, user))
+        setup = (await c.post("/auth/two-step/start", headers=writes, json={"password": PASSWORD})).json()
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("UPDATE admin_two_step SET secret_issued_at = now() - interval '16 minutes' WHERE user_id = :u"), {"u": user.id})
+            await db.commit()
+        late = await c.post("/auth/two-step/enable", headers=writes, json={"code": totp.code_at(setup["secret"], totp.current_step())})
+        assert late.status_code == 400 and (await row_of(user))["enabled_at"] is None
+    await forget_failures(user)
+
+
+@pytest.mark.parametrize("with_recovery", [False, True])
+async def test_turning_it_off_takes_the_password_and_a_code(with_recovery):
+    user = await person(staff=True)
+    secret = await two_step_key(user)
+    async with AsyncSessionLocal() as db:
+        recovery = await two_step.renew_recovery_codes(db, user.id)
+        await db.commit()
+    async with client() as c:
+        headers, csrf = await sign_in(c, user)
+        writes = {**headers, "X-CSRF-Token": csrf}
+
+        async def off(**body):
+            return (await c.post("/auth/two-step/disable", headers=writes, json=body)).status_code
+
+        assert await off(password=PASSWORD) == 422 and await off(code=await fresh_code(user)) == 422
+        assert await off(password="not-it", code=await fresh_code(user)) == 400
+        assert await off(password=PASSWORD, code=wrong_code(secret)) == 400
+        assert (await row_of(user))["enabled_at"] is not None
+        assert await off(password=PASSWORD, code=recovery[3] if with_recovery else await fresh_code(user)) == 200
+        row = await row_of(user)
+        assert (row["enabled_at"], row["secret"], row["recovery_codes"]) == (None, None, [])
+        assert await off(password=PASSWORD, code="123456") == 409
+        assert (await login(c, user)).json()["two_step"] is False
+    assert await audit(user, "platform_two_step_off") == [{"confirmed_with": "recovery" if with_recovery else "app"}]
+    await forget_failures(user)
+
+
+# ── On ───────────────────────────────────────────────────────────────────────────────────────────
 
 async def test_the_password_alone_opens_nothing():
     user = await person(staff=True)
@@ -136,220 +234,20 @@ async def test_the_password_alone_opens_nothing():
         assert (await c.get("/auth/me", headers={"Authorization": f"Bearer {challenge}"})).status_code == 401
 
 
-async def test_the_password_alone_gives_an_admin_without_an_app_no_key_and_no_session(inbox):
-    user = await new_admin()
-    async with client() as c:
-        res, step = await password(c, user)
-        body = res.json()
-        assert body == {"step": "email", "to": admin_email.mask(f"{user.username}@staff.example"), "sent": True}
-        assert no_session(res) and "secret" not in res.text and "otpauth" not in res.text
-        assert [m["to"] for m in inbox] == [f"{user.username}@staff.example"]
-        # The challenge opens the emailed-code step only: not the app's, and no session anywhere.
-        assert (await code(c, step, "123456")).status_code == 401
-        assert (await c.get("/auth/me", headers={"Cookie": step, "Origin": PANEL})).status_code == 401
-    assert (await row_of(user))["secret"] is None
-
-
-# ── Signing in with an emailed code ───────────────────────────────────────────────────────────────
-
-async def test_the_emailed_code_signs_in_proves_the_address_and_offers_the_app(inbox):
-    user = await new_admin()
-    assert (await row_of(user))["email_verified_at"] is None
-    async with client() as c:
-        signed = await by_email(c, user, inbox)
-        body = signed["body"]
-        assert body["two_step"] is False and re.fullmatch(r"[A-Z2-7]{32}", body["setup"]["secret"])
-        uri = urlparse(body["setup"]["otpauth"])
-        assert uri.scheme == "otpauth" and parse_qs(uri.query)["secret"] == [body["setup"]["secret"]]
-        assert parse_qs(uri.query)["issuer"] == ["Mizan Admin"]
-        assert (await row_of(user))["email_verified_at"] is not None
-        assert (await c.get("/auth/me", headers=signed["headers"])).json()["two_step"] is False
-        # The app's first code turns it on: the ten recovery codes, once.
-        secret = body["setup"]["secret"]
-        assert (await c.post("/auth/two-step/enable", headers=signed["headers"], json={"code": wrong_code(secret)})).status_code == 400
-        res = await c.post("/auth/two-step/enable", headers=signed["headers"], json={"code": totp.code_at(secret, totp.current_step())})
-        assert res.status_code == 200, res.text
-        codes = res.json()["recovery_codes"]
-        assert len(codes) == 10 == len(set(codes)) and all(re.fullmatch(r"[a-z2-9]{5}-[a-z2-9]{5}", x) for x in codes)
-        # Stored sealed and hashed, neither under SECRET_KEY itself.
-        row = await row_of(user)
-        assert secret not in row["secret"] and not set(codes) & set(row["recovery_codes"])
-        with pytest.raises(InvalidToken):
-            Fernet(base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())).decrypt(row["secret"].encode())
-        plain = codes[0].replace("-", "")
-        assert hmac.new(keys.derive(keys.ADMIN_RECOVERY), plain.encode(), hashlib.sha256).hexdigest() in row["recovery_codes"]
-        # From now on: the app's code; no email, and the key is never shown again.
-        sent = len(inbox)
-        res, step = await password(c, user)
-        assert res.json() == {"step": "code"} and len(inbox) == sent
-        res = await code(c, step, totp.code_at(secret, totp.current_step() + 1))
-        assert res.status_code == 200 and "setup" not in res.json() and res.json()["two_step"] is True
-    # The emailed code is stored only as a keyed hash under its own key.
-    async with AsyncSessionLocal() as db:
-        hashes = (await db.execute(text("SELECT code_hash FROM admin_email_codes WHERE user_id = :u"), {"u": user.id})).scalars().all()
-    sent_code = code_in(inbox[0])
-    assert sent_code not in "".join(hashes)
-    assert hmac.new(keys.derive(keys.ADMIN_EMAIL_CODE), f"{user.id}:sign_in:{sent_code}".encode(), hashlib.sha256).hexdigest() in hashes
-
-
-async def test_an_emailed_code_is_refused_wrong_expired_reused_or_after_five_tries(inbox):
-    user = await new_admin()
+async def test_a_challenge_gives_no_app_key_and_changes_nothing():
+    """The password holder who lacks the phone can't set up a phone of their own, nor turn two-step off."""
+    user = await person(staff=True)
+    await two_step_key(user)
     async with client() as c:
         _, step = await password(c, user)
-        right = code_in(inbox[-1])
-        res = await emailed(c, step, other_than(right))
-        assert res.status_code == 400 and no_session(res)
-        # Expired: more than 15 minutes old.
-        async with AsyncSessionLocal() as db:
-            await db.execute(text("UPDATE admin_email_codes SET expires_at = now() - interval '1 second', "
-                                  "created_at = now() - interval '16 minutes' WHERE user_id = :u"), {"u": user.id})
-            await db.commit()
-        res = await emailed(c, step, right)
-        assert res.status_code == 400 and no_session(res)
-        # Five wrong tries spend the code: the right one fails after them.
-        await forget_failures(user)
-        await forget_sent_codes(user)
-        _, step = await password(c, user)
-        right = code_in(inbox[-1])
-        for _ in range(5):
-            assert (await emailed(c, step, other_than(right))).status_code == 400
-        await forget_failures(user)
-        res = await emailed(c, step, right)
-        assert res.status_code == 400 and no_session(res)
-        # A new code replaces the previous one; a used one never works again. (Three codes went out
-        # this hour so far: move them out of it.)
-        await forget_sent_codes(user, minutes=61)
-        _, step = await password(c, user)
-        older = code_in(inbox[-1])
-        await forget_sent_codes(user)
-        resent = await c.post("/auth/login/email-code/send", headers={"origin": PANEL, "Cookie": step})
-        assert resent.status_code == 200
-        newer = code_in(inbox[-1])
-        if older != newer:
-            assert (await emailed(c, step, older)).status_code == 400
-        assert (await emailed(c, step, newer)).status_code == 200
-    async with AsyncSessionLocal() as db:
-        assert await admin_email.check_code(db, user, "sign_in", newer, f"{user.username}@staff.example") is False
-    await forget_failures(user)
+        challenged = {"Cookie": step, "Origin": PANEL}
+        for path, body in (("two-step/start", {"password": PASSWORD}), ("two-step/enable", {"code": "123456"}),
+                           ("two-step/disable", {"password": PASSWORD, "code": "123456"}), ("recovery-codes", {"code": "123456"}),
+                           ("password", {"current": PASSWORD, "new": NEW})):
+            res = await c.post(f"/auth/{path}", headers=challenged, json=body)
+            assert res.status_code in (401, 403) and "secret" not in res.text, path
+    assert (await row_of(user))["enabled_at"] is not None
 
-
-async def test_codes_are_asked_for_at_most_once_a_minute_and_three_times_an_hour(inbox):
-    user = await new_admin()
-    async with client() as c:
-        res, step = await password(c, user)  # the first
-        assert res.json()["sent"] is True and len(inbox) == 1
-
-        def resend():
-            return c.post("/auth/login/email-code/send", headers={"origin": PANEL, "Cookie": step})
-
-        res = await resend()  # a second within the minute
-        assert res.status_code == 429 and len(inbox) == 1
-        res, _ = await password(c, user)  # signing in again meanwhile: told so, nothing sent
-        assert res.json()["sent"] is False and len(inbox) == 1
-        await forget_sent_codes(user)
-        assert (await resend()).status_code == 200  # the second
-        await forget_sent_codes(user)
-        assert (await resend()).status_code == 200  # the third
-        await forget_sent_codes(user)
-        res = await resend()  # a fourth within the hour
-        assert res.status_code == 429 and "3 codes" in res.json()["detail"] and len(inbox) == 3
-
-
-async def test_an_emailed_code_never_opens_an_admin_who_has_an_app(inbox):
-    user = await new_admin()
-    async with client() as c:
-        _, step = await password(c, user)
-        sent = code_in(inbox[-1])
-        await two_step_key(user)  # meanwhile their app was turned on
-        res = await emailed(c, step, sent)
-        assert res.status_code == 409 and no_session(res)
-        res, step = await password(c, user)
-        assert res.json() == {"step": "code"} and len(inbox) == 1
-        res = await emailed(c, step, sent)  # the app's challenge doesn't take an emailed code either
-        assert res.status_code == 401 and no_session(res)
-
-
-async def test_no_app_key_before_a_verified_emailed_code(inbox):
-    user = await new_admin()
-    async with client() as c:
-        res, step = await password(c, user)
-        assert "secret" not in res.json()
-        res = await emailed(c, step, other_than(code_in(inbox[-1])))
-        assert res.status_code == 400 and "secret" not in res.text
-        assert (await code(c, step, "123456")).status_code == 401
-    assert (await row_of(user))["secret"] is None
-    await forget_failures(user)
-
-
-async def test_a_session_alone_cannot_set_up_an_app(inbox):
-    user = await new_admin()
-    headers = {**admin_session_headers(user), "Origin": PANEL}
-    async with client() as c:
-        mine = totp.new_secret()
-        res = await c.post("/auth/two-step/enable", headers=headers, json={"code": totp.code_at(mine, totp.current_step())})
-        assert res.status_code == 400
-        res = await c.post("/auth/two-step/start", headers=headers, json={"code": "123456"})
-        assert res.status_code == 400 and "secret" not in res.text
-        assert (await row_of(user))["secret"] is None
-        # With a fresh emailed code ("enrol"), the session gets a key; the app's code turns it on.
-        assert (await c.post("/auth/email-code", headers=headers, json={"purpose": "enrol"})).status_code == 200
-        res = await c.post("/auth/two-step/start", headers=headers, json={"code": code_in(inbox[-1])})
-        assert res.status_code == 200, res.text
-        secret = res.json()["secret"]
-        # A key not turned on within 15 minutes needs a new emailed code.
-        async with AsyncSessionLocal() as db:
-            await db.execute(text("UPDATE admin_two_step SET secret_issued_at = now() - interval '16 minutes' WHERE user_id = :u"),
-                             {"u": user.id})
-            await db.commit()
-        res = await c.post("/auth/two-step/enable", headers=headers, json={"code": totp.code_at(secret, totp.current_step())})
-        assert res.status_code == 400
-        await forget_sent_codes(user)
-        await c.post("/auth/email-code", headers=headers, json={"purpose": "enrol"})
-        secret = (await c.post("/auth/two-step/start", headers=headers, json={"code": code_in(inbox[-1])})).json()["secret"]
-        res = await c.post("/auth/two-step/enable", headers=headers, json={"code": totp.code_at(secret, totp.current_step())})
-        assert res.status_code == 200 and len(res.json()["recovery_codes"]) == 10
-        # On now: never replaced from a session.
-        assert (await c.post("/auth/email-code", headers=headers, json={"purpose": "enrol"})).status_code == 409
-    await forget_failures(user)
-
-
-async def test_with_no_mail_service_an_admin_without_an_app_is_refused_and_one_with_an_app_is_not(monkeypatch):
-    from app.platform.notifications import service as mail
-
-    monkeypatch.setattr(mail, "email_enabled", lambda: False)
-    user = await new_admin()
-    async with client() as c:
-        res = await c.post("/auth/login", json={"username": user.username, "password": PASSWORD}, headers={"origin": PANEL})
-        assert res.status_code == 503 and res.json()["detail"] == admin_email.NO_MAIL
-        assert set_cookie(res, two_step.CHALLENGE_COOKIE) is None and no_session(res)
-        headers = {**admin_session_headers(user), "Origin": PANEL}
-        res = await c.post("/auth/email-code", headers=headers, json={"purpose": "enrol"})
-        assert res.status_code == 503 and res.json()["detail"] == admin_email.NO_MAIL
-        await two_step_key(user)
-        res, step = await password(c, user)
-        assert res.json() == {"step": "code"}
-        assert (await code(c, step, await fresh_code(user))).status_code == 200
-
-
-async def test_with_no_address_on_file_there_is_no_sign_in(inbox):
-    user = await new_admin(addressed=False)
-    async with client() as c:
-        res = await c.post("/auth/login", json={"username": user.username, "password": PASSWORD}, headers={"origin": PANEL})
-    assert res.status_code == 409 and res.json()["detail"] == admin_email.NO_ADDRESS
-    assert "Team page" in admin_email.NO_ADDRESS and "operator" in admin_email.NO_ADDRESS
-    assert set_cookie(res, two_step.CHALLENGE_COOKIE) is None and no_session(res) and inbox == []
-
-
-async def test_the_code_goes_only_to_the_address_on_file(inbox):
-    user = await new_admin()
-    async with client() as c:
-        _, step = await password(c, user, email="thief@evil.example", to="thief@evil.example")
-        await forget_sent_codes(user)
-        await c.post("/auth/login/email-code/send", json={"email": "thief@evil.example"}, headers={"origin": PANEL, "Cookie": step})
-    assert len(inbox) == 2 and {m["to"] for m in inbox} == {f"{user.username}@staff.example"}
-
-
-# ── The app ──────────────────────────────────────────────────────────────────────────────────────
 
 async def test_each_code_and_each_recovery_code_works_once():
     user = await person(staff=True)
@@ -390,19 +288,20 @@ async def test_the_challenge_works_once_within_ten_minutes_and_only_from_the_pan
         assert (await code(c, step, await fresh_code(user))).status_code == 401
 
 
-async def test_wrong_codes_are_limited_per_admin_app_and_emailed_together(inbox):
-    user = await new_admin()
+async def test_wrong_codes_and_passwords_are_limited_per_admin():
+    user = await person(staff=True)
+    secret = await two_step_key(user)
     async with client() as c:
-        _, step = await password(c, user)
-        right = code_in(inbox[-1])
+        headers, csrf = await sign_in(c, user)
+        writes = {**headers, "X-CSRF-Token": csrf}
         for _ in range(3):
-            assert (await emailed(c, step, other_than(right))).status_code == 400
-        secret = await two_step_key(user)
-        for _ in range(2):
             _, step = await password(c, user)
             assert (await code(c, step, wrong_code(secret))).status_code == 400
+        for _ in range(2):  # guessing the password from inside a session counts too
+            assert (await c.post("/auth/two-step/disable", headers=writes, json={"password": "guess", "code": "123456"})).status_code == 400
         _, step = await password(c, user)
         assert (await code(c, step, await fresh_code(user))).status_code == 429
+        assert (await c.post("/auth/password", headers=writes, json={"current": PASSWORD, "new": NEW})).status_code == 429
     await forget_failures(user)
 
 
@@ -424,26 +323,44 @@ async def test_new_recovery_codes_need_a_current_code_from_the_app():
     await forget_failures(user)
 
 
-async def test_a_teammate_resets_a_lost_app_with_their_own_code_and_the_address_stays(inbox):
-    me, them = await person(staff=True), await new_admin()
-    await two_step_key(them)
-    async with client() as c:
-        headers, csrf = await sign_in(c, me)
-        writes = {**headers, "X-CSRF-Token": csrf}
-        team = {p["id"]: p for p in (await c.get("/admoon/team", headers=headers)).json()["items"]}
-        assert team[str(them.id)]["two_step"] is True and team[str(them.id)]["email"] == f"{them.username}@staff.example"
-        assert (await c.post(f"/admoon/team/{me.id}/two-step/reset", headers=writes, json={"code": await fresh_code(me)})).status_code == 409
-        assert (await c.post(f"/admoon/team/{them.id}/two-step/reset", headers=writes, json={"code": wrong_code(await two_step_key(me))})).status_code == 400
-        res = await c.post(f"/admoon/team/{them.id}/two-step/reset", headers=writes, json={"code": await fresh_code(me)})
-        assert res.status_code == 200, res.text
-        res, _ = await password(c, them)
-        assert res.json()["step"] == "email" and inbox[-1]["to"] == f"{them.username}@staff.example"
-    async with AsyncSessionLocal() as db:
-        logged = await db.scalar(text("SELECT count(*) FROM platform_audit_logs WHERE platform_user_id = :u "
-                                      "AND action = 'platform_two_step_reset'"), {"u": me.id})
-    assert logged == 1
-    await forget_failures(me)
+# ── The password ─────────────────────────────────────────────────────────────────────────────────
 
+@pytest.mark.parametrize("on", [False, True])
+async def test_changing_the_password_takes_the_current_one_and_ends_the_other_sessions(on):
+    user = await person(staff=True)
+    if on:
+        await two_step_key(user)
+    async with client() as c:
+        if on:
+            headers, csrf = await sign_in(c, user)
+            writes = {**headers, "X-CSRF-Token": csrf}
+        else:
+            writes = writes_of(await login(c, user))
+        elsewhere = admin_session_headers(user)
+
+        async def change(**body):
+            given = {"current": PASSWORD, "new": NEW, **({"code": await fresh_code(user)} if on else {}), **body}
+            return await c.post("/auth/password", headers=writes, json=given)
+
+        assert (await change(current="not-it")).status_code == 400
+        assert (await change(new="short")).status_code == 422 and (await change(new=PASSWORD)).status_code == 422
+        if on:
+            assert (await change(code=None)).status_code == 428
+            assert (await change(code=wrong_code(await two_step_key(user)))).status_code == 400
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            assert verify_password(PASSWORD, await db.scalar(text("SELECT password_hash FROM users WHERE id = :u"), {"u": user.id}))
+        done = await change()
+        assert done.status_code == 200 and NEW not in done.text and done.json()["two_step"] is on, done.text
+        assert (await c.get("/auth/me", headers=writes_of(done))).status_code == 200
+        for old in (writes, elsewhere):
+            assert (await c.get("/auth/me", headers=old)).status_code == 401
+        assert (await login(c, user)).status_code == 401 and (await login(c, user, NEW)).status_code == 200
+    assert len(await audit(user, "platform_password_changed")) == 1
+    await forget_failures(user)
+
+
+# ── Locked out ───────────────────────────────────────────────────────────────────────────────────
 
 def documented_sql(marker: str) -> list[str]:
     """The statements of the §1a psql block that contains `marker`."""
@@ -466,16 +383,14 @@ async def run_documented(marker: str, **values) -> list:
     return out
 
 
-async def test_the_documented_recovery_for_a_lone_admin_works(inbox):
+async def test_the_documented_recovery_for_a_lone_admin_works():
     """docs/SECURITY_STANDARDS.md §1a: the SQL run on the server when the only admin lost both."""
-    user = await new_admin()
+    user = await person(staff=True)
     await two_step_key(user)
+    assert next(r for r in (await run_documented("BEGIN READ ONLY"))[-1] if r.username == user.username).two_step is True
     assert (await run_documented("UPDATE admin_two_step SET secret = NULL", username=user.username))[-1] == 1
-    row = await row_of(user)
-    assert row["secret"] is None and row["enabled_at"] is None and row["email"] == f"{user.username}@staff.example"
     async with client() as c:
-        res, _ = await password(c, user)
-    assert res.json()["step"] == "email"
+        assert (await login(c, user)).json()["two_step"] is False
 
 
 def test_the_otpauth_label_names_the_account():

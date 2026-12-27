@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import type { Proof } from "@app/Confirmed";
+import type { Session } from "@app/SignIn";
 
 // ─── Types (mirror admin/backend/admin_api) ─────────────────────────────────
 
@@ -237,11 +239,8 @@ export interface Person {
   created_at: string;
   last_action_at: string | null;
   is_staff: boolean;
-  /** The admin panel's second step is set up (E1-12). */
+  /** They turned two-step sign-in on for this panel. */
   two_step?: boolean;
-  /** The staff address the admin's emailed codes go to (E1-12), and whether a sign-in proved it. */
-  email?: string | null;
-  email_verified?: boolean;
 }
 
 export interface SystemHealth {
@@ -295,7 +294,7 @@ export const useOwner = (id: string | null) =>
   useQuery({ queryKey: ["owner", id], queryFn: () => api.get<OwnerDetail>(`/admoon/owners/${id}`), enabled: !!id });
 
 /** The signed-in admin, with whether their authenticator app is on (E1-12). */
-export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api.get<{ id: string; two_step: boolean }>("/auth/me") });
+export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api.get<Session>("/auth/me") });
 export const useTeam = () => useQuery({ queryKey: ["team"], queryFn: () => api.get<{ items: Person[]; me: string }>("/admoon/team") });
 
 export interface WebsiteAnalytics {
@@ -354,13 +353,13 @@ export const actions = {
     api.post<Listing>(`/admoon/marketplace/items/${encodeURIComponent(v.id)}/${v.listed ? "relist" : "delist"}`, { note: v.note }),
   approveActivityChange: (v: { id: string; note?: string }) => api.post<ActivityChange>(`/admoon/activity-changes/${v.id}/approve`, { note: v.note }),
   rejectActivityChange: (v: { id: string; note: string }) => api.post<ActivityChange>(`/admoon/activity-changes/${v.id}/reject`, { note: v.note }),
-  resetOwnerPassword: (v: { id: string; code?: string }) => api.post<{ password: string }>(`/admoon/owners/${v.id}/reset-password`, { code: v.code }),
+  resetOwnerPassword: ({ id, ...proof }: { id: string } & Proof) => api.post<{ password: string }>(`/admoon/owners/${id}/reset-password`, proof),
   sendOwnerResetCode: (id: string) => api.post<{ sent_to: string }>(`/admoon/owners/${id}/send-reset-code`),
   setOwnerActive: (v: { id: string; active: boolean }) => api.post<OwnerRow>(`/admoon/owners/${v.id}/active`, { active: v.active }),
-  moveWorkspace: (v: { owner_id: string; tenant_id: string; code?: string }) =>
-    api.post<OwnerDetail>(`/admoon/owners/${v.owner_id}/workspaces`, { tenant_id: v.tenant_id, code: v.code }),
-  mergeOwner: (v: { id: string; into: string; code?: string }) =>
-    api.post<OwnerDetail>(`/admoon/owners/${v.id}/merge`, { into: v.into, code: v.code }),
+  moveWorkspace: ({ owner_id, ...body }: { owner_id: string; tenant_id: string } & Proof) =>
+    api.post<OwnerDetail>(`/admoon/owners/${owner_id}/workspaces`, body),
+  mergeOwner: ({ id, ...body }: { id: string; into: string } & Proof) =>
+    api.post<OwnerDetail>(`/admoon/owners/${id}/merge`, body),
   deleteOwner: (id: string) => api.del(`/admoon/owners/${id}`),
   setStatus: (v: { id: string; status: "active" | "suspended"; reason?: string }) =>
     api.post(`/admoon/tenants/${v.id}/status`, { status: v.status, reason: v.reason }),
@@ -385,13 +384,12 @@ export const actions = {
   revokeLicence: (v: { id: string; revoked: boolean; reason?: string }) =>
     api.post(`/admoon/tenants/${v.id}/licence/revoke`, { revoked: v.revoked, reason: v.reason }),
   licenceKey: (id: string) => api.post<{ licence_key: string; valid_until: string }>(`/admoon/tenants/${id}/licence/key`),
-  grant: (v: { id: string; code?: string }) => api.post("/admoon/team", { user_id: v.id, code: v.code }),
-  setAddress: (v: { id: string; email: string; code: string }) =>
-    api.put<{ email: string }>(`/admoon/team/${v.id}/address`, { email: v.email, code: v.code }),
+  grant: ({ id, ...proof }: { id: string } & Proof) => api.post("/admoon/team", { user_id: id, ...proof }),
   revoke: (userId: string) => api.del(`/admoon/team/${userId}`),
-  resetTwoStep: (v: { id: string; code: string }) => api.post(`/admoon/team/${v.id}/two-step/reset`, { code: v.code }),
+  resetTwoStep: ({ id, ...proof }: { id: string } & Proof) => api.post(`/admoon/team/${id}/two-step/reset`, proof),
   newRecoveryCodes: (code: string) => api.post<{ recovery_codes: string[] }>("/auth/recovery-codes", { code }),
-  emailCode: (purpose: "enrol" | "confirm") => api.post<{ to: string }>("/auth/email-code", { purpose }),
-  startTwoStep: (code: string) => api.post<{ secret: string; otpauth: string }>("/auth/two-step/start", { code }),
-  enableTwoStep: (code: string) => api.post<{ recovery_codes: string[] }>("/auth/two-step/enable", { code }),
+  startTwoStep: (password: string) => api.post<{ secret: string; otpauth: string; recovery_codes: string[] }>("/auth/two-step/start", { password }),
+  enableTwoStep: (code: string) => api.post("/auth/two-step/enable", { code }),
+  disableTwoStep: (v: { password: string; code: string }) => api.post("/auth/two-step/disable", v),
+  changePassword: (v: { current: string; new: string; code?: string }) => api.post<Session>("/auth/password", v),
 };

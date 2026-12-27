@@ -128,6 +128,7 @@ const TITLES: [RegExp, string][] = [
   [/^\/activity/, "Activity"],
   [/^\/marketplace/, "Marketplace"],
   [/^\/team/, "Team"],
+  [/^\/account/, "Your account"],
   [/^\/system/, "System"],
 ];
 
@@ -159,7 +160,7 @@ export default function Shell() {
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="Mizan" className="size-8 lg:hidden" />
             <span className="text-sm font-semibold text-foreground">{section}</span>
           </div>
-          <div className="flex h-9 items-center gap-2 rounded-lg px-2">
+          <NavLink to="/account" title="Your account" className="flex h-9 items-center gap-2 rounded-lg px-2 transition hover:bg-muted">
             <Avatar className="size-7 ring-1 ring-border">
               <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
                 {(user?.full_name || user?.username || "?").slice(0, 2).toUpperCase()}
@@ -169,7 +170,7 @@ export default function Shell() {
               <span className="bidi text-xs font-semibold text-foreground">{user?.full_name}</span>
               <span className="text-[10px] text-muted-foreground">Mizan team</span>
             </span>
-          </div>
+          </NavLink>
         </header>
 
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">

@@ -15,6 +15,7 @@ const Owners = lazy(() => import("@app/pages/Owners"));
 const Activity = lazy(() => import("@app/pages/Activity"));
 const Marketplace = lazy(() => import("@app/pages/Marketplace"));
 const Team = lazy(() => import("@app/pages/Team"));
+const Account = lazy(() => import("@app/pages/Account"));
 const System = lazy(() => import("@app/pages/System"));
 const Website = lazy(() => import("@app/pages/Website"));
 
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="marketplace" element={<Marketplace />} />
           <Route path="website" element={<Website />} />
           <Route path="team" element={<Team />} />
+          <Route path="account" element={<Account />} />
           <Route path="system" element={<System />} />
         </Route>
         {/* Old Admoon addresses */}

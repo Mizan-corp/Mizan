@@ -21,7 +21,7 @@ export default function Activity() {
     <>
       <PageHeader
         title="Activity"
-        description="Every change made from this panel, who made it and when. Entries can't be edited or removed."
+        description="Every sign-in and every change made from this panel, who and when. Entries can't be edited or removed."
         actions={
           <Select
             value={action}

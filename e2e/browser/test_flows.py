@@ -3,11 +3,10 @@
 The checkout → Paymob → paid flow is left for the Paymob work (on hold).
 """
 import re
-import time
 import uuid
 
 import httpx
-from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, mailpit_code, owner_sign_in, retry_after, skip_tour, totp_code, workspace_url
+from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, owner_sign_in, retry_after, skip_tour, totp_code, workspace_url
 from playwright.sync_api import Page, expect
 
 
@@ -97,28 +96,63 @@ def test_the_website_follows_the_owners_session_and_sign_out_clears_both(page: P
     expect(page.get_by_text("العودة إلى لوحتك")).to_have_count(0)
 
 
+def admin_sign_in(page: Page, admin: dict) -> None:
+    page.goto(f"{ADMIN}/")
+    page.get_by_label("Username").fill(admin["login"])
+    page.get_by_label("Password").fill(admin["password"])
+    page.get_by_role("button", name="Sign in", exact=True).click()
+
+
+def test_an_admin_turns_two_step_sign_in_on_and_off(page: Page, new_platform_admin):
+    """Off by default: the password signs in. On: it takes a code from the app too, until turned off."""
+    account = f"{ADMIN}/account"
+
+    def sign_out() -> None:
+        page.get_by_role("button", name="Sign out").first.click()
+        expect(page.get_by_label("Username")).to_be_visible(timeout=30_000)
+
+    admin_sign_in(page, new_platform_admin)
+    expect(page.get_by_text("Overview").first).to_be_visible(timeout=30_000)
+
+    page.goto(account)
+    page.get_by_role("button", name="Turn on", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Your password").fill(new_platform_admin["password"])
+    dialog.get_by_role("button", name="Continue").click()
+    secret = dialog.locator(".select-all").inner_text().replace(" ", "")
+    recovery = dialog.locator("ol li").all_inner_texts()
+    assert len(recovery) == 10
+    dialog.get_by_label("The 6-digit code the app shows now").fill(totp_code(secret))
+    dialog.get_by_role("button", name="Turn on", exact=True).click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_text("Recovery codes left: 10")).to_be_visible()
+
+    sign_out()
+    admin_sign_in(page, new_platform_admin)
+    expect(page.get_by_text("Enter your code")).to_be_visible()
+    page.get_by_label("Code").fill(totp_code(secret, ahead=1))  # no code works twice
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    expect(page.get_by_text("Overview").first).to_be_visible(timeout=30_000)
+
+    page.goto(account)
+    page.get_by_role("button", name="Turn off", exact=True).click()
+    dialog.get_by_label("Your password").fill(new_platform_admin["password"])
+    dialog.get_by_label("A code from your authenticator app, or a recovery code").fill(recovery[0])
+    dialog.get_by_role("button", name="Turn off", exact=True).click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_role("button", name="Turn on", exact=True)).to_be_visible()
+
+    sign_out()
+    admin_sign_in(page, new_platform_admin)
+    expect(page.get_by_text("Overview").first).to_be_visible(timeout=30_000)
+
+
 def test_a_suspended_workspace_cannot_sign_in_until_reactivated(page: Page, workspace, new_platform_admin):
     def status() -> int:
         return erp_login(workspace["slug"], workspace["login"], workspace["password"]).status_code
 
     assert status() == 200
-    # A new platform admin's first sign-in (E1-12): the password, the code emailed to the staff
-    # address, then the authenticator app's set-up and the recovery codes.
-    admin = new_platform_admin
-    page.goto(f"{ADMIN}/")
-    page.locator("input").nth(0).fill(admin["login"])
-    page.locator("input[type=password]").fill(admin["password"])
-    asked = time.time()
-    page.locator("button[type=submit]").click()
-    expect(page.get_by_text("Check your email")).to_be_visible()
-    page.get_by_label("Code").fill(mailpit_code(admin["address"], asked))
-    page.locator("button[type=submit]").click()
-    expect(page.get_by_text("Set up your authenticator app")).to_be_visible()
-    secret = page.locator(".select-all").inner_text().replace(" ", "")
-    page.get_by_label("Code").fill(totp_code(secret))
-    page.locator("button[type=submit]").click()
-    expect(page.get_by_text("Save your recovery codes")).to_be_visible()
-    page.get_by_role("button", name="I saved them, continue").click()
+    admin_sign_in(page, new_platform_admin)
     expect(page.get_by_text("Overview").first).to_be_visible(timeout=30_000)
 
     page.goto(f"{ADMIN}/workspaces/{workspace['id']}")
