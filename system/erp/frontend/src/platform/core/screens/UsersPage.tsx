@@ -147,37 +147,39 @@ export default function UsersPage() {
         <Empty text={t("لا يوجد مستخدمون")} />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
+          {/* On a phone each user is a card (the row is a grid), with every button in view; from md up,
+              a table. */}
+          <table className="block w-full text-sm md:table">
+            <thead className="hidden md:table-header-group">
               <tr className="border-b border-line text-xs text-muted">
                 <th className="p-3 text-start">{t("اسم المستخدم")}</th>
                 <th className="p-3 text-start">{t("الاسم")}</th>
                 <th className="hidden p-3 text-start lg:table-cell">{t("المسمى الوظيفي")}</th>
                 <th className="hidden p-3 text-start md:table-cell">{t("الدور الحالي")}</th>
-                <th className="hidden p-3 text-start sm:table-cell">{t("الأدوار المسندة")}</th>
+                <th className="hidden p-3 text-start md:table-cell">{t("الأدوار المسندة")}</th>
                 <th className="p-3 text-start">{t("الحالة")}</th>
                 <th className="p-3 text-start"></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block md:table-row-group">
               {list.data.map((u) => (
-                <tr key={u.id} className="border-b border-line/60 last:border-0 hover:bg-elevated">
-                  <td className="p-3 font-bold" dir="ltr">{u.username}</td>
-                  <td className="w-full max-w-0 truncate p-3">{u.full_name}</td>
+                <tr key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-line/60 px-1 py-3 last:border-0 hover:bg-elevated md:table-row md:p-0">
+                  <td className="col-start-1 truncate font-bold md:p-3"><bdi dir="ltr">{u.username}</bdi></td>
+                  <td className="col-start-1 truncate md:w-full md:max-w-0 md:p-3">{u.full_name}</td>
                   <td className="hidden p-3 text-muted lg:table-cell">{u.position_name ? shown(named(u.position_name, u.position_name_en)) : "—"}</td>
-                  <td className="hidden p-3 md:table-cell">
+                  <td className="col-start-1 md:p-3">
                     <Badge tone="brand">{shown(u.acting_role_name ? named(u.acting_role_name, u.acting_role_name_en) : roleLabel(u.role))}</Badge>
                   </td>
-                  <td className="hidden p-3 text-muted sm:table-cell">
+                  <td className="hidden p-3 text-muted md:table-cell">
                     <span className="line-clamp-1">
                       {u.roles?.length
                         ? u.roles.map((r, i) => <Fragment key={r.id}>{i > 0 && t("، ")}{shown(named(r.name, r.name_en))}</Fragment>)
                         : "—"}
                     </span>
                   </td>
-                  <td className="p-3"><Badge tone={u.is_active ? "success" : "muted"}>{u.is_active ? t("نشط") : t("موقوف")}</Badge></td>
-                  <td className="p-3">
-                    <div className="flex gap-1">
+                  <td className="col-start-2 row-start-1 md:p-3"><Badge tone={u.is_active ? "success" : "muted"}>{u.is_active ? t("نشط") : t("موقوف")}</Badge></td>
+                  <td className="col-span-2 pt-1 md:p-3">
+                    <div className="flex flex-wrap gap-1 md:flex-nowrap">
                       <Button variant="outline" onClick={() => openRoles(u)}>{t("الأدوار")}</Button>
                       <Button variant="outline" onClick={() => openPerms(u)}>{t("الصلاحيات")}</Button>
                       {u.owner_account_id ? (
