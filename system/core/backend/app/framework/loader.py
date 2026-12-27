@@ -356,6 +356,25 @@ class ModuleRegistry:
             "values": merged_values,
         }
 
+    def starting_settings(self, module_id: str, activity_id: str | None) -> dict[str, Any]:
+        """The values the activity starts a module's own settings with: its variant's (or
+        activity.json's) defaults for keys the module's settings form declares, where they differ
+        from the form's own (a dental clinic's treatments catalogue is on)."""
+        from app.framework import variants
+
+        manifest = self.get_manifest(module_id)
+        fields = {f.key: f for f in manifest.settings_schema} if manifest else {}
+        return {k: v for k, v in variants.setting_defaults(module_id, activity_id).items()
+                if k in fields and v != fields[k].default and not setting_problem(fields[k], k, v)}
+
+    def start_settings(self, db: AsyncSession, activity_id: str | None, modules: list[str]) -> None:
+        """Write them for a new workspace (bound), as the owner's own switches: they show on the
+        module's settings and can be changed there. Existing workspaces are never touched. The
+        caller commits."""
+        for module_id in modules:
+            if values := self.starting_settings(module_id, activity_id):
+                db.add(StoreSetting(key=f"mod_settings_{module_id}", value=json.dumps(values, ensure_ascii=False)))
+
     async def save_settings(
         self, db: AsyncSession, module_id: str, new_values: dict[str, Any]
     ) -> dict[str, Any]:

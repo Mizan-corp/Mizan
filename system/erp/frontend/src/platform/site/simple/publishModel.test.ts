@@ -61,6 +61,9 @@ describe('each checklist item',()=>{
   expect(itemView(item({id:'links',ok:false,count:3}))).toMatchObject({title:'3 لينكات مش وراها صفحة',action:'صلّح'});
   expect(itemView(item({id:'prices',ok:false}))).toMatchObject({title:'الأسعار مقفولة'});
   expect(itemView(item({id:'services',level:'must',ok:false,catalog:false}))).toMatchObject({title:'كتالوج الخدمات مقفول في الدعم الفني'});
+  // No service at all: add one. Some, added after the site was built: one tap shows them.
+  expect(itemView(item({id:'services',level:'must',ok:false,catalog:true,existing:0,fix:{kind:'erp',path:'/helpdesk'}}))).toMatchObject({title:'ضيف خدمة واحدة على الأقل',action:'ضيف خدمة'});
+  expect(itemView(item({id:'services',level:'must',ok:false,catalog:true,existing:2,fix:{kind:'action',action:'services'}}))).toMatchObject({title:'خدماتك لسه مش ظاهرة في الموقع',action:'اعرضها في الموقع'});
   expect(itemView(item({id:'offsite',level:'must',ok:false,count:1,page:'من إحنا'}))).toMatchObject({title:'صفحة «من إحنا» فيها لينك لبرّه موقعك',tone:'must',action:'صلّح'});
  });
  it('and in English',()=>{
