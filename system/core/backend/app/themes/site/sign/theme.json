@@ -1,0 +1,58 @@
+{
+  "id": "sign",
+  "kind": "site_theme",
+  "version": "1.0.0",
+  "order": 3,
+  "name": "يافطة",
+  "name_en": "Shop sign",
+  "description": "أسود وأصفر وخط عريض، من غير حركة.",
+  "description_en": "Black, yellow and bold type, no motion.",
+  "colors": {
+    "primary": "#F2C200",
+    "ink": "#161616",
+    "ink_card": "#2B2B2B",
+    "background": "#FFFFFF",
+    "card": "#F2F2EF",
+    "paper": "#F2F2EF",
+    "soft": "#FFF3C4",
+    "foreground": "#161616",
+    "heading": "#161616",
+    "muted": "#4F4F4F",
+    "border": "#DCDCD6",
+    "link": "#6E5300"
+  },
+  "type": {
+    "body": "1rem",
+    "lead": "1.125rem",
+    "small": ".875rem",
+    "h3": "1.25rem",
+    "h2": "clamp(1.625rem, 1.2rem + 1.9vw, 2.625rem)",
+    "h1": "clamp(2rem, 1.3rem + 3vw, 3.5rem)",
+    "heading_weight": 800
+  },
+  "space": {
+    "gutter": "clamp(1rem, 4.2vw, 2.5rem)",
+    "wrap": "82.5rem",
+    "section": "clamp(2.5rem, 1.5rem + 5vw, 5.5rem)",
+    "xs": ".5rem",
+    "s": ".75rem",
+    "m": "1rem",
+    "l": "1.5rem",
+    "xl": "2.5rem"
+  },
+  "shape": {
+    "tile": "4px",
+    "card": "4px",
+    "field": "4px",
+    "button": "4px",
+    "sheet": "8px",
+    "chip": "4px"
+  },
+  "depth": {
+    "shadow": "none"
+  },
+  "motion": {
+    "personality": "none",
+    "smooth_scroll": false
+  }
+}

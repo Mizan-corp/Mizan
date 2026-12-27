@@ -188,12 +188,13 @@ class SkeletonTests(unittest.TestCase):
         self.assertIn('<meta property="og:title" content="About us · Example shop">', html)
 
     def test_styles_are_the_base_and_the_types_on_the_page_as_files(self):
-        """Hashed files on the site's host (PLAN M1-13): the base, then one per section type in the
-        order the page uses them. Inline, only the font faces."""
+        """Hashed files on the site's host (PLAN M1-13): the base, the site's theme (M1-10), then one per
+        section type in the order the page uses them. Inline, only the font faces."""
         links = re.findall(r'<link rel="stylesheet" href="([^"]+)">', self.html)
-        self.assertEqual(links, [stylesheet_url('base'), stylesheet_url('faq'), stylesheet_url('rich_text')])
+        self.assertEqual(links, [stylesheet_url('base'), stylesheet_url('theme-classic'), stylesheet_url('faq'),
+                                 stylesheet_url('rich_text')])
         for url in links:
-            self.assertRegex(url, r'^/_m/[0-9a-f]{16}/(base|faq|rich_text)\.css$')
+            self.assertRegex(url, r'^/_m/[0-9a-f]{16}/(base|theme-classic|faq|rich_text)\.css$')
         sheets = {name: data.decode() for name, (_, data) in stylesheets().items()}
         self.assertIn('.mz-skip{', sheets['base'])
         self.assertIn('.mz-faq-items{', sheets['faq'])

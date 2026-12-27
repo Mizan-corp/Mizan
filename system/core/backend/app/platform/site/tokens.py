@@ -158,3 +158,81 @@ CHECKED_PAIRS = (
 def style_rule(colors: dict | None, radius: int | None = None) -> str:
     """The `:root{…}` rule with every derived token."""
     return ":root{" + ";".join(f"{k}:{v}" for k, v in derive(colors, radius).items()) + "}"
+
+
+# ── Shop site themes (ADR-021 D8, PLAN M1-10) ────────────────────────────────────
+
+SURFACES = ("default", "paper", "soft", "ink", "brand")
+# What a theme leaves out: states that read on white, and the pages' neutral card.
+_SITE_DEFAULTS = {"card": WHITE, "success": "#12805C", "warning": "#B45309", "danger": "#B42318"}
+# The pairs every surface guarantees: (foreground role, background role, ratio). Tests and the gallery
+# walk them.
+SURFACE_PAIRS = (
+    *((role, on, TEXT) for role in ("fg", "heading", "muted", "link", "success", "warning", "danger")
+      for on in ("bg", "surface-2")),
+    ("primary-fg", "primary", TEXT), ("primary-fg", "primary-hover", TEXT),
+    ("ring", "bg", UI), ("border-strong", "bg", UI), ("border-strong", "surface-2", UI),
+)
+
+
+def _reads(colour: str | None, on: tuple[str, ...], ratio: float = TEXT) -> bool:
+    return colour is not None and all(contrast(colour, b) >= ratio for b in on)
+
+
+def _label(fill: str, ink: str) -> str:
+    """The text on a filled button: white where it reads, else the theme's ink, else black."""
+    return next((c for c in (WHITE, ink) if contrast(c, fill) >= TEXT), on_text(fill))
+
+
+def site_surfaces(colors: dict) -> dict[str, dict[str, str]]:
+    """surface -> {role: colour} for a shop site's theme. A role the theme names is kept where it
+    reads on that surface and moved until it does where it does not, so a section on any surface is
+    readable whatever the palette (SURFACE_PAIRS)."""
+    c = {**_SITE_DEFAULTS, **{k: v.upper() for k, v in colors.items()}}
+    primary, ink = c["primary"], c["ink"]
+
+    def surface(bg: str, card: str, fg: str | None, heading: str | None, muted: str | None, link: str,
+                border: str | None, fill: str, on_fill: str) -> dict[str, str]:
+        on = (bg, card)
+        fg = fg if _reads(fg, on) else next((x for x in (on_text(bg), WHITE, BLACK) if _reads(x, on)), None)
+        if fg is None:  # a card too far from its surface for one text colour: the card gives way
+            fg = on_text(bg)
+            card = mix(bg, BLACK if luminance(fg) > 0.5 else WHITE, 0.08)
+            on = (bg, card)
+
+        def moved(colour: str) -> str:
+            """The colour, moved until it reads here, or the text colour where no shade of it does."""
+            out = _toward_contrast(colour, on, TEXT)
+            return out if _reads(out, on) else fg
+
+        hover = mix(fill, BLACK if luminance(on_fill) > 0.5 else WHITE, 0.12)
+        return {
+            "bg": bg, "surface-2": card, "fg": fg, "heading": heading if _reads(heading, on) else fg,
+            "muted": muted if _reads(muted, on) else _quietest(fg, bg, (card,), TEXT, 0.6),
+            "border": border or mix(bg, fg, 0.16), "border-strong": _quietest(fg, bg, (card,), UI, 0.8),
+            "link": moved(link), "ring": _toward_contrast(link, (bg,), UI),
+            "primary": fill, "primary-hover": hover, "primary-fg": on_fill,
+            **{k: moved(c[k]) for k in ("success", "warning", "danger")},
+        }
+
+    on_primary = _label(primary, ink)
+    out = {name: surface(bg, c["card"], c.get("foreground"), c.get("heading"), c.get("muted"), c.get("link", primary),
+                         c.get("border"), primary, on_primary)
+           for name, bg in (("default", c["background"]), ("paper", c.get("paper", c["background"])),
+                            ("soft", c.get("soft", mix(c["background"], primary, 0.1))))}
+    on_ink = _toward_contrast(primary, (ink,), UI)
+    out["ink"] = surface(ink, c.get("ink_card", mix(ink, WHITE, 0.08)), c.get("on_ink", WHITE), WHITE,
+                         c.get("on_ink_muted"), primary, None, on_ink, _label(on_ink, ink))
+    # On the brand colour itself the button turns round: the text colour filled, the brand on it.
+    turned = on_primary
+    out["brand"] = surface(primary, mix(primary, BLACK if luminance(on_primary) > 0.5 else WHITE, 0.1), on_primary, None,
+                           None, on_primary, None, turned, primary)
+    b = out["brand"]
+    b["primary-hover"] = mix(turned, primary, 0.1)
+    b["primary-fg"] = _toward_contrast(primary, (turned, b["primary-hover"]), TEXT)
+    return out
+
+
+def surface_contrasts(roles: dict[str, str]) -> list[tuple[str, str, float, float]]:
+    """[(foreground role, background role, the ratio it has, the ratio it needs)] of one surface."""
+    return [(a, b, round(contrast(roles[a], roles[b]), 2), need) for a, b, need in SURFACE_PAIRS]

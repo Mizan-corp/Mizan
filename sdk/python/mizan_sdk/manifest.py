@@ -299,12 +299,76 @@ def contrast(a: str, b: str) -> float | None:
     return (hi + 0.05) / (lo + 0.05)
 
 
+# A shop site's theme (ADR-021 D8, app/platform/site/themes.py): tokens only, in these groups. Each
+# key of a group is required unless marked optional. `colors`: the seeds and the roles the designer
+# fixed; every other role, and any that would read badly, is derived (platform/site/tokens.py).
+SITE_THEME_COLORS = {"primary": True, "ink": True, "background": True, **dict.fromkeys((
+    "ink_card", "card", "paper", "soft", "foreground", "heading", "muted", "border", "link",
+    "on_ink", "on_ink_muted", "success", "warning", "danger"), False)}
+SITE_THEME_LENGTHS = {
+    "type": ("body", "lead", "small", "h3", "h2", "h1"),
+    "space": ("gutter", "wrap", "section", "xs", "s", "m", "l", "xl"),
+    "shape": ("tile", "card", "field", "button", "sheet", "chip"),
+}
+SITE_THEME_CHOICES = {
+    "depth": {"shadow": ("none", "soft", "deep")},
+    "motion": {"personality": ("none", "calm", "lively")},
+}
+_SITE_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+_SITE_SIZE = r"(?:\d{1,4}|\d{0,4}\.\d{1,4})(?:px|rem|em|vw|svh|%)"
+_SITE_LENGTH = re.compile(rf"(?:0|{_SITE_SIZE}|clamp\({_SITE_SIZE}, {_SITE_SIZE}(?: \+ {_SITE_SIZE})?, {_SITE_SIZE}\))")
+
+
+def site_theme_problems(t: dict) -> list[str]:
+    """What's wrong with a shop site's theme.json (`"kind": "site_theme"`); [] when fine. Values
+    are checked one by one, so nothing but a colour, a length or a listed word reaches the CSS."""
+    p: list[str] = []
+    if not isinstance(t.get("id"), str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,31}", t["id"]):
+        p.append("id must be lower-case letters, digits and _, e.g. tech")
+    p += [f"{k} is required (1–128 characters)" for k in ("name", "name_en") if not _text(t.get(k))]
+    if not isinstance(t.get("version"), str) or not VERSION.match(t["version"]):
+        p.append("version must be MAJOR.MINOR.PATCH, e.g. 1.0.0")
+    groups = {"colors", *SITE_THEME_LENGTHS, *SITE_THEME_CHOICES}
+    p += [f"'{k}' isn't a site theme field" for k in sorted(
+        set(t) - groups - {"id", "kind", "name", "name_en", "version", "order", "description", "description_en"})]
+    if "order" in t and type(t["order"]) is not int:
+        p.append("order must be a whole number")
+    for g in sorted(groups):
+        if not isinstance(t.get(g), dict):
+            p.append(f"{g} is required")
+    if p:
+        return p
+    known = {"colors": set(SITE_THEME_COLORS), "type": {*SITE_THEME_LENGTHS["type"], "heading_weight"},
+             "space": set(SITE_THEME_LENGTHS["space"]), "shape": set(SITE_THEME_LENGTHS["shape"]),
+             "depth": set(SITE_THEME_CHOICES["depth"]), "motion": {"personality", "smooth_scroll"}}
+    for g in sorted(groups):
+        p += [f"{g}.{k} isn't a token" for k in sorted(set(t[g]) - known[g])]
+        required = {k for k, needed in SITE_THEME_COLORS.items() if needed} if g == "colors" else known[g]
+        p += [f"{g}.{k} is required" for k in sorted(required - set(t[g]))]
+    p += [f"colors.{k} must be a colour like #0F5FD7" for k, v in t["colors"].items()
+          if k in SITE_THEME_COLORS and not (isinstance(v, str) and _SITE_HEX.fullmatch(v))]
+    for g, keys in SITE_THEME_LENGTHS.items():
+        p += [f"{g}.{k} must be a length (16px, 1.5rem) or clamp(min, middle, max)" for k in keys
+              if k in t[g] and not (isinstance(t[g][k], str) and _SITE_LENGTH.fullmatch(t[g][k]))]
+    for g, choices in SITE_THEME_CHOICES.items():
+        p += [f"{g}.{k} must be one of {', '.join(allowed)}" for k, allowed in choices.items()
+              if k in t[g] and t[g][k] not in allowed]
+    if "heading_weight" in t["type"] and t["type"]["heading_weight"] not in (500, 600, 700, 800):
+        p.append("type.heading_weight must be 500, 600, 700 or 800")
+    if "smooth_scroll" in t["motion"] and not isinstance(t["motion"]["smooth_scroll"], bool):
+        p.append("motion.smooth_scroll must be true or false")
+    return p
+
+
 def theme_problems(t: dict, package: bool = False) -> list[str]:
     """What's wrong with a theme (theme.json, or a theme package's manifest.json); [] when fine.
-    A package's id is '<developer>.<theme>'."""
+    A package's id is '<developer>.<theme>'. A shop site's theme (`"kind": "site_theme"`) has its own
+    tokens (site_theme_problems) and ships with the platform only."""
     p: list[str] = []
     if not isinstance(t, dict):
         return ["a theme must be a JSON object"]
+    if t.get("kind") == "site_theme":
+        return ["a site theme can't be a package yet"] if package else site_theme_problems(t)
     tid = t.get("id")
     if not isinstance(tid, str) or not THEME_ID.match(tid):
         p.append("id must be lower-case letters, digits and _, e.g. acme.sunrise")

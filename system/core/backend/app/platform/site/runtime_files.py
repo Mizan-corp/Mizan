@@ -93,17 +93,24 @@ def _type_folders() -> list[Path]:
 
 @lru_cache(maxsize=1)
 def stylesheets() -> dict[str, tuple[str, bytes]]:
-    """name -> (hash, bytes): `base`, and each section type by its folder's name (the type's own
-    `section.css`, then its variants' files)."""
+    """name -> (hash, bytes): `base`, `theme-<id>` for each site theme (themes.py), and each section
+    type by its folder's name (the type's own `section.css`, then its variants' files)."""
+    from app.platform.site import themes  # absolute: the web image runs this file on its own
+
     out: dict[str, tuple[str, bytes]] = {}
+
+    def put(name: str, text: str) -> None:
+        data = (text.strip() + "\n").encode()
+        out[name] = (_digest([(f"{name}.css", data)]), data)
 
     def add(name: str, files: list[Path]) -> None:
         texts = [t for t in (f.read_text(encoding="utf-8").strip() for f in files if f.is_file()) if t]
         if texts:
-            data = ("\n".join(texts) + "\n").encode()
-            out[name] = (_digest([(f"{name}.css", data)]), data)
+            put(name, "\n".join(texts))
 
     add("base", [BASE_CSS])
+    for theme_id, theme in themes.themes().items():
+        put(f"theme-{theme_id}", themes.stylesheet(theme))
     for folder in _type_folders():
         own = folder / "section.css"
         add(folder.name, [own] + sorted(p for p in folder.glob("*.css") if p != own))
@@ -161,5 +168,6 @@ def publish(out: Path, built: Path | None = None) -> list[str]:
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] != "publish":
         raise SystemExit("usage: runtime_files.py publish <out>")
+    sys.path.insert(0, str(APP_DIR.parent))
     for path in publish(Path(sys.argv[2])):
         print(path)
