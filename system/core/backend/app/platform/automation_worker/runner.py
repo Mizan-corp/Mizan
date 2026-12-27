@@ -132,52 +132,53 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
     }
 
 
+def _now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
 async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
-    """Generates a daily operational and sales performance digest for active tenants."""
-    today_start = datetime.datetime.now(datetime.timezone.utc).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    """Tells every active workspace its day: net sales by the reports' rule, and how many products are
+    at their reorder point. The nightly timer fires at midnight in Cairo (01:00 in summer), when the
+    shop's new day has no sales yet, so the day is the one six hours ago: the day that just ended."""
+    from app.activities.general.modules.reporting.service import workspace_day_sales
+    from app.platform.tenancy.clock import local_date
 
-    tenants_stmt = select(Tenant).where(Tenant.status.in_(["active", "trial"]))
-    tenants_res = await db.execute(tenants_stmt)
-    tenants = tenants_res.scalars().all()
+    day = local_date(_now() - datetime.timedelta(hours=6))
+    date = f"{day:%d/%m/%Y}"
+    tenant_ids = (await db.execute(select(Tenant.id).where(Tenant.status.in_(["active", "trial"])))).scalars().all()
+    for tenant_id in tenant_ids:
+        sales = await workspace_day_sales(db, tenant_id, day)
+        net, returned = Decimal(sales["total_sales"]), Decimal(sales["returns_total"])
+        invoices, returns = sales["invoice_count"], sales["returns_count"]
+        if invoices or returns:
+            sales_ar = f"صافي المبيعات {net:,.2f} ج.م من {invoices} فاتورة"
+            sales_en = f"net sales of {net:,.2f} EGP from {count(invoices, 'invoice')}"
+            if returns:
+                sales_ar += f"، بعد خصم {returns} مرتجع بقيمة {returned:,.2f} ج.م"
+                sales_en += f", after {count(returns, 'return')} worth {returned:,.2f} EGP"
+        else:
+            sales_ar, sales_en = "لا توجد مبيعات", "no sales"
 
-    digests_created = 0
-    for tenant in tenants:
-        # Today's sales
-        sales_stmt = select(
-            func.count(Sale.id),
-            func.coalesce(func.sum(Sale.total), Decimal("0")),
-        ).where(Sale.tenant_id == tenant.id, Sale.created_at >= today_start)
-        sales_res = await db.execute(sales_stmt)
-        sales_cnt, sales_sum = sales_res.one()
+        low = await count_at_reorder_point(db, tenant_id)
+        if low:
+            low_ar = f"يوجد {low} أصناف وصلت لحد إعادة الطلب وتحتاج تزويد."
+            low_en = f"{count(low, 'item')} reached the reorder point and {'needs' if low == 1 else 'need'} restocking."
+        else:
+            low_ar, low_en = "لا توجد أصناف وصلت لحد إعادة الطلب.", "No items have reached their reorder point."
 
-        low_stock_cnt = await count_at_reorder_point(db, tenant.id)
-        restock_ar, restock_en = ((
-            f"يوجد {low_stock_cnt} أصناف وصلت لحد إعادة الطلب وتحتاج تزويد.",
-            f"{count(low_stock_cnt, 'item')} reached the reorder point and {'needs' if low_stock_cnt == 1 else 'need'} restocking.",
-        ) if low_stock_cnt else ("لا توجد أصناف وصلت لحد إعادة الطلب.", "No items have reached their reorder point."))
-
-        # Create daily digest notification
         add_notification(
             db,
-            tenant_id=tenant.id,
-            title=("تقرير الأداء والعمليات اليومي (Daily Digest)", "Daily performance digest"),
-            body=(
-                f"ملخص نشاط اليوم: تم تسجيل مبيعات إجمالية بقيمة {float(sales_sum):,.2f} ج.م عبر {sales_cnt} فاتورة. "
-                f"{restock_ar}",
-                f"Today: sales of {float(sales_sum):,.2f} EGP over {count(sales_cnt, 'invoice')}. "
-                f"{restock_en}",
-            ),
+            tenant_id=tenant_id,
+            title=("تقرير الأداء والعمليات اليومي", "Daily performance digest"),
+            body=(f"ملخص يوم {date}: {sales_ar}. {low_ar}", f"{date}: {sales_en}. {low_en}"),
             type="system",
             severity="info",
         )
-        digests_created += 1
 
     await db.commit()
     return {
-        "message": f"تم توليد ونشر {digests_created} ملخصاً تشغيلياً يومياً لكافة المنشآت النشطة",
-        "items_processed": digests_created,
+        "message": f"تم توليد ونشر {len(tenant_ids)} ملخصاً تشغيلياً يومياً لكافة المنشآت النشطة",
+        "items_processed": len(tenant_ids),
     }
 
 
