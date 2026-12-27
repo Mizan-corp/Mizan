@@ -35,6 +35,11 @@ FONT_TYPES = {".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", 
 
 FONTS_DIR = APP_DIR / "themes" / "_fonts"
 PALETTES_DIR = APP_DIR / "themes" / "_palettes"
+# Renamed palettes: a workspace or a profile that stored the old id keeps its colours.
+LEGACY_PALETTES = {"wirya": "azure"}
+# What a shop's public site wears while its workspace is on Mizan's own theme and has picked no
+# palette. The burgundy is Mizan's identity, not the shop's, and live sites keep these colours.
+SITE_PALETTE = "azure"
 
 
 @lru_cache(maxsize=1)
@@ -50,6 +55,11 @@ def palette_registry() -> dict[str, dict]:
             d = json.loads(f.read_text(encoding="utf-8"))
             out[d["id"]] = d
     return out
+
+
+def palette_by_id(pid) -> dict | None:
+    """A registry palette by its id, or by the id it had before it was renamed."""
+    return palette_registry().get(LEGACY_PALETTES.get(pid, pid)) if isinstance(pid, str) else None
 
 
 @lru_cache(maxsize=1)
@@ -207,13 +217,10 @@ def _with_palette_choice(theme: dict, tenant) -> dict:
     """A workspace may recolor its theme with any registry palette (ADR-010 D3 follow-up):
     tenants.palette['palette'] overrides the theme's own palette reference. Fonts, radius
     and the rest still come from the theme; the choice survives in resolved output."""
-    pid = (tenant.palette or {}).get("palette")
-    if not isinstance(pid, str) or not pid:
-        return theme
-    pal = palette_registry().get(pid)
+    pal = palette_by_id((tenant.palette or {}).get("palette"))
     if pal is None:
         return theme
-    return {**theme, "colors": pal["colors"], "palette": pid}
+    return {**theme, "colors": pal["colors"], "palette": pal["id"]}
 
 
 async def resolved(db: AsyncSession, tenant) -> dict:
@@ -223,6 +230,15 @@ async def resolved(db: AsyncSession, tenant) -> dict:
         if t["id"] == wanted:
             return _with_palette_choice(_with_font_choice(_for_client(t, tenant.id), tenant), tenant)
     return _with_palette_choice(_with_font_choice(_for_client(file_themes()[DEFAULT], tenant.id), tenant), tenant)
+
+
+def site_colors(pack: dict, tenant) -> dict:
+    """The light colours a site that follows its workspace inherits: the workspace theme's own,
+    except on Mizan's default theme with no palette picked (see SITE_PALETTE)."""
+    picked = palette_by_id((tenant.palette or {}).get("palette"))
+    colors = palette_registry()[SITE_PALETTE]["colors"] if pack.get("id") == DEFAULT and picked is None \
+        else pack.get("colors")
+    return (colors or {}).get("light") or {}
 
 
 def summary(t: dict, current: str) -> dict:
@@ -235,8 +251,10 @@ def summary(t: dict, current: str) -> dict:
 
 
 def check_palette_choice(pid) -> str | None:
-    """A workspace's own palette pick (tenants.palette['palette']): a known registry id only."""
-    return pid if isinstance(pid, str) and pid in palette_registry() else None
+    """A workspace's own palette pick (tenants.palette['palette']): a known registry id only
+    (an old id comes back as the current one)."""
+    pal = palette_by_id(pid)
+    return pal["id"] if pal else None
 
 
 def palette_after(before: dict, theme_id: str, palette_id: str | None = None,
@@ -277,8 +295,10 @@ async def choose(db: AsyncSession, tenant, theme_id: str, fonts: dict | None = N
     modifying the pack keeps a private profile of the modifications; the pack is untouched)."""
     if not any(t["id"] == theme_id for t in await available(db, tenant)):
         raise HTTPException(404, "المظهر غير متاح لهذه المنشأة")
-    if palette_id is not None and palette_id != "" and check_palette_choice(palette_id) is None:
-        raise HTTPException(404, "لوحة الألوان غير متاحة")
+    if palette_id:
+        palette_id = check_palette_choice(palette_id)
+        if palette_id is None:
+            raise HTTPException(404, "لوحة الألوان غير متاحة")
     before = dict(tenant.palette or {})
     tenant.palette = palette_after(before, theme_id, palette_id, fonts)
     await _sync_auto_profile(db, tenant, before)

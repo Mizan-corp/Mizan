@@ -136,7 +136,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         onClick={onNavigate}
         className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5 transition hover:bg-sidebar-accent/50"
       >
-        <WorkspaceMark name={brand} logoUrl={tenant?.logo_url} size="md" tone="dark" />
+        <WorkspaceMark name={brand} logoUrl={tenant?.logo_url} size="md" tone="rail" />
         <div className="flex flex-col leading-tight min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="font-bold truncate max-w-[125px]">{brand || t("مساحة العمل")}</span>
@@ -301,7 +301,7 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
         className="mb-4 transition hover:scale-105"
         title={brand || t("مساحة العمل")}
       >
-        <WorkspaceMark name={brand} logoUrl={tenant?.logo_url} size="md" tone="dark" />
+        <WorkspaceMark name={brand} logoUrl={tenant?.logo_url} size="md" tone="rail" />
       </Link>
 
       {/* Nav Icons */}

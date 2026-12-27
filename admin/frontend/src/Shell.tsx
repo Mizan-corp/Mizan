@@ -14,7 +14,7 @@ import { useBilling, useOverview } from "@app/lib/data";
 type Item = { to: string; label: string; icon: ComponentType<{ className?: string }>; end?: boolean; count?: number };
 
 /** The side rail, built like the app's (AppSidebar). */
-function Sidebar({ onNavigate, primary }: { onNavigate?: () => void; primary?: boolean }) {
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const user = useAuth((s) => s.user);
   const overview = useOverview();
   const billing = useBilling();
@@ -50,8 +50,7 @@ function Sidebar({ onNavigate, primary }: { onNavigate?: () => void; primary?: b
     <div className="flex h-full flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground">
       <NavLink to="/" onClick={onNavigate} className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5 transition hover:bg-sidebar-accent/50">
         <span className="flex size-9 items-center justify-center rounded-lg border border-sidebar-border/30 bg-sidebar-primary/20 p-1">
-          {/* The drawer copy can't use <MizanLogo>: its SVG gradient ids would resolve to the hidden rail. */}
-          {primary ? <MizanLogo size="sm" variant="icon" theme="dark" /> : <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-6" />}
+          <MizanLogo size="sm" variant="icon" />
         </span>
         <div className="flex min-w-0 flex-col leading-tight">
           <span className="truncate font-bold">Mizan</span>
@@ -141,7 +140,7 @@ export default function Shell() {
   return (
     <div className="flex min-h-svh bg-background text-foreground">
       <aside className="sticky top-0 hidden h-svh w-64 shrink-0 lg:block">
-        <Sidebar primary />
+        <Sidebar />
       </aside>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>

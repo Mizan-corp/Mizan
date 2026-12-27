@@ -40,7 +40,7 @@ const DISPLAY = "Almarai, Tajawal, sans-serif";
 
 /** Template thumbnail: a small screen in the theme's colours (menu on the right, RTL). */
 function Thumb({ swatches }: { swatches: string[] }) {
-  const [primary = "#00A8E8", background = "#F1F5F8", sidebar = "#FFFFFF", , card = "#FFFFFF"] = swatches;
+  const [primary = "#651E2C", background = "#FAF6F0", sidebar = "#FFFFFF", , card = "#FFFFFF"] = swatches;
   return (
     <div aria-hidden className="flex h-[74px] overflow-hidden rounded-[11px]" style={{ background }}>
       <div className="flex-1 p-2">
@@ -54,7 +54,7 @@ function Thumb({ swatches }: { swatches: string[] }) {
 
 /** The live preview: the home screen (menu, greeting, stat cards with deltas, chart) in the chosen colours, menu shape and font. */
 export function HomePreview({ swatches, radius = "0.875rem", shell = "sidebar", fontFamily }: { swatches: string[]; radius?: string; shell?: string; fontFamily?: string }) {
-  const [primary = "#00A8E8", background = "#F1F5F8", sidebar = "#FFFFFF", accent = "#E0F3FB", card = "#FFFFFF"] = swatches;
+  const [primary = "#651E2C", background = "#FAF6F0", sidebar = "#FFFFFF", accent = "#EFE4D6", card = "#FFFFFF"] = swatches;
   const r = `calc(${radius} * 1.15)`;
   const top = shell === "topnav";
   const rail = shell === "rail";

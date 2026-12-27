@@ -1,6 +1,6 @@
-// The Mizan mark and the shell's decorative accents belong to the palette, not to a
-// hardcoded burgundy. A literal here is a colour the palette switch cannot reach: the
-// product stays burgundy inside a teal identity. Pinned as a scan, like the palette tests.
+// The Mizan mark is Mizan's logo: the brand burgundy in every workspace theme, with a lighter set
+// for deep surfaces and dark mode. The colours live in styles.css, never in the component, and the
+// shell's decorative accents follow the theme tokens. Pinned as a scan, like the palette tests.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -9,8 +9,8 @@ const SRC = resolve(__dirname, "../..");
 const read = (path: string) => readFileSync(resolve(SRC, path), "utf8");
 const HEX = /#[0-9A-Fa-f]{6}\b/g;
 
-describe("the Mizan mark takes its colour from the palette", () => {
-  it("the logo carries no colour literal and draws with the mark tokens", () => {
+describe("the Mizan mark", () => {
+  it("carries no colour literal and draws with the mark tokens", () => {
     const logo = read("components/MizanLogo.tsx");
     expect(logo.match(HEX) ?? []).toEqual([]);
     for (const n of [1, 2, 3, 4]) {
@@ -18,13 +18,14 @@ describe("the Mizan mark takes its colour from the palette", () => {
     }
   });
 
-  it("the mark tokens are declared once, in the palette block", () => {
+  it("is the brand burgundy, whatever the theme's primary is", () => {
     const css = read("styles.css");
+    expect(css).toContain("--mizan-mark-1: #8A293B;");
+    expect(css).not.toMatch(/--mizan-mark-\d:[^;]*var\(--primary\)/);
+    // Once for light surfaces and once for deep ones.
     for (const n of [1, 2, 3, 4]) {
-      expect(css.match(new RegExp(`--mizan-mark-${n}:`, "g")) ?? []).toHaveLength(1);
+      expect(css.match(new RegExp(`--mizan-mark-${n}: #`, "g")) ?? []).toHaveLength(2);
     }
-    // Derived from the palette primary, so one value flips the whole mark.
-    expect(css).toContain("--mizan-mark-1: color-mix(in srgb, var(--primary)");
   });
 
   it("no shell decoration hardcodes the old burgundy", () => {

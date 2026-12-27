@@ -120,7 +120,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
         isAr ? "font-body" : "font-sans"
       }`}
     >
-      {/* ── LEFT PANEL: deep brand cover (--brand-deep, the storefront header navy) ── */}
+      {/* ── LEFT PANEL: deep brand cover (--brand-deep) ── */}
       <div
         className="lg:col-span-5 bg-brand-deep text-brand-deep-foreground hero-concentric-arcs p-8 sm:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-e border-brand-deep-foreground/15"
         style={customCover ? { backgroundImage: `linear-gradient(rgba(53, 21, 29, 0.85), rgba(53, 21, 29, 0.94)), url('${customCover}')`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
@@ -145,7 +145,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
             onClick={toggleLocale}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 text-xs text-brand-deep-foreground/70 hover:bg-white/10 transition-colors"
           >
-            <Globe className="h-3.5 w-3.5 text-primary" />
+            <Globe className="h-3.5 w-3.5 text-brand-deep-accent" />
             <span>{isAr ? "English" : "العربية"}</span>
           </button>
         </div>
@@ -173,7 +173,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
               <>
                 {isAr ? "مرحباً بعودتك،" : "Welcome back,"}
                 <br />
-                <span className="italic text-primary">
+                <span className="italic text-brand-deep-accent">
                   {customCompany ? customCompany : (isAr ? "لنكمل معاً رحلتك." : "let's continue your journey.")}
                 </span>
               </>

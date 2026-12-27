@@ -1,7 +1,8 @@
 # Mizan ERP — Design System & Visual Canon
 
-The default look is the **Wirya identity**: a white side rail, a cool light page and one
-teal-blue action colour, shared with the storefront so the shop and the admin read as one brand.
+The default look is **Mizan's own identity**: Oxblood Burgundy (`#651E2C`) on Warm Ivory, with
+a white side rail. It is Mizan's brand, never a customer's: one shop's colours are a palette that shop
+picks, and a test pins the brand primary so they can't become the default.
 Theme packs may replace it (section 2). Brand
 background, voice and the full identity: [`developer/mizan/frontend/08-brand-identity-full.md`](developer/mizan/frontend/08-brand-identity-full.md).
 Screen-level rules: [`UI_UX_GUIDELINES.md`](UI_UX_GUIDELINES.md) and [`ui-ux-kit/`](ui-ux-kit/).
@@ -15,26 +16,35 @@ Screens never write a colour. They use the **design tokens**, the CSS variables 
 
 | Token | Purpose | Mizan theme, light | dark |
 |---|---|---|---|
-| `background` / `foreground` | Page and its text | `#F1F5F8` / `#0D2430` | `#00121A` / `#E3EEF3` |
-| `card` / `card-foreground` | Cards, tables, dialogs (`popover` too) | `#FFFFFF` / `#0D2430` | `#001E29` / `#E3EEF3` |
-| `primary` / `primary-foreground` | The one main action, active states, brand | `#00A8E8` / `#00171F` | `#00A8E8` / `#00171F` |
-| `primary-hover` | A primary button or link under the pointer | `#33BDF0` | `#33BDF0` |
-| `secondary`, `muted`, `accent` (+ `-foreground`) | Quiet surfaces, hovers, selected rows | `#F4F8FA`, `#F4F8FA`, `#E0F3FB` | `#002735`, `#002735`, `#002F42` |
-| `muted-foreground` | Labels, help, metadata | `#475A64` | `#A3B9C3` |
-| `destructive`, `success`, `warning` | Status: refused/overdue, done/paid, waiting/expiring | `#B42318`, `#12805C`, `#B45309` | `#FF8A80`, `#4CD39B`, `#F5B454` |
-| `border`, `input`, `ring` | Lines, fields, focus ring | `#D5E0E6`, `#D5E0E6`, `#007EA7` | `#12394A`, `#22506A`, `#5CCBF5` |
-| `sidebar`, `sidebar-foreground`, `sidebar-primary`, `sidebar-accent`, `sidebar-border`, `sidebar-ring` | The side rail | `#FFFFFF`, `#0D2430`, `#007EA7`, `#E0F3FB`, `#D5E0E6`, `#00A8E8` | `#000F15`, `#E3EEF3`, `#33BDF0`, `#002A45`, `#12394A`, `#33BDF0` |
-| `brand-deep` / `brand-deep-foreground` | The deep brand surface: the login page's cover panel | `#00171F` / `#FFFFFF` | `#000F15` / `#E3EEF3` |
-| `chart-1` … `chart-5` | Charts, in order | `#00A8E8`, `#007EA7`, `#12805C`, `#B45309`, `#475A64` | `#00A8E8`, `#5CCBF5`, `#4CD39B`, `#F5B454`, `#A3B9C3` |
+| `background` / `foreground` | Page and its text | `#FAF6F0` / `#262321` | `#270F16` / `#FAF6F0` |
+| `card` / `card-foreground` | Cards, tables, dialogs (`popover` too) | `#FFFFFF` / `#262321` | `#35151D` / `#FAF6F0` |
+| `primary` / `primary-foreground` | The one main action, active states, brand | `#651E2C` / `#FAF6F0` | `#D4626E` / `#270F16` |
+| `primary-hover` | A primary button or link under the pointer | `#521723` | `#DE7A85` |
+| `secondary`, `muted`, `accent` (+ `-foreground`) | Quiet surfaces, hovers, selected rows | `#E7D6C1`, `#EFE4D6`, `#EFE4D6` | `#481D26`, `#3D161F`, `#4D1B26` |
+| `muted-foreground` | Labels, help, metadata | `#625C59` | `#BCA39B` |
+| `destructive`, `success`, `warning` | Status: refused/overdue, done/paid, waiting/expiring | `#C14E50`, `#27835C`, `#C58A35` | `#FF7452`, `#34A876`, `#E0A346` |
+| `border`, `input`, `ring` | Lines, fields, focus ring | `#E6DCD2`, `#E6DCD2`, `#651E2C` | `rgba(231, 214, 193, 0.15)`, `rgba(231, 214, 193, 0.18)`, `#D4626E` |
+| `sidebar`, `sidebar-foreground`, `sidebar-primary`, `sidebar-accent`, `sidebar-border`, `sidebar-ring` | The side rail | `#FFFFFF`, `#262321`, `#651E2C`, `#EFE4D6`, `#E6DCD2`, `#651E2C` | `#1F0A11`, `#FAF6F0`, `#D4626E`, `#2E1018`, `rgba(255, 255, 255, 0.08)`, `#D4626E` |
+| `brand-deep` / `brand-deep-foreground` | The deep brand surface: the login page's cover panel | `#35151D` / `#FAF6F0` | `#1F0A11` / `#FAF6F0` |
+| `brand-deep-accent` | A highlight on that deep surface (the shop's name on the cover) | `#D4626E` | `#D4626E` |
+| `chart-1` … `chart-5` | Charts, in order | `#651E2C`, `#B86B76`, `#D4626E`, `#27835C`, `#557DA1` | `#D4626E`, `#B86B76`, `#E7D6C1`, `#34A876`, `#658CB2` |
 
-- The default theme shares the storefront identity (allwirya.live): a white side rail, a cool
-  light page, one teal-blue action colour. Its palette is
-  `system/core/backend/app/themes/_palettes/wirya.json`; `styles.css` carries the same values as
-  the fallback used before a theme pack loads, and a test compares the two.
+- The default theme composes `system/core/backend/app/themes/_palettes/mizan.json`; `styles.css`
+  carries the same values as the fallback used before a theme pack loads, and a test compares the
+  two. Where these values and the brand spec differ (page ivory `#FAF6F0` for `#F5EBDD`, dark page
+  `#270F16`, dark primary `#D4626E`), these win: they are the palette the product shipped with.
+- **Burgundy is the brand, red is danger.** `destructive` is a lighter, clearer red than the
+  primary in light mode and an orange red against the rose primary in dark mode, and a destructive
+  action always says what it does in words.
+- **A public shop site never inherits Mizan's burgundy.** A site that follows its workspace takes
+  the workspace's theme or picked palette; on the default theme with no palette picked it wears the
+  `azure` palette (`SITE_PALETTE` in `app/platform/themes/service.py`).
+- The Mizan mark (`--mizan-mark-1…4`) is a logo: it keeps the brand burgundy in every theme, with a
+  lighter set on deep surfaces and in dark mode.
 - `primary-hover` is a token, not an opacity trick: a primary button hovers through
   `hover:bg-primary-hover`. Do not write `hover:bg-primary/90`.
-- The old brand names (`oxblood`, `merlot`, `rose`, `rose-coral`, `ivory`, `sand`, `charcoal`)
-  are aliases of the tokens now, so a screen that still names them follows the workspace theme.
+- The brand names (`oxblood`, `merlot`, `rose`, `rose-coral`, `ivory`, `sand`, `charcoal`)
+  are aliases of the tokens, so a screen that still names them follows the workspace theme.
   New work uses the token names directly.
 - On a deep surface (`brand-deep`, the login cover) text uses `brand-deep-foreground`, never the
   light-surface text tokens.
@@ -124,5 +134,5 @@ and the app stores per category, so they are data, not styling. The kitchen disp
 green and amber tints on the tickets that show late versus ready; its ground and surfaces are part
 of that screen's design.
 
-Red and rose are never a brand colour. They mean error, destructive and late, and a decorative red
-accent in a module comes from the token set instead.
+A decorative red or rose in a module comes from the token set, never from a literal: outside the
+tokens, red means error, destructive and late.

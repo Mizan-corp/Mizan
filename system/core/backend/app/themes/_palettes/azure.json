@@ -1,7 +1,7 @@
 {
-  "id": "wirya",
-  "source": "Wirya storefront tokens (the site's own CSS variables: --ink, --ink-2, --bg, --surface, --fg, --muted, --border, --primary, --primary-hover, --primary-soft, --primary-strong, --ring)",
-  "license": "Original Mizan composition: the Wirya storefront identity",
+  "id": "azure",
+  "source": "Original Mizan palette (hand-crafted): sky blue on cool white",
+  "license": "Original Mizan composition",
   "colors": {
     "light": {
       "background": "#F1F5F8",
@@ -42,7 +42,8 @@
       "sidebar-border": "#D5E0E6",
       "sidebar-ring": "#00A8E8",
       "brand-deep": "#00171F",
-      "brand-deep-foreground": "#FFFFFF"
+      "brand-deep-foreground": "#FFFFFF",
+      "brand-deep-accent": "#00A8E8"
     },
     "dark": {
       "background": "#00121A",
@@ -83,7 +84,8 @@
       "sidebar-border": "#12394A",
       "sidebar-ring": "#33BDF0",
       "brand-deep": "#000F15",
-      "brand-deep-foreground": "#E3EEF3"
+      "brand-deep-foreground": "#E3EEF3",
+      "brand-deep-accent": "#00A8E8"
     }
   }
 }

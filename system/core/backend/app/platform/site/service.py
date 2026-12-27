@@ -1502,7 +1502,7 @@ async def workspace_theme_base(db: AsyncSession) -> dict:
     if tenant is None:
         return {}
     pack = await themes.resolved(db, tenant)
-    light = (pack.get("colors") or {}).get("light") or {}
+    light = themes.site_colors(pack, tenant)
     base: dict = {"colors": {"light": {t: light[t] for t in COLOR_TOKENS
                                         if isinstance(light.get(t), str) and HEX.fullmatch(light[t])}},
                   "typography": {"family": "sans-serif"}}

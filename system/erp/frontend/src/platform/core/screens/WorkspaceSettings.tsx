@@ -58,7 +58,8 @@ interface UserSettings {
 }
 
 const COLOR_PRESETS = [
-  { label: "فيروزي ويريا", value: "#00A8E8" },
+  { label: "عنابي ميزان", value: "#651E2C" },
+  { label: "أزرق سماوي", value: "#00A8E8" },
   { label: "كحلي كلاسيكي", value: "#1E3A8A" },
   { label: "زمردي غامق", value: "#134E4A" },
   { label: "عنبري ملكي", value: "#78350F" },
@@ -616,7 +617,7 @@ export default function WorkspaceSettings() {
                   <div className="flex flex-wrap items-center gap-2">
                     {COLOR_PRESETS.map((preset) => {
                       const isSelected =
-                        (form.theme_primary || "#00A8E8").toLowerCase() ===
+                        (form.theme_primary || "#651E2C").toLowerCase() ===
                         preset.value.toLowerCase();
                       return (
                         <button
@@ -645,7 +646,7 @@ export default function WorkspaceSettings() {
                     <div className="flex items-center gap-2 ms-auto">
                       <input
                         type="color"
-                        value={form.theme_primary || "#00A8E8"}
+                        value={form.theme_primary || "#651E2C"}
                         onChange={(e) => {
                           setForm({ ...form, theme_primary: e.target.value });
                           setDirty(true);
@@ -654,7 +655,7 @@ export default function WorkspaceSettings() {
                         title="اختر لوناً مخصصاً"
                       />
                       <Input
-                        value={form.theme_primary || "#00A8E8"}
+                        value={form.theme_primary || "#651E2C"}
                         onChange={(e) => {
                           setForm({ ...form, theme_primary: e.target.value });
                           setDirty(true);
@@ -733,7 +734,7 @@ export default function WorkspaceSettings() {
                       style={
                         form.login_cover_url
                           ? {
-                              backgroundImage: `linear-gradient(rgba(0, 23, 31, 0.85), rgba(0, 23, 31, 0.95)), url('${form.login_cover_url}')`,
+                              backgroundImage: `linear-gradient(rgba(53, 21, 29, 0.85), rgba(53, 21, 29, 0.94)), url('${form.login_cover_url}')`,
                               backgroundSize: "cover",
                               backgroundPosition: "center",
                             }
@@ -748,7 +749,7 @@ export default function WorkspaceSettings() {
                             className="h-6 w-auto max-w-[60px] rounded object-contain bg-white/10 p-0.5"
                           />
                         ) : (
-                          <div className="h-4 w-4 rounded-full bg-accent" />
+                          <div className="h-4 w-4 rounded-full bg-brand-deep-accent" />
                         )}
                         <span className="text-[9px] font-bold truncate">
                           {previewNameAr || "ميزان"}
@@ -791,7 +792,7 @@ export default function WorkspaceSettings() {
                           </div>
                           <button
                             type="button"
-                            style={{ backgroundColor: form.theme_primary || "#00A8E8" }}
+                            style={{ backgroundColor: form.theme_primary || "#651E2C" }}
                             className="w-full text-primary-foreground text-[9px] font-semibold py-1.5 rounded-full shadow-2xs"
                           >
                             تسجيل الدخول

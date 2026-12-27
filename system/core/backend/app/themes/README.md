@@ -18,8 +18,8 @@ themes/
       OFL.txt
     …
   _palettes/                 named color token sets, each with source + license:
-    amber.json               12 derived from Open Color (MIT) shades, 6 legacy
-                             (amber/cobalt/emerald/mizan/monokai/slate) original
+    amber.json               12 derived from Open Color (MIT) shades, 7
+                             (amber/azure/cobalt/emerald/mizan/monokai/slate) original
                              Mizan hand-crafted palettes
     …
   amber/

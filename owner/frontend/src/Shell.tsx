@@ -24,8 +24,7 @@ function Sidebar({ onNavigate, tour }: { onNavigate?: () => void; tour?: boolean
     <div className="flex h-full flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground">
       <NavLink to="/" onClick={onNavigate} className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5 transition hover:bg-sidebar-accent/50">
         <span className="flex size-9 items-center justify-center rounded-lg border border-sidebar-border/30 bg-sidebar-primary/20 p-1">
-          {/* The drawer copy can't use <MizanLogo>: its SVG gradient ids would resolve to the hidden rail. */}
-          {tour ? <MizanLogo size="sm" variant="icon" theme="dark" /> : <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-6" />}
+          <MizanLogo size="sm" variant="icon" />
         </span>
         <div className="flex min-w-0 flex-col leading-tight">
           <span className="truncate font-bold">ميزان</span>
