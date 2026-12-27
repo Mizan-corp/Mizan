@@ -145,7 +145,7 @@ class HostTests(Configured):
     async def test_robots_txt_allows_crawling_when_the_switch_is_on(self):
         res = await get(app_with(site_lookup(3, True)), "/robots.txt")
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.text, "User-agent: *\nAllow: /\n")
+        self.assertEqual(res.text, f"User-agent: *\nAllow: /\nSitemap: https://{SITE_HOST}/sitemap.xml\n")
         self.assertNotIn("x-robots-tag", res.headers)
         self.assertTrue(res.headers["content-type"].startswith("text/plain"))
 
