@@ -98,6 +98,17 @@ class PublicTrackPageTests(unittest.IsolatedAsyncioTestCase):
         db.commit.assert_not_awaited()
         self.assertEqual(bind.await_count, 1)
 
+    async def test_the_renderer_gets_the_address_for_the_language_switch(self):
+        # sf10 trial: the switch keeps the path and the whole query (platform/site/lang_switch.py).
+        request = make_request({"trn": "1", "lang": "en"})
+        request.url = types.SimpleNamespace(path="/site/s/repair", query="trn=1&lang=en")
+        self.assertEqual(pp._here(request), "/site/s/repair?trn=1&lang=en")
+        with patch(f"{__name__}.make_request", return_value=request):
+            render, _, _, _ = await serve({"trn": "1", "lang": "en"})
+        self.assertEqual(render.await_args.kwargs["here"], "/site/s/repair?trn=1&lang=en")
+        request.url.query = ""
+        self.assertEqual(pp._here(request), "/site/s/repair")
+
     async def test_trn_flag_sets_the_uniform_not_found(self):
         render, consume, _, _ = await serve({"trn": "1"})
         consume.assert_not_awaited()
