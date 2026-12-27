@@ -59,7 +59,7 @@ class RouteHostTests(unittest.IsolatedAsyncioTestCase):
             lambda db, r: public_forms.submit_form("shop-one", "contact", "n_" + "a" * 8, r, db))
 
     async def test_accounts_reject_a_host_for_another_workspace(self):
-        await self._gate_rejects(lambda db, r: public_accounts._gate("shop-one", "account", r))
+        await self._gate_rejects(lambda db, r: public_accounts._gate("shop-one", "account", r, "code"))
 
     async def test_track_rejects_a_host_for_another_workspace(self):
         await self._gate_rejects(lambda db, r: public_track.track_lookup("shop-one", "track", r, db))

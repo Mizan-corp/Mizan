@@ -5,7 +5,7 @@ Pins: host/slug strictly validated (404, no DB read); Origin allowlist; over-len
 303 as a wrong pair (?trn=1) and never touch the DB; the page must be published and
 carry a maintenance_track block; wrong code and wrong phone are indistinguishable; a
 correct pair (phone compared as digits, Arabic-Indic digits included) stores only the
-token hash and redirects with ?tr=<token>; the 5/60s rate limit 404s; consume_lookup is
+token hash and redirects with ?tr=<token>; the 5/60s rate limit answers 429; consume_lookup is
 single-use and returns exactly the public view (no name, phone or internal note);
 cancelled requests show no step. DB is mocked like test_public_cart.py.
 """
@@ -160,12 +160,12 @@ class TrackBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 await pt.track_lookup("s", "p", make_request(form=good_form()), db=db_scripted(script))
             self.assertEqual(ctx.exception.status_code, 404)
 
-    async def test_rate_limit_404s_the_sixth_post(self):
+    async def test_rate_limit_429s_the_sixth_post(self):
         for _ in range(5):
             await pt.track_lookup("s", "p", make_request(form=make_form([])), db=db_scripted([]))
         with self.assertRaises(HTTPException) as ctx:
             await pt.track_lookup("s", "p", make_request(form=make_form([])), db=db_scripted([]))
-        self.assertEqual(ctx.exception.status_code, 404)
+        self.assertEqual(ctx.exception.status_code, 429)
 
 
     async def test_the_shared_counter_denies_without_reading_the_database(self):
@@ -174,7 +174,7 @@ class TrackBoundaryTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException) as ctx:
                 await pt.track_lookup("s", "p", make_request(form=make_form([])),
                                       db=db_scripted([]))
-        self.assertEqual(ctx.exception.status_code, 404)
+        self.assertEqual(ctx.exception.status_code, 429)
         key, window, limit = shared.await_args.args[:3]
         self.assertEqual(key, "track:203.0.113.10:sites.example:s")
         self.assertEqual((window, limit), (pt._TRACK_RATE_WINDOW_SECONDS,

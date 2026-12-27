@@ -43,6 +43,7 @@ from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
+from ..limits import TooMany, until_next
 from .public_pages import (_SLUG_RE, _activation, _not_found, _page_language, _public_host,
                            _workspace_gate)
 
@@ -122,7 +123,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
     visitor_key = f"{client}:{host}:{slug}:{page_path}:{node_id}"
     if not await ratelimit.allow(visitor_key, _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS,
                                  lambda: _rate_ok(visitor_key, _RATE_WINDOW_SECONDS, _RATE_MAX_REQUESTS)):
-        raise _not_found()
+        raise TooMany(slug, page_path, until_next(_RATE_WINDOW_SECONDS))
 
     lang = request.query_params.get("lang")
     lang_suffix = ""
@@ -155,7 +156,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
     tenant_key = f"tenant:{row.tid}"
     if not await ratelimit.allow(tenant_key, _TENANT_WINDOW_SECONDS, _TENANT_MAX_REQUESTS,
                                  lambda: _rate_ok(tenant_key, _TENANT_WINDOW_SECONDS, _TENANT_MAX_REQUESTS)):
-        raise _not_found()
+        raise TooMany(slug, page_path, until_next(_TENANT_WINDOW_SECONDS))
 
     try:
         await bind_tenant(db, row.tid)

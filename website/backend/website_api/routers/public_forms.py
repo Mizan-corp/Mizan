@@ -34,6 +34,7 @@ from app.platform.site.models import SiteFormSubmission
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
+from ..limits import TooMany, until_next
 from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
 
 router = APIRouter(tags=["Public site forms"])
@@ -121,7 +122,7 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
     visitor_key = f"{client}:{host}:{slug}:{page_path}:{node_id}"
     if not await ratelimit.allow(visitor_key, _FORM_RATE_WINDOW_SECONDS, _FORM_RATE_MAX_REQUESTS,
                                  lambda: _form_rate_ok(visitor_key)):
-        raise _not_found()
+        raise TooMany(slug, page_path, until_next(_FORM_RATE_WINDOW_SECONDS))
 
     lang = request.query_params.get("lang")
     lang_suffix = ""

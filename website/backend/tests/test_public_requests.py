@@ -334,12 +334,12 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_per_visitor_rate_limit_closes_the_route(self):
         for _ in range(pr._RATE_MAX_REQUESTS):
             await post(good_form(website="bot"))
-        await self.assert_status(404, good_form(website="bot"))
+        await self.assert_status(429, good_form(website="bot"))
 
     async def test_the_per_site_rate_limit_closes_the_route_across_addresses(self):
         for i in range(pr._TENANT_MAX_REQUESTS):
             await post(good_form(), ip=f"198.51.100.{i}")
-        await self.assert_status(404, good_form(), ip="192.0.2.77")
+        await self.assert_status(429, good_form(), ip="192.0.2.77")
 
     async def test_oversized_bodies_are_404(self):
         await self.assert_status(404, good_form(), content_length=str(pr._MAX_BODY_BYTES + 1))

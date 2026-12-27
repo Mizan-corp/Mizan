@@ -43,6 +43,7 @@ from app.platform.settings.countries import phone as country_phone
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
+from ..limits import TooMany, until_next
 from .public_accounts import _visitor
 from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
 
@@ -236,7 +237,7 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
     visitor_key = f"{client}:{host}:{slug}"
     if not await ratelimit.allow(f"cart:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
                                  _CART_RATE_MAX_REQUESTS, lambda: _cart_rate_ok(visitor_key)):
-        raise _not_found()
+        raise TooMany(slug, page_path, until_next(_CART_RATE_WINDOW_SECONDS))
 
     lang = request.query_params.get("lang")
     lang_suffix = ""
@@ -506,7 +507,7 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             or not await ratelimit.allow(f"checkout:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
                                          _CHECKOUT_RATE_MAX_REQUESTS,
                                          lambda: _checkout_rate_ok(visitor_key))):
-        raise _not_found()
+        raise TooMany(slug, page_path, until_next(_CART_RATE_WINDOW_SECONDS))
 
     lang = request.query_params.get("lang")
     lang_suffix = ""

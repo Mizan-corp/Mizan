@@ -30,7 +30,7 @@ os.environ.setdefault('PUBLIC_SITE_HOST', 'sites.example')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
 
-from website_api import ratelimit
+from website_api import limits, ratelimit
 from website_api.routers import public_accounts as pa
 from website_api.routers import public_pages as pp
 
@@ -211,37 +211,39 @@ class AccountCodeTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_repeat_inside_the_cooldown_stores_nothing(self):
         db = db_scripted([types.SimpleNamespace(n=1), types.SimpleNamespace(id=1)])
         res = await self._post(db, "code", [("phone", "01012345678")])
-        self.assertIn("account=back", res.headers["location"])
+        self.assertIn("account=wait", res.headers["location"])  # the code step, which says so
         self.assertEqual(db.execute.await_count, 2)
         db.commit.assert_not_awaited()
         self.assertNotIn("set-cookie", res.headers)
 
     async def test_a_phone_over_its_daily_allowance_stores_nothing(self):
-        db = db_scripted([types.SimpleNamespace(n=pa._PHONE_DAILY_MAX)])
-        res = await self._post(db, "code", [("phone", "01012345678")])
-        self.assertIn("account=back", res.headers["location"])
+        db = db_scripted([types.SimpleNamespace(n=pa._PHONE_DAILY_MAX, wait=7200)])
+        with self.assertRaises(limits.TooMany) as caught:
+            await self._post(db, "code", [("phone", "01012345678")])
+        self.assertEqual(caught.exception.headers, {"Retry-After": "7200"})
         self.assertEqual(db.execute.await_count, 1)
 
-    async def test_the_ip_window_404s_over_limit_posts(self):
+    async def test_an_address_over_its_code_limit_is_refused(self):
         db = db_scripted([])
-        for _ in range(pa._CODE_RATE_MAX_REQUESTS):
+        for _ in range(pa._ACTION_LIMITS["code"]):
             await self._post(db, "code", [("phone", "01012345678")])
-        with self.assertRaises(HTTPException) as caught:
+        with self.assertRaises(limits.TooMany) as caught:
             await self._post(db, "code", [("phone", "01012345678")])
-        self.assertEqual(caught.exception.status_code, 404)
-
+        self.assertEqual((caught.exception.slug, caught.exception.page_path), ("site", "account"))
+        self.assertLessEqual(caught.exception.wait, pa._ACTION_WINDOW_SECONDS)
+        # Each action counts alone: the same address still verifies.
+        res = await self._post(db, "verify", [("phone", "01012345678"), ("code", "12ab")])
+        self.assertIn("account=bad", res.headers["location"])
 
     async def test_the_shared_counter_denies_without_reading_the_database(self):
         db = db_scripted([])
         shared = AsyncMock(return_value=False)
         with patch.object(ratelimit, "allow", shared):
-            with self.assertRaises(HTTPException) as caught:
+            with self.assertRaises(limits.TooMany):
                 await self._post(db, "code", [("phone", "01012345678")])
-        self.assertEqual(caught.exception.status_code, 404)
         key, window, limit = shared.await_args.args[:3]
-        self.assertEqual(key, f"code:203.0.113.10:{HOST}:site")
-        self.assertEqual((window, limit), (pa._CODE_RATE_WINDOW_SECONDS,
-                                           pa._CODE_RATE_MAX_REQUESTS))
+        self.assertEqual(key, f"account:code:203.0.113.10:{HOST}:site")
+        self.assertEqual((window, limit), (300, 20))
         db.execute.assert_not_called()
 
 
@@ -359,13 +361,15 @@ class AccountVerifyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_verify_window_is_a_shared_day_per_phone(self):
         db = db_scripted([self._pending()])
-        # First call is the code-request window in the shared gate, second is the
+        # First call is the address's verify window in the shared gate, second is the
         # per-phone verification window this test pins.
         shared = AsyncMock(side_effect=[True, False])
         with patch.object(ratelimit, "allow", shared):
-            res = await self._post(db, [("phone", "01012345678"), ("code", "123456")])
-        self.assertIn("account=bad", res.headers["location"])
-        self.assertTrue(shared.await_args_list[0].args[0].startswith("code:"))
+            with self.assertRaises(limits.TooMany) as caught:
+                await self._post(db, [("phone", "01012345678"), ("code", "123456")])
+        self.assertLessEqual(caught.exception.wait, 24 * 60 * 60)
+        db.execute.assert_not_called()  # refused before anything about the number is read
+        self.assertTrue(shared.await_args_list[0].args[0].startswith("account:verify:"))
         key, window, limit = shared.await_args_list[1].args[:3]
         self.assertEqual(key, f"verify:{HOST}:site:+201012345678")
         self.assertEqual((window, limit), (24 * 60 * 60, 30))
@@ -510,6 +514,13 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         # Both copies go: the session cookie on / and one an earlier release set on the pages.
         cleared = [v for v in res.headers.getlist("set-cookie") if v.startswith("mizan_acct_site=") and "Max-Age=0" in v]
         self.assertEqual(sorted(v.split("Path=", 1)[1].split(";", 1)[0] for v in cleared), ["/", "/site/site"])
+
+    async def test_no_limit_refuses_signing_out(self):
+        # sf12 trial: the sixth action in five minutes was a sign-out, and the visitor stayed signed in.
+        with patch.object(ratelimit, "allow", AsyncMock(return_value=False)) as counted:
+            res = await self._post(db_scripted([None]), "signout", [], cookies={"mizan_acct_site": "t"})
+        self.assertIn("account=out", res.headers["location"])
+        counted.assert_not_called()
 
     async def test_signout_without_a_cookie_answers_the_same_and_deletes_nothing(self):
         db = db_scripted([None])

@@ -1080,6 +1080,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                         + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
                         + f'{_esc(_label(lang, c.get("verify_label"), "account", "verify_label"))}</button></form>'
                         + _code_resend_html(sent, lang, base, honeypot) + '</div>')
+            if info.get("marker") == "wait":  # asked for again within the minute (public_accounts.py)
+                parts.append('<p class="mz-form-success" role="status">'
+                             + ("فيه كود اتطلب للرقم ده من شوية. اكتبه هنا، أو اطلب كود جديد بعد دقيقة."
+                                if lang.split("-")[0] == "ar" else
+                                "A code was asked for this number a moment ago. Enter it here, or ask for a new one "
+                                "in a minute.") + '</p>')
             return ('<div class="mz-form mz-account mz-account-code">' + "".join(parts) + error
                     + f'<form method="post" action="{_esc(action)}">' + phone_field + code_field + honeypot
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'

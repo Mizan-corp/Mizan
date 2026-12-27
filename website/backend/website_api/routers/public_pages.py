@@ -45,6 +45,7 @@ from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
 
 from .. import ratelimit
+from ..limits import TooMany, until_next
 
 router = APIRouter(tags=["Public site pages"])
 
@@ -335,12 +336,11 @@ def _not_found() -> HTTPException:
     return HTTPException(404, "Not found")
 
 
-def _slow_down() -> HTTPException:
-    """A page view over the limit: 429 until the counting window ends. Search engines read 404
+def _slow_down() -> TooMany:
+    """A page view over the limit: 429 until the counting window ends, as a fixed page (limits.py). Search engines read 404
     as "gone" and 429 as "slow down". The limit is checked before any lookup, so the answer says
     nothing about which sites or pages exist."""
-    wait = _RATE_WINDOW_SECONDS - int(time.time()) % _RATE_WINDOW_SECONDS
-    return HTTPException(429, "Too many requests", headers={"Retry-After": str(wait)})
+    return TooMany(None, None, until_next(_RATE_WINDOW_SECONDS))
 
 
 logger = logging.getLogger(__name__)
@@ -382,7 +382,7 @@ _PAGE_NOTICE_HOME = {"en": "Go to the home page", "ar": "الرجوع للصفح
 def _route_notice_document(titles, lang_override: str | None, theme: dict | None,
                            link_base: str, back: bool, *, wording: dict | None = None,
                            links: list | None = None, own_title: bool = False, prefixed: bool = False,
-                           categories: dict | None = None) -> str:
+                           categories: dict | None = None, icon: str = "Search") -> str:
     """The missing-record notice inside the site's own header and footer.
 
     It used to be a standalone bare page: a visitor who followed an old or wrong
@@ -393,7 +393,8 @@ def _route_notice_document(titles, lang_override: str | None, theme: dict | None
 
     `titles` only decides the languages (and, unless `own_title`, the document title).
     `wording` is {lang: (heading, text)}; `links` is [(labels per language, root-relative
-    href)], the first one primary. Without `links`, `back` adds the one link home.
+    href)], the first one primary. Without `links`, `back` adds the one link home. The storefront
+    notice offers the site's search with the `Search` icon only.
     """
     from app.platform.site.render import readable_categories, render_document
     titles = titles if isinstance(titles, dict) else {}
@@ -426,7 +427,7 @@ def _route_notice_document(titles, lang_override: str | None, theme: dict | None
             state[lang][f"{key}_label"] = labels[notice_lang]
             state[lang][f"{key}_href"] = href
         copy = [{"id": "n_notice000empty", "type": "empty_state",
-                 "settings": {"desktop": {"icon": "Search", "search": True}}, "content": state}]
+                 "settings": {"desktop": {"icon": icon, "search": icon == "Search"}}, "content": state}]
     tree = {"id": "n_notice000root", "type": "section", "settings": {}, "content": {}, "children": [
         {"id": "n_notice000cols", "type": "columns", "settings": {"desktop": {"columns": 1}}, "content": {},
          "children": [{"id": "n_notice0000col", "type": "column",
@@ -565,8 +566,12 @@ async def _category_page_path(db: AsyncSession, host: str, slug: str, tenant_id)
         "category", "c")
 
 
-async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Request) -> HTMLResponse:
-    """A site address no published page answers on: the site's own not-found page.
+async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Request, *, wording: dict = _PAGE_NOTICE,
+                          status: int = 404, headers: dict | None = None, icon: str = "Search",
+                          back_to: tuple | None = None) -> HTMLResponse:
+    """A site address no published page answers on: the site's own not-found page. The other
+    arguments make it another notice of the site: a form over its limit (limits.py), with
+    `back_to` (labels, page path) as its first link when the site serves that page.
 
     Only for a site that is live here (enabled activations for this host and slug, an
     active workspace, and on a per-workspace host the workspace's own slug, exactly as
@@ -604,15 +609,18 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
         theme = themes.get(page.slug)
         home = bool(page.is_home)
         links = [(_PAGE_NOTICE_HOME, "/")] if home else []
+        if back_to is not None and back_to[1] in themes:
+            links.insert(0, (back_to[0], f"/{back_to[1]}"))
         clean = is_clean(request)
         site = Addresses(slug, _page_language(page.titles or {}, None), prefixed=clean)
         base = site.link_base(_page_language(page.titles or {}, request.query_params.get("lang")))
         return HTMLResponse(_route_notice_document(page.titles, request.query_params.get("lang"),
                                                    theme if isinstance(theme, dict) else {},
-                                                   base, back=home, wording=_PAGE_NOTICE,
+                                                   base, back=home, wording=wording,
                                                    links=links, own_title=True, prefixed=clean,
-                                                   categories=(await _category_addresses(db, host, slug, tid)).by_id),
-                            status_code=404, headers=_HEADERS)
+                                                   categories=(await _category_addresses(db, host, slug, tid)).by_id,
+                                                   icon=icon),
+                            status_code=status, headers={**_HEADERS, **(headers or {})})
     finally:
         current_tenant_id.set(None)
 
@@ -1696,7 +1704,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 await bind_tenant(db, row.tid)
             marker = request.query_params.get("account")
             state = "signed_in" if visitor else (
-                "code_entry" if marker in ("sent", "bad") else "signed_out")
+                "code_entry" if marker in ("sent", "wait", "bad") else "signed_out")
             account = {
                 "post_base": f"/account/{slug}/{page_path}",
                 "state": state,
