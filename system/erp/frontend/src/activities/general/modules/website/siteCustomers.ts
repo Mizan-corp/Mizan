@@ -18,6 +18,17 @@ export type PendingCode = {
 export type PendingCodesList = {
   items: PendingCode[];
   interim: boolean;
+  /** When the hour's ceiling on sent codes was last reached, in the past day (send_ceiling.py). */
+  ceiling?: SendCeiling | null;
+};
+
+export type SendCeiling = {
+  limit: number;
+  reached_at: string;
+  /** Codes that waited here instead of being sent, that hour. */
+  kept: number;
+  resumes_at: string;
+  active: boolean;
 };
 
 export type SiteCustomerRow = {

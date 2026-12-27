@@ -37,6 +37,7 @@ from app.platform.site.code_sender import WhatsAppSender, build_code_sender
 from app.platform.site.customer_orders import owner_condition
 from app.platform.site.models import SiteCustomer, SiteCustomerCode
 from app.platform.site.phone_match import phone_digits, phone_tail_expr
+from app.platform.site.send_ceiling import last_reached
 from app.platform.tenancy.context import current_tenant_id
 
 from .orders import _order, _stage_out, _stages
@@ -135,6 +136,8 @@ async def list_pending_codes(
             }
             for c in codes
         ],
+        # When the hour's ceiling on sent codes was last reached (send_ceiling.py), or None.
+        "ceiling": await last_reached(db, tid),
     }
 
 

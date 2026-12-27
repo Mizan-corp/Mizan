@@ -39,6 +39,7 @@ import { inLang } from "./websiteStrings";
 import {
   createSiteCustomersClient,
   type PendingCode,
+  type SendCeiling,
   type SenderStatus,
   type SiteCustomerRow,
 } from "./siteCustomers";
@@ -63,6 +64,7 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
   const [stages, setStages] = useState<OrderStage[]>([]);
   const [ordersStatus, setOrdersStatus] = useState<"loading" | "error" | "ready">("ready");
   const [sender, setSender] = useState<SenderStatus | null>(null);
+  const [ceiling, setCeiling] = useState<SendCeiling | null>(null);
   // The account the merchant asked to delete, while the dialog asks first.
   const [deleting, setDeleting] = useState<SiteCustomerRow | null>(null);
   const [deleteState, setDeleteState] = useState<"idle" | "busy" | "error">("idle");
@@ -82,6 +84,7 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
         api.senderStatus().catch(() => null),
       ]);
       setCodes(pending.items);
+      setCeiling(pending.ceiling ?? null);
       setCustomers(list.items);
       setSender(senderInfo);
       setLoadedAt(Date.now());
@@ -188,6 +191,21 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
             </span>
           ) : null}
         </div>
+      ) : null}
+
+      {ceiling ? (
+        <p className={ceiling.active ? "text-warning-ink text-sm font-medium" : "text-muted-foreground text-sm"}>
+          {inLang(
+            `الإرسال وصل لحده (${ceiling.limit} كود في الساعة) ${orderDate(ceiling.reached_at)}، و${ceiling.kept} كود استنوا هنا من غير ما يتبعتوا. `,
+            `Sending reached its limit (${ceiling.limit} codes an hour) on ${orderDate(ceiling.reached_at)}; ${ceiling.kept} waited here instead of being sent. `,
+          )}
+          {ceiling.active
+            ? inLang(
+                `اقرا الأكواد اللي تحت للعملاء بنفسك. الإرسال هيرجع ${orderDate(ceiling.resumes_at)}.`,
+                `Read the codes below to the customers yourself. Sending goes on again on ${orderDate(ceiling.resumes_at)}.`,
+              )
+            : inLang("الإرسال رجع شغال.", "Sending is on again.")}
+        </p>
       ) : null}
 
       {deletedPhone ? (

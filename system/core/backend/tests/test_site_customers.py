@@ -93,12 +93,17 @@ def make_order(**over):
     return o
 
 
+# send_ceiling.last_reached's query in a shop that never reached it: one row of nothing.
+NEVER_REACHED = MagicMock(first=MagicMock(return_value=SimpleNamespace(reached_at=None, kept=0)))
+
+
 class PendingCodeTests(unittest.IsolatedAsyncioTestCase):
     async def test_only_unused_unexpired_plaintext_codes_in_the_workspace(self):
-        db = db_with(result_scalars([make_code()]), result_rows([]))
+        db = db_with(result_scalars([make_code()]), result_rows([]), NEVER_REACHED)
         user = SimpleNamespace(tenant_id=TID)
         out = await customers.list_pending_codes(db=db, user=user)
         self.assertTrue(out["interim"])
+        self.assertIsNone(out["ceiling"])
         self.assertEqual(len(out["items"]), 1)
         item = out["items"][0]
         self.assertEqual(item["code"], "123456")
@@ -112,17 +117,17 @@ class PendingCodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("code_plain IS NOT NULL", query)
 
     async def test_pending_code_carries_the_known_customer_name(self):
-        db = db_with(result_scalars([make_code()]), result_rows([("+201012345678", "منى")]))
+        db = db_with(result_scalars([make_code()]), result_rows([("+201012345678", "منى")]), NEVER_REACHED)
         user = SimpleNamespace(tenant_id=TID)
         out = await customers.list_pending_codes(db=db, user=user)
         self.assertEqual(out["items"][0]["customer_name"], "منى")
 
     async def test_no_codes_skips_the_name_lookup(self):
-        db = db_with(result_scalars([]))
+        db = db_with(result_scalars([]), NEVER_REACHED)
         user = SimpleNamespace(tenant_id=TID)
         out = await customers.list_pending_codes(db=db, user=user)
         self.assertEqual(out["items"], [])
-        self.assertEqual(db.execute.await_count, 1)
+        self.assertEqual(db.execute.await_count, 2)  # the codes, and the ceiling on sent ones
 
 
 class SenderStatusTests(unittest.IsolatedAsyncioTestCase):
