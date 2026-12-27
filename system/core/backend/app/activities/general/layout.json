@@ -39,46 +39,7 @@
           "screen": "restaurant.restaurant_kitchen"
         },
         {
-          "screen": "school.school_students"
-        },
-        {
-          "screen": "services.services"
-        },
-        {
-          "screen": "logistics.logistics"
-        },
-        {
-          "screen": "ecommerce.ecommerce"
-        },
-        {
           "screen": "healthcare_clinic.clinic"
-        },
-        {
-          "screen": "law.law"
-        },
-        {
-          "screen": "travel.travel"
-        },
-        {
-          "screen": "hospitality.hospitality"
-        },
-        {
-          "screen": "gym.gym"
-        },
-        {
-          "screen": "salon.salon"
-        },
-        {
-          "screen": "agency.agency"
-        },
-        {
-          "screen": "real_estate.rec"
-        },
-        {
-          "screen": "government.gov"
-        },
-        {
-          "screen": "events.ent"
         }
       ]
     },
@@ -87,39 +48,6 @@
       "label_en": "Stock and supply",
       "label": "المخزون والتوريد",
       "items": [
-        {
-          "screen": "wholesale.wholesale"
-        },
-        {
-          "screen": "wms.wms"
-        },
-        {
-          "screen": "field_service.field_service"
-        },
-        {
-          "screen": "manufacturing.mfg"
-        },
-        {
-          "screen": "food_manufacturing.fod"
-        },
-        {
-          "screen": "pharma_manufacturing.phm"
-        },
-        {
-          "screen": "printing.prn"
-        },
-        {
-          "screen": "construction.cst"
-        },
-        {
-          "screen": "agriculture.agr"
-        },
-        {
-          "screen": "energy.eng"
-        },
-        {
-          "screen": "oil_gas.oil"
-        },
         {
           "screen": "inventory.products"
         },
@@ -139,12 +67,6 @@
       "label_en": "Money and relationships",
       "label": "المال والعلاقات",
       "items": [
-        {
-          "screen": "banking.bnk"
-        },
-        {
-          "screen": "insurance.ins"
-        },
         {
           "screen": "finance.customers"
         },

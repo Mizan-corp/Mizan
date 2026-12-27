@@ -41,80 +41,11 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 | `website` | Website | **active** | إدارة بيانات الموقع من أي نشاط: الطلبات الواردة من الموقع والمنتجات المنشورة وخصائص الموقع، مع تشغيل الاستوديو في تبويب مستقل (ADR-015).… |
 | `workflow` | Workflow engine | *planned* |  |
 
-## Creative Agency (`agency`, services)
-
-إدارة ملخصات العملاء، مهام، مراجعة تصاميم، وفواتير مشروعات
-
-Turns on: `agency`, `finance`, `operations`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `agency` | Creative, Media & Translation Agency Management | **active** | إدارة المشاريع الإبداعية ومراحل التسليم (Deliverables & Sprints)، سعة وإشغال فريق العمل (Resource Capacity)، تتبع استهلاك ساعات العقود… |
-
-## Agriculture (`agriculture`, projects)
-
-أحواض زراعية، دورات محصولية، أسمدة، وتتبع محاصيل وثروة حيوانية
-
-Turns on: `agriculture`, `inventory`, `operations`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `agriculture` | Commercial Agriculture & Farm Management ERP | **active** | هيكل الأراضي والبيفوتات الزراعية بالمعيار الفداني، تخطيط المواسم والمحاصيل، برامج التسميد والمكافحة وفترات الأمان (PHI)، دورات الري… |
-
-## Banking & Microfinance (`banking`, institutions)
-
-محرك قيود مزدوجة لحظي، قروض، فوائد، ومراقبة غسيل أموال
-
-Turns on: `banking`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `anti_money_laundering` | Anti-money laundering (AML) | *planned* |  |
-| `bank_accounts` | Customer and account master, balances | *planned* |  |
-| `bank_transactions` | Transaction engine and immutable logs | *planned* |  |
-| `banking` | الأنظمة المصرفية والتمويل (Banking & Financial Institutions) | **active** | الحسابات المصرفية الموحدة (CIF)، سجل العمليات اللحظية، محرك الإقراض والتقييم الائتماني (I-Score)، مراقبة غسيل الأموال (AML) وتطبيق… |
-| `consolidation` | Multi-entity consolidation | *planned* |  |
-| `customer_verification` | Know your customer (KYC) | *planned* |  |
-| `loans` | Loans, interest and fees | *planned* |  |
-| `regulatory_reporting` | Regulatory reporting | *planned* |  |
-| `risk_management` | Risk, exposure and authorization | *planned* |  |
-| `settlements` | Payments, settlement and reconciliation | *planned* |  |
-
-## Construction (`construction`, projects)
-
-مقايسات BOQ، مستخلصات، مقاولو باطن، ومعدات ثقيلة
-
-Turns on: `construction`, `inventory`, `operations`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `construction` | Construction & Contracting ERP | **active** | إدارة المشروعات الإنشائية وهيكل تجزئة العمل (WBS)، جداول الكميات (BOQ)، مستخلصات التنفيذ (IPC) ونسب الاستقطاع وحسن التنفيذ، أوامر… |
-
-## Consulting (`consulting`, services)
-
-ساعات قابلة للفوترة، خطابات تكليف، عقود، وتقارير أرباح المشروعات
-
-Turns on: `services`, `finance`, `hr`, `helpdesk`. Adapts: `helpdesk`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `services` | Professional Services | **active** | عروض الأسعار، عقود المشاريع، المطالبات والفوترة الزمنية، ومتابعة تسليمات العملاء. |
-
 ## Dental clinic (`dental`, health)
 
 ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة
 
 Turns on: `healthcare_clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `healthcare_clinic`, `helpdesk`.
-
-## E-commerce (`ecommerce`, commerce)
-
-ربط المتاجر، مزامنة المخزون اللحظية، وتجهيز الشحنات
-
-Turns on: `ecommerce`, `inventory`, `sales`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `ecommerce` | Omnichannel E-commerce & Fulfillment | **active** | ربط ومزامنة منصات المتاجر الرقمية (Shopify, WooCommerce, Amazon, Noon, Salla, Zid)، إدارة مخزون الأمان العازل لمنع الإفراط في البيع، خط… |
 
 ## Repair & electronics shop (`electronics`, commerce)
 
@@ -122,80 +53,11 @@ Turns on: `ecommerce`, `inventory`, `sales`, `finance`.
 
 Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `repairs`, `helpdesk`, `website`, `site`. Adapts: `helpdesk`, `inventory`, `repairs`.
 
-## Energy & Utilities (`energy`, projects)
-
-أصول، صيانة تنبؤية، قراءات عدادات، وتصاريح عمل وأمان بيئي
-
-Turns on: `energy`, `inventory`, `operations`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `energy` | Energy & Power Generation Plant ERP | **active** | شجرة الأصول القياسية (ISO 14224 / KKS)، استيعاب بيانات SCADA والحساسات اللحظية (MW/Frequency)، الصيانة التنبؤية، تسوية اتفاقيات شراء… |
-
-## Entertainment (`entertainment`, food_hospitality)
-
-تذاكر، بوابات دخول، بطاقات ألعاب، وتوزيع إيرادات فعاليات
-
-Turns on: `events`, `pos`, `finance`, `operations`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `event_settlements` | Revenue sharing and settlement | *planned* |  |
-| `events` | الترفيه والفعاليات والملاهي (Entertainment & Events) | **active** | كتالوج الفعاليات والعروض، حجز المقاعد المدرجة (VIP / Gold)، بوابات الدخول السريع (Turnstiles)، بطاقات الألعاب الإلكترونية (RFID Arcade)،… |
-| `gaming_assets` | Gaming equipment and assets | *planned* |  |
-| `packages` | Packages and bundles | *planned* |  |
-| `season_passes` | Memberships and season passes | *planned* |  |
-| `tickets` | Tickets, capacity, scanning, pricing, refunds | *planned* |  |
-| `venues` | Event scheduling and venues | *planned* |  |
-
 ## Fashion retail (`fashion`, commerce)
 
 ملابس رجالي وحريمي وأطفال: كاشير ومخزون القطع، وموقع بيستقبل الطلبات بمراحلها
 
 Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `website`, `site`. Adapts: `inventory`, `site`.
-
-## Food Mfg (`food`, industry)
-
-وصفات وخلطات، تتبع تشغيلات، صلاحيات، ورقابة سلامة الغذاء
-
-Turns on: `food_manufacturing`, `inventory`, `operations`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `food_manufacturing` | Food & Beverage Process Manufacturing | **active** | إدارة وصفات الخلط والتصنيع المستمر، تتبع التشغيلات العكسي والتصاعدي، نقاط التحكم الحرجة (HACCP)، إدارة تواريخ الصلاحية (FEFO)، واختبارات… |
-
-## Gov & Nonprofits (`government`, institutions)
-
-محاسبة صناديق، موازنات ومخصصات، مناقصات، ومساعدات مستفيدين
-
-Turns on: `government`, `finance`, `operations`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `accountability_reporting` | Audit and accountability reporting | *planned* |  |
-| `beneficiaries` | Beneficiaries and citizens | *planned* |  |
-| `budgets` | Budgets, controls and multi-year planning | *planned* |  |
-| `fund_accounting` | Fund accounting and restricted funds | *planned* |  |
-| `government` | القطاع الحكومي والمنظمات غير الهادفة للربح (Government & NGOs) | **active** | محاسبة الصناديق والمخصصات (Fund Accounting)، الارتباط المالي وحجز الموازنة (Encumbrance)، إدارة المنح والجهات المانحة، سجل المستفيدين… |
-| `grants` | Grants and funding | *planned* |  |
-| `program_performance` | Program and outcome performance | *planned* |  |
-| `public_expenditure` | Public expenditure tracking | *planned* |  |
-| `public_projects` | Public-sector projects | *planned* |  |
-| `tenders` | Procurement compliance and tendering | *planned* |  |
-
-## Gym (`gym`, services)
-
-اشتراكات، بوابات دخول ذكية، حصص تدريب شخصي، وكافيتيريا Gym-POS
-
-Turns on: `gym`, `pos`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `check_in` | Member check-in | *planned* |  |
-| `classes` | Classes and trainer scheduling | *planned* |  |
-| `gym` | Gym & Fitness Sports Club Management | **active** | إدارة عضويات الجيم واشتراكات اللياقة، بوابات العبور الإلكترونية (Turnstiles)، باقات التدريب الخاص (PT)، جداول الحصص الجماعية، وقياسات… |
-| `memberships` | Membership lifecycle | *planned* |  |
-| `trainer_commissions` | Trainer commissions | *planned* |  |
 
 ## Healthcare (`healthcare`, health)
 
@@ -232,115 +94,6 @@ Turns on: `healthcare_clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
 | `surgery` | Operating Room & Surgery Management | *planned* | جدولة غرف العمليات، الفريق الجراحي والتخدير، قائمة التحقق الجراحية (WHO)، وغرفة الإفاقة. |
 | `telemedicine` | Telemedicine & Virtual Consultations | *planned* | جلسات الفيديو المشفرة، غرف الانتظار الافتراضية، التوثيق السريري عن بعد، والروشتات الرقمية. |
 
-## Hotels & Resorts (`hotel`, food_hospitality)
-
-حجوزات، غرف، فواتير إقامة، وتدقيق ليلي ومطاعم فندقية
-
-Turns on: `hospitality`, `restaurant`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `banquet_events` | Banquets, Events & Conference Halls | **active** | حجوزات قاعات الحفلات والاجتماعات، تنظيم برامج الضيافة والبوفيه المفتوح، وتنسيق الفعاليات. |
-| `billing_folio` | Guest Folio & Incidentals Room Posting | **active** | إدارة كشوف حسابات النزلاء (Folio)، ترحيل مصاريف المطعم والميني بار والخدمات، وتسوية الفواتير. |
-| `hospitality` | Hotel Property Management System (PMS) | **active** | إدارة الغرف الفندقية، الحجوزات والتسكين (Check-in/Check-out)، فواتير النزلاء (Folio)، مهام التدبير المنزلي (Housekeeping)، والتدقيق… |
-| `hotel_pms` | Hotel Property Management System | **active** | خريطة الغرف التفاعلية، الحجوزات، تسكين ومغادرة النزلاء (Check-in/Check-out)، وتتبع حالات الغرف. |
-| `housekeeping` | Hotel Housekeeping & Cleaning Operations | **active** | إدارة مهام التدبير المنزلي، تنظيف الغرف بعد المغادرة أو التسكين، وتعيين الفرق وجدولتها. |
-| `night_audit` | Night Audit & Hospitality Metrics | **active** | التدقيق الليلي الدوري، احتساب متوسط السعر اليومي (ADR)، العائد على الغرفة المتاحة (RevPAR)، والإقفال المحاسبي اليومي. |
-| `room_rates` | Room rates by season | *planned* |  |
-
-## Insurance (`insurance`, institutions)
-
-وثائق، تسعير اكتواري، مطالبات، واحتياطيات فنية وإعادة تأمين
-
-Turns on: `insurance`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `agent_commissions` | Broker and agent commissions | *planned* |  |
-| `claims` | Claims processing and reserves | *planned* |  |
-| `fraud_detection` | Fraud detection and risk scoring | *planned* |  |
-| `insurance` | إدارة التأمين وإعادة التأمين (Insurance ERP) | **active** | وثائق التأمين (السيارات، الطبي، الممتلكات)، احتساب الأقساط الاكتوارية، مطالبات الحوادث (FNOL) والمعاينات، مخصصات IFRS 17، واتفاقيات… |
-| `insurance_products` | Products and coverage | *planned* |  |
-| `insurance_reporting` | Insurance regulatory reporting | *planned* |  |
-| `policies` | Policies, underwriting, renewals | *planned* |  |
-| `policyholder_portal` | Policyholder portal | *planned* |  |
-| `premiums` | Premium rating, billing and collection | *planned* |  |
-| `reinsurance` | Reinsurance | *planned* |  |
-
-## Law Firm (`legal`, services)
-
-إدارة القضايا، مواعيد الجلسات، وسجلات أموال العملاء وحسابات الأمانة
-
-Turns on: `law`, `finance`, `hr`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `law` | Law Firm & Legal Practice Management | **active** | إدارة القضايا والملفات القضائية، الأجندة وجلسات المحاكم، فحص تعارض المصالح، الساعات المهنية المحتسبة، حسابات أمانات العملاء المفرزة،… |
-
-## Logistics (`logistics`, logistics)
-
-بوالص شحن، تتبع مسارات، إدارة أساطيل، وتكاليف وقود
-
-Turns on: `logistics`, `finance`, `operations`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `logistics` | Logistics & Fleet Transportation | **active** | تتبع دورة حياة الشحنات وبوالص الشحن (AWB / BoL)، تخطيط المسارات وإدارة أساطيل المركبات، امتثال السائقين، تسعير الشحن والرسوم التكميلية،… |
-
-## Field Service (`maintenance`, services)
-
-أوامر شغل، توجيه فنيين، قطع غيار متنقلة، وتوقيعات عملاء
-
-Turns on: `field_service`, `repairs`, `inventory`, `operations`, `finance`, `helpdesk`. Adapts: `helpdesk`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `field_service` | Field Service & Maintenance Management | **active** | أوامر العمل الميدانية وبلاغات الأعطال، تتبع الفنيين ومواقع العمل (GPS Dispatch)، مخزون سيارات الصيانة (Van Inventory)، اتفاقيات مستوى… |
-
-## Manufacturing (`manufacturing`, industry)
-
-شجرة منتج BOM، مراكز تشغيل، تخطيط مواد MRP، وتكاليف إنتاج
-
-Turns on: `manufacturing`, `inventory`, `operations`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `bill_of_materials` | Bill of materials | *planned* |  |
-| `manufacturing` | Discrete Manufacturing & Assembly | **active** | إدارة شجرة المنتج متعددة المستويات (BOM)، مراكز العمل ومسارات التشغيل، تخطيط الاحتياجات (MRP)، أوامر الإنتاج، الرقابة على صالة التصنيع،… |
-| `material_planning` | Material requirements planning (MRP) | *planned* |  |
-| `production` | Production and work orders | *planned* |  |
-
-## Oil & Gas (`petroleum`, projects)
-
-آبار، إنتاج يومي، محاسبة مشاركات نفطية، وأمان تشغيلي
-
-Turns on: `oil_gas`, `operations`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `contractors` | Contractors and service companies | *planned* |  |
-| `custody_transfer` | Hydrocarbon inventory and custody transfer | *planned* |  |
-| `drilling` | Drilling and field activity | *planned* |  |
-| `emissions` | Environmental and emissions reporting | *planned* |  |
-| `field_logistics` | Field procurement and logistics | *planned* |  |
-| `field_maintenance` | Maintenance and reliability | *planned* |  |
-| `health_safety_environment` | HSE, incidents and permit-to-work | *planned* |  |
-| `hydrocarbon_production` | Production volumes and cost allocation | *planned* |  |
-| `joint_ventures` | Joint venture cost allocation | *planned* |  |
-| `oil_gas` | عمليات البترول والغاز واستخراج الطاقة (Oil & Gas ERP) | **active** | شجرة الآبار والمكامن البترولية، تقارير الإنتاج اليومي وتخصيص الهيدروكربونات، تقرير الحفر اليومي (DDR / IADC)، مستودعات صهاريج الخام… |
-| `spare_parts` | Equipment and spare parts | *planned* |  |
-| `wells` | Fields, sites, wells and assets | *planned* |  |
-
-## Pharma Mfg (`pharmaceuticals`, industry)
-
-سجلات تشغيل إلكترونية، معايير GMP، ورقابة جودة وتتبع حرج
-
-Turns on: `pharma_manufacturing`, `inventory`, `operations`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `pharma_manufacturing` | Pharmaceutical & Chemical GMP Manufacturing | **active** | سجلات التشغيل الإلكترونية (EBR)، الإفراج الدوائي QP Batch Release، إدارة الحيود والإجراءات التصحيحية (CAPA)، التوقيعات الرقمية 21 CFR… |
-
 ## Pharmacy (`pharmacy`, health)
 
 دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي
@@ -356,26 +109,6 @@ Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `invento
 | `pharmacy` | Pharmacy & Medication Dispensing | **active** | منظومة صيدلانية متكاملة: دليل الأدوية بالاسم العلمي والتجاري، تتبع الصلاحيات والتشغيلات (FEFO)، صرف الروشتات، التأمين الطبي، وسجل… |
 | `prescriptions` | Prescriptions | *planned* |  |
 | `recalls` | Recalled and quarantined medication | *planned* |  |
-
-## Print & Packaging (`printing`, industry)
-
-تذاكر تشغيل، مونتاج، استهلاك أحبار وورق، وهالك تجهيز
-
-Turns on: `printing`, `inventory`, `operations`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `printing` | Printing & Packaging ERP | **active** | تذاكر الشغل والطباعة Job Dockets، تخطيط المونتاج وتوزيع الصفحات Imposition، جدولة ماكينات الطباعة وتغيير الأحبار، تكلفة ساعات التشغيل… |
-
-## Real Estate (`property`, projects)
-
-وحدات، عقود إيجار، تحصيل شيكات، وصيانة وإيرادات صافية
-
-Turns on: `real_estate`, `finance`, `operations`, `helpdesk`. Adapts: `helpdesk`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `real_estate` | Real Estate & Property Management ERP | **active** | محفظة العقارات والوحدات السكنية والتجارية، مصفوفة الشواغر والإشغال، دورة عقود الإيجار، حافظة الشيكات المؤجلة (PDC)، رسوم الصيانة… |
 
 ## Restaurant (`restaurant`, food_hospitality)
 
@@ -398,61 +131,6 @@ Turns on: `restaurant`, `pos`, `inventory`, `finance`. Adapts: `pos`.
 سوبرماركت ومحلات ومعارض: بيع بالباركود والميزان، ومخزون وحسابات
 
 Turns on: `pos`, `inventory`, `sales`, `finance`, `hr`. Adapts: `pos`.
-
-## Salon & Spa (`salon`, services)
-
-مواعيد مصففين، باقات خدمات، وعمولات موظفين ومستهلكات
-
-Turns on: `salon`, `pos`, `finance`, `helpdesk`. Adapts: `helpdesk`, `pos`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `salon` | Salon, Spa & Personal Care Management | **active** | دليل الخدمات وفترات التنفيذ (Duration Matrix)، أجندة مصففي الشعر والغرف، تتبع تركيبات الصبغة وسجل العميلات، محرك عمولات المصففين،… |
-
-## School (`school`, education)
-
-شؤون الطلاب، أقساط، وإيصالات رسوم مدرسية وحافلات نقل
-
-Turns on: `school`, `finance`, `hr`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `enrollment` | Admissions and enrollment | *planned* |  |
-| `exams` | Examinations and grading | *planned* |  |
-| `school` | School & Education Management | **active** | شؤون وقيد الطلاب، إدارة المراحل والفصول، تحصيل الأقساط والمصروفات المجدولة، وإصدار إيصالات السداد الإلكترونية. |
-| `timetable` | Classes and timetable | *planned* |  |
-| `transcripts` | Student transcripts | *planned* |  |
-| `tuition` | Tuition fees and installments | *planned* |  |
-
-## Travel Agency (`travel`, food_hospitality)
-
-برامج سياحية، حجوزات طيران وفنادق، وفواتير موحدة للمجموعات
-
-Turns on: `travel`, `sales`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `travel` | Travel & Tourism Agency Management | **active** | بناء وتصميم البرامج السياحية (Itinerary Builder)، حجوزات الطيران والفنادق ومنافست الركاب، محرك العمولات والهوامش، وخزينة الجوازات… |
-
-## 3PL WMS (`warehousing`, logistics)
-
-مستودعات متعددة العملاء، استلام، وتوزيع حسب مواقع التخزين
-
-Turns on: `wms`, `inventory`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `wms` | 3PL & Warehouse Management System | **active** | إدارة مستودعات العملاء المتعددين وتتبع ملكية المخزون لكل عميل، المواقع التخزينية المرمزة (Zone-Aisle-Rack-Shelf-Bin)، خوارزميات التخزين… |
-
-## Wholesale (`wholesale`, commerce)
-
-أسعار كميات، قوائم أسعار عملاء، تسعير حسب الحجم والخصومات
-
-Turns on: `wholesale`, `inventory`, `sales`, `finance`.
-
-| Module | Name | Status | What it does |
-|---|---|---|---|
-| `wholesale` | Wholesale & Bulk Distribution | **active** | سلالم التسعير الكمي المتدرج، قوائم أسعار العملاء المتعاقد عليها، قيود الائتمان وسقوف المديونية، تكلفة الاستيراد المفرغة (Landed Cost)،… |
 
 ## Platform modules (`app/platform/`)
 

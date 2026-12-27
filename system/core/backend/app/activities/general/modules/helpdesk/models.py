@@ -26,26 +26,6 @@ class HelpdeskOffering(TenantScoped, Base):
     __table_args__ = (CheckConstraint("starting_amount >= 0", name="helpdesk_amount_nonnegative"),
                       CheckConstraint("currency IN ('EGP','USD','EUR','GBP','SAR','AED','QAR')", name="helpdesk_offerings_currency_check"))
 
-# Append-only worksheet snapshots. Source tables and native lifecycle stay intact.
-from sqlalchemy import Integer, UniqueConstraint
-from sqlalchemy.dialects.postgresql import JSONB
-
-class HelpdeskExecutionRevision(TenantScoped, Base):
-    __tablename__ = 'helpdesk_execution_revisions'
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True),primary_key=True)
-    source_module: Mapped[str] = mapped_column(String(32),nullable=False)
-    source_id: Mapped[str] = mapped_column(String(36),nullable=False)
-    revision: Mapped[int] = mapped_column(Integer,nullable=False)
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True),nullable=False)
-    fingerprint: Mapped[str] = mapped_column(String(64),nullable=False)
-    payload: Mapped[dict] = mapped_column(JSONB,nullable=False)
-    resource_labels: Mapped[dict] = mapped_column(JSONB,nullable=False,default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
-    __table_args__ = (UniqueConstraint('tenant_id','source_module','source_id','revision',name='uq_helpdesk_execution_source_revision'),
-                     CheckConstraint('revision > 0',name='helpdesk_execution_positive_revision'),
-                     CheckConstraint("source_module IN ('field_service','real_estate')",name='helpdesk_execution_revisions_source_module_check'))
-
-
 class HelpdeskEnquiry(TenantScoped, Base):
     """A visitor's request for a published service: work intake, never an order.
 
@@ -68,6 +48,8 @@ class HelpdeskEnquiry(TenantScoped, Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="website", server_default=text("'website'"))
     page_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     block_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The piece of work an enquiry became (module, record id, its reference). Nothing fills them since
+    # field_service and real_estate were removed (ADR-023); they stay for the repairs module.
     work_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     work_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     work_reference: Mapped[str | None] = mapped_column(String(32), nullable=True)

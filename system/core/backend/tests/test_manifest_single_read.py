@@ -73,7 +73,7 @@ class ManifestReadOnceTest(unittest.TestCase):
     def test_the_read_is_cached(self):
         first = read_manifests()
         self.assertIs(read_manifests(), first)
-        self.assertGreater(len(first), 100)
+        self.assertGreater(len(first), 60)
 
 
 if __name__ == "__main__":

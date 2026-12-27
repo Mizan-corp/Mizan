@@ -162,7 +162,7 @@ def read_manifests() -> tuple[tuple[Path, dict[str, Any] | None, Exception | Non
     """Every module manifest read and parsed once, in mount order: (folder, data, error).
 
     Both the catalogue (`manifest_index`) and the registry (`discover_modules`) need all of
-    them, and a boot used to read and parse the same 166 files twice, once for each. This is
+    them, and a boot used to read and parse the same files twice, once for each. This is
     the one read. A manifest that will not parse comes back with `data` None and its error,
     so the registry can still report it (registry.errors) and the catalogue can still skip it.
     """
@@ -288,7 +288,7 @@ class ModuleRegistry:
         """Load every module that has a manifest.json (top-level or in an activity folder).
 
         The manifests come from `read_manifests`, the same one read the catalogue uses: this
-        used to parse all 166 files a second time, on every boot."""
+        used to parse them all a second time, on every boot."""
         if self._discovered:
             return self._manifests
 

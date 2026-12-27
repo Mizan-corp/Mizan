@@ -188,16 +188,9 @@ CHECKED_INSIDE = {
 # yet. This list only shrinks (docs/SECURITY_STANDARDS.md §7): lower a count when routes gain a
 # permission, remove the module at 0, and never add a module or raise a count. A new module, a new
 # activity, or a new route in a listed module that checks no permission fails
-# test_every_route_checks_a_permission_or_is_listed.
-PROTOTYPES = {
-    "agency": 13, "agriculture": 12, "banking": 10, "banquet_events": 5, "billing_folio": 5,
-    "construction": 14, "ecommerce": 16, "energy": 12, "events": 11, "field_service": 12,
-    "food_manufacturing": 13, "government": 10, "gym": 16, "hospitality": 13, "hotel_pms": 9,
-    "housekeeping": 7, "insurance": 10, "kitchen_display": 2, "law": 15, "logistics": 18,
-    "manufacturing": 13, "night_audit": 4, "oil_gas": 12, "pharma_manufacturing": 15, "printing": 11,
-    "real_estate": 13, "restaurant": 8, "salon": 11, "school": 7, "services": 9, "travel": 12,
-    "wholesale": 17, "wms": 17,
-}
+# test_every_route_checks_a_permission_or_is_listed. The two left are to be finished; the other 31
+# were removed (ADR-023).
+PROTOTYPES = {"kitchen_display": 2, "restaurant": 8}
 
 # Mounted routes that are not API operations.
 NOT_API_ROUTES = {
@@ -556,7 +549,7 @@ async def test_permission_sweep_and_no_500():
 
 
 @needs_db
-async def test_an_activity_prototype_answers_only_workspaces_that_use_the_activity():
+async def test_an_activitys_module_answers_only_workspaces_that_use_the_activity():
     tid = uuid.uuid4()
     current_tenant_id.set(None)
     async with AsyncSessionLocal() as s:
@@ -565,13 +558,13 @@ async def test_an_activity_prototype_answers_only_workspaces_that_use_the_activi
         await s.commit()
     admin = await _user(tid, "admin")
     async with _client() as c:
-        for path in ("/gym/summary", "/hospitality/summary", "/hospitality/pms/rooms", "/wms/summary"):
+        for path in ("/modules/restaurant/summary", "/modules/restaurant/kitchen-orders", "/pharmacy/summary"):
             r = await c.get(path, headers=admin)
             assert r.status_code == 403 and "غير مفعلة" in r.json()["detail"], (path, r.text)
-        await _set_modules(tid, ["core", "pos", "finance", "hospitality"])
-        # The hotel's sub-modules open with its main module.
-        assert (await c.get("/hospitality/pms/rooms", headers=admin)).status_code == 200
-        assert (await c.get("/gym/summary", headers=admin)).status_code == 403
+        await _set_modules(tid, ["core", "pos", "finance", "batches"])
+        # Any module of the activity opens the one the loader guards (require_activity).
+        assert (await c.get("/pharmacy/summary", headers=admin)).status_code == 200
+        assert (await c.get("/modules/restaurant/summary", headers=admin)).status_code == 403
 
 
 async def _set_modules(tid, modules: list[str]) -> None:

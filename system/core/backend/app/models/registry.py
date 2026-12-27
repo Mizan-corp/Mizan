@@ -73,36 +73,10 @@ def load_all_models() -> None:
     import app.activities.general.modules.inventory.models.warehouse_product_status
     import app.activities.restaurant.modules.kitchen_display.models
     import app.activities.restaurant.modules.restaurant.models
-    import app.activities.school.modules.school.models
     import app.activities.pharmacy.modules.pharmacy.models
     import app.activities.pharmacy.modules.batches.models
-    import app.activities.consulting.modules.services.models
-    import app.activities.wholesale.modules.wholesale.models
-    import app.activities.logistics.modules.logistics.models
-    import app.activities.warehousing.modules.wms.models
-    import app.activities.ecommerce.modules.ecommerce.models
     import app.activities.healthcare.modules.healthcare_clinic.models
     import app.activities.healthcare.models
-    import app.activities.legal.modules.law.models
-    import app.activities.travel.modules.travel.models
-    import app.activities.hotel.modules.hospitality.models
-    import app.activities.gym.modules.gym.models
-    import app.activities.salon.modules.salon.models
-    import app.activities.agency.modules.agency.models
-    import app.activities.maintenance.modules.field_service.models
-    import app.activities.manufacturing.modules.manufacturing.models
-    import app.activities.food.modules.food_manufacturing.models
-    import app.activities.pharmaceuticals.modules.pharma_manufacturing.models
-    import app.activities.printing.modules.printing.models
-    import app.activities.construction.modules.construction.models
-    import app.activities.property.modules.real_estate.models
-    import app.activities.agriculture.modules.agriculture.models
-    import app.activities.energy.modules.energy.models
-    import app.activities.banking.modules.banking.models
-    import app.activities.insurance.modules.insurance.models
-    import app.activities.government.modules.government.models
-    import app.activities.entertainment.modules.events.models
-    import app.activities.petroleum.modules.oil_gas.models
     import app.activities.general.modules.storefront.models
     import app.integrations.pos_hardware.models
     import app.integrations.whatsapp_gateway.models  # whatsapp_message_log

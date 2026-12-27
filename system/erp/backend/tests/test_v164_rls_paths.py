@@ -107,7 +107,7 @@ async def test_a_bound_transaction_runs_as_the_app_role_with_rls_on_every_v164_t
     async with AsyncSessionLocal() as s:
         existing = (await s.execute(text("SELECT t FROM unnest(CAST(:ts AS text[])) AS t"
                                          " WHERE to_regclass('public.' || t) IS NOT NULL"), {"ts": tables})).scalars().all()
-        assert len(existing) >= 290
+        assert len(existing) >= 160  # v164 also names the prototypes' tables, which a new database never had (ADR-023)
         login, superuser = (await s.execute(text(
             "SELECT current_user, rolsuper FROM pg_roles WHERE rolname = current_user"))).one()
         assert superuser, "CI logs in as a superuser, as the server's API does"

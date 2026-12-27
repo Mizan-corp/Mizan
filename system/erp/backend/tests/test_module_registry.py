@@ -39,11 +39,10 @@ def test_every_module_router_is_served():
 
 def test_industry_routes_are_guarded_by_their_module():
     # Before the single loader, these were also served without the module guard under
-    # /restaurant, /school and /services.
+    # /restaurant.
     paths = {p for _, p in _routes(app.router)}
-    for prefix in ("/restaurant/", "/school/", "/services/"):
-        assert not [p for p in paths if p.startswith(prefix)], prefix
-    for module_id in ("restaurant", "kitchen_display", "school", "services"):
+    assert not [p for p in paths if p.startswith("/restaurant/")]
+    for module_id in ("restaurant", "kitchen_display"):
         router = registry.get_routers()[module_id]
         assert router.prefix.startswith("/modules/"), module_id
         assert router.dependencies, f"{module_id} has no module guard"
@@ -200,7 +199,9 @@ def test_activity_folders_match_their_ids():
     for f in (APP / "activities").glob("*/activity.json"):
         assert json.loads(f.read_text(encoding="utf-8"))["id"] == f.parent.name, f
     for folder in ACTIVITIES.iterdir():
-        if folder.is_dir() and not folder.name.startswith(("_", ".")):
+        # Git leaves a removed activity's folder in a checkout that ran it: only bytecode in it.
+        left = any(p.is_file() and "__pycache__" not in p.parts for p in folder.rglob("*"))
+        if left and folder.is_dir() and not folder.name.startswith(("_", ".")):
             assert (folder / "activity.json").is_file(), f"activities/{folder.name} has no activity.json"
 
 
@@ -262,10 +263,8 @@ def test_legacy_ids_point_to_current_modules():
     for old, new in legacy_ids().items():
         assert old not in current, old
         assert new in current, f"{old} -> {new}"
-    assert canonical_modules(["prn", "printing", "retail-pos", "pos", "cst"]) == ["printing", "pos", "construction"]
-    assert canonical_modules(["hlt_pharmacy", "hot_pms", "hlt_emr"]) == ["hospital_pharmacy", "hotel_pms", "emr"]
-    from app.catalog import canonical_activity
-    assert canonical_activity("oil_gas") == "petroleum" and canonical_activity("retail") == "retail"
+    assert canonical_modules(["clinic", "healthcare_clinic", "retail-pos", "pos"]) == ["healthcare_clinic", "pos"]
+    assert canonical_modules(["hlt_pharmacy", "hlt_emr"]) == ["hospital_pharmacy", "emr"]
 
 
 def test_frontend_mirrors_the_backend_layout():
@@ -340,15 +339,13 @@ def test_the_written_standard_covers_the_template():
 
 def test_demo_catalogue_follows_the_activity():
     # Activities without a catalogue used to get the plumbing one (a pharmacy full of taps).
-    from app.activities.consulting.seed import CATALOG as consulting
     from app.activities.healthcare.seed import CATALOG as healthcare
     from app.activities.pharmacy.seed import CATALOG as pharmacy
     from app.activities.retail.seed import CATALOG as retail
     from app.framework.demo import catalog_for
 
     assert catalog_for("pharmacy") == pharmacy != healthcare  # its own drugs, with their details
-    assert catalog_for("consulting") == consulting and catalog_for("services") == consulting
-    assert catalog_for("gym") == retail and catalog_for("petroleum") == retail
+    assert catalog_for("general") == retail  # none of its own
     assert catalog_for("plumbing") != retail
 
 
@@ -363,7 +360,7 @@ async def test_new_workspaces_get_their_activitys_demo_data():
     await engine.dispose()
     created = []
     try:
-        for sector, item in (("healthcare", "باراسيتامول"), ("gym", "أرز مصري")):
+        for sector, item in (("healthcare", "باراسيتامول"), ("restaurant", "بيتزا مارجريتا")):
             async with AsyncSessionLocal() as db:
                 tenant, _ = await create_workspace(
                     db, name=f"Demo {sector} {uuid.uuid4().hex[:6]}", sector=sector, scale="small",

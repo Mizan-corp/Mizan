@@ -10,7 +10,6 @@ from sqlalchemy.exc import IntegrityError
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.models import Tenant
 from app.activities.pharmacy.modules.pharmacy.models import PharmacyPrescription
-from app.activities.school.modules.school.models import SchoolStudent
 
 from main import app  # noqa: F401  (registers every model)
 
@@ -18,7 +17,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATA
 
 # Unique indexes on workspace tables that deliberately don't include tenant_id.
 GLOBAL_BY_DESIGN = {
-    "ecom_abandoned_carts",       # cart_token: random
+    "ecom_abandoned_carts",       # cart_token: random; no code left, an upgraded database keeps the table (ADR-023)
     "tenant_billing_invoices",    # invoice_ref: the platform's own numbering (Paymob callbacks)
     "hr_attendance",              # (employee_id, work_date): the employee is the workspace's
     "hr_payroll",                 # (employee_id, month)
@@ -50,8 +49,8 @@ async def _tenant(session) -> uuid.UUID:
     return tid
 
 
-def _student(tid, code):
-    return SchoolStudent(tenant_id=tid, code=code, name="طالب", grade="1", parent_phone="0100")
+def _prescription(tid, code):
+    return PharmacyPrescription(tenant_id=tid, rx_number=code, patient_name="م", doctor_name="د")
 
 
 async def test_two_workspaces_can_use_the_same_codes():
@@ -60,16 +59,12 @@ async def test_two_workspaces_can_use_the_same_codes():
         await s.commit()
     try:
         async with AsyncSessionLocal() as s:
-            s.add_all([
-                _student(a, "STU-1001"), _student(b, "STU-1001"),
-                PharmacyPrescription(tenant_id=a, rx_number="RX-0001", patient_name="م", doctor_name="د"),
-                PharmacyPrescription(tenant_id=b, rx_number="RX-0001", patient_name="م", doctor_name="د"),
-            ])
+            s.add_all([_prescription(a, "RX-0001"), _prescription(b, "RX-0001")])
             await s.commit()
 
         # Still unique inside one workspace.
         async with AsyncSessionLocal() as s:
-            s.add(_student(a, "STU-1001"))
+            s.add(_prescription(a, "RX-0001"))
             with pytest.raises(IntegrityError):
                 await s.commit()
     finally:

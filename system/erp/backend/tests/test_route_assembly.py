@@ -69,7 +69,7 @@ class RouterListTest(unittest.TestCase):
         gathered = FastAPI()
         gathered.include_router(aggregate)
         self.assertEqual(direct, _table(gathered))
-        self.assertGreater(len(direct), 800)
+        self.assertGreater(len(direct), 600)
 
     def test_the_app_mounts_the_list_in_order(self):
         """main.app mounts the list, in the list's order (its own /, /version and /health come after)."""

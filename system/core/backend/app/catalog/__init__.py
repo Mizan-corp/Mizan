@@ -74,9 +74,16 @@ def canonical_module(module_id: str) -> str:
     return legacy_ids().get(module_id, module_id)
 
 
+@lru_cache(maxsize=1)
+def removed_modules() -> frozenset[str]:
+    """Modules that no longer exist, under every id they had (ADR-023). A stored list may still
+    name one: a licence issued earlier, a restored backup, a developer's activity."""
+    return frozenset(json.loads((CATALOG_DIR / "legacy_ids.json").read_text(encoding="utf-8"))["removed_modules"])
+
+
 def canonical_modules(module_ids: list[str]) -> list[str]:
-    """Current ids, in order, without duplicates."""
-    return list(dict.fromkeys(canonical_module(m) for m in module_ids))
+    """Current ids, in order, without duplicates; modules that no longer exist are left out."""
+    return list(dict.fromkeys(canonical_module(m) for m in module_ids if m not in removed_modules()))
 
 
 @lru_cache(maxsize=1)

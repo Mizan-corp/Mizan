@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.catalog import activities, canonical_modules, family_of
+from app.catalog import activities, canonical_modules, family_of, removed_modules
 from app.db.base import Base
 from app.framework import variants
 from app.platform.tenancy.context import TenantScoped
@@ -239,6 +239,8 @@ async def purge_due(db: AsyncSession) -> int:
         "SELECT id, tenant_id, module_id FROM module_retention WHERE mode = 'kept' AND purge_after < now()"
     ))).all()
     for rid, tid, mid in due:
+        if mid in removed_modules():  # no models to find its rows by: never recorded as purged
+            continue
         await bind_tenant(db, tid)
         active = await db.scalar(text("SELECT active_modules FROM tenants WHERE id = :t"), {"t": tid}) or []
         if mid not in active:  # reinstalled meanwhile: nothing to purge

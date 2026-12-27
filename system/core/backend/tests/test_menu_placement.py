@@ -64,7 +64,7 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual([g["id"] for g in out["menu"]].count(screens.FALLBACK_GROUP[0]), 1)
 
     def test_no_screen_appears_twice_and_no_path_repeats(self):
-        for activity in (None, "general", "retail", "maintenance", "salon"):
+        for activity in (None, "general", "retail", "electronics", "restaurant"):
             out = screens.resolve({}, activity, "owner", ALL, _modules())
             paths = _paths(out)
             self.assertEqual(len(paths), len(set(paths)), activity)
@@ -102,7 +102,7 @@ class EnglishLabelTests(unittest.TestCase):
     it, and the app shows that in English mode. Nothing is translated on the way."""
 
     def test_every_group_item_and_screen_of_a_shipped_menu_carries_its_english(self):
-        for activity in (None, "general", "retail", "maintenance", "salon", "pharmacy"):
+        for activity in (None, "general", "retail", "electronics", "restaurant", "pharmacy"):
             for role in ("owner", "cashier"):
                 out = screens.resolve({}, activity, role, ALL, _modules())
                 for g in out["menu"]:

@@ -112,13 +112,13 @@ class KitPagesPrintTheirTitleOnce(unittest.TestCase):
                 "logo": {"kind": "name", "style": "cairo"},
                 "colors": {"primary": "#B3412A", "dark": "#2B1712", "background": "#FBEDE8", "card": "#FFFFFF",
                            "foreground": "#1A1A1A"},
-                "languages": list(languages), "activity": "maintenance",
+                "languages": list(languages), "activity": "electronics",
                 "sells": {"products": True, "services": True, "track": True, "accounts": True}}
 
     def test_no_kit_page_prints_its_title_twice(self):
         facts = {"has_inventory": True, "has_helpdesk": True, "has_tracking": True, "categories": [{"id": "c1", "name": "لابتوبات"}]}
         for languages in (("ar",), ("en",), ("ar", "en")):
-            pages, _ = kit.build_pages(self.answers(languages), site_kit("maintenance"), facts)
+            pages, _ = kit.build_pages(self.answers(languages), site_kit("electronics"), facts)
             for page in pages:
                 with self.subTest(languages=languages, role=page["role"]):
                     self.assertTrue(_no_duplicate_title(page["tree"]))
@@ -133,7 +133,7 @@ class KitPagesPrintTheirTitleOnce(unittest.TestCase):
         self.assertFalse(_no_duplicate_title(old))
 
     def test_the_header_carries_the_english_name_from_the_name_step(self):
-        copy = site_kit("maintenance")
+        copy = site_kit("electronics")
         header = kit.build_settings(self.answers(), copy, ["home"], {"categories": []})["header"]
         self.assertEqual((header["brand"], header["brand_labels"]), ("وريا", {"en": "Wirya"}))
         same = dict(self.answers(), name={"ar": "Wirya", "en": "Wirya"})

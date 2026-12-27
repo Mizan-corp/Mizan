@@ -503,7 +503,7 @@ async def test_an_activity_change_counts_only_the_workspaces_rows():
     counts = []
     for rls in (True, False):
         async with _bound(a, rls) as s:
-            out = await preview(s, await s.get(Tenant, a.tid), "salon")
+            out = await preview(s, await s.get(Tenant, a.tid), "retail")
             counts.append({m["id"]: m["rows"] for m in out["data"]})
     assert counts[0] and counts[0] == counts[1]
 

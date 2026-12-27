@@ -13,6 +13,8 @@ from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 
+from app.catalog import canonical_activity
+
 SCHEMA = "mizan.site-kit.experimental.v0"
 FALLBACK = "general"
 ACTIVITIES_DIR = Path(__file__).resolve().parents[3] / "activities"
@@ -104,7 +106,10 @@ def _load(activity: str) -> dict:
 
 
 def site_kit(activity: str | None) -> dict:
-    """The activity's copy, or `general`'s when the activity ships none."""
+    """The activity's copy (a removed activity's: that of the one it became), or `general`'s when
+    the activity ships none."""
+    if isinstance(activity, str):
+        activity = canonical_activity(activity)
     if isinstance(activity, str) and _ACTIVITY.fullmatch(activity) and (ACTIVITIES_DIR / activity / "site_kit.json").is_file():
         return deepcopy(_load(activity))
     return deepcopy(_load(FALLBACK))

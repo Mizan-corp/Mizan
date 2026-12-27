@@ -77,9 +77,9 @@ async def test_permissions_say_which_belong_to_installed_modules_and_are_named_i
     for pid in ("pos", "inventory", "finance", "users", "settings", "reports"):
         assert perms[pid]["installed"] is True, pid
     # Other activities' modules.
-    for pid in ("mfg.view", "fod.view", "phm.view", "prn.view", "clinic", "helpdesk:view"):
+    for pid in ("clinic", "helpdesk:view"):
         assert perms[pid]["installed"] is False, pid
-    assert perms["mfg.orders.create"]["name_en"] == "Create production orders"
+    assert perms["helpdesk:manage"]["name_en"] == "Manage service offerings"
     assert all(p["name"] and p["name_en"] for p in perms.values())
 
 
