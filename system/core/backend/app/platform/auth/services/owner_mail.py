@@ -357,6 +357,6 @@ async def send_once(db: AsyncSession, owner, kind: str, ref: str, subject: str, 
     if not result.get("ok"):  # forget it, so the next run tries again
         await db.execute(delete(OwnerEmailLog).where(OwnerEmailLog.id == log_id))
         await db.commit()
-        logger.warning("%s %s to %s failed: %s", kind, ref, owner.email, result.get("error"))
+        logger.warning("%s %s to %s failed: %s", kind, ref, mask(owner.email), result.get("error"))
         return False
     return True
