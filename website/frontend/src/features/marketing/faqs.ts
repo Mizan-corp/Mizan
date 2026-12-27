@@ -12,10 +12,10 @@ export const HOME_FAQS: Faq[] = [
     aAr: "إذا انقطع الإنترنت عند الدفع، تُحفظ الفاتورة على الجهاز وتُرسل تلقائيًا فور عودة الاتصال، دون أن تتكرر. وإذا كان الإنترنت عندك غير مستقر دائمًا، يمكن تشغيل ميزان بالكامل على جهاز واحد أو على شبكة المحل بدون إنترنت.",
   },
   {
-    qEn: "Does Mizan work with ordinary receipt printers and barcode scanners?",
-    qAr: "هل يدعم النظام طابعات الإيصالات الحرارية وقوارئ الباركود المتوفرة بالمحل؟",
-    aEn: "Yes. Mizan prints receipts on any thermal printer installed on the computer, 80mm or 58mm wide, works with wired and wireless barcode scanners, and in retail reads the barcode labels that weighing scales print. No special hardware needed.",
-    aAr: "نعم. يطبع ميزان الإيصالات على أي طابعة حرارية معرّفة على الجهاز بعرض 80 مم أو 58 مم، ويعمل مع قارئات الباركود السلكية واللاسلكية، ويقرأ في محلات التجزئة ملصقات الباركود التي تطبعها موازين الوزن. لا يحتاج أجهزة خاصة.",
+    qEn: "Does Mizan work with the printers and barcode scanners I already have?",
+    qAr: "هل يعمل ميزان مع الطابعات وقارئات الباركود المتوفرة بالمحل؟",
+    aEn: "Barcode scanners, wired or wireless, work as they are, and in retail Mizan reads the barcode labels that weighing scales print. Invoices print from the browser on any printer installed on the computer, laid out for A4 paper; there is no layout for receipt rolls.",
+    aAr: "قارئات الباركود السلكية واللاسلكية تعمل كما هي، ويقرأ ميزان في محلات التجزئة ملصقات الباركود التي تطبعها موازين الوزن. وتُطبع الفواتير من المتصفح على أي طابعة معرّفة على الجهاز بتصميم لورق A4؛ ولا يوجد تصميم لورق الإيصالات الحراري.",
   },
   {
     qEn: "Can I turn on only the modules my business needs?",

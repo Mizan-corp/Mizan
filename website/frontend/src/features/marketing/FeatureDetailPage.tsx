@@ -152,7 +152,7 @@ export default function FeatureDetailPage() {
       icon: RefreshCw,
       titleAr: "الربط المباشر مع نقاط البيع",
       titleEn: "Instant Cashier Sync",
-      descAr: "حسم فوري للأرصدة مع كل فاتورة بيع صادرة، وتحديث لحظي لدفتر المخزن بدون تأخير أو أخطاء بشرية.",
+      descAr: "حسم فوري للأرصدة مع كل فاتورة بيع صادرة، وتحديث دفتر المخزن مع كل عملية.",
       descEn: "Stock leaves the branch's warehouse the moment the till confirms the sale.",
     },
     {
@@ -160,7 +160,7 @@ export default function FeatureDetailPage() {
       icon: Bell,
       titleAr: "حد الطلب واقتراحات الشراء",
       titleEn: "Reorder levels & suggestions",
-      descAr: "تنبيهات استباقية بالكميات المنخفضة، وتحليل معدلات الاستهلاك، وتوليد أوامر شراء مؤتمتة للموردين.",
+      descAr: "تنبيه عند وصول الصنف إلى حد إعادة الطلب، واقتراحات شراء تحوّلها إلى أوامر للموردين.",
       descEn: "Alerts when an item reaches its reorder level, and purchase suggestions to turn into supplier orders.",
     },
   ];
@@ -246,7 +246,7 @@ export default function FeatureDetailPage() {
                       {isAr ? "المرونة والتحكم" : "Flexibility & Control"}
                     </span>
                     <span className="font-display text-lg font-normal text-white">
-                      {isAr ? "جاهزية فورية لآلاف الأصناف والباركود" : "Enterprise Grade WMS Architecture"}
+                      {isAr ? "رصيد كل صنف في كل مخزن" : "Every item's stock in every warehouse"}
                     </span>
                   </div>
                 </div>
@@ -418,8 +418,8 @@ export default function FeatureDetailPage() {
             {/* Bottom Mockup Status Footer */}
             <div className="flex flex-wrap items-center justify-between pt-4 border-t border-[#E7D6C1] text-xs text-[#77716E]">
               <div className="flex items-center gap-2">
-                <span className="size-2 rounded-full bg-[#27835C] animate-pulse" />
-                <span>{isAr ? "المزامنة اللحظية مفعلة عبر المستودعات" : "Multi-warehouse real-time sync active"}</span>
+                <span className="size-2 rounded-full bg-[#B86B76]" />
+                <span>{isAr ? "بيانات توضيحية" : "Sample data"}</span>
               </div>
               <div className="font-mono text-[11px]">
                 {isAr ? "إجمالي الأصناف النشطة: 842 صنف" : "Total active SKUs: 842 items"}
@@ -435,8 +435,8 @@ export default function FeatureDetailPage() {
               </h2>
               <p className="mx-auto max-w-xl text-xs sm:text-sm text-[#77716E]">
                 {isAr
-                  ? "ثلاث خطوات محكمة تضمن انسيابية البضائع وحماية رأس المال العامل"
-                  : "Three synchronized steps engineered to maximize inventory throughput"}
+                  ? "ثلاث خطوات، من تعريف الأصناف إلى إعادة طلبها"
+                  : "Three steps, from setting up your items to reordering them"}
               </p>
             </div>
 
@@ -481,7 +481,7 @@ export default function FeatureDetailPage() {
               </h2>
               <p className="text-xs sm:text-sm text-[#E7D6C1] leading-relaxed">
                 {isAr
-                  ? "ابدأ اليوم تجربة ميزان المجانية واختبر المزامنة الفورية لنقاط البيع والمخازن مع دعم كامل لأجهزة الباركود والطباعة الحرارية."
+                  ? "ابدأ اليوم تجربة ميزان المجانية وشاهد المخزون يتحدّث مع كل بيعة، وتنبيهات إعادة الطلب، وفواتير تُحفظ عند انقطاع الإنترنت."
                   : "Start your free trial: stock that follows every sale, reorder alerts, and sales kept when the internet drops."}
               </p>
               <div className="pt-2 flex flex-wrap justify-center gap-4">

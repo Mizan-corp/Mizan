@@ -178,11 +178,11 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
             mobileTab === "receipt" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground"
           }`}
         >
-          الإيصال الحراري (80mm) {isPrinted && <Check className="inline h-3.5 w-3.5 ms-1 text-success" />}
+          الإيصال {isPrinted && <Check className="inline h-3.5 w-3.5 ms-1 text-success" />}
         </button>
       </div>
 
-      {/* Grid: POS Cart Lines vs Live Thermal Receipt */}
+      {/* Grid: POS Cart Lines vs Receipt */}
       <div className={`grid grid-cols-1 ${compact ? "lg:grid-cols-1" : "lg:grid-cols-12"} divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-border`}>
         {/* Left: Cart Table / Item List */}
         <div className={`${mobileTab === "cart" ? "block" : "hidden"} lg:block ${compact ? "p-4 space-y-3" : "lg:col-span-7 p-4 sm:p-5 space-y-3"}`}>
@@ -267,11 +267,11 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
           </div>
         </div>
 
-        {/* Right: Actual Thermal Receipt Slip Preview (80mm) */}
+        {/* Right: Receipt Preview */}
         <div className={`${mobileTab === "receipt" ? "block" : "hidden"} lg:block ${compact ? "p-4 bg-muted/20" : "lg:col-span-5 p-4 sm:p-5 bg-muted/20 space-y-3"}`}>
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-muted-foreground">
-              معاينة الإيصال الحراري (80mm)
+              معاينة الإيصال
             </span>
             {isPrinted ? (
               <Badge variant="outline" className="border-success/40 text-success bg-success/10 text-xs">

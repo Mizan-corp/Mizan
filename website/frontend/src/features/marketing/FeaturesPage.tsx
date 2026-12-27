@@ -33,8 +33,8 @@ export default function FeaturesPage() {
       id: "finance",
       titleAr: "إدارة مالية متقدمة",
       titleEn: "Advanced Financial Management",
-      descAr: "شجرة حسابات موحدة، قيود يومية تلقائية، تسوية بنكية آلية، وميزان مراجعة وتقارير أرباح وخسائر لحظية.",
-      descEn: "Unified chart of accounts, automated journal entries, bank reconciliation, balance sheet, and live P&L reports.",
+      descAr: "شجرة حسابات موحدة، قيود يومية تلقائية، خزائن ومحافظ، وميزان مراجعة وتقارير أرباح وخسائر.",
+      descEn: "Unified chart of accounts, automated journal entries, safes and wallets, balance sheet, and P&L reports.",
       icon: BarChart3,
       badge: "Accounting",
       itemsAr: [
@@ -54,18 +54,18 @@ export default function FeaturesPage() {
       id: "sales",
       titleAr: "إدارة المبيعات ونقاط البيع",
       titleEn: "Sales & Fast POS Terminal",
-      descAr: "فواتير بضريبة القيمة المضافة، قراءة باركود سريعة، طباعة إيصالات حرارية، الدفع بأكثر من طريقة، وحفظ الفاتورة على الجهاز إذا انقطع الإنترنت.",
-      descEn: "Invoices with VAT, fast barcode scanning, thermal receipts, split payments, and sales kept on the device if the internet drops.",
+      descAr: "فواتير بضريبة القيمة المضافة، قراءة باركود سريعة، طباعة الفواتير، الدفع بأكثر من طريقة، وحفظ الفاتورة على الجهاز إذا انقطع الإنترنت.",
+      descEn: "Invoices with VAT, fast barcode scanning, printed invoices, split payments, and sales kept on the device if the internet drops.",
       icon: ShoppingCart,
       badge: "Sales & POS",
       itemsAr: [
-        "دعم قارئات الباركود وطابعات 80mm/58mm",
+        "قارئات الباركود السلكية واللاسلكية",
         "تعليق واستئناف الفواتير بسلاسة",
         "تقفيل الوردية ومطابقة نقد الدرج",
         "الخصومات، وعروض الأسعار التي تتحول إلى فواتير",
       ],
       itemsEn: [
-        "80mm/58mm thermal receipts and barcode scanners",
+        "Wired and wireless barcode scanners",
         "Seamless bill holding and resume",
         "Shift close with a drawer count",
         "Discounts, and quotations that become invoices",
@@ -104,7 +104,7 @@ export default function FeaturesPage() {
         "رصيد كل صنف في كل مخزن لحظيًا",
         "التشغيلات وتواريخ الصلاحية للبضاعة الواردة",
         "أذون الصرف والإضافة والتحويلات المخزنية",
-        "معالجة الهالك والتوالف بدقة تامة",
+        "تسجيل الهالك والتوالف",
       ],
       itemsEn: [
         "Live stock of every item in every warehouse",
@@ -259,8 +259,8 @@ export default function FeaturesPage() {
               </h2>
               <p className="text-xs sm:text-sm text-[#77716E] leading-relaxed">
                 {isAr
-                  ? "لوحات بيانية تفاعلية تكشف لك في ثوانٍ معدل الربحية الحقيقي، الأصناف الأكثر مبيعاً، ومعدلات دوران المخزون دون انتظار محاسب أو نهاية الشهر."
-                  : "Interactive analytical views showing true profit margins, fastest selling SKUs, and inventory turnover in real-time."}
+                  ? "تقارير تعرض أرباحك والأصناف الأكثر مبيعًا وأعمار ديون العملاء، دون انتظار نهاية الشهر."
+                  : "Reports of your profit, best-selling items and customer debt aging, without waiting for the end of the month."}
               </p>
             </div>
 
@@ -270,27 +270,30 @@ export default function FeaturesPage() {
                 <div className="p-2">
                   <div className="text-xs text-[#77716E]">{isAr ? "صافي أرباح الشهر" : "Net Profit"}</div>
                   <div className="text-lg sm:text-xl font-bold font-mono text-[#27835C] mt-1">EGP 342,850</div>
-                  <div className="text-[10px] text-[#27835C]">↑ 18.4% vs last mo</div>
+                  <div className="text-[10px] text-[#27835C]">{isAr ? "هذا الشهر" : "This month"}</div>
                 </div>
 
                 <div className="p-2">
-                  <div className="text-xs text-[#77716E]">{isAr ? "معدل دوران المخزون" : "Turnover Rate"}</div>
-                  <div className="text-lg sm:text-xl font-bold font-mono text-[#262321] mt-1">4.2x / yr</div>
-                  <div className="text-[10px] text-[#77716E]">Healthy velocity</div>
+                  <div className="text-xs text-[#77716E]">{isAr ? "إجمالي المبيعات" : "Total Sales"}</div>
+                  <div className="text-lg sm:text-xl font-bold font-mono text-[#262321] mt-1">EGP 1,284,300</div>
+                  <div className="text-[10px] text-[#77716E]">{isAr ? "هذا الشهر" : "This month"}</div>
                 </div>
 
                 <div className="p-2">
-                  <div className="text-xs text-[#77716E]">{isAr ? "نسبة التحصيل النقدي" : "Cash Collection"}</div>
-                  <div className="text-lg sm:text-xl font-bold font-mono text-[#651E2C] mt-1">94.8%</div>
-                  <div className="text-[10px] text-[#77716E]">Low aging debt</div>
+                  <div className="text-xs text-[#77716E]">{isAr ? "ديون العملاء" : "Customer Debts"}</div>
+                  <div className="text-lg sm:text-xl font-bold font-mono text-[#651E2C] mt-1">EGP 96,400</div>
+                  <div className="text-[10px] text-[#77716E]">{isAr ? "حسب عمر الدين" : "By age of debt"}</div>
                 </div>
 
                 <div className="p-2">
-                  <div className="text-xs text-[#77716E]">{isAr ? "متوسط زمن الفاتورة" : "Avg Checkout"}</div>
-                  <div className="text-lg sm:text-xl font-bold font-mono text-[#262321] mt-1">1.8 sec</div>
-                  <div className="text-[10px] text-[#27835C]">Zero queues</div>
+                  <div className="text-xs text-[#77716E]">{isAr ? "أصناف عند حد الطلب" : "Items to Reorder"}</div>
+                  <div className="text-lg sm:text-xl font-bold font-mono text-[#262321] mt-1">12</div>
+                  <div className="text-[10px] text-[#77716E]">{isAr ? "تنبيه تلقائي" : "Alerted automatically"}</div>
                 </div>
               </div>
+              <p className="text-center text-[11px] text-[#77716E]">
+                {isAr ? "أرقام توضيحية لشكل التقارير" : "Sample numbers, to show what the reports look like"}
+              </p>
             </div>
           </div>
         </div>

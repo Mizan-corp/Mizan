@@ -126,13 +126,13 @@ const STATIC_PAGES: StaticPage[] = [
     ar: {
       title: "إدارة المخازن والمستودعات في ميزان | ميزان ERP",
       description:
-        "تابع أرصدة الأصناف في كل مستودع لحظيًا، مع تنبيهات النواقص والوحدات المركبة (كرتونة، شيكارة، متر) والتحويل بين الفروع في برنامج ميزان.",
+        "تابع أرصدة الأصناف في كل مستودع لحظيًا، مع تنبيهات النواقص وتواريخ الصلاحية والتحويل بين الفروع في برنامج ميزان.",
       crumb: "إدارة المخزون",
     },
     en: {
       title: "Inventory and Warehouse Management in Mizan",
       description:
-        "Live stock levels in every warehouse, low-stock alerts, compound units (carton, bag, metre) and transfers between branches, in Mizan.",
+        "Live stock levels in every warehouse, low-stock alerts, expiry dates and transfers between branches, in Mizan.",
       crumb: "Inventory",
     },
   },
@@ -237,7 +237,7 @@ const STATIC_PAGES: StaticPage[] = [
     module: `${M}/BlogPage.tsx`,
     ar: {
       title: "مدونة ميزان | مقالات عن الأنظمة والكاشير والمحاسبة",
-      description: "مقالات من فريق ميزان عن بناء أنظمة إدارة الأعمال: الكاشير بدون إنترنت، طباعة الإيصالات، عزل بيانات المنشآت، والأنظمة المعيارية.",
+      description: "مقالات من فريق ميزان عن بناء أنظمة إدارة الأعمال: الكاشير بدون إنترنت، عزل بيانات المنشآت، والأنظمة المعيارية.",
       crumb: "المدونة",
     },
   },

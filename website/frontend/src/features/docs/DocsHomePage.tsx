@@ -44,8 +44,8 @@ export default function DocsHomePage() {
       titleEn: "Quick Start",
       icon: Zap,
       href: "/docs/introduction",
-      descAr: "دليل عملي لتشغيل أول نقطة بيع، إضافة الأصناف، وإصدار الفواتير في 10 دقائق.",
-      descEn: "Step-by-step setup to register your store and process your first cashier sale in 10 minutes.",
+      descAr: "دليل عملي لتشغيل أول نقطة بيع، إضافة الأصناف، وإصدار الفواتير.",
+      descEn: "Step-by-step setup to register your store and process your first cashier sale.",
     },
   ];
 

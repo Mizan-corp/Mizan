@@ -41,8 +41,8 @@ export const BLOG_POSTS: BlogPost[] = [
     date: "28 أكتوبر 2026",
     published: "2026-10-28",
     author: {
-      name: "فريق هندسة النواة",
-      role: "Core Architecture Team",
+      name: "ميزان",
+      role: "Mizan ERP",
       avatar: "/assets/marketing/avatar-1.webp",
     },
     content: {
@@ -60,7 +60,7 @@ export const BLOG_POSTS: BlogPost[] = [
             "عند وصول أي طلب إلى واجهة FastAPI، يقوم وسيط المصادقة باستخراج tenant_id الموثق من توكن الـ JWT، ثم يرسل أمراً فورياً لجلسة قاعدة البيانات قبل تنفيذ أي استعلام:",
           codeBlock: {
             lang: "sql",
-            code: "-- ضبط معرف المنشأة الحالية في متغير الجلسة\nSET LOCAL app.current_tenant_id = 'c935140b-71a2-4c28-9bc3-7a9120489912';\n\n-- الآن، حتى لو قام المطور بكتابة SELECT * FROM products بدون WHERE،\n-- فإن المحرك يطبق السياسة تلقائياً ويعيد فقط منتجات هذه المنشأة!\nSELECT id, name, price FROM products;",
+            code: "-- ضبط معرف المنشأة الحالية في متغير الجلسة\nSET LOCAL app.tenant_id = 'c935140b-71a2-4c28-9bc3-7a9120489912';\n\n-- الآن، حتى لو قام المطور بكتابة SELECT * FROM products بدون WHERE،\n-- فإن المحرك يطبق السياسة تلقائياً ويعيد فقط منتجات هذه المنشأة!\nSELECT id, name, price FROM products;",
           },
         },
         {
@@ -86,8 +86,8 @@ export const BLOG_POSTS: BlogPost[] = [
     date: "19 أكتوبر 2026",
     published: "2026-10-19",
     author: {
-      name: "مستشار حلول الأعمال",
-      role: "Enterprise Solutions Consultant",
+      name: "ميزان",
+      role: "Mizan ERP",
       avatar: "/assets/marketing/avatar-3.webp",
     },
     content: {
@@ -121,8 +121,8 @@ export const BLOG_POSTS: BlogPost[] = [
     date: "12 أكتوبر 2026",
     published: "2026-10-12",
     author: {
-      name: "مهندس أداء النظم",
-      role: "Performance Engineering",
+      name: "ميزان",
+      role: "Mizan ERP",
       avatar: "/assets/marketing/avatar-4.webp",
     },
     content: {

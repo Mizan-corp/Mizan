@@ -180,8 +180,8 @@ export default function BlogPostPage() {
               <p className="text-xs text-[#B86B76] font-mono">{post.author.role}</p>
               <p className="text-xs text-[#77716E] pt-1 leading-relaxed">
                 {isAr
-                  ? "الفريق الذي يبني سحابة ميزان وعزل بياناتها في PostgreSQL ونقطة البيع."
-                  : "The team that builds Mizan's cloud, its data isolation in PostgreSQL, and its point of sale."}
+                  ? "مقالات عن طريقة بناء ميزان: عزل البيانات في PostgreSQL، ونقطة البيع، والوحدات."
+                  : "Articles on how Mizan is built: data isolation in PostgreSQL, the point of sale, and its modules."}
               </p>
             </div>
           </div>

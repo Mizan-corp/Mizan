@@ -22,7 +22,7 @@ export default function BlogPage() {
   const categories = [
     { id: "all", labelAr: "كافة المقالات", labelEn: "All Essays" },
     { id: "engineering", labelAr: "هندسة النظم وPostgreSQL", labelEn: "Systems & PostgreSQL" },
-    { id: "hardware", labelAr: "العتاد وأجهزة الكاشير", labelEn: "POS Hardware & Thermal" },
+    { id: "hardware", labelAr: "العتاد وأجهزة الكاشير", labelEn: "POS Hardware" },
     { id: "accounting", labelAr: "التكامل المالي والـ ERP", labelEn: "Ledger & Financial ERP" },
     { id: "retail", labelAr: "سرعة التجزئة والعمليات", labelEn: "Retail Velocity" },
   ];
@@ -65,8 +65,8 @@ export default function BlogPage() {
 
             <p className="mx-auto max-w-2xl text-base text-[#77716E] font-body leading-relaxed">
               {isAr
-                ? "شروحات تقنية معمقة، استعراض لأسرار PostgreSQL Row-Level Security، بروتوكولات الطباعة الحرارية، وتجارب حية من قلب المنشآت."
-                : "Deep technical articles on transactional isolation, offline-first cashier protocols, hardware ESC/POS pulses, and ERP architecture."}
+                ? "شروحات عن عزل بيانات المنشآت في PostgreSQL، والكاشير عند انقطاع الإنترنت، والأنظمة المعيارية."
+                : "Articles on keeping each business's data apart, the till when the internet drops, and modular ERP."}
             </p>
           </div>
 
