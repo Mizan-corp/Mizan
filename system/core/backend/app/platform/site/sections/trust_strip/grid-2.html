@@ -1,0 +1,8 @@
+{%- macro fact(it) %}{% set to = target(it.link.to) if it.link else None %}
+{%- if to %}<a class="mz-trust-title" href="{{ to[0] }}"{% if to[1] %} rel="noopener"{% endif %}>{{ it.title | tx }}</a>{% else %}<span class="mz-trust-title">{{ it.title | tx }}</span>{% endif %}
+{%- if it.text is shown %}<span class="mz-trust-text">{{ it.text | tx }}</span>{% endif %}{% endmacro %}
+<ul class="mz-wrap mz-trust mz-trust--grid">
+{%- for it in c["items"] %}
+<li>{{ icon(it.icon) }}<span class="mz-trust-words">{{ fact(it) }}</span></li>
+{%- endfor %}
+</ul>

@@ -121,6 +121,43 @@ export function backLinks(win: Win): void {
   });
 }
 
+const TOP_MS = 1100;
+
+/**
+ * `[data-mz-top]`: up to the top of the page in 1.1 s, slowing down as it arrives, and the page's
+ * content focused for a keyboard. At once with reduced motion or in a theme without any; the visitor's
+ * own wheel, touch or key stops it.
+ */
+export function backToTop(win: Win): void {
+  const doc = win.document;
+  doc.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!(event.target as Element | null)?.closest?.('[data-mz-top]')) return;
+    event.preventDefault();
+    doc.getElementById('mz-main')?.focus({ preventScroll: true });
+    const still = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      || win.getComputedStyle(doc.documentElement).getPropertyValue('--mz-motion').trim() === '0';
+    if (still || typeof win.requestAnimationFrame !== 'function') {
+      win.scrollTo(0, 0);
+      return;
+    }
+    const from = win.scrollY;
+    const start = win.performance.now();
+    let stopped = false;
+    const stop = () => { stopped = true; };
+    const own = ['wheel', 'touchstart', 'keydown'] as const;
+    own.forEach((name) => win.addEventListener(name, stop, { passive: true, once: true }));
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, now - start) / TOP_MS);
+      if (!stopped) win.scrollTo(0, Math.round(from * 2 ** (-10 * t) * (t < 1 ? 1 : 0)));
+      if (!stopped && t < 1) win.requestAnimationFrame(step);
+      else own.forEach((name) => win.removeEventListener(name, stop));
+    };
+    win.requestAnimationFrame(step);
+  });
+}
+
 /**
  * Which way a navigation goes, on <html> as `data-nav`, for the page transitions (PLAN M1-17): a
  * link's own `data-nav` (`tab`, `back`), else `forward` for a plain click on a link within the
@@ -173,6 +210,7 @@ export function boot(win: Win, base: string, built: readonly string[],
   scrollDirection(win);
   navIntent(win);
   backLinks(win);
+  backToTop(win);
   win.document.addEventListener('click', (event) => {
     if ((event.target as Element | null)?.closest?.('[data-mz-haptic]')) runtime.haptic();
   });

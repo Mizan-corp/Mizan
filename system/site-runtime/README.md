@@ -23,7 +23,7 @@ and forms post. A module upgrades what is already on the page and never draws wh
 
 | Module | Does |
 |---|---|
-| `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-down` on the way down past 64 px, `data-nav` (`forward`, `back`, `tab`) for the page transitions. `[data-mz-back]` links go back in the history when the visitor came from this site. |
+| `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-down` on the way down past 64 px, `data-nav` (`forward`, `back`, `tab`) for the page transitions. `[data-mz-back]` links go back in the history when the visitor came from this site; `[data-mz-top]` scrolls to the top in 1.1 s. |
 | `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
 | `share` | The product page's share button: the phone's share sheet, else the address copied. |
 
@@ -40,7 +40,8 @@ A section draws an overlay closed, with `overlay()` from `sections/_partials/ove
 - **Presets** (`data-mz-overlay`): `side-drawer`, `bottom-sheet`, `full-screen`, `menu-stagger`, `lightbox`;
   `data-mz-phone` names another one below 768 px. `dropdown` is a `hidden` `.mz-drop` beside its opener.
 - **From another module:** `runtime.emit('open-overlay', { id })`, `emit('close-overlay', { id })`, and
-  `emit('toast', { text, kind, action: { label, href, open } })`. It tells `overlay-opened` and
+  `emit('toast', { kind, text, action: { label, href, open } })`; without `text` it says the site's own words
+  for that kind (the `toasts` section). It tells `overlay-opened` and
   `overlay-closed` with `{ id }`.
 - **While a modal one is open,** `<html>` has `data-overlay`; the phone's bottom bars hide on it. Toasts
   sit above a bar whose height the page gives as `--mz-bar-h`.

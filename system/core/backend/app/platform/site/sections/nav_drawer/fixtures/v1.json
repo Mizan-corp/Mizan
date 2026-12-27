@@ -1,0 +1,41 @@
+{
+  "id": "s_navdrawer01",
+  "type": "nav-drawer",
+  "type_version": 1,
+  "variant": "full-screen-sheet",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "nav": "main",
+    "all": {
+      "label": {
+        "ar": "كل المنتجات",
+        "en": "All products"
+      },
+      "to": {
+        "kind": "template",
+        "template": "shop"
+      },
+      "style": "primary"
+    }
+  },
+  "data": {
+    "categories": {
+      "source": "inventory.shop_categories",
+      "mode": "query",
+      "limit": 24
+    }
+  },
+  "settings": {
+    "show_contact": true,
+    "show_account": true,
+    "surface": "ink"
+  }
+}

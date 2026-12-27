@@ -185,8 +185,8 @@ Where: group `footer`, pages, templates · Today: **chrome**, ≤ 4 trust items 
 Variants: `icon-strip` (AW home; Mizan today) · `grid-2` (AW product page) · `rows` (ZY product page; JZ
 callouts in a box) · `accent-band` (JZ footer: 4 columns on an accent band) · `statement-band` (JZ product
 page: 3 serif statements) · `inline` (JZ delivery line: one line of facts)
-Content: `items` list 1–6 {`icon` icon, `title` token text 60, `text` token text 160, `link` link?,
-`show_if` choice (`cod_on`, `pickup_on`, `free_delivery_on`, `warranty_set`, `returns_set`, `always`)}
+Content: `items` list 1–6 {`icon` icon, `title` text 60, `text` text 160, `link` link?}; with the commerce settings,
+also `show_if` choice (`cod_on`, `pickup_on`, `free_delivery_on`, `warranty_set`, `returns_set`, `always`)
 Data: facts from `settings.commerce` (AW: «ادفع عند الاستلام» only when cash on delivery is on)
 Settings: surface, columns
 Runtime: none (phone strip scrolls with snap, CSS)
@@ -208,11 +208,12 @@ Variants: `cta-columns` (AW: CTA row, contact block, link columns, payment and a
 `stacked` (Mizan today) · `cta-top-columns` (DT: brand + CTA row, 3 columns, social row) ·
 `glass-card-over-photo` (ZY: everything on one glass card over a photo) · `dark-accordion` (JZ: dark
 columns that turn into accordions on phones, newsletter row, language)
-Content: `cta` {title, text, actions}, `columns` list ≤ 5 {`title` text, `links` list}, `media` (ZY photo),
-`bottom_text` token text (`{year}`, `{shop.name}`)
-Data: contact, hours, socials from `settings.shop`; payment methods and delivery areas from
-`settings.commerce`
-Settings: show contact, show payments, show areas, show socials, show language
+Content: `cta_title`, `cta_text`, `cta_actions` ≤ 2, `contact` list ≤ 6 {`icon`, `text`, `link`}, `columns` list ≤ 5
+{`title` text, `links` list, `text`}, `socials` list ≤ 3 {`network`, `link`}, `about` text, `bottom_text` token text
+(`{year}`, `{shop.name}`); later `media` (ZY photo)
+Data: once the ERP holds the business profile (PLAN E1-07) and the commerce settings, contact, hours and socials
+from `settings.shop`, payment methods and delivery areas from `settings.commerce`
+Settings: show logo, show language
 Runtime: `core` (the phone accordions are `<details>`)
 Motion: none by default
 
@@ -264,9 +265,9 @@ Variants: `full-screen-sheet` (AW: menu sheet with staggered links) · `category
 categories in a bottom sheet) · `dropdown-panel` (DT: full-width panel dropping from the header; Mizan's
 current menu) · `category-thumbs-sheet` (ZY: inset sheet with category thumbnails, swipe to close) ·
 `drill-down` (JZ: nested levels with back, account row, language at the bottom)
-Content: `nav` menu (as the header), `footer_links` list, `show_categories` bool
-Data: menu; `inventory.categories` (thumbnails, counts)
-Settings: side (inline start / end), show account row, show language
+Content: `nav` menu (as the header), `categories` (a menu, or the shop's categories), `all` link
+Data: `categories` ← `inventory.shop_categories` (later thumbnails, counts)
+Settings: show contact, show account and language; side (inline start / end) with the drawer variants
 Runtime: `overlay`
 Motion: overlay `menu-stagger` (AW 45 ms + 40 ms), `side-drawer` (ZY 30 px, 320 / 200 ms, `swipe-dismiss`
 ≥ 70 px), `dropdown` (DT height 500 ms), `drill-down` (JZ 500 ms)
@@ -304,8 +305,8 @@ Motion: overlay `toast` (AW in 250 / 400 ms, exit animated; ZY `shake` on the si
 Where: group `overlays` · Today: **new**
 Variants: `floating` (AW, JZ)
 Content: label
-Settings: show after N screens
-Runtime: `smooth-scroll` when on (AW 1.1 s)
+Shown from a screen and a half down a page three screens long, not on phones (AW)
+Runtime: `core` (1.1 s); `smooth-scroll` when on
 Motion: fade + lift (JZ 500 ms)
 
 ### `install-card`: Install the app (PWA)

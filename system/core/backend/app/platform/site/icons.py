@@ -25,12 +25,21 @@ _PATHS = {
     "book": '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1'
             ' 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     "back": '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    "up": '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
+    "menu": '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
     "share": '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>'
              '<path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/>',
     "chevron": '<path d="m6 9 6 6 6-6"/>',
 }
 
 
+_PATHS.update({
+    "facebook": '<path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>',
+    "instagram": '<rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/>'
+                 '<path d="M17.5 6.5h.01"/>',
+})
+# The shop's pages elsewhere that a footer may lead to (outside_links.py allows these hosts).
+SOCIAL_ICONS = ("facebook", "instagram", "whatsapp")
 # What a tab of the phone's bottom bar may show.
 TAB_ICONS = ("home", "grid", "wrench", "cart", "user", "heart", "search", "book", "phone", "whatsapp")
 

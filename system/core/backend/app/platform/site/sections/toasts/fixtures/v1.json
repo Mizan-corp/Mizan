@@ -1,0 +1,22 @@
+{
+  "id": "s_toastsfix1",
+  "type": "toasts",
+  "type_version": 1,
+  "variant": "stack",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "added": {
+      "ar": "أُضيف إلى السلة",
+      "en": "Added to the cart"
+    }
+  },
+  "settings": {}
+}

@@ -1,0 +1,41 @@
+{#- allwirya.live's footer. A column whose links lead nowhere on this site is left out. -#}
+{% from "partials/link.html" import link_to with context %}
+{% from "partials/footer.html" import languages, last_line, socials with context %}
+{% set call = c.cta_title is shown or c.cta_text is shown or c.cta_actions %}
+{%- if call or c.contact %}
+<div class="mz-wrap mz-ft-top">
+{%- if call %}
+<div class="mz-ft-cta">
+{%- if c.cta_title is shown %}<h2 class="mz-ft-title">{{ c.cta_title | tx }}</h2>{% endif %}
+{%- if c.cta_text is shown %}<p class="mz-ft-text">{{ c.cta_text | tx }}</p>{% endif %}
+{%- if c.cta_actions %}<p class="mz-actions">{% for a in c.cta_actions %}{{ link_to(a.link, i=a.icon) }}{% endfor %}</p>{% endif %}
+</div>
+{%- endif %}
+{%- if c.contact %}
+<address class="mz-ft-contact">
+{%- for x in c.contact %}
+<p>{{ icon(x.icon) }}<span>{{ x.text | tx }}{% if x.link %} {{ link_to(x.link) }}{% endif %}</span></p>
+{%- endfor %}
+</address>
+{%- endif %}
+</div>
+{%- endif %}
+{% set ns = namespace(cols=[]) %}
+{%- for col in c.columns or [] %}{% set links = [] %}{% for x in col.links or [] %}{% set r = resolve(x.link) %}{% if r %}{% set _ = links.append(r) %}{% endif %}{% endfor %}
+{%- if links or col.text is shown %}{% set ns.cols = ns.cols + [(col, links)] %}{% endif %}{% endfor %}
+{%- if ns.cols %}
+<div class="mz-ft-row"><div class="mz-wrap mz-ft-cols">
+{%- for col, links in ns.cols %}
+<div class="mz-ft-col"><h2 id="{{ ids.base }}-c{{ loop.index }}">{{ col.title | tx }}</h2>
+{%- if links %}<ul aria-labelledby="{{ ids.base }}-c{{ loop.index }}">{% for r in links %}<li><a href="{{ r.href }}"{% if r.external %} rel="noopener"{% endif %}{% if is_current(r.href) %} aria-current="page"{% endif %}>{{ r.label }}</a></li>{% endfor %}</ul>{% endif %}
+{%- if col.text is shown %}<p>{{ col.text | tx }}</p>{% endif %}</div>
+{%- endfor %}
+</div></div>
+{%- endif %}
+{%- if s.settings.show_logo or c.socials %}
+<div class="mz-ft-row"><div class="mz-wrap mz-ft-brand">{% if s.settings.show_logo %}{{ brand(s.settings.surface in ("ink", "brand")) }}{% endif %}<div class="mz-ft-social">{{ socials(c.socials) }}</div></div></div>
+{%- endif %}
+<div class="mz-ft-row"><div class="mz-wrap mz-ft-last">
+{%- if c.about is shown %}<p class="mz-ft-about">{{ c.about | tx }}</p>{% endif %}
+{{ last_line(c.bottom_text) }}{% if s.settings.show_language %}{{ languages() }}{% endif %}
+</div></div>

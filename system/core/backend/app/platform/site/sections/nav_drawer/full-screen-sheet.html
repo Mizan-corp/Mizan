@@ -1,0 +1,27 @@
+{% from "partials/overlay.html" import overlay with context %}
+{% set items = menu(c.nav) %}
+{% set wa = action("whatsapp") if s.settings.show_contact else None %}
+{% set tel = action("phone") if s.settings.show_contact else None %}
+{% set account = action("account") if s.settings.show_account else None %}
+{% call overlay("mz-menu", ui("menu"), "menu-stagger", surface=s.settings.surface, logo=True) %}
+<div class="mz-wrap mz-nd">
+<nav aria-label="{{ ui("main_menu") }}"><ul class="mz-nd-list">
+{%- for m in items %}
+<li data-mz-item>{% if m.href %}<a class="mz-nd-link" href="{{ m.href }}"{% if m.external %} rel="noopener"{% endif %}{% if m.current %} aria-current="page"{% endif %}><span>{{ m.label }}</span>{{ icon("back") }}</a>{% else %}<p class="mz-nd-link">{{ m.label }}</p>{% endif %}
+{%- if m.children %}<ul class="mz-nd-more">{% for x in m.children %}<li><a href="{{ x.href }}"{% if x.external %} rel="noopener"{% endif %}{% if x.current %} aria-current="page"{% endif %}>{{ x.label }}</a></li>{% endfor %}</ul>{% endif %}</li>
+{%- endfor %}
+</ul></nav>
+{%- if wa or tel %}
+<div class="mz-nd-contact" data-mz-item>
+{%- if wa %}<a class="mz-link mz-link--whatsapp" href="{{ wa.href }}" rel="noopener">{{ icon("whatsapp") }}{{ wa.label }}</a>{% endif %}
+{%- if tel %}<a class="mz-link mz-link--secondary" href="{{ tel.href }}">{{ icon("phone") }}{{ tel.label }}</a>{% endif %}
+</div>
+{%- endif %}
+{%- if s.settings.show_account and (account or other_languages()) %}
+<div class="mz-nd-foot" data-mz-item>
+{%- if account %}<a href="{{ account.href }}">{{ icon("user") }}{{ account.label }}</a>{% endif %}
+{%- for l in other_languages() %}<a href="{{ l.href }}" hreflang="{{ l.code }}" lang="{{ l.code }}" dir="{{ l.dir }}">{{ l.name }}</a>{% endfor %}
+</div>
+{%- endif %}
+</div>
+{% endcall %}

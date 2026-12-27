@@ -1,0 +1,25 @@
+.mz-s--nav-drawer{padding:0}
+/* the menu takes the header's place: the same height, the logo and the close button where they were */
+#mz-menu .mz-ov-head{min-block-size:calc(var(--mz-header-h,4rem) + env(safe-area-inset-top));padding-block:env(safe-area-inset-top) 0;padding-inline:max(var(--mz-gutter),calc((100% - var(--mz-wrap)) / 2 + var(--mz-gutter)))}
+#mz-menu .mz-brand img{block-size:1.6875rem}
+#mz-menu .mz-ov-close{margin-inline-end:0;background:color-mix(in srgb,var(--mz-heading) 10%,transparent)}
+#mz-menu .mz-ov-body{padding-inline:0}
+.mz-nd{padding-block:.5rem 2.5rem}
+.mz-nd ul,.mz-nd-cats{list-style:none;margin:0;padding:0}
+.mz-nd-list>li{border-block-end:1px solid var(--mz-border)}
+.mz-nd-link{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-block-size:4rem;margin:0;color:var(--mz-heading);font-size:clamp(1.375rem,1.1rem + 1.2vw,1.75rem);font-weight:600;line-height:1.3;text-decoration:none}
+.mz-nd-link .mz-i{inline-size:1.125rem;block-size:1.125rem;color:var(--mz-link);scale:-1 1;transition:translate var(--mz-dur-base) var(--mz-ease)}
+[dir=rtl] .mz-nd-link .mz-i{scale:1 1}
+.mz-nd-link:hover .mz-i{translate:4px 0}
+[dir=rtl] .mz-nd-link:hover .mz-i{translate:-4px 0}
+.mz-nd-link[aria-current]{color:var(--mz-link)}
+.mz-nd-more{display:flex;flex-wrap:wrap;gap:0 1.25rem;padding-block-end:.75rem!important}
+.mz-nd-more a,.mz-nd-foot a{display:inline-flex;align-items:center;gap:.5rem;min-block-size:44px;color:var(--mz-muted);font-weight:600;text-decoration:none}
+:is(.mz-nd-more,.mz-nd-foot) a:hover{color:var(--mz-heading)}
+.mz-nd-contact{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.75rem;margin-block-start:2rem}
+.mz-nd-contact .mz-link{min-block-size:3.5rem}
+.mz-nd-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-block-start:1.5rem}
+.mz-nd-cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.mz-nd-cats a{display:flex;align-items:center;min-block-size:3.5rem;padding:.5rem 1rem;border:1px solid var(--mz-border);border-radius:var(--mz-radius-card);background:var(--mz-surface-2);color:var(--mz-heading);font-weight:600;line-height:1.4;text-decoration:none}
+.mz-nd-cats a:is(:hover,[aria-current]){border-color:var(--mz-link)}
+.mz-nd-all{display:flex!important;margin-block-start:.75rem;min-block-size:3rem}
