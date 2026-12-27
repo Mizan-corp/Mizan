@@ -46,6 +46,8 @@ HINT_DATA = "البيانات اللي الصفحة بتعرضها (منتجات
 HINT_LINK = "فيها لينك لمكان برّه موقعك. شيله أو غيّره من الوضع المتقدّم."
 HINT_OTHER = "افتح الصفحة في الوضع المتقدّم وشوف إيه اللي فيها."
 
+MSG_ADD_SERVICE = "ضيف خدمة واحدة على الأقل من الدعم الفني"
+
 # The labels the blocking message names, in the owner's words.
 MUST_NAMES = {"products": "المنتجات", "pages": "الصفحات", "services": "الخدمات", "offsite": "لينك لبرّه موقعك",
               "menu": "القائمة"}
@@ -369,6 +371,7 @@ SIMPLE_PRODUCTS = {"kind": "simple", "screen": "products", "filter": "off"}
 SIMPLE_NO_PHOTO = {"kind": "simple", "screen": "products", "filter": "no_photo"}
 ERP_PRODUCTS = {"kind": "erp", "path": "/products"}
 ERP_HELPDESK = {"kind": "erp", "path": "/helpdesk"}
+ACTION_SERVICES = {"kind": "action", "action": "services"}
 
 
 def _advanced(page=None) -> dict:
@@ -528,8 +531,12 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
             except SourceUnavailable:
                 offered = 0
         ok = snap.has_helpdesk and offered > 0 and snap.helpdesk_catalog_on
+        # `existing`: none yet, so the owner adds one; some, but the site was built before them, so
+        # one tap shows them (service.show_services).
+        existing = len(snap.offerings) if snap.has_helpdesk else 0
+        show = not ok and snap.helpdesk_catalog_on and existing > 0 and snap.h_row is not None
         items.append(_item("services", "must", ok, count=offered, catalog=snap.helpdesk_catalog_on,
-                           fix=ERP_HELPDESK))
+                           existing=existing, fix=ACTION_SERVICES if show else ERP_HELPDESK))
 
     # «يظهر في جوجل» (search.py): the owner's choice, off by default, so never a warning. `on` is
     # what «انشر» puts out, `live_on` what visitors get now.
@@ -665,7 +672,9 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
     blocking = [i for i in items if i["level"] == "must" and not i["ok"]]
     if blocking:
         await db.rollback()
-        raise PublishFailed(409, MSG_BLOCKED.format(items="، ".join(MUST_NAMES.get(i["id"], i["id"]) for i in blocking)),
+        names = [MSG_ADD_SERVICE if i["id"] == "services" and i.get("catalog") and not i.get("existing")
+                 else MUST_NAMES.get(i["id"], i["id"]) for i in blocking]
+        raise PublishFailed(409, MSG_BLOCKED.format(items="، ".join(names)),
                             reason="checklist:" + ",".join(i["id"] for i in blocking))
     ordered = link_order(sv.pending, [p for p, _ in sv.live_pages]) if sv.pending else []
     results: list[dict] = []

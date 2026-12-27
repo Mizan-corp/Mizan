@@ -143,7 +143,7 @@ def test_only_dental_starts_a_module_setting_of_its_own():
     assert started == {("dental", "helpdesk"): {"service_catalog": True}}
 
 
-async def _new_workspace(sector: str):
+async def _new_workspace(sector: str, demo_data: bool = True):
     """A workspace signed up as `sector`, with its owner's headers."""
     from app.db.base import AsyncSessionLocal
     from app.platform.auth.security import create_access_token
@@ -155,7 +155,7 @@ async def _new_workspace(sector: str):
         tag = uuid.uuid4().hex[:8]
         tenant, owner = await create_workspace(
             db, name=f"{sector} {tag}", sector=sector, scale="small", admin_username=f"own_{tag}",
-            admin_full_name="Owner", admin_password_hash="x", slug=f"{sector[:6]}-{tag}")
+            admin_full_name="Owner", admin_password_hash="x", slug=f"{sector[:6]}-{tag}", demo_data=demo_data)
         await db.commit()
     current_tenant_id.set(None)
     return tenant, {"Authorization": "Bearer " + create_access_token(
@@ -174,6 +174,63 @@ async def _drop(tenants):
         await db.commit()
 
 
+async def _build(c, h):
+    state = (await c.get("/site/simple/state", headers=h)).json()
+    r = await c.post("/site/simple/build", headers=h, json={
+        "state_token": state["state_token"], "name": {"ar": "عيادة ابتسامة", "en": "Smile Dental"},
+        "whatsapp": "01067790350", "logo": {"kind": "name", "style": "cairo"},
+        "colors": {"primary": "#0F766E", "dark": "#0B2724", "background": "#F0FDFA"},
+        "languages": ["ar", "en"], "activity": "dental",
+        "sells": {"products": False, "services": True, "track": False, "accounts": False},
+        "services": {"selection": "all_active", "show_description": True, "show_starting_price": False,
+                     "consent_version": "mizan.helpdesk-website-services.experimental.v1"}})
+    assert r.status_code == 200, r.text
+
+
+async def _publish(c, h):
+    """The answer to «انشر», and the checklist's services line before it."""
+    view = (await c.get("/site/simple/publish", headers=h)).json()
+    r = await c.post("/site/simple/publish", headers=h, json={
+        "audience_version": "mizan.site-audience.connected-data.v1", "state_token": view["state_token"]})
+    return r, next(i for i in view["checklist"] if i["id"] == "services")
+
+
+@needs_db
+async def test_a_clinic_without_treatments_is_told_to_add_one_and_then_publishes(fresh_engine, monkeypatch):
+    from app.core.config import settings
+    from tests.test_clinic_patient_access import _client
+
+    tenant, h = await _new_workspace("dental", demo_data=False)
+    monkeypatch.setattr(settings, "SIMPLE_STUDIO_WORKSPACES", tenant.slug)
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}.example.test")
+    show = lambda c, token: c.post("/site/simple/services", json={"state_token": token}, headers=h)  # noqa: E731
+    try:
+        async with _client() as c:
+            await _build(c, h)
+            r, line = await _publish(c, h)
+            assert (r.status_code, line["existing"], line["fix"]) == (409, 0, {"kind": "erp", "path": "/helpdesk"})
+            assert "ضيف خدمة واحدة على الأقل" in r.json()["detail"]
+            view = (await c.get("/site/simple/publish", headers=h)).json()
+            assert (await show(c, view["state_token"])).status_code == 409  # nothing to show yet
+
+            r = await c.post("/helpdesk/offerings", headers=h, json={"name": "كشف", "starting_amount": "300", "currency": "EGP"})
+            assert r.status_code == 201, r.text
+            r, line = await _publish(c, h)
+            assert (r.status_code, line["existing"], line["fix"]) == (409, 1, {"kind": "action", "action": "services"})
+            assert (await show(c, "0" * 64)).status_code == 409  # a stale screen
+            view = (await c.get("/site/simple/publish", headers=h)).json()
+            shown = await show(c, view["state_token"])
+            assert shown.status_code == 200, shown.text
+            assert next(i for i in shown.json()["checklist"] if i["id"] == "services")["ok"] is True
+            r, _ = await _publish(c, h)
+            assert r.status_code == 200 and r.json()["result"] == "published", r.text
+            # What the owner chose at the build stays: no starting price.
+            value = (await c.get("/site/module-settings/helpdesk", headers=h)).json()["value"]
+            assert (len(value["offerings"]), value["show_starting_price"]) == (1, False)
+    finally:
+        await _drop([tenant])
+
+
 @needs_db
 async def test_a_new_clinics_site_publishes_with_its_treatments_and_nothing_to_switch_on(fresh_engine, monkeypatch):
     from app.core.config import settings
@@ -186,19 +243,8 @@ async def test_a_new_clinics_site_publishes_with_its_treatments_and_nothing_to_s
         async with _client() as c:
             assert (await c.get("/modules/helpdesk/settings", headers=h)).json()["values"]["service_catalog"] is True
             assert len((await c.get("/helpdesk/offerings", headers=h)).json()["items"]) == 7
-            state = (await c.get("/site/simple/state", headers=h)).json()
-            r = await c.post("/site/simple/build", headers=h, json={
-                "state_token": state["state_token"], "name": {"ar": "عيادة ابتسامة", "en": "Smile Dental"},
-                "whatsapp": "01067790350", "logo": {"kind": "name", "style": "cairo"},
-                "colors": {"primary": "#0F766E", "dark": "#0B2724", "background": "#F0FDFA"},
-                "languages": ["ar", "en"], "activity": "dental",
-                "sells": {"products": False, "services": True, "track": False, "accounts": False},
-                "services": {"selection": "all_active", "show_description": True, "show_starting_price": True,
-                             "consent_version": "mizan.helpdesk-website-services.experimental.v1"}})
-            assert r.status_code == 200, r.text
-            view = (await c.get("/site/simple/publish", headers=h)).json()
-            r = await c.post("/site/simple/publish", headers=h, json={
-                "audience_version": "mizan.site-audience.connected-data.v1", "state_token": view["state_token"]})
+            await _build(c, h)
+            r, _ = await _publish(c, h)
             assert r.status_code == 200 and r.json()["result"] == "published", r.text
             assert "services" in {p["slug"] for p in r.json()["pages"]}
 

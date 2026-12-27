@@ -14,6 +14,8 @@ export type Fix =
  /** Done right from the list (round 5: the home page's extra title card). */
  | {kind:'action';action:'home_title';node_id:string}
  | {kind:'action';action:'contact_phone'}
+ /** Services exist, but the site was built before them: one tap shows them. */
+ | {kind:'action';action:'services'}
  /** ADR-020: pages that open with the white card holding their name get the title band. */
  | {kind:'action';action:'title_bands';page_id?:string}
  /** «يظهر في جوجل»: a switch in the row, not a button. */
@@ -36,6 +38,8 @@ export type CheckItem = {
  missing?:string[];
  home?:boolean;
  catalog?:boolean;
+ /** services: how many active services the workspace has, on the site or not. */
+ existing?:number;
  page?:string;
  /** title_bands: each page with the title its band will print. */
  pages?:TitleBandPage[];
@@ -100,6 +104,8 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   /** «حطّ شريط العنوان»: every title card becomes the title band, in the drafts; answers the list again. */
   titleBands:(stateToken:string,pageId?:string)=>call<PublishState>('POST',pageId?{state_token:stateToken,page_id:pageId}:{state_token:stateToken},'/site/simple/title-bands'),
   homeTitle:(stateToken:string,nodeId:string)=>call<PublishState>('POST',{state_token:stateToken,node_id:nodeId},'/site/simple/home-title'),
+  /** «اعرضها في الموقع»: every active service on the site's list; answers the list again. */
+  showServices:(stateToken:string)=>call<PublishState>('POST',{state_token:stateToken},'/site/simple/services'),
   /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
   contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
   /** «يظهر في جوجل» on or off: a draft on a live site, like the menu; answers the list again. */
@@ -183,6 +189,8 @@ export function itemView(i:CheckItem):ItemView{
   case 'services':
    if(i.ok)return {tone,title:tf('الخدمات ظاهرة: {n}',{n}),detail:t('الطلبات بتوصلك في الدعم الفني'),action:t('راجعها')};
    if(i.catalog===false)return {tone,title:t('كتالوج الخدمات مقفول في الدعم الفني'),detail:t('شغّله من إعدادات الدعم الفني'),action:fix};
+   if(i.existing===0)return {tone,title:t('ضيف خدمة واحدة على الأقل'),detail:t('صفحة الخدمات فاضية. ضيف خدمة وسعرها، وارجع هنا.'),action:t('ضيف خدمة')};
+   if(i.fix?.kind==='action')return {tone,title:t('خدماتك لسه مش ظاهرة في الموقع'),detail:tf('خدماتك في الدعم الفني: {n}. الموقع اتعمل قبلها.',{n:i.existing??0}),action:t('اعرضها في الموقع')};
    return {tone,title:t('مفيش خدمات ظاهرة في الموقع'),detail:t('اختار الخدمات اللي تظهر من الدعم الفني'),action:fix};
   case 'offsite':
    return {tone,title:tf('صفحة «{page}» فيها لينك لبرّه موقعك',{page:i.page??''}),detail:t('النشر بيرفضه لحد ما تشيله أو تغيّره من الوضع المتقدّم'),action:fix};

@@ -103,6 +103,14 @@ async def drop_home_title(data: titles.HomeTitleIn, db: AsyncSession = Depends(g
     return await titles.drop_home_title(db, data, user)
 
 
+@router.post("/services")
+async def show_services(data: service.ShowServicesIn, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_enabled)) -> dict:
+    """«اعرض خدماتي»: every active service on the site, for a site built before they were added.
+    Answers the checklist; visitors see them from the next «انشر»."""
+    return await service.show_services(db, data, user)
+
+
 @router.post("/contact-phone")
 async def add_contact_phone(data: contact_phone.ContactPhoneIn, db: AsyncSession = Depends(get_db),
                             user: User = Depends(require_enabled)):

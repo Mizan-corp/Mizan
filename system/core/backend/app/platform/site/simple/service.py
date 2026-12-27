@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +45,8 @@ MSG_STALE = "الموقع اتغيّر من مكان تاني. افتح تاني
 MSG_CONSENT = "صيغة الموافقة اتغيّرت. افتح الصفحة تاني قبل ما تكمّل."
 MSG_TOO_MANY_PRODUCTS = "الموقع بيعرض لحد 200 منتج دلوقتي. اختار المنتجات من شاشة المنتجات."
 MSG_TOO_MANY_SERVICES = "الموقع بيعرض لحد 200 خدمة دلوقتي."
+MSG_NO_SERVICES = "مفيش خدمات تظهر على الموقع. ضيف خدمة من الدعم الفني الأول."
+MSG_SERVICES_PERM = "محتاج صلاحية إدارة الخدمات عشان تعرضها على الموقع."
 MSG_KIT_BUG = "حصلت مشكلة في تجهيز الصفحات، ومفيش حاجة اتغيّرت. جرّب تاني أو كلّم الدعم."
 MSG_STORED_INVALID = "إعدادات المنتجات أو الخدمات على الموقع مش سليمة. افتحها من الوضع المتقدّم."
 MSG_CURRENCY = "العملة دي مش متاحة على الموقع."
@@ -610,6 +613,49 @@ async def get_state(db: AsyncSession, user) -> dict:
 def _perms(user) -> tuple[bool, bool]:
     from app.platform.permissions.access import can
     return can(user, "inventory"), can(user, "helpdesk:manage")
+
+
+class ShowServicesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
+    """Put every active service on the site's list. The build writes the list from the services there
+    were: a clinic that adds its first treatment afterwards had an empty one, and no screen to change
+    it. What a service shows (description, starting price) stays as the owner chose at the build."""
+    from app.activities.general.modules.helpdesk.storefront import provider
+    from app.framework.storefront_runtime import SourceUnavailable
+    from app.platform.audit import service as audit
+
+    from . import publish
+    snap = await load_snapshot(db, lock=True)
+    if body.state_token != state_token(snap):
+        await db.rollback()
+        raise HTTPException(409, MSG_STALE)
+    if not _perms(user)[1]:
+        await db.rollback()
+        raise HTTPException(403, MSG_SERVICES_PERM)
+    try:
+        current = provider.service_policy(snap.h_row.value if snap.h_row else None)
+    except SourceUnavailable:
+        await db.rollback()
+        raise HTTPException(422, MSG_STORED_INVALID) from None
+    # Only a site whose owner agreed to show services (the wizard's wording), and that has some.
+    if snap.h_row is None or current.get("schema") != provider.SCHEMA_V1 or not snap.offerings:
+        await db.rollback()
+        raise HTTPException(409, MSG_NO_SERVICES)
+    if len(snap.offerings) > SITE_LIMIT:
+        await db.rollback()
+        raise HTTPException(422, MSG_TOO_MANY_SERVICES)
+    offerings = sorted(str(x) for x in snap.offerings)
+    snap.h_row.value = json.dumps({"schema": provider.SCHEMA_V1, "offerings": offerings,
+                                   "show_description": current["show_description"],
+                                   "show_starting_price": current["show_starting_price"]}, sort_keys=True)
+    await audit.log(db, "site_simple_services", "show", user.id, getattr(user, "full_name", None),
+                    changes={"offerings": len(offerings)})
+    await db.commit()
+    return await publish.publish_view(db)
 
 
 async def preview(db: AsyncSession, body, user) -> dict:
