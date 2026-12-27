@@ -141,12 +141,13 @@ export function initialAnswers(state: SimpleState, switches: ProductSwitches | n
   const activity = saved?.activity && ACTIVITIES.some(a => a.id === saved.activity) ? saved.activity : known;
   const can = { products: pre.has_inventory !== false && (pre.product_count ?? 0) > 0, services: !!pre.has_helpdesk && (pre.service_count ?? 0) > 0 };
   const kitSells = pre.sells && activity === known ? pre.sells : null;
+  const tracks = pre.has_tracking !== false; // no active module has records to follow: no page for it
   const sells: Sells = saved?.sells
-    ? { products: !!saved.sells.products, services: !!saved.sells.services, track: !!saved.sells.track, accounts: !!saved.sells.accounts }
+    ? { products: !!saved.sells.products, services: !!saved.sells.services, track: !!saved.sells.track && tracks, accounts: !!saved.sells.accounts }
     : kitSells
       // The activity's default, plus services whenever Help Desk already lists some.
-      ? { products: !!kitSells.products && can.products, services: (!!kitSells.services || (pre.service_count ?? 0) > 0) && can.services, track: !!kitSells.track, accounts: !!kitSells.accounts }
-      : sellsFor(activity, can);
+      ? { products: !!kitSells.products && can.products, services: (!!kitSells.services || (pre.service_count ?? 0) > 0) && can.services, track: !!kitSells.track && tracks, accounts: !!kitSells.accounts }
+      : { ...sellsFor(activity, can), ...(tracks ? {} : { track: false }) };
   const savedLogo = saved?.logo;
   const headerLogo = typeof site?.header?.logo === 'string' && /^(\/|https:\/\/)/.test(site.header.logo) ? site.header.logo : '';
   const savedUrl = savedLogo?.kind === 'upload' && typeof savedLogo.url === 'string' ? savedLogo.url : '';

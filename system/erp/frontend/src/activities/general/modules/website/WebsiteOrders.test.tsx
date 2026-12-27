@@ -22,7 +22,8 @@ vi.mock("./siteOrders", () => ({
   }),
 }));
 
-import WebsiteOrders, { historyStart, orderDate } from "./WebsiteOrders";
+import { historyStart } from "@app/framework/stages";
+import WebsiteOrders, { orderDate } from "./WebsiteOrders";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 

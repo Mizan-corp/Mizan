@@ -1,0 +1,416 @@
+/**
+ * Repair tickets: the bench's list (the repairs module; a shop needs no website for it).
+ * A device that came to the counter is booked here with the fields the activity adds (a serial or
+ * IMEI, what came with it, …), moved through the workspace's stages (Settings › Stages) and
+ * cancelled when it is wrong; nothing is deleted. A ticket opens on its own page (TicketPage).
+ * If the shop has a site with a tracking page, the customer follows the ticket there by its code.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { Plus, RefreshCw } from "lucide-react";
+import { ListState } from "@/components/app/shared";
+import { Badge } from "@/components/kit/badge";
+import { Button } from "@/components/kit/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/kit/dialog";
+import { Input } from "@/components/kit/input";
+import { Textarea } from "@/components/kit/textarea";
+import { CustomFieldInput } from "@app/framework/forms";
+import { useAuth } from "@/stores/auth";
+import type { Stage } from "@app/framework/stages";
+import { type FieldDef } from "@app/lib/workspace";
+import { useUILang } from "@app/platform/site/studio/uiStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/kit/table";
+import { useTenantNav } from "@app/lib/tenant";
+import { createRepairsClient, type Ticket } from "../api";
+import CancelDialog from "../components/CancelDialog";
+import StageDialog from "../components/StageDialog";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, updatedLabel } from "../ticketView";
+import "../repairs.css";
+import "../repairsStrings";
+
+const API_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
+
+export default function RepairsPage() {
+  // Booking, moving and cancelling need repairs:manage; repairs:view reads.
+  const manage = useAuth((s) => s.can)("repairs:manage");
+  const { tenantTo } = useTenantNav();
+  const lang = useUILang();
+  const dir = lang === "en" ? "ltr" : "rtl";
+  const [rows, setRows] = useState<Ticket[] | null>(null);
+  // The workspace's repair ticket stages and fields, from the list's answer.
+  const [stages, setStages] = useState<Stage[]>(STANDARD);
+  const [fields, setFields] = useState<FieldDef[]>([]);
+  const [labelFrom, setLabelFrom] = useState<string[]>([]);
+  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
+  const [filter, setFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
+
+  // Typing reloads once the box settles, not on every keystroke.
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const out = await api.list({ stage: filter, search: query });
+      setRows(out.items);
+      setStages(out.stages?.length ? out.stages : STANDARD);
+      setFields((out.fields ?? []).filter((f) => !f.hidden));
+      setLabelFrom(out.label_from ?? []);
+      setStatus("ready");
+    } catch {
+      setRows(null);
+      setStatus("error");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, filter, query]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // --- create -------------------------------------------------------------
+  const [createOpen, setCreateOpen] = useState(false);
+  const [draft, setDraft] = useState({ customer_name: "", customer_phone: "", device_label: "", fault: "" });
+  const [extra, setExtra] = useState<Record<string, unknown>>({});
+  // The clerk types the device once: while «الجهاز» is left as it is, it is the brand and model
+  // typed under «بيانات الجهاز» (the activity names them); typing in it makes it the clerk's.
+  const [deviceOwn, setDeviceOwn] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const editable = fields.filter((f) => !f.readonly && f.type !== "reference" && f.type !== "structured");
+  const builtFrom = labelFrom.map((k) => editable.find((f) => f.key === k)).filter((f): f is FieldDef => !!f);
+  const builtLine = builtFrom
+    .map((f) => (typeof extra[f.key] === "string" ? (extra[f.key] as string).trim() : ""))
+    .filter(Boolean)
+    .join(" ");
+  const deviceLine = builtFrom.length && !deviceOwn ? builtLine : draft.device_label;
+  const deviceField = (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label htmlFor="maint-device">{t("الجهاز")}</label>
+      <Input
+        id="maint-device"
+        value={deviceLine}
+        onChange={(e) => {
+          const typed = e.target.value;
+          setDraft((d) => ({ ...d, device_label: typed }));
+          // Emptied, it follows the brand and model again.
+          setDeviceOwn(typed.trim() !== "");
+        }}
+        placeholder={builtFrom.length ? builtFrom.map((f) => fieldLabel(f, lang)).join(" + ") : t("مثال: HP EliteBook 840")}
+        aria-describedby={builtFrom.length ? "maint-device-hint" : undefined}
+        autoComplete="off"
+      />
+      {builtFrom.length > 0 && (
+        <span id="maint-device-hint" className="text-muted-foreground text-xs">
+          {tf("بيتكتب لوحده من {fields}، وتقدر تعدّله.", {
+            fields: builtFrom.map((f) => (lang === "en" ? `“${fieldLabel(f, lang)}”` : `«${fieldLabel(f, lang)}»`)).join(lang === "en" ? " and " : " و"),
+          })}
+        </span>
+      )}
+    </div>
+  );
+  const faultField = (
+    <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-fault">
+      <span>{t("العطل")}</span>
+      <Textarea
+        id="maint-fault"
+        rows={3}
+        value={draft.fault}
+        onChange={(e) => setDraft((d) => ({ ...d, fault: e.target.value }))}
+      />
+    </label>
+  );
+  const extraMissing = editable.some((f) => f.required && [undefined, null, ""].includes(extra[f.key] as string)
+    || (f.required && Array.isArray(extra[f.key]) && !(extra[f.key] as unknown[]).length));
+  const draftValid =
+    draft.customer_name.trim().length > 0 &&
+    draft.customer_phone.trim().length >= 3 &&
+    deviceLine.trim().length > 0 &&
+    !extraMissing;
+
+  const openCreate = () => {
+    setDraft({ customer_name: "", customer_phone: "", device_label: "", fault: "" });
+    setExtra({});
+    setDeviceOwn(false);
+    setCreateError("");
+    setCreateOpen(true);
+  };
+
+  const submitCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draftValid || createBusy) return;
+    setCreateBusy(true);
+    setCreateError("");
+    try {
+      const values = Object.fromEntries(Object.entries(extra).filter(([, v]) =>
+        v !== "" && v !== undefined && v !== null && !(Array.isArray(v) && !v.length)));
+      await api.create({
+        customer_name: draft.customer_name.trim(),
+        customer_phone: draft.customer_phone.trim(),
+        device_label: deviceLine.trim(),
+        fault: draft.fault.trim(),
+        ...(Object.keys(values).length ? { extra: values } : {}),
+      });
+      setCreateOpen(false);
+      await load();
+    } catch (err) {
+      setCreateError(err instanceof Error && err.message ? err.message : t("تعذر إنشاء التذكرة"));
+    } finally {
+      setCreateBusy(false);
+    }
+  };
+
+  const [stageTarget, setStageTarget] = useState<Ticket | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Ticket | null>(null);
+  const saved = (ticket: Ticket) => setRows((prev) => (prev ?? []).map((r) => (r.id === ticket.id ? ticket : r)));
+
+  const name = (id: string) => ticketStageName(stages, id, lang);
+  // A standard stage the workspace didn't rename keeps the short chip.
+  const chipLabel = (s: Stage) =>
+    lang !== "en" && STEP_CHIPS[s.id] && s.name === STEP_LABELS[s.id] ? STEP_CHIPS[s.id] : name(s.id);
+  const chipFilters: { value: string; label: string }[] = [
+    { value: "all", label: t("الكل") },
+    ...stages.filter((s) => !s.hidden).map((s) => ({ value: s.id, label: chipLabel(s) })),
+  ];
+
+  return (
+    <section dir={dir} aria-label={t("تذاكر الصيانة")} className="flex flex-col gap-3 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-lg font-semibold">{t("تذاكر الصيانة")}</h1>
+          <p className="text-muted-foreground text-sm">
+            {t("أجهزة العملاء اللي بتتصلّح عندك. كل تذكرة ليها كود، ولو عندك موقع العميل يتابع جهازه بيه.")}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {manage && (
+            <Button type="button" size="sm" onClick={openCreate}>
+              <Plus data-icon="inline-start" />
+              {t("تذكرة جديدة")}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => void load()}
+            disabled={status === "loading"}
+          >
+            <RefreshCw data-icon="inline-start" />
+            {t("تحديث")}
+          </Button>
+        </div>
+      </div>
+
+      <div className="repairs-chips" role="group" aria-label={t("فلتر المرحلة")}>
+        {chipFilters.map((chip) => (
+          <button
+            key={chip.value}
+            type="button"
+            className="repairs-chip"
+            aria-pressed={filter === chip.value}
+            onClick={() => setFilter(chip.value)}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="repairs-search">
+        <Input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t("ابحث بالكود أو الرقم أو الجهاز")}
+          aria-label={t("ابحث بالكود أو الرقم أو الجهاز")}
+        />
+      </div>
+
+      <ListState
+        status={status}
+        isEmpty={status === "ready" && !rows?.length}
+        onRetry={() => void load()}
+        emptyTitle={t("لسه مفيش تذاكر صيانة")}
+        emptyDescription={t("أول ما تستلم جهاز، اعمل تذكرة من «تذكرة جديدة» وهتظهر هنا بكود تتبع.")}
+      >
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("الكود")}</TableHead>
+              <TableHead>{t("العميل")}</TableHead>
+              <TableHead>{t("الجهاز")}</TableHead>
+              <TableHead>{t("المرحلة")}</TableHead>
+              <TableHead>{t("آخر تحديث")}</TableHead>
+              <TableHead className="text-end">{t("إجراءات")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {(rows ?? []).map((row) => {
+              const key = currentKey(row);
+              return (
+                <TableRow key={row.id}>
+                  <TableCell className="font-medium" dir="ltr">
+                    <Link className="text-primary hover:underline" to={tenantTo(`/repairs/tickets/${row.id}`)}>{row.tracking_code}</Link>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col">
+                      <span>{row.customer_name}</span>
+                      <span className="text-muted-foreground text-sm" dir="ltr">
+                        {row.customer_phone}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="min-w-48 max-w-sm whitespace-normal">
+                    <div className="flex flex-col">
+                      <span>{row.device_label}</span>
+                      {extraSummary(fields, row.extra, lang) && (
+                        <span
+                          className="text-muted-foreground line-clamp-2 text-xs"
+                          dir="auto"
+                          title={extraSummary(fields, row.extra, lang)}
+                        >
+                          {extraSummary(fields, row.extra, lang)}
+                        </span>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={badgeVariant(stages, key)}>{name(key)}</Badge>
+                  </TableCell>
+                  <TableCell>{updatedLabel(row.updated_at ?? row.created_at)}</TableCell>
+                  <TableCell className="text-end">
+                    {!manage || !canChange(row) ? (
+                      <span className="text-muted-foreground text-sm">—</span>
+                    ) : (
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setStageTarget(row)}
+                          aria-label={tf("تغيير مرحلة {code}", { code: row.tracking_code })}
+                        >
+                          {t("تغيير المرحلة")}
+                        </Button>
+                        {canCancel(row) && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                              onClick={() => setCancelTarget(row)}
+                            aria-label={tf("إلغاء التذكرة {code}", { code: row.tracking_code })}
+                          >
+                            {t("إلغاء التذكرة")}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </ListState>
+
+      {/* Create ------------------------------------------------------------ */}
+      <Dialog open={createOpen} onOpenChange={(open) => !open && setCreateOpen(false)}>
+        <DialogContent dir={dir} className={`text-start ${editable.length ? "max-h-[90vh] overflow-y-auto sm:max-w-xl" : "sm:max-w-md"}`}>
+          <form onSubmit={submitCreate} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>{t("تذكرة صيانة جديدة")}</DialogTitle>
+            </DialogHeader>
+            <div className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-name">
+                <span>{t("اسم العميل")}</span>
+                <Input
+                  id="maint-name"
+                  value={draft.customer_name}
+                  onChange={(e) => setDraft((d) => ({ ...d, customer_name: e.target.value }))}
+                  autoComplete="off"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-phone">
+                <span>{t("رقم التليفون")}</span>
+                <Input
+                  id="maint-phone"
+                  dir="ltr"
+                  inputMode="tel"
+                  value={draft.customer_phone}
+                  onChange={(e) => setDraft((d) => ({ ...d, customer_phone: e.target.value }))}
+                  autoComplete="off"
+                />
+              </label>
+              {builtFrom.length === 0 && deviceField}
+              {builtFrom.length === 0 && faultField}
+              {editable.length > 0 && (
+                <fieldset className="flex flex-col gap-3 rounded-lg border border-border/70 p-3">
+                  <legend className="px-1 text-xs font-bold text-muted-foreground">{t("بيانات الجهاز")}</legend>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {editable.map((f) => (
+                      <div
+                        key={f.key}
+                        className={f.type === "long_text" || f.type === "multi_choice" ? "sm:col-span-2" : undefined}
+                      >
+                        <label htmlFor={`maint-x-${f.key}`} className="mb-1.5 block text-sm">
+                          {fieldLabel(f, lang)}
+                          {f.required && " *"}
+                        </label>
+                        <CustomFieldInput
+                          id={`maint-x-${f.key}`}
+                          field={{ ...f, label: fieldLabel(f, lang), builtin: false, locked: false }}
+                          value={extra[f.key]}
+                          onChange={(v) => setExtra((x) => ({ ...x, [f.key]: v }))}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {builtFrom.length > 0 && deviceField}
+              {builtFrom.length > 0 && faultField}
+              <p className="text-muted-foreground text-xs">
+                {t("هيتعمل كود تتبع بلحاله بعد الإنشاء (مثال: MNT-7K3Q9X2M).")}
+              </p>
+              {createError && (
+                <p role="alert" className="text-destructive-ink text-sm">
+                  {createError}
+                </p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                {t("إلغاء")}
+              </Button>
+              <Button type="submit" disabled={!draftValid || createBusy}>
+                {t(createBusy ? "جارٍ الإنشاء..." : "إنشاء التذكرة")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <StageDialog ticket={stageTarget} stages={stages} api={api} onSaved={saved} onClose={() => setStageTarget(null)} />
+      <CancelDialog ticket={cancelTarget} api={api} onSaved={saved} onClose={() => setCancelTarget(null)} />
+    </section>
+  );
+}

@@ -61,22 +61,6 @@ async def _stages(db: AsyncSession) -> list[dict]:
     return await S.stages_for(db, RECORD)
 
 
-def _moves(stages: list[dict], current: str) -> list[dict]:
-    """Where an order at `current` may go: each visible stage the rules allow, and how."""
-    out = []
-    for st in stages:
-        try:
-            how = S.check_move(stages, current, st["id"], note="-")
-        except HTTPException:
-            continue
-        out.append({"id": st["id"], "how": how})
-    return out
-
-
-def _stage_out(st: dict) -> dict:
-    return {k: st[k] for k in ("id", "name", "name_en", "kind", "public", "hidden", "required")}
-
-
 class StockWarehouseIn(BaseModel):
     """Either pick one of the workspace's warehouses, or (none yet) make the first one."""
     warehouse_id: uuid.UUID | None = None
@@ -162,7 +146,7 @@ def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}
         "coupon_code": o.coupon_code,
         "total_amount": money.exact(o.total_amount),
         "status": o.status,
-        "moves": _moves(stages, o.status) if stages is not None else [],
+        "moves": S.moves_from(stages, o.status) if stages is not None else [],
         "payment_method": o.payment_method,
         "payment_status": o.payment_status,
         "created_at": o.created_at.isoformat() if o.created_at else None,
@@ -209,7 +193,7 @@ async def list_orders(
     english = await english_today(db, orders)
     return {"items": [_order(o, stages, english) for o in orders], "page": page, "page_size": page_size,
             "statuses": [st["id"] for st in stages if not st["hidden"]],
-            "stages": [_stage_out(st) for st in stages]}
+            "stages": [S.stage_out(st) for st in stages]}
 
 
 @orders_router.post("/{order_id}/status")
@@ -268,7 +252,7 @@ async def update_order_status(
         await notify("site_order.reopened", db, order=order, user_id=getattr(user, "id", None))
     await db.commit()
     return {"ok": True, "status": order.status, "payment_status": order.payment_status, "below_zero": below_zero,
-            "moves": _moves(stages, order.status)}
+            "moves": S.moves_from(stages, order.status)}
 
 
 @orders_router.get("/{order_id}/history")

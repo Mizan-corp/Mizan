@@ -6278,3 +6278,93 @@ MIGRATIONS.append(("v170_notification_english", """
     ALTER TABLE notifications ADD COLUMN IF NOT EXISTS title_en varchar(256);
     ALTER TABLE notifications ADD COLUMN IF NOT EXISTS body_en text;
 """))
+
+# Repairs become a module of their own (`repairs`, owner's decision 2026-12-27): its table takes the
+# module's name with its rows, ids, codes, history and row-level security as they are. The release
+# running while this is applied, and the one a rollback goes back to, read and write
+# site_maintenance_requests: a view of that name serves them until a later migration drops it (with
+# `step` and site_maintenance_lookups). security_invoker: the view reads as whoever asks, so the
+# table's row-level security applies to them (without it a view reads as its owner). A new install
+# made the models' empty repair_tickets first; the migrations' table takes its place.
+# Tokens to a tracking result name the record they open instead of pointing at the module's table;
+# the ones of the last weeks are copied, for the site's «اللي وصلك» list.
+# The module is on where repairs are used: the repair activities, and any workspace with a ticket or
+# a tracking page. There, whoever handled tickets (site.orders) holds the module's permissions.
+MIGRATIONS.append(("v169_repairs_module", """
+    SET LOCAL lock_timeout = '3s';
+    DO $$
+    BEGIN
+        IF to_regclass('public.repair_tickets') IS NOT NULL THEN
+            IF EXISTS (SELECT 1 FROM repair_tickets) THEN
+                RAISE EXCEPTION 'repair_tickets already holds rows beside site_maintenance_requests';
+            END IF;
+            DROP TABLE repair_tickets;
+        END IF;
+    END $$;
+    ALTER TABLE site_maintenance_requests RENAME TO repair_tickets;
+    ALTER INDEX IF EXISTS site_maintenance_requests_pkey RENAME TO repair_tickets_pkey;
+    ALTER INDEX IF EXISTS ux_site_maintenance_tenant_code RENAME TO ux_repair_tickets_tenant_code;
+    ALTER INDEX IF EXISTS ix_site_maintenance_tenant_updated RENAME TO ix_repair_tickets_tenant_updated;
+    ALTER INDEX IF EXISTS ix_site_maintenance_requests_extra_serial RENAME TO ix_repair_tickets_extra_serial;
+    ALTER INDEX IF EXISTS ix_site_maintenance_requests_tenant_id RENAME TO ix_repair_tickets_tenant_id;
+    ALTER INDEX IF EXISTS ix_site_maintenance_requests_tracking_code RENAME TO ix_repair_tickets_tracking_code;
+    ALTER INDEX IF EXISTS uq_site_maintenance_code RENAME TO uq_repair_tickets_code;
+    CREATE INDEX IF NOT EXISTS ix_repair_tickets_extra_serial ON repair_tickets (tenant_id, (extra ->> 'serial'));
+    ALTER TABLE repair_tickets ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE repair_tickets FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON repair_tickets;
+    CREATE POLICY tenant_isolation ON repair_tickets
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+    -- v164's record of what it changed follows the table: the revert it is kept for can't alter a view.
+    UPDATE rls_v164_changes SET table_name = 'repair_tickets' WHERE table_name = 'site_maintenance_requests';
+    CREATE VIEW site_maintenance_requests WITH (security_invoker = true) AS
+        SELECT id, tracking_code, customer_name, customer_phone, device_label, fault, step, public_note,
+               internal_note, cancelled_at, created_at, updated_at, tenant_id, extra, stage
+          FROM repair_tickets;
+
+    CREATE TABLE IF NOT EXISTS site_track_tokens (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        token_hash varchar(64) NOT NULL,
+        record varchar(32) NOT NULL,
+        record_id uuid NOT NULL,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    ALTER TABLE site_track_tokens ALTER COLUMN tenant_id
+        SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_site_track_tokens_tenant_id ON site_track_tokens (tenant_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_site_track_tokens_hash ON site_track_tokens (tenant_id, token_hash);
+    CREATE INDEX IF NOT EXISTS ix_site_track_tokens_created ON site_track_tokens (tenant_id, record, created_at);
+    ALTER TABLE site_track_tokens ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE site_track_tokens FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON site_track_tokens;
+    CREATE POLICY tenant_isolation ON site_track_tokens
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+    INSERT INTO site_track_tokens (id, tenant_id, token_hash, record, record_id, expires_at, used_at, created_at)
+        SELECT id, tenant_id, token_hash, 'repair_ticket', request_id, expires_at, used_at, COALESCE(created_at, now())
+          FROM site_maintenance_lookups
+        ON CONFLICT DO NOTHING;
+
+    UPDATE tenants t SET active_modules = t.active_modules || '["repairs"]'::jsonb
+     WHERE jsonb_typeof(t.active_modules) = 'array' AND t.active_modules <> '[]'::jsonb
+       AND NOT t.active_modules @> '["repairs"]'::jsonb
+       AND (t.sector IN ('electronics', 'maintenance')
+            OR EXISTS (SELECT 1 FROM repair_tickets r WHERE r.tenant_id = t.id)
+            OR EXISTS (SELECT 1 FROM site_pages p WHERE p.tenant_id = t.id
+                       AND (p.published_tree::text LIKE '%"maintenance_track"%' OR p.draft_tree::text LIKE '%"maintenance_track"%')));
+    UPDATE sys_roles r
+       SET grants = (SELECT jsonb_agg(DISTINCT g ORDER BY g)
+                       FROM jsonb_array_elements_text(r.grants || '["repairs:view", "repairs:manage"]'::jsonb) g)
+      FROM tenants t
+     WHERE t.id = r.tenant_id AND t.active_modules @> '["repairs"]'::jsonb AND r.grants @> '["site.orders"]'::jsonb;
+    UPDATE users u
+       SET permissions = (SELECT jsonb_agg(DISTINCT g ORDER BY g)
+                            FROM jsonb_array_elements_text(u.permissions || '["repairs:view", "repairs:manage"]'::jsonb) g)
+      FROM tenants t
+     WHERE t.id = u.tenant_id AND t.active_modules @> '["repairs"]'::jsonb
+       AND jsonb_typeof(u.permissions) = 'array' AND u.permissions @> '["site.orders"]'::jsonb;
+"""))

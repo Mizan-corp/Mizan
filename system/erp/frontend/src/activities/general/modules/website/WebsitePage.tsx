@@ -35,7 +35,6 @@ import { syncUILang, t, useUILang } from "@app/platform/site/studio/uiStrings";
 import { createSitePagesClient, type PageSummary } from "@app/platform/site/studio/sitePages";
 import WebsiteModuleSettings from "@app/platform/site/studio/WebsiteModuleSettings";
 import WebsiteCustomers from "./WebsiteCustomers";
-import WebsiteMaintenance from "./WebsiteMaintenance";
 import WebsiteOrders from "./WebsiteOrders";
 import WebsiteDelivery from "./WebsiteDelivery";
 import WebsitePublishedProducts from "./WebsitePublishedProducts";
@@ -156,8 +155,6 @@ export default function WebsitePage() {
       {can("site.settings") && <WebsiteDelivery apiBase={API_BASE} />}
 
       {can("site.customers") && <WebsiteCustomers apiBase={API_BASE} />}
-
-      {can("site.orders") && <WebsiteMaintenance apiBase={API_BASE} />}
 
       {can("site.messages") && <WebsiteSubmissions apiBase={API_BASE} />}
 

@@ -117,6 +117,7 @@ def test_the_migration_is_additive_and_after_the_last_one():
     sql = dict(MIGRATIONS)["v153_record_fields"]
     for table in (t for t in F.RECORDS.values() if t and t not in ("products", "sales", "sale_items", "customers",
                                                                    "suppliers", "purchase_order_items")):
+        table = {"repair_tickets": "site_maintenance_requests"}.get(table, table)  # its name until v169
         assert f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT" in sql
     assert "DROP " not in sql
 

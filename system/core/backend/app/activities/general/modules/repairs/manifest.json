@@ -1,0 +1,79 @@
+{
+  "id": "repairs",
+  "name": "تذاكر الصيانة",
+  "name_en": "Repairs",
+  "activity": "general",
+  "kind": "business",
+  "status": "active",
+  "version": "0.1.0",
+  "icon": "Wrench",
+  "description": "استلام أجهزة العملاء للصيانة ومتابعتها بمراحل نشاطك لحد التسليم، بكود لكل تذكرة. يشتغل لوحده من غير موقع، ولو عندك موقع العميل يتابع جهازه منه.",
+  "dependencies": [
+    "core"
+  ],
+  "permissions": [
+    {
+      "id": "repairs:view",
+      "name": "عرض تذاكر الصيانة",
+      "name_en": "View repair tickets"
+    },
+    {
+      "id": "repairs:manage",
+      "name": "استلام الأجهزة وتغيير مراحل التذاكر وإلغاؤها",
+      "name_en": "Book devices, move and cancel repair tickets"
+    }
+  ],
+  "screens": [
+    {
+      "id": "repairs.tickets",
+      "path": "/repairs",
+      "label": "تذاكر الصيانة",
+      "label_en": "Repair tickets",
+      "icon": "Wrench",
+      "permission": "repairs:view",
+      "group": {
+        "id": "repairs",
+        "label": "الصيانة",
+        "label_en": "Repairs"
+      }
+    }
+  ],
+  "widgets": [],
+  "variants": [
+    "standard",
+    "electronics"
+  ],
+  "forms": {
+    "repair_ticket": {
+      "label": "تذكرة صيانة",
+      "label_en": "Repair ticket",
+      "fields": [
+        {
+          "key": "customer_name",
+          "label": "اسم العميل",
+          "label_en": "Customer name",
+          "locked": true
+        },
+        {
+          "key": "customer_phone",
+          "label": "رقم التليفون",
+          "label_en": "Phone number",
+          "locked": true
+        },
+        {
+          "key": "device_label",
+          "label": "الجهاز",
+          "label_en": "Device",
+          "locked": true
+        },
+        {
+          "key": "fault",
+          "label": "العطل",
+          "label_en": "Fault"
+        }
+      ]
+    }
+  },
+  "srs": [],
+  "settings_schema": []
+}

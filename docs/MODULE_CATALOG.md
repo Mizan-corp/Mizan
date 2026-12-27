@@ -31,6 +31,7 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 | `projects` | Project management | *planned* |  |
 | `purchases` | Purchases & Procurement | **active** | أوامر الشراء، استلام البضائع، سجل أسعار الموردين التاريخية، ومتابعة فواتير الشراء. |
 | `quality` | Quality management | *planned* |  |
+| `repairs` | Repairs | **active** | استلام أجهزة العملاء للصيانة ومتابعتها بمراحل نشاطك لحد التسليم، بكود لكل تذكرة. يشتغل لوحده من غير موقع، ولو عندك موقع العميل يتابع… |
 | `reporting` | Reporting engine | **active** | تقارير المبيعات والأرباح والمخزون والتدفق النقدي وأعمار الديون، محدودة بفروع المستخدم. |
 | `sales` | Sales & Invoicing | **active** | إصدار أوامر البيع وعروض الأسعار، الفواتير الضريبية، المرتجعات، وتتبع مدفوعات العملاء. |
 | `scheduling` | Scheduling engine | *planned* |  |
@@ -119,7 +120,7 @@ Turns on: `ecommerce`, `inventory`, `sales`, `finance`.
 
 بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل وضمان
 
-Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `helpdesk`, `website`, `site`. Adapts: `helpdesk`, `inventory`, `site`.
+Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `repairs`, `helpdesk`, `website`, `site`. Adapts: `helpdesk`, `inventory`, `repairs`.
 
 ## Energy & Utilities (`energy`, projects)
 
@@ -290,7 +291,7 @@ Turns on: `logistics`, `finance`, `operations`.
 
 أوامر شغل، توجيه فنيين، قطع غيار متنقلة، وتوقيعات عملاء
 
-Turns on: `field_service`, `inventory`, `operations`, `finance`, `helpdesk`. Adapts: `helpdesk`.
+Turns on: `field_service`, `repairs`, `inventory`, `operations`, `finance`, `helpdesk`. Adapts: `helpdesk`.
 
 | Module | Name | Status | What it does |
 |---|---|---|---|

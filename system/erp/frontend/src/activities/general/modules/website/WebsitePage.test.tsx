@@ -13,7 +13,6 @@ const state = vi.hoisted(() => ({
 vi.mock("@app/platform/site/studio/WebsiteModuleSettings", () => ({ default: () => null }));
 // Orders and published-products panels have their own suites.
 vi.mock("./WebsiteOrders", () => ({ default: () => <div data-testid="orders-panel" /> }));
-vi.mock("./WebsiteMaintenance", () => ({ default: () => <div data-testid="maintenance-panel" /> }));
 // The pages list reads /site/pages through the studio's own client; the stub returns
 // whatever the case needs, so no request leaves the test.
 const site = vi.hoisted(() => ({ listPages: vi.fn() }));
@@ -72,11 +71,10 @@ describe("WebsitePage", () => {
     expect(state.open).toHaveBeenCalledWith("/studio-preview.html", "_blank", "noopener,noreferrer");
   });
 
-  it("mounts the orders, maintenance and published-products surfaces", () => {
+  it("mounts the orders and published-products surfaces", () => {
     site.listPages.mockResolvedValue({ items: [] });
     render(<WebsitePage />);
     expect(screen.getByTestId("orders-panel")).toBeTruthy();
-    expect(screen.getByTestId("maintenance-panel")).toBeTruthy();
     expect(screen.getByTestId("products-panel")).toBeTruthy();
   });
 
@@ -85,7 +83,6 @@ describe("WebsitePage", () => {
     site.listPages.mockResolvedValue({ items: [] });
     render(<WebsitePage />);
     expect(screen.getByTestId("orders-panel")).toBeTruthy();
-    expect(screen.getByTestId("maintenance-panel")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /فتح Studio/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "صفحات الموقع" })).toBeNull();
     expect(site.listPages).not.toHaveBeenCalled();
@@ -106,7 +103,7 @@ describe("WebsitePage", () => {
     for (const [perm, ids] of Object.entries(parts)) {
       auth.perms = new Set([perm]);
       const { unmount } = render(<WebsitePage />);
-      const shown = ["orders-panel", "maintenance-panel", "customers-panel", "messages-panel", "delivery-panel", "products-panel"]
+      const shown = ["orders-panel", "customers-panel", "messages-panel", "delivery-panel", "products-panel"]
         .filter((id) => screen.queryByTestId(id));
       expect(shown).toEqual(ids);
       expect(!!screen.queryByRole("button", { name: /فتح Studio/ })).toBe(perm === "site.design");

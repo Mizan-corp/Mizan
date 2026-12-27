@@ -87,6 +87,8 @@ class Snapshot:
     offerings: list = field(default_factory=list)     # active ids, up to 201
     service_count: int = 0
     helpdesk_catalog_on: bool = False
+    # An active module has records customers follow on the site (framework/tracking.py: repairs).
+    has_tracking: bool = False
 
     @property
     def has_inventory(self) -> bool:
@@ -102,6 +104,7 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
     settings row are locked first, so the state token compared next is the state written."""
     from app.framework.activation import get_active_modules
     from app.framework.hooks import workspace_activity
+    from app.framework.tracking import trackers
     from app.platform.settings.branding import get_workspace_logo
     tid = current_tenant_id.get()
     if tid is None:
@@ -141,7 +144,7 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
         live=live, modules=modules, activity=await workspace_activity(db),
         store_name=(rows["store_name"].value if "store_name" in rows else "") or "",
         store_phone=(rows["store_phone"].value if "store_phone" in rows else "") or "",
-        workspace_logo=await get_workspace_logo(db) or "")
+        workspace_logo=await get_workspace_logo(db) or "", has_tracking=bool(await trackers(db)))
     if snap.has_inventory:
         from app.activities.general.modules.inventory.models.product import Category, Product
         snap.p_row, snap.c_row = rows.get(P_KEY), rows.get(C_KEY)
@@ -219,6 +222,7 @@ def state_view(snap: Snapshot, user) -> dict:
         "prefill": {"name": snap.store_name, "phone": snap.store_phone, "logo": snap.workspace_logo or None,
                     "activity": snap.activity, "sells": copy["sells"],
                     "has_inventory": snap.has_inventory, "has_helpdesk": snap.has_helpdesk,
+                    "has_tracking": snap.has_tracking,
                     "product_count": snap.product_count, "category_count": snap.category_count,
                     "service_count": snap.service_count},
         "can": {"products": can(user, "inventory"), "services": can(user, "helpdesk:manage")},
@@ -427,7 +431,7 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
     warnings: list = []
     products, p_value, c_value, product_ids, category_ids = _plan_products(snap, body.products, can_products, warnings)
     services, h_value = _plan_services(snap, body.services, can_services, warnings)
-    facts = {"has_inventory": snap.has_inventory, "has_helpdesk": snap.has_helpdesk,
+    facts = {"has_inventory": snap.has_inventory, "has_helpdesk": snap.has_helpdesk, "has_tracking": snap.has_tracking,
              "categories": _site_categories(snap, product_ids, category_ids)}
     pages, page_warnings = kit.build_pages(answers, copy, facts)
     warnings = page_warnings + warnings

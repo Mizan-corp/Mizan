@@ -74,7 +74,7 @@ export function createTodayClient(options:{baseUrl:string;fetchImpl?:FetchLike})
 export type TodayClient=ReturnType<typeof createTodayClient>;
 
 /** Where each kind already lives in the ERP (opened in a new tab). */
-export const ERP_PATH:Record<TodayKind,string>={order:'/website',request:'/helpdesk',message:'/website',tracking:'/website'};
+export const ERP_PATH:Record<TodayKind,string>={order:'/website',request:'/helpdesk',message:'/website',tracking:'/repairs'};
 
 const ORDER_STATUS:Record<string,string>={pending:'مستني تأكيدك',confirmed:'مؤكد',preparing:'بيتحضّر',out_for_delivery:'في الطريق',completed:'اتسلّم',cancelled:'ملغي'};
 const REQUEST_STATUS:Record<string,string>={new:'مستني تكلمه',contacted:'اتكلمنا معاه',closed:'مقفول'};

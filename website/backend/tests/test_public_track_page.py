@@ -19,7 +19,7 @@ os.environ.setdefault('PUBLIC_SITE_HOST', 'sites.example')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
 
-from app.platform.site.models import MAINTENANCE_STEPS
+from app.activities.general.modules.repairs.service import LADDER as MAINTENANCE_STEPS
 from app.platform.site.render import TRACK_STEP_LABELS
 from website_api.routers import public_pages as pp
 

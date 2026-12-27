@@ -53,6 +53,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock",
         "operations:cancel", "operations:approve",
         "clinic", "clinic:view", "clinic:manage", "clinic:billing", "clinic:all_patients", "clinic:privacy",
+        "repairs:view", "repairs:manage",
     ],
     "cashier": [
         # Returns at the counter, refunded from the cashier's own open shift; cancelling a sale,
@@ -79,6 +80,7 @@ ROLE_DEFAULT_PERMISSIONS = {
     "receptionist": [
         "clinic:view", "clinic:manage", "clinic:billing",
         "patients", "customers",
+        "repairs:view", "repairs:manage",  # the desk that takes the device in
     ],
     "lab_tech": [
         "clinic:view", "clinic:lab",

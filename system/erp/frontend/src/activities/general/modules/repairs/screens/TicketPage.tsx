@@ -1,0 +1,113 @@
+/** One repair ticket (`/repairs/tickets/{id}`): the customer, the device with the activity's fields, the
+ * fault, both notes and every stage move. It moves and cancels through the same dialogs as the list. */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import { ListState } from "@/components/app/shared";
+import { Badge } from "@/components/kit/badge";
+import { Button } from "@/components/kit/button";
+import { Card } from "@/components/kit/card";
+import { useAuth } from "@/stores/auth";
+import { t } from "@app/platform/site/simple/simpleStrings";
+import { SiteApiError } from "@app/platform/site/studio/sitePages";
+import { useUILang } from "@app/platform/site/studio/uiStrings";
+import { useTenantNav } from "@app/lib/tenant";
+import { createRepairsClient, type Ticket, type TicketDetail } from "../api";
+import CancelDialog from "../components/CancelDialog";
+import StageDialog from "../components/StageDialog";
+import TicketHistory from "../components/TicketHistory";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, ticketStageName, updatedLabel } from "../ticketView";
+import "../repairs.css";
+import "../repairsStrings";
+
+const API_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
+
+function Line({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="m-0 text-sm" dir="auto">{children}</dd>
+    </div>
+  );
+}
+
+export default function TicketPage() {
+  const { ticketId = "" } = useParams<{ ticketId: string }>();
+  const manage = useAuth((s) => s.can)("repairs:manage");
+  const { tenantTo } = useTenantNav();
+  const lang = useUILang();
+  const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
+  const [detail, setDetail] = useState<TicketDetail | null>(null);
+  const [status, setStatus] = useState<"loading" | "error" | "missing" | "ready">("loading");
+  const [dialog, setDialog] = useState<"stage" | "cancel" | null>(null);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try {
+      setDetail(await api.get(ticketId));
+      setStatus("ready");
+    } catch (err) {
+      setStatus(err instanceof SiteApiError && (err.status === 404 || err.status === 422) ? "missing" : "error");
+    }
+  }, [api, ticketId]);
+  useEffect(() => { void load(); }, [load]);
+
+  const saved = (ticket: Ticket) => setDetail((d) => (d ? { ...d, item: ticket } : d));
+  const ticket = detail?.item;
+  const stages = detail?.stages ?? [];
+  return (
+    <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 p-4 sm:p-6">
+      <Link to={tenantTo("/repairs")} className="inline-flex items-center gap-1 self-start text-sm text-primary hover:underline">
+        <ArrowRight className="size-4 ltr:rotate-180" />{t("كل التذاكر")}
+      </Link>
+      <ListState
+        status={status === "missing" ? "ready" : status}
+        isEmpty={status === "missing"}
+        onRetry={() => void load()}
+        emptyTitle={t("التذكرة مش موجودة")}
+        emptyDescription=""
+      >
+        {ticket && (
+          <>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <h1 className="text-lg font-semibold" dir="auto">{ticket.device_label}</h1>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span dir="ltr">{ticket.tracking_code}</span>
+                  <Badge variant={badgeVariant(stages, currentKey(ticket))}>{ticketStageName(stages, currentKey(ticket), lang)}</Badge>
+                </div>
+              </div>
+              {manage && canChange(ticket) && (
+                <div className="flex items-center gap-2">
+                  <Button type="button" size="sm" onClick={() => setDialog("stage")}>{t("تغيير المرحلة")}</Button>
+                  {canCancel(ticket) && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => setDialog("cancel")}>{t("إلغاء التذكرة")}</Button>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <Card className="p-4">
+                <dl className="m-0 grid gap-3 sm:grid-cols-2">
+                  <Line label={t("العميل")}>{ticket.customer_name}</Line>
+                  <Line label={t("رقم التليفون")}><a href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a></Line>
+                  <Line label={t("تاريخ الاستلام")}>{updatedLabel(ticket.created_at)}</Line>
+                  <Line label={t("العطل")}>{ticket.fault || t("العطل مش مكتوب")}</Line>
+                  {(detail?.fields ?? []).map((f) => {
+                    const text = extraSummary([f], ticket.extra, lang);
+                    return text ? <Line key={f.key} label={text.slice(0, text.indexOf(": "))}>{text.slice(text.indexOf(": ") + 2)}</Line> : null;
+                  })}
+                  {ticket.public_note && <Line label={t("اتقال للعميل")}>{ticket.public_note}</Line>}
+                  {ticket.internal_note && <Line label={t("ملاحظة للفريق")}>{ticket.internal_note}</Line>}
+                </dl>
+              </Card>
+              <Card className="p-4"><TicketHistory ticket={ticket} stages={stages} api={api} /></Card>
+            </div>
+            <StageDialog ticket={dialog === "stage" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)} />
+            <CancelDialog ticket={dialog === "cancel" ? ticket : null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
+          </>
+        )}
+      </ListState>
+    </section>
+  );
+}

@@ -1,6 +1,6 @@
 {
   "id": "electronics",
-  "module": "site",
+  "module": "repairs",
   "status": "active",
   "description": "Repair & electronics shop (ERP-GAPS §3.1): a repair ticket records the device as it came in (type, brand, model, serial or IMEI, its condition, what came with it, the data that matters, how it was handed over and its password, kept from roles without the privacy permission), and moves through a bench repair's stages, with the customer's approval of the cost.",
   "screens": {},
@@ -137,7 +137,12 @@
   },
   "uses": [],
   "terms": {},
-  "settings": {"device_label_from": ["brand", "model"]},
+  "settings": {
+    "device_label_from": [
+      "brand",
+      "model"
+    ]
+  },
   "permissions": [],
   "templates": {},
   "widgets": [],

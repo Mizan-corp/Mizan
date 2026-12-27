@@ -25,6 +25,7 @@
     "purchases",
     "finance",
     "hr",
+    "repairs",
     "helpdesk",
     "website",
     "site"
@@ -32,7 +33,7 @@
   "variants": {
     "inventory": "electronics",
     "helpdesk": "electronics",
-    "site": "electronics"
+    "repairs": "electronics"
   },
   "optional": [],
   "terms": {

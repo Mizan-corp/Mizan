@@ -195,7 +195,7 @@ class UpdateStatusTests(unittest.IsolatedAsyncioTestCase):
                                              user=SimpleNamespace(tenant_id=TID))
             self.assertEqual(order.status, "out_for_delivery")
             # Back one from there skips the hidden stage too.
-            self.assertEqual([m for m in orders._moves(hidden, "out_for_delivery") if m["how"] == "back"],
+            self.assertEqual([m for m in S.moves_from(hidden, "out_for_delivery") if m["how"] == "back"],
                              [{"id": "confirmed", "how": "back"}])
 
 

@@ -1,5 +1,12 @@
 # Maintenance tracking slice: repair requests, merchant status, visitor tracking
 
+> **Superseded in part (owner's decision, 2026-12-27).** Repair tickets are now an ERP module of their
+> own, `repairs` (`activities/general/modules/repairs/README.md`): a shop needs no website to use them.
+> D1 (records are website-side) no longer holds: the table is `repair_tickets` since v169, the API is
+> `/repairs/tickets` on `repairs:view` and `repairs:manage`, and the merchant's screen is `/repairs`.
+> D2 (the code is the capability) and D4 (the public lookup) still do; the site reads the tickets
+> through the neutral registry in `app/framework/tracking.py`.
+
 Status: DESIGN, first slice of the owner-approved build list item 2
 ("maintenance tracking", Wirya's تتبع جهازك; continue-the-plan message of
 2026-12-02 09:22 EET). Follows the same one-concern-per-PR slicing as the

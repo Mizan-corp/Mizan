@@ -116,7 +116,7 @@ class KitPagesPrintTheirTitleOnce(unittest.TestCase):
                 "sells": {"products": True, "services": True, "track": True, "accounts": True}}
 
     def test_no_kit_page_prints_its_title_twice(self):
-        facts = {"has_inventory": True, "has_helpdesk": True, "categories": [{"id": "c1", "name": "لابتوبات"}]}
+        facts = {"has_inventory": True, "has_helpdesk": True, "has_tracking": True, "categories": [{"id": "c1", "name": "لابتوبات"}]}
         for languages in (("ar",), ("en",), ("ar", "en")):
             pages, _ = kit.build_pages(self.answers(languages), site_kit("maintenance"), facts)
             for page in pages:

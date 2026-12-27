@@ -1,0 +1,91 @@
+"""Repairs: request and response schemas (Pydantic). Routes accept and return these, never models."""
+import uuid
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class TicketIn(BaseModel):
+    customer_name: str = Field(min_length=1, max_length=128)
+    customer_phone: str = Field(min_length=3, max_length=32)
+    # Blank: built from the activity's fields (brand and model), or refused.
+    device_label: str = Field(default="", max_length=255)
+    fault: str = Field(default="", max_length=2000)
+    public_note: str | None = Field(default=None, max_length=2000)
+    internal_note: str | None = Field(default=None, max_length=2000)
+    # The fields the activity and the workspace add (record "repair_ticket").
+    extra: dict[str, Any] | None = None
+
+
+class StageMoveIn(BaseModel):
+    """The stage to move to, and the two notes: a note left out stays as it is, null clears it."""
+    stage: str = Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")
+    public_note: str | None = Field(default=None, max_length=2000)
+    internal_note: str | None = Field(default=None, max_length=2000)
+
+
+class CancelIn(BaseModel):
+    internal_note: str | None = Field(default=None, max_length=2000)
+
+
+class MoveOut(BaseModel):
+    id: str
+    how: str  # forward, back (with a note) or cancel
+
+
+class StageOut(BaseModel):
+    id: str
+    name: str
+    name_en: str | None
+    kind: str
+    public: int | None
+    hidden: bool
+    required: bool
+
+
+class TicketOut(BaseModel):
+    id: uuid.UUID
+    tracking_code: str
+    customer_name: str
+    customer_phone: str
+    device_label: str
+    fault: str
+    stage: str
+    step: int
+    step_key: str
+    extra: dict[str, Any]  # a sensitive field is masked for a role without `privacy`
+    moves: list[MoveOut]
+    public_note: str | None
+    internal_note: str | None
+    cancelled: bool
+    created_at: str | None
+    updated_at: str | None
+
+
+class TicketPageOut(BaseModel):
+    """What the screens need to show tickets: the stages, the fields and how a device is named."""
+    stages: list[StageOut]
+    fields: list[dict[str, Any]]
+    label_from: list[str]
+
+
+class TicketListOut(TicketPageOut):
+    items: list[TicketOut]
+
+
+class TicketDetailOut(TicketPageOut):
+    item: TicketOut
+
+
+class TicketWriteOut(BaseModel):
+    ok: bool = True
+    item: TicketOut
+
+
+class HistoryOut(BaseModel):
+    """`since`: when this database began recording moves; `older`: the ticket is older, so its moves
+    before that aren't listed; `time_zone`: the workspace's, which the screen reads `since` in."""
+    items: list[dict[str, Any]]
+    since: str | None
+    older: bool
+    time_zone: str

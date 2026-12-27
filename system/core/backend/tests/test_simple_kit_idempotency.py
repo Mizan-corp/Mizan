@@ -75,7 +75,7 @@ def snapshot(pages=(), record=None, settings=None, live=False, modules=('invento
     return simple.Snapshot(
         tenant_slug='wirya', enabled=True, record_row=row(record) if record is not None else None, record=record,
         pages=list(pages), settings_row=SimpleNamespace(value=settings) if settings is not None else None,
-        settings_value=dict(settings or {}), live=live, modules=frozenset(modules), activity='retail',
+        settings_value=dict(settings or {}), live=live, modules=frozenset(modules), has_tracking=True, activity='retail',
         store_name='وريا', store_phone='01067790350', workspace_logo='',
         p_row=row(p) if p is not None else None, c_row=row(c) if c is not None else None,
         products=list(products), product_count=len(products),

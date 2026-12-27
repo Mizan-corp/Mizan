@@ -556,12 +556,16 @@
     "id": "repairs",
     "items": [
      {
-      "label": "طلبات الموقع وتذاكر الصيانة",
-      "screen": "website.pages"
+      "label": "تذاكر الصيانة",
+      "screen": "repairs.tickets"
      },
      {
       "label": "خدمات الصيانة وطلبات الخدمة",
       "screen": "helpdesk.catalog"
+     },
+     {
+      "label": "الموقع وطلباته",
+      "screen": "website.pages"
      }
     ],
     "label": "الصيانة والموقع"
@@ -1716,6 +1720,10 @@
      {
       "label": "أوامر الشغل وبلاغات الأعطال",
       "screen": "field_service.field_service"
+     },
+     {
+      "label": "تذاكر الصيانة",
+      "screen": "repairs.tickets"
      },
      {
       "label": "سجلات العملاء ومواقع التركيب",
