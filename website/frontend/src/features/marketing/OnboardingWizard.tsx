@@ -15,37 +15,18 @@ import {
   Palette,
   Sparkles,
   Building2,
-  Building,
   Store,
   Layers,
   Search,
   ShoppingCart,
   UtensilsCrossed,
   Pill,
-  Briefcase,
-  GraduationCap,
-  Truck,
-  Warehouse,
-  Globe,
   Stethoscope,
   Smile,
-  Plane,
-  Hotel,
-  Dumbbell,
   Wrench,
   Laptop,
   Shirt,
-  Factory,
-  Apple,
-  FlaskConical,
-  Printer,
-  HardHat,
-  Wheat,
   Zap,
-  Landmark,
-  ShieldCheck,
-  Ticket,
-  Flame,
   ImagePlus,
   X,
   type LucideIcon,
@@ -142,7 +123,7 @@ interface SectorMeta {
   label_en?: string;
   tagline?: string;
   tagline_en?: string;
-  category: "commerce" | "food" | "health" | "services" | "construction" | "industry";
+  category: "commerce" | "food" | "health";
   icon: LucideIcon;
   badge?: string;
   popular?: boolean;
@@ -153,10 +134,6 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
   retail: { category: "commerce", icon: ShoppingCart, popular: true },
   electronics: { category: "commerce", icon: Laptop, badge: "صيانة وتتبع" },
   fashion: { category: "commerce", icon: Shirt, badge: "قطع وطلبات" },
-  wholesale: { category: "commerce", icon: Truck, badge: "تسعير كميات", popular: true },
-  ecommerce: { category: "commerce", icon: Globe, badge: "ربط متجر", popular: true },
-  warehousing: { category: "commerce", icon: Warehouse, badge: "مستودعات 3PL" },
-  logistics: { category: "commerce", icon: Truck, badge: "بوالص وأساطيل" },
   plumbing: { category: "commerce", icon: Wrench },
   electrical: { category: "commerce", icon: Zap },
   tiles: { category: "commerce", icon: LayoutGrid },
@@ -164,40 +141,11 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
 
   // Food & Hospitality
   restaurant: { category: "food", icon: UtensilsCrossed, badge: "KDS وطاولات", popular: true },
-  hotel: { category: "food", icon: Hotel, badge: "حجوزات وغرف" },
-  travel: { category: "food", icon: Plane, badge: "حجوزات طيران" },
-  entertainment: { category: "food", icon: Ticket, badge: "بوابات وتذاكر" },
 
   // Health & Wellness
   pharmacy: { category: "health", icon: Pill, popular: true },
   healthcare: { category: "health", icon: Stethoscope, popular: true },
   dental: { category: "health", icon: Smile, badge: "مرضى ومواعيد" },
-  gym: { category: "health", icon: Dumbbell, badge: "بوابات واشتراكات" },
-  salon: { category: "health", icon: Sparkles, badge: "خدمات ومواعيد" },
-
-  // Services & Professions
-  consulting: { category: "services", icon: Briefcase, badge: "ساعات قابلة للفوترة" },
-  legal: { category: "services", icon: ScaleIcon, badge: "قضايا وأمانات" },
-  agency: { category: "services", icon: Palette, badge: "مشاريع وعقود" },
-  maintenance: { category: "services", icon: Wrench, badge: "أوامر شغل وفنيون" },
-  school: { category: "services", icon: GraduationCap, badge: "أقساط ورسوم" },
-  services: { category: "services", icon: Building2, badge: "خدمات وعقود" },
-
-  // Construction & Property
-  construction: { category: "construction", icon: HardHat, badge: "BOQ ومستخلصات", popular: true },
-  property: { category: "construction", icon: Building, badge: "عقود وصيانة" },
-
-  // Industry & Energy
-  manufacturing: { category: "industry", icon: Factory, badge: "BOM وMRP" },
-  food: { category: "industry", icon: Apple, badge: "خلطات وسلامة" },
-  pharmaceuticals: { category: "industry", icon: FlaskConical, badge: "معايير GMP" },
-  printing: { category: "industry", icon: Printer, badge: "تذاكر ومونتاج" },
-  agriculture: { category: "industry", icon: Wheat, badge: "محاصيل وثروة" },
-  energy: { category: "industry", icon: Zap, badge: "عدادات وصيانة" },
-  petroleum: { category: "industry", icon: Flame, badge: "آبار وتشغيل" },
-  banking: { category: "industry", icon: Landmark, badge: "قيود مزدوجة" },
-  insurance: { category: "industry", icon: ShieldCheck, badge: "وثائق ومطالبات" },
-  government: { category: "industry", icon: Landmark, badge: "صناديق وموازنات" },
 };
 
 const CATEGORIES = [
@@ -205,9 +153,6 @@ const CATEGORIES = [
   { id: "commerce", label: "تجارة وتجزئة", label_en: "Trade and retail" },
   { id: "food", label: "مطاعم وضيافة", label_en: "Food and hospitality" },
   { id: "health", label: "الصحة", label_en: "Health" },
-  { id: "services", label: "خدمات واستشارات", label_en: "Services" },
-  { id: "construction", label: "مقاولات وعقار", label_en: "Construction and property" },
-  { id: "industry", label: "صناعة وإنتاج", label_en: "Industry" },
 ] as const;
 
 export default function OnboardingWizard() {
@@ -259,7 +204,7 @@ export default function OnboardingWizard() {
   const offered = branding?.offered;
   const enrichedSectors: SectorMeta[] = useMemo(() => {
     return SECTOR_OPTIONS.filter((s) => !offered || offered.includes(s.value)).map((s) => {
-      const meta = SECTOR_META_MAP[s.value] || { category: "services", icon: Store };
+      const meta = SECTOR_META_MAP[s.value] || { category: "commerce", icon: Store };
       return {
         ...s,
         category: meta.category,

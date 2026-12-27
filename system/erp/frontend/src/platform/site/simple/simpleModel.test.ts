@@ -76,6 +76,8 @@ describe('the wizard answers',()=>{
   expect(a.palette).toBe('navy');
   expect(a.languages).toBe('ar');
   expect(a.sells).toEqual({products:false,services:true,track:true,accounts:false});
+  // Saved while the wizard still offered «maintenance» (ADR-023): the same shop, whatever its workspace is on.
+  expect(a.activity).toBe('electronics');
  });
  it('starts from what the site already has: its brand, its logo and its colours',()=>{
   const site={header:{brand:'Wirya',logo:'/uploads/t/w/logo.png'},colors:{light:{primary:'#0b6cf0',dark:'#0A2540',background:'#FFFFFF',card:'#EAF2FE'}}};
@@ -114,7 +116,7 @@ describe('the wizard answers',()=>{
  });
  it('follows the activity the way the mockup does',()=>{
   expect(sellsFor('healthcare',{products:true,services:true})).toEqual({products:false,services:true,track:false,accounts:false});
-  expect(sellsFor('maintenance',{products:true,services:true})).toEqual({products:true,services:true,track:true,accounts:false});
+  expect(sellsFor('electronics',{products:true,services:true})).toEqual({products:true,services:true,track:true,accounts:false});
   expect(sellsFor('retail',{products:true,services:false}).services).toBe(false);
  });
  it('writes the exact ADR-017 build body',()=>{

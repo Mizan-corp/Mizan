@@ -4,8 +4,6 @@ import {
   ShoppingCart,
   UtensilsCrossed,
   Stethoscope,
-  Briefcase,
-  Factory,
   HardHat,
   Check,
   ArrowRight,
@@ -96,8 +94,8 @@ export default function IndustriesPage() {
       id: "restaurant",
       icon: UtensilsCrossed,
       comingSoon: true,
-      titleAr: "المطاعم والكافيهات والضيافة",
-      titleEn: "Restaurants, Cafes & Hospitality",
+      titleAr: "المطاعم والكافيهات",
+      titleEn: "Restaurants & Cafes",
       taglineAr: "مخطط الصالة والطاولات، شاشات المطبخ اللحظية (KDS)، وتفكيك وصفات الوجبات الخام.",
       taglineEn: "Floorplan table mapping, real-time Kitchen Displays (KDS), and raw ingredients recipe costing.",
       descAr: "منظومة لقطاع الأغذية والمشروبات تربط الطاولات وشاشات المطبخ والكاشير، مع وصفات الأصناف وخصم مقاديرها من المخزن.",
@@ -113,52 +111,6 @@ export default function IndustriesPage() {
         "Table plan with each table's status",
         "Several payment methods on one bill",
         "Recipes that deduct ingredients, and waste logging",
-      ],
-    },
-    {
-      id: "manufacturing",
-      icon: Factory,
-      comingSoon: true,
-      titleAr: "التصنيع والورش وخطوط الإنتاج",
-      titleEn: "Manufacturing & Production Lines",
-      taglineAr: "شجرة المواد (BOM)، أوامر التشغيل، تتبع تكاليف العمالة والآلات، وإدارة مراحل الإنتاج.",
-      taglineEn: "Bill of Materials (BOM), work orders, machine/labor cost tracking, and production stage audits.",
-      descAr: "حزمة للمصانع والورش: شجرة مكونات المنتج، مراكز العمل، أوامر الإنتاج ومراحلها، وفحوصات الجودة.",
-      descEn: "For factories and workshops: bills of materials, work centres, production orders and their stages, and quality checks.",
-      featuresAr: [
-        "شجرة مكونات المنتج (BOM)",
-        "أوامر تشغيل ومتابعة مراحل الإنتاج من المادة الخام للتام",
-        "مراكز العمل وتكلفة ساعة العمل",
-        "فحوصات الجودة وكفاءة المعدات (OEE)",
-      ],
-      featuresEn: [
-        "Bills of materials (BOM)",
-        "Work orders tracking stages from raw to finished",
-        "Work centres and their hourly labour cost",
-        "Quality inspections and equipment efficiency (OEE)",
-      ],
-    },
-    {
-      id: "services",
-      icon: Briefcase,
-      comingSoon: true,
-      titleAr: "الشركات والخدمات المهنية والاستشارات",
-      titleEn: "Professional Services & Consulting",
-      taglineAr: "عقود الخدمات، الساعات القابلة للفوترة، خطابات التكليف، وربط المصروفات بالمشروعات.",
-      taglineEn: "Client contracts, billable hours, engagement letters, and cost-center project profitability.",
-      descAr: "لمكاتب المحاسبة والاستشارات وشركات البرمجيات ووكالات الدعاية: ساعات العمل القابلة للفوترة، عقود العملاء ورصيد كل عقد، والمواعيد النهائية.",
-      descEn: "For accounting firms, consultancies, software and creative agencies: billable hours, client engagements and their retainer balance, and deadlines.",
-      featuresAr: [
-        "تسجيل ساعات عمل الاستشاريين القابلة للفوترة",
-        "عقود العملاء (Retainer) والخصم من رصيدها",
-        "متابعة المواعيد النهائية والتسليمات",
-        "ملخص لكل عميل: الساعات والرصيد",
-      ],
-      featuresEn: [
-        "Billable consultant time and timesheet approvals",
-        "Client engagements and retainer drawdowns",
-        "Deadlines and deliverables",
-        "A summary per client: hours and balance",
       ],
     },
   ];
@@ -205,14 +157,14 @@ export default function IndustriesPage() {
 
           <p className="max-w-2xl mx-auto text-xs sm:text-sm text-[#55504D] leading-relaxed">
             {isAr
-              ? "متاح للاشتراك الآن: التجزئة والسوبرماركت، الصيدليات، العيادات والمراكز الطبية، ومحلات مواد البناء والدهانات والسيراميك والأدوات الكهربائية. الأنشطة المعلَّمة «قريبًا» نضيفها لاحقًا."
-              : "Open for sign-up now: retail and supermarkets, pharmacies, clinics and medical centres, and building-materials, paint, tile and electrical-supply shops. Activities marked \"Coming soon\" will follow."}
+              ? "متاح للاشتراك الآن: التجزئة والسوبرماركت، الصيدليات، العيادات والمراكز الطبية، ومحلات مواد البناء والدهانات والسيراميك والأدوات الكهربائية. المطاعم والكافيهات قريبًا."
+              : "Open for sign-up now: retail and supermarkets, pharmacies, clinics and medical centres, and building-materials, paint, tile and electrical-supply shops. Restaurants and cafes are coming soon."}
           </p>
         </div>
 
         {/* 2. Photographic Industry Cards Grid matching Image 4 (Row 1, Screen 5) */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {industries.map((ind) => {
               const Icon = ind.icon;
               const isSelected = activeTab === ind.id;

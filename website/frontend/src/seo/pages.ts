@@ -144,13 +144,13 @@ const STATIC_PAGES: StaticPage[] = [
     ar: {
       title: "ميزان لنشاطك: التجزئة والصيدليات والعيادات ومواد البناء | ميزان ERP",
       description:
-        "نظام ميزان يتشكل حسب نشاطك: شاشات ووحدات جاهزة للتجزئة والصيدليات والعيادات ومواد البناء، على نفس المنصة. المطاعم والجملة والخدمات قريبًا.",
+        "نظام ميزان يتشكل حسب نشاطك: شاشات ووحدات جاهزة للتجزئة والصيدليات والعيادات ومواد البناء، على نفس المنصة. المطاعم والكافيهات قريبًا.",
       crumb: "القطاعات",
     },
     en: {
       title: "Mizan by Industry: Retail, Pharmacies, Clinics and Building Materials",
       description:
-        "Mizan adapts to your trade: ready screens and modules for retail, pharmacies, clinics and building materials. Restaurants, wholesale and services are coming soon.",
+        "Mizan adapts to your trade: ready screens and modules for retail, pharmacies, clinics and building materials. Restaurants are coming soon.",
       crumb: "Industries",
     },
   },

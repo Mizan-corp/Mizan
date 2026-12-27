@@ -30,6 +30,13 @@ export function signInPath(): string {
   return slug ? `/c/${slug}/login` : "/login";
 }
 
+/** Screens of removed modules (ADR-023). An old bookmark goes home (App.tsx); it isn't a workspace's address. */
+export const REMOVED_SCREENS = [
+  "school", "services", "wholesale", "logistics", "wms", "ecommerce", "law", "travel", "hospitality",
+  "gym", "salon", "agency", "field-service", "mfg", "fod", "phm", "prn", "cst", "rec", "agr", "eng",
+  "bnk", "ins", "gov", "ent", "oil",
+];
+
 export const RESERVED_ROOT_PATHS = new Set([
   "admoon",
   "pricing",
@@ -61,38 +68,13 @@ export const RESERVED_ROOT_PATHS = new Set([
   "modules",
   "pharmacy",
   "restaurant",
-  "school",
-  "services",
-  "wholesale",
-  "logistics",
-  "wms",
-  "ecommerce",
   "clinic",
-  "law",
-  "travel",
-  "hospitality",
-  "gym",
-  "salon",
-  "agency",
-  "field-service",
   "helpdesk",
-  "mfg",
-  "fod",
-  "phm",
-  "prn",
-  "cst",
-  "rec",
-  "agr",
-  "eng",
-  "bnk",
-  "ins",
-  "gov",
-  "ent",
-  "oil",
   "dashboard",
   "store",
   "storefront",
   "integrations",
+  ...REMOVED_SCREENS,
 ]);
 
 export interface TenantRouteInfo {

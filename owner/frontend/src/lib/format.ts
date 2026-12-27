@@ -56,32 +56,14 @@ export const SECTORS: [string, string][] = [
   ["retail", "تجزئة وسوبرماركت"],
   ["restaurant", "مطعم وكافيه"],
   ["pharmacy", "صيدلية"],
-  ["wholesale", "جملة وتوزيع"],
   ["healthcare", "عيادة ومركز طبي"],
-  ["salon", "صالون وسبا"],
-  ["gym", "نادي رياضي"],
-  ["school", "مدرسة وتعليم"],
-  ["consulting", "استشارات ومحاسبة"],
-  ["ecommerce", "متجر إلكتروني"],
-  ["hotel", "فندق"],
-  ["travel", "سياحة وسفر"],
-  ["maintenance", "خدمات ميدانية"],
-  ["construction", "مقاولات"],
-  ["property", "عقارات"],
-  ["manufacturing", "تصنيع"],
-  ["food", "تصنيع غذائي"],
-  ["printing", "طباعة وتغليف"],
-  ["logistics", "نقل وشحن"],
-  ["agency", "وكالة إبداعية"],
-  ["legal", "مكتب محاماة"],
-  ["agriculture", "زراعة"],
   ["plumbing", "سباكة ومواد بناء"],
   ["electrical", "أدوات كهربائية"],
   ["tiles", "سيراميك وبلاط"],
   ["paint", "دهانات"],
-  ["services", "خدمات أخرى"],
 ];
-const SECTOR_MAP = Object.fromEntries(SECTORS);
+// `general` is what a workspace on a removed activity runs (ADR-023); nobody picks it.
+const SECTOR_MAP: Record<string, string> = { ...Object.fromEntries(SECTORS), general: "نشاط عام" };
 /** The activities a new workspace or an activity change can pick: the ones sign-up offers
  * (`offered` from /account/workspaces, PLAN E1-08). None until that list has loaded. */
 export const offeredSectors = (offered: string[] | undefined) =>

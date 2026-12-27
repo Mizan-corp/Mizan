@@ -14,7 +14,6 @@ import {
   Briefcase,
   ChefHat,
   ExternalLink,
-  GraduationCap,
   Layers,
   RefreshCw,
   Search,
@@ -49,7 +48,6 @@ const ICON_MAP: Record<string, any> = {
   Wallet,
   UserCog: ShieldCheck,
   UtensilsCrossed,
-  GraduationCap,
   Briefcase,
   Store,
   Blocks,
@@ -168,7 +166,7 @@ export default function ModulesPage() {
             سوق الإضافات وحزم الأنشطة
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            حوّل النظام بنقرة واحدة ليلائم أي نشاط تجاري: تجارة وتجزئة، مطاعم وكافيهات، مدارس وأكاديميات، أو مكاتب وشركات خدمية.
+            أضف الوحدات التي يحتاجها نشاطك، وأزل ما لا تستخدمه.
           </p>
         </div>
 
@@ -198,7 +196,7 @@ export default function ModulesPage() {
       </div>
 
 
-      {/* Live Industry Quick Links if Restaurant or School is Active */}
+      {/* Quick links when the restaurant module is on */}
       {activeModules.includes("restaurant") && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -232,34 +230,6 @@ export default function ModulesPage() {
                 <ExternalLink className="size-3" />
               </Link>
             </div>
-          </div>
-        </div>
-      )}
-
-      {activeModules.includes("school") && (
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <GraduationCap className="size-5" />
-              </span>
-              <div>
-                <p className="font-bold text-sm text-foreground">
-                  وحدة المدارس والمراكز التعليمية مفعلة الآن!
-                </p>
-                <p className="text-muted-foreground">
-                  سجلات الطلاب، تحصيل الأقساط والمصروفات الدراسية، وكشوف الحضور.
-                </p>
-              </div>
-            </div>
-
-            <Link
-              to="/school/students"
-              className={cn(buttonVariants({ size: "sm" }), "h-8 gap-1.5 text-xs")}
-            >
-              فتح شؤون الطلاب والأقساط
-              <ArrowRight className="size-3" />
-            </Link>
           </div>
         </div>
       )}

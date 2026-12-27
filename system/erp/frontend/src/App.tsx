@@ -37,7 +37,7 @@ function WorkspaceHome() {
 }
 import { useModulesStore } from "@app/stores/modules";
 import { useRoleScreens } from "@app/lib/nav";
-import { HOST_WORKSPACE, signInPath, useTenantNav } from "@app/lib/tenant";
+import { HOST_WORKSPACE, REMOVED_SCREENS, signInPath, useTenantNav } from "@app/lib/tenant";
 import { appUrl } from "@/lib/urls";
 import { Button } from "@/components/kit/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/kit/empty";
@@ -131,7 +131,7 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
       {/* Community modules (ADR-007): their records, drawn from the entity they declare. */}
       <Route path="x/:module/:entity" element={<CommunityEntityPage />} />
       <Route path="modules" element={<Guard perm=""><ModulesPage /></Guard>} />
-      <Route path="helpdesk" element={<Guard perm="helpdesk:view|helpdesk:work:view" module="helpdesk"><HelpdeskPage /></Guard>} />
+      <Route path="helpdesk" element={<Guard perm="helpdesk:view" module="helpdesk"><HelpdeskPage /></Guard>} />
       <Route path="pricing" element={<Guard perm=""><PricingPage /></Guard>} />
       <Route path="login" element={<LoginPage />} />
       {/* Routes the modules declare in their index.ts (migration step 2). */}
@@ -186,6 +186,10 @@ export default function App() {
       >
         {renderErpChildRoutes(false)}
       </Route>
+
+      {REMOVED_SCREENS.map((path) => (
+        <Route key={path} path={`/${path}/*`} element={<Navigate to="/" replace />} />
+      ))}
 
       {/* Pattern 2: Direct Tenant Company Root at /:tenantSlug/* (e.g. /monset-gym/pos) */}
       <Route path="/:tenantSlug" element={<Page><TenantScopeLayout /></Page>}>

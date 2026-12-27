@@ -144,6 +144,8 @@ async def test_the_migration_moves_a_workspace_and_it_opens(case):
     out = await _open(headers)
     assert out["/platform/me/tenant"]["sector"] == sector_after
     assert not removed_modules() & set(out["/modules"]["active_modules"])
+    if sector_after == "general":  # the app names a workspace after its preset when its activity has no badge
+        assert out["/modules"]["active_preset"] == "general"
     screens = out["/settings/screens"]
     assert screen in _paths(screens) | {screens["home"]}
 

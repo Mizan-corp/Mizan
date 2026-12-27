@@ -21,8 +21,6 @@ describe("Sector and Module Mapping (Anti-Regression)", () => {
     // Must NEVER include cross-sector irrelevant modules
     expect(moduleIds).not.toContain("recipe_bom");
     expect(moduleIds).not.toContain("kitchen_kds");
-    expect(moduleIds).not.toContain("tuition_fees");
-    expect(moduleIds).not.toContain("school_buses");
   });
 
   it("restaurant sector loads dining, KDS and recipe BOM", () => {
@@ -33,25 +31,12 @@ describe("Sector and Module Mapping (Anti-Regression)", () => {
     expect(moduleIds).toContain("kitchen_kds");
     expect(moduleIds).toContain("recipe_bom");
     expect(moduleIds).not.toContain("healthcare_clinic");
-    expect(moduleIds).not.toContain("tuition_fees");
-  });
-
-  it("school sector loads student affairs and tuition fees", () => {
-    const modules = getSectorModules("school");
-    const moduleIds = modules.map((m) => m.id);
-
-    expect(moduleIds).toContain("school");
-    expect(moduleIds).toContain("tuition_fees");
-    expect(moduleIds).toContain("school_buses");
-    expect(moduleIds).not.toContain("healthcare_clinic");
-    expect(moduleIds).not.toContain("recipe_bom");
   });
 
   it("pharmacy sector loads the pharmacy and its batches", () => {
     const moduleIds = getSectorModules("pharmacy").map((m) => m.id);
     expect(moduleIds).toContain("pharmacy");
     expect(moduleIds).toContain("batches");
-    expect(moduleIds).not.toContain("tuition_fees");
   });
 
   it("all defined sectors have corresponding primary routes and modules", () => {

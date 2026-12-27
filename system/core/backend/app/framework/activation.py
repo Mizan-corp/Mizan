@@ -73,6 +73,7 @@ DEFAULT_MODULES = ["core", "inventory", "pos", "finance", "hr"]
 DEFAULT_PRESET = "retail"
 
 SECTOR_TO_PRESET: dict[str, str] = {
+    "general": "general",  # no preset of its own: the app then shows no activity badge
     "retail": "retail", "restaurant": "restaurant", "pharmacy": "pharmacy", "healthcare": "healthcare",
     "plumbing": "retail", "electrical": "retail", "tiles": "retail", "paint": "retail",
 }

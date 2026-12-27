@@ -5,7 +5,6 @@ import {
   Boxes,
   ChefHat,
   Clock,
-  GraduationCap,
   Plus,
   Receipt,
   Search,
@@ -122,7 +121,7 @@ interface PaletteAction {
   label: string;
   hint?: string;
   kbd?: string;
-  group: "action" | "nav" | "product" | "customer" | "student" | "table";
+  group: "action" | "nav" | "product" | "customer" | "table";
   icon: React.ReactNode;
   run: () => void;
 }
@@ -154,13 +153,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     queryFn: () => api.get<SearchCustomer[]>("/customers", { search: trimmed }),
     enabled: open && shouldSearchLive,
     staleTime: 10_000,
-  });
-
-  const { data: searchStudents } = useQuery({
-    queryKey: ["cmd-students"],
-    queryFn: () => api.get<any[]>("/modules/school/students"),
-    enabled: open && shouldSearchLive && hasModule("school"),
-    staleTime: 30_000,
   });
 
   const { data: searchTables } = useQuery({
@@ -264,16 +256,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       });
     }
 
-    if (hasModule("school")) {
-      list.push({
-        id: "act-school-students",
-        label: t("شؤون الطلاب والأقساط الدراسية"),
-        hint: t("المدارس والأكاديميات"),
-        group: "action",
-        icon: <GraduationCap className="size-4 text-primary" />,
-        run: () => nav("/school/students"),
-      });
-    }
 
     // Every screen the acting role may open (ADR-006 phase 5).
     for (const n of roleScreens ?? []) {
@@ -328,27 +310,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       }
     }
 
-    // Add matching school students
-    if (Array.isArray(searchStudents) && searchStudents.length > 0) {
-      const qLower = trimmed.toLowerCase();
-      const matched = searchStudents.filter(
-        (s) =>
-          s.name?.toLowerCase().includes(qLower) ||
-          s.code?.toLowerCase().includes(qLower) ||
-          s.grade?.includes(qLower)
-      );
-      for (const s of matched.slice(0, 3)) {
-        dynamicItems.push({
-          id: `stu-${s.id}`,
-          label: s.name,
-          hint: tf("طالب ({grade}) · متبقي: {due}", { grade: s.grade, due: moneyEGP(s.balance_due) }),
-          group: "student",
-          icon: <GraduationCap className="size-4 text-primary" />,
-          run: () => nav("/school/students"),
-        });
-      }
-    }
-
     // Add matching dining tables
     if (Array.isArray(searchTables) && searchTables.length > 0) {
       const qLower = trimmed.toLowerCase();
@@ -372,7 +333,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
     return [...dynamicItems, ...items].slice(0, 14);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staticItems, trimmed, searchProducts, searchCustomers, searchStudents, searchTables, nav, locale]);
+  }, [staticItems, trimmed, searchProducts, searchCustomers, searchTables, nav, locale]);
 
   useEffect(() => {
     if (open) {
