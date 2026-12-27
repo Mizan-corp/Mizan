@@ -135,6 +135,15 @@ exception is a fixed, shrinking list of today's activity prototypes.
   each app allows, and why, is in `deploy/server/README.md`. Scripts come only from the app's
   own files. On the website they also come from the inline code of the build, by hash, and from
   Google's tag after consent.
+- **A platform admin's login is protected inside its workspace.** It is still a `users` row of a workspace, until
+  platform staff get their own table (ADR-022).
+  - Neither the owner nor the admin panel can delete a workspace one lives in: the row, the staff address
+    and the authenticator would go with it. The owner is only told to contact support; the reason is in the
+    API's log and in the admin panel's answer.
+  - The workspace's people can't reset its password, change its role or deactivate it.
+  - Routes of the system API that act on every workspace (running jobs, the activities' layouts) refuse every
+    ERP session (`require_admin_panel`): a password alone must not reach them. The scheduler has its own secret.
+  - Code: `app/platform/auth/services/staff.py`.
 
 ## 2. Clinical Isolation
 - Medical records are enforced **per patient** on the server, in the clinic module (`/clinic/*`,

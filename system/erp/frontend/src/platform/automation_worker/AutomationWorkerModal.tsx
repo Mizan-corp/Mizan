@@ -2,17 +2,14 @@ import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   Cpu,
-  Play,
   RotateCw,
   Clock,
   CheckCircle2,
   AlertTriangle,
   X,
   History,
-  Sparkles,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { sound } from "@/lib/sound";
 import { Button } from "@/components/ui";
 
 interface AutomationJob {
@@ -52,10 +49,7 @@ export function AutomationWorkerModal({ isOpen, onClose }: AutomationWorkerModal
   const [jobs, setJobs] = useState<AutomationJob[]>([]);
   const [logs, setLogs] = useState<JobLog[]>([]);
   const [activeTab, setActiveTab] = useState<"jobs" | "logs">("jobs");
-  const [runningJob, setRunningJob] = useState<string | null>(null);
-  const [isRunningAll, setIsRunningAll] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const fetchJobs = async () => {
     try {
@@ -82,43 +76,6 @@ export function AutomationWorkerModal({ isOpen, onClose }: AutomationWorkerModal
   }, [isOpen]);
 
   if (!isOpen) return null;
-
-  const handleRunJob = async (jobKey: string) => {
-    setRunningJob(jobKey);
-    try {
-      sound.click();
-      const res = await api.post<{
-        status: string;
-        message: string;
-        duration_ms: number;
-        items_processed: number;
-      }>(`/modules/automation/run/${jobKey}`, {});
-      sound.success();
-      setToastMessage(`✓ اكتملت المهمة: ${res.message || "بنجاح"}`);
-      setTimeout(() => setToastMessage(null), 3500);
-      await Promise.all([fetchJobs(), fetchLogs()]);
-    } catch {
-      sound.error();
-    } finally {
-      setRunningJob(null);
-    }
-  };
-
-  const handleRunAll = async () => {
-    setIsRunningAll(true);
-    try {
-      sound.click();
-      await api.post("/modules/automation/run-all", {});
-      sound.success();
-      setToastMessage("✓ تم تنفيذ كافة مهام الأتمتة المجدولة بنجاح!");
-      setTimeout(() => setToastMessage(null), 4000);
-      await Promise.all([fetchJobs(), fetchLogs()]);
-    } catch {
-      sound.error();
-    } finally {
-      setIsRunningAll(false);
-    }
-  };
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
@@ -172,24 +129,7 @@ export function AutomationWorkerModal({ isOpen, onClose }: AutomationWorkerModal
               سجل التشغيل الأخير ({logs.length})
             </button>
           </div>
-
-          <Button
-            onClick={handleRunAll}
-            disabled={isRunningAll}
-            className="gap-2 bg-gradient-to-r from-indigo-500 to-primary text-white shadow-lg"
-          >
-            {isRunningAll ? <RotateCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            تشغيل كافة المهام الآن
-          </Button>
         </div>
-
-        {/* Toast alert banner */}
-        {toastMessage && (
-          <div className="mt-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
 
         {/* Body content */}
         <div className="flex-1 overflow-y-auto py-4 space-y-4">
@@ -230,21 +170,6 @@ export function AutomationWorkerModal({ isOpen, onClose }: AutomationWorkerModal
                         <span className="text-emerald-400 font-bold">✓ ناجحة</span>
                       )}
                     </div>
-
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={runningJob === job.key}
-                      onClick={() => handleRunJob(job.key)}
-                      className="h-8 gap-1.5 text-xs border-white/10 hover:bg-white/10"
-                    >
-                      {runningJob === job.key ? (
-                        <RotateCw className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Play className="h-3.5 w-3.5 text-primary" />
-                      )}
-                      تشغيل الآن
-                    </Button>
                   </div>
                 </div>
               ))}

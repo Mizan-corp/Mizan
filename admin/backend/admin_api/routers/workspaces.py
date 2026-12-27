@@ -31,6 +31,7 @@ from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.auth.services import auth as auth_service
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.auth.services.owners import normalize_login
+from app.platform.auth.services.staff import staff_in_workspace
 from app.platform.tenancy.service import create_workspace as new_workspace
 from app.platform.billing.services.subscriptions import monthly_price
 from app.platform.licensing.keys import LicenceError
@@ -506,6 +507,10 @@ async def delete_workspace(
     t = await get_tenant(db, tenant_id)
     if confirm != (t.slug or str(t.id)):
         raise HTTPException(status_code=400, detail="Type the workspace's URL name exactly to confirm deletion")
+    if staff := await staff_in_workspace(db, t.id):
+        raise HTTPException(status_code=409, detail=(
+            f"Platform staff sign in through this workspace ({', '.join(staff)}), and deleting it would delete their "
+            "login. Give them platform access through a login in another workspace and remove this one's, then delete it."))
     name, slug = t.name, t.slug
     await db.delete(t)
     await db.commit()
