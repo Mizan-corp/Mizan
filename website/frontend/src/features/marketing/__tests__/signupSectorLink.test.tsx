@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 vi.mock("@/lib/sound", () => ({ sound: { click: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 vi.mock("@app/analytics", () => ({ track: vi.fn() }));
 
+import { LangScope } from "@app/seo/LocaleLink";
 import SignupPage from "../SignupPage";
 
 afterEach(() => {
@@ -27,11 +28,16 @@ describe("sign-up's link to the setup step", () => {
     ["/signup?sector=a%26b%3Dc", "setup /onboarding?sector=a%26b%3Dc"],
     ["/signup?utm_source=x", "setup /onboarding"],
     ["/signup", "setup /onboarding"],
+    ["/en/signup?sector=paint", "setup /en/onboarding?sector=paint"],
+    ["/en/signup", "setup /en/onboarding"],
   ])("%s goes on to %s", async (from, to) => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter initialEntries={[from]}>
-          <Routes><Route path="/signup" element={<SignupPage />} /><Route path="/onboarding" element={<Setup />} /></Routes>
+          <LangScope lang={from.startsWith("/en") ? "en" : "ar"}>
+            <Routes>{["", "/en"].flatMap((en) => [
+              <Route key={`${en}s`} path={`${en}/signup`} element={<SignupPage />} />, <Route key={`${en}o`} path={`${en}/onboarding`} element={<Setup />} />])}</Routes>
+          </LangScope>
         </MemoryRouter>
       </QueryClientProvider>,
     );

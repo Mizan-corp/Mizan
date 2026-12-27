@@ -149,9 +149,9 @@ export const SECTOR_OPTIONS: SectorOption[] = [
 ];
 
 export const SCALE_OPTIONS = [
-  { value: "small", label: "فرع واحد", desc: "محل واحد وفريق صغير" },
-  { value: "medium", label: "٢–٣ فروع", desc: "أكثر من فرع ومستودع مركزي" },
-  { value: "large", label: "٤ فروع وأكثر", desc: "سلسلة وفروع موزعة" },
+  { value: "small", label: "فرع واحد", desc: "محل واحد وفريق صغير", label_en: "One branch", desc_en: "One shop and a small team" },
+  { value: "medium", label: "٢–٣ فروع", desc: "أكثر من فرع ومستودع مركزي", label_en: "2–3 branches", desc_en: "More than one branch and a central store" },
+  { value: "large", label: "٤ فروع وأكثر", desc: "سلسلة وفروع موزعة", label_en: "4 branches or more", desc_en: "A chain with branches in several places" },
 ];
 
 export const PALETTE_OPTIONS = [
@@ -167,6 +167,8 @@ export interface SectorModuleItem {
   id: string;
   label: string;
   desc: string;
+  label_en?: string;
+  desc_en?: string;
   badge?: string;
   defaultChecked?: boolean;
 }
@@ -212,23 +214,30 @@ export const SECTOR_PRIMARY_ROUTES: Record<string, string> = {
   paint: "/pos",
 };
 
-const BUILDING_TRADE_MODULES: SectorModuleItem[] = [
-  { id: "pos", label: "الكاشير", desc: "بيع بالباركود، نقدي أو آجل، وطباعة الفاتورة", defaultChecked: true },
-  { id: "inventory", label: "المخزون", desc: "رصيد كل صنف في كل فرع، والجرد والتحويل بين الفروع", defaultChecked: true },
-  { id: "purchases", label: "المشتريات والموردون", desc: "أوامر الشراء واستلام البضاعة وحسابات الموردين", defaultChecked: true },
-  { id: "finance", label: "الخزائن والمصروفات", desc: "حركة الخزائن والمصروفات وتقفيل الوردية", defaultChecked: true },
-];
+// What a workspace of each activity on offer starts with, only what exists. plans.test.ts holds the ids
+// to the modules the activity installs and both languages to plain words.
+const TILL: SectorModuleItem = { id: "pos", label: "الكاشير", desc: "بيع بالباركود، نقدي أو آجل، وطباعة الفاتورة",
+  label_en: "Till", desc_en: "Barcode sales, cash or on credit, with a printed receipt" };
+const STOCK: SectorModuleItem = { id: "inventory", label: "المخزون", desc: "رصيد كل صنف في كل فرع، والجرد والتحويل بين الفروع",
+  label_en: "Stock", desc_en: "Each product's stock in each branch, counts and transfers between branches" };
+const PURCHASES: SectorModuleItem = { id: "purchases", label: "المشتريات والموردون", desc: "أوامر الشراء واستلام البضاعة وحسابات الموردين",
+  label_en: "Purchases and suppliers", desc_en: "Purchase orders, goods received and supplier accounts" };
+const CASH: SectorModuleItem = { id: "finance", label: "الخزائن والمصروفات", desc: "حركة الخزائن والمصروفات وتقفيل الوردية",
+  label_en: "Cash boxes and expenses", desc_en: "Cash box movements, expenses and closing the shift" };
+const STAFF: SectorModuleItem = { id: "hr", label: "الموظفون والرواتب", desc: "الحضور والسلف وكشف الرواتب الشهري",
+  label_en: "Staff and payroll", desc_en: "Attendance, advances and the monthly payroll" };
+const INVOICES: SectorModuleItem = { id: "sales", label: "الفواتير وعروض الأسعار", desc: "فواتير البيع والمرتجعات وعروض الأسعار",
+  label_en: "Invoices and quotations", desc_en: "Sales invoices, returns and quotations" };
+const BUILDING_TRADE_MODULES: SectorModuleItem[] = [TILL, STOCK, PURCHASES, CASH];
 
 export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
   healthcare: [
-    { id: "healthcare_clinic", label: "ملفات المرضى والتاريخ الطبي (EHR)", desc: "الملفات الطبية الرقمية، التاريخ المرضي، الحساسيات والأمراض المزمنة", badge: "أساسي", defaultChecked: true },
-    { id: "appointments", label: "حجز المواعيد وأرتال الانتظار", desc: "جدولة كشوفات الأطباء، تنظيم شاشات وغرف الانتظار وتذاكر الدور", badge: "أساسي", defaultChecked: true },
-    { id: "prescriptions", label: "الروشتات الطبية الإلكترونية (e-Rx)", desc: "كتابة الوصفات والجرعات والتداخلات وإرسالها إلكترونياً للصيدلية", badge: "طبي", defaultChecked: true },
-    { id: "insurance_claims", label: "فواتير ومطالبات التأمين الصحي", desc: "حساب نسب التحمل Copay، بوالص التأمين والمطالبات الشهرية", badge: "تأمين", defaultChecked: true },
-    { id: "lab_orders", label: "المختبرات والتحاليل الطبية", desc: "طلبات التحاليل السريرية، الباركودات المعملية، وإرفاق نتائج الفحص", badge: "تشخيص", defaultChecked: true },
-    { id: "inpatient_beds", label: "إدارة الأسرّة وغرف التنويم (Beds)", desc: "تسكين المرضى، أجنحة الرعاية الفائقة ICU، وتتبع نسب الإشغال", badge: "تنويم", defaultChecked: true },
-    { id: "pharmacy", label: "صيدلية المجمع والمستلزمات", desc: "صرف الروشتات، تتبع الصلاحيات، ومخزون الأدوية والمستهلكات الطبية", badge: "صيدلية", defaultChecked: true },
-    { id: "finance", label: "الخزائن والمالية الطبية", desc: "رسوم الكشوفات، إيرادات العيادات وسندات القبض وحسابات الأطباء", badge: "مالية", defaultChecked: true },
+    { id: "healthcare_clinic", label: "العيادة", desc: "المواعيد وملفات المرضى والروشتات والتحاليل والفواتير ومطالبات التأمين",
+      label_en: "Clinic", desc_en: "Appointments, patient files, prescriptions, lab requests, billing and insurance claims" },
+    { id: "pharmacy", label: "صيدلية العيادة", desc: "الأدوية وبدائلها بالاسم العلمي، وسجل الأدوية المراقبة",
+      label_en: "Clinic pharmacy", desc_en: "Medicines, alternatives with the same scientific name, and the controlled-drugs log" },
+    { ...STOCK, label: "المستلزمات والمخزون", label_en: "Supplies and stock" },
+    CASH, STAFF,
   ],
   restaurant: [
     { id: "restaurant", label: "إدارة الصالة والطاولات التفاعلية", desc: "خريطة الطاولات اللحظية، نقل وحجز الطاولات، وتقسيم الفواتير", badge: "صالة", defaultChecked: true },
@@ -239,12 +248,11 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
     { id: "finance", label: "تقفيل الوردية اليومية (Z-Report)", desc: "مطابقة درج النقدية، محافظ الدفع وتطبيقات التوصيل (طلبات/هنقرستيشن)", badge: "مالية", defaultChecked: true },
   ],
   pharmacy: [
-    { id: "pharmacy", label: "صرف الروشتات والتأمين الطبي", desc: "صرف الوصفات، تدقيق الجرعات، واحتساب نسب تحمل شركات التأمين", badge: "صرف", defaultChecked: true },
-    { id: "fefo_expiry", label: "تتبع الصلاحيات والتشغيلات (FEFO)", desc: "تنبيهات للأدوية قريبة الانتهاء، وأرقام التشغيلات Batch Numbers", badge: "صلاحية", defaultChecked: true },
-    { id: "inn_alternatives", label: "دليل البدائل التكافؤية (INN)", desc: "البحث الفوري عن البدائل بالاسم العلمي والمادة الفعالة وسعر الجمهور", badge: "بدائل", defaultChecked: true },
-    { id: "pos", label: "كاشير الصيدلية السريع والباركود", desc: "باركود دولي ومحلي، فواتير فورية، وإمكانية بيع بالأشرطة والعبوات", badge: "كاشير", defaultChecked: true },
-    { id: "inventory", label: "مخزون المستودع الدوائي", desc: "حد إعادة الطلب مع شركات التوزيع ومتابعة نواقص السوق ومبيعات الأدوية", badge: "مخزون", defaultChecked: true },
-    { id: "finance", label: "الخزائن ومطالبات شركات التأمين", desc: "كشوف حسابات الموردين، شركات التأمين الصحي، ومسيرات التحصيل", badge: "مالية", defaultChecked: true },
+    { id: "pharmacy", label: "الصيدلية", desc: "الأدوية وبدائلها بالاسم العلمي، وسجل الأدوية المراقبة",
+      label_en: "Pharmacy", desc_en: "Medicines, alternatives with the same scientific name, and the controlled-drugs log" },
+    { id: "batches", label: "التشغيلات والصلاحية", desc: "البيع من الأقرب انتهاءً، ومنع بيع المنتهي",
+      label_en: "Batches and expiry", desc_en: "Sells the nearest expiry first and refuses expired stock" },
+    TILL, STOCK, PURCHASES, CASH,
   ],
   school: [
     { id: "school", label: "شؤون الطلاب وسجلات القيد", desc: "ملفات الدارسين، المراحل الدراسية، الفصول، والشهادات والبيانات الأكاديمية", badge: "طلاب", defaultChecked: true },
@@ -457,12 +465,8 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
     { id: "hr", label: "الأطباء والمساعدين", desc: "ملفات الفريق والحضور والمرتبات", badge: "فريق", defaultChecked: true },
   ],
   retail: [
-    { id: "pos", label: "نقطة بيع سريعة وباركود (Retail POS)", desc: "كاشير سريع، موازين إلكترونية، اختصارات سريعة وفواتير لحظية", badge: "كاشير", defaultChecked: true },
-    { id: "inventory", label: "إدارة المخزون ونواقص الرفوف", desc: "أرصدة لحظية، تنبيهات حد الطلب، التحويلات بين الفروع، والجرد", badge: "مخزون", defaultChecked: true },
-    { id: "purchases", label: "المشتريات والتوريد وأوامر الشراء", desc: "استلام بضائع الموردين ومقارنة فواتير الشراء بأسعار السوق", badge: "مشتريات", defaultChecked: true },
-    { id: "sales_promos", label: "العروض الترويجية وخصومات الأسعار", desc: "باقات التخفيضات، عروض اشترِ واحدة واحصل على خصم، ونقاط الولاء", badge: "عروض", defaultChecked: true },
-    { id: "finance", label: "الخزينة والمالية وتقفيل اليومية", desc: "تقفيل الوردية ومطابقة النقدية والفيزا وحسابات البنوك", badge: "مالية", defaultChecked: true },
-    { id: "hr", label: "الموظفون ورواتب الكاشير", desc: "ساعات الحضور، الورديات، ومسيرات الأجور والخصومات", badge: "رواتب", defaultChecked: true },
+    { ...TILL, desc: "بيع بالباركود وملصقات الميزان، نقدي أو آجل، وطباعة الفاتورة", desc_en: "Barcode and scale-label sales, cash or on credit, with a printed receipt" },
+    STOCK, INVOICES, PURCHASES, CASH, STAFF,
   ],
   fashion: [
     { id: "pos", label: "كاشير وفواتير البيع", desc: "بيع القطع بالباركود، والفواتير والمرتجعات والاستبدال من الكاشير", badge: "كاشير", defaultChecked: true },

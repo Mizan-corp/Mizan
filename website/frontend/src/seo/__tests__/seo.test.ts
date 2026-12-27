@@ -5,7 +5,9 @@
 import { describe, expect, it } from "vitest";
 import { notFoundPages, prerenderPages, seoFor, SITE_URL } from "../pages";
 import { headTags } from "../head";
-import { alternatePath, localizeHref } from "../paths";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { alternatePath, EN_APP_PAGES, localizeHref } from "../paths";
 import { HOME_FAQS } from "@app/features/marketing/faqs";
 import { PRICING_FAQS } from "@/features/billing/pricingFaqs";
 import { PLANS } from "@/lib/plans";
@@ -72,9 +74,17 @@ describe("pages", () => {
     }
   });
 
+  it("has the server answer each application page's English address, so a refresh doesn't 404", () => {
+    const nginx = readFileSync(resolve(__dirname, "../../../../../deploy/server/nginx.conf"), "utf8");
+    const shell = /location ~ \^\/\(\?:([^)]+)\)\$ \{\s*[^}]*spa\.html/.exec(nginx)?.[1].split("|") ?? [];
+    for (const page of EN_APP_PAGES) expect(shell).toEqual(expect.arrayContaining([page.slice(1), `en${page}`]));
+  });
+
   it("keeps application pages and unknown addresses out of the index", () => {
     expect(seoFor("/signup", "ar").index).toBe(false);
     expect(seoFor("/en/signup", "en").title).toMatch(/account/i);
+    expect(seoFor("/en/onboarding", "en").title).toBe("Set up your workspace | Mizan");
+    expect(seoFor("/en/onboarding", "en").index).toBe(false);
     expect(seoFor("/nope", "ar").index).toBe(false);
     for (const nf of notFoundPages()) {
       expect(headTags(nf).find((t) => t.attrs.name === "robots")!.attrs.content).toMatch(/noindex/);

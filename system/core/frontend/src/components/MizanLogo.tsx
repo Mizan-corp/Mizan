@@ -18,7 +18,7 @@ export function MizanLogo({
   const actualVariant = showWordmark === false ? "icon" : variant;
   // Determine text direction from HTML if locale not passed
   const isArabic =
-    locale === "ar" ||
+    locale ? locale === "ar" :
     (typeof document !== "undefined" && document.documentElement.lang === "ar");
 
   const iconSizes = {

@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { initialTheme } from "./onboardingTheme";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Check,
   Scale as ScaleIcon,
@@ -61,6 +61,7 @@ import { applyTheme, type ThemePack } from "@/lib/theme";
 import { Button, ErrorBox, Input } from "@/components/ui";
 import {
   PALETTE_OPTIONS,
+  SCALE_OPTIONS,
   SECTOR_OPTIONS,
   getSectorModules,
   getSectorDefaultFeatures,
@@ -68,6 +69,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
 import { MizanLogo } from "@/components/MizanLogo";
+import { Link } from "@app/seo/LocaleLink";
+import { localizeHref } from "@app/seo/paths";
 import { startingSector } from "./sectorCards";
 
 interface OwnerDraft {
@@ -236,25 +239,14 @@ export default function OnboardingWizard() {
   const [logoError, setLogoError] = useState<string | null>(null);
   const [pendingSession, setPendingSession] = useState<{ access_token: string; owner_token: string } | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
-  const [features, setFeatures] = useState<string[]>(() => getSectorDefaultFeatures(initialSector));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function handleSelectSector(newSector: string) {
     setSector(newSector);
-    setFeatures(getSectorDefaultFeatures(newSector));
     const rec = branding?.activities?.[newSector]?.themes?.[0];
     if (rec && branding?.full?.[rec]) handleSelectPalette(rec);
   }
-
-  // Ensure features are updated if sector changes externally or initializes
-  useEffect(() => {
-    const validModuleIds = new Set(getSectorModules(sector).map((m) => m.id));
-    const hasAnyCurrentModule = features.some((f) => validModuleIds.has(f));
-    if (!hasAnyCurrentModule || features.length === 0) {
-      setFeatures(getSectorDefaultFeatures(sector));
-    }
-  }, [sector]);
 
   // Enriched sectors list: only the activities sign-up offers, once the API says which.
   const offered = branding?.offered;
@@ -303,7 +295,6 @@ export default function OnboardingWizard() {
         const next = startingSector(sectorRef.current, b.offered);
         if (next !== sectorRef.current) {
           setSector(next);
-          setFeatures(getSectorDefaultFeatures(next));
         }
         // A new workspace starts on the platform's own theme: the approved identity, visible
         // without choosing anything. The activity's recommendations stay in the picker as
@@ -368,10 +359,6 @@ export default function OnboardingWizard() {
     );
   }
 
-  function toggleFeature(v: string) {
-    setFeatures((f) => (f.includes(v) ? f.filter((x) => x !== v) : [...f, v]));
-  }
-
   function applyWithFonts(themeId: string, body: string, display: string, colorsId: string | null = colorsOverride) {
     const pack = branding?.full?.[themeId];
     if (!pack) return;
@@ -415,11 +402,11 @@ export default function OnboardingWizard() {
     e.target.value = "";
     if (!file) return;
     if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
-      setLogoError("صيغة الصورة غير مدعومة — PNG أو JPG أو WebP");
+      setLogoError(L("صيغة الصورة غير مدعومة — PNG أو JPG أو WebP", "This image type isn't supported. Use PNG, JPG or WebP"));
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setLogoError("الصورة أكبر من 5 ميجابايت");
+      setLogoError(L("الصورة أكبر من 5 ميجابايت", "The image is larger than 5 MB"));
       return;
     }
     setLogoError(null);
@@ -442,15 +429,15 @@ export default function OnboardingWizard() {
         body: form,
       });
     } catch {
-      throw new ApiError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
+      throw new ApiError(0, L("تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت", "Could not reach the server. Check your connection"));
     }
     if (!res.ok) {
-      let msg = "تعذر رفع الشعار";
+      let msg = L("تعذر رفع الشعار", "Could not upload the logo");
       try {
         const d = await res.json();
         if (typeof d?.detail === "string" && res.status !== 503) msg = d.detail;
       } catch { /* keep default */ }
-      if (res.status === 503) msg = "تخزين الملفات غير متاح على هذا الخادم حالياً — حاول مرة أخرى بعد قليل";
+      if (res.status === 503) msg = L("تخزين الملفات غير متاح على هذا الخادم حالياً — حاول مرة أخرى بعد قليل", "File storage isn't available right now. Try again in a little while");
       throw new ApiError(res.status, msg);
     }
   }
@@ -479,7 +466,7 @@ export default function OnboardingWizard() {
         palette,
         colors: colorsOverride ?? undefined,
         fonts: bodyFont ? { body: bodyFont, display: displayFont || bodyFont } : undefined,
-        features,
+        features: getSectorDefaultFeatures(sector),
         owner_username: draft!.username,
         owner_password: draft!.password,
         owner_full_name: draft!.full_name,
@@ -494,17 +481,17 @@ export default function OnboardingWizard() {
           await uploadLogo(r.access_token, logoFile);
         } catch (err) {
           setPendingSession(r);
-          setLogoError(err instanceof ApiError ? err.message : "تعذر رفع الشعار — حاول مجددًا");
+          setLogoError(err instanceof ApiError ? err.message : L("تعذر رفع الشعار — حاول مجددًا", "Could not upload the logo. Try again"));
           return;
         }
       }
       proceed(r);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setError("اسم المستخدم محجوز — ارجع للخطوة السابقة واختر اسمًا آخر.");
+        setError(L("اسم المستخدم محجوز — ارجع للخطوة السابقة واختر اسمًا آخر.", "This username is taken. Go back to your account and choose another."));
         setStep(0);
       } else {
-        setError(err instanceof ApiError ? err.message : "تعذر تجهيز مساحة العمل — حاول مجددًا");
+        setError(err instanceof ApiError ? err.message : L("تعذر تجهيز مساحة العمل — حاول مجددًا", "Could not set up the workspace. Try again"));
       }
     } finally {
       setBusy(false);
@@ -519,7 +506,7 @@ export default function OnboardingWizard() {
       await uploadLogo(pendingSession.access_token, logoFile);
       proceed(pendingSession);
     } catch (err) {
-      setLogoError(err instanceof ApiError ? err.message : "تعذر رفع الشعار — حاول مجددًا");
+      setLogoError(err instanceof ApiError ? err.message : L("تعذر رفع الشعار — حاول مجددًا", "Could not upload the logo. Try again"));
     } finally {
       setBusy(false);
     }
@@ -554,7 +541,7 @@ export default function OnboardingWizard() {
               ? { fontFamily: [`"${t.fonts.display || t.fonts.body}"`, t.fonts.display_arabic ? `"${t.fonts.display_arabic}"` : null, "sans-serif"].filter(Boolean).join(", ") }
               : undefined}
           >
-            {t.name}
+            {L(t.name, t.name_en ?? t.name)}
           </span>
           <span
             className={cn(
@@ -582,7 +569,7 @@ export default function OnboardingWizard() {
             ? { fontFamily: [`"${t.fonts.body}"`, t.fonts.body_arabic ? `"${t.fonts.body_arabic}"` : null, "sans-serif"].filter(Boolean).join(", ") }
             : undefined}
         >
-          {t.description}
+          {L(t.description, "")}
         </span>
         {t.fonts?.body && (
           <span className="text-[9px] font-mono text-muted-foreground/70" dir="ltr">
@@ -595,17 +582,17 @@ export default function OnboardingWizard() {
   }
 
   return (
-    <div className="grid min-h-svh place-items-center bg-background p-4 text-foreground selection:bg-primary selection:text-primary-foreground">
+    <div className="grid min-h-svh grid-cols-1 place-items-center bg-background p-4 text-foreground selection:bg-primary selection:text-primary-foreground">
       <div className="w-full max-w-4xl py-6 transition-all duration-300">
         <Link to="/" className="mb-6 flex items-center justify-center gap-3">
-          <MizanLogo size="lg" />
+          <MizanLogo size="lg" locale={locale} />
         </Link>
 
         <div className="rounded-2xl border border-line bg-card p-5 sm:p-8 shadow-xl backdrop-blur-sm">
           {/* Step Progress Indicator */}
           <div className="mb-6 flex items-center gap-3" aria-label={L(`خطوة ${step + 1} من 4`, `Step ${step + 1} of 4`)}>
             {STEPS.map(([ar, english], i) => (
-              <div key={ar} className="flex flex-1 flex-col gap-1.5">
+              <div key={ar} className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div
                   className={cn(
                     "h-1.5 rounded-full transition-all duration-300",
@@ -629,7 +616,7 @@ export default function OnboardingWizard() {
               Step 0: Business Sector (Curated, Categorized, Searchable)
               ══════════════════════════════════════════════════════════════════ */}
           {step === 0 && (
-            <fieldset className="space-y-4 pb-20">
+            <fieldset className="min-w-0 space-y-4 pb-20">
               <div>
                 <legend className="flex items-center gap-2 text-lg sm:text-xl font-bold text-foreground">
                   <Building2 className="size-5 text-primary shrink-0" />
@@ -802,25 +789,25 @@ export default function OnboardingWizard() {
               Step 1: Company Profile & Scale
               ══════════════════════════════════════════════════════════════════ */}
           {step === 1 && (
-            <fieldset className="space-y-5 pb-20">
+            <fieldset className="min-w-0 space-y-5 pb-20">
               <div>
                 <legend className="flex items-center gap-2 text-lg sm:text-xl font-bold text-foreground">
                   <Sparkles className="size-5 text-primary shrink-0" />
-                  اسم منشأتك وحجم فروعها
+                  {L("اسم منشأتك وحجم فروعها", "Your business name and size")}
                 </legend>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  هذا الاسم يظهر في الترويسة والفواتير الرسمية وتقارير الفروع ويمكنك تعديله في أي وقت.
+                  {L("هذا الاسم يظهر في الترويسة والفواتير الرسمية وتقارير الفروع ويمكنك تعديله في أي وقت.", "This name shows on invoices, reports and at the top of the screens. You can change it at any time.")}
                 </p>
               </div>
 
               <div>
                 <label className="text-xs font-semibold text-foreground mb-1.5 block">
-                  اسم الشركة / المنشأة أو المحل التجاري *
+                  {L("اسم الشركة / المنشأة أو المحل التجاري *", "Business or shop name *")}
                 </label>
                 <Input
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
-                  placeholder="مثال: مجمع الوادي التجاري، مطعم وكافيه البستان، صيدلية النور"
+                  placeholder={L("مثال: مجمع الوادي التجاري، مطعم وكافيه البستان، صيدلية النور", "For example: Al Wadi Stores, Al Nour Pharmacy")}
                   autoFocus
                   className="h-11 text-sm font-medium"
                 />
@@ -828,13 +815,13 @@ export default function OnboardingWizard() {
 
               <div>
                 <label className="text-xs font-semibold text-foreground mb-1.5 block">
-                  شعار المنشأة <span className="font-normal text-muted-foreground">(اختياري)</span>
+                  {L("شعار المنشأة", "Logo")} <span className="font-normal text-muted-foreground">{L("(اختياري)", "(optional)")}</span>
                 </label>
                 <div className="flex items-center gap-3">
                   {logoPreview ? (
                     <img
                       src={logoPreview}
-                      alt="شعار المنشأة"
+                      alt={L("شعار المنشأة", "Logo")}
                       className="size-12 shrink-0 rounded-xl border border-line object-cover bg-card"
                     />
                   ) : (
@@ -856,7 +843,7 @@ export default function OnboardingWizard() {
                         onClick={() => logoInputRef.current?.click()}
                         className="rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:border-primary/40 hover:bg-secondary/50 transition cursor-pointer"
                       >
-                        {logoFile ? "تغيير الصورة" : "اختر صورة الشعار"}
+                        {logoFile ? L("تغيير الصورة", "Change the image") : L("اختر صورة الشعار", "Choose a logo")}
                       </button>
                       {logoFile && (
                         <button
@@ -870,12 +857,12 @@ export default function OnboardingWizard() {
                           }}
                           className="text-xs text-muted-foreground hover:text-foreground transition cursor-pointer"
                         >
-                          إزالة
+                          {L("إزالة", "Remove")}
                         </button>
                       )}
                     </div>
                     <p className="mt-1 text-[10px] text-muted-foreground">
-                      PNG أو JPG حتى 5MB — يظهر في الترويسة والفواتير وموقعك.
+                      {L("PNG أو JPG حتى 5MB — يظهر في الترويسة والفواتير وموقعك.", "PNG or JPG up to 5 MB. It shows on invoices, on your site and at the top of the screens.")}
                     </p>
                     {logoError && !pendingSession && (
                       <p className="mt-1 text-[10px] font-bold text-destructive-ink">{logoError}</p>
@@ -886,28 +873,13 @@ export default function OnboardingWizard() {
 
               <div>
                 <label className="text-xs font-semibold text-foreground mb-2 block">
-                  حجم الفروع ونقاط التشغيل
+                  {L("حجم الفروع ونقاط التشغيل", "How many branches?")}
                 </label>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {[
-                    {
-                      value: "small",
-                      label: "فرع واحد",
-                      desc: "محل أو مكتب فردي وفريق عمل مركز",
-                      icon: Store,
-                    },
-                    {
-                      value: "medium",
-                      label: "٢–٣ فروع",
-                      desc: "أكثر من فرع مع مستودع مركزي ومزامنة",
-                      icon: Building,
-                    },
-                    {
-                      value: "large",
-                      label: "٤ فروع وأكثر",
-                      desc: "سلسلة فروع ممتدة وشبكة توزيع كبرى",
-                      icon: Building2,
-                    },
+                    { ...SCALE_OPTIONS[0], icon: Store },
+                    { ...SCALE_OPTIONS[1], icon: Building },
+                    { ...SCALE_OPTIONS[2], icon: Building2 },
                   ].map((o) => {
                     const ScaleIconComp = o.icon;
                     const isSelected = scale === o.value;
@@ -941,9 +913,9 @@ export default function OnboardingWizard() {
                             {isSelected && <Check className="size-2.5" />}
                           </span>
                         </div>
-                        <span className="block text-xs font-bold text-foreground">{o.label}</span>
+                        <span className="block text-xs font-bold text-foreground">{L(o.label, o.label_en)}</span>
                         <span className="mt-1 block text-[11px] text-muted-foreground leading-relaxed">
-                          {o.desc}
+                          {L(o.desc, o.desc_en)}
                         </span>
                       </button>
                     );
@@ -960,15 +932,15 @@ export default function OnboardingWizard() {
               Step 2: Brand identity - real theme packs, live preview
               ══════════════════════════════════════════════════════════════════ */}
           {step === 2 && (
-            <fieldset className="space-y-5 pb-20">
+            <fieldset className="min-w-0 space-y-5 pb-20">
               <div>
                 <legend className="flex items-center gap-2 text-lg sm:text-xl font-bold text-foreground">
                   <Palette className="size-5 text-primary shrink-0" />
-                  هوية منشأتك البصرية
+                  {L("هوية منشأتك البصرية", "How it looks")}
                 </legend>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  ترشيحاتنا التصميمية لنشاطك — المعاينة تُطبق فوراً على هذه الصفحة بألوانها
-                  وخطوطها الحقيقية، وتقدر تغيّر كل حاجة لاحقاً من الإعدادات.
+                  {L("ترشيحاتنا التصميمية لنشاطك. المعاينة تُطبق فوراً على هذه الصفحة بألوانها وخطوطها الحقيقية، وتقدر تغيّر كل حاجة لاحقاً من الإعدادات.",
+                     "Our suggestions for your activity. This page previews your choice with its real colours and fonts, and you can change everything later in Settings.")}
                 </p>
               </div>
 
@@ -978,9 +950,9 @@ export default function OnboardingWizard() {
                     <div>
                       <div className="flex items-center gap-2 mb-1.5">
                         <Sparkles className="size-3.5 text-primary" />
-                        <span className="text-xs font-bold text-foreground">ترشيحات تناسب نشاطك</span>
+                        <span className="text-xs font-bold text-foreground">{L("ترشيحات تناسب نشاطك", "Suggested for your activity")}</span>
                       </div>
-                      {activityBranding?.note && (
+                      {locale !== "en" && activityBranding?.note && ( /* written in Arabic only */
                         <p className="text-[11px] text-muted-foreground mb-2.5 leading-relaxed">
                           {activityBranding.note}
                         </p>
@@ -1010,7 +982,7 @@ export default function OnboardingWizard() {
                                   />
                                 ))}
                               </span>
-                              <span className="text-xs font-bold text-foreground">{t.name}</span>
+                              <span className="text-xs font-bold text-foreground">{L(t.name, t.name_en ?? t.name)}</span>
                               {isSelected && <Check className="size-3.5 text-primary stroke-[3]" />}
                             </button>
                           );
@@ -1021,7 +993,7 @@ export default function OnboardingWizard() {
                           className="flex items-center gap-1.5 rounded-full border border-dashed border-line px-3 py-1.5 text-xs font-bold text-muted-foreground hover:border-primary/40 hover:text-foreground transition cursor-pointer"
                         >
                           <Palette className="size-3.5" />
-                          تصفح كل المظاهر ({branding.themes.length})
+                          {L("تصفح كل المظاهر", "All looks")} ({branding.themes.length})
                         </button>
                       </div>
                     </div>
@@ -1041,16 +1013,16 @@ export default function OnboardingWizard() {
                     const radius = pack?.radius ?? "0.75rem";
                     const displayFam = displayFont ? `"${displayFont}", sans-serif` : undefined;
                     const bodyFam = bodyFont ? `"${bodyFont}", sans-serif` : undefined;
-                    const name = company.trim() || "منشأتك";
+                    const name = company.trim() || L("منشأتك", "Your business");
                     return (
                       <div>
                         <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
                           <p className="text-xs font-bold text-foreground">
-                            {selectedTheme.name}
-                            <span className="font-normal text-muted-foreground ms-1.5">{selectedTheme.name_en}</span>
+                            {L(selectedTheme.name, selectedTheme.name_en ?? selectedTheme.name)}
+                            {locale !== "en" && <span className="font-normal text-muted-foreground ms-1.5">{selectedTheme.name_en}</span>}
                           </p>
                           <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                            مطبق الآن على الصفحة ✓
+                            {L("مطبق الآن على الصفحة ✓", "Applied to this page ✓")}
                           </span>
                         </div>
                         <div
@@ -1081,16 +1053,16 @@ export default function OnboardingWizard() {
                           </div>
                           <div className="px-4 py-5">
                             <p className="text-xl font-bold leading-snug" style={{ fontFamily: displayFam }}>
-                              أهلاً بك في {name}
+                              {L("أهلاً بك في", "Welcome to")} {name}
                             </p>
                             <p className="mt-2 text-xs leading-relaxed opacity-80" style={{ fontFamily: bodyFam }}>
-                              هذا نص تجريبي يوضح شكل الفقرات والوصف على موقعك وفي فواتيرك بالخط الذي اخترته للنصوص.
+                              {L("هذا نص تجريبي يوضح شكل الفقرات والوصف على موقعك وفي فواتيرك بالخط الذي اخترته للنصوص.", "Sample text, to show how paragraphs look on your site and invoices in the font you chose.")}
                             </p>
                             <span
                               className="mt-3.5 inline-block px-4 py-2 text-xs font-bold"
                               style={{ background: primary, color: primaryFg, borderRadius: radius, fontFamily: bodyFam }}
                             >
-                              ابدأ الآن
+                              {L("ابدأ الآن", "Start now")}
                             </span>
                           </div>
                         </div>
@@ -1103,8 +1075,8 @@ export default function OnboardingWizard() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       {(
                         [
-                          { which: "body" as const, label: "خط النصوص", value: bodyFont, hint: "القوائم والنماذج والفواتير" },
-                          { which: "display" as const, label: "خط العناوين", value: displayFont, hint: "العناوين والأسماء الكبيرة" },
+                          { which: "body" as const, label: L("خط النصوص", "Text font"), value: bodyFont, hint: L("القوائم والنماذج والفواتير", "Menus, forms and invoices") },
+                          { which: "display" as const, label: L("خط العناوين", "Heading font"), value: displayFont, hint: L("العناوين والأسماء الكبيرة", "Headings and large names") },
                         ]
                       ).map((row) => (
                         <div key={row.which}>
@@ -1145,6 +1117,7 @@ export default function OnboardingWizard() {
                     const rec = recIds.map((id) => branding.palettes!.find((pl) => pl.id === id)).filter(Boolean) as RegistryPalette[];
                     const rest = branding.palettes.filter((pl) => !recIds.includes(pl.id));
                     const chip = (pl: RegistryPalette) => {
+                      const look = branding.themes.find((t) => t.id === pl.id); // a palette is named like its look
                       const isSelected = colorsOverride === pl.id;
                       return (
                         <button
@@ -1165,16 +1138,16 @@ export default function OnboardingWizard() {
                               <span key={c} className="size-3 rounded-full border border-black/10" style={{ background: c }} />
                             ))}
                           </span>
-                          {pl.id}
+                          {look ? L(look.name, look.name_en ?? look.name) : pl.id}
                         </button>
                       );
                     };
                     return (
                       <div>
                         <label className="text-xs font-semibold text-foreground block">
-                          لوحة الألوان
+                          {L("لوحة الألوان", "Colours")}
                           <span className="block text-[10px] font-normal text-muted-foreground">
-                            ألوان المظهر المختار، أو لوحة مستقلة تُغيّر الألوان فقط وتُبقي الخطوط والشكل
+                            {L("ألوان المظهر المختار، أو لوحة مستقلة تُغيّر الألوان فقط وتُبقي الخطوط والشكل", "The chosen look's colours, or another palette that changes only the colours")}
                           </span>
                         </label>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1189,12 +1162,12 @@ export default function OnboardingWizard() {
                                 : "border-line bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
                             )}
                           >
-                            ألوان المظهر
+                            {L("ألوان المظهر", "The look's colours")}
                           </button>
                           {rec.map(chip)}
                           {rest.length > 0 && (
                             <details className="w-full">
-                              <summary className="text-[11px] text-muted-foreground cursor-pointer">كل اللوحات ({branding.palettes.length})</summary>
+                              <summary className="text-[11px] text-muted-foreground cursor-pointer">{L("كل اللوحات", "All palettes")} ({branding.palettes.length})</summary>
                               <div className="mt-1.5 flex flex-wrap gap-1.5">{rest.map(chip)}</div>
                             </details>
                           )}
@@ -1206,7 +1179,7 @@ export default function OnboardingWizard() {
               ) : (
                 <div>
                   <label className="text-xs font-semibold text-foreground mb-2 block">
-                    لوحة الألوان الرسمية
+                    {L("لوحة الألوان الرسمية", "Colours of the brand")}
                   </label>
                   <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                     {PALETTE_OPTIONS.map((o) => {
@@ -1229,9 +1202,9 @@ export default function OnboardingWizard() {
                             aria-hidden
                           />
                           <div className="min-w-0">
-                            <span className="block text-xs font-bold text-foreground truncate">{o.label}</span>
+                            <span className="block text-xs font-bold text-foreground truncate">{L(o.label.split("(")[0].trim(), o.label.match(/\(([^)]*)\)/)?.[1] ?? o.value)}</span>
                             <span className="mt-0.5 block text-[10px] text-muted-foreground leading-relaxed line-clamp-2">
-                              {o.desc}
+                              {L(o.desc, "")}
                             </span>
                           </div>
                         </button>
@@ -1247,85 +1220,32 @@ export default function OnboardingWizard() {
               Step 3: Modular features
               ══════════════════════════════════════════════════════════════════ */}
           {step === 3 && (
-            <fieldset className="space-y-5 pb-20">
+            <fieldset className="min-w-0 space-y-5 pb-20">
               <div>
                 <legend className="flex items-center gap-2 text-lg sm:text-xl font-bold text-foreground">
                   <Layers className="size-5 text-primary shrink-0" />
-                  الوحدات والمنظومات المبدئية
+                  {L("مساحة عملك هتبدأ بإيه", "What your workspace starts with")}
                 </legend>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  حددنا هذه المنظومات آلياً لتناسب نشاطك — فعّل أو عطّل أي وحدة بضغطة واحدة.
+                  {L("كل ده جاهز من أول دخول لنشاط", "All of this is ready from the first sign-in for")}{" "}
+                  <span className="font-bold text-primary">{selectedSectorObj ? sectorName(selectedSectorObj) : L("منشأتك", "your business")}</span>
+                  {L("، وتقدر تضيف وحدات أو تشيلها بعدين من شاشة الوحدات.", ". You can add or remove modules later, from the Modules screen.")}
                 </p>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <div className="flex items-center gap-2">
-                    <Layers className="size-4 text-primary" />
-                    <span className="text-xs font-bold text-foreground">
-                      وحدات قطاع (
-                      <span className="text-primary font-bold">{selectedSectorObj?.label.split("(")[0].trim() || "المنشأة"}</span>)
+              <ul className="m-0 grid list-none gap-2.5 p-0 sm:grid-cols-2 lg:grid-cols-3">
+                {getSectorModules(sector).map((o) => (
+                  <li key={o.id} className="flex items-start gap-2.5 rounded-xl border border-line bg-card p-3.5">
+                    <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+                      <Check aria-hidden="true" className="size-2.5 stroke-[3]" />
                     </span>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground bg-primary/10 text-primary font-bold px-2 py-0.5 rounded-full font-mono">
-                    {features.length} مفعلة
-                  </span>
-                </div>
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 max-h-[48vh] overflow-y-auto pe-1">
-                  {getSectorModules(sector).map((o) => {
-                    const isSelected = features.includes(o.id);
-                    return (
-                      <button
-                        key={o.id}
-                        type="button"
-                        onClick={() => toggleFeature(o.id)}
-                        className={cn(
-                          "flex flex-col justify-between rounded-xl border p-3.5 text-start transition cursor-pointer group",
-                          isSelected
-                            ? "border-primary bg-primary/5 ring-1 ring-primary shadow-xs"
-                            : "border-line bg-card hover:border-primary/40 hover:bg-secondary/50"
-                        )}
-                      >
-                        <div>
-                          <div className="flex items-start justify-between gap-2 mb-1.5">
-                            <span className="block text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-                              {o.label}
-                            </span>
-                            <span
-                              className={cn(
-                                "mt-0.5 grid size-4 shrink-0 place-items-center rounded-md border transition-all",
-                                isSelected
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-muted-foreground/30 bg-secondary/40"
-                              )}
-                            >
-                              {isSelected && <Check className="size-2.5 stroke-[3]" />}
-                            </span>
-                          </div>
-                          <span className="block text-[10px] text-muted-foreground leading-relaxed line-clamp-2">
-                            {o.desc}
-                          </span>
-                        </div>
-                        {o.badge && (
-                          <div className="mt-2.5 pt-2 border-t border-border/40 flex items-center justify-between">
-                            <span
-                              className={cn(
-                                "text-[9px] font-mono px-1.5 py-0.5 rounded font-bold",
-                                isSelected ? "bg-primary/20 text-primary" : "bg-secondary text-muted-foreground"
-                              )}
-                            >
-                              {o.badge}
-                            </span>
-                            <span className="text-[9px] text-muted-foreground/70">
-                              {isSelected ? "جاهز للتشغيل ✓" : "معطل"}
-                            </span>
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                    <span>
+                      <span className="block text-xs font-bold text-foreground">{L(o.label, o.label_en ?? o.label)}</span>
+                      <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">{L(o.desc, o.desc_en ?? o.desc)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </fieldset>
           )}
 
@@ -1340,19 +1260,19 @@ export default function OnboardingWizard() {
           {pendingSession && (
             <div className="mt-5 rounded-xl border border-destructive/30 bg-destructive/10 p-4">
               <p className="text-xs font-bold text-foreground">
-                مساحة عملك اتجهزت بنجاح، لكن رفع الشعار لم يكتمل.
+                {L("مساحة عملك اتجهزت بنجاح، لكن رفع الشعار لم يكتمل.", "Your workspace is ready, but the logo wasn't uploaded.")}
               </p>
               {logoError && <p className="mt-1 text-[11px] text-muted-foreground">{logoError}</p>}
               <div className="mt-3 flex items-center gap-2">
                 <Button onClick={retryLogoUpload} disabled={busy} className="text-xs font-bold px-4">
-                  {busy ? "جارٍ الرفع..." : "إعادة رفع الشعار"}
+                  {busy ? L("جارٍ الرفع...", "Uploading…") : L("إعادة رفع الشعار", "Upload the logo again")}
                 </Button>
                 <button
                   type="button"
                   onClick={() => proceed(pendingSession)}
                   className="text-xs font-medium text-muted-foreground hover:text-foreground transition cursor-pointer"
                 >
-                  المتابعة بدون شعار
+                  {L("المتابعة بدون شعار", "Continue without a logo")}
                 </button>
               </div>
             </div>
@@ -1362,7 +1282,7 @@ export default function OnboardingWizard() {
           <div className="sticky bottom-0 z-10 -mx-5 sm:-mx-8 -mb-5 sm:-mb-8 mt-8 flex items-center justify-between gap-3 border-t border-border/60 bg-card/95 px-5 sm:px-8 py-3 backdrop-blur-sm rounded-b-2xl">
             <Button
               variant="outline"
-              onClick={() => (step === 0 ? nav("/signup") : setStep((s) => s - 1))}
+              onClick={() => (step === 0 ? nav(localizeHref("/signup", locale)) : setStep((s) => s - 1))}
               className="text-xs font-medium"
             >
               {L("← رجوع", "← Back")}
@@ -1380,11 +1300,11 @@ export default function OnboardingWizard() {
               // Workspace already created: replace the create action so neither
               // the UI nor the handler can ever sign up a second workspace.
               <Button disabled className="font-bold text-xs px-6 opacity-60">
-                مساحة عملك اتجهزت ✓
+                {L("مساحة عملك اتجهزت ✓", "Your workspace is ready ✓")}
               </Button>
             ) : (
               <Button onClick={create} disabled={busy} className="font-bold text-xs px-6 shadow-md">
-                {busy ? "جارٍ تجهيز مساحة عملك..." : "أنشئ مساحة عملي الآن ✓"}
+                {busy ? L("جارٍ تجهيز مساحة عملك...", "Setting up your workspace…") : L("أنشئ مساحة عملي الآن ✓", "Create my workspace ✓")}
               </Button>
             )}
           </div>
@@ -1400,18 +1320,18 @@ export default function OnboardingWizard() {
               className="w-full max-w-4xl max-h-[85vh] overflow-y-auto rounded-2xl border border-line bg-card p-5 sm:p-6 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
               role="dialog"
-              aria-label="كل المظاهر"
+              aria-label={L("كل المظاهر", "All looks")}
             >
               <div className="flex items-center justify-between gap-3 mb-4">
                 <div>
-                  <h2 className="text-base font-bold text-foreground">كل المظاهر ({branding.themes.length})</h2>
-                  <p className="text-[11px] text-muted-foreground">اختيارك يُطبق فوراً على الصفحة خلف النافذة.</p>
+                  <h2 className="text-base font-bold text-foreground">{L("كل المظاهر", "All looks")} ({branding.themes.length})</h2>
+                  <p className="text-[11px] text-muted-foreground">{L("اختيارك يُطبق فوراً على الصفحة خلف النافذة.", "Your choice shows at once on the page behind this window.")}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setCatalogOpen(false)}
                   className="grid size-8 place-items-center rounded-lg border border-line text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition"
-                  aria-label="إغلاق"
+                  aria-label={L("إغلاق", "Close")}
                 >
                   <X className="size-4" />
                 </button>
@@ -1426,7 +1346,7 @@ export default function OnboardingWizard() {
         )}
 
         <p className="mt-4 text-center text-xs text-muted-foreground">
-          ستدخل مباشرة على مساحة عمل مهيأة بالكامل، ويمكنك تغيير الأنشطة والوحدات في أي وقت.
+          {L("هتدخل على لوحة المالك ومنها تفتح مساحة عملك. تقدر تضيف وحدات أو تطلب تغيير النشاط في أي وقت.", "You land in your owner panel and open the workspace from there. You can add modules, or ask to change the activity, at any time.")}
         </p>
       </div>
     </div>
@@ -1438,17 +1358,19 @@ function Centered({ children }: { children: React.ReactNode }) {
 }
 
 function Emptyish() {
+  const { locale } = useTranslation();
+  const L = (ar: string, english: string) => (locale === "en" ? english : ar);
   return (
     <div className="mx-auto max-w-sm rounded-2xl border border-line bg-card p-8 text-center mt-20 shadow-lg">
       <span className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-primary/10 text-primary">
         <ScaleIcon className="size-6" />
       </span>
-      <h1 className="font-bold text-foreground">ابدأ من صفحة الحساب</h1>
+      <h1 className="font-bold text-foreground">{L("ابدأ من صفحة الحساب", "Start with your account")}</h1>
       <p className="mt-2 text-xs text-muted-foreground">
-        يقوم المعالج بقراءة بيانات حسابك من خطوة التسجيل الأولى.
+        {L("يقوم المعالج بقراءة بيانات حسابك من خطوة التسجيل الأولى.", "This step needs the account details from sign-up.")}
       </p>
       <Link to="/signup" className="mt-5 inline-block">
-        <Button>إنشاء حساب جديد</Button>
+        <Button>{L("إنشاء حساب جديد", "Create an account")}</Button>
       </Link>
     </div>
   );

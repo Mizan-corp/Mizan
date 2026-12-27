@@ -71,13 +71,13 @@ function Site({ lang }: { lang: Lang }) {
         <Route path="refund-policy" element={<Page><LegalPage slug="refund-policy" /></Page>} />
         <Route path="penteting" element={<Page><PentestAuthPage /></Page>} />
         <Route path="signup" element={<Page><SignupPage /></Page>} />
+        <Route path="onboarding" element={<Page><OnboardingWizard /></Page>} />
         {ar && (
           <>
             <Route path="blog" element={<Page><BlogPage /></Page>} />
             <Route path="blog/:slug" element={<Page><BlogPostPage /></Page>} />
             <Route path="docs" element={<Page><DocsHomeRoute /></Page>} />
             <Route path="docs/*" element={<Page><DocsArticleRoute /></Page>} />
-            <Route path="onboarding" element={<Page><OnboardingWizard /></Page>} />
             <Route path="login" element={<ToOwnerLogin />} />
             <Route path="session" element={<AdoptSession />} />
             <Route path="signout" element={<SignOut />} />

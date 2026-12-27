@@ -25,7 +25,7 @@ export const EN_PAGES: ReadonlySet<string> = new Set([
 ]);
 
 /** Application pages that follow the visitor's language but are never indexed. */
-export const EN_APP_PAGES: ReadonlySet<string> = new Set(["/signup"]);
+export const EN_APP_PAGES: ReadonlySet<string> = new Set(["/signup", "/onboarding"]);
 
 export function langOf(pathname: string): Lang {
   return pathname === "/en" || pathname.startsWith("/en/") ? "en" : "ar";

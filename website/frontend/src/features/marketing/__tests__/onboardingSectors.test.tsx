@@ -9,13 +9,28 @@ import { MemoryRouter } from "react-router-dom";
 const state = vi.hoisted(() => ({ locale: "ar" as "ar" | "en", answer: null as null | (() => void), fails: false }));
 const OFFERED = ["retail", "pharmacy", "healthcare", "plumbing", "electrical", "tiles", "paint"];
 
+const { BRANDING, sent } = vi.hoisted(() => ({
+  sent: vi.fn(async () => { throw new Error("offline"); }),
+  BRANDING: {
+    themes: [
+      { id: "mizan", name: "ميزان", name_en: "Mizan", description: "أزرق فيروزي على أبيض بارد", swatches: ["#0af", "#fff"], fonts: { body: "Cairo", display: "Cairo" } },
+      { id: "ruby", name: "ياقوتي", name_en: "Ruby", description: "أحمر ياقوتي دافئ", swatches: ["#a00", "#fff"], fonts: { body: "Cairo", display: "Tajawal" } },
+    ],
+    full: Object.fromEntries(["mizan", "ruby"].map((id) => [id, { id, name: id, radius: "8px", fonts: { body: "Cairo", display: "Cairo" },
+      colors: { light: { primary: "#0af", background: "#fff", foreground: "#111", accent: "#eee", "primary-foreground": "#fff", card: "#fff", border: "#ddd", muted: "#eee", "muted-foreground": "#555" }, dark: {} } }])),
+    activities: { retail: { themes: ["ruby"], palettes: ["ruby"] }, pharmacy: { themes: ["ruby"], palettes: ["ruby"], note: "ثقة صحية واضحة" } },
+    palettes: [{ id: "ruby", colors: { light: {}, dark: {} }, swatches: ["#a00"] }, { id: "ocean", colors: { light: {}, dark: {} }, swatches: ["#06a"] }],
+    families: ["Cairo", "Tajawal"], family_files: {},
+  },
+}));
+
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: {
     get: vi.fn(() => new Promise((resolve, reject) => {
-      state.answer = () => (state.fails ? reject(new Error("offline")) : resolve({ themes: [], full: {}, activities: {}, offered: OFFERED }));
+      state.answer = () => (state.fails ? reject(new Error("offline")) : resolve({ ...BRANDING, offered: OFFERED }));
     })),
-    post: vi.fn(async () => ({})),
+    post: sent,
   },
 }));
 vi.mock("@/i18n", async (importOriginal) => ({
@@ -95,5 +110,45 @@ describe("the activity step", () => {
     expect(chosen()[0]).toContain("Paints");
     expect(screen.getByRole("group").textContent).not.toMatch(/[\u0600-\u06FF]/);
     expect(screen.getByRole("button", { name: /Next/ })).toBeTruthy();
+  });
+
+  it("is in English all the way, from the English sign-up", async () => {
+    state.locale = "en";
+    open("?sector=pharmacy");
+    await answered();
+    const arabic = (): string[] => [...(document.body.textContent!.match(/[^\n]{0,20}[\u0600-\u06FF]+[^\n]{0,20}/g) ?? []),
+      ...[...document.querySelectorAll("[placeholder],[aria-label],[title],[alt]")].flatMap((el) =>
+        ["placeholder", "aria-label", "title", "alt"].map((a) => el.getAttribute(a) ?? "").filter((v) => /[\u0600-\u06FF]/.test(v)))];
+    const next = () => fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(arabic()).toEqual([]);
+    next();
+    fireEvent.change(screen.getByPlaceholderText(/^For example/), { target: { value: "Nour Pharmacy" } });
+    expect(arabic()).toEqual([]);
+    next();
+    expect(arabic()).toEqual([]);
+    expect(screen.getAllByRole("button", { name: "Ruby" }).length).toBe(2); // the look, and the palette named like it
+    fireEvent.click(screen.getByRole("button", { name: /All looks/ }));
+    expect(arabic()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    next();
+    expect(arabic()).toEqual([]);
+    const step = screen.getByRole("group");
+    expect(step.textContent).toContain("nearest expiry");
+    expect(step.querySelectorAll("button")).toHaveLength(0); // a list, not switches that do nothing
+    fireEvent.click(screen.getByRole("button", { name: /Create my workspace/ }));
+    expect(await screen.findByText(/Could not set up the workspace/)).toBeTruthy();
+    expect(arabic()).toEqual([]);
+  });
+
+  it("says in Arabic what the workspace starts with", async () => {
+    open("?sector=paint");
+    await answered();
+    for (let i = 0; i < 3; i++) {
+      if (i === 1) fireEvent.change(screen.getByPlaceholderText(/^مثال/), { target: { value: "دهانات النور" } });
+      fireEvent.click(screen.getByRole("button", { name: /التالي/ }));
+    }
+    const step = screen.getByRole("group");
+    for (const item of ["الكاشير", "المخزون", "المشتريات والموردون", "الخزائن والمصروفات"]) expect(step.textContent).toContain(item);
+    expect(step.textContent).not.toMatch(/[A-Za-z]|فعّل أو عطّل/);
   });
 });
