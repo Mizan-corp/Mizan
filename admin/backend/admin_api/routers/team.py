@@ -16,12 +16,11 @@ from app.db.base import get_db
 from app.platform.auth import admin_email, admin_two_step
 from app.platform.auth.admin_session import require_admin
 from app.platform.auth.services.owners import bypass_rls
+from app.platform.auth.services.staff import IS_STAFF
 from app.platform.tenancy.models import PlatformAuditLog
 from app.platform.auth.models.user import User
 
 router = APIRouter(prefix="/admoon/team", tags=["admin: team"])
-
-IS_STAFF = or_(User.is_superadmin.is_(True), User.role == "superadmin")
 
 
 async def _people(db: AsyncSession, users: list[User]) -> list[dict]:

@@ -6,12 +6,13 @@ from sqlalchemy import delete as sqldelete
 from sqlalchemy import select, text, update as sqlupdate
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import ForbiddenError, NotFoundError
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserCreate, UserOut, UserUpdate
 from app.platform.auth.services import auth as auth_service
+from app.platform.auth.services.staff import is_staff
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -113,12 +114,19 @@ async def get_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Dep
     return user
 
 
+def _not_platform_staff(user: User) -> None:
+    """A workspace doesn't manage a platform admin's login, not even their own workspace's people."""
+    if is_staff(user):
+        raise ForbiddenError("لا يمكن تعديل هذا الحساب من هنا. تواصل مع دعم ميزان.")
+
+
 @router.put("/{user_id}")
 async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
         raise NotFoundError("User not found")
+    _not_platform_staff(user)
     from app.platform.permissions.roles import ROLE_LABELS
     fields = data.model_dump(exclude_unset=True)
     for k, v in fields.items():
@@ -153,6 +161,7 @@ async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSessi
     user = result.scalar_one_or_none()
     if not user:
         raise NotFoundError()
+    _not_platform_staff(user)
     if user.owner_account_id:
         # The owner's own login: its password is the owner account's, changed in the owner panel (#75).
         from fastapi import HTTPException
@@ -177,6 +186,7 @@ async def delete_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), cu
     if str(user.id) == str(current_user.id):
         from app.core.exceptions import BusinessError
         raise BusinessError("Cannot delete your own account")
+    _not_platform_staff(user)
     user.is_active = False
     await db.commit()
 

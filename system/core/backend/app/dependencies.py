@@ -247,4 +247,9 @@ async def require_superadmin(
     return current_user
 
 
-
+async def require_admin_panel(request: Request, current_user: User = Depends(require_superadmin)) -> User:
+    """For routes that act on every workspace: platform staff signed in to the admin panel. An ERP
+    session is a password alone, without the panel's second step (E1-12), so it never opens them."""
+    if session_key(request) != keys.ADMIN_SESSION:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="هذه العملية غير متاحة من داخل النظام.")
+    return current_user

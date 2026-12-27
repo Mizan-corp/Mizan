@@ -9,7 +9,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
-from app.dependencies import get_current_user, require_superadmin
+from app.dependencies import get_current_user, require_admin_panel
 from app.platform.auth.models.user import User
 from app.platform.automation_worker.models import AutomationJobLog
 from app.platform.automation_worker.runner import JOB_REGISTRY, run_all_jobs, run_job
@@ -82,7 +82,7 @@ async def scheduled_job(job_name: str, x_cron_secret: str | None = Header(defaul
 async def trigger_job(
     job_name: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_superadmin),
+    user: User = Depends(require_admin_panel),
 ) -> dict[str, Any]:
     """Run a job now. Platform staff only: the jobs act on every workspace."""
     if job_name not in JOB_REGISTRY:
@@ -95,7 +95,7 @@ async def trigger_job(
 @router.post("/run-all")
 async def trigger_all_jobs(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_superadmin),
+    user: User = Depends(require_admin_panel),
 ) -> dict[str, Any]:
     """Execute all registered automation worker tasks immediately."""
     results = await run_all_jobs(db)
