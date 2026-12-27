@@ -10,6 +10,9 @@ backend = os.environ.get('MIZAN_SITE_BACKEND')
 if not backend:
     raise SystemExit('Set MIZAN_SITE_BACKEND to system/core/backend from feat/s2-page-engine')
 sys.path.insert(0, backend)
+# The renderer's settings module wants these; nothing here connects or signs.
+os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
+os.environ.setdefault('SECRET_KEY', 'offline-preview-not-used-for-signing')
 from app.platform.site.render import render_document  # noqa: E402
 
 payload = sys.stdin.read(200001)

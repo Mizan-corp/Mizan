@@ -23,6 +23,6 @@ import { fileURLToPath } from 'node:url';
 it.skipIf(!process.env.MIZAN_SITE_BACKEND)('round-trips an edited, saved project through the actual Python validator/renderer',()=>{
  const project=structuredClone(initialProject);project.sections[0].title='Edited and restored';project.sections[0].description='<img onerror="x">';project.sections[1].visible.mobile=false;
  const restored=JSON.parse(JSON.stringify(project));
- const result=spawnSync('python3',[fileURLToPath(new URL('../../../studio-preview.py',import.meta.url))],{input:JSON.stringify(previewPayload(restored,'mobile')),encoding:'utf8',env:process.env});
+ const result=spawnSync('python3',[fileURLToPath(new URL('../../../../studio-preview.py',import.meta.url))],{input:JSON.stringify(previewPayload(restored,'mobile')),encoding:'utf8',env:process.env});
  expect(result.status,result.stderr).toBe(0);expect(result.stdout).toContain('Edited and restored');expect(result.stdout).not.toContain('Less noise.');expect(result.stdout).not.toContain('<img onerror=');
 });

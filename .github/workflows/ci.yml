@@ -71,10 +71,15 @@ jobs:
             mizan-ci-${{ runner.os }}-
 
       - name: Dependencies (cached on the runner)
-        run: bash .github/ci-deps.sh node=24 npm
+        run: bash .github/ci-deps.sh python=3.13 py=backend node=24 npm
 
-      - name: Run unit tests (shared + system)
-        run: npm test
+      - name: Run unit tests (every app, and the sites' runtime)
+        env:
+          MIZAN_SITE_BACKEND: ${{ github.workspace }}/system/core/backend  # pagetree.test.ts calls the renderer
+        # npm test, with a reporter that fails on a skipped test.
+        run: >-
+          npm run test --workspaces --if-present --
+          --reporter=default --reporter="$GITHUB_WORKSPACE/.github/ci/no-silent-skips.mjs"
 
       - name: Type-check and build every app
         run: npm run build
@@ -158,11 +163,18 @@ jobs:
           # The *_pg.py tests of the core and the website skip themselves without it.
           MIZAN_SIMPLE_DB: postgresql+asyncpg://postgres:postgres@localhost:5433/inventory_db
           SECRET_KEY: ci-secret-key-not-for-production-32ch
+          # A test that skips fails the job, unless .github/ci/no_silent_skips.py lists it.
+          PYTEST_ADDOPTS: -p no_silent_skips
+          PYTHONPATH: ${{ github.workspace }}/.github/ci
         run: |
           # The core kernel suite runs as ONE whole-directory invocation: that is what
           # catches a test module that leaks a stubbed module into the next one, which
           # per-file runs silently hide. A backend test file must never merge unexecuted.
           (cd system/core/backend && python -m pytest tests/ -q --no-header)
+          # This one drops and recreates tables: a process and an empty database of its own.
+          docker compose exec -T db createdb -U postgres concurrency
+          (cd system/core/backend && MIZAN_CONCURRENCY_DB=postgresql+asyncpg://postgres:postgres@localhost:5433/concurrency \
+            python -m pytest tests/test_public_access_concurrency.py -q --no-header)
           (cd system/erp/backend && python -m pytest tests/ -q --no-header)
           (cd website/backend && python -m pytest tests/ -q --no-header)
           (cd owner/backend && python -m pytest tests/ -q --no-header)
