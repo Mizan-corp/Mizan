@@ -116,6 +116,7 @@ async def get_settings(db):
             out[r.key] = _json.loads(r.value) if r.value and r.value.startswith(('[', '{')) else r.value
         except Exception:
             out[r.key] = r.value
+    out["store_name"] = await shop_name(db, out.get("store_name"))
     return out
 
 
@@ -286,7 +287,7 @@ def _css_string(value: str) -> str:
     return "".join(c for c in str(value) if c not in '"\\<>\n\r')
 
 
-def wrap_pdf(body, title="مستند", paper_size="A4", company_name="Mizan", doc_number="", footer_html=""):
+def wrap_pdf(body, title="مستند", paper_size="A4", company_name="", doc_number="", footer_html=""):
     extra = ""
     if footer_html:
         extra = f"""@page{{@bottom-left{{content:"{_css_string(footer_html)}";font-size:7px;color:#999;font-family:'Segoe UI',Tahoma,sans-serif}}}}"""
@@ -350,8 +351,8 @@ def top_band(store, doc_type_label, doc_number, date_str):
     """The document's header. Every argument is plain text (escaped here)."""
     store = store or {}
     logo = store.get('logo_url', '')
-    logo_html = f'<img class="brand-logo" src="{h(logo)}" alt=""/>' if logo else '<div class="brand-initials">EG</div>'
-    co_name = h(store.get('name') or store.get('store_name') or 'Mizan')
+    logo_html = f'<img class="brand-logo" src="{h(logo)}" alt=""/>' if logo else f'<div class="brand-initials">{h((store.get("name") or "").strip()[:1])}</div>'
+    co_name = h(store.get('name') or '')
     co_sub = h(store.get('address') or '')
     return (f'<div class="top-band"><div class="brand">{logo_html}<div class="brand-text"><div class="co-name">{co_name}</div>'
             f'<div class="co-sub">{co_sub}</div></div></div><div class="doc-id"><div class="doc-type">{h(doc_type_label)}</div>'
@@ -370,7 +371,7 @@ def _extract_body(html_response) -> str:
 
 
 def _extract_meta(html_response) -> tuple:
-    company = "Mizan"
+    company = ""
     doc_num = ""
     body = html_response.body if hasattr(html_response, 'body') else str(html_response)
     if isinstance(body, bytes):
@@ -411,4 +412,5 @@ from . import archive  # noqa: F401
 from . import inventory  # noqa: F401
 from . import shift  # noqa: F401
 from app.platform.tenancy.context import bound_tenant_id
+from app.platform.settings.shop_name import shop_name
 from app.platform.tenancy import clock

@@ -5,6 +5,7 @@ was empty; a return showed no discount at all, and every document rounded a weig
 whole number (1.25 kg printed as 1). Documents are printed in Arabic only, whatever the app's language.
 """
 import os
+import re
 import uuid
 from decimal import Decimal as D
 from html.parser import HTMLParser
@@ -152,6 +153,36 @@ async def test_the_emailed_invoice_reads_the_same():
     plain, reduced = line_of(page, PLAIN), line_of(page, REDUCED)
     assert (plain["الكمية"], plain["السعر"], plain["الخصم"], plain["الإجمالي"]) == ("1.25 كجم", "40.00 ج.م", "0.00 ج.م", "50.00 ج.م")
     assert (reduced["الكمية"], reduced["السعر"], reduced["الخصم"], reduced["الإجمالي"]) == ("3 زجاجة", "30.00 ج.م", "15.00 ج.م", "75.00 ج.م")
+
+
+async def test_a_document_carries_the_shops_own_name():
+    """A shop that typed no name in its settings had «Mizan» on its invoices, and every shop without a
+    logo the letters EG; the emailed invoice ignored the name typed in the settings."""
+    from app.activities.general.modules.sales.services.invoices import _render_invoice_html
+
+    env, docs = await _documents()
+    sale_id = uuid.UUID(docs.pop("sale_id"))
+    tok = _token(env["users"]["manager"], env["tenant_id"], scope="print")
+    await _sql(env, "UPDATE tenants SET name = 'محل النور' WHERE id = :id", id=env["tenant_id"])
+
+    async def names() -> dict[str, str]:
+        out = {}
+        async with _client() as c:
+            for name, path in docs.items():
+                page = (await c.get(f"/print{path}", params={"token": tok})).text
+                assert "Mizan" not in page and ">EG<" not in page, name
+                out[name] = page.split('<div class="co-name">')[1].split("</div>")[0]
+        current_tenant_id.set(env["tenant_id"])
+        async with AsyncSessionLocal() as s:
+            page, _ = await _render_invoice_html(s, sale_id, env["tenant_id"])
+        out["emailed"] = re.search(r"font-weight: 900; color: [^>]*>([^<]*)</div>", page).group(1)
+        return out
+
+    await _sql(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key = 'store_name'", t=env["tenant_id"])
+    assert set((await names()).values()) == {"محل النور"}
+    await _sql(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (:id, :t, 'store_name', 'النور للأدوات')",
+               id=uuid.uuid4(), t=env["tenant_id"])
+    assert set((await names()).values()) == {"النور للأدوات"}
 
 
 def test_a_document_prints_the_shops_time():

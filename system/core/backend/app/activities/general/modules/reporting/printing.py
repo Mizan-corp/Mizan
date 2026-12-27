@@ -33,7 +33,7 @@ def inventory_html(data: dict) -> str:
     total = summary["total_cost_value"] if with_cost else summary["total_retail_value"]
     title = f"تقرير المخزون — {data['warehouse']}"
     body = f"""
-<div class="top-band"><div class="brand"><div class="brand-text"><div class="co-name">{h(store.get('name') or 'Mizan')}</div>
+<div class="top-band"><div class="brand"><div class="brand-text"><div class="co-name">{h(store.get('name'))}</div>
 <div class="co-sub">{h(store.get('address'))}</div></div></div>
 <div class="doc-id"><div class="doc-type">{h(title)}</div><div class="doc-num">INV-RPT-{now.strftime('%Y%m%d')}</div>
 <div class="doc-date">{now.strftime('%d / %m / %Y')}</div></div></div><div class="ribbon"></div>
