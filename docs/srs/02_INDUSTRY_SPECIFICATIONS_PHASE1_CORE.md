@@ -4,7 +4,7 @@
 ---
 
 ### Phase Scope
-Phase 1 covers the core everyday business systems: Retail, Restaurant/Café, Pharmacy, Consulting/Accounting, and Educational Institutes. Each industry builds on top of the Shared ERP Core, referencing shared requirements by ID (`CORE-*`, `FIN-*`, `INV-*`, `CRM-*`, `PUR-*`, `HR-*`).
+Phase 1 covers the core everyday business systems: Retail, Restaurant/Café and Pharmacy (Consulting and Education left with ADR-023). Each industry builds on top of the Shared ERP Core, referencing shared requirements by ID (`CORE-*`, `FIN-*`, `INV-*`, `CRM-*`, `PUR-*`, `HR-*`).
 
 ---
 
@@ -67,36 +67,3 @@ Phase 1 covers the core everyday business systems: Retail, Restaurant/Café, Pha
 
 ---
 
-## 4. Accounting / Consulting Office ERP (System ID: `CON`)
-*Target Businesses*: Accounting Firms, Audit Practices, Tax Advisors, Management Consultancies.
-*Shared Base*: Inherits `CORE-01..15`, `FIN-01..15`, `CRM-01..08`, `HR-01..10`, `XENG-12` (Project Management).
-
-| ID | Requirement | User Roles | Workflows & Business Rules | Acceptance Criteria |
-|---|---|---|---|---|
-| **CON-01** | Client Engagement & Agreements | Partner, Senior Consultant | Engagement letter setup defining scope of work, billing model (Fixed Fee, Time & Materials, Retainer), and billing schedule. | Version-controlled engagement terms; prevents unassigned consultants from charging hours. |
-| **CON-02** | Task-Based Project Billing | Consultant, Project Mgr | Work breakdown into phases (Audit Planning, Fieldwork, Reporting). Time entries linked directly to engagement tasks. | Multi-tier rate cards by consultant seniority (Partner, Senior, Junior, Associate). |
-| **CON-03** | Billable vs Non-Billable Time | Consultant, Partner | Timesheet capture distinguishing client billable hours from administrative/training hours. | Minimum 15-minute increment tracking; partner approval before timesheet lock and billing export. |
-| **CON-04** | Retainer & Advance Management | Billing Clerk, Accountant | Upfront retainer collection deposited to unearned revenue account; monthly drawdown against completed deliverables. | Automatic notification when retainer balance drops below 20% threshold. |
-| **CON-05** | Recurring Invoicing Engine | Accountant | Automated monthly/quarterly fee invoicing for ongoing retainer clients (e.g., Bookkeeping, Monthly Tax Filing). | Generates draft invoices on 1st of month; emails finalized PDF upon approval. |
-| **CON-06** | Client & Engagement Profitability | Managing Partner, CFO | Real-time calculation: Revenue Billed minus (Consultant Cost per Hour * Hours Spent) minus Out-of-Pocket Expenses. | Visual profit margin breakdown per client, service line, and partner portfolio. |
-| **CON-07** | Statutory Deliverable Deadlines | Compliance Mgr, Consultant | Calendar tracking legal tax return deadlines (VAT 15th, Corporate Tax 30th April), audit submission dates, and filings. | Multi-stage status progression (Not Started, In Progress, Review, Filed, Acknowledged). |
-| **CON-08** | Secure Client Document Portal | Client, Consultant | Encrypted web portal where clients securely upload trial balances, receipts, and bank statements; download audit reports. | Granular permissions; virus scan on upload; tamper-evident download audit trail. |
-
----
-
-## 5. School / Educational Institute ERP (System ID: `EDU`)
-*Target Businesses*: Private K-12 Schools, Colleges, Training Academies, Language Centers.
-*Shared Base*: Inherits `CORE-01..15`, `FIN-01..15`, `CRM-01..08`, `HR-01..10`, `XENG-06` (Subscription/Tuition Billing).
-
-| ID | Requirement | User Roles | Workflows & Business Rules | Acceptance Criteria |
-|---|---|---|---|---|
-| **EDU-01** | Student Admissions & Enrollment | Admissions Officer, Parent | Online application -> document submission -> assessment test -> acceptance decision -> student ID generation. | Tracks enrollment quotas per grade/class; auto-allocates matriculation numbering. |
-| **EDU-02** | Student & Guardian Profiles | Registrar, Guardian | Detailed biographical data, medical alerts, emergency contacts, authorized pickup persons, and sibling links. | Sibling linkage enables family tuition discount calculations automatically. |
-| **EDU-03** | Academic Programs, Stages & Courses | Academic Dean, Teacher | Curriculum structure: Academic Year -> Stage -> Grade -> Section -> Subject -> Credit Hours. | Pre-requisite enforcement; assignment of teachers and course syllabus documents. |
-| **EDU-04** | Timetable & Classroom Scheduling | Academic Coordinator | Algorithmic classroom, laboratory, and teacher schedule generator preventing room or instructor double-booking. | Visual weekly grid by student section, teacher, and physical room. |
-| **EDU-05** | Student Attendance & Absence Tracking | Teacher, Parent | Period-by-period or daily attendance recording via tablet/web; automated SMS to parents upon unexcused absence. | Absence threshold warnings; integration with biometric school turnstiles. |
-| **EDU-06** | Exam & Grading Management | Teacher, Registrar | Gradebook supporting continuous assessment, homework, midterms, and final exams with weighted GPA calculation. | Grade approval workflow; locks gradebooks once finalized by department head. |
-| **EDU-07** | Transcripts & Official Certificates | Registrar, Student | Automated generation of standardized report cards, transcripts, graduation certificates, and official letters. | Digital QR code verification on printed transcripts for third-party authenticity validation. |
-| **EDU-08** | Tuition Fees & Installment Schedules | Bursar, Accountant | Tuition fee structures customized by grade with installment plans (Term 1, Term 2, Term 3), bus fees, and book charges. | Aging statement of student dues; blocks report card access or registration if tuition is severely delinquent. |
-| **EDU-09** | Scholarships & Sibling Discounts | Bursar, Principal | Configurable discount policies (10% 2nd sibling, 20% 3rd sibling; merit scholarships; staff children exemptions). | Requires committee approval; reflects as discount allowance in student billing account. |
-| **EDU-10** | Parent & Student Portal | Parent, Student | Mobile-responsive portal displaying attendance, homework assignments, exam grades, fee balances, and online tuition payment. | Secure authentication; direct messaging between parents and homeroom teachers. |

@@ -17,7 +17,7 @@ One permission system (ADR-006 phase 3, `system/core/backend/app/platform/permis
      own acting role doesn't hold.
    A user may be assigned several roles and **acts as one at a time**; the menu, home screen and
    dashboard follow the acting role (`/settings/screens`, ADR-006 phase 5).
-3. **Positions** are job titles (`activities/<activity>/positions.json`: 248 across activities,
+3. **Positions** are job titles (`activities/<activity>/positions.json`: 122 across activities,
    `general`'s inherited by all), each suggesting roles. They describe people; they grant nothing.
 
 ## 2. Clinical records

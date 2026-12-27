@@ -13,8 +13,8 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 | `platform` | `system/core/backend/app/platform/<module_id>/` | `system/erp/frontend/src/platform/<module_id>/` |
 | `integration` | `system/core/backend/app/integrations/<module_id>/` | `system/erp/frontend/src/integrations/<module_id>/` |
 
-- `<activity>` is the module's **home activity**, one full word (`pharmacy`, `manufacturing`,
-  `petroleum`), defined in `app/activities/<activity>/activity.json`, with its demo data in
+- `<activity>` is the module's **home activity**, one full word (`pharmacy`, `restaurant`,
+  `healthcare`), defined in `app/activities/<activity>/activity.json`, with its demo data in
   `seed.py` and its job titles in `positions.json` (`[{"code", "name", "name_en",
   "suggested_roles"}]`, roles from `platform/permissions/roles.py`). `general` holds what every
   activity inherits, including the positions every business has; an activity doesn't repeat them.

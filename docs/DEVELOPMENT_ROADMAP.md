@@ -23,7 +23,7 @@ The working plan, in priority order, is [`TASKS.md`](../TASKS.md); every open it
    (POS, sales, inventory, purchases, finance and accounting, HR, reports, settings).
 3. **Changing a workspace's activity** (#107), which also runs developers' activity packages.
 4. **Activities, one by one** (owner's decision, 2026-11-12): restaurant, pharmacy, healthcare,
-   hotel and the others, each brought to the depth of retail.
+   repairs and electronics, each brought to the depth of retail. The rest were removed (ADR-023).
 5. **Egyptian Tax Authority e-invoicing and e-receipts** (waits on test credentials and the
    signing decision).
 6. **Own servers**: moving from Vercel to Mizan's own cluster, which brings code modules in

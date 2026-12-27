@@ -28,9 +28,8 @@ cross-cutting fixes (#26, #27, #28, #59, #60, #61); on-site updates, backups and
 5. **Business activities are placeholders (owner, 2026-11-12).** The global Mizan comes first:
    the shared platform and the `general` modules every workspace uses (POS, sales, inventory,
    purchases, finance and accounting (#25), HR, reports, settings, the screen builder). Activity
-   work (ADR-006 phase 8, #106: restaurant onwards, pharmacy, healthcare, hotel, the industry
-   audits #24, #36–#58, #113) waits until the owner takes the activities one by one. Retail is
-   done; the restaurant start is parked in a git stash. Phase 5 leftovers (POS form layouts,
+   work (ADR-006 phase 8, #106: restaurant, pharmacy, healthcare) waits until the owner takes the activities one by one. Retail is
+   done; the prototypes nobody will build were removed (ADR-023); the restaurant start is parked in a git stash. Phase 5 leftovers (POS form layouts,
    copying layouts between roles) belong to the global work.
 
 **P1b — The developer platform (owner, 2026-11-12: a whole product, not on hold)**

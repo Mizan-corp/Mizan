@@ -9,10 +9,10 @@ It unifies commercial, clinical, industrial, and administrative operations into 
 Mizan serves specialized verticals through dedicated sector modules while maintaining a shared enterprise core:
 1. **Healthcare & Hospitals (الرعاية الصحية والمستشفيات):** Clinics, Specialized Medical Centers, General & Surgical Hospitals, Diagnostic Labs, Pharmacies, Radiology Centers.
 2. **Retail & Point of Sale (التجزئة ونقاط البيع):** Multi-branch POS, barcode scanning, cashier shifts, promotions.
-3. **Wholesale & Distribution (تجارة الجملة والتوزيع):** Tiered pricing, credit limits, dispatch logistics.
-4. **Hospitality & Hotels (الفنادق والضيافة):** PMS, room bookings, housekeeping, minibar billing.
-5. **Manufacturing & Industrial (التصنيع والإنتاج):** BOM, work orders, discrete & process manufacturing.
-6. **Professional Services (الخدمات المهنية والشركات):** Project billing, time-tracking, client retainers.
+3. **Restaurants & Cafés (المطاعم والكافيهات):** Tables, recipes and the kitchen display. Not offered at sign-up yet.
+4. **Repairs & Electronics (الصيانة والإلكترونيات):** Device sales and repair tickets. Not offered at sign-up yet.
+
+The other activities the project once sketched were removed (ADR-023).
 
 ## 3. Technology Stack Summary
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0 (async), Pydantic v2, PostgreSQL 16 (Neon in the cloud, bundled on site) with Row Level Security, Uvicorn.

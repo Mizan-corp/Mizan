@@ -49,7 +49,7 @@ role may open that no group placed is appended to it, once:
 
 The role's home is exempt, because the shell already features it, and a path already in the menu
 is never added twice. Installation and permission still decide visibility: a workspace without
-the module, or a role without `helpdesk:view` / `helpdesk:work:view`, never sees the entry.
+the module, or a role without `helpdesk:view`, never sees the entry.
 
 ## Tests
 

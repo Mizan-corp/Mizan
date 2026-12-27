@@ -1,5 +1,8 @@
-# Help Desk internal catalog
+# Help Desk
 
-General-owned internal offerings and independent optional service_catalog setting. Every feature exists in every variation. Normal registry/ERP route, effective role/module/feature gates, fixed precision starting amount, explicit currency, archive history and tenant isolation are locally accepted. See docs/helpdesk-internal-catalog-acceptance.md.
+The services a business offers, with a starting price (`service_catalog` setting), and the requests
+visitors send for them from its site. Permissions: `helpdesk:view` and `helpdesk:manage`. What it does
+today, and what left with the activity prototypes: `docs/helpdesk-current-status.md`.
 
-Not complete: legacy request/work consolidation and hosted acceptance. No public projection, visitor intake, notification, appointment or payment. Atomic additive migration via v110 Python step only. Do not mutate/drop legacy tables or broaden source grants.
+`migrate_actuals.py` and `migrations/002_execution_actuals.sql` stay although nothing reads their table:
+migration v111 runs them on every new database.
