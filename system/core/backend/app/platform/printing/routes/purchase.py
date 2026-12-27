@@ -10,7 +10,7 @@ from app.dependencies import get_print_user
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import _make_pdf, PaperSize, ar_egp, ar_num, fmt_date, get_settings, guard, h, not_found, router, store_of, top_band, wrap
+from . import _make_pdf, PaperSize, ar_egp, ar_qty, fmt_date, get_settings, guard, h, not_found, router, store_of, top_band, wrap
 
 
 @router.get("/purchase/{po_id}", response_class=HTMLResponse)
@@ -63,7 +63,7 @@ async def print_purchase(po_id: uuid.UUID,
         rows_html += f"""<tr>
           <td style="color:#9ca3af;font-size:9px;text-align:center;white-space:nowrap">{idx}</td>
           <td><div class="td-name">{h(it['product_name'])}</div></td>
-          <td style="text-align:center;width:90px;color:#374151">{ar_num(float(it['qty_ordered']), 0)} {h(it.get('unit',''))}</td>
+          <td style="text-align:center;width:90px;color:#374151">{ar_qty(it['qty_ordered'])} {h(it.get('unit',''))}</td>
           <td style="text-align:center;width:110px;color:#374151">{ar_egp(float(it['unit_cost']))}</td>
           <td style="text-align:left;white-space:nowrap">{ar_egp(line)}</td>
         </tr>"""

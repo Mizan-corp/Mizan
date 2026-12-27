@@ -10,7 +10,7 @@ from app.dependencies import get_print_user
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import _make_pdf, PaperSize, ar_egp, ar_num, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of, top_band, wrap
+from . import _make_pdf, PaperSize, ar_egp, ar_qty, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of, top_band, wrap
 
 # Who prints a sale: the counter (pos), sales, and the accountant opening an entry's document.
 SALE_PERMS = ("sales", "pos", "accounting:view")
@@ -75,6 +75,36 @@ def _line_tax(it: dict) -> str:
     return _sub(f"ض.ق.م {h(label)}: {ar_egp(float(it.get('tax_amount') or 0))}")
 
 
+# The lines table of a sale, a quotation and a return: a cell per heading on every line, so a total
+# never prints under «الخصم». `_line_rows` fills the headings in this order.
+_LINE_HEAD = """<thead><tr>
+      <th style="text-align:center;white-space:nowrap">#</th>
+      <th style="width:100%">اسم الصنف</th>
+      <th style="text-align:center;white-space:nowrap">سعر الوحدة</th>
+      <th style="text-align:center;white-space:nowrap">الكمية</th>
+      <th style="text-align:center;white-space:nowrap">الوحدة</th>
+      <th style="text-align:center;white-space:nowrap">الخصم</th>
+      <th style="text-align:left;white-space:nowrap">الإجمالي</th>
+    </tr></thead>"""
+
+
+def _line_rows(items: list[dict], line_fields: dict) -> str:
+    rows = ""
+    for idx, it in enumerate(items, 1):
+        disc = float(it.get('discount') or 0)
+        line = float(it['qty']) * float(it['unit_price']) - disc
+        rows += f"""<tr>
+          <td style="color:#9ca3af;font-size:9px;text-align:center;white-space:nowrap">{idx}</td>
+          <td><div class="td-name">{h(it['product_name'])}</div>{_sub(_extra_text(it.get('extra'), line_fields))}{_line_tax(it)}</td>
+          <td style="text-align:center;white-space:nowrap;color:#374151">{ar_egp(float(it['unit_price']))}</td>
+          <td style="text-align:center;white-space:nowrap;color:#374151">{ar_qty(it['qty'])}</td>
+          <td style="text-align:center;white-space:nowrap;color:#6b7280">{h(it.get('unit',''))}</td>
+          {f'<td style="text-align:center;white-space:nowrap;color:#dc2626">({ar_egp(disc)})</td>' if disc else '<td style="text-align:center;color:#9ca3af">—</td>'}
+          <td style="text-align:left;white-space:nowrap">{ar_egp(line)}</td>
+        </tr>"""
+    return rows
+
+
 @router.get("/sale/{sale_id}", response_class=HTMLResponse)
 async def print_sale(sale_id: uuid.UUID,
                      db: AsyncSession = Depends(get_db), user=Depends(get_print_user)):
@@ -129,17 +159,7 @@ async def print_sale(sale_id: uuid.UUID,
         # A return document's net total includes its share of the invoice discount.
         total = float(sale['net_total']) if sale.get('return_of') else subtotal
 
-        rows_html = ""
-        for idx, it in enumerate(items, 1):
-            line = float(it['qty']) * float(it['unit_price']) - float(it.get('discount',0))
-            rows_html += f"""<tr>
-              <td style="color:#9ca3af;font-size:9px;text-align:center;white-space:nowrap">{idx}</td>
-              <td><div class="td-name">{h(it['product_name'])}</div>{_sub(_extra_text(it.get('extra'), line_fields))}{_line_tax(it)}</td>
-              <td style="text-align:center;white-space:nowrap;color:#374151">{ar_egp(float(it['unit_price']))}</td>
-              <td style="text-align:center;white-space:nowrap;color:#374151">{ar_num(float(it['qty']), 0)}</td>
-              <td style="text-align:center;white-space:nowrap;color:#6b7280">{h(it.get('unit',''))}</td>
-              <td style="text-align:left;white-space:nowrap">{ar_egp(line)}</td>
-            </tr>"""
+        rows_html = _line_rows(items, line_fields)
 
         customer_name = h(sale.get('customer_name')) or 'عميل نقدي'
         customer_detail = h('  ·  '.join(filter(None, [sale.get('customer_phone',''), sale.get('customer_address','')])))
@@ -182,14 +202,7 @@ async def print_sale(sale_id: uuid.UUID,
   </table>
   <div class="tbl-label">الأصناف المرتجعة</div>
   <table>
-    <thead><tr>
-      <th style="text-align:center;white-space:nowrap">#</th>
-      <th style="width:100%">اسم الصنف</th>
-      <th style="text-align:center;white-space:nowrap">سعر الوحدة</th>
-      <th style="text-align:center;white-space:nowrap">الكمية</th>
-      <th style="text-align:center;white-space:nowrap">الوحدة</th>
-      <th style="text-align:left;white-space:nowrap">الإجمالي</th>
-    </tr></thead>
+    {_LINE_HEAD}
     <tbody>{rows_html}</tbody>
   </table>
   {pmt_html}
@@ -217,18 +230,7 @@ async def print_sale(sale_id: uuid.UUID,
     # What the document says it costs (with VAT added on top when prices exclude it).
     total = float(sale.get('net_total') or 0) if items else subtotal - disc
 
-    rows_html = ""
-    for idx, it in enumerate(items, 1):
-        line = float(it['qty']) * float(it['unit_price']) - float(it.get('discount',0))
-        rows_html += f"""<tr>
-          <td style="color:#9ca3af;font-size:9px;text-align:center;white-space:nowrap">{idx}</td>
-          <td><div class="td-name">{h(it['product_name'])}</div>{_sub(_extra_text(it.get('extra'), line_fields))}{_line_tax(it)}</td>
-          <td style="text-align:center;white-space:nowrap;color:#374151">{ar_egp(float(it['unit_price']))}</td>
-          <td style="text-align:center;white-space:nowrap;color:#374151">{ar_num(float(it['qty']), 0)}</td>
-          <td style="text-align:center;white-space:nowrap;color:#6b7280">{h(it.get('unit',''))}</td>
-          {f'<td style="text-align:center;white-space:nowrap;color:#dc2626">({ar_egp(float(it["discount"]))})</td>' if float(it.get('discount',0)) else ''}
-          <td style="text-align:left;white-space:nowrap">{ar_egp(line)}</td>
-        </tr>"""
+    rows_html = _line_rows(items, line_fields)
 
     customer_name = h(sale.get('customer_name')) or 'عميل نقدي'
     customer_detail = h('  ·  '.join(filter(None, [sale.get('customer_phone',''), sale.get('customer_address','')])))
@@ -258,15 +260,7 @@ async def print_sale(sale_id: uuid.UUID,
   </table>
   <div class="tbl-label">بيان الأصناف</div>
   <table>
-    <thead><tr>
-      <th style="text-align:center;white-space:nowrap">#</th>
-      <th style="width:100%">اسم الصنف</th>
-      <th style="text-align:center;white-space:nowrap">سعر الوحدة</th>
-      <th style="text-align:center;white-space:nowrap">الكمية</th>
-      <th style="text-align:center;white-space:nowrap">الوحدة</th>
-      <th style="text-align:center;white-space:nowrap">الخصم</th>
-      <th style="text-align:left;white-space:nowrap">الإجمالي</th>
-    </tr></thead>
+    {_LINE_HEAD}
     <tbody>{rows_html}</tbody>
   </table>
   {f'<div class="notes-box"><div class="n-lbl">ملاحظات</div><div class="n-txt">{h(sale["notes"])}</div></div>' if sale.get('notes') else ''}

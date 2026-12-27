@@ -133,6 +133,13 @@ def ar_egp(n, decimals=2):
     return f'{ar_num(n, decimals)} ج.م'
 
 
+def ar_qty(n):
+    """A quantity as it was sold: up to the three decimals stock keeps (1.25 kg), none for whole ones."""
+    n = float(n)
+    decimals = next((d for d in range(3) if round(n, d) == round(n, 3)), 3)
+    return ar_num(n, decimals)
+
+
 def fmt_date(v):
     try:
         return datetime.fromisoformat(str(v)).strftime('%d / %m / %Y')
