@@ -74,9 +74,12 @@ async def test_each_role_does_only_its_own_work():
         invoices = await c.get("/clinic/invoices", params={"patient_id": pid}, headers=h["reception"])
         assert invoices.status_code == 200
         lines = [ch["description"] for inv in invoices.json() for ch in inv["charges"]]
-        assert f"صرف أدوية — روشتة {rx.json()['rx_ref']}" in lines
-        assert f"رسوم فحص مخبري — طلب {lab.json()['order_ref']}" in lines
-        assert not any("Paracetamol" in d or "CBC" in d for d in lines)
+        dispensed = f"صرف أدوية — روشتة {rx.json()['rx_ref']}"
+        tested = f"رسوم فحص مخبري — طلب {lab.json()['order_ref']}"
+        assert dispensed in lines and tested in lines
+        # Those two are whole lines. Only the others are searched: a random order number can hold "CBC".
+        others = [d for d in lines if d not in (dispensed, tested)]
+        assert not any("Paracetamol" in d or "CBC" in d for d in others), others
 
         # The queue: doctors and nurses move patients; the lab doesn't. The ward: nurses.
         appt_id = (await c.get("/clinic/appointments", headers=h["reception"])).json()["items"][0]["id"]
