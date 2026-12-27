@@ -1,5 +1,5 @@
-"""An owner can't delete the workspace a platform admin's login lives in: `users` goes with its workspace,
-so the admin panel would lose that admin, their staff address and their authenticator."""
+"""An owner can delete the workspace that held a platform admin's old login (v174, ADR-022): platform staff have
+accounts of their own, which stay."""
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -22,22 +22,21 @@ async def _sql(statement: str, **params):
         return rows
 
 
-@pytest.mark.parametrize("is_superadmin, role", [(True, "admin"), (False, "superadmin")])
-async def test_a_workspace_with_platform_staff_is_not_deleted(is_superadmin, role):
+async def test_deleting_the_workspace_keeps_the_staff_account():
     owner, tenant = await make_owner()
-    staff = uuid.uuid4()
+    person = uuid.uuid4()
     await _sql("UPDATE tenants SET trial_ends_at = :past WHERE id = :t", past=datetime.now(UTC) - timedelta(days=30), t=tenant.id)
     await _sql("INSERT INTO users (id, tenant_id, username, full_name, role, is_superadmin, is_active, password_hash) "
-               "VALUES (:u, :t, :name, 'Platform admin', :role, :super, true, 'x')",
-               u=staff, t=tenant.id, name=f"staff-{staff.hex[:8]}", role=role, super=is_superadmin)
-    await _sql("INSERT INTO admin_two_step (user_id, email) VALUES (:u, 'staff@example.test')", u=staff)
-
-    headers = await login(owner)
-    async with client() as c:
-        answer = await c.delete(f"/account/workspaces/{tenant.id}", headers=headers, params={"confirm": tenant.name})
-
-    left = [len(await _sql(f"SELECT 1 FROM {table} WHERE {key} = :u", u=staff))
-            for table, key in (("users", "id"), ("admin_two_step", "user_id"))]
-    assert (answer.status_code, left) == (409, [1, 1]), "the platform admin went with the workspace"
-    # The owner is told what to do, not that a platform admin's login is in there.
-    assert answer.json()["detail"] == "لا يمكن حذف مساحة العمل هذه من هنا. تواصل مع دعم ميزان."
+               "VALUES (:u, :t, :name, 'Platform admin', 'admin', true, true, 'x')", u=person, t=tenant.id, name=f"staff-{person.hex[:8]}")
+    await _sql("INSERT INTO platform_staff (id, username, full_name, password_hash) VALUES (:u, :name, 'Platform admin', 'x')",
+               u=person, name=f"staff-{person.hex[:8]}")
+    await _sql("INSERT INTO admin_two_step (user_id) VALUES (:u)", u=person)
+    try:
+        headers = await login(owner)
+        async with client() as c:
+            answer = await c.delete(f"/account/workspaces/{tenant.id}", headers=headers, params={"confirm": tenant.name})
+        left = [len(await _sql(f"SELECT 1 FROM {table} WHERE {key} = :u", u=person))
+                for table, key in (("users", "id"), ("platform_staff", "id"), ("admin_two_step", "user_id"))]
+        assert (answer.status_code, left) == (204, [0, 1, 1]), answer.text
+    finally:
+        await _sql("DELETE FROM platform_staff WHERE id = :u", u=person)

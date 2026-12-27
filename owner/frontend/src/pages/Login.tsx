@@ -14,7 +14,7 @@ import { Button, ErrorNote, Field, Input } from "@app/ui";
 
 const SYSTEM_API = ((import.meta.env.VITE_SYSTEM_API_URL as string | undefined) ?? "/system-api").replace(/\/+$/, "");
 
-interface LoginResult { exchange?: string; employee_workspace?: string; admin_panel?: boolean }
+interface LoginResult { exchange?: string; employee_workspace?: string }
 
 /** Only paths inside the owner panel may be returned to. */
 const safeNext = (raw: string | null) => safeInternalPath(raw);
@@ -155,10 +155,6 @@ export default function Login() {
     setError(null);
     try {
       const r = await signIn(login.trim(), password);
-      if (r.admin_panel) {
-        window.location.assign(appUrl("admin", "/"));
-        return;
-      }
       if (r.employee_workspace) {
         setNotice({ slug: r.employee_workspace });
         setBusy(false);

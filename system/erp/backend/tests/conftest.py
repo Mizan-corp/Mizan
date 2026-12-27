@@ -31,7 +31,10 @@ def remove_tenants_created_by_tests():
         yield
         return
     before = asyncio.run(_run("SELECT id FROM tenants"))
+    staff = asyncio.run(_run("SELECT id FROM platform_staff"))
     yield
+    if new_staff := asyncio.run(_run("SELECT id FROM platform_staff")) - staff:
+        asyncio.run(_run("DELETE FROM platform_staff WHERE id = ANY(:ids)", ids=list(new_staff)))
     created = asyncio.run(_run("SELECT id FROM tenants")) - before
     if created:
         try:

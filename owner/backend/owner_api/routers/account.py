@@ -201,8 +201,8 @@ async def undo_email_change(data: EmailUndo, db: AsyncSession = Depends(get_db))
     platform staff the password must be chosen again through "forgot password"."""
     from app.platform.auth.services import owner_mail
 
-    owner, new_password_needed = await owner_mail.undo_change(db, data.token)
-    return {"ok": True, "email": owner_mail.mask(owner.email), "login": owner.login, "new_password_needed": new_password_needed}
+    owner = await owner_mail.undo_change(db, data.token)
+    return {"ok": True, "email": owner_mail.mask(owner.email), "login": owner.login, "new_password_needed": True}
 
 
 @router.post("/logout", status_code=204)

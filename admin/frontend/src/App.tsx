@@ -2,9 +2,9 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
-import { useAuth, type User } from "@/stores/auth";
+import { useAuth } from "@/stores/auth";
 import Shell from "@app/Shell";
-import SignIn, { type Session } from "@app/SignIn";
+import SignIn, { keepSession, type Session } from "@app/SignIn";
 import { PageSkeleton } from "@app/ui";
 
 const Overview = lazy(() => import("@app/pages/Overview"));
@@ -19,8 +19,6 @@ const Account = lazy(() => import("@app/pages/Account"));
 const System = lazy(() => import("@app/pages/System"));
 const Website = lazy(() => import("@app/pages/Website"));
 
-const isStaff = (u: User | null) => !!u && (u.is_superadmin || u.role === "superadmin");
-
 export default function App() {
   const user = useAuth((s) => s.user);
   const queryClient = useQueryClient();
@@ -31,7 +29,7 @@ export default function App() {
     queryKey: ["me"],
     queryFn: async () => {
       const session = await api.get<Session>("/auth/me");
-      useAuth.getState().setSession(session, session.csrf_token);
+      keepSession(session);
       return session;
     },
     retry: false,
@@ -39,23 +37,19 @@ export default function App() {
   });
 
   const [notice, setNotice] = useState<string>();
-  const denied = !!user && !isStaff(user);
   const ended = me.isError && !(me.error instanceof ApiError && me.error.status === 401);
   useEffect(() => {
-    if (denied) {
-      setNotice("This account no longer has access to the admin panel.");
-      useAuth.getState().logout();
-    } else if (ended) setNotice("Could not reach the server. Try again in a moment.");
-  }, [denied, ended]);
+    if (ended) setNotice("Could not reach the server. Try again in a moment.");
+  }, [ended]);
 
   if (me.isPending) return null;
-  if (denied || !user)
+  if (!user)
     return (
       <SignIn
         key={notice}
         notice={notice}
         onSignedIn={(session) => {
-          useAuth.getState().setSession(session, session.csrf_token);
+          keepSession(session);
           queryClient.setQueryData(["me"], session);
         }}
       />

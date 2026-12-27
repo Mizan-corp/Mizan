@@ -6368,3 +6368,37 @@ MIGRATIONS.append(("v169_repairs_module", """
      WHERE t.id = u.tenant_id AND t.active_modules @> '["repairs"]'::jsonb
        AND jsonb_typeof(u.permissions) = 'array' AND u.permissions @> '["site.orders"]'::jsonb;
 """))
+
+# Platform staff in a table of their own (ADR-022): the admin panel's people were `users` rows of some
+# workspace, deleted with it and changed by its people. Each keeps the id of the row they had, so their
+# two-step sign-in, open sessions and the audit log still name them; the password is the same until they
+# change it in the panel. Two staff with one username (in two workspaces) get a number after it.
+# The old rows are ordinary workspace logins from now on, and their workspaces can be deleted.
+# `users.is_superadmin` and the role `superadmin` stay for one release, unread, so that rolling back to the
+# release before locks nobody out (while that workspace exists).
+MIGRATIONS.append(("v174_platform_staff", """
+    SET LOCAL lock_timeout = '3s';
+    SELECT set_config('app.bypass', 'on', true);
+    CREATE TABLE IF NOT EXISTS platform_staff (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        username varchar(64) NOT NULL,
+        full_name varchar(128) NOT NULL,
+        password_hash varchar(256) NOT NULL,
+        own_password_at timestamptz,
+        is_active boolean NOT NULL DEFAULT true,
+        tokens_valid_after timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    INSERT INTO platform_staff (id, username, full_name, password_hash, is_active, tokens_valid_after, created_at)
+        SELECT id, username || CASE WHEN n > 1 THEN '-' || n ELSE '' END, full_name, password_hash, is_active,
+               tokens_valid_after, created_at
+          FROM (SELECT *, row_number() OVER (PARTITION BY lower(username) ORDER BY created_at, id) AS n
+                  FROM users WHERE is_superadmin OR role = 'superadmin') staff
+        ON CONFLICT (id) DO NOTHING;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_platform_staff_username ON platform_staff (lower(username));
+
+    DELETE FROM admin_two_step WHERE user_id NOT IN (SELECT id FROM platform_staff);
+    ALTER TABLE admin_two_step DROP CONSTRAINT IF EXISTS admin_two_step_user_id_fkey;
+    ALTER TABLE admin_two_step ADD CONSTRAINT admin_two_step_user_id_fkey
+        FOREIGN KEY (user_id) REFERENCES platform_staff(id) ON DELETE CASCADE;
+"""))

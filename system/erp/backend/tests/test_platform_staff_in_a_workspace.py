@@ -1,24 +1,19 @@
-"""A platform admin's login lives in a workspace until platform staff have their own table (ADR-022).
-That workspace's people can't change it, and an ERP session, a password alone, opens nothing that acts on
-every workspace: only the admin panel's session, with its second step, does (E1-12)."""
+"""Platform staff have accounts of their own (ADR-022, v174). The workspace login a platform admin had before is
+an ordinary one: its workspace manages it, and it opens nothing beyond that workspace."""
 import os
-import re
 import uuid
 
 import pytest
-from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from app.core.config import settings
 from app.db.base import AsyncSessionLocal
-from app.dependencies import require_superadmin
 from app.platform.auth.models.user import User
 from app.platform.auth.services.auth import issue_token
 from app.platform.tenancy.models import Tenant
 from main import app
 from tests.conftest import give_roles
-from tests.route_sweep import dependency_calls
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -58,44 +53,28 @@ def _client() -> AsyncClient:
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 
-@pytest.mark.parametrize("staff", [{"is_superadmin": True, "role": "admin"}, {"is_superadmin": False, "role": "superadmin"}])
-async def test_the_workspace_cannot_change_a_platform_admins_login(staff):
-    admin, platform = await _workspace(**staff)
+async def test_the_old_flag_gives_an_erp_session_nothing():
+    """`is_superadmin` stays on old logins for one release, unread: it opens no suspended workspace, and nothing
+    in the ERP acts on every workspace."""
+    _admin, old = await _workspace(is_superadmin=True, role="superadmin")
     async with _client() as c:
-        answers = [
-            await c.post(f"/users/{platform.id}/reset-password", headers=_bearer(admin), json={"new_password": "Taken-over-9!"}),
-            await c.put(f"/users/{platform.id}", headers=_bearer(admin), json={"role": "cashier"}),
-            await c.delete(f"/users/{platform.id}", headers=_bearer(admin)),
-        ]
-    async with AsyncSessionLocal() as db:
-        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-        now = await db.get(User, platform.id)
-        assert (now.password_hash, now.role, now.is_active) == ("untouched", staff["role"], True)
-    assert [a.status_code for a in answers] == [403, 403, 403]
-    assert "ميزان" in answers[0].json()["detail"] and "منصة" not in answers[0].json()["detail"]
+        me = await c.get("/auth/me", headers=_bearer(old))
+        assert me.status_code == 200 and "is_superadmin" not in me.json()
+        for path in ("/modules/automation/run/measure_storage", "/modules/automation/run-all"):
+            assert (await c.post(path, headers=_bearer(old))).status_code in (404, 405)
+        assert (await c.get("/settings/layout-studio/activities", headers=_bearer(old))).status_code == 404
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            await db.execute(text("UPDATE tenants SET status = 'suspended' WHERE id = :t"), {"t": old.tenant_id})
+            await db.commit()
+        assert (await c.get("/auth/me", headers=_bearer(old))).status_code == 403
 
 
-def _platform_wide() -> list[tuple[str, str]]:
-    return [(method, route.path) for route in app.routes if isinstance(route, APIRoute)
-            and require_superadmin in dependency_calls(route.dependant) for method in sorted(route.methods)]
-
-
-def test_every_platform_wide_route_asks_for_the_admin_panel():
-    open_ = [route.path for route in app.routes if isinstance(route, APIRoute)
-             and require_superadmin in dependency_calls(route.dependant)
-             and "require_admin_panel" not in {getattr(c, "__name__", "") for c in dependency_calls(route.dependant)}]
-    assert not open_
-
-
-async def test_an_erp_session_opens_no_platform_wide_route():
-    _admin, platform = await _workspace(is_superadmin=True, role="superadmin")
-    routes = _platform_wide()
-    assert len(routes) >= 8
+async def test_the_workspace_manages_an_old_staff_login_like_any_other():
+    admin, old = await _workspace(is_superadmin=True, role="admin")
     async with _client() as c:
-        answers = {f"{method} {path}": (await c.request(
-            method, re.sub(r"\{job_name\}", "measure_storage", path).replace("{activity_id}", "retail") + "?role=admin",
-            headers=_bearer(platform), json={"layout": {}} if method == "PUT" else None)).status_code for method, path in routes}
-    assert set(answers.values()) == {403}, answers
+        assert (await c.post(f"/users/{old.id}/reset-password", headers=_bearer(admin), json={"new_password": "Another-one-9!"})).status_code == 204
+        assert (await c.delete(f"/users/{old.id}", headers=_bearer(admin))).status_code == 204
 
 
 async def test_the_scheduler_still_runs_jobs(monkeypatch):

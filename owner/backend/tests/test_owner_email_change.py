@@ -21,7 +21,6 @@ import pytest
 from sqlalchemy import text
 
 from app.db.base import AsyncSessionLocal
-from app.platform.auth.security import hash_password
 from tests.test_owner_api import client, login, make_owner
 from tests.test_owner_email import code_in, forget_codes, fresh_engine, inbox, public_client  # noqa: F401
 
@@ -236,61 +235,3 @@ async def test_the_undo_link_expires_and_cant_be_forged(inbox, monkeypatch):
         monkeypatch.setattr(signed, "time", later(47 * 3600))
         assert (await c.post("/account/email/undo", json={"token": token})).status_code == 200
     assert (await stored(owner.id))["email"] == old
-
-
-async def _staff_linked_owner(flag: str):
-    """An owner whose account is linked to a platform admin, whose password is the same."""
-    owner, user, email = await verified_owner()
-    async with AsyncSessionLocal() as db:
-        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-        staff_id = uuid.uuid4()
-        tenant_id = await db.scalar(text("SELECT tenant_id FROM users WHERE id = :u"), {"u": user.id})
-        await db.execute(text("""INSERT INTO users (id, tenant_id, username, full_name, role, is_superadmin, is_active,
-                                                     password_hash, owner_account_id)
-                                 VALUES (:id, :t, :n, 'Staff', :role, :sa, true, :p, :o)"""),
-                         {"id": staff_id, "t": tenant_id, "n": f"staff-{staff_id.hex[:8]}", "o": owner.id,
-                          "role": "superadmin" if flag == "role" else "admin", "sa": flag == "is_superadmin",
-                          "p": hash_password(PASSWORD)})
-        await db.commit()
-    return owner, staff_id, email
-
-
-@pytest.mark.parametrize("flag", ["is_superadmin", "role"])
-async def test_forgot_password_never_resets_a_staff_linked_account(inbox, flag):
-    from app.platform.auth.services import owner_mail
-
-    owner, staff_id, email = await _staff_linked_owner(flag)
-    before = await user_row(staff_id)
-    async with public_client() as pub:
-        unknown = await pub.post("/account/password/forgot", json={"login": f"nobody-{uuid.uuid4().hex[:6]}"})
-        for login_as in (owner.login, email):
-            r = await pub.post("/account/password/forgot", json={"login": login_as})
-            assert (r.status_code, r.json()) == (unknown.status_code, unknown.json())
-        # No code: a note to the verified address that reset is off for this account.
-        assert not [m for m in inbox if re.search(r"\b\d{6}\b", m["text"] or "")]
-        assert [m["to"] for m in inbox] == [email] and "غير متاحة" in inbox[0]["subject"]
-
-        # A code issued before this change (or by the admin panel) doesn't reset it either.
-        async with AsyncSessionLocal() as db:
-            await db.execute(text("""INSERT INTO owner_codes (owner_id, purpose, email, code_hash, expires_at)
-                                     VALUES (:o, 'reset_password', :e, :h, now() + interval '10 minutes')"""),
-                             {"o": owner.id, "e": email, "h": owner_mail._hash(owner.id, "reset_password", "123456")})
-            await db.commit()
-        r = await pub.post("/account/password/reset", json={"login": owner.login, "code": "123456", "new_password": "taken-over-1"})
-        assert r.status_code == 403
-    assert (await user_row(staff_id))["password_hash"] == before["password_hash"]
-    assert (await stored(owner.id))["password_hash"] == owner.password_hash
-
-
-async def test_undo_on_a_staff_linked_account_ends_sessions_but_keeps_the_password(inbox):
-    owner, staff_id, old = await _staff_linked_owner("is_superadmin")
-    before = await user_row(staff_id)
-    async with client() as c:
-        h = await login(c, owner)
-        await request_change(c, h, address("new"))
-        r = await c.post("/account/email/undo", json={"token": undo_token(to(inbox, old)[0])})
-        assert r.status_code == 200 and r.json()["new_password_needed"] is False
-        assert (await c.get("/account/me", headers=h)).status_code == 401
-    after = await user_row(staff_id)
-    assert after["password_hash"] == before["password_hash"] and after["tokens_valid_after"] is not None
-    assert (await stored(owner.id))["password_hash"] == owner.password_hash

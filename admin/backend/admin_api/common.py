@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.client_ip import client_ip
 from app.platform.tenancy.models import PlatformAuditLog, Tenant
-from app.platform.auth.models.user import User
+from app.platform.auth.models.staff import PlatformStaff
 
 
 async def bypass_rls(db: AsyncSession) -> None:
@@ -28,7 +28,7 @@ async def get_tenant(db: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
 
 async def record(
     db: AsyncSession,
-    actor: User,
+    actor: PlatformStaff,
     action: str,
     *,
     tenant_id: uuid.UUID | None = None,
@@ -39,7 +39,7 @@ async def record(
 
     The workspace name is stored with the entry so the log stays readable
     after a workspace is renamed or deleted."""
-    await bypass_rls(db)  # the log is the platform's; signing in with a code has the admin's own workspace bound
+    await bypass_rls(db)
     if tenant_id and "workspace_name" not in details:
         details["workspace_name"] = await db.scalar(select(Tenant.name).where(Tenant.id == tenant_id))
     db.add(PlatformAuditLog(
@@ -62,11 +62,12 @@ async def tenant_names(db: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID,
     return dict(rows)
 
 
-async def user_names(db: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+async def staff_names(db: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """Who did it, for the audit log. Staff who were removed keep their name."""
     ids = {i for i in ids if i}
     if not ids:
         return {}
-    rows = (await db.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).all()
+    rows = (await db.execute(select(PlatformStaff.id, PlatformStaff.full_name).where(PlatformStaff.id.in_(ids)))).all()
     return dict(rows)
 
 

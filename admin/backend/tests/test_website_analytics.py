@@ -8,11 +8,8 @@ from main import app
 from sqlalchemy import text
 
 from app.db.base import AsyncSessionLocal
-from app.platform.auth.models.user import User
-from app.platform.auth.security import hash_password
 from app.platform.site_analytics import service
-from app.platform.tenancy.models import Tenant
-from tests.sessions import admin_session_headers
+from tests.sessions import admin_session_headers, staff_member
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -27,17 +24,7 @@ async def fresh_engine():
 
 
 async def admin_headers() -> dict:
-    async with AsyncSessionLocal() as db:
-        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-        tag = uuid.uuid4().hex[:8]
-        home = Tenant(id=uuid.uuid4(), name=f"Platform test {tag}", slug=f"plat-{tag}")
-        db.add(home)
-        await db.flush()
-        user = User(id=uuid.uuid4(), tenant_id=home.id, username=f"plat-{tag}", full_name="Platform test", role="superadmin",
-                    is_superadmin=True, password_hash=hash_password("x"))
-        db.add(user)
-        await db.commit()
-        return admin_session_headers(user)
+    return admin_session_headers(await staff_member())
 
 
 async def test_super_admins_read_the_totals_and_no_one_else():

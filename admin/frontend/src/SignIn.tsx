@@ -2,12 +2,28 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { MizanLogo } from "@/components/MizanLogo";
 import { ApiError, api } from "@/lib/api";
-import { useAuth, type User } from "@/stores/auth";
+import { useAuth } from "@/stores/auth";
 import { errorText } from "@app/lib/format";
 import { Button, ErrorNote, Field, Input } from "@app/ui";
 import { toast } from "sonner";
 
-export type Session = User & { csrf_token: string; two_step: boolean; recovery_codes_left?: number | null };
+/** What the API says about whoever is signed in: platform staff, who are no workspace's user (ADR-022). */
+export interface Session {
+  id: string;
+  username: string;
+  full_name: string;
+  csrf_token: string;
+  two_step: boolean;
+  recovery_codes_left?: number | null;
+}
+
+/** The shared store holds an ERP user's shape: the name shown, and the CSRF token its writes carry. */
+export const keepSession = (s: Session) =>
+  useAuth.getState().setSession(
+    { id: s.id, username: s.username, full_name: s.full_name, role: "admin", permissions: [], is_manager: false, default_warehouse_id: null },
+    s.csrf_token,
+  );
+
 type Setup = { secret: string; otpauth: string };
 
 /** Ten one-time recovery codes, shown once (the Account page). */

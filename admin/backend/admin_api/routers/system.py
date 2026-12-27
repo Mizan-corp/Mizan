@@ -14,6 +14,7 @@ from app.platform.billing.models import BillingInvoice
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale
 from app.platform.tenancy.models import Tenant
+from app.platform.auth.models.staff import PlatformStaff
 from app.platform.auth.models.user import User
 
 router = APIRouter(prefix="/admoon/system", tags=["admin: system"])
@@ -22,7 +23,7 @@ STARTED_AT = time.time()
 
 
 @router.get("")
-async def system_health(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
+async def system_health(db: AsyncSession = Depends(get_db), _: PlatformStaff = Depends(require_admin)):
     t0 = time.perf_counter()
     await db.execute(text("SELECT 1"))
     latency_ms = round((time.perf_counter() - t0) * 1000, 1)

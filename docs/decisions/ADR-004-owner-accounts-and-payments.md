@@ -79,14 +79,9 @@ their workspace a paid plan for free, and the payment webhook accepted unsigned 
   verified address only, by username or by that address; the answer is the same whether the
   account exists or not. Resetting sets the owner's and every linked workspace login's
   password, ends every session and signs the owner in.
-- **Accounts linked to platform staff** (a linked login with `is_superadmin` or the `superadmin`
-  role, the admin panel's IS_STAFF) are never reset by mailbox: their password is a staff
-  password. Forgot password sends them no code, only a note (at most hourly) that reset is off
-  and a teammate or the operator can help, with the same answer as any other login; reset
-  refuses them (403) even with a code issued earlier. An undo keeps their password and only
-  ends the sessions.
-- **The admin panel** can email an owner a reset code (verified address only, not to a
-  staff-linked account) or set a temporary password; both update the linked workspace logins.
+- **Platform staff** have accounts of their own since v174 ([ADR-022](ADR-022-system-structure.md)): an owner
+  account's password is never a staff password, so it is reset like any other.
+- **The admin panel** can email an owner a reset code (verified address only) or set a temporary password; both update the linked workspace logins.
 - **Receipts** are emailed (with the PDF) when a payment is applied, online or marked paid by
   the team; **reminders** go out daily (`owner_billing_reminders`): trials 3 days before and at
   the end, paid periods 7 days before and at the end. Each once (`owner_email_log`), to

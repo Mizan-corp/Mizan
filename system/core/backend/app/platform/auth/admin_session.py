@@ -23,27 +23,25 @@ exact CORS_ORIGINS list, never CORS_ORIGIN_REGEX, which admits every workspace's
 The cookie, its CSRF token and the origin rule are shared with the owner panel (cookie_session.py).
 """
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import keys
 from app.db.base import get_db
 from app.platform.auth.cookie_session import CookieSession, from_panel
-from app.platform.auth.models.user import User
+from app.platform.auth.models.staff import PlatformStaff
 from app.platform.auth.security import create_access_token
+from app.platform.auth.services import platform_staff
+from app.platform.auth.sessions import ensure_live
+from app.platform.tenancy.context import current_tenant_id
 
 COOKIE = "__Host-mizan_admin"
 SCOPE = "admin"
 SESSION = CookieSession(cookie=COOKIE, scope=SCOPE, session_key=keys.ADMIN_SESSION, csrf_key=keys.ADMIN_CSRF)
 
 
-def is_staff(user: User) -> bool:
-    return bool(user.is_superadmin or user.role == "superadmin")
-
-
-def issue(user: User) -> str:
-    return create_access_token({"sub": str(user.id), "username": user.username, "role": user.role,
-                                "tid": str(user.tenant_id) if user.tenant_id else None, "scope": SCOPE},
-                               key=keys.ADMIN_SESSION)
+def issue(staff: PlatformStaff) -> str:
+    return create_access_token({"sub": str(staff.id), "username": staff.username, "scope": SCOPE}, key=keys.ADMIN_SESSION)
 
 
 payload_of = SESSION.payload_of
@@ -53,17 +51,16 @@ set_session_cookie = SESSION.put_on
 clear_session_cookie = SESSION.clear_from
 
 
-async def require_admin(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    """The admin API's gate: a live admin session, used from a panel origin, of a user who is still
-    platform staff. Then require_superadmin's cross-workspace reading, as before."""
-    from app.dependencies import _session_user, require_superadmin
-    from app.platform.auth.sessions import ensure_live
-
+async def require_admin(request: Request, db: AsyncSession = Depends(get_db)) -> PlatformStaff:
+    """The admin API's gate: a live admin session, used from a panel origin, of someone still on the
+    team. Then this transaction reads and writes every workspace."""
     payload = payload_of(request.cookies.get(COOKIE))
     if payload is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in to the admin panel")
     if not from_panel(request):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="The admin session works only from the admin panel")
-    user = await _session_user(db, payload)
-    await ensure_live(db, payload, user.tokens_valid_after)
-    return await require_superadmin(current_user=user, db=db)
+    staff = await platform_staff.active(db, payload)
+    await ensure_live(db, payload, staff.tokens_valid_after)
+    current_tenant_id.set(None)
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    return staff

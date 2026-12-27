@@ -7,7 +7,6 @@ import { openWithSession, openWorkspaceWithSession } from "@/lib/handoff";
 import { workspaceUrl } from "@/lib/urls";
 import { actions, type Module, useAction, useModules, useOwners, useWorkspace, type WorkspaceDetail as Detail } from "@app/lib/data";
 import { ago, categoryLabel, date, dateTime, errorText, moduleLabel, modeLabel, money, num, PLANS, planLabel, plural, pulse, sectorLabel, trialText } from "@app/lib/format";
-import { useConfirmed } from "@app/Confirmed";
 import { TRIAL_DAYS } from "@/lib/plans";
 import {
   ActivityList,
@@ -533,7 +532,6 @@ function ChangeOwner({ tenantId }: { tenantId: string }) {
   const [login, setLogin] = useState("");
   const owners = useOwners({ q: login.trim() || undefined });
   const move = useAction(actions.moveWorkspace, { success: () => "Owner changed", then: () => setOpen(false) });
-  const { confirmed, prompt } = useConfirmed(); // when a platform admin's owner link changes (E1-12)
   const [moveError, setMoveError] = useState<string | null>(null);
   const target = (owners.data?.items ?? []).find((o) => o.login === login.trim().toLowerCase());
   return (
@@ -548,12 +546,11 @@ function ChangeOwner({ tenantId }: { tenantId: string }) {
         {moveError && <ErrorNote>{moveError}</ErrorNote>}
         <ModalActions>
           <Button variant="primary" disabled={!target} busy={move.isPending}
-                  onClick={() => { setMoveError(null); confirmed((proof) => move.mutateAsync({ owner_id: target!.id, tenant_id: tenantId, ...proof })).catch((e) => setMoveError(errorText(e))); }}>
+                  onClick={() => { setMoveError(null); move.mutateAsync({ owner_id: target!.id, tenant_id: tenantId }).catch((e) => setMoveError(errorText(e))); }}>
             Change owner
           </Button>
           <Button onClick={() => setOpen(false)}>Cancel</Button>
         </ModalActions>
-        {prompt}
       </Modal>
     </>
   );

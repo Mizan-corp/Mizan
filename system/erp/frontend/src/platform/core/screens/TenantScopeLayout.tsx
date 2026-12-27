@@ -114,10 +114,10 @@ export default function TenantScopeLayout() {
     );
   }
 
-  // Check if current user is logged in AND belongs to this tenant (or is superadmin)
+  // Check if current user is logged in AND belongs to this tenant
   const userTenantId = user?.tenant_id || (user as unknown as { tenant?: { id?: string } })?.tenant?.id;
   const isTenantAuthenticated = Boolean(
-    token && user && (user.is_superadmin || !tenant?.id || userTenantId === tenant.id)
+    token && user && (!tenant?.id || userTenantId === tenant.id)
   );
 
   // If not authenticated for this tenant, show the customized LoginPage

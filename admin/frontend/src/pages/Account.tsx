@@ -1,7 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@/stores/auth";
-import { AppKey, RecoveryCodes, type Session } from "@app/SignIn";
+import { AppKey, keepSession, RecoveryCodes, type Session } from "@app/SignIn";
 import { useConfirmed } from "@app/Confirmed";
 import { actions, useAction, useMe } from "@app/lib/data";
 import { errorText } from "@app/lib/format";
@@ -51,7 +50,7 @@ function ChangePassword({ onClose }: Dialog) {
     if (next !== again) return setError("The two new passwords are different.");
     confirmed(({ code }) => change.mutateAsync({ current, new: next, code })).then(
       (session) => {
-        useAuth.getState().setSession(session, session.csrf_token); // a new session, with its own CSRF token
+        keepSession(session); // a new session, with its own CSRF token
         queryClient.setQueryData<Session>(["me"], session);
         onClose();
       },
@@ -60,7 +59,7 @@ function ChangePassword({ onClose }: Dialog) {
   };
   return (
     <>
-      <Modal open onClose={onClose} title="Change your password" description="Your login in your workspace uses this password too. You'll be signed out everywhere else.">
+      <Modal open onClose={onClose} title="Change your password" description="For this panel only. You'll be signed out everywhere else.">
         <form onSubmit={submit} className="grid gap-4">
           <PasswordInput label="Current password" value={current} onChange={setCurrent} first />
           <PasswordInput label="New password" hint={`At least ${MIN_PASSWORD} characters.`} value={next} onChange={setNext} fresh />

@@ -16,7 +16,7 @@ exception is a fixed, shrinking list of today's activity prototypes.
   - The ERP, website and owner APIs neither verify it nor take scoped tokens. The scope also
     keeps out what `SECRET_KEY` itself signed before (§3, until `LEGACY_UNTIL`).
   - The admin API takes nothing else: no bearer token and no `access_token` cookie, so a
-    superadmin's ERP session does not open it.
+    platform admin's ERP session does not open it.
   - Code: `app/platform/auth/admin_session.py`, on `cookie_session.py` (shared with the owner panel, §4),
     and `admin/backend/admin_api/routers/session.py`.
 - **CSRF.** Every write carries `X-CSRF-Token`, an HMAC of the session's id under its own key
@@ -50,18 +50,17 @@ exception is a fixed, shrinking list of today's activity prototypes.
   - App codes: each works once. One 30-second step of clock drift is allowed either way.
 - **Limits on guessing.** The sign-in routes take 10 tries a minute per address. Wrong codes, and wrong
   passwords typed inside a session, count together per admin: 5 in 15 minutes, then 429.
+- **Platform staff have accounts of their own** (ADR-022, v174): the table `platform_staff`, in no workspace.
+  One person may also hold an owner account and a workspace login. Those are other rows with other passwords,
+  and nothing done to one reaches another: not a reset, not the workspace being deleted. No flag or role on a
+  `users` row opens the panel. Code: `app/platform/auth/services/platform_staff.py`.
 - **The password** is changed on the Account page: the current one, and a code while two-step is on. Every
-  other session ends. Until platform staff have accounts of their own (ADR-022), it is also the password of the
-  admin's login in their workspace, and an admin linked to an owner account changes it in the owner panel.
+  other session ends.
 - **Actions the session alone cannot take.** Each needs the acting admin's own proof: a code from their app
   while their two-step is on, their password while it is off.
-  - giving someone access (Team page);
-  - turning a teammate's two-step sign-in off;
-  - resetting the password of an owner account linked to a platform admin;
-  - merging such an account;
-  - moving a workspace so that an admin's owner link changes.
-
-  An owner account linked to a platform admin can't be deleted until the admin's access is removed.
+  - adding a teammate (Team page);
+  - giving a teammate a new, temporary password;
+  - turning a teammate's two-step sign-in off.
 - **The platform audit log** records each of these actions, every sign-in (and whether a code was used),
   two-step turned on or off, and password changes.
 - **On the server:**
@@ -71,17 +70,21 @@ exception is a fixed, shrinking list of today's activity prototypes.
     cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
       BEGIN READ ONLY;
       SELECT set_config('app.bypass', 'on', true);
-      SELECT u.username, u.is_active, t.slug AS home_workspace, s.enabled_at IS NOT NULL AS two_step
-        FROM users u
-        LEFT JOIN tenants t ON t.id = u.tenant_id
-        LEFT JOIN admin_two_step s ON s.user_id = u.id
-       WHERE u.is_superadmin OR u.role = 'superadmin'
-       ORDER BY u.username;
+      SELECT p.username, p.full_name, p.is_active, s.enabled_at IS NOT NULL AS two_step
+        FROM platform_staff p LEFT JOIN admin_two_step s ON s.user_id = p.id
+       ORDER BY p.username;
       ROLLBACK;"
     ```
 
+  - **Password lost:** a teammate gives them a temporary one on the Team page. With no teammate, this
+    prints one and ends their sessions (it changes nothing else):
+
+    ```sh
+    cd /srv/mizan && docker compose exec -T "api-$(cat active-slot)" python -m app.platform.auth.services.platform_staff <username>
+    ```
+
   - **Phone and recovery codes both lost:** a teammate turns it off on the Team page. With no teammate
-    (one superadmin), run this. They sign in with their password again.
+    (one admin), run this. They sign in with their password again.
 
     ```sh
     cd /srv/mizan && docker compose exec -T postgres psql -U mizan -d mizan -v ON_ERROR_STOP=1 -c "
@@ -89,8 +92,7 @@ exception is a fixed, shrinking list of today's activity prototypes.
       SELECT set_config('app.bypass', 'on', true);
       UPDATE admin_two_step SET secret = NULL, secret_issued_at = NULL, enabled_at = NULL, last_step = 0,
              recovery_codes = '[]'::jsonb
-       WHERE user_id IN (
-        SELECT id FROM users WHERE username = '<username>' AND (is_superadmin OR role = 'superadmin'));
+       WHERE user_id = (SELECT id FROM platform_staff WHERE lower(username) = lower('<username>'));
       COMMIT;"
     ```
 
@@ -107,15 +109,6 @@ exception is a fixed, shrinking list of today's activity prototypes.
   each app allows, and why, is in `deploy/server/README.md`. Scripts come only from the app's
   own files. On the website they also come from the inline code of the build, by hash, and from
   Google's tag after consent.
-- **A platform admin's login is protected inside its workspace.** It is still a `users` row of a workspace, until
-  platform staff get their own table (ADR-022).
-  - Neither the owner nor the admin panel can delete a workspace one lives in: the row and
-    the authenticator would go with it. The owner is only told to contact support; the reason is in the
-    API's log and in the admin panel's answer.
-  - The workspace's people can't reset its password, change its role or deactivate it.
-  - Routes of the system API that act on every workspace (running jobs, the activities' layouts) refuse every
-    ERP session (`require_admin_panel`): a password alone must not reach them. The scheduler has its own secret.
-  - Code: `app/platform/auth/services/staff.py`.
 
 ## 2. Clinical Isolation
 - Medical records are enforced **per patient** on the server, in the clinic module (`/clinic/*`,
@@ -149,7 +142,7 @@ exception is a fixed, shrinking list of today's activity prototypes.
   never signs; after it, the fallbacks are dead code to delete.
 - Session tokens are JWTs signed with HMAC-SHA256, with the key of their API: workspace sessions
   (the system API, also those the owner and admin panels hand over), the admin API's own sessions
-  (its cookie, §1a; a superadmin's ERP session does not open it, nor the other way round), owner
+  (its cookie, §1a; an ERP session does not open it, whoever holds it, nor the other way round), owner
   sessions, developer sessions and print tokens. They carry a token id: signing out revokes it
   (`revoked_tokens`) and a password change ends every earlier session (#77). Tokens also carry a
   scope (workspace, `admin`, `owner`, `developer`, `print`) and each API refuses the others'. A print token
@@ -287,7 +280,7 @@ way, in about a minute (helpers in `tests/route_sweep.py`):
    pages) is on `NOT_API_ROUTES` with a reason.
 2. **Every route checks a permission** (no database, `test_every_route_checks_a_permission_or_is_listed`).
    A route behind a sign-in, a print token or an installation token has a permission check in its
-   dependency tree (`require_perm`, the clinic's guards, `require_superadmin`…), or is listed with a
+   dependency tree (`require_perm`, the clinic's guards…), or is listed with a
    reason: `SIGNED_IN` (open to every signed-in user: one's own profile, pickers that return names
    only…) or `CHECKED_INSIDE` (the handler checks the permission, or the installation's scope, itself;
    the entry names it). The only other exception is `PROTOTYPES`: today's activity prototypes, each

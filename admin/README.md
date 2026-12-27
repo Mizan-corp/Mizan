@@ -1,14 +1,14 @@
 # Mizan Admin
 
 The Mizan team's control panel: every workspace on the platform, their plans and
-invoices, and everything the team changes. English, super-admins only.
+invoices, and everything the team changes. English, for platform staff: people with an account in `platform_staff`, tied to no workspace (ADR-022).
 
 | | Folder | Local | Production |
 |---|---|---|---|
 | Frontend | `frontend/` | `python manage.py dev admin` → http://localhost:5175 | https://allmizan.live/admin |
 | API | `backend/` | `docker compose up admin-api` → :8002 | https://admin-api.allmizan.live/api |
 
-Sign in with a platform account. On a fresh database `python manage.py db migrate`
+On a fresh database `python manage.py db migrate`
 creates `platform` / `changeme` (override with `MIZAN_PLATFORM_USERNAME` /
 `MIZAN_PLATFORM_PASSWORD`). Give teammates access from the Team page.
 
@@ -33,7 +33,7 @@ same page changes your password.
 | **Billing** | Invoices (mark paid with a transfer reference) and upgrade requests |
 | **Activity** | The audit log of every change made here, as sentences |
 | **Website** | allmizan.live's own visit counters (ADR-016): page views per day, pages, languages, referring sites, WhatsApp/phone clicks, demo requests and signups. Cookieless counts, no visitor data |
-| **Team** | Who can use this panel: give or remove access, see who has two-step sign-in on, and turn it off for a teammate who lost their phone. Giving access, turning a teammate's off, and the owner actions on a platform admin's owner account ask for your code, or your password while your own two-step is off |
+| **Team** | Who can use this panel: add a teammate (an account for this panel only, with a temporary password you hand over), give them a new password, turn their two-step sign-in off if they lost their phone, or remove them. Adding someone and changing how they sign in ask for your code, or your password while your own two-step is off |
 | **Your account** (your name, top right) | Change your password, turn two-step sign-in on or off, make new recovery codes |
 | **System** | Live database health, migration status and stored records |
 
@@ -61,7 +61,7 @@ including "Open as owner" (signing in to a workspace as its owner).
 ## Code
 
 - `backend/admin_api/routers/`: `overview`, `workspaces`, `billing`, `activity`,
-  `team`, `system` (all under `/admoon`, all `require_superadmin`).
+  `team`, `system` (all under `/admoon`, all behind `require_admin`: a panel session of someone on the team).
 - `backend/admin_api/common.py`: audit logging and lookups.
 - `frontend/src/`: `Shell.tsx` (navigation), `pages/`, `ui.tsx` (buttons, tables,
   dialogs, states), `lib/data.ts` (typed API + queries), `lib/format.ts` (labels,

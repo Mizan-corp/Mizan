@@ -230,17 +230,20 @@ export interface Billing {
   invoices: Invoice[];
 }
 
+/** A temporary password for a teammate: shown once, to whoever made it. */
+export interface Handover {
+  username: string;
+  password: string;
+}
+
 export interface Person {
   id: string;
   username: string;
   full_name: string;
-  is_active: boolean;
-  workspace: string | null;
+  /** They turned two-step sign-in on for this panel. */
+  two_step: boolean;
   created_at: string;
   last_action_at: string | null;
-  is_staff: boolean;
-  /** They turned two-step sign-in on for this panel. */
-  two_step?: boolean;
 }
 
 export interface SystemHealth {
@@ -353,12 +356,12 @@ export const actions = {
     api.post<Listing>(`/admoon/marketplace/items/${encodeURIComponent(v.id)}/${v.listed ? "relist" : "delist"}`, { note: v.note }),
   approveActivityChange: (v: { id: string; note?: string }) => api.post<ActivityChange>(`/admoon/activity-changes/${v.id}/approve`, { note: v.note }),
   rejectActivityChange: (v: { id: string; note: string }) => api.post<ActivityChange>(`/admoon/activity-changes/${v.id}/reject`, { note: v.note }),
-  resetOwnerPassword: ({ id, ...proof }: { id: string } & Proof) => api.post<{ password: string }>(`/admoon/owners/${id}/reset-password`, proof),
+  resetOwnerPassword: (id: string) => api.post<{ password: string }>(`/admoon/owners/${id}/reset-password`),
   sendOwnerResetCode: (id: string) => api.post<{ sent_to: string }>(`/admoon/owners/${id}/send-reset-code`),
   setOwnerActive: (v: { id: string; active: boolean }) => api.post<OwnerRow>(`/admoon/owners/${v.id}/active`, { active: v.active }),
-  moveWorkspace: ({ owner_id, ...body }: { owner_id: string; tenant_id: string } & Proof) =>
+  moveWorkspace: ({ owner_id, ...body }: { owner_id: string; tenant_id: string }) =>
     api.post<OwnerDetail>(`/admoon/owners/${owner_id}/workspaces`, body),
-  mergeOwner: ({ id, ...body }: { id: string; into: string } & Proof) =>
+  mergeOwner: ({ id, ...body }: { id: string; into: string }) =>
     api.post<OwnerDetail>(`/admoon/owners/${id}/merge`, body),
   deleteOwner: (id: string) => api.del(`/admoon/owners/${id}`),
   setStatus: (v: { id: string; status: "active" | "suspended"; reason?: string }) =>
@@ -384,7 +387,8 @@ export const actions = {
   revokeLicence: (v: { id: string; revoked: boolean; reason?: string }) =>
     api.post(`/admoon/tenants/${v.id}/licence/revoke`, { revoked: v.revoked, reason: v.reason }),
   licenceKey: (id: string) => api.post<{ licence_key: string; valid_until: string }>(`/admoon/tenants/${id}/licence/key`),
-  grant: ({ id, ...proof }: { id: string } & Proof) => api.post("/admoon/team", { user_id: id, ...proof }),
+  addTeammate: (v: { username: string; full_name: string } & Proof) => api.post<Handover>("/admoon/team", v),
+  resetTeammatePassword: ({ id, ...proof }: { id: string } & Proof) => api.post<Handover>(`/admoon/team/${id}/password/reset`, proof),
   revoke: (userId: string) => api.del(`/admoon/team/${userId}`),
   resetTwoStep: ({ id, ...proof }: { id: string } & Proof) => api.post(`/admoon/team/${id}/two-step/reset`, proof),
   newRecoveryCodes: (code: string) => api.post<{ recovery_codes: string[] }>("/auth/recovery-codes", { code }),

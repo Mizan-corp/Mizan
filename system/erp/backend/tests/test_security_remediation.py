@@ -1,7 +1,7 @@
 """Independent Remediation Test Suite for Security Defects.
 
 Verifies:
-- SEC-01 (Issue #10): Hardcoded Backdoor Superadmin Bypass in require_superadmin.
+- SEC-01 (Issue #10): Hardcoded Backdoor Superadmin Bypass.
   Validates that usernames 'ammar' and 'admoon' without is_superadmin=True or role='superadmin'
   are strictly rejected with 403 Forbidden.
 - SEC-02 (Issue #11): Broken Object Level Authorization & Role Escalation in Authorization Router.
@@ -15,15 +15,15 @@ import os
 import uuid
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete
 
 from main import app
 from app.core import keys
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.security import create_access_token, hash_password
-from app.dependencies import require_superadmin
 from app.platform.tenancy.models import Tenant
+from app.platform.auth.models.staff import PlatformStaff
 from app.platform.auth.models.user import User
-from fastapi import HTTPException
 from tests.conftest import give_roles
 
 pytestmark = pytest.mark.skipif(
@@ -214,24 +214,9 @@ def _load_admin_app():
 
 @pytest.mark.asyncio
 async def test_sec_01_backdoor_superadmin_elimination():
-    """SEC-01: Verify 'ammar' and 'admoon' without is_superadmin=True are rejected by require_superadmin."""
+    """SEC-01: a username opens nothing, and since v174 no flag on a workspace login does either: the control
+    plane takes platform staff accounts only (ADR-022)."""
     env = await _create_security_test_env()
-
-    # Direct dependency function test
-    with pytest.raises(HTTPException) as exc_ammar:
-        await require_superadmin(current_user=env["u_ammar"])
-    assert exc_ammar.value.status_code == 403
-    assert "Superadmin" in exc_ammar.value.detail or "مطلوبة" in exc_ammar.value.detail
-
-    with pytest.raises(HTTPException) as exc_admoon:
-        await require_superadmin(current_user=env["u_admoon"])
-    assert exc_admoon.value.status_code == 403
-    assert "Superadmin" in exc_admoon.value.detail or "مطلوبة" in exc_admoon.value.detail
-
-    # Legitimate superadmin succeeds
-    async with AsyncSessionLocal() as session:
-        result = await require_superadmin(current_user=env["u_super"], db=session)
-        assert result.id == env["u_super"].id
 
     # The control plane is not part of the system API at all
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
@@ -248,15 +233,25 @@ async def test_sec_01_backdoor_superadmin_elimination():
     async with AsyncClient(transport=ASGITransport(app=_load_admin_app()), base_url="http://test") as c:
         # ammar must be rejected
         res_ammar = await c.get("/admoon/overview", headers=panel(env["u_ammar"]))
-        assert res_ammar.status_code == 403
+        assert res_ammar.status_code == 401
 
         # admoon must be rejected
         res_admoon = await c.get("/admoon/overview", headers=panel(env["u_admoon"]))
-        assert res_admoon.status_code == 403
+        assert res_admoon.status_code == 401
 
-        # real superadmin gets 200, with the panel's session only
-        res_super = await c.get("/admoon/overview", headers=panel(env["u_super"]))
-        assert res_super.status_code == 200
+        # nor does the flag open it: platform staff have accounts of their own (ADR-022)
+        res_flagged = await c.get("/admoon/overview", headers=panel(env["u_super"]))
+        assert res_flagged.status_code == 401
+        async with AsyncSessionLocal() as session:
+            staff = PlatformStaff(id=uuid.uuid4(), username=f"staff-{uuid.uuid4().hex[:8]}", full_name="Staff", password_hash="x")
+            session.add(staff)
+            await session.commit()
+        try:
+            assert (await c.get("/admoon/overview", headers=panel(staff))).status_code == 200
+        finally:
+            async with AsyncSessionLocal() as session:
+                await session.execute(delete(PlatformStaff).where(PlatformStaff.id == staff.id))
+                await session.commit()
 
         # an ERP session does not open the control plane, not even a superadmin's; nor does a bearer
         # token signed with the admin API's key: the session is the cookie only

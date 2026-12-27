@@ -9,10 +9,10 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
-from app.dependencies import get_current_user, require_admin_panel
+from app.dependencies import get_current_user
 from app.platform.auth.models.user import User
 from app.platform.automation_worker.models import AutomationJobLog
-from app.platform.automation_worker.runner import JOB_REGISTRY, run_all_jobs, run_job
+from app.platform.automation_worker.runner import JOB_REGISTRY, run_job
 
 router = APIRouter(prefix="/modules/automation", tags=["automation-worker"])
 
@@ -76,30 +76,6 @@ async def scheduled_job(job_name: str, x_cron_secret: str | None = Header(defaul
     if job_name not in JOB_REGISTRY:
         raise HTTPException(status_code=404, detail=f"Job '{job_name}' not found.")
     return await run_job(job_name, db)
-
-
-@router.post("/run/{job_name}")
-async def trigger_job(
-    job_name: str,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_admin_panel),
-) -> dict[str, Any]:
-    """Run a job now. Platform staff only: the jobs act on every workspace."""
-    if job_name not in JOB_REGISTRY:
-        raise HTTPException(status_code=404, detail=f"Job '{job_name}' not found.")
-
-    res = await run_job(job_name, db, tenant_id=str(user.tenant_id) if user.tenant_id else None)
-    return res
-
-
-@router.post("/run-all")
-async def trigger_all_jobs(
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_admin_panel),
-) -> dict[str, Any]:
-    """Execute all registered automation worker tasks immediately."""
-    results = await run_all_jobs(db)
-    return {"status": "success", "executed_jobs": results}
 
 
 @router.get("/logs")

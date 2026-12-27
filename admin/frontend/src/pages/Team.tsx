@@ -1,84 +1,56 @@
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
-import { actions, type Person, useAction, useTeam } from "@app/lib/data";
+import { type FormEvent, useState } from "react";
+import { actions, type Handover, type Person, useAction, useTeam } from "@app/lib/data";
 import { ago, date, errorText } from "@app/lib/format";
 import { useConfirmed } from "@app/Confirmed";
-import { Badge, Button, Confirm, Empty, ErrorNote, Input, LoadError, Modal, PageHeader, PageSkeleton, Panel, Table, Td } from "@app/ui";
+import { Badge, Button, Confirm, Empty, ErrorNote, Field, Input, LoadError, Modal, ModalActions, PageHeader, PageSkeleton, Panel, Table, Td } from "@app/ui";
 
-function AddTeammate({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [q, setQ] = useState("");
-  const [results, setResults] = useState<Person[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const grant = useAction(actions.grant, { success: () => "Access given" });
-  const { confirmed, prompt } = useConfirmed();
-
-  useEffect(() => {
-    if (q.trim().length < 2) {
-      setResults(null);
-      return;
-    }
-    const t = setTimeout(() => {
-      api
-        .get<{ items: Person[] }>("/admoon/team/candidates", { q: q.trim() })
-        .then((r) => setResults(r.items))
-        .catch((e) => setError(errorText(e)));
-    }, 250);
-    return () => clearTimeout(t);
-  }, [q]);
-
-  const close = () => {
-    setQ("");
-    setResults(null);
-    setError(null);
-    onClose();
-  };
-
+/** A temporary password, shown once: the teammate changes it on their account page. */
+function TemporaryPassword({ given, onClose }: { given: Handover; onClose: () => void }) {
   return (
-    <Modal
-      open={open}
-      onClose={close}
-      wide
-      title="Add a teammate"
-      description="Find their Mizan account. They sign in here with the same username and password."
-    >
-      <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by username or name" />
-      {error && <ErrorNote>{error}</ErrorNote>}
-      <div className="mt-3 max-h-80 overflow-y-auto">
-        {results === null ? (
-          <p className="px-1 py-3 text-[13px] text-mute">Type at least 2 characters.</p>
-        ) : results.length ? (
-          <ul className="divide-y divide-line-soft">
-            {results.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
-                <div className="min-w-0">
-                  <div className="bidi truncate text-sm font-semibold">{p.full_name}</div>
-                  <div className="truncate text-xs text-mute">
-                    <span className="code">@{p.username}</span>
-                    {p.workspace && <span className="bidi"> · {p.workspace}</span>}
-                  </div>
-                </div>
-                {p.is_staff ? (
-                  <Badge tone="ok">Already on the team</Badge>
-                ) : (
-                  <Button
-                    size="sm"
-                    busy={grant.isPending && grant.variables?.id === p.id}
-                    onClick={() =>
-                      confirmed((proof) => grant.mutateAsync({ id: p.id, ...proof })).then(close, (e) => setError(errorText(e)))
-                    }
-                  >
-                    Give access
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="px-1 py-3 text-[13px] text-mute">No accounts match “{q}”.</p>
-        )}
-      </div>
-      {prompt}
+    <Modal open onClose={onClose} title={`A temporary password for @${given.username}`} description="Give it to them yourself. It isn't shown again; they change it on their account page.">
+      <code className="code block select-all rounded-lg border border-line bg-paper px-4 py-3 text-sm">{given.password}</code>
+      <ModalActions>
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      </ModalActions>
     </Modal>
+  );
+}
+
+/** A teammate gets an account for this panel, tied to no workspace (ADR-022). */
+function AddTeammate({ onClose, onAdded }: { onClose: () => void; onAdded: (given: Handover) => void }) {
+  const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const add = useAction(actions.addTeammate, { success: () => "Teammate added" });
+  const { confirmed, prompt } = useConfirmed();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    confirmed((proof) => add.mutateAsync({ username, full_name: fullName, ...proof })).then(onAdded, (err) => setError(errorText(err)));
+  };
+  return (
+    <>
+      <Modal open onClose={onClose} title="Add a teammate" description="They get an account for this panel only, separate from any owner account or workspace login they have.">
+        <form onSubmit={submit} className="grid gap-4">
+          <Field label="Name">
+            <Input autoFocus required minLength={2} maxLength={128} value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          </Field>
+          <Field label="Username" hint="Letters, digits, dots, dashes and underscores.">
+            <Input className="code" required minLength={3} maxLength={64} autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
+          </Field>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          <ModalActions>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" busy={add.isPending}>
+              Add teammate
+            </Button>
+          </ModalActions>
+        </form>
+      </Modal>
+      {prompt}
+    </>
   );
 }
 
@@ -88,6 +60,9 @@ export default function Team() {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Person | null>(null);
   const [resetting, setResetting] = useState<Person | null>(null);
+  const [forgot, setForgot] = useState<Person | null>(null);
+  const [given, setGiven] = useState<Handover | null>(null);
+  const newPassword = useAction(actions.resetTeammatePassword);
   const reset = useAction(actions.resetTwoStep, { success: () => "Their two-step sign-in is off" });
   const { confirmed, prompt } = useConfirmed();
 
@@ -115,7 +90,6 @@ export default function Team() {
                   <Td>
                     <span className="bidi font-semibold">{p.full_name}</span>
                     {mine && <Badge className="ml-2">You</Badge>}
-                    <div className="text-xs text-mute">{p.workspace ?? ""}</div>
                   </Td>
                   <Td className="code text-[13px] text-ink-2">@{p.username}</Td>
                   <Td>{p.two_step ? <Badge tone="ok">On</Badge> : <Badge>Off</Badge>}</Td>
@@ -129,6 +103,9 @@ export default function Team() {
                             Turn off two-step
                           </Button>
                         )}
+                        <Button size="sm" variant="ghost" onClick={() => setForgot(p)}>
+                          New password
+                        </Button>
                         <Button size="sm" variant="ghost" onClick={() => setRemoving(p)}>
                           Remove access
                         </Button>
@@ -144,7 +121,25 @@ export default function Team() {
         )}
       </Panel>
 
-      <AddTeammate open={adding} onClose={() => setAdding(false)} />
+      {adding && (
+        <AddTeammate
+          onClose={() => setAdding(false)}
+          onAdded={(g) => {
+            setAdding(false);
+            setGiven(g);
+          }}
+        />
+      )}
+      {given && <TemporaryPassword given={given} onClose={() => setGiven(null)} />}
+      <Confirm
+        open={!!forgot}
+        onClose={() => setForgot(null)}
+        title={`Give ${forgot?.full_name} a new password?`}
+        body="Their password stops working and they are signed out everywhere. You get a temporary one to give them."
+        confirmLabel="Make a temporary password"
+        danger
+        onConfirm={() => confirmed((proof) => newPassword.mutateAsync({ id: forgot!.id, ...proof })).then(setGiven)}
+      />
       <Confirm
         open={!!resetting}
         onClose={() => setResetting(null)}
@@ -159,7 +154,7 @@ export default function Team() {
         open={!!removing}
         onClose={() => setRemoving(null)}
         title={`Remove ${removing?.full_name}'s access?`}
-        body="They can no longer sign in to the admin panel. Their account in their own workspace stays as it is."
+        body="They can no longer sign in to the admin panel. An owner account or a workspace login they have stays as it is."
         confirmLabel="Remove access"
         danger
         onConfirm={() => revoke.mutateAsync(removing!.id)}

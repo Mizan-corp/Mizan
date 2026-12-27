@@ -70,8 +70,7 @@ def new_recovery_codes() -> list[str]:
 
 def challenge(user) -> str:
     """Proof that the password was right, for the next CHALLENGE_MINUTES (an httpOnly cookie)."""
-    return create_access_token({"sub": str(user.id), "tid": str(user.tenant_id) if user.tenant_id else None,
-                                "scope": CHALLENGE_SCOPE}, expires_delta=timedelta(minutes=CHALLENGE_MINUTES),
+    return create_access_token({"sub": str(user.id), "scope": CHALLENGE_SCOPE}, expires_delta=timedelta(minutes=CHALLENGE_MINUTES),
                                key=keys.ADMIN_STEP)
 
 

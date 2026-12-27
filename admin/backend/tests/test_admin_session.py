@@ -14,11 +14,12 @@ from app.db.base import AsyncSessionLocal
 from app.dependencies import get_current_user
 from app.platform.auth import admin_session
 from app.platform.auth import admin_two_step as two_step
+from app.platform.auth.models.staff import PlatformStaff
 from app.platform.auth.models.user import User
 from app.platform.auth.security import create_access_token, hash_password
 from app.platform.tenancy.models import Tenant
 from main import app
-from tests.sessions import fresh_code, set_cookie, two_step_key
+from tests.sessions import fresh_code, set_cookie, staff_member, two_step_key
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -38,15 +39,18 @@ async def fresh_engine():
     await engine.dispose()
 
 
-async def person(staff: bool) -> User:
+async def person(staff: bool) -> PlatformStaff | User:
+    """Someone on the platform team, or a workspace's admin."""
+    if staff:
+        return await staff_member(PASSWORD)
     async with AsyncSessionLocal() as db:
         await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
         tag = uuid.uuid4().hex[:8]
         home = Tenant(id=uuid.uuid4(), name=f"Admin session {tag}", slug=f"adm-{tag}")
         db.add(home)
         await db.flush()
-        user = User(id=uuid.uuid4(), tenant_id=home.id, username=f"adm-{tag}", full_name="Admin session",
-                    role="superadmin" if staff else "admin", is_superadmin=staff, password_hash=hash_password(PASSWORD))
+        user = User(id=uuid.uuid4(), tenant_id=home.id, username=f"adm-{tag}", full_name="Admin session", role="admin",
+                    password_hash=hash_password(PASSWORD))
         db.add(user)
         await db.commit()
         return user
@@ -94,7 +98,7 @@ async def test_sign_in_sets_a_host_only_httponly_strict_cookie_and_gives_the_pag
     assert token not in res.text and "access_token" not in res.json()
     assert not any(v.startswith("access_token=") for k, v in res.headers.multi_items() if k == "set-cookie")
     body = res.json()
-    assert body["username"] == user.username and body["is_superadmin"] is True and body["csrf_token"]
+    assert body["username"] == user.username and body["csrf_token"]
 
 
 async def test_the_session_is_the_cookie_and_me_gives_the_same_csrf_token():
@@ -114,13 +118,13 @@ async def test_someone_who_is_not_platform_staff_gets_no_session():
     user = await person(staff=False)
     async with client() as c:
         res = await c.post("/auth/login", json={"username": user.username, "password": PASSWORD}, headers={"origin": PANEL})
-    assert res.status_code == 403
+    assert res.status_code == 401
     assert not any(k == "set-cookie" and v.startswith(admin_session.COOKIE) for k, v in res.headers.multi_items())
 
 
 async def test_erp_sessions_do_not_open_the_admin_api():
     user = await person(staff=True)
-    erp_token = create_access_token({"sub": str(user.id), "tid": str(user.tenant_id)})
+    erp_token = create_access_token({"sub": str(user.id), "tid": str(uuid.uuid4())})
     async with client() as c:
         assert (await c.get("/admoon/overview", headers={"Authorization": f"Bearer {erp_token}"})).status_code == 401
         assert (await c.get("/admoon/overview", headers={"Cookie": f"access_token={erp_token}"})).status_code == 401

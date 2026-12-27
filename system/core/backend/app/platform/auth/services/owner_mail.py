@@ -11,8 +11,6 @@
   force for everything (reset codes, receipts). The verified address it would replace gets a notice
   whose link undoes the change once within UNDO_HOURS: the old address is back, every session ends,
   and the owner chooses a new password through "forgot password".
-- **Platform staff**: an owner account linked to a staff login (the admin panel's IS_STAFF) never
-  gets a reset code: its password is a staff password, not one to reset from a mailbox.
 Platform tables: callers use them with no workspace bound.
 """
 from __future__ import annotations
@@ -191,41 +189,6 @@ async def set_owner_password(db: AsyncSession, owner, password_hash: str) -> int
     return changed.rowcount or 0
 
 
-async def end_sessions(db: AsyncSession, owner) -> None:
-    """Every session of the owner and of their workspace logins ends now (#77), the password
-    unchanged. The caller commits."""
-    from app.platform.auth.models.user import User
-    from app.platform.auth.services.owners import bypass_rls
-    from app.platform.auth.sessions import sessions_end_now
-
-    ended = sessions_end_now()
-    owner.tokens_valid_after = ended
-    await bypass_rls(db)
-    await db.execute(update(User).where(User.owner_account_id == owner.id).values(tokens_valid_after=ended))
-
-
-async def is_staff_linked(db: AsyncSession, owner) -> bool:
-    """Whether a platform staff login (the admin panel's IS_STAFF: is_superadmin or the superadmin
-    role) is linked to this owner account, so the owner's password is also a staff password."""
-    from sqlalchemy import or_
-
-    from app.platform.auth.models.user import User
-    from app.platform.auth.services.owners import bypass_rls
-
-    await bypass_rls(db)
-    return await db.scalar(select(User.id).where(
-        User.owner_account_id == owner.id, or_(User.is_superadmin.is_(True), User.role == "superadmin")).limit(1)) is not None
-
-
-async def send_reset_off_notice(db: AsyncSession, owner) -> None:
-    """Instead of a reset code, tell a staff-linked owner's verified address that the password
-    isn't reset from here; at most once an hour. Commits."""
-    from app.platform.notifications.emails import reset_off_email
-
-    subject, html, plain = reset_off_email(owner.full_name, owner.login)
-    await send_once(db, owner, "reset_off", f"{owner.id}:{datetime.now(UTC):%Y-%m-%dT%H}", subject, html, plain)
-
-
 def _open_changes(owner_id):
     return (OwnerEmailChange.owner_id == owner_id, OwnerEmailChange.verified_at.is_(None),
             OwnerEmailChange.cancelled_at.is_(None), OwnerEmailChange.undone_at.is_(None))
@@ -289,8 +252,7 @@ async def undo_change(db: AsyncSession, token: str):
     """Undo a change from the old address's link, once: that address is back (verified), any
     pending one is dropped and every session ends. Whoever made the change knew the password, so
     it stops working too, and the owner chooses a new one through "forgot password" (sent to the
-    restored address); but a staff-linked account keeps its password, which isn't reset by mailbox.
-    Returns (owner, whether a new password is needed). Commits."""
+    restored address). Commits."""
     from app.framework import signed
     from app.platform.auth.models.owner import OwnerAccount
     from app.platform.auth.security import hash_password
@@ -313,13 +275,9 @@ async def undo_change(db: AsyncSession, token: str):
     change.undone_at = now
     await cancel_pending(db, owner)
     owner.email, owner.email_verified_at = change.old_email, now
-    staff = await is_staff_linked(db, owner)
-    if staff:
-        await end_sessions(db, owner)
-    else:
-        await set_owner_password(db, owner, hash_password(secrets.token_urlsafe(32)))
+    await set_owner_password(db, owner, hash_password(secrets.token_urlsafe(32)))
     await db.commit()
-    return owner, not staff
+    return owner
 
 
 async def find_for_reset(db: AsyncSession, login_or_email: str):

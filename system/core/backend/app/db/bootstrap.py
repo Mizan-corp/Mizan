@@ -6,12 +6,12 @@ safe to run against any environment, including production.
 
     python -m app.db.bootstrap
 
-Creates two accounts in the default workspace:
-- the workspace admin, from MIZAN_ADMIN_USERNAME / MIZAN_ADMIN_PASSWORD
+Creates the default workspace and two people:
+- its admin, from MIZAN_ADMIN_USERNAME / MIZAN_ADMIN_PASSWORD
   (default ammar / changeme), who signs in to the app, plus the matching
   owner account for the owner panel (same name and password);
 - the platform admin, from MIZAN_PLATFORM_USERNAME / MIZAN_PLATFORM_PASSWORD
-  (default platform / changeme), who signs in to the admin panel.
+  (default platform / changeme), who signs in to the admin panel: a staff account, in no workspace.
 Change both passwords after the first sign-in.
 """
 import asyncio
@@ -25,6 +25,7 @@ from app.platform.tenancy.context import bind_tenant
 from app.db.base import AsyncSessionLocal
 from app.models.registry import load_all_models
 from app.platform.auth.models.owner import OwnerAccount
+from app.platform.auth.models.staff import PlatformStaff
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
@@ -62,27 +63,24 @@ async def bootstrap() -> str:
             password_hash=password_hash,
             owner_account_id=owner.id,
         ))
-        db.add(User(
+        db.add(PlatformStaff(
             id=uuid.uuid4(),
-            tenant_id=tenant.id,
             username=os.environ.get("MIZAN_PLATFORM_USERNAME", "platform"),
             full_name="Platform admin",
-            role="admin",
-            is_superadmin=True,
             password_hash=hash_password(os.environ.get("MIZAN_PLATFORM_PASSWORD", "changeme")),
         ))
         await db.flush()
         from app.platform.permissions.access import set_access
 
         for user in (await db.scalars(select(User).where(User.tenant_id == tenant.id))).all():
-            await set_access(db, user, "admin")  # both start with the admin role (no "*")
+            await set_access(db, user, "admin")  # starts with the admin role (no "*")
         existing = set((await db.scalars(select(StoreSetting.key).where(StoreSetting.tenant_id == tenant.id))).all())
         for key, value in (("store_name", tenant.name), ("currency", "EGP")):
             if key not in existing:
                 db.add(StoreSetting(tenant_id=tenant.id, key=key, value=value))
         await db.commit()
         platform = os.environ.get("MIZAN_PLATFORM_USERNAME", "platform")
-        return f"created app admin '{username}' and admin-panel account '{platform}' in workspace '{tenant.name}'"
+        return f"created app admin '{username}' in workspace '{tenant.name}' and admin-panel account '{platform}'"
 
 
 if __name__ == "__main__":

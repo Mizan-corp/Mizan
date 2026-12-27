@@ -10,7 +10,6 @@ export interface User {
   role: Role;
   permissions: string[];
   is_manager: boolean;
-  is_superadmin?: boolean;
   /** The workspace owner's own user: the app offers the owner panel (#76). */
   is_owner?: boolean;
   tenant_id?: string | null;
