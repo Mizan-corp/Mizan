@@ -877,15 +877,15 @@ asyncio.run(go())
 # ─── site ───────────────────────────────────────────────────────────────────
 
 
-def _site_versions(database_url: str, *args: str) -> int:
-    """`python -m app.platform.site.versions` against `database_url` (a libpq URL), with the shared
+def _site_versions(database_url: str, *args: str, module: str = "app.platform.site.versions") -> int:
+    """`python -m app.platform.site.versions` (or `module`) against `database_url` (a libpq URL), with the shared
     backend on the path as the migrator has it: the repo's on a checkout, /shared in the server image."""
     env = {
         "DATABASE_URL": database_url.replace("postgresql://", "postgresql+asyncpg://", 1),
         "SECRET_KEY": os.environ.get("SECRET_KEY", "site-versions-only-" + "x" * 32),
         "PYTHONPATH": os.pathsep.join(p for p in (str(SHARED_BACKEND), os.environ.get("PYTHONPATH", "")) if p),
     }
-    return run([python_bin(), "-m", "app.platform.site.versions", *args], env=env, check=False).returncode
+    return run([python_bin(), "-m", module, *args], env=env, check=False).returncode
 
 
 def cmd_site(opts: argparse.Namespace) -> None:
@@ -896,7 +896,12 @@ def cmd_site(opts: argparse.Namespace) -> None:
     `upgrade-documents` moves every stored section to its type's current version, one transaction
     per workspace; `--dry-run` runs every chain and writes nothing. `census` counts the types,
     versions and variants in use (read-only). Both take `--production` (MIZAN_PROD_DATABASE_URL),
-    as the release runs them (deploy/server/deploy.sh); app/platform/site/versions.py."""
+    as the release runs them (deploy/server/deploy.sh); app/platform/site/versions.py.
+
+    `photo-widths --tenant <slug or id>` makes the missing widths of one workspace's Studio images,
+    product photos and logo, keeping the originals; `--dry-run` prepares them all, reports the disk
+    they need and writes nothing. It takes `--production` and needs UPLOAD_DIR to be the uploads
+    folder, so on the server it runs in an API container; app/platform/site/photo_backfill.py."""
     if opts.action in ("upgrade-documents", "census"):
         if opts.production:
             url = _production_url()
@@ -911,6 +916,16 @@ def cmd_site(opts: argparse.Namespace) -> None:
             args.append("--json")
         if _site_versions(url, *args) != 0:
             die(f"site {opts.action} failed (above).")
+        return
+    if opts.action == "photo-widths":
+        if not opts.tenant:
+            die("Name the workspace: python manage.py site photo-widths --tenant <slug or id>")
+        if not opts.production:
+            require_db()
+        url = _production_url() if opts.production else DB_URL_HOST
+        args = ["--tenant", opts.tenant] + (["--dry-run"] if opts.dry_run else [])
+        if _site_versions(url, *args, module="app.platform.site.photo_backfill") != 0:
+            die("site photo-widths failed (above).")
         return
     if opts.production:
         die("seed-bench never runs against production.")
@@ -1035,11 +1050,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("site", cmd_site, "Site tools: seed-bench <name> makes an example workspace for tests and browser checks; "
                                "upgrade-documents and census handle section versions (ADR-021 D5)")
-    p.add_argument("action", choices=["seed-bench", "upgrade-documents", "census"])
+    p.add_argument("action", choices=["seed-bench", "upgrade-documents", "census", "photo-widths"])
     p.add_argument("name", nargs="?", help="With `seed-bench`: the bench, e.g. bench-electronics")
-    p.add_argument("--tenant", help="With `upgrade-documents`: one workspace, by slug or id")
+    p.add_argument("--tenant", help="With `upgrade-documents` and `photo-widths`: one workspace, by slug or id")
     p.add_argument("--dry-run", dest="dry_run", action="store_true",
-                   help="With `upgrade-documents`: run every chain and check the result; write nothing")
+                   help="With `upgrade-documents`: run every chain and check the result; with "
+                        "`photo-widths`: report the disk the widths need; write nothing")
     p.add_argument("--json", action="store_true", help="With `census`: print JSON")
     p.add_argument("--production", action="store_true",
                    help="Against production (MIZAN_PROD_DATABASE_URL), as deploy/server/deploy.sh runs it")

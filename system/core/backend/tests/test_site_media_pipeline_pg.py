@@ -4,7 +4,7 @@ Runs against MIZAN_SIMPLE_DB, or DATABASE_URL when it names a database (CI's mig
 files on a temporary disk. It creates its own workspaces with random slugs and deletes them.
 
 Pins: an upload stores the original as sent plus each width in AVIF and WebP, owned by it and
-counted by the storage quota, and its size and focal point in site_media; the media list shows
+left out of the storage quota, and its size and focal point in site_media; the media list shows
 them. Whichever code saves a page's draft or published tree or the site settings, ORM or raw SQL,
 the database lists the files it names in site_media_refs, and only for its workspace; the delete
 route reads that list, so a file in use anywhere stays, and once the last use is gone the file and
@@ -130,7 +130,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         listed = await self.call(self.a, media.list_media)
         self.assertEqual([(i['id'], i['width'], i['widths']) for i in listed['items']],
                          [(out['id'], 4000, [320, 640, 960, 1280, 1920, 2560])])
-        self.assertEqual(listed['total_bytes'], sum(f.size for f in files), 'the quota counts the widths')
+        self.assertEqual(listed['total_bytes'], len(data), 'the photo alone: its widths are not charged')
         self.assertEqual((await self.call(self.b, media.list_media))['items'], [])
 
         focal = await self.call(self.a, lambda db, user: media.set_focal(uuid.UUID(out['id']), media.FocalIn(focal=[0.3, 0.6]), db, user))

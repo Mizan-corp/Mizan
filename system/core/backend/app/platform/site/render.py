@@ -2295,10 +2295,22 @@ def _isolate_phones_html(markup: str) -> str:
                    for part in re.split(r"(<[^>]*>)", markup))
 
 
+def _logo_sizes(facts, storefront: bool) -> str:
+    """The logo's drawn width: as wide as its proportions make it at the height the styles give it
+    (storefront.css: 36px, 28px on a phone; without the storefront 32px)."""
+    if not facts or not facts.get("height"):
+        return "36px"
+    ratio = facts["width"] / facts["height"]
+    if not storefront:
+        return f"{round(32 * ratio)}px"
+    return f"(max-width:768px) {round(28 * ratio)}px, {round(36 * ratio)}px"
+
+
 def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict | None = None, lang: str = "ar",
                   brand_href: str | None = None, icon_counts: dict | None = None,
                   link_lang: str | None = None, storefront: bool = False,
-                  page_path: str | None = None, categories: list | None = None) -> tuple[str, str]:
+                  page_path: str | None = None, categories: list | None = None,
+                  photos: dict | None = None) -> tuple[str, str]:
     """Constrained v0 site chrome: escaped brand, allow-listed links; no markup from the theme.
     `link_lang`: the visitor's language when it is not the site default; every internal
     link, the brand link included, carries it (see _site_link).
@@ -2339,8 +2351,13 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
         logo_alt = header.get("logo_alt")
         if not isinstance(logo_alt, str) or not logo_alt.strip():
             logo_alt = brand if isinstance(brand, str) else ""
-        logo_html = (f'<img class="mz-site-logo"{brand_style} src="{_esc(logo)}" alt="{_esc(logo_alt.strip()[:120])}">'
-                     if logo else "")
+        logo_html = ""
+        if logo:
+            from app.platform.site.photos import photo_html
+
+            facts = (photos or {}).get(logo)
+            logo_html = photo_html(_esc(logo), facts, sizes=_logo_sizes(facts, storefront),
+                                   before=f' class="mz-site-logo"{brand_style}', alt=_esc(logo_alt.strip()[:120]))
         if brand_href and (brand_html or logo_html):
             # The brand and the logo are the way back to the site root, so they are one
             # link when the workspace has a home page for that address to serve. With no
@@ -3097,7 +3114,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     page_path: str | None = None, is_home: bool = False,
                     cart_count: int | None = None, notice: bool = False,
                     categories: list | None = None, route_kind: str | None = None,
-                    shop: dict | None = None, country: str | None = None) -> str:
+                    shop: dict | None = None, country: str | None = None,
+                    photos: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -3109,7 +3127,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     link), `is_home` says it is the home page, `cart_count` is the visitor's cart quantity for
     the badges, and `notice` makes an empty_state the page's main heading (404 pages).
     `shop`: the records the shop's blocks draw (storefront/shop.resolve_shop); without it they draw
-    their inert sample."""
+    their inert sample. `photos`: what the media pipeline knows of the page's photos
+    (assemble.media_facts); product photos and the logo in it are offered at their widths."""
     titles = meta.get("titles") or {}
     descriptions = meta.get("descriptions") or {}
     title = titles.get(lang) or next(iter(titles.values()), "")
@@ -3194,12 +3213,13 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang,
                                             brand_href=brand_href, link_lang=link_lang,
                                             icon_counts=counts, storefront=sf is not None,
-                                            page_path=page_path, categories=categories)
+                                            page_path=page_path, categories=categories, photos=photos)
     from app.platform.settings import countries
 
     page_ctx = {"country": countries.code(country),
                 "title": titles.get(lang) or next(iter(titles.values()), ""), "is_home": is_home, "notice": notice,
                 "storefront": sf is not None, "lang": lang, "link_base": link_base, "link_lang": link_lang,
+                "photos": photos or {},
                 "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 "phone": _phone_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
@@ -3248,10 +3268,12 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     # The tree's own per-device rules go last so a declared tablet/mobile value wins over the
     # base stylesheet and the theme, and over the desktop token the body carries as a class.
     device_css = _device_override_css(tree)
+    from app.platform.site.photos import PICTURE_CSS
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme)
                                  + (_storefront_style(theme) if sf is not None or uses_storefront_blocks(tree) else "")
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
+                                 + (f"<style>{PICTURE_CSS}</style>" if photos else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout else "")

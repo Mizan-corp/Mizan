@@ -75,6 +75,9 @@ async def store_workspace_logo(db: AsyncSession, file: UploadFile) -> dict:
         if exc.status_code == 503:
             raise HTTPException(503, "File storage is not configured on this server. Contact support.") from exc
         raise
+    from app.platform.site.photos import widths_for_upload
+
+    await widths_for_upload(db, logo_url, contents, file.filename)  # a site can show this logo
     icons: dict[str, str] = {}
     try:
         w, h = img.size

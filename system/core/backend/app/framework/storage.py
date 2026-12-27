@@ -5,11 +5,16 @@ data of removed modules kept for 30 days, exports taken before deleting a module
 the files its records point to. Limits come from the plan: a warning at 80%; at 100% new
 uploads are refused, while sales and daily work never stop.
 
+What doesn't: the widths the platform makes from a workspace's photos (platform/site/photos.py),
+neither their files nor their records. The owner uploaded one photo. `measure` returns their size as
+`generated_bytes` and the nightly job logs it, so the platform still sees the disk they take; the job's message has the total.
+
 Measuring touches every workspace table, so the result is kept in storage_usage and refreshed
 by the nightly job, or on demand when it's older than a few minutes.
 """
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -22,9 +27,17 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
+log = logging.getLogger(__name__)
+
 WARN_AT = 0.8
 FRESH = timedelta(minutes=10)
 DEFAULT_ROW_BYTES = 200
+# Tables that hold records of the generated widths -> the rows of the workspace's own.
+_OWN_ROWS = {
+    "workspace_files": "kind <> ALL(:widths)",
+    "workspace_file_blobs": "url NOT IN (SELECT url FROM workspace_files WHERE tenant_id = :t AND kind = ANY(:widths))",
+    "site_media": "false",  # what the pipeline knows of each photo
+}
 
 
 class StorageUsage(Base):
@@ -71,12 +84,16 @@ async def measure(db: AsyncSession, tenant_id) -> dict:
         WHERE n.nspname = 'public' AND c.relkind = 'r'
           AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)
     """))).all()
+    from app.framework.files import WIDTH_KINDS, total_bytes, width_bytes
+
     owners = _table_modules()
     kept = set((await db.execute(text("SELECT module_id FROM module_retention WHERE tenant_id = :t AND mode = 'kept'"),
                                  {"t": tenant_id})).scalars())
     by_module: dict[str, dict] = {}
     for name, size, tuples in tables:
-        rows = await db.scalar(text(f'SELECT count(*) FROM "{name}" WHERE tenant_id = :t'), {"t": tenant_id})
+        own = _OWN_ROWS.get(name)
+        rows = await db.scalar(text(f'SELECT count(*) FROM "{name}" WHERE tenant_id = :t' + (f" AND {own}" if own else "")),
+                               {"t": tenant_id, **({"widths": list(WIDTH_KINDS)} if own and ":widths" in own else {})})
         if not rows:
             continue
         per_row = (size / tuples) if tuples and tuples > 0 else DEFAULT_ROW_BYTES
@@ -89,8 +106,6 @@ async def measure(db: AsyncSession, tenant_id) -> dict:
     if exports:
         by_module["module_exports"] = {"bytes": int(exports), "rows": 0, "kept": False}
     # Files the files service stored (their real sizes), plus older ones on an on-site disk.
-    from app.framework.files import total_bytes
-
     files = await total_bytes(db, tenant_id) + _file_bytes(list((await db.execute(text("""
         SELECT image_url FROM products WHERE tenant_id = :t AND image_url IS NOT NULL
         UNION ALL SELECT value FROM store_settings WHERE tenant_id = :t AND key = 'logo_url'
@@ -103,7 +118,10 @@ async def measure(db: AsyncSession, tenant_id) -> dict:
         INSERT INTO storage_usage (tenant_id, measured_at, total_bytes, by_module) VALUES (:t, now(), :b, CAST(:m AS jsonb))
         ON CONFLICT (tenant_id) DO UPDATE SET measured_at = now(), total_bytes = EXCLUDED.total_bytes, by_module = EXCLUDED.by_module
     """), {"t": tenant_id, "b": total, "m": __import__("json").dumps(by_module)})
-    return {"total_bytes": total, "by_module": by_module, "measured_at": datetime.now(UTC)}
+    generated = await width_bytes(db, tenant_id)
+    log.info("storage of workspace %s: %d bytes in its quota (%d of files), and %d bytes of photo widths outside it",
+             tenant_id, total, files, generated)
+    return {"total_bytes": total, "by_module": by_module, "generated_bytes": generated, "measured_at": datetime.now(UTC)}
 
 
 SPECIAL = {"core": "النظام والمستخدمون والسجلات", "module_exports": "نسخ بيانات الوحدات المحذوفة", "files": "الملفات والصور"}
@@ -178,3 +196,15 @@ async def measure_all(db: AsyncSession) -> int:
         await db.commit()
     current_tenant_id.set(None)
     return len(tenants)
+
+
+async def generated_everywhere(db: AsyncSession) -> int:
+    """What the photos' widths take in every workspace together: disk no quota shows. Runs with no
+    workspace bound (the nightly job), so the bypass is set for this transaction only."""
+    from app.framework.files import WIDTH_KINDS
+
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    total = await db.scalar(text("SELECT COALESCE(sum(size), 0) FROM workspace_files WHERE kind = ANY(:widths)"),
+                            {"widths": list(WIDTH_KINDS)})
+    await db.commit()
+    return int(total or 0)

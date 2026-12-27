@@ -18,12 +18,11 @@ file is still used is read from `site_media_refs`, which the database keeps at e
 from __future__ import annotations
 
 import asyncio
-import os
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
@@ -31,7 +30,7 @@ from app.dependencies import require_perm
 from app.framework import files
 from app.framework.files import WorkspaceFile
 from app.platform.auth.models.user import User
-from app.platform.site import images
+from app.platform.site import images, photos
 from app.platform.site.models import SiteMedia, SiteMediaRef
 from app.platform.tenancy.context import current_tenant_id
 
@@ -103,10 +102,8 @@ async def list_media(db: AsyncSession = Depends(get_db),
         select(WorkspaceFile, SiteMedia).outerjoin(SiteMedia, SiteMedia.file_id == WorkspaceFile.id)
         .where(WorkspaceFile.kind == KIND, WorkspaceFile.tenant_id == tid)
         .order_by(WorkspaceFile.created_at.desc()))).all()
-    total = await db.scalar(
-        select(func.coalesce(func.sum(WorkspaceFile.size), 0))
-        .where(WorkspaceFile.tenant_id == tid))
-    return {"items": [_row(f, m) for f, m in rows], "total_bytes": int(total or 0)}
+    total = await files.total_bytes(db, tid)
+    return {"items": [_row(f, m) for f, m in rows], "total_bytes": total}
 
 
 @media_router.post("", status_code=201)
@@ -128,28 +125,20 @@ async def upload_media(file: UploadFile = File(...), db: AsyncSession = Depends(
     except images.ImageRefused as err:
         raise HTTPException(400, str(err)) from None
     from app.framework.storage import ensure_room
-    # Storage quota (ADR-006 D3), like every other upload route; the widths count too.
-    await ensure_room(db, len(data) + sum(len(w.data) for w in prepared.widths))
+    # Storage quota (ADR-006 D3), like every other upload route: the photo alone, not its widths.
+    await ensure_room(db, len(data))
     try:
         url = await files.store(db, data, kind=KIND, filename=file.filename,
                                 content_type=content_type, owner_id=None, replace=False)
         await db.flush()
         row = (await db.execute(select(WorkspaceFile).where(WorkspaceFile.url == url))).scalar_one()
-        stem = os.path.splitext((file.filename or "photo").replace("\\", "/").split("/")[-1])[0][:200] or "photo"
-        widths = []
-        for w in prepared.widths:
-            ext = ".avif" if w.content_type == "image/avif" else ".webp"
-            width_url = await files.store(db, w.data, kind=WIDTH_KIND, filename=f"{stem}-{w.width}w{ext}",
-                                          content_type=w.content_type, owner_id=str(row.id), replace=False)
-            widths.append({"w": w.width, "h": w.height, "type": w.content_type, "url": width_url, "size": len(w.data)})
+        media = await photos.store_widths(db, row, prepared, prepared.widths, file.filename)
     except HTTPException as exc:
         if exc.status_code == 503:
             # The shared files service raises an Arabic 503 for ERP callers; the
             # studio surface reports the same honest state in English.
             raise HTTPException(503, "File storage is not configured on this server. Contact support.") from exc
         raise
-    media = SiteMedia(file_id=row.id, url=url, width=prepared.width, height=prepared.height, widths=widths)
-    db.add(media)
     await db.commit()
     return _row(row, media)
 

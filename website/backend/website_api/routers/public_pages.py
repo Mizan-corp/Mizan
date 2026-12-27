@@ -1151,6 +1151,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         else:
             cart_count = await _cart_quantity(db, cart_cookie)
     home_slug = getattr(page, "home_slug", None)
+    # The widths of the photos on the page: the logo, the products' and the cart's.
+    from app.platform.site.assemble import media_facts, media_files
+    photos = await media_facts(db, tenant_id, media_files(settings_value, shop, cart_data))
     return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                            lang=lang, link_base=link_base, form_action_base=form_action_base,
                            form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
@@ -1160,7 +1163,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                            is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
                            cart_count=cart_count, categories=categories,
                            route_kind=route_kind if route_item is not None else None, shop=shop,
-                           country=country)
+                           country=country, photos=photos)
 
 
 _ORDER_TOKEN_RE = re.compile(r"[0-9a-f]{32}")

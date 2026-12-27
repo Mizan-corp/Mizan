@@ -375,8 +375,8 @@ class SiteMedia(TenantScoped, Base):
     """What the media pipeline knows about one uploaded photo (PLAN M1-08a, site/images.py): its
     size as a browser draws it, its focal point (where a crop keeps it) and its widths. One row
     per library file (`workspace_files` of kind site_image); each width is a workspace file of its
-    own (kind site_image_width, owned by the original's id), so the storage quota counts it and it
-    is deleted with the original. `widths`: [{w, h, type, url, size}], AVIF and WebP."""
+    own (kind <the photo's>_width, owned by the original's id), so it is deleted with the original;
+    the storage quota leaves it out. `widths`: [{w, h, type, url, size}], AVIF and WebP."""
 
     __tablename__ = "site_media"
     __table_args__ = (

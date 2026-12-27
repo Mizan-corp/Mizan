@@ -17,6 +17,9 @@ route serves a file only when ALL of these hold:
      URL on this deployment's configured host;
    - site_image: the published tree of a page with an enabled activation on
      this host contains the URL (drafts and settings do not publish it);
+   - a width of a photo (site_image_width, product_image_width, logo_width;
+     platform/site/photos.py): whatever the rule says of the photo it was made
+     from, read at the same time;
    - product_image: the inventory storefront's own exposure rules would show
      it right now - a v1+ display consent with show_image for the owning
      product, the product selected for website publication and active, and
@@ -46,6 +49,8 @@ router = APIRouter()
 # Kinds a public page is allowed to reference (see framework/files.py and
 # platform/site/media.py), each still subject to the reference rule.
 PUBLIC_KINDS = ("logo", "logo_icon", "cover", "site_image", "product_image")
+# The widths of those photos: each answers for the photo it was made from.
+WIDTH_KINDS = {kind + files.WIDTH_SUFFIX: kind for kind in files.PHOTO_KINDS}
 
 _PATH = re.compile(r"^t/[0-9a-fA-F-]{36}/[a-z_]{1,32}/[A-Za-z0-9_.-]{1,120}$")
 
@@ -163,12 +168,23 @@ async def _referenced_publicly(db: AsyncSession, tid: str, kind: str, owner_id: 
     return False
 
 
+async def _photo_of(db: AsyncSession, tid: str, kind: str, photo_id: str | None):
+    """(url, owner_id) of the photo a width was made from, in the same workspace; None when gone."""
+    try:
+        photo = uuid.UUID(str(photo_id or ""))
+    except ValueError:
+        return None
+    return (await db.execute(
+        text("SELECT url, owner_id FROM workspace_files WHERE tenant_id = :t AND id = :id AND kind = :kind"),
+        {"t": tid, "id": photo, "kind": kind})).first()
+
+
 @router.get("/uploads/{path:path}")
 async def public_upload(path: str, db: AsyncSession = Depends(get_db)):
     if not _PATH.fullmatch(path) or ".." in path:
         raise _not_found()
     tid, kind = path.split("/")[1], path.split("/")[2]
-    if kind not in PUBLIC_KINDS:
+    if kind not in PUBLIC_KINDS and kind not in WIDTH_KINDS:
         raise _not_found()
     url = f"/uploads/{path}"
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
@@ -179,9 +195,11 @@ async def public_upload(path: str, db: AsyncSession = Depends(get_db)):
                 {"url": url, "kind": kind},
             )
         ).first()
-        referenced = (
-            row is not None and await _referenced_publicly(db, tid, kind, row[0] if row else None, url)
-        )
+        asked, owner = url, row[0] if row else None
+        if row is not None and kind in WIDTH_KINDS:
+            row = await _photo_of(db, tid, WIDTH_KINDS[kind], owner)
+            kind, asked, owner = WIDTH_KINDS[kind], *(row or (None, None))
+        referenced = row is not None and await _referenced_publicly(db, tid, kind, owner, asked)
     finally:
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
     if not referenced:

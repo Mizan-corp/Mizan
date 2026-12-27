@@ -147,7 +147,7 @@ A workspace runs in one of these, chosen when it's created:
   (in production `/srv/data/mizan/uploads` on the server), served at `/uploads`; it can also use
   Vercel Blob (`BLOB_READ_WRITE_TOKEN`), and on Vercel without the token uploads are refused. Each file is
   recorded in `workspace_files` (kind, owner, size): a replaced file is deleted, the storage quota
-  counts real sizes, and deleting a workspace in the admin panel deletes its files.
+  counts real sizes (not the widths the platform makes from a photo), and deleting a workspace in the admin panel deletes its files.
 - **Platform tables** (`licences`, `installations`) live in the cloud database; nothing
   from the client's business data is sent to the cloud.
 

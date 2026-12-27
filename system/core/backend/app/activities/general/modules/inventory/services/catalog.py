@@ -260,6 +260,9 @@ async def add_product_image(db: AsyncSession, product_id: uuid.UUID, content: by
     stem = os.path.splitext((filename or "").replace("\\", "/").split("/")[-1])[0] or "img"
     image.image_url = await files.store(db, content, kind="product_image", owner_id=image_owner(product_id, image.id),
                                         filename=stem + IMAGE_EXTENSIONS[content_type], content_type=content_type)
+    from app.platform.site.photos import widths_for_upload
+
+    await widths_for_upload(db, image.image_url, content, filename)  # the widths the site's pages offer
     db.add(image)
     await db.flush()
     await audit_log(db, "product", "image_add", user.id, user.full_name, product_id, None,

@@ -791,6 +791,9 @@ async def upload_product_image(
     stem = os.path.splitext((filename or "").replace("\\", "/").split("/")[-1])[0] or "img"
     p.image_url = await files.store(db, file_content, kind="product_image", owner_id=str(product_id),
                                     filename=stem + IMAGE_EXTENSIONS[content_type], content_type=content_type)
+    from app.platform.site.photos import widths_for_upload
+
+    await widths_for_upload(db, p.image_url, file_content, filename)  # the widths the site's pages offer
     await db.commit()
     return p.image_url
 
