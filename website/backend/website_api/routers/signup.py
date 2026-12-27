@@ -92,13 +92,13 @@ async def branding_options():
         merged.update(own)
         if merged:
             recommendations[a["id"]] = merged
-    from app.platform.themes.service import family_files, palette_registry
+    from app.platform.themes.service import SHOP_PALETTES, family_files, palette_registry
 
     fam_files = family_files()
     palettes = [{"id": pid, "colors": pl["colors"],
                  "swatches": [pl["colors"]["light"].get(k) for k in ("primary", "accent", "background") if pl["colors"]["light"].get(k)],
                  "source": pl["source"], "license": pl["license"]}
-                for pid, pl in palette_registry().items()]
+                for pid, pl in palette_registry().items() if pid not in SHOP_PALETTES]
     return {"themes": themes, "full": full, "activities": recommendations, "palettes": palettes,
             "families": sorted(fam_files.keys()), "family_files": fam_files, "offered": OFFERED}
 

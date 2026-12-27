@@ -7,11 +7,15 @@ import json
 import os
 
 
-def test_palette_recommendations_merge_per_key(monkeypatch):
+def _offline(monkeypatch):
     if not os.environ.get("DATABASE_URL"):
         monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.0.1/unused")
     if not os.environ.get("SECRET_KEY"):
         monkeypatch.setenv("SECRET_KEY", "offline-test-not-used-for-signing")
+
+
+def test_palette_recommendations_merge_per_key(monkeypatch):
+    _offline(monkeypatch)
     from app.framework.variants import ACTIVITIES
     from website_api.routers.signup import branding_options
 
@@ -30,3 +34,19 @@ def test_palette_recommendations_merge_per_key(monkeypatch):
     for k, v in raw.items():  # every declared key wins over the fallback
         for key, val in v.items():
             assert out["activities"][k][key] == val, (k, key)
+
+
+def test_one_shops_palette_is_not_offered_to_new_owners(monkeypatch):
+    """`azure` is the blue one shop wears (it was called by that shop's name until #589). A workspace that
+    has it keeps it, under either id; the wizard doesn't offer it, by name or by its colours."""
+    _offline(monkeypatch)
+    from app.platform.themes.service import check_palette_choice, palette_registry
+    from website_api.routers.signup import branding_options
+
+    out = asyncio.run(branding_options())
+    offered = {p["id"] for p in out["palettes"]}
+    assert offered == set(palette_registry()) - {"azure"}
+    blue = palette_registry()["azure"]["colors"]["light"]["primary"].lower()
+    assert blue not in json.dumps(out).lower()
+    assert "wirya" not in json.dumps(out).lower() and "ويريا" not in json.dumps(out, ensure_ascii=False)
+    assert check_palette_choice("azure") == check_palette_choice("wirya") == "azure"
