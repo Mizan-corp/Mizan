@@ -1,7 +1,8 @@
 /**
  * The product page's share button (`[data-mz-share]`, the <summary> of a menu of share links):
  * the phone's own share sheet, or else the address copied with a short notice. Where neither
- * exists, or copying fails, the menu opens as it does without script.
+ * exists, or copying fails, the menu opens as it does without script. A button without a notice of
+ * its own (the phone's top bar) says it in a toast.
  */
 import type { Runtime } from '../runtime';
 
@@ -24,8 +25,12 @@ export function init(runtime: Runtime): void {
     } else if (nav.clipboard && win.isSecureContext) {
       event.preventDefault();
       nav.clipboard.writeText(url).then(() => {
-        if (!notice) return;
-        notice.textContent = button.getAttribute('data-mz-copied') ?? '';
+        const copied = button.getAttribute('data-mz-copied') ?? '';
+        if (!notice) {
+          runtime.emit('toast', { text: copied, kind: 'copied' });
+          return;
+        }
+        notice.textContent = copied;
         win.setTimeout(() => { notice.textContent = ''; }, NOTICE_MS);
       }, () => {
         if (menu instanceof win.HTMLDetailsElement) menu.open = true;

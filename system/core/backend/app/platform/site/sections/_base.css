@@ -3,13 +3,18 @@
    (.mz-surface-paper, -soft, -ink, -brand).
    Breakpoints are the platform's: 640, 768, 1024, 1280, 1536. */
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation;--mz-whatsapp:#0e7a3f}
 body{margin:0;background:var(--mz-bg);color:var(--mz-fg);font-family:var(--mz-font);font-size:var(--mz-text-body);line-height:1.7}
 :lang(ar){letter-spacing:0}
 h1,h2,h3,h4{color:var(--mz-heading);font-weight:var(--mz-heading-weight);line-height:1.3;letter-spacing:var(--mz-tracking);margin:0}
 h1{font-size:var(--mz-text-h1)}h2{font-size:var(--mz-text-h2)}h3{font-size:var(--mz-text-h3)}
 img,video{max-inline-size:100%;block-size:auto}
 a{color:var(--mz-link)}
+/* a press is felt at once */
+.mz-tap{transition:scale calc(var(--mz-motion) * 120ms) ease,background-color var(--mz-dur-fast) ease}
+.mz-tap:active{scale:calc(1 - .04 * var(--mz-motion))}
+/* a button that only the runtime can answer */
+html:not([data-mz-js]) .mz-js{display:none}
 :focus-visible{outline:3px solid var(--mz-ring);outline-offset:2px}
 .mz-sr{position:absolute!important;inline-size:1px;block-size:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .mz-skip{position:absolute;inset-inline-start:var(--mz-gap-m);inset-block-start:-100px;z-index:100;padding:var(--mz-gap-s) var(--mz-gap-m);background:var(--mz-ink);color:var(--mz-on-ink);border-radius:var(--mz-radius-card);text-decoration:none;font-weight:600}
@@ -53,11 +58,12 @@ main:focus{outline:none}
 .mz-card-link::after{content:"";position:absolute;inset:0}
 .mz-badge{position:absolute;inset-block-start:var(--mz-gap-s);inset-inline-start:var(--mz-gap-s);padding:.1rem .6rem;border-radius:var(--mz-radius-button);background:var(--mz-ink);color:var(--mz-on-ink);font-size:var(--mz-text-small)}
 /* the header's parts stick on their own, down the whole page */
-.mz-g--header{display:contents}
-.mz-g--plain{display:block;border-block-end:1px solid var(--mz-border);background:var(--mz-bg)}
+.mz-g:is(.mz-g--header,.mz-g--phone){display:contents}
+.mz-g.mz-g--plain{display:block;border-block-end:1px solid var(--mz-border);background:var(--mz-bg)}
 .mz-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--mz-gap-m);min-block-size:4rem}
 .mz-brand{display:inline-flex;align-items:center;gap:var(--mz-gap-s);color:var(--mz-heading);font-weight:700;font-size:1.125rem;text-decoration:none}
 .mz-brand img{block-size:2.25rem;inline-size:auto}
+[dir=rtl] .mz-flip .mz-i{scale:-1 1}
 .mz-i{inline-size:1.25em;block-size:1.25em;flex:none}
 .mz-langs{display:flex;gap:var(--mz-gap-s)}
 .mz-langs a{display:inline-flex;align-items:center;min-block-size:44px;padding-inline:var(--mz-gap-xs);font-weight:600;text-decoration:none}

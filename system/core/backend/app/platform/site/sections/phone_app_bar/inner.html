@@ -1,0 +1,9 @@
+{% from "partials/app_bar.html" import whatsapp_button with context %}
+{% set find = search_target() if "search" in P.shell.actions else None %}
+<div class="mz-ab mz-ab--inner">
+<a class="mz-tool mz-tap mz-flip" href="{{ parent() }}" data-nav="back"{% if P.shell.back == "history" %} data-mz-back{% endif %} title="{{ ui("back") }}">{{ icon("back") }}<span class="mz-sr">{{ ui("back") }}</span></a>
+<p class="mz-ab-title">{{ P.title if P.shell.title in ("page", "record") else (P.identity.name | tx if P.shell.title == "site" else "") }}</p>
+{%- if find %}<a class="mz-tool mz-tap" href="{{ find.href }}" title="{{ ui("search") }}">{{ icon("search") }}<span class="mz-sr">{{ ui("search") }}</span></a>{% endif %}
+{%- if "share" in P.shell.actions and P.share_url %}<button class="mz-tool mz-tap mz-js" type="button" data-mz-share="{{ P.share_url }}" data-mz-copied="{{ ui("link_copied") }}" title="{{ ui("share") }}">{{ icon("share") }}<span class="mz-sr">{{ ui("share") }}</span></button>{% endif %}
+{{ whatsapp_button() }}
+</div>

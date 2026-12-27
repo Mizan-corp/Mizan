@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { boot, events, haptics, load, navIntent, pageState, wanted } from '../src/core';
+import { backLinks, boot, events, haptics, load, navIntent, pageState, scrollDirection, wanted } from '../src/core';
 import type { Runtime } from '../src/runtime';
 
 const BASE = 'https://shop.example/_m/0123456789abcdef/core.js';
@@ -136,6 +136,44 @@ describe('pageState', () => {
     metrics(1200, 800, 2401);
     update();
     expect(root().hasAttribute('data-far')).toBe(false);
+  });
+});
+
+describe('scrollDirection', () => {
+  it('marks the way down past 64 px, and the turn back', () => {
+    metrics(0, 800, 5000);
+    const update = scrollDirection(window);
+    const at = (y: number) => { metrics(y, 800, 5000); update(); return document.documentElement.hasAttribute('data-down'); };
+    expect([at(40), at(60), at(120), at(300)]).toEqual([false, false, true, true]);
+    expect([at(296), at(293)]).toEqual([true, true]); // a small move back is not a turn
+    expect([at(280), at(300)]).toEqual([false, true]);
+    expect(at(30)).toBe(false);
+  });
+});
+
+describe('backLinks', () => {
+  const press = (referrer: string, init?: MouseEventInit) => {
+    Object.defineProperty(document, 'referrer', { value: referrer, configurable: true });
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+    history.pushState(null, '', '/here');
+    document.body.innerHTML = '<a id="back" href="/shop" data-mz-back><i id="arrow"></i></a>';
+    const root = new EventTarget();
+    // Its own window, so no earlier test's listener answers.
+    backLinks({ document: { addEventListener: root.addEventListener.bind(root), referrer }, history, location } as never);
+    const event = new MouseEvent('click', { cancelable: true, button: 0, ...init });
+    Object.defineProperty(event, 'target', { value: document.getElementById('arrow') });
+    root.dispatchEvent(event);
+    return [event.defaultPrevented, back.mock.calls.length];
+  };
+
+  it('goes back in the history when the visitor came from this site', () => {
+    expect(press(`${location.origin}/shop`)).toEqual([true, 1]);
+  });
+
+  it('stays a link to the page above when they came from elsewhere, or straight', () => {
+    expect(press('https://www.google.com/')).toEqual([false, 0]);
+    expect(press('')).toEqual([false, 0]);
+    expect(press(`${location.origin}/shop`, { ctrlKey: true })).toEqual([false, 0]);
   });
 });
 

@@ -23,7 +23,7 @@ and forms post. A module upgrades what is already on the page and never draws wh
 
 | Module | Does |
 |---|---|
-| `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-nav` (`forward`, `back`, `tab`) for the page transitions. |
+| `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-down` on the way down past 64 px, `data-nav` (`forward`, `back`, `tab`) for the page transitions. `[data-mz-back]` links go back in the history when the visitor came from this site. |
 | `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
 | `share` | The product page's share button: the phone's share sheet, else the address copied. |
 

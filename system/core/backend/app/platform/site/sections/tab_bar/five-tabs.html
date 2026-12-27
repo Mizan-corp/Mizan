@@ -1,0 +1,9 @@
+{#- A tab whose page this site doesn't have is left out. -#}
+{%- if P.shell.bottom_bar == "tabs" %}{% set lit = lit_tab(c.tabs) %}
+<nav class="mz-tabs" aria-label="{{ ui("tabs") }}"><ul>
+{%- for t in c.tabs %}{% set r = resolve(t.link) %}{% if r %}{% set n = P.counts.get(t.badge) if t.badge else None %}
+<li><a class="mz-tab mz-tap" href="{{ r.href }}"{% if r.external %} rel="noopener"{% endif %} data-nav="tab" data-mz-haptic{% if t.id == lit %} aria-current="{{ "page" if is_current(r.href) else "true" }}"{% endif %}><span class="mz-tab-icon">{{ icon(t.icon) }}
+{%- if t.badge in ("cart", "saved") %}<span class="mz-count" data-mz-count="{{ t.badge }}"{% if not n %} hidden{% endif %}>{{ ("99+" if n > 99 else n) if n else "" }}</span>{% endif %}</span>
+<span>{{ r.label }}</span></a></li>{% endif %}{% endfor %}
+</ul></nav>
+{%- endif %}

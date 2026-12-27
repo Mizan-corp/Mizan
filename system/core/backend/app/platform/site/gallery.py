@@ -170,6 +170,10 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
         def caption(section: dict) -> str:  # the overlays and the theme's surfaces come before the first entry
             return (before if section["id"] == first else "") + entry_caption(section)
 
+    shell = {"actions": ["search", "share"]}
+    for e in drawn if only else []:  # the phone's bars, as on the kind of page their variant is for
+        if types[e.type].variant_from:
+            shell[types[e.type].variant_from] = e.variant
     # One part of a group is drawn in that group, over example sections, as it sits on a site.
     group = next((n for n in GROUPS if f"group:{n}" in types[drawn[0].type].allowed_in), None) if only and drawn else None
     if group:
@@ -177,7 +181,7 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
         drawn = [e for e in entries(types) if e.section is not None and "page" in types[e.type].allowed_in][:4]
         by_id.update({e.section["id"]: e for e in drawn})
     doc = {"schema": 2, "kind": "page", "sections": [e.section for e in drawn]}
-    site = {"theme": {"id": theme, "overrides": {}}, "identity": {"name": NAME}, "menus": MENUS}
+    site = {"theme": {"id": theme, "overrides": {}}, "identity": {"name": NAME}, "menus": MENUS, "shell": {"page": shell}}
     return render_page(doc, page, types=types, title=NAME, site=site, groups=groups if group else None, home="/",
                        caption=caption)
 

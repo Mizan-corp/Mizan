@@ -1,0 +1,7 @@
+{% from "partials/chrome.html" import search_form with context %}
+{% from "partials/app_bar.html" import whatsapp_button with context %}
+<div class="mz-ab mz-ab--home">
+{{ brand(s.settings.surface in ("ink", "brand")) }}
+{{ search_form(ids.base, c.search_placeholder) }}
+{{ whatsapp_button() }}
+</div>

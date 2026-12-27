@@ -85,4 +85,17 @@ describe('share', () => {
     secure(false);
     expect(press().defaultPrevented).toBe(false);
   });
+
+  it('without a notice of its own, says it copied in a toast', async () => {
+    document.body.innerHTML = `<button id="label" data-mz-share="${URL_}" data-mz-copied="Copied"></button>`;
+    setNavigator('share', undefined);
+    setNavigator('clipboard', { writeText: () => Promise.resolve() });
+    secure(true);
+    const said = vi.fn();
+    document.addEventListener('mz:toast', (event) => said((event as CustomEvent).detail), { once: true });
+    expect(press().defaultPrevented).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(said).toHaveBeenCalledWith({ text: 'Copied', kind: 'copied' });
+  });
 });
