@@ -25,6 +25,16 @@ def email_enabled() -> bool:
     return bool(settings.EMAIL_SMTP_HOST or RESEND_API_KEY or SENDGRID_API_KEY)
 
 
+def _masked(text: object, to_email: str) -> str:
+    """`text` for the log, with the recipient's address masked (a***@example.com): provider errors
+    repeat it, and the log is not where an owner's or an admin's address belongs."""
+    import re
+
+    from app.platform.auth.services.owner_mail import mask
+
+    return re.sub(re.escape(to_email), lambda _: mask(to_email), str(text), flags=re.I) if to_email else str(text)
+
+
 def _smtp_send(to_email: str, subject: str, html_content: str, text: str | None, attachments, reply_to: str | None) -> str:
     """Send one message over SMTP (blocking: run it in a thread). Returns the Message-ID."""
     import re
@@ -86,11 +96,12 @@ async def send_email(
     if settings.EMAIL_SMTP_HOST:
         try:
             mid = await asyncio.to_thread(_smtp_send, to_email, subject, html_content, text, attachments, reply_to)
-            logger.info("Email sent to %s over SMTP: %s (%s)", to_email, subject, mid)
+            logger.info("Email sent to %s over SMTP: %s (%s)", _masked(to_email, to_email), subject, mid)
             return {"ok": True, "provider": "smtp", "id": mid}
         except Exception as e:
-            logger.error("Failed to send email over SMTP to %s: %s", to_email, e)
-            return {"ok": False, "provider": "smtp", "error": str(e)}
+            error = _masked(e, to_email)
+            logger.error("Failed to send email over SMTP to %s: %s", _masked(to_email, to_email), error)
+            return {"ok": False, "provider": "smtp", "error": error}
 
     if RESEND_API_KEY:
         try:
@@ -123,11 +134,12 @@ async def send_email(
             )
             with urllib.request.urlopen(req, timeout=10) as resp:
                 resp_data = json.loads(resp.read().decode("utf-8"))
-                logger.info("Resend email sent to %s: %s", to_email, resp_data)
+                logger.info("Resend email sent to %s: %s", _masked(to_email, to_email), resp_data)
                 return {"ok": True, "provider": "resend", "id": resp_data.get("id")}
         except Exception as e:
-            logger.error("Failed to send email via Resend: %s", e)
-            return {"ok": False, "provider": "resend", "error": str(e)}
+            error = _masked(e, to_email)
+            logger.error("Failed to send email via Resend: %s", error)
+            return {"ok": False, "provider": "resend", "error": error}
 
     if SENDGRID_API_KEY:
         try:
@@ -161,16 +173,17 @@ async def send_email(
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=10) as resp:
-                logger.info("SendGrid email sent to %s: status %d", to_email, resp.status)
+                logger.info("SendGrid email sent to %s: status %d", _masked(to_email, to_email), resp.status)
                 return {"ok": True, "provider": "sendgrid", "status": resp.status}
         except Exception as e:
-            logger.error("Failed to send email via SendGrid: %s", e)
-            return {"ok": False, "provider": "sendgrid", "error": str(e)}
+            error = _masked(e, to_email)
+            logger.error("Failed to send email via SendGrid: %s", error)
+            return {"ok": False, "provider": "sendgrid", "error": error}
 
     # Simulated / Log Fallback (Development & Staging environments)
     logger.info(
         "[SIMULATED EMAIL] To: %s | Subject: %s | Attachments: %d bytes (Provider: None configured, simulated delivery)",
-        to_email,
+        _masked(to_email, to_email),
         subject,
         sum(len(a.get("content", b"")) for a in (attachments or [])),
     )
