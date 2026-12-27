@@ -254,7 +254,7 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
                   <TableHead>{t("العميل")}</TableHead>
                   <TableHead>{inLang("الموبايل", "Mobile")}</TableHead>
                   <TableHead>{t("الطلبات")}</TableHead>
-                  <TableHead>{t("آخر طلب")}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t("آخر طلب")}</TableHead>
                   <TableHead className="text-end">{t("تفاصيل")}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -342,31 +342,34 @@ function CustomerRows({
   return (
     <>
       <TableRow>
-        <TableCell>{customer.name ?? "—"}</TableCell>
+        <TableCell className="whitespace-normal">{customer.name ?? "—"}</TableCell>
         <TableCell dir="ltr">{customer.phone_e164}</TableCell>
         <TableCell>{customer.orders_count}</TableCell>
-        <TableCell>{orderDate(customer.last_order_at)}</TableCell>
+        <TableCell className="hidden sm:table-cell">{orderDate(customer.last_order_at)}</TableCell>
         <TableCell className="text-end">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={tf("طلبات {phone}", { phone: customer.phone_e164 })}
-            onClick={onToggle}
-          >
-            {t(open ? "إخفاء" : "الطلبات")}
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            className="ms-1"
-            aria-label={inLang(`احذف حساب ${customer.phone_e164}`, `Delete the account of ${customer.phone_e164}`)}
-            onClick={onDelete}
-          >
-            <Trash2 data-icon="inline-start" />
-            {inLang("احذف الحساب", "Delete account")}
-          </Button>
+          {/* On a phone the two stack, the delete is its icon and the last order's date is left to the
+              opened list, so neither button leaves the screen. */}
+          <div className="inline-flex flex-col items-end gap-1 sm:flex-row sm:items-center">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={tf("طلبات {phone}", { phone: customer.phone_e164 })}
+              onClick={onToggle}
+            >
+              {t(open ? "إخفاء" : "الطلبات")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              aria-label={inLang(`احذف حساب ${customer.phone_e164}`, `Delete the account of ${customer.phone_e164}`)}
+              onClick={onDelete}
+            >
+              <Trash2 data-icon="inline-start" />
+              <span className="hidden sm:inline">{inLang("احذف الحساب", "Delete account")}</span>
+            </Button>
+          </div>
         </TableCell>
       </TableRow>
       {open ? (
