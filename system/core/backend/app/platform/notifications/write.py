@@ -9,7 +9,9 @@ wrote it (a customer's name, a product with no English name).
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.notifications.models.notification import Notification
@@ -29,6 +31,22 @@ def add_notification(db: AsyncSession, *, tenant_id: uuid.UUID, title: Words, bo
     )
     db.add(notification)
     return notification
+
+
+async def claim_alert(db: AsyncSession, tenant_id: uuid.UUID, type: str, within: timedelta) -> bool:
+    """Whether the caller should write the workspace's alert of this type now: it got none `within`
+    this long. Two requests at the same moment can't both be told yes (#556): the second waits for the
+    first one's transaction, then sees its alert. A yes holds the lock until the caller commits, so
+    write the alert and commit soon. When there is an alert already, the usual case, nothing is locked."""
+    async def sent() -> bool:
+        return await db.scalar(text(
+            "SELECT 1 FROM notifications WHERE tenant_id = :t AND type = :k AND created_at >= now() - CAST(:w AS interval) LIMIT 1"),
+            {"t": tenant_id, "k": type, "w": within}) is not None
+
+    if await sent():
+        return False
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"alert:{tenant_id}:{type}"})
+    return not await sent()
 
 
 def count(n: int, one: str, many: str | None = None) -> str:
