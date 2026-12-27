@@ -221,7 +221,7 @@ async def test_stopped_warehouses_are_listed_for_whoever_manages_them():
 
 async def test_reorder_alerts_follow_the_setting():
     env = await _env()
-    await _exec(env, "UPDATE products SET reorder_level = 50 WHERE id = :p", p=env["product"])
+    await _exec(env, "UPDATE products SET reorder_point = 50 WHERE id = :p", p=env["product"])
 
     async def alerts():
         return await _scalar(env, "SELECT COUNT(*) FROM notifications WHERE type = 'low_stock'")
@@ -244,15 +244,16 @@ async def test_reorder_alerts_follow_the_setting():
     assert await alerts() == 1
 
 
-async def test_the_system_scan_flags_only_products_really_at_their_reorder_level():
+async def test_the_system_scan_flags_only_products_really_at_their_reorder_point():
     env = await _env()
-    # 30 in stock, reorder point 5 and level 5: not low; the old scan flagged any product with a point.
-    await _exec(env, "UPDATE products SET reorder_point = 5, reorder_level = 5 WHERE id = :p", p=env["product"])
-    await _exec(env, "UPDATE products SET reorder_point = 5, reorder_level = 0 WHERE id = :p", p=env["other"])
+    # 30 in stock against a point of 5: not low; the old scan flagged any product with a point. The other
+    # has none in stock and stays out of this test.
+    await _exec(env, "UPDATE products SET reorder_point = 5 WHERE id = :p", p=env["product"])
+    await _exec(env, "UPDATE products SET stock_status = 'untracked' WHERE id = :p", p=env["other"])
     async with _client() as c:
         await c.post("/notifications/generate-system-alerts", headers=env["h"]["manager"])
     assert await _scalar(env, "SELECT COUNT(*) FROM notifications WHERE type = 'low_stock'") == 0
-    await _exec(env, "UPDATE products SET reorder_level = 40 WHERE id = :p", p=env["product"])
+    await _exec(env, "UPDATE products SET reorder_point = 40 WHERE id = :p", p=env["product"])
     async with _client() as c:
         await c.post("/notifications/generate-system-alerts", headers=env["h"]["manager"])
     body = await _scalar(env, "SELECT body FROM notifications WHERE type = 'low_stock'")

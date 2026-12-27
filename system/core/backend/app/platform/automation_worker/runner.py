@@ -12,7 +12,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.notifications.write import add_notification, count
-from app.activities.general.modules.inventory.services.stock import count_at_reorder_point
+from app.activities.general.modules.inventory.services.stock import count_low_stock
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
 from app.platform.tenancy.models import Tenant
@@ -138,7 +138,7 @@ def _now() -> datetime.datetime:
 
 async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
     """Tells every active workspace its day: net sales by the reports' rule, and how many products are
-    at their reorder point. The nightly timer fires at midnight in Cairo (01:00 in summer), when the
+    low (inventory/services/stock.LOW_STOCK). The nightly timer fires at midnight in Cairo (01:00 in summer), when the
     shop's new day has no sales yet, so the day is the one six hours ago: the day that just ended."""
     from app.activities.general.modules.reporting.service import workspace_day_sales
     from app.platform.billing.services.invoice_notice import PLANS_PAGE, invoice_limit_state, people
@@ -160,12 +160,13 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
         else:
             sales_ar, sales_en = "لا توجد مبيعات", "no sales"
 
-        low = await count_at_reorder_point(db, tenant_id)
+        low = await count_low_stock(db, tenant_id)
         if low:
-            low_ar = f"يوجد {low} أصناف وصلت لحد إعادة الطلب وتحتاج تزويد."
-            low_en = f"{count(low, 'item')} reached the reorder point and {'needs' if low == 1 else 'need'} restocking."
+            low_ar = f"يوجد {low} أصناف وصلت لحد إعادة الطلب أو نفدت وتحتاج تزويد."
+            low_en = (f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
+                      f"and {'needs' if low == 1 else 'need'} restocking.")
         else:
-            low_ar, low_en = "لا توجد أصناف وصلت لحد إعادة الطلب.", "No items have reached their reorder point."
+            low_ar, low_en = "لا توجد أصناف تحتاج تزويد.", "No items need restocking."
 
         # Near the plan's monthly invoices, those who run the workspace read it in the digest too, and only
         # they do: that night the digest is each person's own instead of a shared one.

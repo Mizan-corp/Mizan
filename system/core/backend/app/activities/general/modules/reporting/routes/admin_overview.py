@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.reporting import service as rs
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK
 from app.activities.general.modules.reporting.scope import FINANCE, company_scope, day_range, today
 from app.db.base import get_db
 from app.dependencies import require_perm
@@ -74,12 +75,10 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
                   for s in stock]
 
     # 3. Low stock items (all warehouses together).
-    low_stock = (await db.execute(text("""
-        SELECT p.name, p.unit, p.reorder_point, COALESCE(SUM(b.qty), 0) AS total_qty
-        FROM products p LEFT JOIN stock_balances b ON b.product_id = p.id
-        WHERE p.tenant_id = :tid AND p.is_active = true AND p.reorder_point > 0
-        GROUP BY p.id, p.name, p.unit, p.reorder_point
-        HAVING COALESCE(SUM(b.qty), 0) <= p.reorder_point
+    low_stock = (await db.execute(text(f"""
+        SELECT p.name, p.unit, p.reorder_point, COALESCE(b.qty, 0) AS total_qty
+        FROM products p {IN_ALL_BRANCHES}
+        WHERE p.tenant_id = :tid AND {LOW_STOCK}
         ORDER BY total_qty ASC, p.name LIMIT :top
     """), {"tid": tid, "top": TOP})).mappings().all()
 

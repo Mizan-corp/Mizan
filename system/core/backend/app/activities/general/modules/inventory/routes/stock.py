@@ -1,5 +1,4 @@
 import uuid
-from decimal import Decimal
 
 from fastapi import APIRouter, Body, Depends, Query
 from sqlalchemy import select
@@ -265,10 +264,14 @@ async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), cu
 
 
 @router.get("/low-stock")
-async def low_stock(warehouse_id: uuid.UUID, threshold: Decimal = Query(Decimal("5"), ge=0, le=Decimal("1000000")), db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "purchases"))):
+async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "purchases"))):
+    """The products that are low by the one rule (`state` "low": all branches together against the
+    reorder point), then those at zero in this branch while others have them ("out_here"), each with
+    this branch's quantity (`current_qty`) and the total."""
     await verify_warehouse_access(db, current_user, warehouse_id)
-    rows = await stock_service.get_low_stock(db, warehouse_id, threshold)
-    return [{"product_id": str(p.id), "product_name": p.name, "current_qty": qty, "unit": p.unit} for p, qty in rows]
+    return [{"product_id": str(r.id), "product_name": r.name, "name_en": r.name_en, "current_qty": r.here, "total_qty": r.qty,
+             "reorder_point": r.reorder_point, "unit": r.unit, "state": r.state}
+            for r in await stock_service.branch_low_stock(db, warehouse_id)]
 
 
 @router.get("/valuation")

@@ -96,7 +96,7 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       toast("success", "سُجّلت الحركة");
       setF({ ...empty, type: f.type, warehouse_id: f.warehouse_id });
       setProduct(null);
-      for (const k of ["stock", "movements-ledger", "inventory-ledger-balances", "valuation", "low-stock-count"]) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ["stock", "movements-ledger", "inventory-ledger-balances", "valuation", "low-stock"]) qc.invalidateQueries({ queryKey: [k] });
     },
   });
 

@@ -138,10 +138,10 @@ def test_transfer_insufficient_stock_rejected(admin_api, reg, product, wh):
 
 # ---------------- low stock / valuation ----------------
 def test_low_stock_and_valuation(admin_api, reg, product, wh):
-    _open(admin_api, product["id"], wh["id"], 2)
-    low = admin_api.ok(admin_api.get("/stock/low-stock",
-                                     params={"warehouse_id": wh["id"], "threshold": 5}))
-    assert any(p["product_id"] == product["id"] for p in low)
+    # Low by the owner's reorder point (the fixture's is 1), over all branches together.
+    _open(admin_api, product["id"], wh["id"], 1)
+    low = admin_api.ok(admin_api.get("/stock/low-stock", params={"warehouse_id": wh["id"]}))
+    assert any(p["product_id"] == product["id"] and p["state"] == "low" for p in low)
 
     val = admin_api.ok(admin_api.get("/stock/valuation", params={"warehouse_id": wh["id"]}))
     assert float(val["total_cost_value"]) >= 0

@@ -1,0 +1,109 @@
+// The inventory page's low-stock tab: what is low by the one rule (all branches together against the
+// owner's reorder point), to buy; and apart, what is only out in this branch, to transfer.
+import { Link } from "react-router-dom";
+import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { buttonVariants } from "@/components/kit/button";
+import { Skeleton } from "@/components/kit/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
+import { Empty, ErrorBox } from "@/components/ui";
+import { qty as fq } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { useErpText } from "@app/lib/erpStrings";
+import { useTenantNav } from "@app/lib/tenant";
+import { useLowStock, type LowStockRow } from "../api";
+import "../inventoryStrings";
+
+const SHOWN = 50;
+
+function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: string }) {
+  const { t, tf, named, lang } = useErpText();
+  return (
+    <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
+              <TableHead className="p-3 text-start">{t("الصنف")}</TableHead>
+              <TableHead className="p-3 text-center">{t("رصيد الفرع")}</TableHead>
+              <TableHead className="p-3 text-center">{t("كل الفروع")}</TableHead>
+              <TableHead className="p-3 text-center">{t("حد إعادة الطلب")}</TableHead>
+              <TableHead className="p-3 text-start">{t("الوحدة")}</TableHead>
+              <TableHead className="p-3 text-end">{t("الإجراء الموصى به")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.slice(0, SHOWN).map((r) => {
+              const name = named(r.product_name, r.name_en);
+              return (
+                <TableRow key={r.product_id} className="border-b border-border/40 text-xs last:border-0 hover:bg-muted/30">
+                  <TableCell className="p-3 font-semibold text-foreground"><span lang={lang(name)}>{name}</span></TableCell>
+                  <TableCell className="num p-3 text-center font-bold text-destructive-ink">{fq(r.current_qty)}</TableCell>
+                  <TableCell className="num p-3 text-center font-bold text-foreground">{fq(r.total_qty)}</TableCell>
+                  <TableCell className="num p-3 text-center text-muted-foreground">{Number(r.reorder_point) > 0 ? fq(r.reorder_point) : t("مفيش حد")}</TableCell>
+                  <TableCell className="p-3 text-muted-foreground"><span lang={lang(r.unit)}>{r.unit}</span></TableCell>
+                  <TableCell className="p-3 text-end">
+                    <Link to={to} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 text-xs text-primary")}>
+                      {action}
+                      <ArrowUpRight aria-hidden="true" className="size-3" />
+                    </Link>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      {rows.length > SHOWN && <p className="m-0 border-t border-border/40 p-3 text-xs text-muted-foreground">{tf("و{n} أصناف تانية", { n: rows.length - SHOWN })}</p>}
+    </div>
+  );
+}
+
+export function LowStockList({ wid }: { wid: string }) {
+  const { tenantTo } = useTenantNav();
+  const { t, tf } = useErpText();
+  const q = useLowStock(wid);
+
+  if (q.isLoading) {
+    return (
+      <div className="flex flex-col gap-2" aria-busy="true">
+        <Skeleton className="h-10 w-full rounded-lg" />
+        {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-lg" />)}
+      </div>
+    );
+  }
+  if (q.isError) return <ErrorBox message={(q.error as Error).message} onRetry={() => q.refetch()} />;
+
+  const low = (q.data ?? []).filter((r) => r.state === "low");
+  const out = (q.data ?? []).filter((r) => r.state === "out_here");
+  return (
+    <div className="flex flex-col gap-6">
+      {!low.length ? (
+        <Empty text={t("لا توجد أصناف تحت حد الطلب")} hint={t("كل صنف رصيده في كل الفروع أعلى من حد إعادة الطلب، أو متوفر لو ملوش حد")} />
+      ) : (
+        <section aria-label={t("نواقص المخزون")} className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+            <span className="flex items-center gap-2 font-medium">
+              <AlertTriangle aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              {tf("أصناف وصلت لحد إعادة الطلب أو نفدت في كل الفروع وتحتاج أمر شراء: {n}", { n: low.length })}
+            </span>
+            <Link to={tenantTo("/purchases/suggestions")} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 border-amber-500/30 bg-card text-xs")}>
+              {t("اقتراحات الشراء")}
+            </Link>
+          </div>
+          <Rows rows={low} action={t("طلب توريد")} to={tenantTo("/purchases/suggestions")} />
+        </section>
+      )}
+      {out.length > 0 && (
+        <section aria-label={t("خلص في الفرع ده")} className="flex flex-col gap-3">
+          <div>
+            <h3 className="m-0 text-sm font-bold text-foreground">{t("خلص في الفرع ده")} <span className="num text-muted-foreground">({out.length})</span></h3>
+            <p className="m-0 mt-1 text-xs text-muted-foreground">
+              {t("مفيش منها في الفرع ده وموجودة في فروع تانية: حوّل منها بدل ما تشتري.")}
+            </p>
+          </div>
+          <Rows rows={out} action={t("تحويل للفرع")} to={tenantTo("/inventory/adjustments")} />
+        </section>
+      )}
+    </div>
+  );
+}

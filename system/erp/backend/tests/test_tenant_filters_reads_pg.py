@@ -358,11 +358,11 @@ async def r_purchases(s, w):
 @read
 async def r_stock(s, w):
     from app.activities.general.modules.inventory.routes import collections, stock
-    from app.activities.general.modules.inventory.services.stock import products_at_reorder_level
+    from app.activities.general.modules.inventory.services.stock import low_stock_products
 
     return [await stock.list_movements(page=1, page_size=50, db=s, current_user=w.person),
             await collections.list_collections(page=1, page_size=200, db=s, current_user=w.person),
-            await products_at_reorder_level(s)]
+            await low_stock_products(s)]
 
 
 @read

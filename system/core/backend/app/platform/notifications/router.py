@@ -282,14 +282,15 @@ async def generate_system_alerts(
     cutoff = now - timedelta(hours=20)
     generated_count = 0
 
-    # 1. Low stock: products whose stock in all warehouses is at or below their reorder level, unless
-    # the workspace switched reorder alerts off (inventory setting `enable_reorder_alerts`, INV-10).
+    # 1. Low stock, by the one rule (inventory/services/stock.LOW_STOCK), unless the workspace switched
+    # reorder alerts off (inventory setting `enable_reorder_alerts`, INV-10).
     from app.activities.general.modules.inventory.services.stock import (
-        products_at_reorder_level,
+        count_low_stock,
+        low_stock_products,
         reorder_alerts_enabled,
     )
 
-    low_stock_prods = await products_at_reorder_level(db, 50) if await reorder_alerts_enabled(db) else []
+    low_stock_prods = await low_stock_products(db, 3) if await reorder_alerts_enabled(db) else []
 
     if low_stock_prods:
         # Check if already notified recently
@@ -299,19 +300,20 @@ async def generate_system_alerts(
             Notification.created_at >= cutoff,
         )
         if not (await db.execute(existing_stmt.limit(1))).scalars().first():
-            sample_names = "، ".join([str(p.name) for p in low_stock_prods[:3]])
-            sample_en = ", ".join([str(p.name_en or p.name) for p in low_stock_prods[:3]])
+            low_count = await count_low_stock(db)
+            sample_names = "، ".join([str(p.name) for p in low_stock_prods])
+            sample_en = ", ".join([str(p.name_en or p.name) for p in low_stock_prods])
             add_notification(
                 db,
                 tenant_id=current_user.tenant_id,
                 type="low_stock",
                 severity="warning",
                 title=("تنبيه: أصناف قاربت على النفاد بالمستودع", "Products running low in stock"),
-                body=(f"يوجد {len(low_stock_prods)} منتجات وصلت للحد الأدنى للمخزون ومنها: ({sample_names}). يُرجى إصدار أمر شراء.",
-                      f"{count(len(low_stock_prods), 'product')} reached the minimum stock, including: ({sample_en}). "
+                body=(f"يوجد {low_count} منتجات وصلت لحد إعادة الطلب أو نفدت، ومنها: ({sample_names}). يُرجى إصدار أمر شراء.",
+                      f"{count(low_count, 'product')} reached their reorder point or ran out, including: ({sample_en}). "
                       "Please raise a purchase order."),
                 link="/inventory",
-                data={"count": len(low_stock_prods)},
+                data={"count": low_count},
             )
             generated_count += 1
 

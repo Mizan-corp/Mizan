@@ -297,20 +297,6 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
     return avg
 
 
-async def get_low_stock(db: AsyncSession, warehouse_id: uuid.UUID, threshold: Decimal = Decimal("5")):
-    """Get products with stock <= threshold — uses maintained balances for O(1) query."""
-    result = await db.execute(
-        select(Product, StockBalance.qty)
-        .join(StockBalance, Product.id == StockBalance.product_id)
-        .where(
-            StockBalance.warehouse_id == warehouse_id,
-            StockBalance.qty >= 0,
-            StockBalance.qty <= threshold,
-        )
-    )
-    return result.all()
-
-
 async def get_valuation(db: AsyncSession, warehouse_id: uuid.UUID):
     """Get inventory valuation — uses maintained balances for O(n) query (n = products with stock)."""
     result = await db.execute(
@@ -339,37 +325,53 @@ async def reorder_alerts_enabled(db: AsyncSession) -> bool:
     return str(value).strip().lower() not in ("false", "0", "no", "off")
 
 
-# A product that needs restocking: active, tracked, with a reorder point the owner set, and its stock
-# in all warehouses (`b.qty`) at or below it. The purchase suggestions list these and the nightly
-# digest counts them.
-AT_REORDER_POINT = """p.is_active AND p.reorder_point > 0 AND p.stock_status = 'tracked'
-          AND COALESCE(b.qty, 0) <= p.reorder_point"""
+# The one rule for "low" (the inventory list and its badge, the home's card, the alerts, the digest,
+# the purchase suggestions, the company overview): an active, tracked product whose stock in all
+# branches together (`b.qty`, IN_ALL_BRANCHES) is at or below the reorder point the owner set; with no
+# point (0), only when it has run out. `products.reorder_level` (5 on every product nobody set) is not
+# read any more.
+LOW_STOCK = """p.is_active AND p.stock_status = 'tracked'
+          AND COALESCE(b.qty, 0) <= GREATEST(COALESCE(p.reorder_point, 0), 0)"""
+IN_ALL_BRANCHES = """LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :tid GROUP BY product_id) b
+               ON b.product_id = p.id"""
 
 
-async def count_at_reorder_point(db: AsyncSession, tenant_id: uuid.UUID) -> int:
-    """How many of the workspace's products are at or below their reorder point. It names the
-    workspace itself: the nightly job reads every workspace with none bound (#517)."""
-    return await db.scalar(text(f"""
-        SELECT COUNT(*) FROM products p
-        LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :t GROUP BY product_id) b
-               ON b.product_id = p.id
-        WHERE p.tenant_id = :t AND {AT_REORDER_POINT}
-    """), {"t": tenant_id}) or 0
+async def count_low_stock(db: AsyncSession, tenant_id: uuid.UUID | None = None) -> int:
+    """How many of the workspace's products are low: of the bound workspace, or of `tenant_id` for a
+    caller with none bound (the nightly digest, #517)."""
+    return await db.scalar(text(f"SELECT COUNT(*) FROM products p {IN_ALL_BRANCHES} WHERE p.tenant_id = :tid AND {LOW_STOCK}"),
+                           {"tid": tenant_id or bound_tenant_id()}) or 0
 
 
-async def products_at_reorder_level(db: AsyncSession, limit: int = 50) -> list:
-    """Active tracked products whose stock in all warehouses is at or below their reorder level
-    (when they have one), lowest stock first: (id, name, qty, level, name_en)."""
-    return (await db.execute(text("""
-        SELECT p.id, p.name, COALESCE(b.qty, 0) AS qty, p.reorder_level AS level, p.name_en
-        FROM products p
-        LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :tid GROUP BY product_id) b
-               ON b.product_id = p.id
-        WHERE p.tenant_id = :tid AND p.is_active AND p.stock_status = 'tracked' AND p.reorder_level > 0
-          AND COALESCE(b.qty, 0) <= p.reorder_level
+async def low_stock_products(db: AsyncSession, limit: int = 50, among: list[uuid.UUID] | None = None) -> list:
+    """The products that are low, the least stock first: (id, name, name_en, unit, qty, reorder_point),
+    `qty` in all branches. `among`: only these products (the ones just sold)."""
+    params: dict = {"tid": bound_tenant_id(), "lim": limit}
+    only = ""
+    if among is not None:
+        only, params["among"] = " AND p.id = ANY(:among)", list(among)
+    return (await db.execute(text(f"""
+        SELECT p.id, p.name, p.name_en, p.unit, COALESCE(b.qty, 0) AS qty, COALESCE(p.reorder_point, 0) AS reorder_point
+        FROM products p {IN_ALL_BRANCHES}
+        WHERE p.tenant_id = :tid AND {LOW_STOCK}{only}
         ORDER BY COALESCE(b.qty, 0), p.name
         LIMIT :lim
-    """), {"tid": bound_tenant_id(), "lim": limit})).all()
+    """), params)).all()
+
+
+async def branch_low_stock(db: AsyncSession, warehouse_id: uuid.UUID) -> list:
+    """What a branch's screen lists: the products that are low (`state` "low"), then those at zero here
+    while other branches have them and that aren't low ("out_here": a transfer, not an order). Each with
+    this branch's quantity (`here`) and all branches' (`qty`)."""
+    return (await db.execute(text(f"""
+        SELECT p.id, p.name, p.name_en, p.unit, COALESCE(h.qty, 0) AS here, COALESCE(b.qty, 0) AS qty,
+               COALESCE(p.reorder_point, 0) AS reorder_point, CASE WHEN {LOW_STOCK} THEN 'low' ELSE 'out_here' END AS state
+        FROM products p {IN_ALL_BRANCHES}
+        LEFT JOIN stock_balances h ON h.product_id = p.id AND h.warehouse_id = :w AND h.tenant_id = :tid
+        WHERE p.tenant_id = :tid AND (({LOW_STOCK})
+           OR (p.is_active AND p.stock_status = 'tracked' AND COALESCE(h.qty, 0) <= 0 AND COALESCE(b.qty, 0) > 0))
+        ORDER BY state, COALESCE(b.qty, 0), p.name
+    """), {"tid": bound_tenant_id(), "w": warehouse_id})).all()
 
 
 async def check_low_stock_and_notify(
@@ -379,9 +381,8 @@ async def check_low_stock_and_notify(
     warehouse_id: uuid.UUID,
 ):
     """
-    Check stock after sale. If current_qty <= product.reorder_level,
-    creates in-app notification for managers and triggers optional email notification.
-    Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
+    After a sale: when a product just sold is low now (LOW_STOCK), an in-app notification for managers
+    and, where set up, an email. Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
     """
     from datetime import datetime, UTC, timedelta
     from app.platform.notifications.models.notification import Notification
@@ -391,23 +392,7 @@ async def check_low_stock_and_notify(
         return
     cutoff = datetime.now(UTC) - timedelta(hours=4)
 
-    # Fetch products and their balances
-    res = await db.execute(
-        select(Product, StockBalance.qty)
-        .join(StockBalance, Product.id == StockBalance.product_id)
-        .where(
-            Product.id.in_(product_ids),
-            StockBalance.warehouse_id == warehouse_id,
-        )
-    )
-    rows = res.all()
-
-    low_stock_items = []
-    for prod, qty in rows:
-        reorder_threshold = prod.reorder_level if prod.reorder_level is not None else int(prod.reorder_point or 5)
-        if qty <= reorder_threshold:
-            low_stock_items.append((prod, qty, reorder_threshold))
-
+    low_stock_items = await low_stock_products(db, limit=500, among=product_ids)
     if not low_stock_items:
         return
 
@@ -421,25 +406,25 @@ async def check_low_stock_and_notify(
     if (await db.execute(existing_stmt)).scalar_one_or_none():
         return
 
-    sample_str = "، ".join([f"{p.name} (رصيد: {q})" for p, q, _ in low_stock_items[:3]])
-    sample_en = ", ".join([f"{p.name_en or p.name} (in stock: {q})" for p, q, _ in low_stock_items[:3]])
+    sample_str = "، ".join([f"{p.name} (رصيد: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
+    sample_en = ", ".join([f"{p.name_en or p.name} (in stock: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
     add_notification(
         db,
         tenant_id=tenant_id,
         type="low_stock",
         severity="warning",
-        title=("تنبيه: انخفاض المخزون عن حد إعادة الطلب", "Stock below the reorder level"),
-        body=(f"وصلت {len(low_stock_items)} منتجات للحد الأدنى لإعادة الطلب: {sample_str}. يُرجى مراجعة المخزون وتوريد كميات جديدة.",
-              f"{count(len(low_stock_items), 'product')} reached the reorder level: {sample_en}. Check the stock and order more."),
+        title=("تنبيه: أصناف وصلت لحد إعادة الطلب أو نفدت", "Products at their reorder point or out of stock"),
+        body=(f"وصلت {len(low_stock_items)} منتجات لحد إعادة الطلب أو نفدت: {sample_str}. يُرجى مراجعة المخزون وتوريد كميات جديدة.",
+              f"{count(len(low_stock_items), 'product')} reached their reorder point or ran out: {sample_en}. Check the stock and order more."),
         link="/inventory",
-        data={"count": len(low_stock_items), "items": [str(p.id) for p, _, _ in low_stock_items]},
+        data={"count": len(low_stock_items), "items": [str(p.id) for p in low_stock_items]},
     )
     await db.commit()
 
     # Optional email notification (behind feature flag)
     try:
         from app.platform.notifications.service import send_low_stock_email_alert
-        await send_low_stock_email_alert(db, tenant_id, low_stock_items)
+        await send_low_stock_email_alert(db, tenant_id, [(p, _qty_text(p.qty), _qty_text(p.reorder_point)) for p in low_stock_items])
     except Exception:
         pass
 

@@ -7,8 +7,8 @@ job runs at Cairo's midnight, when "today" has no sales yet. The date is written
 
 Low stock: it counted every active product that has a reorder point, whatever its stock, and said they "reached
 the reorder level and need restocking". It now counts by the rule of the purchase suggestions screen
-(inventory/services/stock.AT_REORDER_POINT): active, tracked, with a reorder point, and with all
-warehouses' stock at or below it. The job runs with no workspace bound, so the count names its
+(inventory/services/stock.LOW_STOCK): active, tracked, and all branches' stock at or below the
+reorder point, or run out when there is none. The job runs with no workspace bound, so the count names its
 workspace itself (#517).
 """
 import os
@@ -26,9 +26,16 @@ from app.activities.general.modules.sales.models.sale import Sale, SaleStatus
 from app.platform.automation_worker import runner
 from app.platform.automation_worker.runner import run_job
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
-from tests.test_c_stock_pur import _client, _env, _rows, cleanup_db_connections  # noqa: F401
+from tests.test_c_stock_pur import _client, _env, _exec, _rows, cleanup_db_connections  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+
+
+async def _shop_env() -> dict:
+    """The stock tests' workspace, without its product that has no stock at all (it would be low)."""
+    env = await _env()
+    await _exec(env, "UPDATE products SET stock_status = 'untracked' WHERE id = :p", p=env["other"])
+    return env
 
 
 async def _product(env, name: str, point, stock: dict, *, tracked=True, active=True) -> None:
@@ -74,7 +81,7 @@ async def _digest(*envs, at: str | None = None) -> list:
 
 
 async def test_the_digest_counts_the_products_at_or_below_their_reorder_point():
-    env = await _env()  # its own two products have no reorder point
+    env = await _shop_env()
     await _product(env, "فوق الحد", 10, {"a": 11})
     await _product(env, "عند الحد", 10, {"a": 10})
     await _product(env, "تحت الحد", 10, {"a": 3})
@@ -84,46 +91,46 @@ async def test_the_digest_counts_the_products_at_or_below_their_reorder_point():
     await _product(env, "خدمة", 10, {}, tracked=False)
     await _product(env, "موقوف", 10, {"a": 1}, active=False)
     [note] = await _digest(env)
-    assert "يوجد 3 أصناف وصلت لحد إعادة الطلب وتحتاج تزويد." in note.body
-    assert note.body_en.endswith("3 items reached the reorder point and need restocking.")
+    assert "يوجد 4 أصناف وصلت لحد إعادة الطلب أو نفدت وتحتاج تزويد." in note.body
+    assert note.body_en.endswith("4 items reached their reorder point or ran out and need restocking.")
 
     # The same products the purchase suggestions screen lists.
     async with _client() as c:
         r = await c.get("/purchases/suggestions", headers=env["h"]["manager"])
     assert r.status_code == 200, r.text
-    assert {p["name"] for p in r.json()} == {"عند الحد", "تحت الحد", "نفد"}
+    assert {p["name"] for p in r.json()} == {"عند الحد", "تحت الحد", "نفد", "من غير حد"}
 
 
 async def test_the_digest_says_so_when_nothing_needs_restocking():
-    env = await _env()
+    env = await _shop_env()
     await _product(env, "فوق الحد", 10, {"a": 11})
     [note] = await _digest(env)
-    assert note.body.endswith("لا توجد أصناف وصلت لحد إعادة الطلب.")
-    assert note.body_en.endswith("No items have reached their reorder point.")
+    assert note.body.endswith("لا توجد أصناف تحتاج تزويد.")
+    assert note.body_en.endswith("No items need restocking.")
 
 
 async def test_each_workspaces_digest_counts_its_own_products():
-    one, two = await _env(), await _env()
+    one, two = await _shop_env(), await _shop_env()
     await _product(one, "تحت الحد", 10, {"a": 3})
     for n in range(2):
         await _product(two, f"تحت الحد {n}", 10, {"a": 3})
     first, second = await _digest(one, two)
-    assert "1 item reached the reorder point and needs restocking." in first.body_en
-    assert "2 items reached the reorder point and need restocking." in second.body_en
+    assert "1 item reached its reorder point or ran out and needs restocking." in first.body_en
+    assert "2 items reached their reorder point or ran out and need restocking." in second.body_en
 
 
 async def test_the_count_reads_one_workspace_whether_or_not_another_is_bound():
-    from app.activities.general.modules.inventory.services.stock import count_at_reorder_point
+    from app.activities.general.modules.inventory.services.stock import count_low_stock
 
-    one, two = await _env(), await _env()
+    one, two = await _shop_env(), await _shop_env()
     await _product(one, "تحت الحد", 10, {"a": 3})
     async with AsyncSessionLocal() as s:
         current_tenant_id.set(None)
-        assert await count_at_reorder_point(s, one["tenant_id"]) == 1
-        assert await count_at_reorder_point(s, two["tenant_id"]) == 0
+        assert await count_low_stock(s, one["tenant_id"]) == 1
+        assert await count_low_stock(s, two["tenant_id"]) == 0
         await bind_tenant(s, two["tenant_id"])
         await s.execute(text("SELECT 1"))
-        assert await count_at_reorder_point(s, two["tenant_id"]) == 0
+        assert await count_low_stock(s, two["tenant_id"]) == 0
 
 
 # 20 December 2026 in Cairo (UTC+2) runs from 22:00 UTC on the 19th to 22:00 UTC on the 20th.
@@ -131,7 +138,7 @@ NIGHTLY = "2026-12-20T22:00:05+00:00"  # deploy/server/mizan-cron-nightly.timer:
 
 
 async def test_the_digest_gives_the_days_sales_as_the_reports_do():
-    env = await _env()
+    env = await _shop_env()
     sold = await _sale(env, "2026-12-20T09:00:00+00:00", "1000")
     await _sale(env, "2026-12-20T10:00:00+00:00", "114", tax="14")              # 100 without VAT
     await _sale(env, "2026-12-20T11:00:00+00:00", "250", SaleStatus.returned, return_of=sold)
@@ -149,7 +156,7 @@ async def test_the_digest_gives_the_days_sales_as_the_reports_do():
 
 
 async def test_the_digest_is_for_the_shops_day_that_just_ended():
-    env = await _env()
+    env = await _shop_env()
     await _sale(env, "2026-12-19T21:59:00+00:00", "7")    # 23:59 on the 19th in Cairo
     await _sale(env, "2026-12-19T22:30:00+00:00", "100")  # 00:30 on the 20th
     await _sale(env, "2026-12-20T21:59:00+00:00", "20")   # 23:59 on the 20th
@@ -165,7 +172,7 @@ async def test_the_digest_is_for_the_shops_day_that_just_ended():
 
 
 async def test_each_workspaces_digest_counts_its_own_sales():
-    one, two = await _env(), await _env()
+    one, two = await _shop_env(), await _shop_env()
     await _sale(one, "2026-12-20T09:00:00+00:00", "10")
     await _sale(two, "2026-12-20T09:00:00+00:00", "300")
     first, second = await _digest(one, two, at=NIGHTLY)
@@ -174,7 +181,7 @@ async def test_each_workspaces_digest_counts_its_own_sales():
 
 
 async def test_a_day_without_sales_says_so():
-    env = await _env()
+    env = await _shop_env()
     [note] = await _digest(env, at=NIGHTLY)
     assert note.body.startswith("ملخص يوم 20/12/2026: لا توجد مبيعات.")
     assert note.body_en.startswith("20/12/2026: no sales.")

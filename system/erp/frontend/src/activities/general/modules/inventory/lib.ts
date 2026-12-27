@@ -1,7 +1,7 @@
 // Inventory: logic the screens share, kept free of React so it is tested on its own.
 import Decimal from "decimal.js";
 import { D } from "@/lib/format";
-import type { Category, CollectionItem, Subcategory } from "./api";
+import type { Category, CollectionItem, Subcategory, LowStockRow } from "./api";
 
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
@@ -110,4 +110,15 @@ export function publicAddressKey(value: string | null | undefined): string {
   const text = (value ?? "").normalize("NFKC").trim().toLowerCase();
   return text.replace(/[^0-9a-z\u0621-\u064a]+/g, "-").replace(/^-+|-+$/g, "")
     .replace(/-{2,}/g, "-").slice(0, 120).replace(/^-+|-+$/g, "");
+}
+
+export type StockStatus = "in_stock" | "low_stock" | "out_of_stock" | "out_here" | "untracked";
+
+/** A product's stock mark: what the server says of it (`row`, from /stock/low-stock), so every screen
+ * shows the same. A service or an untracked product has none to run out of. */
+export function stockStatus(product: { stock_status?: string | null }, row: LowStockRow | undefined): StockStatus {
+  if (product.stock_status === "untracked") return "untracked";
+  if (!row) return "in_stock";
+  if (row.state === "out_here") return "out_here";
+  return Number(row.total_qty) <= 0 ? "out_of_stock" : "low_stock";
 }

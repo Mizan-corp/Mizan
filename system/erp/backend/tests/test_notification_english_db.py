@@ -26,20 +26,20 @@ async def _listed(env, who="manager") -> dict:
 
 async def test_the_system_scan_writes_low_stock_in_both_languages():
     env = await _env()
-    await _exec(env, "UPDATE products SET reorder_level = 40, name_en = 'Stocked item' WHERE id = :p", p=env["product"])
-    await _exec(env, "UPDATE products SET reorder_level = 0 WHERE id = :p", p=env["other"])
+    await _exec(env, "UPDATE products SET reorder_point = 40, name_en = 'Stocked item' WHERE id = :p", p=env["product"])
+    await _exec(env, "UPDATE products SET stock_status = 'untracked' WHERE id = :p", p=env["other"])
     async with _client() as c:
         assert (await c.post("/notifications/generate-system-alerts", headers=env["h"]["manager"])).status_code == 200
     low = (await _listed(env))["low_stock"]
     assert low["title"] == "تنبيه: أصناف قاربت على النفاد بالمستودع"
     assert low["title_en"] == "Products running low in stock"
     assert "صنف مخزن" in low["body"]
-    assert low["body_en"] == "1 product reached the minimum stock, including: (Stocked item). Please raise a purchase order."
+    assert low["body_en"] == "1 product reached their reorder point or ran out, including: (Stocked item). Please raise a purchase order."
 
 
 async def test_the_alert_after_a_sale_names_products_in_english_or_as_written():
     env = await _env()
-    await _exec(env, "UPDATE products SET reorder_level = 50 WHERE id = ANY(:ps)", ps=[env["product"], env["other"]])
+    await _exec(env, "UPDATE products SET reorder_point = 50 WHERE id = ANY(:ps)", ps=[env["product"], env["other"]])
     await _exec(env, "UPDATE products SET name_en = 'Stocked item' WHERE id = :p", p=env["product"])
     await _exec(env, "INSERT INTO stock_balances (product_id, warehouse_id, qty) VALUES (:p, :w, 3)",
                 p=env["other"], w=env["a"])
@@ -47,10 +47,10 @@ async def test_the_alert_after_a_sale_names_products_in_english_or_as_written():
         await bind_tenant(s, env["tenant_id"])
         await check_low_stock_and_notify(s, env["tenant_id"], [env["product"], env["other"]], env["a"])
     row = (await _rows(env, "SELECT title, title_en, body_en FROM notifications WHERE type = 'low_stock'"))[0]
-    assert row.title == "تنبيه: انخفاض المخزون عن حد إعادة الطلب"
-    assert row.title_en == "Stock below the reorder level"
-    assert row.body_en.startswith("2 products reached the reorder level: ")
-    assert "Stocked item (in stock: 10" in row.body_en and "صنف آخر (in stock: 3" in row.body_en
+    assert row.title == "تنبيه: أصناف وصلت لحد إعادة الطلب أو نفدت"
+    assert row.title_en == "Products at their reorder point or out of stock"
+    assert row.body_en.startswith("2 products reached their reorder point or ran out: ")
+    assert "Stocked item (in stock: 30)" in row.body_en and "صنف آخر (in stock: 3)" in row.body_en
     assert row.body_en.endswith(". Check the stock and order more.")
 
 
