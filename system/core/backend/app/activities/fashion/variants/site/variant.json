@@ -1,0 +1,67 @@
+{
+  "id": "fashion",
+  "module": "site",
+  "status": "active",
+  "description": "Fashion retail (ERP-GAPS §3.3): website orders read the way a clothing shop says them: new, confirmed, being prepared (the owner can hide it), shipped and delivered.",
+  "screens": {},
+  "fields": {},
+  "uses": [],
+  "terms": {},
+  "settings": {},
+  "stages": {
+    "website_order": [
+      {
+        "id": "pending",
+        "name": "جديد",
+        "name_en": "New",
+        "kind": "open",
+        "public": 1,
+        "required": true
+      },
+      {
+        "id": "confirmed",
+        "name": "مؤكد",
+        "name_en": "Confirmed",
+        "kind": "active",
+        "public": 2,
+        "notify": true,
+        "required": true
+      },
+      {
+        "id": "preparing",
+        "name": "بيتجهّز",
+        "name_en": "Being prepared",
+        "kind": "active",
+        "public": 3
+      },
+      {
+        "id": "out_for_delivery",
+        "name": "اتشحن",
+        "name_en": "Shipped",
+        "kind": "active",
+        "public": 4,
+        "notify": true
+      },
+      {
+        "id": "completed",
+        "name": "اتسلّم",
+        "name_en": "Delivered",
+        "kind": "done",
+        "public": 5,
+        "required": true
+      },
+      {
+        "id": "cancelled",
+        "name": "ملغي",
+        "name_en": "Cancelled",
+        "kind": "cancelled",
+        "public": null,
+        "notify": true,
+        "required": true
+      }
+    ]
+  },
+  "permissions": [],
+  "templates": {},
+  "widgets": []
+}
