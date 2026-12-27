@@ -13,7 +13,7 @@ Files stay where they are for now: `MODULE_STANDARD.md` alone has ~280 inbound r
 - [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) — the product requirements document
 - [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) — where the product is going
 - [srs/00_MASTER_INDEX.md](srs/00_MASTER_INDEX.md) — requirements, one SRS per industry phase
-- [decisions/](decisions/) — architecture decision records (ADR-001 through ADR-021; 013 was never used)
+- [decisions/](decisions/) — architecture decision records (ADR-001 through ADR-022; 013 was never used)
 - [deploy-homie.md](deploy-homie.md) — deploying to the production server
 - [homie-maintenance.md](homie-maintenance.md) — the production server: backups, health checks, housekeeping
 - [uploads-offsite-restore-drill.md](uploads-offsite-restore-drill.md) — the off-site copy of uploads: setup, restore, the drill, cost
@@ -36,6 +36,7 @@ The canon. Code, reviews and designs are measured against these.
 ## Module platform
 
 - [MODULE_STANDARD.md](MODULE_STANDARD.md) — the module standard (the contract every module follows)
+- [decisions/ADR-022-system-structure.md](decisions/ADR-022-system-structure.md) — proposed: endpoint paths, module boundaries, dependencies, response models and how old paths are kept
 - [MODULE_CATALOG.md](MODULE_CATALOG.md) — the module catalog
 - [modular-core-exploration.md](modular-core-exploration.md) — modular core: map and proposal
 - [module-settings-refactor.md](module-settings-refactor.md) — module-based ERP settings

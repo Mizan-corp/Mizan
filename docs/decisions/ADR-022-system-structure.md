@@ -1,0 +1,237 @@
+# ADR-022: System structure: endpoints, module boundaries and dependencies
+
+## Status
+**Proposed 2026-12-27.** It writes down the owner's structure decisions of 27 Dec 2026 ("Round 5" in the
+design repository's `DECISIONS.md`) and waits for his review. The open questions are at the end.
+Nothing here is built yet.
+
+It changes two rules: the `/modules/<module_id>` prefix in [MODULE_STANDARD.md](../MODULE_STANDARD.md) and
+[API_STANDARDS.md](../API_STANDARDS.md) §5. Folders (ADR-010), activation (ADR-006) and `/ext/v1`
+(ADR-007) stay as they are. [PLAN.md](../blocks/PLAN.md) says when each slice is built.
+
+## Context
+Measured on master `dfec4c19` from the running route table, the manifests and the imports:
+
+| What | Today |
+|---|---|
+| ERP API routes | 1,015, under 83 top-level segments |
+| Paths that start with their module's id | 449, and 32 more under `/modules/<id>` |
+| `/site` | 97 routes from 4 owners: site 81, inventory 11, helpdesk 3, core 2 |
+| Finance and inventory | spread over 10 and 9 segments |
+| Routes with a response model | 79 |
+| Same method and path registered twice | `GET` and `POST /hospitality/housekeeping`, by `hospitality` and `housekeeping`; the second never runs |
+| Platform files that import an activity's module | 26, of which 18 are in `platform/site` |
+| Module imports missing from the manifest | 23 pairs of modules, at 45 places |
+| Signed-in module routes (889) | 145 check their own module; 355 check that any module of the activity is on; 389 check no module |
+
+Three of these are business problems, not only untidy code:
+
+- **A website order never becomes a sale.** Completing it posts to the books
+  (`accounting/posting/site_orders.py`), but no `sales` row is made, and the sales reports read only `sales`.
+- **One person is two records.** `site_customers` (website accounts) and `customers` (the ERP) are not
+  linked. `storefront_orders.customer_id` holds a website account's id, not a customer's.
+- **Repairs live in the website.** Tickets are `site_maintenance_requests`, in `platform/site`.
+
+## Decision
+
+### D1. A path is module, model, record, action
+```
+/<module>/<model>                        GET list · POST create
+/<module>/<model>/{id}                   GET · PATCH · DELETE (only what may really be deleted)
+/<module>/<model>/{id}/<action>          POST, a verb: archive, confirm, return
+/<module>/<model>/{id}/<lines>           a record's own lines or history
+/<module>/<model>/summary                a read over the whole list
+```
+`POST /inventory/products/{id}/archive` · `GET /finance/safes/{id}/transactions` · `POST /sales/invoices/{id}/return`
+
+- **Module** is the manifest's `id`, with `-` for `_` (`field_service` → `/field-service`).
+- **Model** is the plural name of a record the module owns. A module never serves another module's records.
+- **No `/modules/` prefix.** Ids are already unique. `/modules` stays the module centre's own address.
+- **The platform's engines** aren't modules and keep a short reserved list: `auth`, `account`, `users`,
+  `authz`, `settings`, `print`, `archive`, `notifications`, `billing`, `uploads`, `updater`, `tenants`,
+  `platform`, `ext`. No module may take one of these as its id (none does today).
+- **The import engine** answers under the record's own path: `/inventory/products/import/…`.
+
+The core ERP's new addresses:
+
+| Module | Today | Target |
+|---|---|---|
+| `inventory` | `/products` `/stock` `/categories` `/subcategories` `/brands` `/collections` `/barcodes` `/product-specs` `/site/module-settings/inventory` | `/inventory/products`, `/inventory/stock`, `/inventory/categories`, …, `/inventory/site-settings` |
+| `contacts` | `/customers` `/suppliers` | `/contacts/customers`, `/contacts/suppliers` |
+| `sales` | `/sales` `/invoices` `/site/orders` `/site/delivery` | `/sales/invoices`, `/sales/orders`, `/sales/delivery-zones` |
+| `pos` | `/shifts` `/pos/scan` | `/pos/shifts`, `/pos/scan` |
+| `purchases` | `/purchases` | `/purchases/orders` |
+| `finance` | `/safes` `/wallets` `/expenses` `/expense-vendors` `/financial-categories` `/financial-ledger` `/periods` `/reports/ledger` | `/finance/safes`, `/finance/wallets`, …, `/finance/categories`, `/finance/ledger`, `/finance/periods` |
+| `reporting` | `/reports` `/export` `/admin/overview` | `/reporting/…` |
+| platform | `/permissions/{user_id}` and `/audit-log`, both served by finance today | `/users/{id}/permissions`, `/settings/audit-log` |
+
+### D2. What we take from Odoo
+Sources (Odoo 19): [manifests](https://www.odoo.com/documentation/19.0/developer/reference/backend/module.html),
+[controllers](https://www.odoo.com/documentation/19.0/developer/reference/backend/http.html),
+[JSON-2 API](https://www.odoo.com/documentation/19.0/developer/reference/external_api.html),
+[module layout](https://www.odoo.com/documentation/19.0/contributing/development/coding_guidelines.html).
+
+| Odoo | Mizan | Why |
+|---|---|---|
+| A module is one folder: models, controllers, views, security, data, tests | **Adopt** (we have it, ADR-010) | One owner for each record |
+| `depends`: what a module uses or changes must be named, and loads first | **Adopt, and enforce in CI** | Ours is checked for existence, not against the code |
+| Link modules (`auto_install`): `sale_crm` joins `sale` and `crm`, and neither knows the other | **Adopt the idea, not the extra modules** (D5) | Hooks and events already do this |
+| Paths name the model, then the method: `/json/2/res.partner/search_read` | **Adopt the order**, with the module in front | The address tells you the owner |
+| One generic route that calls any public method of any model | **No** | It rests on Odoo's access rules at model, record and field level. Ours are per route: a permission, a typed request and a tenant filter, each reviewed and swept in CI |
+| Controllers choose any URL, and a module may override another's | **No** | That is how we got 83 segments. Variants and hooks adapt a module |
+| One shared `res.partner` for customers, suppliers and website users | **Adopt "one person"**; customers and suppliers stay two tables | The same person as customer and supplier is rare, and merging them touches every balance |
+
+### D3. A module that isn't installed has no endpoints
+- The loader adds the check when it mounts a module, so no route can forget it. It asks for **that** module.
+  "Any module of the activity" ends: a screen that needs a second module declares it in `dependencies`.
+- The answer is **404** with `code: "module_not_installed"`, not today's 403: for that workspace the address
+  doesn't exist. The app shows the same "turn it on in the module centre" message from the code.
+- Always-on modules pass by definition. Of the modules with no check today, `hr` (26 routes) is one a
+  workspace can really be without; its routes check permissions only.
+
+### D4. Boundaries and target homes
+**Tables keep their names.** What moves is the model class, the service and the routes. Renaming tables would
+cost a migration and gain nothing.
+
+**1. Site building: `site` (platform)**
+
+| | |
+|---|---|
+| Owns | Pages, sections, themes on the site, menus, media, forms, domains and publishing: `site_pages`, `site_page_revisions`, `site_page_draft_snapshots`, `site_media`, `site_media_refs`, `site_form_submissions`, `site_settings` |
+| Leaves | Orders, carts, delivery, customers and repairs (below). Module settings for the site go to their module |
+| Gets from modules | Section types and data providers, registered by each module (ADR-021 D3, D19) |
+| Slices | M1-04 (assembler and providers), M1-38 (the old studio's routes go) |
+
+**2. Sales: `sales`**, one place for website, till and phone orders
+
+| | |
+|---|---|
+| Owns | `sales`, `sale_items`, `sale_payments`; plus `storefront_orders`, `storefront_order_items`, `storefront_coupons`, `site_carts`, `site_delivery_zones`, `site_customer_wishlist_items` |
+| Order | What the customer asked for, with stages. `source`: `website`, `phone` or `till`. Staff enter phone orders on the same screen |
+| Invoice | What was sold (`sales`), with the same `source`. A till sale is an invoice directly |
+| The link | Completing an order creates its invoice through the sales service, so reports, the customer's account and the books take one path. Stock left when the order was accepted, so the invoice must not take it again. Taking a completed order back cancels its invoice. `site_orders` posting stops for new orders; past entries stay as they are. Until accounts are linked (M4-04a), the invoice carries the customer staff pick, or none |
+| Goes away | `general/storefront`: planned, its routes aren't mounted, only its tables are used |
+| Slices | M2-08 (cart), M2-09 (delivery), M2-11 (checkout), M2-13 (ERP screens). **The plan has no slice for the link between order and invoice: this ADR adds M2-20.** It goes before M2-10, which posts order payments to the books; the other way round, that posting is built twice |
+
+**3. Customers: `contacts`**, one record per person
+
+| | |
+|---|---|
+| Owns | `customers`, `suppliers`; plus `site_customers`, `site_customer_codes`, `site_customer_sessions`, `site_customer_addresses` |
+| One person | `customers` is the person. A website account is that person's way to sign in and gets a `customer_id`. Orders get a real `customer_id` too; today's column is renamed to what it is, the account's id |
+| Linking | Only after the visitor proves the phone with a code, and only inside the workspace. One active customer with that phone: link. None: create one (question 3). Several: don't guess, staff choose (question 2). A phone typed at checkout never links by itself |
+| What a link shows | The visitor's orders, repairs and bookings. Never the balance, credit limit or staff notes |
+| Leaves | `customer_payments` and `customer_adjustments` go to `sales`: they settle invoices, and they are why `contacts` imports `sales`, `pos` and `finance` |
+| Slices | M4-04a (accounts and linking), M4-04b (the account page) |
+
+**4. Repairs: `repairs`**, new, in `activities/maintenance/modules/repairs/`
+
+| | |
+|---|---|
+| Owns | `repair_tickets`, `repair_lines`, `repair_quotes`; stage history stays in `record_stage_events` |
+| Needs | `contacts`, `inventory` (parts), `sales` (the invoice on delivery). **Not `site`:** intake, quote, print and delivery all work without one |
+| On a site | The booking, lookup and tracking sections ship with the module, and appear only when a site exists |
+| Replaces | `site_maintenance_requests`, `site_maintenance_lookups`, `/site/maintenance` (trial data is dropped, as the plan says) |
+| Slices | M3-06 (backend), M3-07 (screens), M3-08 (booking), M3-09 (tracking) |
+
+### D5. Dependencies point one way
+1. **Platform code never imports an activity's module** (`app/platform`, `app/framework`, `app/onprem`).
+   The module registers with the platform through a known file in its folder, which the loader collects:
+
+   | File in the module | State | Replaces the import in |
+   |---|---|---|
+   | `router.py`, `listeners.py`, `variants/*/hooks.py` | works today | |
+   | `seed.py` | exists | `framework/demo.py` |
+   | `storefront/provider.py`, `site/sections/` | providers exist, but are listed by hand | `platform/site` (18 files) |
+   | `jobs.py`: scheduled jobs | new | `automation_worker/runner.py` |
+   | `usage.py`: counts for plan limits and alerts | new | `billing/services/plan_gating.py`, `notifications/router.py` |
+   | `ext_records.py`: how `/ext/v1` reads and creates its records | new | `community/ext_api.py` |
+   | event `workspace.created` | new | `tenancy/service.py`, `onprem/setup.py` |
+
+   Three more simply move: the shift and stock print routes to `pos` and `inventory`, and the
+   user–warehouse table to `inventory`. `app/models/registry.py` stays the one place that imports every
+   model, and will be built from the loader. The public website's API is an app, not platform: it may call modules.
+2. **A module imports only what its `dependencies` name.** An activity's variant may also import what its `uses` names.
+3. **No cycles.** Declaring today's 23 missing pairs as they are would create some: `contacts` with `sales`
+   and `finance`, and `finance` with `purchases` and `accounting`. The order is:
+   `contacts`, `finance`, `inventory` → `pos` → `sales` → `repairs`; `purchases` beside `pos`;
+   `accounting` listens to events.
+4. **A module that is always on never imports one that may be off.** The optional one registers with it.
+   `accounting` gives `reporting` its profit figures; `field_service` and `real_estate` give `helpdesk`
+   their job data. This is Odoo's link module without the extra module.
+
+### D6. Response contracts
+- Every route declares a **response model** with named fields (`dict` and `Any` don't count), or a
+  non-JSON response (`HTMLResponse`, a file) or 204.
+- **The frontend's types are generated** from the API's OpenAPI description with `openapi-typescript` (types only) into one
+  checked-in file. CI regenerates it and fails when it differs. Handwritten copies go as each module moves.
+- Order: **sales, inventory, finance**, then the rest with their move. This changes no path, so it can go
+  ahead of a module's move.
+- **Adding a model can change an answer.** Checked on our FastAPI version: `{"total": 12.5, "extra": 1}` becomes
+  `{"total": "12.50"}`, because undeclared fields are dropped and a `Decimal` goes out as text. So each PR compares the JSON
+  before and after on the same data. Money keeps the form its screens read today until they move.
+
+### D7. Moving, one module at a time
+Each move is one PR: new paths, response models, the module's screens on the new paths, the old
+paths as aliases, and the e2e, CSRF, security-sweep and docs entries that name a path.
+
+**Old paths stay as aliases:** the same handler at the old address, hidden from OpenAPI and logged when used.
+They are not redirects: a client may not repeat a `POST` after one. New paths mount before
+aliases, or `/sales/{sale_id}` would catch `/sales/orders`.
+
+**An alias goes when all three are true:** 90 days since the cloud release, at least one on-site release
+has carried both paths, and the cloud log shows no use for 30 days.
+
+| Who may be older than the API | What it calls | How it keeps working |
+|---|---|---|
+| An open tab or till in the cloud | Every ERP path: it runs the old app until it is reloaded | Aliases. `POST /sales` goes last: an old till sends its offline sales there, and a 404 would mark each one as a conflict to settle by hand |
+| Single-device and LAN installs | Their own server. The app and the API update together, in one payload | Aliases cover tabs left open during an update. The desktop window only opens the local server |
+| Those installs, calling the cloud | `POST /installations/check-in` (owner API) | **Frozen.** An install may stay on its version for years |
+| Older desktop apps' updater | `/updater/{target}/{version}`, `/updates` | **Frozen** |
+| Developers' servers | `/ext/v1/*` and the webhooks | **Frozen contract** (ADR-007). Its handlers may read moved models, but paths, fields and event names don't change. A new shape is `/ext/v2` |
+| Scheduler | `/modules/automation/cron/{job}` (server timers and `jobs.yml`) | **Frozen** |
+| Saved links and probes | `/uploads`, `/themes/assets`, `/clinic/media`, `/health`, `/version` | **Frozen** |
+
+The first move PR adds the frozen paths to the CI guard, and a test that pins the fields `/ext/v1` answers.
+
+**Order** (blocks come first, so a module moves when its slice reaches it):
+
+| Step | What | Carried by |
+|---|---|---|
+| 1 | The CI guard (D8) | Next PR, no production code |
+| 2 | The loader's module check (D3), the alias helper, the frozen list | Its own small PR |
+| 3 | Response models for sales, inventory and finance (no path changes) | One PR each |
+| 4 | Inventory | M2-02 |
+| 5 | Sales, with orders and the invoice link | M2-20 first, then M2-08 to M2-11 and M2-13 |
+| 6 | Repairs | M3-06 to M3-09 |
+| 7 | Contacts, with accounts | M4-04a, M4-04b |
+| 8 | Finance, purchases, POS, reporting | No slice carries them. One PR each, finance first |
+
+M5 is the acceptance run and moves nothing. Prototype modules don't move: they are deleted in their own
+lane, or take the new paths when they are finished (`restaurant`, `kitchen_display`).
+
+### D8. CI holds the line
+A test in the required "Unit tests" check fails on:
+1. the same method and path registered twice;
+2. a new top-level segment that isn't the module's id (or the reserved list);
+3. a new route without a response model;
+4. a new import from platform code to an activity's module;
+5. a new import between modules that `dependencies` doesn't name.
+
+Today's violations are in a checked-in baseline that **only shrinks**: a new one fails, and so does a fixed
+one left in the list. It can't see one module reading another's tables in raw SQL; reviews still check that.
+
+## Consequences
+- The path names the module that owns the record. A new module needs no routing decision.
+- For a while each moved module answers at two addresses. The aliases are extra routes to test and remove.
+- The app changes with every move: it has about 790 lines that call the API, in 176 files.
+- Sales reports will include website sales from the day M2-20 ships. Past orders are not converted, so
+  reports for earlier dates don't change.
+
+## Questions for the owner
+1. **Website orders and the plan's invoice limit.** Plans count confirmed sales invoices per month (100 on
+   the trial, 500 on the first paid plan). Once a completed website order is an invoice, should it count?
+   *Proposed: it counts, but reaching the limit never blocks completing an order.*
+2. **Several customers with the same phone.** *Proposed: staff choose which one the account belongs to; nothing links until then.*
+3. **A new customer record when nobody matches.** *Proposed: created at the first order after the code, not at sign-in, so visitors who never buy don't fill the customer list.*
+4. **How long old addresses stay.** *Proposed: 90 days, as in D7.*
