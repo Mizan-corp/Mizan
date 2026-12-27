@@ -46,7 +46,7 @@ a text too long, a number out of range) is a 400 or 409 with an Arabic message, 
 | Who | How |
 |---|---|
 | Workspace users | `Authorization: Bearer <JWT>`; the token's `tid` is the workspace, bound for the request (RLS). Sessions can be revoked (`revoked_tokens`) and end on password change (#77). |
-| Owners | JWT with `scope: owner` (the ERP refuses it, the owner API refuses ERP tokens) |
+| Owners | The httpOnly cookie `__Host-mizan_owner` on the owner API, and `X-CSRF-Token` on writes (no bearer token; SECURITY_STANDARDS §4) |
 | Developers | JWT with `scope: developer`, or a CLI token `mzd_…` (`/developers` only) |
 | Installed modules' servers | Installation token `mzx_…` (`/ext/v1` only; one workspace, its approved scopes) |
 | Scheduler | `CRON_SECRET` in a header (`/…/cron/` routes) |

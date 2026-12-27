@@ -39,11 +39,11 @@ everything, with subdomains only for each workspace and, later, the developer po
   the owners' sign-in on the ERP's `/login`; the ERP now has one address per workspace, so
   that page moved. The ERP's cloud `/login` without a workspace sends owners there.
 - **Sessions per app.** On one origin the website, owner and admin panels share browser
-  storage, so each app keeps its session under its own key (`mizan.session` for the ERP,
-  `mizan.session.owner`). Since E1-12 (2026-12-25), the admin panel keeps none: its session is an
-  httpOnly cookie on `admin-api.` (`docs/SECURITY_STANDARDS.md` §1a). Session handoffs between
-  apps keep using the URL fragment (ADR-003); between the apex and a workspace they are still
-  needed.
+  storage, so each app kept its session under its own key. Since E1-12 (2026-12) the panels keep
+  none there: their sessions are httpOnly cookies on `admin-api.` and `owner-api.`
+  (`docs/SECURITY_STANDARDS.md` §1a and §4), and the website asks the owner API who is signed in.
+  Only the ERP keeps its session (`mizan.session`), on each workspace's own address. Handing a
+  session from the apex to a workspace keeps using the URL fragment (ADR-003).
 - **Links between apps** go through `appUrl()` and `workspaceUrl(slug, path)`
   (`shared/frontend/src/lib/urls.ts`), configured per deployment in `.env.production`.
 - **DNS.** Wildcard certificates on Vercel need Vercel's nameservers, so the domain's DNS

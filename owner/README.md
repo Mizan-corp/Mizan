@@ -14,13 +14,15 @@ subscriptions, payments and invoices. Arabic, right-to-left.
   this panel's sign-in (`/owner/login`, ADR-008); `?next=` brings the owner back to the page
   they wanted.
 - The website knows when an owner is signed in and then shows "Back to your panel" and
-  "Sign out" instead of "Sign in" and "Get started". It keeps its own copy of the session
-  (the apps are on separate domains): saved at signup, and by the app's `/login`, which
-  passes through the website's `/session` on the way here. Signing out on either side
-  signs out of both: the panel's button goes through the website's `/signout?to=login`,
-  the website's goes through this panel's `/signout`.
-- After signup the website hands the new owner over already signed in, and a short
-  interactive tour introduces the panel.
+  "Sign out" instead of "Sign in" and "Get started".
+- **The session** is one httpOnly cookie on the owner API, which no page can read (E1-12,
+  `docs/SECURITY_STANDARDS.md` §4). This panel keeps only its CSRF token, in memory. Sign-in, a
+  password reset and signup get a one-time code and trade it at `POST /account/session`
+  (`frontend/src/lib/session.ts`). The website asks the owner API who is signed in, once a sign-in has
+  left its mark in the browser. Signing out on either side ends the one session: the website's
+  button goes through this panel's `/signout`.
+- After signup the new owner arrives here signed in, and a short interactive tour introduces the
+  panel.
 - **Staff** sign in on their workspace's own page, `/c/<workspace>/login` in the app. Each
   workspace card shows that link. If an employee signs in on `/login` instead, they're sent
   to their workspace's page with their username filled in.

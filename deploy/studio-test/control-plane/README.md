@@ -5,7 +5,7 @@ Test only. Positive owner/platform-admin acceptance remains incomplete.
 The existing Studio/ERP package can be extended with the real owner_api, admin_api and website_api source trees plus their normal auth, CSRF and session dependencies. No special test auth bypass, account elevation or DB schema operation is included.
 
 1. Build frontends with build-frontends.py and the existing isolated origin. It overrides production app/API URLs without editing production env files.
-2. Preserve website SessionRoutes.tsx base-aware session pathname change. Owner login passes through /website/session and returns to /owner/. This was checked offline with a noncredential fixture, not a real owner token.
+2. Preserve website SessionRoutes.tsx base-aware session pathname change. Since E1-12 the owner's session is a cookie on the owner API, so owner login no longer passes through /website/session. This was checked offline with a noncredential fixture, not a real owner token.
 3. Run package-control-plane.py with --base-package, --service-source (repository root containing owner/backend, admin/backend, website/backend), --frontend-builds and a fresh --output. It excludes environment/private CLI metadata and preserves the original Studio/ERP entry bytes.
 4. Review the candidate, then deploy only to the established isolated test project. A protected no-alias candidate can be checked before promotion. Do not relax deployment protection.
 

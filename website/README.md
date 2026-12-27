@@ -11,14 +11,14 @@ self-serve signup with the 3-step onboarding wizard, contact, the legal pages, a
 
 - The API exposes `GET /platform/plans` and `POST /platform/signup` (rate-limited), and the
   developer portal's `/developers/*`. Signup creates the owner account and workspace, seeds
-  sector demo data and returns a token.
-- After onboarding the new owner lands in the **owner panel**, already signed in
-  (`openWithSession` in `system/core/frontend/src/lib/handoff.ts`).
+  sector demo data and returns a one-time code for the owner's session (and an ERP token, which
+  uploads the logo).
+- After onboarding the new owner lands in the **owner panel**, already signed in: the page trades
+  the code at the owner API for the session's httpOnly cookie (`src/lib/ownerSession.ts`).
 - "Sign in" goes to `/login`, which forwards to the owner panel's sign-in (`/owner/login`,
-  ADR-008); owners come back through `/session`
-  here: the website keeps its own copy of the owner's session (`mizan.owner_session`) to
-  show "back to panel" and "sign out" instead of "get started" and "sign in".
-  `/signout` clears it.
+  ADR-008). For a signed-in owner the site shows "back to panel" and "sign out" instead of "get
+  started" and "sign in". It keeps no session: it asks the owner API, and only in a browser where an
+  owner signed in (`mizan_owner_here`), so a visitor's page sends no request with cookies.
 
 ## Public pages, search engines and languages (ADR-016)
 

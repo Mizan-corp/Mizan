@@ -76,8 +76,15 @@ def test_the_website_follows_the_owners_session_and_sign_out_clears_both(page: P
     owner_sign_in(page, workspace["login"], workspace["password"])
     page.wait_for_url(re.compile(rf"^{re.escape(OWNER)}/?$"), timeout=60_000)
 
+    # The session is an httpOnly cookie (E1-12): no page can read it, and none keeps a copy.
+    session = next(c for c in page.context.cookies(OWNER) if c["name"] == "__Host-mizan_owner")
+    assert session["httpOnly"] and session["secure"] and session["sameSite"] == "Strict"
+    readable = "() => document.cookie + JSON.stringify({...localStorage}) + JSON.stringify({...sessionStorage})"
+    assert session["value"] not in page.evaluate(readable)
+
     page.goto(WEBSITE)
     expect(page.get_by_text("العودة إلى لوحتك").first).to_be_visible()
+    assert session["value"] not in page.evaluate(readable)
 
     # Sign out on the website: the panel is signed out too.
     page.get_by_role("button", name="تسجيل الخروج").first.click()

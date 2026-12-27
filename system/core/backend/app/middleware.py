@@ -8,9 +8,10 @@ header/cookie pair can't be forged.
 Requests authenticated by an Authorization header (Bearer) are exempt: they do
 not rely on ambient cookie auth and are not CSRF-forgeable.
 
-The admin panel's session cookie (app/platform/auth/admin_session.py) is the
-exception: its writes carry a token bound to that session instead, whatever
-other headers they have.
+The admin and owner panels' session cookies (app/platform/auth/cookie_session.py)
+are the exception: on the API that declares one (`app.state.cookie_session`), its
+writes carry a token bound to that session instead, whatever other headers they
+have.
 
 The token is stateless — no server-side session store — so it works unchanged
 behind multi-worker/multi-instance deployments.
