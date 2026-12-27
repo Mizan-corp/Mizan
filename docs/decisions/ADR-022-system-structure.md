@@ -89,8 +89,8 @@ Sources (Odoo 19): [manifests](https://www.odoo.com/documentation/19.0/developer
 - The answer is **404** with `code: "module_not_installed"`, not today's 403: for that workspace the address
   doesn't exist. The app shows the same "turn it on in the module centre" message from the code.
 - Always-on modules pass by definition. Of the modules with no check today, a workspace can really be without
-  four. Every route below still checks its permission and sees only its own workspace, so nothing leaks between
-  workspaces; the gap is that switching the module off doesn't switch it off. **Step 2 fixes all four:**
+  three. Every route below still checks its permission and sees only its own workspace, so nothing leaks between
+  workspaces; the gap is that switching the module off doesn't switch it off. **Step 2 fixes all three:**
 
   | Routes | What answers with the module off |
   |---|---|
