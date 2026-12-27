@@ -638,10 +638,11 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
         head.append(Markup('<meta property="og:description" content="{}">\n').format(description))
     if site_name:
         head.append(Markup('<meta property="og:site_name" content="{}">\n').format(site_name))
-    from .render import _font_faces  # the self-hosted faces of today's renderer, until M1-11's list
     theme = themes.known((site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None)
     # Critical CSS stays inline: the font faces, so the fonts start loading with the page.
-    styles = "<style>" + _font_faces("plex-arabic").replace("</", "<\\/") + "</style>\n" + "".join(
+    fonts = "".join(f'<link rel="preload" as="font" type="font/woff2" href="{url}" crossorigin>\n'
+                    for url in themes.preloads(theme, page.lang))
+    styles = fonts + "<style>" + themes.faces(theme) + "</style>\n" + "".join(
         str(Markup('<link rel="stylesheet" href="{}">\n').format(url))
         for url in [stylesheet_url("base"), stylesheet_url(f"theme-{theme}"), *page.css] if url)
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
