@@ -113,8 +113,9 @@ one, a workspace can change to it ([ADR-012](docs/decisions/ADR-012-running-acti
 | **Business activities** | All | All | All | All |
 
 The monthly invoice limit counts confirmed sales invoices only; quotations, drafts, returns,
-cancelled invoices and the sample data don't count. Everything above comes from one file,
-`system/core/backend/app/catalog/plans.json`: billing enforces it and every screen prints it.
+cancelled invoices and the sample data don't count. Reaching it never stops a sale: the owner and
+managers get a notice at 80% and at the limit. Everything above comes from one file,
+`system/core/backend/app/catalog/plans.json`, which billing reads and every screen prints.
 
 ---
 

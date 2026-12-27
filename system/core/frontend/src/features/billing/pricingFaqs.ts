@@ -31,6 +31,12 @@ export const PRICING_FAQS: Faq[] = [
     aEn: "No. You pay for a month or a year in advance and we don't keep your payment method, so nothing renews and there's nothing to cancel: if you don't pay for the next period, it ends with the period you paid for.",
   },
   {
+    qAr: "ماذا يحدث إذا تجاوزت حد فواتير البيع الشهري؟",
+    qEn: "What happens if I pass my plan's monthly sales invoices?",
+    aAr: "لا يتوقف البيع: تُسجَّل كل فاتورة كالمعتاد، على الكاشير ومن المكتب. يصل المالكَ والمديرين تنبيه عند 80% من الحد وعند بلوغه، ليرقّوا الباقة إن كان هذا حجم المبيعات كل شهر. ويبدأ العدّ من جديد أول كل شهر.",
+    aEn: "Sales never stop: every invoice is recorded as usual, at the till and in the back office. The owner and managers get a notice at 80% of the limit and when it's reached, so they can move to a bigger plan if they sell this much every month. The count starts again on the 1st of each month.",
+  },
+  {
     qAr: "ماذا يحدث لبياناتي إذا انتهى الاشتراك؟",
     qEn: "What happens to my data if the subscription ends?",
     aAr: "تصبح مساحة العمل للقراءة فقط حتى التجديد، ولا تُحذف بياناتك، ويمكنك تصديرها من داخل النظام.",

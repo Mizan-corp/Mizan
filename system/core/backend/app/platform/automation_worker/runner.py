@@ -141,6 +141,7 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
     at their reorder point. The nightly timer fires at midnight in Cairo (01:00 in summer), when the
     shop's new day has no sales yet, so the day is the one six hours ago: the day that just ended."""
     from app.activities.general.modules.reporting.service import workspace_day_sales
+    from app.platform.billing.services.invoice_notice import PLANS_PAGE, invoice_limit_state, people
     from app.platform.tenancy.clock import local_date
 
     day = local_date(_now() - datetime.timedelta(hours=6))
@@ -166,14 +167,25 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
         else:
             low_ar, low_en = "لا توجد أصناف وصلت لحد إعادة الطلب.", "No items have reached their reorder point."
 
-        add_notification(
-            db,
-            tenant_id=tenant_id,
-            title=("تقرير الأداء والعمليات اليومي", "Daily performance digest"),
-            body=(f"ملخص يوم {date}: {sales_ar}. {low_ar}", f"{date}: {sales_en}. {low_en}"),
-            type="system",
-            severity="info",
-        )
+        # Near the plan's monthly invoices, those who run the workspace read it in the digest too, and only
+        # they do: that night the digest is each person's own instead of a shared one.
+        plan = await invoice_limit_state(db, tenant_id, day)
+        for user_id, runs in (await people(db, tenant_id) if plan else [(None, False)]):
+            plan_ar = plan_en = ""
+            if runs:
+                used, limit = f"{plan['used']:,}", f"{plan['max']:,}"
+                plan_ar = f" فواتير الشهر في الباقة: {used} من {limit}، والبيع مستمر بعد الحد. ترقية الباقة من صفحة الباقات."
+                plan_en = f" The month's invoices in your plan: {used} of {limit}. Sales carry on past the limit; upgrade from the plans page."
+            add_notification(
+                db,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                title=("تقرير الأداء والعمليات اليومي", "Daily performance digest"),
+                body=(f"ملخص يوم {date}: {sales_ar}. {low_ar}{plan_ar}", f"{date}: {sales_en}. {low_en}{plan_en}"),
+                type="system",
+                severity="info",
+                link=PLANS_PAGE if runs else None,
+            )
 
     await db.commit()
     return {

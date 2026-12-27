@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Dict
 
 from fastapi import HTTPException
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalog.plans import invoice_limit_text
+from app.catalog.plans import UNLIMITED_FROM
 from app.platform.billing.plans import get_plan, get_plan_limits
 from app.platform.tenancy import clock
 from app.activities.general.modules.inventory.models.product import Product
@@ -109,28 +109,29 @@ def month_start() -> datetime:
     return clock.day_start(clock.today().replace(day=1))
 
 
-async def monthly_invoice_count(db: AsyncSession, tenant_id: uuid.UUID) -> int:
-    """Confirmed sales invoices dated this month (the sale's date: a draft or quotation confirmed
-    later keeps the date it was made)."""
-    stmt = select(func.count(Sale.id)).where(Sale.tenant_id == tenant_id, counted_invoice(),
-                                             Sale.created_at >= month_start())
+async def monthly_invoice_count(db: AsyncSession, tenant_id: uuid.UUID, day: date | None = None) -> int:
+    """Confirmed sales invoices dated this month, or the month of `day` (the sale's date: a draft or
+    quotation confirmed later keeps the date it was made)."""
+    stmt = select(func.count(Sale.id)).where(Sale.tenant_id == tenant_id, counted_invoice())
+    if day is None:
+        stmt = stmt.where(Sale.created_at >= month_start())
+    else:
+        first = day.replace(day=1)
+        stmt = stmt.where(Sale.created_at >= clock.day_start(first),
+                          Sale.created_at < clock.day_start((first + timedelta(days=32)).replace(day=1)))
     return (await db.execute(stmt)).scalar() or 0
 
 
-async def check_sales_volume_limit(db: AsyncSession, tenant_id: uuid.UUID) -> None:
-    """Refuse a new confirmed sales invoice once the month's limit is reached. Called before a
-    sale is made confirmed (a new sale, or a draft or quotation being confirmed); saving a draft
-    or a quotation, and returns, are never limited."""
-    tenant = await check_tenant_active_and_writable(db, tenant_id)
-    max_sales = get_plan_limits(tenant.plan)["max_monthly_sales"]
-    used = await monthly_invoice_count(db, tenant_id)
-    if used >= max_sales:
-        counts, rule = invoice_limit_text("ar")
-        raise HTTPException(
-            status_code=403,
-            detail=f"وصلت إلى حد {counts} الشهري في باقتك ({used}/{max_sales}). {rule} "
-                   "يمكنك حفظ الفاتورة كمسودة، أو ترقية باقتك من لوحة المالك.",
-        )
+INVOICE_NOTICE_FROM = 80  # percent of the month's invoices
+
+
+def invoice_limit_level(used: int, limit: int) -> str | None:
+    """"near" from 80% of the plan's monthly invoices, "reached" at the limit; None below that, and on a
+    plan whose invoices are unlimited. It never stops a sale: it is what those who run the workspace
+    are told (invoice_notice.py)."""
+    if not limit or limit >= UNLIMITED_FROM["max_monthly_sales"] or used * 100 < limit * INVOICE_NOTICE_FROM:
+        return None
+    return "reached" if used >= limit else "near"
 
 
 async def get_tenant_limits_and_usage(db: AsyncSession, tenant_id: uuid.UUID) -> Dict[str, Any]:
@@ -218,6 +219,7 @@ async def get_tenant_limits_and_usage(db: AsyncSession, tenant_id: uuid.UUID) ->
                 "used": monthly_sales_count,
                 "max": limits["max_monthly_sales"],
                 "percentage": round(min(100.0, (monthly_sales_count / limits["max_monthly_sales"]) * 100), 1) if limits["max_monthly_sales"] else 0,
+                "notice": invoice_limit_level(monthly_sales_count, limits["max_monthly_sales"]),
             },
             "storage_mb": {
                 "used": round(products_count * 0.5 + 50.0, 1),

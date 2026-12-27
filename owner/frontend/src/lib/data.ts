@@ -78,6 +78,8 @@ export interface Quota {
   used: number;
   max: number;
   percentage: number;
+  /** The month's invoices only: from 80% of the plan's, and at them. */
+  notice?: "near" | "reached" | null;
 }
 
 export interface Invoice {

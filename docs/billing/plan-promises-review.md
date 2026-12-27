@@ -5,12 +5,15 @@ Source of every plan fact: `system/core/backend/app/catalog/plans.json` (one pla
 Checked against `origin/master` on 24 December 2026.
 
 The pricing, landing and signup pages, the owner panel and the admin panel all print the
-features listed in `plans.json`. Billing enforces only the numeric limits
-(`max_users`, `max_branches`, `max_monthly_sales`, `max_storage_mb`). Every other line is copy.
+features listed in `plans.json`. Billing enforces only three numeric limits (`max_users`,
+`max_branches`, `max_storage_mb`). The monthly invoices (`max_monthly_sales`) never stop a sale: the
+owner and managers get a notice at 80% and at the limit. Every other line is copy.
 This file lists the lines that are not backed by code, or that disagree with what the product
 does, so each one can be kept, built, reworded or removed.
 
-## Enforced (no action needed)
+## Backed by code (no action needed)
+
+The invoices are counted and told, never enforced (27 December 2026); the rest is enforced.
 
 | Plan | Limit | Where it is enforced |
 | --- | --- | --- |
