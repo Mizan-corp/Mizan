@@ -68,6 +68,7 @@ UI = {
     "read_more": {"ar": "اقرأ المزيد", "en": "Read more"},
     "read_less": {"ar": "اقرأ أقل", "en": "Read less"},
     "was": {"ar": "بدلًا من", "en": "Was"},
+    "close": {"ar": "إغلاق", "en": "Close"},
     "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
 }
 _TAG = re.compile(r"<[^>]*>")

@@ -1,0 +1,60 @@
+/* What opens over the page (ADR-021 D9, PLAN M1-16), served with the base. The runtime's `overlay`
+   module sets `data-mz-as` (the preset at this width) and `data-open`; the rules below animate both
+   ways. Where a browser can, `overlay` and `display` keep a closed dialog on screen until it has left;
+   elsewhere the module waits for the transition before closing it. The theme sets the durations, and
+   --mz-motion is 0 in one without motion. */
+/* The scrollbar's place is kept, so the page never jumps; while it is locked, that strip takes the
+   colour beside it: the dimmed page's, or the overlay's own (--mz-edge) when it covers the page. */
+html{scrollbar-gutter:stable;transition:background-color var(--mz-dur-base) ease}
+html[data-overlay]{overflow:hidden;background-color:var(--mz-edge,color-mix(in srgb,var(--mz-ink) 60%,var(--mz-bg)))}
+.mz-ov{--mz-ov-time:var(--mz-dur-sheet);position:fixed;margin:0;padding:0;border:0;inline-size:100%;max-inline-size:100%;block-size:auto;max-block-size:100dvh;overflow:hidden;background:var(--mz-bg);color:var(--mz-fg);transition:opacity var(--mz-ov-time) var(--mz-ease),translate var(--mz-ov-time) var(--mz-ease),scale var(--mz-ov-time) var(--mz-ease);transition:opacity var(--mz-ov-time) var(--mz-ease),translate var(--mz-ov-time) var(--mz-ease),scale var(--mz-ov-time) var(--mz-ease),overlay var(--mz-ov-time) allow-discrete,display var(--mz-ov-time) allow-discrete}
+.mz-ov[open]{display:flex;flex-direction:column}
+.mz-ov::backdrop{background:rgb(0 0 0 / .55);background:color-mix(in srgb,var(--mz-ink,#000) 60%,transparent);opacity:0;transition:opacity var(--mz-dur-base,250ms) ease;transition:opacity var(--mz-dur-base,250ms) ease,overlay var(--mz-dur-base,250ms) allow-discrete,display var(--mz-dur-base,250ms) allow-discrete}
+.mz-ov[data-open]::backdrop{opacity:1}
+.mz-ov-head{display:flex;align-items:center;justify-content:space-between;gap:var(--mz-gap-s);flex:none;padding:max(var(--mz-gap-xs),env(safe-area-inset-top)) var(--mz-gap-m) var(--mz-gap-xs);border-block-end:1px solid var(--mz-border)}
+.mz-ov-title{font-size:var(--mz-text-h3)}
+.mz-ov-close{display:inline-flex;align-items:center;justify-content:center;flex:none;inline-size:44px;block-size:44px;margin-inline-end:-10px;border-radius:var(--mz-radius-button);color:var(--mz-heading);transition:background-color var(--mz-dur-fast) var(--mz-ease)}
+.mz-ov-close:hover{background:var(--mz-surface-2)}
+.mz-ov-close svg{inline-size:22px;block-size:22px}
+.mz-ov-body{flex:1 1 auto;min-block-size:0;overflow-y:auto;overscroll-behavior:contain;padding:var(--mz-gap-m);padding-block-end:max(var(--mz-gap-m),env(safe-area-inset-bottom))}
+
+/* a panel from the inline end, or the start with data-mz-side="start" */
+.mz-ov[data-mz-as=side-drawer]{--mz-ov-from:100%;inset-block:0;inset-inline:auto 0;inline-size:min(26rem,100vw);block-size:100dvh;box-shadow:0 0 60px -20px rgb(0 0 0 / .6);translate:var(--mz-ov-from) 0}
+[dir=rtl] .mz-ov[data-mz-as=side-drawer],[dir=ltr] .mz-ov[data-mz-as=side-drawer][data-mz-side=start]{--mz-ov-from:-100%}
+[dir=rtl] .mz-ov[data-mz-as=side-drawer][data-mz-side=start]{--mz-ov-from:100%}
+.mz-ov[data-mz-as=side-drawer][data-mz-side=start]{inset-inline:0 auto}
+
+.mz-ov[data-mz-as=bottom-sheet]{inset:auto 0 0;margin-inline:auto;max-inline-size:min(100%,48rem);max-block-size:min(88dvh,44rem);border-radius:var(--mz-radius-sheet) var(--mz-radius-sheet) 0 0;box-shadow:0 -30px 60px -30px rgb(0 0 0 / .5);translate:0 100%}
+
+.mz-ov:is([data-mz-as=full-screen],[data-mz-as=menu-stagger],[data-mz-as=lightbox]){inset:0;block-size:100dvh;opacity:0}
+.mz-ov[data-mz-as=full-screen]{--mz-ov-time:calc(var(--mz-motion) * 220ms);translate:0 12px}
+.mz-ov[data-mz-as=lightbox]{--mz-ov-time:calc(var(--mz-motion) * 220ms);scale:.97}
+
+/* the sheet drops 8 px while its links rise one after another; on the way out they leave with it */
+.mz-ov[data-mz-as=menu-stagger]{--mz-ov-time:calc(var(--mz-motion) * 260ms);translate:0 -8px}
+.mz-ov[data-mz-as=menu-stagger] [data-mz-item]{opacity:0;translate:0 18px;transition:opacity 0s calc(var(--mz-motion) * 260ms),translate 0s calc(var(--mz-motion) * 260ms)}
+.mz-ov[data-mz-as=menu-stagger][data-open] [data-mz-item]{opacity:1;translate:none;transition:opacity calc(var(--mz-motion) * 600ms) var(--mz-ease),translate calc(var(--mz-motion) * 600ms) var(--mz-ease);transition-delay:calc(var(--mz-motion) * (40ms + var(--mz-i,0) * 45ms))}
+
+.mz-ov[data-mz-as][data-open]{opacity:1;translate:none;scale:none}
+
+/* a menu beside its opener, whose wrapper is the positioned one */
+.mz-drop{position:absolute;z-index:40;inset-block-start:100%;inset-inline-start:0;min-inline-size:14rem;max-inline-size:min(24rem,calc(100vw - 2 * var(--mz-gutter)));padding:var(--mz-gap-xs);border:1px solid var(--mz-border);border-radius:var(--mz-radius-card);background:var(--mz-bg);color:var(--mz-fg);box-shadow:var(--mz-shadow-raised);opacity:0;translate:0 -8px;transition:opacity var(--mz-dur-fast) var(--mz-ease),translate var(--mz-dur-base) var(--mz-ease)}
+.mz-drop[data-open]{opacity:1;translate:none}
+
+/* messages, above whatever bar the page has at its bottom (--mz-bar-h) */
+.mz-toasts{position:fixed;inset:auto 0 calc(1.25rem + var(--mz-bar-h,0px) + env(safe-area-inset-bottom));z-index:70;display:flex;flex-direction:column;align-items:center;gap:var(--mz-gap-xs);inline-size:auto;block-size:auto;max-inline-size:none;margin:0;padding:0 var(--mz-gap-m);border:0;background:none;color:inherit;overflow:visible;pointer-events:none}
+.mz-toast{display:flex;align-items:center;gap:var(--mz-gap-s);inline-size:min(28rem,100%);min-block-size:3.25rem;padding:.25rem var(--mz-gap-m);border-radius:var(--mz-radius-card);font-weight:600;box-shadow:0 0 0 1px var(--mz-border),var(--mz-shadow-raised);pointer-events:auto;opacity:0;translate:0 14px;transition:opacity calc(var(--mz-motion) * 250ms) ease,translate calc(var(--mz-motion) * 400ms) var(--mz-ease)}
+.mz-toast[data-open]{opacity:1;translate:none}
+.mz-toast-text{flex:1;padding-block:.5rem}
+.mz-toast-action{display:inline-flex;align-items:center;min-block-size:44px;padding-inline:var(--mz-gap-xs);text-underline-offset:.2em}
+
+/* less motion: everything fades in place */
+@media (prefers-reduced-motion:reduce){
+.mz-ov.mz-ov,.mz-drop.mz-drop,.mz-toasts .mz-toast{translate:none!important;scale:none!important;opacity:0;transition-duration:calc(var(--mz-motion) * 150ms)!important}
+.mz-ov.mz-ov[data-open],.mz-drop.mz-drop[data-open],.mz-toasts .mz-toast[data-open]{opacity:1}
+.mz-ov.mz-ov [data-mz-item]{opacity:1;translate:none;transition-delay:0s!important}
+}
+
+/* without the module an opener is a link to the overlay, which then covers the page */
+html:not([data-mz-overlays]) .mz-ov:target{display:flex;flex-direction:column;inset:0;z-index:90;block-size:100dvh}
+html:not([data-mz-overlays]) .mz-drop[hidden]:target{display:block;opacity:1;translate:none}

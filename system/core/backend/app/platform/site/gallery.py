@@ -6,7 +6,7 @@ entry at a time. Development only: the website API answers /_dev/sections outsid
 - `frame()` is a real schema-2 page drawn by the page assembler, so it links the same stylesheets
   and runtime modules as a visitor's page and is served under the same CSP. Each entry has a label
   and the anchor `<type>--<variant>--<state>`; `only` draws one entry alone. Before the first entry it
-  shows the theme's surfaces, each with the contrast its colours have on it (tokens.SURFACE_PAIRS).
+  has an opener for each overlay preset, and the theme's surfaces, each with the contrast its colours have on it (tokens.SURFACE_PAIRS).
 - `page()` is the reviewer's page around it: links that switch theme, language and width (no
   script), the list of entries, and the frame at the chosen width, since a section's layout follows
   the width of the viewport it is drawn in.
@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 
 from markupsafe import Markup
 
-from .assemble import PageRender, direction, render_page
+from .assemble import PageRender, direction, environment, render_page
 from .sections.declare import SectionType
 from .sections.validate import upgrade_section
 from .site_document import THEMES
@@ -98,6 +98,33 @@ def _contrasts(theme: str) -> str:
     return str(Markup("").join(rows))
 
 
+_OVERLAYS = """
+{% from "partials/overlay.html" import overlay with context %}
+{% set ar = P.lang == "ar" %}
+{% set presets = [("side-drawer", "bottom-sheet"), ("bottom-sheet", None), ("full-screen", None), ("menu-stagger", None), ("lightbox", None)] %}
+<div class="mz-wrap" id="overlays" style="padding-block:1rem"><p><strong>{{ "ما يُفتح فوق الصفحة" if ar else "What opens over the page" }}</strong></p>
+<p class="mz-actions" style="margin:0">
+{%- for preset, phone in presets %}
+<a class="mz-link mz-link--secondary" href="#ov-{{ preset }}" data-mz-open="ov-{{ preset }}" dir="ltr">{{ preset }}</a>
+{%- endfor %}
+<span style="position:relative"><a class="mz-link mz-link--secondary" href="#ov-dropdown" data-mz-open="ov-dropdown" dir="ltr">dropdown</a>
+<span class="mz-drop" id="ov-dropdown" data-mz-overlay="dropdown" hidden>
+{%- for i in range(1, 4) %}<a href="#mz-main" style="display:block;padding:.6rem .75rem">{{ "رابط" if ar else "Link" }} {{ i }}</a>{% endfor %}</span></span></p></div>
+{%- for preset, phone in presets %}
+{% call overlay("ov-" ~ preset, preset, preset, phone=phone, surface="ink" if preset in ("menu-stagger", "lightbox") else "default") %}
+{%- for i in range(1, 9) %}<p data-mz-item style="margin:0;padding-block:.7rem;border-block-end:1px solid var(--mz-border)"><a href="#mz-main">{{ "سطر للتجربة رقم" if ar else "Example line" }} {{ i }}</a></p>{% endfor %}
+<p class="mz-actions"><a class="mz-link mz-link--primary" href="#ov-bottom-sheet" data-mz-open="ov-bottom-sheet" dir="ltr">bottom-sheet</a></p>
+{% endcall %}
+{%- endfor %}
+"""
+
+
+def _overlays(page: PageRender) -> str:
+    """An opener for each overlay preset with example lines in it (PLAN M1-16)."""
+    page.runtime.add("overlay")
+    return environment().from_string(_OVERLAYS).render(P=page)
+
+
 def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str = "ar",
           only: str | None = None) -> str:
     """The gallery page in `lang` under `theme`: every drawable entry, or the one named `only`
@@ -114,15 +141,15 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
             'var(--mz-border);font-size:.8125rem;color:var(--mz-muted)">{}</div>')
             .format(entry.anchor, _label(types[entry.type], entry, lang)))
 
-    if only is None:
-        first = drawn[0].section["id"] if drawn else None
-        entry_caption, table = caption, _contrasts(theme)
-
-        def caption(section: dict) -> str:  # the theme's surfaces come before the first entry
-            return (table if section["id"] == first else "") + entry_caption(section)
-
     page = PageRender(lang=lang, languages=LANGUAGES, path=FRAME_PATH + "?" + _query(theme=theme, only=only),
                       served=None, contacts=CONTACTS)
+    if only is None:
+        first = drawn[0].section["id"] if drawn else None
+        entry_caption, before = caption, _overlays(page) + _contrasts(theme)
+
+        def caption(section: dict) -> str:  # the overlays and the theme's surfaces come before the first entry
+            return (before if section["id"] == first else "") + entry_caption(section)
+
     doc = {"schema": 2, "kind": "page", "sections": [e.section for e in drawn]}
     site = {"theme": {"id": theme, "overrides": {}}, "identity": {"name": NAME}}
     return render_page(doc, page, types=types, title=NAME, site=site, caption=caption)

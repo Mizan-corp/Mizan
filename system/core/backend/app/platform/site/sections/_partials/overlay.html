@@ -1,0 +1,14 @@
+{#- The frame of anything that opens over the page (ADR-021 D9; the runtime's `overlay` module and
+    `_overlay.css`): the dialog, its title and its close control around the caller's content. Open it
+    with `<a href="#{{ id }}" data-mz-open="{{ id }}">`; a variant that uses it names `overlay` in its
+    `runtime`. `preset`: side-drawer, bottom-sheet, full-screen, menu-stagger or lightbox; `phone`: the
+    preset below 768 px, when it is another one; `side`: end (the default) or start, for a drawer.
+    `[data-mz-item]` marks what menu-stagger brings in one after another. -#}
+{% macro overlay(id, title, preset, phone=None, side=None, surface="default") -%}
+<dialog class="mz-ov mz-surface-{{ surface }}" id="{{ id }}" data-mz-overlay="{{ preset }}"
+{%- if phone %} data-mz-phone="{{ phone }}"{% endif %}{% if side %} data-mz-side="{{ side }}"{% endif %} data-lenis-prevent aria-labelledby="{{ id }}-title">
+<div class="mz-ov-head"><h2 class="mz-ov-title" id="{{ id }}-title">{{ title }}</h2>
+<a class="mz-ov-close" href="#mz-main" data-mz-close aria-label="{{ ui("close") }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a></div>
+<div class="mz-ov-body">{{ caller() }}</div>
+</dialog>
+{%- endmacro %}

@@ -67,6 +67,22 @@ class FrameTests(unittest.TestCase):
                     self.assertEqual(re.findall(r'<script(?![^>]*\ssrc=)[^>]*>', html), [], 'no inline script')
                     self.assertIn('<meta name="robots" content="noindex">', html)
 
+    def test_an_opener_for_every_overlay_preset(self):
+        for lang in ('ar', 'en'):
+            html = gallery.frame(types(), lang=lang)
+            self.assertRegex(html, r'<html [^>]*data-mz-runtime="[^"]*overlay')
+            dialogs = re.findall(r'<dialog ([^>]*)>', html)
+            self.assertEqual([re.search(r'data-mz-overlay="([^"]+)"', d).group(1) for d in dialogs],
+                             ['side-drawer', 'bottom-sheet', 'full-screen', 'menu-stagger', 'lightbox'])
+            for attrs in dialogs:
+                id_ = re.search(r'id="([^"]+)"', attrs).group(1)
+                self.assertNotIn(' open', attrs)  # closed until its opener or its address asks for it
+                self.assertIn(f'aria-labelledby="{id_}-title"', attrs)
+                self.assertIn(f'<h2 class="mz-ov-title" id="{id_}-title">', html)
+                self.assertIn(f'href="#{id_}" data-mz-open="{id_}"', html)
+            self.assertEqual(html.count('data-mz-close aria-label="' + {'ar': 'إغلاق', 'en': 'Close'}[lang] + '"'), len(dialogs))
+            self.assertIn('id="ov-dropdown" data-mz-overlay="dropdown" hidden', html)
+
     def test_one_entry_alone(self):
         html = gallery.frame(types(), lang='en', only='faq--accordion--ready')
         self.assertEqual(html.count('<section '), 1)
