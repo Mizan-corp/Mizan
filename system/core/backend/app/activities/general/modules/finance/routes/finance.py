@@ -64,9 +64,9 @@ async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     if not await db.scalar(text("SELECT 1 FROM financial_categories WHERE id = :id FOR UPDATE"), {"id": cat_id}):
         raise NotFoundError(CATEGORY_NOT_FOUND)
     used = await db.scalar(text("""
-        SELECT EXISTS (SELECT 1 FROM expenses WHERE category_id = :id)
-            OR EXISTS (SELECT 1 FROM drawer_transactions WHERE category_id = :id)
-    """), {"id": cat_id})
+        SELECT EXISTS (SELECT 1 FROM expenses WHERE tenant_id = :tid AND category_id = :id)
+            OR EXISTS (SELECT 1 FROM drawer_transactions WHERE tenant_id = :tid AND category_id = :id)
+    """), {"tid": bound_tenant_id(), "id": cat_id})
     stop = text("UPDATE financial_categories SET is_active = false, updated_at = now() WHERE id = :id")
     if used:
         await db.execute(stop, {"id": cat_id})
@@ -155,11 +155,11 @@ async def financial_ledger(
         LEFT JOIN financial_categories fc ON dt.category_id = fc.id
         LEFT JOIN warehouses w ON s.warehouse_id = w.id
         LEFT JOIN users u ON dt.created_by = u.id
-        WHERE dt.created_at >= :start AND dt.created_at < :end
+        WHERE dt.tenant_id = :tid AND dt.created_at >= :start AND dt.created_at < :end
         AND dt.type IN ('expense', 'deposit', 'withdrawal')
         AND dt.cancelled_at IS NULL
     """
-    params = {'start': start, 'end': end}
+    params = {'tid': bound_tenant_id(), 'start': start, 'end': end}
     if branches is not None:
         q += " AND s.warehouse_id = ANY(:whs)"
         params['whs'] = branches
@@ -221,7 +221,7 @@ async def get_audit_log(
     _=Depends(require_perm("admin"))
 ):
     conditions = ["1=1"]
-    params: dict = {"limit": limit}
+    params: dict = {"tid": bound_tenant_id(), "limit": limit}
     if entity_type:
         conditions.append("entity_type = :etype")
         params["etype"] = entity_type
@@ -232,7 +232,7 @@ async def get_audit_log(
         SELECT al.*, u.full_name as user_display
         FROM audit_log al
         LEFT JOIN users u ON u.id = al.user_id
-        WHERE {' AND '.join(conditions)}
+        WHERE al.tenant_id = :tid AND {' AND '.join(conditions)}
         ORDER BY al.created_at DESC LIMIT :limit
     """), params)
     return [dict(r._mapping) for r in rows.fetchall()]

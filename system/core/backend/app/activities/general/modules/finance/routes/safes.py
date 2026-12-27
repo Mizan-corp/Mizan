@@ -13,6 +13,7 @@ from app.platform.auth.models.user import User
 from app.activities.general.modules.finance.schemas.safe import SafeCreate, SafeDepositCreate, SafeTransferCreate, SafeUpdate, SafeWithdrawCreate
 from app.activities.general.modules.finance.services import safes as safes_service
 from app.activities.general.modules.finance.services.access import require_finance_manager, sees_balances
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/safes", tags=["safes"])
 
@@ -134,6 +135,6 @@ async def safe_history(safe_id: uuid.UUID, limit: int = Query(100, ge=1, le=500)
         raise HTTPException(404, "الخزنة غير موجودة")
     rows = await db.execute(text("""
         SELECT st.*, u.full_name AS user_name FROM safe_transactions st LEFT JOIN users u ON u.id = st.created_by
-        WHERE st.safe_id = :id ORDER BY st.created_at DESC, st.id DESC LIMIT :lim OFFSET :off
-    """), {"id": safe_id, "lim": limit, "off": offset})
+        WHERE st.tenant_id = :tid AND st.safe_id = :id ORDER BY st.created_at DESC, st.id DESC LIMIT :lim OFFSET :off
+    """), {"tid": bound_tenant_id(), "id": safe_id, "lim": limit, "off": offset})
     return [dict(r._mapping) for r in rows.fetchall()]

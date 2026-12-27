@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_print_user
 from app.platform.tenancy import clock
+from app.platform.tenancy.context import bound_tenant_id
 
 from . import _make_pdf, PaperSize, ar_egp, ar_num, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of, top_band, wrap
 
@@ -100,8 +101,8 @@ async def print_sale(sale_id: uuid.UUID,
     items_row = await db.execute(text("""
         SELECT si.*, p.name as product_name, p.unit
         FROM sale_items si JOIN products p ON p.id = si.product_id
-        WHERE si.sale_id = :id ORDER BY si.id
-    """), {"id": sale_id})
+        WHERE si.tenant_id = :tid AND si.sale_id = :id ORDER BY si.id
+    """), {"tid": bound_tenant_id(), "id": sale_id})
     items = [dict(r._mapping) for r in items_row.fetchall()]
     line_fields, sale_fields = await _field_labels(db)
     sale_extra = _extra_text(sale.get("extra"), sale_fields)

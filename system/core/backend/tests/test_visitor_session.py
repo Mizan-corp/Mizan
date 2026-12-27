@@ -18,6 +18,7 @@ os.environ.setdefault("SECRET_KEY", "offline-test-not-used-for-signing")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.platform.site import visitor_session
+from app.platform.tenancy.context import current_tenant_id
 
 NOW = datetime.now(timezone.utc)
 
@@ -36,6 +37,21 @@ def row(last_seen):
 
 
 class ReadVisitorTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tid = uuid.uuid4()
+        self._bound = current_tenant_id.set(self.tid)  # the routes bind the site's workspace first
+
+    async def asyncTearDown(self):
+        current_tenant_id.reset(self._bound)
+
+    async def test_with_no_workspace_bound_it_raises_instead_of_signing_the_visitor_out(self):
+        # tenant_id = NULL would match no row: every signed-in visitor would silently be nobody.
+        current_tenant_id.set(None)
+        db = db_first(row(NOW))
+        with self.assertRaisesRegex(RuntimeError, "needs a bound workspace"):
+            await visitor_session.read_visitor(db, "tok")
+        db.execute.assert_not_called()
+
     async def test_no_token_is_nobody_and_no_query(self):
         db = db_first(None)
         visitor, wrote = await visitor_session.read_visitor(db, None)
@@ -61,6 +77,8 @@ class ReadVisitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("expires_at > now()", query[0].text)
         # The lookup uses the hash of the token, never the token itself.
         self.assertEqual(query[1]["h"], hashlib.sha256(b"tok").hexdigest())
+        self.assertIn("s.tenant_id = :tid", query[0].text)
+        self.assertEqual(query[1]["tid"], self.tid)
 
     async def test_an_unknown_or_expired_token_is_nobody(self):
         db = db_first(None)

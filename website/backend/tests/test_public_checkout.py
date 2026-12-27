@@ -512,6 +512,17 @@ class CheckoutPrefillTests(unittest.IsolatedAsyncioTestCase):
     """D8: the signed-in visitor's default address is what the checkout form is
     prefilled with, and nothing else is."""
 
+    async def asyncSetUp(self):
+        from app.platform.tenancy.context import current_tenant_id
+
+        self.tid = uuid.uuid4()
+        self._bound = current_tenant_id.set(self.tid)  # the page binds the site's workspace first
+
+    async def asyncTearDown(self):
+        from app.platform.tenancy.context import current_tenant_id
+
+        current_tenant_id.reset(self._bound)
+
     def _db(self, row):
         db = AsyncMock()
         out = AsyncMock()
@@ -529,6 +540,8 @@ class CheckoutPrefillTests(unittest.IsolatedAsyncioTestCase):
         sql = db.execute.await_args.args[0].text
         self.assertIn("customer_id = :c", sql)
         self.assertIn("is_default", sql)
+        self.assertIn("tenant_id = :tid", sql)
+        self.assertEqual(db.execute.await_args.args[1]["tid"], self.tid)
 
     async def test_no_default_address_prefills_nothing(self):
         self.assertIsNone(await pp._checkout_prefill(self._db(None), uuid.uuid4()))

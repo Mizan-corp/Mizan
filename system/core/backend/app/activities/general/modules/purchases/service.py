@@ -36,12 +36,13 @@ async def get_purchase_suggestions(db: AsyncSession) -> list[dict[str, Any]]:
         SELECT p.id, p.name, p.barcode AS sku, p.cost_price, p.reorder_point, p.reorder_qty,
                COALESCE(b.qty, 0) AS total_stock, p.unit
         FROM products p
-        LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances GROUP BY product_id) b ON b.product_id = p.id
-        WHERE p.is_active AND p.reorder_point > 0 AND p.stock_status = 'tracked'
+        LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :tid GROUP BY product_id) b
+               ON b.product_id = p.id
+        WHERE p.tenant_id = :tid AND p.is_active AND p.reorder_point > 0 AND p.stock_status = 'tracked'
           AND COALESCE(b.qty, 0) <= p.reorder_point
         ORDER BY total_stock ASC, p.name
         LIMIT :lim
-    """), {"lim": SUGGESTIONS_LIMIT})
+    """), {"tid": bound_tenant_id(), "lim": SUGGESTIONS_LIMIT})
     return [dict(r._mapping) for r in rows.fetchall()]
 
 
@@ -105,7 +106,7 @@ def _status(po) -> str:
 
 async def list_purchases(db: AsyncSession, page: int = 1, page_size: int = 50, status: str | None = None,
                          supplier_id: uuid.UUID | None = None, search: str | None = None) -> Page:
-    where, params = ["1=1"], {}
+    where, params = ["1=1"], {"tid": bound_tenant_id()}
     if status:
         where.append("po.status = CAST(:status AS po_status_enum)")
         params["status"] = status
@@ -120,7 +121,7 @@ async def list_purchases(db: AsyncSession, page: int = 1, page_size: int = 50, s
         LEFT JOIN suppliers s ON s.id = po.supplier_id
         LEFT JOIN warehouses w ON w.id = po.warehouse_id
         LEFT JOIN users u ON u.id = po.created_by
-        WHERE """ + " AND ".join(where)
+        WHERE po.tenant_id = :tid AND """ + " AND ".join(where)
     total = (await db.execute(text("SELECT COUNT(*) " + base_sql), params)).scalar()
     rows = await db.execute(text("""
         SELECT po.*, s.name as supplier_name, w.name as warehouse_name,
@@ -155,35 +156,35 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
                GREATEST(poi.qty_ordered - COALESCE(poi.qty_received, 0), 0) AS qty_remaining
         FROM purchase_order_items poi
         JOIN products p ON p.id = poi.product_id
-        WHERE poi.po_id = :po_id
+        WHERE poi.tenant_id = :tid AND poi.po_id = :po_id
         ORDER BY p.name, poi.id
-    """), {"po_id": po_id})
+    """), {"tid": bound_tenant_id(), "po_id": po_id})
     receipts = (await db.execute(text("""
         SELECT r.*, u.full_name AS created_by_name, sf.name AS safe_name, pw.name AS wallet_name
         FROM purchase_receipts r
         LEFT JOIN users u ON u.id = r.created_by
         LEFT JOIN safes sf ON sf.id = r.safe_id
         LEFT JOIN payment_wallets pw ON pw.id = r.wallet_id
-        WHERE r.po_id = :po ORDER BY r.seq
-    """), {"po": po_id})).mappings().all()
+        WHERE r.tenant_id = :tid AND r.po_id = :po ORDER BY r.seq
+    """), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()
     lines = (await db.execute(text("""
         SELECT ri.*, p.name AS product_name FROM purchase_receipt_items ri JOIN products p ON p.id = ri.product_id
-        WHERE ri.receipt_id = ANY(:ids) ORDER BY p.name
-    """), {"ids": [r["id"] for r in receipts]})).mappings().all()
+        WHERE ri.tenant_id = :tid AND ri.receipt_id = ANY(:ids) ORDER BY p.name
+    """), {"tid": bound_tenant_id(), "ids": [r["id"] for r in receipts]})).mappings().all()
     payments = (await db.execute(text("""
         SELECT st.id, st.type, st.amount, st.reference_doc, st.notes, st.method, st.created_at,
                sf.name AS safe_name, pw.name AS wallet_name
         FROM supplier_transactions st
         LEFT JOIN safes sf ON sf.id = st.safe_id
         LEFT JOIN payment_wallets pw ON pw.id = st.wallet_id
-        WHERE st.purchase_id = :po ORDER BY st.created_at, st.id
-    """), {"po": po_id})).mappings().all()
+        WHERE st.tenant_id = :tid AND st.purchase_id = :po ORDER BY st.created_at, st.id
+    """), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()
     returns = (await db.execute(text("""
         SELECT r.id, r.return_number, r.total, r.tax_amount, r.refund_amount, r.notes, r.created_at,
                u.full_name AS created_by_name
         FROM purchase_returns r LEFT JOIN users u ON u.id = r.created_by
-        WHERE r.po_id = :po ORDER BY r.created_at
-    """), {"po": po_id})).mappings().all()
+        WHERE r.tenant_id = :tid AND r.po_id = :po ORDER BY r.created_at
+    """), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()
     return {**dict(po._mapping), "items": [dict(r._mapping) for r in items_row.fetchall()],
             "receipts": [{**dict(r), "items": [dict(i) for i in lines if i["receipt_id"] == r["id"]]} for r in receipts],
             "payments": [dict(p) for p in payments], "returns": [dict(r) for r in returns]}
@@ -412,8 +413,8 @@ async def receive_purchase(
     if not plan:
         raise HTTPException(400, "لا توجد كميات للاستلام — أدخل كمية سطر واحد على الأقل")
 
-    seq = int(await db.scalar(text("SELECT COALESCE(MAX(seq), 0) FROM purchase_receipts WHERE po_id = :po"),
-                              {"po": po.id}) or 0) + 1
+    seq = int(await db.scalar(text("SELECT COALESCE(MAX(seq), 0) FROM purchase_receipts WHERE tenant_id = :tid AND po_id = :po"),
+                              {"tid": bound_tenant_id(), "po": po.id}) or 0) + 1
     receipt = PurchaseReceipt(receipt_number=await next_number(db, "GRN"), po_id=po.id, seq=seq,
                               warehouse_id=po.warehouse_id, supplier_id=po.supplier_id, notes=data.notes,
                               created_by=current_user.id)
@@ -613,13 +614,13 @@ async def supplier_statement(db: AsyncSession, supplier_id: uuid.UUID, page: int
     sup = (await db.execute(text("SELECT * FROM suppliers WHERE id = :id"), {"id": supplier_id})).mappings().first()
     if not sup:
         raise NotFoundError(SUPPLIER_NOT_FOUND)
-    total = await db.scalar(text("SELECT COUNT(*) FROM supplier_transactions WHERE supplier_id = :id"),
-                            {"id": supplier_id}) or 0
+    total = await db.scalar(text("SELECT COUNT(*) FROM supplier_transactions WHERE tenant_id = :tid AND supplier_id = :id"),
+                            {"tid": bound_tenant_id(), "id": supplier_id}) or 0
     order = "DESC" if newest_first else "ASC"
     rows = (await db.execute(text(f"""
         WITH lines AS (
             SELECT st.*, CASE WHEN st.type = 'debit' THEN st.amount ELSE -st.amount END AS signed
-            FROM supplier_transactions st WHERE st.supplier_id = :id
+            FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.supplier_id = :id
         )
         SELECT l.id, l.created_at, l.type, l.amount, l.signed, l.reference_doc, l.notes, l.method,
                l.safe_id, l.wallet_id, l.purchase_id, sf.name AS safe_name, pw.name AS wallet_name,
@@ -628,7 +629,7 @@ async def supplier_statement(db: AsyncSession, supplier_id: uuid.UUID, page: int
         LEFT JOIN safes sf ON sf.id = l.safe_id
         LEFT JOIN payment_wallets pw ON pw.id = l.wallet_id
         ORDER BY l.created_at {order}, l.id {order} LIMIT :lim OFFSET :off
-    """), {"id": supplier_id, "lim": page_size, "off": (page - 1) * page_size})).mappings().all()
+    """), {"tid": bound_tenant_id(), "id": supplier_id, "lim": page_size, "off": (page - 1) * page_size})).mappings().all()
     items = [{"id": str(r["id"]), "date": r["created_at"].isoformat() if r["created_at"] else None,
               "created_at": r["created_at"], "type": r["type"], "amount": r["amount"],
               "debit": r["amount"] if r["type"] == "debit" else Decimal("0"),
@@ -650,9 +651,9 @@ async def get_price_history(db: AsyncSession, product_id: uuid.UUID) -> list[dic
         FROM purchase_price_history pph
         LEFT JOIN suppliers s ON s.id = pph.supplier_id
         LEFT JOIN purchase_orders po ON po.id = pph.po_id
-        WHERE pph.product_id = :pid
+        WHERE pph.tenant_id = :tid AND pph.product_id = :pid
         ORDER BY pph.created_at DESC LIMIT 50
-    """), {"pid": product_id})
+    """), {"tid": bound_tenant_id(), "pid": product_id})
     return [dict(r._mapping) for r in rows.fetchall()]
 
 
@@ -751,11 +752,11 @@ async def get_product_supplier_prices(db: AsyncSession, product_id: uuid.UUID) -
                    s.name AS supplier_name
             FROM supplier_prices sp
             JOIN suppliers s ON s.id = sp.supplier_id
-            WHERE sp.product_id = :pid AND sp.is_active = true
+            WHERE sp.tenant_id = :tid AND sp.product_id = :pid AND sp.is_active = true
             ORDER BY sp.price ASC
             """
         ),
-        {"pid": product_id},
+        {"tid": bound_tenant_id(), "pid": product_id},
     )
 
     suppliers = [dict(r._mapping) for r in rows.fetchall()]
@@ -835,12 +836,13 @@ async def _po_quantities(db: AsyncSession, po_id: uuid.UUID) -> dict[uuid.UUID, 
         SELECT product_id, SUM(qty_received) AS qty, SUM(qty_received * unit_cost) AS value,
                SUM(COALESCE(net_amount, qty_received * unit_cost)) AS net, SUM(tax_amount) AS tax,
                MAX(tax_code) AS tax_code, MAX(tax_rate) AS tax_rate
-        FROM purchase_order_items WHERE po_id = :po GROUP BY product_id HAVING SUM(qty_received) > 0
-    """), {"po": po_id})).all()
+        FROM purchase_order_items WHERE tenant_id = :tid AND po_id = :po GROUP BY product_id HAVING SUM(qty_received) > 0
+    """), {"tid": bound_tenant_id(), "po": po_id})).all()
     returned = {r.product_id: Decimal(str(r.qty)) for r in (await db.execute(text("""
         SELECT i.product_id, SUM(i.qty) AS qty FROM purchase_return_items i
-        JOIN purchase_returns r ON r.id = i.return_id WHERE r.po_id = :po GROUP BY i.product_id
-    """), {"po": po_id})).all()}
+        JOIN purchase_returns r ON r.id = i.return_id
+        WHERE i.tenant_id = :tid AND r.po_id = :po GROUP BY i.product_id
+    """), {"tid": bound_tenant_id(), "po": po_id})).all()}
     out = {}
     for r in received:
         qty = Decimal(str(r.qty or 0))
@@ -864,11 +866,11 @@ async def list_purchase_returns(db: AsyncSession, po_id: uuid.UUID) -> dict[str,
         {"tid": bound_tenant_id(), "po": po_id})).mappings().all()
     items = (await db.execute(text("""
         SELECT i.*, p.name AS product_name FROM purchase_return_items i JOIN products p ON p.id = i.product_id
-        WHERE i.return_id = ANY(:ids)
-    """), {"ids": [r["id"] for r in rets]})).mappings().all()
+        WHERE i.tenant_id = :tid AND i.return_id = ANY(:ids)
+    """), {"tid": bound_tenant_id(), "ids": [r["id"] for r in rets]})).mappings().all()
     names = {r["id"]: r["product_name"] for r in (await db.execute(text(
         "SELECT p.id, p.name AS product_name FROM products p WHERE p.id IN "
-        "(SELECT product_id FROM purchase_order_items WHERE po_id = :po)"), {"po": po_id})).mappings().all()}
+        "(SELECT product_id FROM purchase_order_items WHERE tenant_id = :tid AND po_id = :po)"), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()}
     quantities = await _po_quantities(db, po_id)
     return {
         "returns": [{**dict(r), "items": [dict(i) for i in items if i["return_id"] == r["id"]]} for r in rets],

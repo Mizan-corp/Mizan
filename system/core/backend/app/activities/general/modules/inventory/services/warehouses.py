@@ -46,7 +46,8 @@ async def deactivate(db: AsyncSession, warehouse_id: uuid.UUID, user) -> None:
         raise NotFoundError()
     counts = {}
     for table in ("stock_movements", "sales", "shifts"):
-        counts[table] = await db.scalar(text(f"SELECT COUNT(*) FROM {table} WHERE warehouse_id = :id"), {"id": warehouse_id}) or 0
+        counts[table] = await db.scalar(text(f"SELECT COUNT(*) FROM {table} WHERE tenant_id = :tid AND warehouse_id = :id"),
+                                        {"tid": bound_tenant_id(), "id": warehouse_id}) or 0
     if sum(counts.values()):
         raise BusinessError(
             f"لا يمكن حذف هذا المخزن — يحتوي على {counts['stock_movements']} حركة مخزون، {counts['sales']} فاتورة بيع، "
@@ -60,12 +61,14 @@ async def ensure_can_deactivate(db: AsyncSession, w: Warehouse) -> None:
     """A warehouse that still holds stock (or has an open shift) can't be stopped: move or adjust the
     stock first. A negative balance counts too."""
     held = await db.scalar(text(
-        "SELECT COUNT(*) FROM stock_balances WHERE warehouse_id = :id AND qty <> 0"), {"id": w.id}) or 0
+        "SELECT COUNT(*) FROM stock_balances WHERE tenant_id = :tid AND warehouse_id = :id AND qty <> 0"),
+        {"tid": bound_tenant_id(), "id": w.id}) or 0
     if held:
         raise ConflictError(f"لا يمكن إيقاف المخزن «{w.name}» وبه رصيد لـ {held} صنف — "
                             "حوّل البضاعة إلى مخزن آخر أو سوِّ الرصيد أولاً")
     shifts = await db.scalar(text(
-        "SELECT COUNT(*) FROM shifts WHERE warehouse_id = :id AND status = 'open'"), {"id": w.id}) or 0
+        "SELECT COUNT(*) FROM shifts WHERE tenant_id = :tid AND warehouse_id = :id AND status = 'open'"),
+        {"tid": bound_tenant_id(), "id": w.id}) or 0
     if shifts:
         raise ConflictError(f"لا يمكن إيقاف المخزن «{w.name}» وبه وردية مفتوحة — أغلق الوردية أولاً")
 
@@ -118,17 +121,19 @@ async def reset_stock(db: AsyncSession, warehouse_id: uuid.UUID, user) -> int:
     if not w:
         raise NotFoundError("المخزن غير موجود")
     used = (await db.execute(text(
-        "SELECT COUNT(*) FROM stock_movements WHERE warehouse_id = :wid "
+        "SELECT COUNT(*) FROM stock_movements WHERE tenant_id = :tid AND warehouse_id = :wid "
         "AND (sale_id IS NOT NULL OR purchase_id IS NOT NULL OR movement_type::text <> ALL(:kinds))"
-    ), {"wid": warehouse_id, "kinds": list(RESETTABLE_TYPES)})).scalar() or 0
+    ), {"tid": bound_tenant_id(), "wid": warehouse_id, "kinds": list(RESETTABLE_TYPES)})).scalar() or 0
     if used:
         raise ConflictError("لا يمكن تصفير مخزون هذا المخزن بعد تسجيل مبيعات أو مشتريات أو مرتجعات أو تحويلات عليه — "
                             "استخدم تسوية المخزون لتصحيح الكميات")
-    count = (await db.execute(text("SELECT COUNT(*) FROM stock_movements WHERE warehouse_id = :wid"), {"wid": warehouse_id})).scalar() or 0
+    count = (await db.execute(text("SELECT COUNT(*) FROM stock_movements WHERE tenant_id = :tid AND warehouse_id = :wid"),
+                              {"tid": bound_tenant_id(), "wid": warehouse_id})).scalar() or 0
     if count > RESET_LIMIT:
         raise BusinessError(f"لا يمكن إعادة تعيين {count} حركة — تجاوز الحد الأقصى ({RESET_LIMIT})")
     rows = (await db.execute(text(
-        "SELECT id, product_id FROM stock_movements WHERE warehouse_id = :wid"), {"wid": warehouse_id})).all()
+        "SELECT id, product_id FROM stock_movements WHERE tenant_id = :tid AND warehouse_id = :wid"),
+        {"tid": bound_tenant_id(), "wid": warehouse_id})).all()
     await notify("stock.resetting", db, warehouse_id=warehouse_id, movement_ids=[r.id for r in rows], user_id=user.id)
     products = sorted({r.product_id for r in rows}, key=str)
     for table in ("stock_movements", "stock_balances", "warehouse_product_status"):

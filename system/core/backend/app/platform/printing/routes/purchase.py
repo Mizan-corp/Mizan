@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_print_user
 from app.platform.tenancy import clock
+from app.platform.tenancy.context import bound_tenant_id
 
 from . import _make_pdf, PaperSize, ar_egp, ar_num, fmt_date, get_settings, guard, h, not_found, router, store_of, top_band, wrap
 
@@ -36,8 +37,8 @@ async def print_purchase(po_id: uuid.UUID,
     items_row = await db.execute(text("""
         SELECT poi.*, p.name as product_name, p.unit
         FROM purchase_order_items poi JOIN products p ON p.id = poi.product_id
-        WHERE poi.po_id = :id ORDER BY poi.id
-    """), {"id": po_id})
+        WHERE poi.tenant_id = :tid AND poi.po_id = :id ORDER BY poi.id
+    """), {"tid": bound_tenant_id(), "id": po_id})
     items = [dict(r._mapping) for r in items_row.fetchall()]
     total = sum(float(i['qty_ordered']) * float(i['unit_cost']) for i in items)
     # A received order with VAT data (ADR-014 D6): its stored value without VAT, its VAT, the total.

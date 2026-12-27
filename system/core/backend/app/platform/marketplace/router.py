@@ -20,6 +20,7 @@ from app.catalog import canonical_module
 from app.framework.loader import registry
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/modules", tags=["modules"])
 
@@ -215,8 +216,8 @@ async def retention(db: AsyncSession = Depends(get_db), _=Depends(require_perm("
 
     rows = (await db.execute(sqltext("""
         SELECT id, module_id, mode, removed_at, purge_after, export IS NOT NULL AS has_export
-        FROM module_retention WHERE mode IN ('kept', 'deleted') ORDER BY removed_at DESC
-    """))).mappings().all()
+        FROM module_retention WHERE tenant_id = :tid AND mode IN ('kept', 'deleted') ORDER BY removed_at DESC
+    """), {"tid": bound_tenant_id()})).mappings().all()
     return [dict(r) for r in rows]
 
 

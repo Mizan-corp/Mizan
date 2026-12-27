@@ -208,8 +208,8 @@ async def track_lookup(slug: str, page_path: str, request: Request,
         await bind_tenant(db, row.tid)
         page = (await db.execute(text(
             "SELECT id, published_tree FROM site_pages"
-            " WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
-        ), {"p": page_path})).first()
+            " WHERE tenant_id = :tid AND slug = :p AND status = 'published' AND published_tree IS NOT NULL"
+        ), {"tid": row.tid, "p": page_path})).first()
         if page is None or not _has_block(page.published_tree):
             raise _not_found()
         req = (await db.execute(text(

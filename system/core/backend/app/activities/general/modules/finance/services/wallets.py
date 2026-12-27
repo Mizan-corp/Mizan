@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.platform.tenancy.context import bound_tenant_id
 
 
 async def record_wallet_tx(
@@ -43,9 +44,9 @@ async def get_wallet_history(db: AsyncSession, wallet_id: uuid.UUID, limit: int 
         SELECT wt.*, u.full_name as user_name
         FROM wallet_transactions wt
         LEFT JOIN users u ON u.id = wt.created_by
-        WHERE wt.wallet_id = :wid
+        WHERE wt.tenant_id = :tid AND wt.wallet_id = :wid
         ORDER BY wt.created_at DESC LIMIT :lim
-    """), {"wid": wallet_id, "lim": limit})
+    """), {"tid": bound_tenant_id(), "wid": wallet_id, "lim": limit})
     return [dict(r._mapping) for r in rows.fetchall()]
 
 

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.hr.services.payroll import LOCKED_STATUSES, month_of
 from app.activities.general.modules.hr.services.audit import audit
+from app.platform.tenancy.context import bound_tenant_id
 
 STATUSES = {"present", "absent", "leave", "mission", "excuse"}
 MAX_CSV_BYTES = 5 * 1024 * 1024
@@ -126,11 +127,12 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
 
         emp = None
         if emp_code_raw:
-            emp = (await db.execute(text("SELECT id FROM hr_employees WHERE emp_code=:code"), {"code": emp_code_raw})).fetchone()
+            emp = (await db.execute(text("SELECT id FROM hr_employees WHERE tenant_id = :tid AND emp_code=:code"),
+                                    {"tid": bound_tenant_id(), "code": emp_code_raw})).fetchone()
         if not emp and emp_name_raw:
             emp = (await db.execute(text(
-                "SELECT id FROM hr_employees WHERE is_active=TRUE AND LOWER(REPLACE(name,' ',''))=LOWER(REPLACE(:n,' ',''))"
-            ), {"n": emp_name_raw})).fetchone()
+                "SELECT id FROM hr_employees WHERE tenant_id = :tid AND is_active=TRUE AND LOWER(REPLACE(name,' ',''))=LOWER(REPLACE(:n,' ',''))"
+            ), {"tid": bound_tenant_id(), "n": emp_name_raw})).fetchone()
 
         if not emp:
             errors.append(f"الموظف غير موجود: {emp_name_raw or emp_code_raw}")
@@ -156,8 +158,8 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
         month = month_of(work_date)
         if month not in month_locked:
             # FOR SHARE: the month can't be approved while this import is writing into it.
-            status = (await db.execute(text("SELECT status FROM hr_payroll_periods WHERE month=:m FOR SHARE"),
-                                       {"m": month})).scalar_one_or_none()
+            status = (await db.execute(text("SELECT status FROM hr_payroll_periods WHERE tenant_id = :tid AND month=:m FOR SHARE"),
+                                       {"tid": bound_tenant_id(), "m": month})).scalar_one_or_none()
             month_locked[month] = status in LOCKED_STATUSES
             if month_locked[month]:
                 errors.append(f"رواتب شهر {month} معتمدة أو مصروفة — لم تُستورد أيامه")
@@ -179,8 +181,8 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
         status = "present" if status in ("regular", "") or status not in STATUSES else status
 
         existing = (await db.execute(text(
-            "SELECT id, edited FROM hr_attendance WHERE employee_id=:e AND work_date=:d"
-        ), {"e": emp[0], "d": work_date})).fetchone()
+            "SELECT id, edited FROM hr_attendance WHERE tenant_id = :tid AND employee_id=:e AND work_date=:d"
+        ), {"tid": bound_tenant_id(), "e": emp[0], "d": work_date})).fetchone()
 
         if existing:
             if existing[1]:

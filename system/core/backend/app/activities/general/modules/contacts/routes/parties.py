@@ -15,6 +15,7 @@ from app.platform.auth.models.user import User
 from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, PaymentReverse,
                                                              SetBalanceRequest)
 from app.activities.general.modules.contacts import service as contacts_service
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(tags=["parties"])
 
@@ -34,7 +35,7 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
 def _filters(search: str | None, include_inactive: bool, inactive_with_balance: bool = False) -> tuple[str, dict]:
     """The list's filter. `inactive_with_balance`: only stopped customers whose account is not
     settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
-    params: dict = {}
+    params: dict = {"tid": bound_tenant_id()}
     if inactive_with_balance:
         where_parts = ["NOT c.is_active", "c.balance <> 0"]
     else:
@@ -61,7 +62,7 @@ async def list_customers(search: Annotated[str | None, Query(max_length=128)] = 
     rows = await db.execute(text(f"""
         SELECT c.*, c.balance AS balance_due
         FROM customers c
-        WHERE {where}
+        WHERE c.tenant_id = :tid AND {where}
         ORDER BY c.name, c.id
         LIMIT :limit OFFSET :offset
     """), {**params, "limit": limit, "offset": offset})
@@ -85,13 +86,13 @@ async def customers_summary(search: Annotated[str | None, Query(max_length=128)]
     where, params = _filters(search, include_inactive)
     everyone, _ = _filters(search, True)
     row = (await db.execute(text(f"""
-        SELECT (SELECT COUNT(*) FROM customers c WHERE {where}) AS total,
+        SELECT (SELECT COUNT(*) FROM customers c WHERE c.tenant_id = :tid AND {where}) AS total,
                COUNT(*) FILTER (WHERE c.balance > 0) AS debtors,
                COALESCE(SUM(c.balance) FILTER (WHERE c.balance > 0), 0) AS total_due,
                COUNT(*) FILTER (WHERE c.credit_limit > 0 AND c.balance > c.credit_limit) AS over_limit,
                COUNT(*) FILTER (WHERE NOT c.is_active AND c.balance <> 0) AS inactive_with_balance,
                COALESCE(SUM(c.balance) FILTER (WHERE NOT c.is_active AND c.balance <> 0), 0) AS inactive_balance
-        FROM customers c WHERE {everyone}
+        FROM customers c WHERE c.tenant_id = :tid AND {everyone}
     """), params)).mappings().one()
     return dict(row)
 

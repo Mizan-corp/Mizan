@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.posting.common import role, source_account, tenant_of
 from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.platform.tenancy.context import bound_tenant_id
 
 CENT = Decimal("0.01")
 
@@ -41,8 +42,8 @@ def _uid(user_id):
 async def _entries(db: AsyncSession, period_id) -> list:
     return (await db.execute(text("""
         SELECT employee_id, base_salary, overtime_pay, bonus_payment, bonus, advances, advances_carried, net_salary
-        FROM hr_payroll_entries WHERE period_id = :p ORDER BY employee_id
-    """), {"p": period_id})).all()
+        FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = :p ORDER BY employee_id
+    """), {"tid": bound_tenant_id(), "p": period_id})).all()
 
 
 async def on_payroll_approved(db: AsyncSession, *, period_id, month, expense_id, user_id=None, **_) -> None:

@@ -17,6 +17,7 @@ from app.dependencies import get_print_user, require_perm
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.platform.printing.routes import PrintRoute
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -145,11 +146,11 @@ async def by_custom_field(record: str, key: str,
         raise HTTPException(404, "حقل غير معروف")
     if field["sensitive"] and not sees_sensitive(user):
         raise HTTPException(403, "حقل حساس: يحتاج صلاحية رؤية البيانات الحساسة")
-    params: dict = {"k": key}
+    params: dict = {"tid": bound_tenant_id(), "k": key}
     if record != "sale":
         rows = (await db.execute(text(f"""
             SELECT extra ->> :k AS value, COUNT(*) AS count
-            FROM {_FIELD_REPORT_TABLES[record]} GROUP BY 1 ORDER BY 2 DESC, 1 NULLS LAST LIMIT 200
+            FROM {_FIELD_REPORT_TABLES[record]} WHERE tenant_id = :tid GROUP BY 1 ORDER BY 2 DESC, 1 NULLS LAST LIMIT 200
         """), params)).mappings().all()
         out_rows = [dict(r) for r in rows]
     else:
@@ -165,7 +166,7 @@ async def by_custom_field(record: str, key: str,
                    COUNT(*) FILTER (WHERE s.status = 'confirmed') AS count,
                    COALESCE(SUM({report_service.SIGN} * {v['doc']}), 0) AS total
             FROM sales s LEFT JOIN sales o ON o.id = s.return_of
-            WHERE {where}
+            WHERE s.tenant_id = :tid AND {where}
             GROUP BY 1 ORDER BY 2 DESC, 1 NULLS LAST LIMIT 200
         """), params)).mappings().all()
         out_rows = [{"value": r["value"], "count": r["count"], "total": report_service.money(r["total"])} for r in rows]

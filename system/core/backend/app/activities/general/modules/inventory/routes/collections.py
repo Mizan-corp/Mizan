@@ -28,7 +28,8 @@ async def list_collections(
     current_user: User = Depends(require_perm(*READ_PERMISSIONS)),
 ):
     """Active collections with their items; the items' costs only for those who may see costs."""
-    total_row = await db.execute(text("SELECT COUNT(*) FROM product_collections WHERE is_active = true"))
+    total_row = await db.execute(text("SELECT COUNT(*) FROM product_collections WHERE tenant_id = :tid AND is_active = true"),
+                                 {"tid": bound_tenant_id()})
     total = total_row.scalar()
     offset = (page - 1) * page_size
     rows = await db.execute(text("""
@@ -41,10 +42,10 @@ async def list_collections(
         FROM product_collections pc
         LEFT JOIN collection_items ci ON ci.collection_id = pc.id
         LEFT JOIN products p ON p.id = ci.product_id
-        WHERE pc.is_active = true
+        WHERE pc.tenant_id = :tid AND pc.is_active = true
         GROUP BY pc.id ORDER BY pc.name
         OFFSET :offset LIMIT :limit
-    """), {"offset": offset, "limit": page_size})
+    """), {"tid": bound_tenant_id(), "offset": offset, "limit": page_size})
     items = [dict(r._mapping) for r in rows.fetchall()]
     if not sees_costs(current_user):
         for coll in items:
@@ -131,8 +132,8 @@ async def collection_availability(cid: uuid.UUID, warehouse_id: uuid.UUID, db: A
         FROM collection_items ci
         JOIN products p ON p.id = ci.product_id
         LEFT JOIN stock_balances sb ON sb.product_id = ci.product_id AND sb.warehouse_id = :wid
-        WHERE ci.collection_id = :cid
-    """), {"cid": cid, "wid": warehouse_id})
+        WHERE ci.tenant_id = :tid AND ci.collection_id = :cid
+    """), {"tid": bound_tenant_id(), "cid": cid, "wid": warehouse_id})
     rows = [dict(r._mapping) for r in items.fetchall()]
     if not rows:
         return {"can_make": 0, "items": []}

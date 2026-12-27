@@ -158,8 +158,8 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
         await bind_tenant(db, row.tid)
         page = (await db.execute(text(
             "SELECT id, published_tree FROM site_pages"
-            " WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
-        ), {"p": page_path})).first()
+            " WHERE tenant_id = :tid AND slug = :p AND status = 'published' AND published_tree IS NOT NULL"
+        ), {"tid": row.tid, "p": page_path})).first()
         if page is None:
             raise _not_found()
         form_node = _find_form(page.published_tree, node_id)

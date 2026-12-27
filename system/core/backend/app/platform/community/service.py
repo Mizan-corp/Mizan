@@ -16,6 +16,7 @@ from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.community.models import CommunityModule, ExtRecord
+from app.platform.tenancy.context import bound_tenant_id
 
 # Built-in records an entity may reference: table and the column shown for them.
 BUILT_IN = {"customers": ("customers", "name"), "suppliers": ("suppliers", "name"), "products": ("products", "name"),
@@ -166,8 +167,8 @@ async def reference_options(db: AsyncSession, module: CommunityModule, entity: d
     like = f"%{(q or '').strip()}%"
     if f["to"] in BUILT_IN:
         table, col = BUILT_IN[f["to"]]
-        res = await db.execute(text(f"SELECT id::text, {col} FROM {table} WHERE {col} ILIKE :q ORDER BY {col} LIMIT 30"),  # noqa: S608
-                               {"q": like})
+        res = await db.execute(text(f"SELECT id::text, {col} FROM {table} WHERE tenant_id = :tid AND {col} ILIKE :q ORDER BY {col} LIMIT 30"),  # noqa: S608
+                               {"tid": bound_tenant_id(), "q": like})
         return [{"id": i, "label": n} for i, n in res.all()]
     target = module.entities.get(f["to"]) or {}
     title = target.get("title")

@@ -290,9 +290,9 @@ async def _checkout_prefill(db, customer_id) -> dict | None:
     """
     row = (await db.execute(text(
         "SELECT recipient_name, phone_e164, address_text"
-        " FROM site_customer_addresses WHERE customer_id = :c AND is_default"
+        " FROM site_customer_addresses WHERE tenant_id = :tid AND customer_id = :c AND is_default"
         " ORDER BY created_at NULLS LAST, id LIMIT 1"
-    ), {"c": customer_id})).first()
+    ), {"tid": bound_tenant_id(), "c": customer_id})).first()
     if row is None:
         return None
     prefill = {"name": row.recipient_name, "phone": row.phone_e164,
@@ -631,8 +631,8 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
     currency = None
     if allow_data and isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
         row = (await db.execute(text(
-            "SELECT items FROM site_carts WHERE token_hash = :h AND status = 'open'"
-        ), {"h": _token_hash(cookie_token)})).first()
+            "SELECT items FROM site_carts WHERE tenant_id = :tid AND token_hash = :h AND status = 'open'"
+        ), {"tid": bound_tenant_id(), "h": _token_hash(cookie_token)})).first()
         items = row.items if row is not None and isinstance(row.items, list) else []
         from app.activities.general.modules.inventory.storefront import cards as inventory_cards
         for i in items[:50]:
@@ -1232,8 +1232,8 @@ async def _cart_quantity(db, cookie_token) -> int | None:
     if not isinstance(cookie_token, str) or not _CART_TOKEN_RE.fullmatch(cookie_token):
         return None
     row = (await db.execute(text(
-        "SELECT items FROM site_carts WHERE token_hash = :h AND status = 'open'"
-    ), {"h": _token_hash(cookie_token)})).first()
+        "SELECT items FROM site_carts WHERE tenant_id = :tid AND token_hash = :h AND status = 'open'"
+    ), {"tid": bound_tenant_id(), "h": _token_hash(cookie_token)})).first()
     items = row.items if row is not None and isinstance(row.items, list) else []
     return sum(max(0, min(i["q"], 999)) for i in items[:50]
                if isinstance(i, dict) and isinstance(i.get("p"), str) and isinstance(i.get("q"), int))
@@ -1483,7 +1483,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             "SELECT slug, COALESCE(published_titles, titles) AS titles, published_tree,"
             " (SELECT h.slug FROM site_pages h WHERE h.tenant_id = :t AND h.is_home"
             "  AND h.status = 'published' AND h.published_tree IS NOT NULL LIMIT 1) AS home_slug"
-            " FROM site_pages WHERE slug = :p AND status = 'published' AND published_tree IS NOT NULL"
+            " FROM site_pages WHERE tenant_id = :t AND slug = :p AND status = 'published' AND published_tree IS NOT NULL"
         ), {"p": page_path, "t": row.tid})).first()
         if page is None:
             return await _site_not_found(db, host, slug, request)
@@ -1629,9 +1629,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if needs_addresses and visitor:
                 saved = (await db.execute(text(
                     "SELECT id, label, recipient_name, phone_e164, address_text, is_default"
-                    " FROM site_customer_addresses WHERE customer_id = :c"
+                    " FROM site_customer_addresses WHERE tenant_id = :tid AND customer_id = :c"
                     " ORDER BY is_default DESC, created_at NULLS LAST, id"
-                ), {"c": visitor["customer_id"]})).all()
+                ), {"tid": row.tid, "c": visitor["customer_id"]})).all()
                 account["addresses"] = [dict(r._mapping) for r in saved]
             if needs_orders and visitor:
                 from app.platform.site.customer_orders import read_orders

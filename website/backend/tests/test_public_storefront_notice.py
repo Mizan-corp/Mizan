@@ -4,6 +4,7 @@ import os
 import sys
 import types
 import unittest
+import uuid
 from pathlib import Path
 
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
@@ -61,6 +62,10 @@ class CartQuantityTests(unittest.TestCase):
         from website_api.routers.public_cart import _CART_TOKEN_RE
         if not _CART_TOKEN_RE.fullmatch(token):
             self.skipTest("cart token shape changed")
+        from app.platform.tenancy.context import current_tenant_id
+
+        bound = current_tenant_id.set(uuid.uuid4())  # the page binds the site's workspace first
+        self.addCleanup(current_tenant_id.reset, bound)
         self.assertEqual(asyncio.run(pp._cart_quantity(DB(), token)), 3)
         self.assertIsNone(asyncio.run(pp._cart_quantity(DB(), "short")))
 

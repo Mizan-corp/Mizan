@@ -28,7 +28,7 @@ async def accounts_tree(db: AsyncSession, tenant_id: uuid.UUID) -> list[dict]:
 
 
 def _filters(date_from: date | None, date_to: date | None, source_type: str | None, account_id: uuid.UUID | None):
-    where, params = ["e.tenant_id = :t"], {}
+    where, params = ["true"], {}
     if date_from:
         where.append("e.date >= :df")
         params["df"] = date_from
@@ -48,13 +48,13 @@ async def list_entries(db: AsyncSession, tenant_id: uuid.UUID, *, date_from=None
                        account_id=None, page: int = 1, page_size: int = 50) -> dict:
     where, params = _filters(date_from, date_to, source_type, account_id)
     params.update(t=tenant_id, lim=page_size, off=(page - 1) * page_size)
-    total = await db.scalar(text(f"SELECT COUNT(*) FROM acc_entries e WHERE {where}"), params)  # noqa: S608
+    total = await db.scalar(text(f"SELECT COUNT(*) FROM acc_entries e WHERE e.tenant_id = :t AND {where}"), params)  # noqa: S608
     rows = (await db.execute(text(f"""
         SELECT e.id, e.number, e.date, e.source_type, e.source_id, e.event, e.memo, e.warehouse_id, e.reverses_id,
                e.created_by, e.created_at,
                (SELECT COALESCE(SUM(debit), 0) FROM acc_lines l WHERE l.entry_id = e.id) AS amount,
                EXISTS (SELECT 1 FROM acc_entries r WHERE r.reverses_id = e.id) AS reversed
-        FROM acc_entries e WHERE {where}
+        FROM acc_entries e WHERE e.tenant_id = :t AND {where}
         ORDER BY e.date DESC, e.number DESC LIMIT :lim OFFSET :off
     """), params)).mappings().all()  # noqa: S608 (the filters are fixed strings; values are bound)
     return {"items": [{**dict(r), "amount": _num(r["amount"])} for r in rows], "total": total or 0,
@@ -73,10 +73,10 @@ async def get_entry(db: AsyncSession, tenant_id: uuid.UUID, entry_id: uuid.UUID)
         LEFT JOIN customers pc ON l.party_type = 'customer' AND pc.id = l.party_id
         LEFT JOIN suppliers ps ON l.party_type = 'supplier' AND ps.id = l.party_id
         LEFT JOIN hr_employees pe ON l.party_type = 'employee' AND pe.id = l.party_id
-        WHERE l.entry_id = :id ORDER BY l.debit DESC, a.code
-    """), {"id": entry_id})).mappings().all()
-    reversed_by = (await db.execute(text("SELECT id, number, date FROM acc_entries WHERE reverses_id = :id"),
-                                    {"id": entry_id})).mappings().first()
+        WHERE l.tenant_id = :t AND l.entry_id = :id ORDER BY l.debit DESC, a.code
+    """), {"t": tenant_id, "id": entry_id})).mappings().all()
+    reversed_by = (await db.execute(text("SELECT id, number, date FROM acc_entries WHERE tenant_id = :t AND reverses_id = :id"),
+                                    {"t": tenant_id, "id": entry_id})).mappings().first()
     reverses = (await db.execute(text("SELECT id, number, date FROM acc_entries WHERE id = :id"),
                                  {"id": entry["reverses_id"]})).mappings().first() if entry["reverses_id"] else None
     created_by_name = await db.scalar(text("SELECT full_name FROM users WHERE id = :id"), {"id": entry["created_by"]}) \

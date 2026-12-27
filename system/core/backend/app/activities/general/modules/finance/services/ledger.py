@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.tenancy import clock
+from app.platform.tenancy.context import bound_tenant_id
 
 ZERO = Decimal("0")
 
@@ -40,7 +41,7 @@ SALE_LINES = """
     JOIN products p ON p.id = si.product_id
     LEFT JOIN customers c ON c.id = s.customer_id
     LEFT JOIN payment_wallets pw ON pw.id = s.wallet_id
-    WHERE s.status = :status AND s.created_at >= :start AND s.created_at < :end {wh}
+    WHERE s.tenant_id = :tid AND s.status = :status AND s.created_at >= :start AND s.created_at < :end {wh}
     ORDER BY s.created_at, si.id
     OFFSET :offset LIMIT :limit
 """
@@ -50,7 +51,7 @@ DRAWER_ROWS = """
     FROM drawer_transactions dt
     JOIN shifts sh ON sh.id = dt.shift_id
     LEFT JOIN payment_wallets pw ON pw.id = dt.wallet_id
-    WHERE dt.type IN ('expense','deposit','withdrawal') AND dt.cancelled_at IS NULL
+    WHERE dt.tenant_id = :tid AND dt.type IN ('expense','deposit','withdrawal') AND dt.cancelled_at IS NULL
       AND dt.created_at >= :start AND dt.created_at < :end {wh}
     ORDER BY dt.created_at, dt.id
     OFFSET :offset LIMIT :limit
@@ -69,7 +70,7 @@ INVOICE_TOTALS = """
         LEFT JOIN (
             SELECT si.sale_id, SUM(si.qty * si.unit_price - si.discount) AS lines, COUNT(*) AS n
             FROM sale_items si JOIN sales s2 ON s2.id = si.sale_id
-            WHERE s2.status IN ('confirmed', 'returned') AND s2.created_at >= :start AND s2.created_at < :end
+            WHERE s2.tenant_id = :tid AND s2.status IN ('confirmed', 'returned') AND s2.created_at >= :start AND s2.created_at < :end
             GROUP BY si.sale_id
         ) it ON it.sale_id = s.id
         LEFT JOIN (
@@ -78,10 +79,10 @@ INVOICE_TOTALS = """
                    SUM(sp.amount) FILTER (WHERE sp.wallet_id IS NOT NULL) AS wallet,
                    SUM(sp.amount) FILTER (WHERE sp.method = 'credit') AS credit
             FROM sale_payments sp JOIN sales s3 ON s3.id = sp.sale_id
-            WHERE s3.status = 'confirmed' AND s3.created_at >= :start AND s3.created_at < :end
+            WHERE s3.tenant_id = :tid AND s3.status = 'confirmed' AND s3.created_at >= :start AND s3.created_at < :end
             GROUP BY sp.sale_id
         ) pay ON pay.sale_id = s.id
-        WHERE s.status IN ('confirmed', 'returned') AND s.created_at >= :start AND s.created_at < :end {wh}
+        WHERE s.tenant_id = :tid AND s.status IN ('confirmed', 'returned') AND s.created_at >= :start AND s.created_at < :end {wh}
     )
     SELECT
         COALESCE(SUM(net) FILTER (WHERE status = 'confirmed'), 0) AS total_sales,
@@ -110,7 +111,7 @@ DRAWER_TOTALS = """
         COALESCE(SUM(dt.amount) FILTER (WHERE dt.type = 'return_' AND {cash}), 0) AS drawer_returns
     FROM drawer_transactions dt
     JOIN shifts sh ON sh.id = dt.shift_id
-    WHERE dt.cancelled_at IS NULL AND dt.created_at >= :start AND dt.created_at < :end {wh}
+    WHERE dt.tenant_id = :tid AND dt.cancelled_at IS NULL AND dt.created_at >= :start AND dt.created_at < :end {wh}
 """.replace("{cash}", "(dt.wallet_id IS NULL AND COALESCE(NULLIF(dt.payment_method, ''), 'cash') = 'cash')")
 
 TX_AR = {"expense": "خوارج", "deposit": "دواخل", "withdrawal": "سحب"}
@@ -142,7 +143,7 @@ async def get_ledger(db: AsyncSession, from_date: date, to_date: date, branches:
     offset = (page - 1) * page_size
     wh_s, wh_p = _branch("s", branches)
     wh_t, _ = _branch("sh", branches)
-    params = {"start": start, "end": end, **wh_p}
+    params = {"tid": bound_tenant_id(), "start": start, "end": end, **wh_p}
     page_params = {**params, "offset": offset, "limit": page_size}
 
     sales_rows = (await db.execute(text(SALE_LINES.format(wh=wh_s)), {**page_params, "status": "confirmed"})).mappings().all()
@@ -163,14 +164,15 @@ async def get_ledger(db: AsyncSession, from_date: date, to_date: date, branches:
     if warehouse_id:
         left = await db.scalar(text("""
             SELECT COALESCE(next_day_drawer, closing_balance, 0) FROM shifts
-            WHERE warehouse_id = :wh AND status = 'closed' AND closed_at < :start
+            WHERE tenant_id = :tid AND warehouse_id = :wh AND status = 'closed' AND closed_at < :start
             ORDER BY closed_at DESC LIMIT 1
-        """), {"wh": warehouse_id, "start": start})
+        """), {"tid": bound_tenant_id(), "wh": warehouse_id, "start": start})
         if left is None:
             left = await db.scalar(text("""
-                SELECT initial_amount FROM shifts WHERE warehouse_id = :wh AND started_at >= :start AND started_at < :end
+                SELECT initial_amount FROM shifts
+                WHERE tenant_id = :tid AND warehouse_id = :wh AND started_at >= :start AND started_at < :end
                 ORDER BY started_at ASC LIMIT 1
-            """), {"wh": warehouse_id, "start": start, "end": end})
+            """), {"tid": bound_tenant_id(), "wh": warehouse_id, "start": start, "end": end})
         opening = Decimal(str(left or 0))
 
     total_sales, total_returns = Decimal(inv["total_sales"]), Decimal(inv["total_returns"])

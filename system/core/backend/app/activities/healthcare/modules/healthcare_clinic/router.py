@@ -64,6 +64,7 @@ from app.activities.healthcare.modules.healthcare_clinic.guards import (  # noqa
     require_clinic_view,
     require_clinic_ward,
 )
+from app.platform.tenancy.context import bound_tenant_id
 
 
 logger = logging.getLogger(__name__)
@@ -1384,9 +1385,10 @@ async def dispense_prescription(
 
         product = (await db.execute(text("""
             SELECT id, retail_price FROM products
-            WHERE is_active AND (name ILIKE :m OR extra->>'scientific_name' ILIKE :m) ORDER BY name LIMIT 1
-        """), {"m": f"%{rx.medication_name}%"})).first()
-        warehouse = await db.scalar(text("SELECT id FROM warehouses WHERE is_active ORDER BY created_at LIMIT 1"))
+            WHERE tenant_id = :tid AND is_active AND (name ILIKE :m OR extra->>'scientific_name' ILIKE :m) ORDER BY name LIMIT 1
+        """), {"tid": bound_tenant_id(), "m": f"%{rx.medication_name}%"})).first()
+        warehouse = await db.scalar(text(
+            "SELECT id FROM warehouses WHERE tenant_id = :tid AND is_active ORDER BY created_at LIMIT 1"), {"tid": bound_tenant_id()})
         if product and warehouse:
             unit_price = float(product.retail_price) if product.retail_price and product.retail_price > 0 else 45.0
             if await get_balance(db, product.id, warehouse, for_update=True) >= qty_dispensed:

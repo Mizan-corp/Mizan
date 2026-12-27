@@ -18,6 +18,7 @@ from app.activities.general.modules.reporting.scope import FINANCE, company_scop
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -32,7 +33,8 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
     fd, td = from_date or today(), to_date or today()
     start, end = day_range(fd, td)
     v = await rs._vat_sql(db)
-    params = {"start": start, "end": end}
+    tid = bound_tenant_id()
+    params = {"tid": tid, "start": start, "end": end}
 
     # 1. Net sales (less returns, without VAT), their cost and gross profit per branch.
     branches = (await db.execute(text(f"""
@@ -40,7 +42,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
             SELECT s.id, s.warehouse_id, s.is_credit, {rs.SIGN} AS sign, {v['doc']} AS value,
                    (SELECT COALESCE(SUM(si.qty * COALESCE(si.unit_cost, 0)), 0) FROM sale_items si WHERE si.sale_id = s.id) AS cost,
                    s.status
-            FROM sales s WHERE {rs.DOCS} AND s.created_at >= :start AND s.created_at < :end
+            FROM sales s WHERE s.tenant_id = :tid AND {rs.DOCS} AND s.created_at >= :start AND s.created_at < :end
         )
         SELECT w.id, w.name, w.warehouse_type,
                COUNT(d.id) FILTER (WHERE d.status = 'confirmed') AS invoice_count,
@@ -49,6 +51,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
                COALESCE(SUM(d.sign * d.value) FILTER (WHERE d.is_credit), 0) AS credit_sales,
                COALESCE(SUM(d.sign * d.value) FILTER (WHERE NOT d.is_credit), 0) AS cash_sales
         FROM warehouses w LEFT JOIN docs d ON d.warehouse_id = w.id
+        WHERE w.tenant_id = :tid
         GROUP BY w.id, w.name, w.warehouse_type
         ORDER BY revenue DESC
     """), params)).mappings().all()
@@ -62,9 +65,10 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
                COALESCE(SUM(b.qty * COALESCE(p.retail_price, 0)), 0) AS stock_retail_value,
                COALESCE(SUM(b.qty), 0) AS total_units
         FROM warehouses w LEFT JOIN stock_balances b ON b.warehouse_id = w.id LEFT JOIN products p ON p.id = b.product_id
+        WHERE w.tenant_id = :tid
         GROUP BY w.id, w.name, w.warehouse_type
         ORDER BY stock_cost_value DESC
-    """))).mappings().all()
+    """), {"tid": tid})).mappings().all()
     stock_data = [{**dict(s), "stock_cost_value": rs.money(s["stock_cost_value"]),
                    "stock_retail_value": rs.money(s["stock_retail_value"]), "total_units": rs.qty(s["total_units"])}
                   for s in stock]
@@ -73,27 +77,30 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
     low_stock = (await db.execute(text("""
         SELECT p.name, p.unit, p.reorder_point, COALESCE(SUM(b.qty), 0) AS total_qty
         FROM products p LEFT JOIN stock_balances b ON b.product_id = p.id
-        WHERE p.is_active = true AND p.reorder_point > 0
+        WHERE p.tenant_id = :tid AND p.is_active = true AND p.reorder_point > 0
         GROUP BY p.id, p.name, p.unit, p.reorder_point
         HAVING COALESCE(SUM(b.qty), 0) <= p.reorder_point
         ORDER BY total_qty ASC, p.name LIMIT :top
-    """), {"top": TOP})).mappings().all()
+    """), {"tid": tid, "top": TOP})).mappings().all()
 
     # 4. Customers' open credit invoices: the total over every customer, the ten largest listed.
     debts = """
         SELECT c.id, c.name, c.phone,
                SUM(COALESCE(s.net_total, 0) - COALESCE(s.paid_amount, 0) - COALESCE(s.returns_total, 0)) AS balance_due
         FROM customers c JOIN sales s ON s.customer_id = c.id AND s.is_credit AND s.status = 'confirmed'
+        WHERE c.tenant_id = :tid
         GROUP BY c.id, c.name, c.phone
         HAVING SUM(COALESCE(s.net_total, 0) - COALESCE(s.paid_amount, 0) - COALESCE(s.returns_total, 0)) > 0.005
     """
-    customer_debts = (await db.execute(text(f"{debts} ORDER BY balance_due DESC LIMIT :top"), {"top": TOP})).mappings().all()
-    total_customer_debt = D((await db.execute(text(f"SELECT COALESCE(SUM(balance_due), 0) FROM ({debts}) x"))).scalar_one())
+    customer_debts = (await db.execute(text(f"{debts} ORDER BY balance_due DESC LIMIT :top"), {"tid": tid, "top": TOP})).mappings().all()
+    total_customer_debt = D((await db.execute(text(f"SELECT COALESCE(SUM(balance_due), 0) FROM ({debts}) x"), {"tid": tid})).scalar_one())
 
     # 5. What we owe suppliers.
     supplier_debts = (await db.execute(text(
-        "SELECT id, name, phone, balance FROM suppliers WHERE balance > 0 ORDER BY balance DESC LIMIT :top"), {"top": TOP})).mappings().all()
-    total_supplier_debt = D((await db.execute(text("SELECT COALESCE(SUM(balance), 0) FROM suppliers WHERE balance > 0"))).scalar_one())
+        "SELECT id, name, phone, balance FROM suppliers WHERE tenant_id = :tid AND balance > 0 ORDER BY balance DESC LIMIT :top"),
+        {"tid": tid, "top": TOP})).mappings().all()
+    total_supplier_debt = D((await db.execute(text(
+        "SELECT COALESCE(SUM(balance), 0) FROM suppliers WHERE tenant_id = :tid AND balance > 0"), {"tid": tid})).scalar_one())
 
     # 6. Cash in the open drawers, as each shift's close expects it: the opening amount, cash sales
     # and deposits in; refunds (stored as 'return_', the enum's name), expenses, withdrawals and
@@ -106,14 +113,15 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
                          FROM drawer_transactions dt
                          WHERE dt.shift_id = s.id AND dt.cancelled_at IS NULL AND COALESCE(dt.payment_method, 'cash') <> 'wallet'), 0) AS net_movement
         FROM shifts s JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN users u ON u.id = s.cashier_id
-        WHERE s.status = 'open'
+        WHERE s.tenant_id = :tid AND s.status = 'open'
         ORDER BY w.name
-    """))).mappings().all()
+    """), {"tid": tid})).mappings().all()
     cash_data = [{"name": c["name"], "cashier": c["cashier"], "initial_amount": rs.money(c["initial_amount"]),
                   "net_movement": rs.money(c["net_movement"]),
                   "expected": rs.money(D(str(c["initial_amount"] or 0)) + D(str(c["net_movement"] or 0)))}
                  for c in cash]
-    total_safes = D((await db.execute(text("SELECT COALESCE(SUM(balance), 0) FROM safes WHERE is_active = true"))).scalar_one())
+    total_safes = D((await db.execute(text(
+        "SELECT COALESCE(SUM(balance), 0) FROM safes WHERE tenant_id = :tid AND is_active = true"), {"tid": tid})).scalar_one())
 
     total_revenue = sum((D(str(b["revenue"])) for b in branches_data), D(0))
     total_profit = sum((D(str(b["gross_profit"])) for b in branches_data), D(0))

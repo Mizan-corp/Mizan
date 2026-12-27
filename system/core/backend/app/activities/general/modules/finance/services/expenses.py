@@ -11,6 +11,7 @@ from app.core.exceptions import NotFoundError
 from app.framework.events import notify
 from app.activities.general.modules.finance.services import safes
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
+from app.platform.tenancy.context import bound_tenant_id
 
 SOURCE_REQUIRED = "حدد الخزنة أو المحفظة التي يُصرف منها المصروف قبل اعتماده"
 PAYROLL_MANAGED = "مصروف الرواتب يُدار من شاشة الرواتب"
@@ -126,14 +127,16 @@ async def cancel(db: AsyncSession, expense_id: uuid.UUID, reason: str | None, us
 
     note = f"إلغاء مصروف: {row['description'] or ''}".strip()
     wallet_moves = (await db.execute(text(
-        "SELECT wallet_id, amount FROM wallet_transactions WHERE ref_id = :id AND tx_type = 'expense'"
-    ), {"id": expense_id})).all()
+        "SELECT wallet_id, amount FROM wallet_transactions "
+        "WHERE tenant_id = :tid AND ref_id = :id AND tx_type = 'expense'"
+    ), {"tid": bound_tenant_id(), "id": expense_id})).all()
     for wallet_id, amount in wallet_moves:
         await record_wallet_tx(db, wallet_id, -Decimal(str(amount)), "expense_reversed", expense_id, note, user.id)
 
     safe_moves = (await db.execute(text(
-        "SELECT safe_id, amount FROM safe_transactions WHERE ref_type = 'expense' AND ref_id = :id AND tx_type = 'withdraw'"
-    ), {"id": expense_id})).all()
+        "SELECT safe_id, amount FROM safe_transactions "
+        "WHERE tenant_id = :tid AND ref_type = 'expense' AND ref_id = :id AND tx_type = 'withdraw'"
+    ), {"tid": bound_tenant_id(), "id": expense_id})).all()
     if not wallet_moves and not safe_moves and row["payment_method"] == "safe" and row["safe_id"]:
         # Approved before safe movements carried their document (v81): the safe paid the amount.
         safe_moves = [(row["safe_id"], row["amount"])]

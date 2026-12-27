@@ -12,6 +12,7 @@ from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.core.ratelimit import RateLimiter
 from app.framework.events import notify
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.platform.tenancy.context import bound_tenant_id
 
 if TYPE_CHECKING:
     from app.platform.auth.models.user import User
@@ -20,16 +21,16 @@ if TYPE_CHECKING:
 async def _find_employee_by_user_id(db: AsyncSession, user_id: uuid.UUID):
     """Find hr_employees record by matching user_id FK column."""
     result = await db.execute(
-        sqlt("SELECT e.id FROM hr_employees e WHERE e.user_id = :uid AND e.is_active = TRUE LIMIT 1"),
-        {"uid": user_id}
+        sqlt("SELECT e.id FROM hr_employees e WHERE e.tenant_id = :tid AND e.user_id = :uid AND e.is_active = TRUE LIMIT 1"),
+        {"tid": bound_tenant_id(), "uid": user_id}
     )
     emp = result.scalar_one_or_none()
     if emp:
         return emp
     # Fallback: match emp_code = user UUID (legacy data)
     result = await db.execute(
-        sqlt("SELECT e.id FROM hr_employees e WHERE e.emp_code = :uid_text AND e.is_active = TRUE LIMIT 1"),
-        {"uid_text": str(user_id)}
+        sqlt("SELECT e.id FROM hr_employees e WHERE e.tenant_id = :tid AND e.emp_code = :uid_text AND e.is_active = TRUE LIMIT 1"),
+        {"tid": bound_tenant_id(), "uid_text": str(user_id)}
     )
     return result.scalar_one_or_none()
 
@@ -148,8 +149,9 @@ async def _deposit_to_safe(db: AsyncSession, shift: Shift, amount: Decimal, mana
     if not amount or amount <= 0:
         return
     safe_ids = (await db.execute(sqlt(
-        "SELECT id FROM safes WHERE is_active AND COALESCE(safe_type, 'cash') <> 'bank' ORDER BY created_at, id"
-    ))).scalars().all()
+        "SELECT id FROM safes WHERE tenant_id = :tid AND is_active AND COALESCE(safe_type, 'cash') <> 'bank' "
+        "ORDER BY created_at, id"
+    ), {"tid": shift.tenant_id})).scalars().all()
     if len(safe_ids) != 1:
         return
     user = await db.get(User, user_id)
@@ -326,7 +328,8 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
 
     # How the shift's sales were paid, from their payment lines (POS-6): a split payment counts
     # each part under its own method (it used to count the whole sale under the first one). Sales
-    # recorded before payment lines existed count whole, under their payment method.
+    # recorded before payment lines existed count whole, under their payment method. The workspace is
+    # the shift's own: the nightly auto-close runs with none bound.
     pay_rows = await db.execute(sqlt("""
         SELECT method, wallet_name, wallet_type,
                COUNT(DISTINCT sale_id) AS count, COALESCE(SUM(amount), 0) AS total
@@ -335,17 +338,17 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
             FROM sales s
             JOIN sale_payments sp ON sp.sale_id = s.id
             LEFT JOIN payment_wallets pw ON pw.id = sp.wallet_id
-            WHERE s.shift_id = :sid AND s.status = 'confirmed'
+            WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
             UNION ALL
             SELECT s.payment_method, pw.name, pw.type, s.id, s.net_total
             FROM sales s
             LEFT JOIN payment_wallets pw ON pw.id = s.wallet_id
-            WHERE s.shift_id = :sid AND s.status = 'confirmed'
+            WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
               AND NOT EXISTS (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = s.id)
         ) lines
         GROUP BY method, wallet_name, wallet_type
         ORDER BY method, wallet_name
-    """), {"sid": shift_id})
+    """), {"tid": shift.tenant_id, "sid": shift_id})
     payment_breakdown = [dict(r._mapping) for r in pay_rows.fetchall()]
 
     # What came in other than cash or on credit (wallets, bank, cheques).
@@ -358,10 +361,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
                dt.type as tx_type, SUM(dt.amount) as total
         FROM drawer_transactions dt
         LEFT JOIN payment_wallets pw ON pw.id = dt.wallet_id
-        WHERE dt.shift_id = :sid AND dt.payment_method = 'wallet' AND dt.cancelled_at IS NULL
+        WHERE dt.tenant_id = :tid AND dt.shift_id = :sid AND dt.payment_method = 'wallet' AND dt.cancelled_at IS NULL
         AND dt.type IN ('deposit','expense','withdrawal')
         GROUP BY dt.payment_method, pw.name, pw.type, dt.type
-    """), {"sid": shift_id})
+    """), {"tid": shift.tenant_id, "sid": shift_id})
     wallet_tx_breakdown = [dict(r._mapping) for r in wallet_tx_rows.fetchall()]
 
     # ── Cash-only expected balance ─────────────────────────────────────────

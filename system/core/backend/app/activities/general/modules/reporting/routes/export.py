@@ -17,6 +17,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -182,8 +183,9 @@ async def export_products(db: AsyncSession = Depends(get_db), user: User = Depen
         FROM products p
         LEFT JOIN subcategories s ON s.id = p.subcategory_id
         LEFT JOIN categories c ON c.id = COALESCE(p.category_id, s.category_id)
+        WHERE p.tenant_id = :tid
         ORDER BY p.name LIMIT :lim
-    """, {"lim": EXPORT_LIMIT}, "المنتجات", "product", user)
+    """, {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}, "المنتجات", "product", user)
     return _download(data, "products.xlsx")
 
 
@@ -191,7 +193,7 @@ async def export_products(db: AsyncSession = Depends(get_db), user: User = Depen
 async def export_sales(from_date: date | None = None, to_date: date | None = None, warehouse_id: uuid.UUID | None = None,
                        db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("reports"))):
     scope = await branch_scope(db, user, warehouse_id)
-    params: dict = {"lim": EXPORT_LIMIT}
+    params: dict = {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}
     where = ("(s.status = 'confirmed' OR (s.status = 'returned' AND s.return_of IS NOT NULL))"
              + scope.sql("s.warehouse_id", params) + _dates("s.created_at", from_date, to_date, params))
     data = await _sheet(db, f"""
@@ -202,7 +204,7 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
         LEFT JOIN customers c ON c.id = s.customer_id
         LEFT JOIN users u ON u.id = s.cashier_id
         LEFT JOIN warehouses w ON w.id = s.warehouse_id
-        WHERE {where}
+        WHERE s.tenant_id = :tid AND {where}
         ORDER BY s.created_at DESC LIMIT :lim
     """, params, "المبيعات", "sale", user)
     return _download(data, "sales.xlsx")
@@ -214,14 +216,14 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession =
     """Each tracked product in each branch, its quantity from the maintained balances
     (`stock_balances`, not a sum over every movement, REP-14)."""
     scope = await branch_scope(db, user, warehouse_id)
-    params: dict = {"lim": EXPORT_LIMIT}
+    params: dict = {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}
     cost = (", COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS cost_price, "
             "COALESCE(b.qty, 0) * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS stock_value") if can(user, FINANCE) else ""
     data = await _sheet(db, f"""
         SELECT p.name, p.company, w.name AS warehouse, COALESCE(b.qty, 0) AS qty, p.unit, p.retail_price{cost}, p.extra
         FROM products p CROSS JOIN warehouses w
         LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = w.id
-        WHERE p.stock_status = 'tracked'{scope.sql('w.id', params)}
+        WHERE p.tenant_id = :tid AND w.tenant_id = :tid AND p.stock_status = 'tracked'{scope.sql('w.id', params)}
         ORDER BY p.name, w.name LIMIT :lim
     """, params, "المخزون", "product", user)
     return _download(data, "stock.xlsx")
@@ -231,8 +233,9 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession =
 async def export_customers(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("customers"))):
     require_workspace()
     data = await _sheet(db, """
-        SELECT c.name, c.phone, c.balance, c.credit_limit, c.extra FROM customers c ORDER BY c.name LIMIT :lim
-    """, {"lim": EXPORT_LIMIT}, "العملاء", "customer", user)
+        SELECT c.name, c.phone, c.balance, c.credit_limit, c.extra FROM customers c
+        WHERE c.tenant_id = :tid ORDER BY c.name LIMIT :lim
+    """, {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}, "العملاء", "customer", user)
     return _download(data, "customers.xlsx")
 
 
@@ -240,8 +243,9 @@ async def export_customers(db: AsyncSession = Depends(get_db), user: User = Depe
 async def export_suppliers(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("purchases"))):
     require_workspace()
     data = await _sheet(db, """
-        SELECT s.name, s.phone, s.balance, s.extra FROM suppliers s ORDER BY s.name LIMIT :lim
-    """, {"lim": EXPORT_LIMIT}, "الموردون", "supplier", user)
+        SELECT s.name, s.phone, s.balance, s.extra FROM suppliers s
+        WHERE s.tenant_id = :tid ORDER BY s.name LIMIT :lim
+    """, {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}, "الموردون", "supplier", user)
     return _download(data, "suppliers.xlsx")
 
 
@@ -249,12 +253,12 @@ async def export_suppliers(db: AsyncSession = Depends(get_db), user: User = Depe
 async def export_expenses(from_date: date | None = None, to_date: date | None = None, warehouse_id: uuid.UUID | None = None,
                           db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     scope = await branch_scope(db, user, warehouse_id)
-    params: dict = {"lim": EXPORT_LIMIT}
+    params: dict = {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}
     where = "true" + scope.sql("e.warehouse_id", params) + _dates("e.date", from_date, to_date, params, local=False)
     data = await _sheet(db, f"""
         SELECT e.date, e.description, e.amount, ev.name as vendor, e.status, e.payment_method, e.is_recurring
         FROM expenses e LEFT JOIN expense_vendors ev ON ev.id = e.vendor_id
-        WHERE {where}
+        WHERE e.tenant_id = :tid AND {where}
         ORDER BY e.date DESC LIMIT :lim
     """, params, "المصروفات")
     return _download(data, "expenses.xlsx")
@@ -264,7 +268,7 @@ async def export_expenses(from_date: date | None = None, to_date: date | None = 
 async def export_purchases(from_date: date | None = None, to_date: date | None = None, warehouse_id: uuid.UUID | None = None,
                            db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("purchases"))):
     scope = await branch_scope(db, user, warehouse_id)
-    params: dict = {"lim": EXPORT_LIMIT}
+    params: dict = {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}
     where = "true" + scope.sql("p.warehouse_id", params) + _dates("p.created_at", from_date, to_date, params)
     data = await _sheet(db, f"""
         SELECT p.po_number, (p.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, s.name as supplier,
@@ -273,7 +277,7 @@ async def export_purchases(from_date: date | None = None, to_date: date | None =
         FROM purchase_orders p
         LEFT JOIN suppliers s ON s.id = p.supplier_id
         LEFT JOIN warehouses w ON w.id = p.warehouse_id
-        WHERE {where}
+        WHERE p.tenant_id = :tid AND {where}
         ORDER BY p.created_at DESC LIMIT :lim
     """, params, "المشتريات")
     return _download(data, "purchases.xlsx")

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services.payroll_engine import effective_settings, employee_shift, parse_shift, shift_hours
 from app.activities.general.modules.hr.services.reports import Employee, ReportGenerator
+from app.platform.tenancy.context import bound_tenant_id
 
 KIND_LABEL = {"advance": "سلفة", "deduction": "خصم", "bonus": "مكافأة"}
 
@@ -27,9 +28,9 @@ async def _stored_entries(db: AsyncSession, month: str, employee_id=None) -> lis
         FROM hr_payroll_entries pe
         JOIN hr_payroll_periods p ON pe.period_id = p.id
         JOIN hr_employees e ON pe.employee_id = e.id
-        WHERE p.month = :m
+        WHERE pe.tenant_id = :tid AND p.month = :m
     """
-    params = {"m": month}
+    params = {"tid": bound_tenant_id(), "m": month}
     if employee_id is not None:
         q += " AND pe.employee_id = :eid"
         params["eid"] = employee_id
@@ -73,7 +74,8 @@ CURRENCY_NAMES = {"EGP": "ج.م", "SAR": "ر.س", "AED": "د.إ", "KWD": "د.ك"
 async def currency(db: AsyncSession) -> str:
     """The workspace's currency as its settings name it (العملة; an ISO code gets its Arabic short
     name, as on the screens: system/erp/frontend/src/lib/currency.ts), else the Egyptian pound."""
-    value = ((await db.execute(text("SELECT value FROM store_settings WHERE key = 'currency'"))).scalar() or "").strip()
+    value = ((await db.execute(text("SELECT value FROM store_settings WHERE tenant_id = :tid AND key = 'currency'"),
+                               {"tid": bound_tenant_id()})).scalar() or "").strip()
     return CURRENCY_NAMES.get(value.upper(), value) if value else "ج.م"
 
 
@@ -148,8 +150,8 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
     start, end = payroll_service.month_range(month)
     adv_rows = (await db.execute(text("""
         SELECT amount, date, note, record_type FROM hr_advances
-        WHERE employee_id=:eid AND date >= :start AND date < :end AND status <> 'cancelled' ORDER BY date
-    """), {"eid": emp["id"], "start": start, "end": end})).all()
+        WHERE tenant_id = :tid AND employee_id=:eid AND date >= :start AND date < :end AND status <> 'cancelled' ORDER BY date
+    """), {"tid": bound_tenant_id(), "eid": emp["id"], "start": start, "end": end})).all()
     finances = [{"type": KIND_LABEL[payroll_service.record_kind(r[3])], "amount": float(r[0]), "date": str(r[1]),
                  "note": r[2] or ""} for r in adv_rows]
 
@@ -170,9 +172,9 @@ async def attendance_report(db: AsyncSession, month: str) -> str:
     rows = (await db.execute(text("""
         SELECT e.name, e.emp_code, a.work_date, a.check_in, a.check_out, a.status, a.edited, a.edit_reason
         FROM hr_attendance a JOIN hr_employees e ON a.employee_id=e.id
-        WHERE a.work_date >= :start AND a.work_date < :end
+        WHERE a.tenant_id = :tid AND a.work_date >= :start AND a.work_date < :end
         ORDER BY e.name, a.work_date
-    """), {"start": start, "end": end})).fetchall()
+    """), {"tid": bound_tenant_id(), "start": start, "end": end})).fetchall()
 
     report_rows = []
     for r in rows:

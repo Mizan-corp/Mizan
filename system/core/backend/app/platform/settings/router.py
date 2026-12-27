@@ -99,8 +99,8 @@ async def pwa_manifest(db: AsyncSession = Depends(get_db)):
 
     from app.platform.tenancy.context import current_tenant_id
     rows = [] if current_tenant_id.get() is None else (await db.execute(text(
-        "SELECT key, value FROM store_settings WHERE key IN ('store_name','logo_url','logo_icon_192','logo_icon_512',"
-        "'theme_color','theme_primary','theme_bg')"))).fetchall()
+        "SELECT key, value FROM store_settings WHERE tenant_id = :tid AND key IN ('store_name','logo_url','logo_icon_192',"
+        "'logo_icon_512','theme_color','theme_primary','theme_bg')"), {"tid": current_tenant_id.get()})).fetchall()
     s = {r.key: r.value for r in rows}
     name = s.get("store_name") or "ميزان"
     logo = s.get("logo_url") or ""

@@ -13,6 +13,7 @@ from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.permissions import access
 from app.platform.permissions.roles import role_name_en
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/access", tags=["roles and access"])  # under /authz
 
@@ -115,7 +116,8 @@ async def update_role(role_id: uuid.UUID, data: RoleUpdate, db: AsyncSession = D
 async def delete_role(role_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("users"))):
     role = await _workspace_role(db, role_id)
     access.ensure_within(user, role["grants"] or [])
-    holders = await db.scalar(text("SELECT count(*) FROM user_role_assignments WHERE role_id = :id"), {"id": role_id})
+    holders = await db.scalar(text("SELECT count(*) FROM user_role_assignments WHERE tenant_id = :tid AND role_id = :id"),
+                              {"tid": bound_tenant_id(), "id": role_id})
     if holders:
         raise HTTPException(409, f"الدور مُسند إلى {holders} مستخدم؛ أزله منهم أولًا")
     await db.execute(text("DELETE FROM sys_roles WHERE id = :id"), {"id": role_id})

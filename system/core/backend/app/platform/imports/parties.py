@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.imports.engine import Row, summary_of
 from app.platform.imports.spec import Column, Msg, Option
 from app.platform.imports.values import normalize_name
+from app.platform.tenancy.context import bound_tenant_id
 
 BALANCE_KEY = "opening_balance"
 OPENING_NOTE = "استيراد من ملف"
@@ -146,11 +147,12 @@ class PartyImporter:
 
     async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> PartyCtx:
         found = (await db.execute(text(
-            f"SELECT id, name, phone, balance, extra FROM {self.table} WHERE is_active"))).mappings().all()
+            f"SELECT id, name, phone, balance, extra FROM {self.table} WHERE tenant_id = :tid AND is_active"),
+            {"tid": bound_tenant_id()})).mappings().all()
         records = {r["id"]: {**dict(r), "has_history": False} for r in found}
         if records:
             ids = list(records)
-            for (rid,) in (await db.execute(text(self.history_sql), {"ids": ids})).all():
+            for (rid,) in (await db.execute(text(self.history_sql), {"tid": bound_tenant_id(), "ids": ids})).all():
                 if rid in records:
                     records[rid]["has_history"] = True
         by_phone: dict[str, list] = {}

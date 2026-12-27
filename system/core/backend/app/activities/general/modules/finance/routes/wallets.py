@@ -16,6 +16,7 @@ from app.activities.general.modules.finance.schemas.wallet import WalletCreate, 
 from app.activities.general.modules.finance.services import wallets as wallets_service
 from app.activities.general.modules.finance.services.access import branch_scope, sees_balances
 from app.activities.general.modules.finance.services.ledger import day_bounds
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/wallets", tags=["wallets"])
 
@@ -107,7 +108,7 @@ async def wallets_summary(
     (lines less the invoice discount, counted once per invoice)."""
     branches = await branch_scope(db, current_user, warehouse_id)
     conditions = ["s.status = 'confirmed'"]
-    params: dict = {}  # NOSONAR: values are parameterized
+    params: dict = {"tid": bound_tenant_id()}  # NOSONAR: values are parameterized
     start, end = day_bounds(from_date, to_date)
     if start:
         conditions.append("s.created_at >= :start")
@@ -127,7 +128,7 @@ async def wallets_summary(
             LEFT JOIN LATERAL (
                 SELECT SUM(si.qty * si.unit_price - si.discount) AS lines FROM sale_items si WHERE si.sale_id = s.id
             ) it ON true
-            WHERE {' AND '.join(conditions)}
+            WHERE s.tenant_id = :tid AND {' AND '.join(conditions)}
         )
         SELECT inv.payment_method, pw.name AS wallet_name, pw.phone AS wallet_phone, pw.type AS wallet_type,
                COUNT(*) AS invoice_count, COALESCE(SUM(inv.net), 0) AS total

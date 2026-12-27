@@ -81,7 +81,8 @@ async def active_source(db: AsyncSession, tenant_id: uuid.UUID, kind: str, key: 
         entry = await find(db, tenant_id, kind, source_id, event)
         if entry is None:
             return None, source_id
-        if not await db.scalar(text("SELECT 1 FROM acc_entries WHERE reverses_id = :id"), {"id": entry.id}):
+        if not await db.scalar(text("SELECT 1 FROM acc_entries WHERE tenant_id = :t AND reverses_id = :id"),
+                               {"t": tenant_id, "id": entry.id}):
             return entry, source_id
         n += 1
 

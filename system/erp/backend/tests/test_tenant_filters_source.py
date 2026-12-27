@@ -2,10 +2,15 @@
 
 A production boot made many TenantScoped tables without RLS (M0-03), so on the server a raw
 `DELETE FROM clinic_patients` in a bound request removed every workspace's patients. This scans the
-backends' source (not tests, not migrations.py) for raw UPDATE, DELETE, SELECT * and SELECT ... FOR
-UPDATE on a TenantScoped table, the table named or built at run time (f"DELETE FROM {table.name}"),
-whose statement neither filters on tenant_id nor pins the primary key. A new one fails here; one
-that is right without a filter goes in ALLOWED with the reason.
+backends' source (not tests, not migrations.py) for raw UPDATE, DELETE and SELECT on a TenantScoped
+table, the table named or built at run time (f"DELETE FROM {table.name}"), whose statement neither
+filters on tenant_id nor pins the primary key. A new one fails here; one that is right without a
+filter goes in ALLOWED with the reason.
+
+A plain read (_reads) is checked query by query: every TenantScoped table of every query, UNION
+branch, CTE and subquery must filter on its own tenant_id, pin its primary key, or be joined by an
+equality to a table that does (the rows it points to, or that point to it). The filter must be in the
+statement's own text: one added through {where} cannot be seen here, and the next edit can lose it.
 
 The runtime half is the guard in app/platform/tenancy/context.py (UnfilteredTenantWrite).
 """
@@ -35,8 +40,15 @@ ALLOWED = {
     "system/core/backend/app/framework/files.py:DELETE:workspace_file_blobs":
         "delete_prefix: a deleted workspace's uploads under app.bypass, by a path prefix that names the "
         "workspace (files._prefix: t/<tenant_id>/)",
-    "system/core/backend/app/activities/general/modules/purchases/routes/suppliers.py:SELECT *:suppliers":
-        "its WHERE is built by _filters, which always starts with tenant_id = :tid",
+    "system/core/backend/app/framework/composition.py:SELECT:module_retention":
+        "purge_due, the nightly purge (purge_removed_module_data job): finds the due removals of every "
+        "workspace with none bound, then binds each row's own tenant_id to delete its data",
+    "system/core/backend/app/platform/permissions/migrate.py:SELECT:users":
+        "migrate_users, run by migrations only: gives every workspace's users their roles, each in the "
+        "tenant_id of its row",
+    "system/core/backend/app/activities/healthcare/modules/healthcare_clinic/migrate.py:SELECT:{t}":
+        "backfill_care_team, run by migrations only: copies every workspace's doctor links, tenant_id "
+        "included",
 }
 
 _STATEMENT = re.compile(r"\b(UPDATE|DELETE\s+FROM|SELECT\s+\*\s+FROM|SELECT\b(?:(?!\bSELECT\b).)*?\bFROM)\s+"
@@ -83,6 +95,86 @@ def _offences(text: str, scoped: dict) -> list[tuple[str, str]]:
     return found
 
 
+_FROM = re.compile(r"(?<!DISTINCT\s)\b(?:(LEFT|FULL)\s+(?:OUTER\s+)?JOIN|JOIN|FROM|,)\s+(?:ONLY\s+)?(?:LATERAL\s+)?"
+                   r"(?:public\.)?(\"?\w+\"?|\{\d+\})"
+                   r"(?:\s+(?:AS\s+)?(?!(?:ON|WHERE|LEFT|FULL|INNER|CROSS|JOIN|GROUP|ORDER|LIMIT|FOR|OFFSET|SET|USING|HAVING)\b)(\w+))?",
+                   re.I)
+_TAIL = re.compile(r"\b(?:WHERE|GROUP\s+BY|ORDER\s+BY|HAVING|LIMIT|FOR\s+(?:UPDATE|SHARE))\b", re.I)
+
+
+def _queries(sql: str) -> list[str]:
+    """The text of each query of the statement: a parenthesis that opens a SELECT is a query of its
+    own, left as QUERY in the text of the one around it."""
+    out = [""]
+    stack = [(0, False)]
+    for part in re.split(r"([()])", sql):
+        if part == "(":
+            stack.append((stack[-1][0], None))
+            continue
+        top, own = stack[-1]
+        if own is None:  # what the parenthesis opens
+            own = bool(re.match(r"\s*(?:SELECT|WITH)\b", part, re.I))
+            if own:
+                out.append("")
+                stack[-1] = (len(out) - 1, True)
+                out[top] += " QUERY "
+            else:
+                out[top] += "("
+                stack[-1] = (top, False)
+        if part == ")":
+            if len(stack) > 1:
+                top, own = stack.pop()
+                if not own:
+                    out[top] += ")"
+            continue
+        out[stack[-1][0]] += part
+    return out
+
+
+def _reads(text: str, scoped: dict) -> list[str]:
+    """The TenantScoped tables a statement's queries read without keeping to one workspace."""
+    names: list[str] = []
+    sql = re.sub(r"\{[^{}]*\}", lambda m: names.append(m.group()) or "{%d}" % (len(names) - 1), text)
+    sql = re.sub(r"--[^\n]*|'(?:[^']|'')*'", " '' ", sql)
+    found = []
+    for query in _queries(sql):
+        for branch in re.split(r"\b(?:UNION|INTERSECT|EXCEPT)\b", query, flags=re.I):
+            flat = branch
+            while (less := re.sub(r"\([^()]*\)", " ", flat)) != flat:
+                flat = less
+            start = re.search(r"(?<!DISTINCT )\bFROM\b", flat, re.I if re.search(r"\bSELECT\b", flat, re.I) else 0)
+            if not start or re.search(r"\b(?:DELETE|UPDATE)\b", flat[:start.start()]):
+                continue  # not a read (one split over two strings has its FROM in the second)
+            tables = []  # (alias, table, optional)
+            for m in _FROM.finditer(_TAIL.split(flat[start.start():])[0]):
+                name = m.group(2).strip('"')
+                name = names[int(name[1:-1])] if name.startswith("{") else name
+                tables.append((m.group(3) or name, name, bool(m.group(1))))
+            order = [a for a, _, _ in tables]
+            optional = {a for a, _, left in tables if left}
+            held = {a for a, t, _ in tables if not (t in scoped or t.startswith("{"))}
+            for a, t, _ in tables:
+                col = rf"(?:\b{re.escape(a)}\.|(?<![\w.$:]))" if len(tables) == 1 else rf"\b{re.escape(a)}\."
+                fixed = [bool(re.search(rf"{col}{k}\s*(?:=(?!\s*\w+\.\w)|IN\b)", branch, re.I))
+                         for k in ("tenant_id", *scoped.get(t, ("id",)))]
+                if fixed[0] or all(fixed[1:]):
+                    held.add(a)
+            links = [(a or order[0], b) for a, b in re.findall(r"(?:\b(\w+)\.|(?<![\w.:$]))\w+(?:::\w+)?\s*=\s*(\w+)\.\w+", branch)]
+            links += [(b, a) for a, b in links]
+            grew = True
+            while grew:
+                grew = False
+                for a, b in links:
+                    # b is of the query around this one (checked there), or held here; a LEFT JOIN's
+                    # filter does not hold the tables before it.
+                    if a in order and a not in held and (b not in order or b in held and not (
+                            b in optional and order.index(a) < order.index(b))):
+                        held.add(a)
+                        grew = True
+            found += [t for a, t, _ in tables if a not in held]
+    return found
+
+
 def _scan() -> dict[str, list[int]]:
     scoped = _scoped()
     out: dict[str, list[int]] = {}
@@ -95,7 +187,10 @@ def _scan() -> dict[str, list[int]]:
             inner = {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr) for v in n.values}
             for node in ast.walk(tree):
                 text = None if id(node) in inner else _sql(node)
-                for verb, table in _offences(text, scoped) if text else ():
+                found = _offences(text, scoped) if text else []
+                seen = {table for _, table in found}
+                found += [("SELECT", table) for table in dict.fromkeys(_reads(text, scoped) if text else ()) if table not in seen]
+                for verb, table in found:
                     out.setdefault(f"{rel}:{verb}:{table}", []).append(node.lineno)
     return out
 
@@ -124,5 +219,42 @@ def test_it_sees_the_shapes_that_leaked():
     assert _offences("DELETE FROM {table.name} WHERE tenant_id = :t", scoped) == []
     assert _offences("UPDATE expenses SET a = 1 WHERE id = :id", scoped) == []
     assert _offences("SELECT * FROM expenses WHERE id = :id FOR UPDATE", scoped) == []
-    assert _offences("SELECT a FROM expenses WHERE status = 'x'", scoped) == []  # a plain read: not this check's
+    assert _offences("SELECT a FROM expenses WHERE status = 'x'", scoped) == []  # a plain read: _reads checks it
     assert _offences("UPDATE tenants SET a = 1", scoped) == []
+
+
+def test_it_sees_plain_reads_that_leave_the_workspace():
+    scoped = {t: ("id",) for t in ("expenses", "expense_vendors", "products", "warehouses", "stock_balances", "sales",
+                                   "sale_items", "site_pages")}
+    leaks = {
+        "SELECT a, b FROM expenses WHERE status = 'x'": ["expenses"],
+        "SELECT COUNT(*) FROM expenses e WHERE {where}": ["expenses"],
+        "SELECT count(*) FROM {table}": ["{table}"],
+        "SELECT a FROM site_pages WHERE slug = :p": ["site_pages"],
+        "SELECT a FROM expenses WHERE note = 'tenant_id = 1'": ["expenses"],  # a literal is not a filter
+        "FROM expenses e LEFT JOIN expense_vendors v ON v.id = e.vendor_id WHERE 1=1": ["expenses", "expense_vendors"],
+        # each table, query, branch and subquery on its own
+        "SELECT 1 FROM products p CROSS JOIN warehouses w WHERE p.tenant_id = :t": ["warehouses"],
+        "SELECT a FROM expenses WHERE tenant_id = :t UNION SELECT a FROM sales": ["sales"],
+        "SELECT (SELECT count(*) FROM sales) AS n, a FROM expenses WHERE tenant_id = :t": ["sales"],
+        "WITH x AS (SELECT a FROM sales) SELECT * FROM x": ["sales"],
+        "SELECT 1 FROM products p LEFT JOIN (SELECT product_id, SUM(qty) AS q FROM stock_balances GROUP BY 1) b"
+        " ON b.product_id = p.id WHERE p.tenant_id = :t": ["stock_balances"],
+        # a LEFT JOIN's filter leaves the first table open; one table's tenant_id is not another's filter
+        "SELECT 1 FROM expenses e LEFT JOIN expense_vendors v ON v.id = e.vendor_id AND v.tenant_id = :t": ["expenses"],
+        "SELECT 1 FROM expenses e JOIN expense_vendors v ON v.tenant_id = e.tenant_id": ["expenses", "expense_vendors"],
+    }
+    for sql, tables in leaks.items():
+        assert _reads(sql, scoped) == tables, sql
+    for sql in (
+        "SELECT a FROM expenses WHERE tenant_id = :t AND {where}",
+        "SELECT a FROM expenses WHERE id = ANY(:ids)",
+        "SELECT v.name FROM expenses e LEFT JOIN expense_vendors v ON v.id = e.vendor_id WHERE e.tenant_id = :t",
+        "SELECT SUM(si.qty) FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE s.tenant_id = :t",
+        "SELECT v.*, (SELECT count(*) FROM expenses e WHERE e.vendor_id = v.id) AS n FROM expense_vendors v WHERE v.tenant_id = :t",
+        "SELECT s.a, EXTRACT(DAY FROM s.created_at) FROM sales s WHERE s.a IS DISTINCT FROM s.b AND s.tenant_id = :t",
+        "SELECT s.a FROM tenants t JOIN sales s ON s.tenant_id = t.id",
+        "SELECT name FROM tenants",
+        "The rows come from expenses, one per line.",
+    ):
+        assert _reads(sql, scoped) == [], sql

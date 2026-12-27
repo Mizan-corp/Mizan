@@ -19,6 +19,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.activation import require_module
 from app.platform.auth.models.user import User
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/accounting", tags=["Accounting"], dependencies=[Depends(require_module("accounting"))])
 
@@ -73,7 +74,8 @@ async def update_account(account_id: uuid.UUID, data: AccountUpdate, db: AsyncSe
     if "name_en" in data.model_fields_set:
         acc.name_en = data.name_en
     if data.active is not None and data.active != acc.active:
-        in_use = acc.role or await db.scalar(text("SELECT 1 FROM acc_money_accounts WHERE account_id = :id"), {"id": acc.id})
+        in_use = acc.role or await db.scalar(text(
+            "SELECT 1 FROM acc_money_accounts WHERE tenant_id = :tid AND account_id = :id"), {"tid": user.tenant_id, "id": acc.id})
         if not data.active and in_use:
             raise BusinessError("لا يمكن إيقاف حساب تستخدمه القيود التلقائية")
         # A group is stopped once its accounts are: a stopped group with postable accounts under it
@@ -194,13 +196,13 @@ async def search_parties(type: Literal["customer", "supplier", "employee"],
     server by name (and phone): [{id, name}], at most `limit`, by name. `id` also returns that party
     (the one already chosen) first."""
     table = PARTY_TABLES[type]
-    params: dict = {"lim": limit}
+    params: dict = {"tid": bound_tenant_id(), "lim": limit}
     where = "true"
     if q and q.strip():
         where = "(t.name ILIKE :q" + (" OR t.phone ILIKE :q)" if type != "employee" else ")")
         params["q"] = f"%{q.strip()}%"
     rows = (await db.execute(text(
-        f"SELECT t.id, t.name FROM {table} t WHERE {where} ORDER BY t.name, t.id LIMIT :lim"), params)).mappings().all()  # noqa: S608 (fixed table names)
+        f"SELECT t.id, t.name FROM {table} t WHERE t.tenant_id = :tid AND {where} ORDER BY t.name, t.id LIMIT :lim"), params)).mappings().all()  # noqa: S608 (fixed table names)
     out = [{"id": r["id"], "name": r["name"]} for r in rows]
     if id is not None and all(r["id"] != id for r in out):
         chosen = (await db.execute(text(f"SELECT t.id, t.name FROM {table} t WHERE t.id = :id"), {"id": id})).mappings().first()  # noqa: S608

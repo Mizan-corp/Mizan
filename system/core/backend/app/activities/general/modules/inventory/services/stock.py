@@ -8,6 +8,7 @@ from app.core.exceptions import BusinessError
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
+from app.platform.tenancy.context import bound_tenant_id
 
 
 async def get_balance(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, for_update: bool = False) -> Decimal:
@@ -140,7 +141,8 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
         avg = Decimal(str(row.cost_price or 0))
     if costed:
         on_hand = Decimal(str((await db.execute(
-            text("SELECT COALESCE(SUM(qty), 0) FROM stock_balances WHERE product_id = :pid"), {"pid": product_id}
+            text("SELECT COALESCE(SUM(qty), 0) FROM stock_balances WHERE tenant_id = :tid AND product_id = :pid"),
+            {"tid": bound_tenant_id(), "pid": product_id}
         )).scalar() or 0))
         qty = Decimal(str(qty))
         if on_hand <= 0 or avg == 0:
@@ -152,7 +154,8 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
         return cost
     if costed_out:
         on_hand = Decimal(str((await db.execute(
-            text("SELECT COALESCE(SUM(qty), 0) FROM stock_balances WHERE product_id = :pid"), {"pid": product_id}
+            text("SELECT COALESCE(SUM(qty), 0) FROM stock_balances WHERE tenant_id = :tid AND product_id = :pid"),
+            {"tid": bound_tenant_id(), "pid": product_id}
         )).scalar() or 0))
         left = on_hand - Decimal(str(qty))
         if left > 0 and avg > 0:
@@ -274,8 +277,8 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
     rule as _movement_cost (used after movements were removed by a stock reset). A product left with no
     costed receipt gets 0, i.e. it is valued at its listed cost again."""
     rows = (await db.execute(text(
-        "SELECT movement_type::text AS kind, qty, unit_cost FROM stock_movements WHERE product_id = :pid "
-        "ORDER BY created_at, id"), {"pid": product_id})).all()
+        "SELECT movement_type::text AS kind, qty, unit_cost FROM stock_movements "
+        "WHERE tenant_id = :tid AND product_id = :pid ORDER BY created_at, id"), {"tid": bound_tenant_id(), "pid": product_id})).all()
     on_hand, avg = Decimal("0"), Decimal("0")
     for r in rows:
         qty, cost = Decimal(str(r.qty or 0)), Decimal(str(r.unit_cost or 0))
@@ -342,12 +345,13 @@ async def products_at_reorder_level(db: AsyncSession, limit: int = 50) -> list:
     return (await db.execute(text("""
         SELECT p.id, p.name, COALESCE(b.qty, 0) AS qty, p.reorder_level AS level
         FROM products p
-        LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances GROUP BY product_id) b ON b.product_id = p.id
-        WHERE p.is_active AND p.stock_status = 'tracked' AND p.reorder_level > 0
+        LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :tid GROUP BY product_id) b
+               ON b.product_id = p.id
+        WHERE p.tenant_id = :tid AND p.is_active AND p.stock_status = 'tracked' AND p.reorder_level > 0
           AND COALESCE(b.qty, 0) <= p.reorder_level
         ORDER BY COALESCE(b.qty, 0), p.name
         LIMIT :lim
-    """), {"lim": limit})).all()
+    """), {"tid": bound_tenant_id(), "lim": limit})).all()
 
 
 async def check_low_stock_and_notify(

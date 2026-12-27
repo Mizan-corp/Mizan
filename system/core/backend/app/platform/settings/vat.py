@@ -19,6 +19,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.platform.tenancy.context import bound_tenant_id
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -72,8 +73,9 @@ class VatSettings:
 
 async def vat_settings(db: AsyncSession) -> VatSettings:
     rows = dict((await db.execute(text(
-        "SELECT key, value FROM store_settings WHERE key IN ('vat_registered', 'prices_include_vat', 'tax_number')"
-    ))).all())
+        "SELECT key, value FROM store_settings "
+        "WHERE tenant_id = :tid AND key IN ('vat_registered', 'prices_include_vat', 'tax_number')"
+    ), {"tid": bound_tenant_id()})).all())
     return VatSettings(registered=_bool(rows.get("vat_registered"), False),
                        prices_include_vat=_bool(rows.get("prices_include_vat"), True),
                        tax_number=str(rows.get("tax_number") or ""))

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_print_user
 from app.platform.permissions.access import can
+from app.platform.tenancy.context import bound_tenant_id
 
 from . import (_make_pdf, PaperSize, ar_egp, ar_num, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of,
                top_band, wrap)
@@ -26,8 +27,8 @@ async def _archived(db: AsyncSession, doc_type: str, doc_number: str) -> dict | 
     row = (await db.execute(text("""
         SELECT ad.*, u.full_name AS created_by_name FROM archived_documents ad
         LEFT JOIN users u ON u.id = ad.created_by
-        WHERE ad.doc_type = :t AND ad.doc_number = :n ORDER BY ad.created_at DESC LIMIT 1
-    """), {"t": doc_type, "n": doc_number})).mappings().first()
+        WHERE ad.tenant_id = :tid AND ad.doc_type = :t AND ad.doc_number = :n ORDER BY ad.created_at DESC LIMIT 1
+    """), {"tid": bound_tenant_id(), "t": doc_type, "n": doc_number})).mappings().first()
     if row is None:
         return None
     doc = dict(row)
@@ -62,9 +63,9 @@ async def print_dispatch(doc_number: DocNumber,
         FROM stock_movements sm
         JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
-        WHERE sm.ref_id = :ref AND sm.ref_type = 'dispatch'
+        WHERE sm.tenant_id = :tid AND sm.ref_id = :ref AND sm.ref_type = 'dispatch'
         GROUP BY 1, 2, 3, 4, 5 ORDER BY p.name
-    """), {"ref": doc["ref_id"]})).mappings().all() if doc.get("ref_id") else []
+    """), {"tid": bound_tenant_id(), "ref": doc["ref_id"]})).mappings().all() if doc.get("ref_id") else []
     out = [m for m in moves if m["kind"] == "transfer_out"]
     into = next((m for m in moves if m["kind"] == "transfer_in"), None)
     await guard(db, user, PERMS, [m["warehouse_id"] for m in moves], DENIED)

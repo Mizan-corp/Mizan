@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.platform.tenancy.context import bound_tenant_id
 
 SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 _SLIDE_AFTER = timedelta(hours=1)
@@ -31,8 +32,8 @@ async def read_visitor(db: AsyncSession, token: str | None) -> tuple[dict | None
     row = (await db.execute(text(
         "SELECT s.id AS session_id, s.customer_id, s.last_seen_at, c.phone_e164, c.name"
         " FROM site_customer_sessions s JOIN site_customers c ON c.id = s.customer_id"
-        " WHERE s.token_hash = :h AND s.expires_at > now()"
-    ), {"h": token_hash})).first()
+        " WHERE s.tenant_id = :tid AND s.token_hash = :h AND s.expires_at > now()"
+    ), {"tid": bound_tenant_id(), "h": token_hash})).first()
     if row is None:
         return None, False
     now = datetime.now(timezone.utc)
