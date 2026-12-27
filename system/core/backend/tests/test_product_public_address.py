@@ -136,6 +136,12 @@ class PublicProductBaseTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(service, "_site_slug", new=AsyncMock(return_value="wirya")), \
              patch.object(service, "_public_host_for", return_value="wirya.example"):
             self.assertEqual(await service.public_product_base(AsyncMock()), "https://wirya.example/site/wirya/product/")
+        # On the shop's own host the address is the clean one (PLAN M1-09a).
+        with patch.object(service, "_site_slug", new=AsyncMock(return_value="wirya")), \
+             patch("app.core.config.settings.PUBLIC_SITE_HOST", "{slug}-c.example"):
+            self.assertEqual(await service.public_product_base(AsyncMock()), "https://wirya-c.example/product/")
+            self.assertEqual(service.public_address("wirya-c.example", "wirya"), "https://wirya-c.example/")
+            self.assertEqual(service.public_address("wirya-c.example", "wirya", "about"), "https://wirya-c.example/about")
         with patch.object(service, "_site_slug", new=AsyncMock(return_value="wirya")), \
              patch.object(service, "_public_host_for", return_value=""):
             self.assertIsNone(await service.public_product_base(AsyncMock()))

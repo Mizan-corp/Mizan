@@ -179,8 +179,9 @@ code works for five minutes, «غيّر الرقم» back to the phone form, and
 once the sixty-second cooldown is over. It reads the code row named by a
 `mizan_acode_<slug>` cookie (`HttpOnly`, `SameSite=Lax`, the code's five minutes,
 the row's id only), so no number rides in a URL; the number is shown masked, and
-the verify form carries it in a hidden field instead of asking again. Both this
-cookie and the session cookie are scoped to `/site/<slug>`, where the pages are.
+the verify form carries it in a hidden field instead of asking again. This
+cookie goes where the pages are: `/` on a shop's own host, `/site/<slug>` on a literal host. The
+session cookie goes on `/` on both, because the visitor's forms post to `/account/…` and `/cart/…`.
 
 **D12 - No oracle, no enumeration, no PII in URLs.** Every code request answers
 with the same 303 whether the phone is known or not. Account pages are

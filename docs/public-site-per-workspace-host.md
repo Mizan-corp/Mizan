@@ -28,8 +28,8 @@ setting. `.` and `*.` prefixes are only shorthand for `{slug}.` in front.
   `{slug}`. The label is checked against the activation row's tenant, so the request path
   never selects a workspace. The slug in the URL path must equal that label, otherwise 404.
 - Studio keys `site_activation` by `(host = <pattern with slug>, slug = <tenant slug>,
-  page_path)` instead of the constant `studio`, and shows the address
-  `https://<pattern with slug>/site/<slug>/<page>`.
+  page_path)` instead of the constant `studio`, and shows the clean address
+  `https://<pattern with slug>/<page>` (below).
 - A host that does not match the pattern, no matching tenant, or no enabled activation row
   all return the same 404 as today. A malformed host never reaches the database.
 - The deploy dispatcher (`deploy/server/asgi.py`) sends pattern hosts to the website
@@ -54,6 +54,27 @@ setting. `.` and `*.` prefixes are only shorthand for `{slug}.` in front.
   website backend answers per site by the owner's «يظهر في جوجل» (off by default), and
   everything that is not a published page stays `noindex`. A literal host is always `noindex`.
   See [shop-search-indexing.md](shop-search-indexing.md).
+
+## Clean addresses
+
+On a pattern host the site's pages are at clean addresses (ADR-021 D11, PLAN M1-09a;
+`app/platform/site/addresses.py`, `website_api/site_addresses.py`):
+
+| Address | Page |
+|---|---|
+| `/`, `/about`, `/product/<address>` | the site's default language |
+| `/en`, `/en/about`, `/en/product/<address>` | another language, under its code |
+
+- **Old addresses move.** `/site/<slug>/…` and `?lang=<code>` answer **301** to the clean address,
+  with the rest of the query as it was. The routes still work in that shape inside: the middleware
+  hands them a clean address as `/site/<slug>/…`, and points their redirects at clean addresses.
+- **A prefix the site does not need** (`/ar/about` on an Arabic site, `/fr/about` on one without
+  French) answers 302 to the unprefixed address.
+- **Not pages, so never rewritten:** `/_m/`, `/uploads/`, `/studio-assets/`, `/site/assets/fonts/`,
+  `/robots.txt`, `/sitemap.xml`. Forms still post to `/cart/<slug>/…`, `/account/<slug>/…`,
+  `/forms/<slug>/…`, `/requests/<slug>/…` and `/track/<slug>/…`.
+- **Reserved page names** (`addresses.RESERVED`): the language codes, `api`, `site`, `healthz`.
+- **A literal host** serves `/site/<slug>/<page>` with `?lang=`, as before.
 
 ## Choosing a shape
 

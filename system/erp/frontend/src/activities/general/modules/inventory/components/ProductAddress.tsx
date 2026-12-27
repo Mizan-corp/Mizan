@@ -18,7 +18,7 @@ import "../inventoryStrings";
 import { publicAddressKey } from "@activities/general/modules/inventory/lib";
 
 export interface PublicAddress {
-  /** https://<host>/site/<site>/product/, or null when this deployment has no public site. */
+  /** https://<host>/product/, or null when this deployment has no public site. */
   base: string | null;
   /** The address as it will be saved (or the name's address when none is typed). */
   slug: string | null;

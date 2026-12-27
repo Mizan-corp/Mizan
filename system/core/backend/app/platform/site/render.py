@@ -17,12 +17,14 @@ import html as _html
 import re
 from contextvars import ContextVar
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 import nh3
 from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
 from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
+from app.platform.site.addresses import LANGUAGES
 from app.platform.site.outside_links import trusted_web_link
 
 # Order codes the checkout block echoes on its confirmation state: what numbering.code_series gives
@@ -2154,7 +2156,9 @@ def _site_link(href: str, link_base: str | None, link_lang: str | None = None) -
     if not href.startswith("/") or href.startswith("//"):
         return href
     if link_base:
-        href = link_base.rstrip("/") + href
+        # On a shop's own host the base is a language's prefix, and its home page is /en, not /en/.
+        home = href == "/" and link_base[1:] in LANGUAGES
+        href = link_base.rstrip("/") + ("" if home else href)
     return _with_lang(href, link_lang)
 
 
@@ -3155,9 +3159,27 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         head.append(f'<meta name="robots" content="{INDEX_ROBOTS}">')
     if description:
         head.append(f'<meta name="description" content="{_esc(description)}">')
+    # On a shop's own host the languages other than the default are under their prefix (/en/about,
+    # PLAN M1-09a), and each language's page is its own canonical; elsewhere they ride on ?lang=.
+    prefixed = meta.get("prefixed") is True
+    languages = [c for c in (meta.get("languages") or []) if isinstance(c, str) and PAGE_LANGUAGE.fullmatch(c)][:4]
+    default_language = meta.get("default_language")
+    if default_language not in languages:
+        default_language = languages[0] if languages else lang
+
+    def _lang_url(code: str) -> str:
+        if code == default_language:
+            return canonical
+        if prefixed:
+            origin, _, path = canonical.partition("://")[2].partition("/")
+            scheme = canonical.partition("://")[0]
+            return f"{scheme}://{origin}/{code}" + (f"/{path}" if path else "")
+        return canonical + ("&" if "?" in canonical else "?") + "lang=" + code
+
     if canonical:
-        head.append(f'<link rel="canonical" href="{_esc(canonical)}">')
-        head.append(f'<meta property="og:url" content="{_esc(canonical)}">')
+        here = _lang_url(lang) if prefixed and lang in languages else canonical
+        head.append(f'<link rel="canonical" href="{_esc(here)}">')
+        head.append(f'<meta property="og:url" content="{_esc(here)}">')
     if pagination:
         # rel=prev/next describes the series; the canonical above stays page one, so
         # pages 2..N never compete with it for the same query.
@@ -3178,16 +3200,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     if description:
         head.append(f'<meta property="og:description" content="{_esc(description)}">')
 
-    languages = [c for c in (meta.get("languages") or []) if isinstance(c, str) and PAGE_LANGUAGE.fullmatch(c)][:4]
-    default_language = meta.get("default_language")
-    if default_language not in languages:
-        default_language = languages[0] if languages else lang
     locale = None
     if canonical and len(languages) > 1 and lang in languages:
-        def _lang_url(code: str) -> str:
-            if code == default_language:
-                return canonical
-            return canonical + ("&" if "?" in canonical else "?") + "lang=" + code
         if not isinstance(meta.get("alternates"), dict):
             alternates = {code: _lang_url(code) for code in languages}
             for code, url in alternates.items():
@@ -3200,14 +3214,16 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         here = meta.get("here")
         locale = {"current": lang, "default": default_language,
                   "switches": [(code, _LOCALE_LABELS.get(code, code),
-                                switch_href(here, code, default_language, _lang_url(default_language))
+                                switch_href(here, code, default_language,
+                                            urlsplit(canonical).path or "/" if prefixed else canonical, prefixed=prefixed)
                                 if isinstance(here, str) else _lang_url(code))
                                for code in languages if code != lang]}
 
     # The default language lives at the bare address and every other one at ?lang=<code>,
     # so the links of a page served in another language carry it, or the visitor's next
     # click lands them back in the default language.
-    link_lang = lang if len(languages) > 1 and lang in languages and lang != default_language else None
+    link_lang = (lang if len(languages) > 1 and lang in languages and lang != default_language and not prefixed
+                 else None)
     sf = storefront_of(theme)
     counts = {"cart": cart_count} if isinstance(cart_count, int) and cart_count > 0 else None
     header_html, footer_html = _theme_chrome(theme, link_base=link_base, locale=locale, lang=lang,
