@@ -384,26 +384,18 @@ async def check_low_stock_and_notify(
     After a sale: when a product just sold is low now (LOW_STOCK), an in-app notification for managers
     and, where set up, an email. Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
     """
-    from datetime import datetime, UTC, timedelta
-    from app.platform.notifications.models.notification import Notification
-    from app.platform.notifications.write import add_notification, count
+    from datetime import timedelta
+
+    from app.platform.notifications.write import add_notification, claim_alert, count
 
     if not await reorder_alerts_enabled(db):
         return
-    cutoff = datetime.now(UTC) - timedelta(hours=4)
 
     low_stock_items = await low_stock_products(db, limit=500, among=product_ids)
     if not low_stock_items:
         return
 
-    # Check if a recent low stock notification exists to avoid spamming
-    existing_stmt = select(Notification).where(
-        Notification.type == "low_stock",
-        Notification.created_at >= cutoff,
-    )
-    if tenant_id:
-        existing_stmt = existing_stmt.where(Notification.tenant_id == tenant_id)
-    if (await db.execute(existing_stmt)).scalar_one_or_none():
+    if not await claim_alert(db, tenant_id, "low_stock", timedelta(hours=4)):
         return
 
     sample_str = "، ".join([f"{p.name} (رصيد: {_qty_text(p.qty)})" for p in low_stock_items[:3]])

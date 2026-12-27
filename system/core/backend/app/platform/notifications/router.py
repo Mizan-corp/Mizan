@@ -20,7 +20,7 @@ from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.notifications.models.device_token import DeviceToken
 from app.platform.notifications.models.notification import Notification, NotificationUserState
-from app.platform.notifications.write import add_notification, count
+from app.platform.notifications.write import add_notification, claim_alert, count
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 
@@ -266,6 +266,9 @@ async def create_in_app_notification(
     return {"ok": True, "id": str(notif.id), "detail": "تم إرسال التنبيه"}
 
 
+ALERT_AGAIN_AFTER = timedelta(hours=20)
+
+
 @router.post("/generate-system-alerts")
 async def generate_system_alerts(
     db: AsyncSession = Depends(get_db),
@@ -276,10 +279,10 @@ async def generate_system_alerts(
     1. Low stock products alert.
     2. Pending web storefront orders.
     3. Subscription trial expiry reminder.
-    Prevents noisy duplicates by checking recent identical alerts in the last 24h.
+    One alert of each kind per workspace in 20 hours, also when several people open the ERP at once
+    (claim_alert, #556).
     """
     now = datetime.now(UTC)
-    cutoff = now - timedelta(hours=20)
     generated_count = 0
 
     # 1. Low stock, by the one rule (inventory/services/stock.LOW_STOCK), unless the workspace switched
@@ -293,13 +296,7 @@ async def generate_system_alerts(
     low_stock_prods = await low_stock_products(db, 3) if await reorder_alerts_enabled(db) else []
 
     if low_stock_prods:
-        # Check if already notified recently
-        existing_stmt = select(Notification).where(
-            Notification.tenant_id == current_user.tenant_id,
-            Notification.type == "low_stock",
-            Notification.created_at >= cutoff,
-        )
-        if not (await db.execute(existing_stmt.limit(1))).scalars().first():
+        if await claim_alert(db, current_user.tenant_id, "low_stock", ALERT_AGAIN_AFTER):
             low_count = await count_low_stock(db)
             sample_names = "، ".join([str(p.name) for p in low_stock_prods])
             sample_en = ", ".join([str(p.name_en or p.name) for p in low_stock_prods])
@@ -326,12 +323,7 @@ async def generate_system_alerts(
         )
         pending_orders_count = (await db.execute(pending_stmt)).scalar() or 0
         if pending_orders_count > 0:
-            existing_order_notif = select(Notification).where(
-                Notification.tenant_id == current_user.tenant_id,
-                Notification.type == "storefront_order",
-                Notification.created_at >= cutoff,
-            )
-            if not (await db.execute(existing_order_notif.limit(1))).scalars().first():
+            if await claim_alert(db, current_user.tenant_id, "storefront_order", ALERT_AGAIN_AFTER):
                 add_notification(
                     db,
                     tenant_id=current_user.tenant_id,
@@ -356,12 +348,7 @@ async def generate_system_alerts(
             paid_end = paid_end.replace(tzinfo=UTC)
         left = (paid_end - now).days
         if left <= 7:  # #66: a week of reminders, then read-only on the end date
-            recent = select(Notification).where(
-                Notification.tenant_id == current_user.tenant_id,
-                Notification.type == "billing_alert",
-                Notification.created_at >= cutoff,
-            )
-            if not (await db.execute(recent)).scalars().first():
+            if await claim_alert(db, current_user.tenant_id, "billing_alert", ALERT_AGAIN_AFTER):
                 add_notification(
                     db,
                     tenant_id=current_user.tenant_id,
@@ -385,12 +372,7 @@ async def generate_system_alerts(
             trial_end = trial_end.replace(tzinfo=UTC)
         remaining_days = (trial_end - now).days
         if remaining_days <= 5:
-            existing_trial_notif = select(Notification).where(
-                Notification.tenant_id == current_user.tenant_id,
-                Notification.type == "billing_alert",
-                Notification.created_at >= cutoff,
-            )
-            if not (await db.execute(existing_trial_notif.limit(1))).scalars().first():
+            if await claim_alert(db, current_user.tenant_id, "billing_alert", ALERT_AGAIN_AFTER):
                 add_notification(
                     db,
                     tenant_id=current_user.tenant_id,
