@@ -14,7 +14,7 @@ On a site host, then:
   The website API's other routes that answer on any host (signup, docs, …) stay noindex;
 - `/robots.txt` allows crawling when every public page of the site has the switch on, and
   disallows everything otherwise (the switch off, a site that is not live, an unknown slug).
-  M1-09 adds the `Sitemap:` line.
+  Allowing it, it names the site's sitemap (public_sitemap.py).
 
 A literal PUBLIC_SITE_HOST (one host for the synthetic `studio` slug) is not one site, so it stays
 noindex whatever the switch says.
@@ -111,6 +111,6 @@ async def robots_txt(request: Request, db: AsyncSession = Depends(get_db)):
             return PlainTextResponse(DISALLOW, status_code=429)
         if await site_indexable(db, host, label):
             allow_indexing(request)
-            body = ALLOW
+            body = ALLOW + f"Sitemap: https://{host}/sitemap.xml\n"
     return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=300",
                                             "X-Content-Type-Options": "nosniff"})

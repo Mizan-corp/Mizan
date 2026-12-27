@@ -794,8 +794,28 @@ async def _public_slugs(db, context, item_keys):
     ambiguous key resolves to nothing rather than picking one.
     """
     keys = [key for key in item_keys if isinstance(key, str)]
-    if not keys or current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+    if not keys:
         return {}
+    return _segments(await _consented_rows(db, context), keys)
+
+
+async def public_addresses(db, context):
+    """Every product a visitor can open -> [(its public address segment, when it last changed)], in
+    address order: the shop's products for the site's sitemap. Only those the catalogue selection
+    names too: the card policy resolves an address, the selection decides whether its page answers.
+    A product whose address another one shares is left out, as a card would leave it unlinked."""
+    rows = await _consented_rows(db, context)
+    if not rows:
+        return []
+    shown = {str(pid) for pid in await _catalogue_products(db, context)}
+    segments = _segments(rows, shown)
+    return sorted((segments[str(row.id)], row.updated_at) for row in rows if str(row.id) in segments)
+
+
+async def _consented_rows(db, context):
+    """The active products the workspace's recorded consent names, for their public addresses."""
+    if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        return []
     raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
     try:
@@ -803,13 +823,18 @@ async def _public_slugs(db, context, item_keys):
     except (TypeError, ValueError):
         raise SourceUnavailable('Invalid website card policy.') from None
     if recorded not in LINKED:
-        return {}
+        return []
     consent = card_policy(raw, schema=recorded)
     if not consent['products']:
-        return {}
-    rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
+        return []
+    return (await db.execute(select(Product.id, Product.name, Product.slug, Product.updated_at).where(
         Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
         Product.id.in_(consent['products'])))).all()
+
+
+def _segments(rows, keys):
+    """Product ids among `keys` -> their address segments; `rows` are all the consented ones, so an
+    address two of them share is seen."""
     holders = {}
     for row in rows:
         key = _public_slug_key(row.slug or row.name)

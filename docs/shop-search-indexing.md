@@ -38,13 +38,25 @@ site**. Turning it on is the owner's choice, made in the Simple Studio.
 | A published page on `{slug}-c.<domain>` | `X-Robots-Tag: noindex, nofollow`, `<meta name="robots" content="noindex">` | no `X-Robots-Tag`, `<meta name="robots" content="index, follow, max-image-preview:large">` |
 | A filtered or searched listing | noindex | `noindex,follow` (unchanged) |
 | A visitor's own page (cart, checkout, account, repair tracking) | noindex | noindex |
-| `/robots.txt` on that host | `Disallow: /` | `Allow: /` |
+| `/robots.txt` on that host | `Disallow: /` | `Allow: /` and `Sitemap: https://<host>/sitemap.xml` |
+| `/sitemap.xml` on that host | 404 | the site's pages and products, below |
 | Anything else on that host (forms, cart, account, 404) | noindex | noindex |
 | The literal `PUBLIC_SITE_HOST` (one shared host) | noindex | noindex |
 | The API hosts (`api.`, `web-api.`, `owner-api.`, `admin-api.`) | noindex, `Disallow: /` | noindex, `Disallow: /` |
 
 `robots.txt` allows crawling only when the site has published pages and every enabled page's
 activation snapshot has the switch on (so a half-published change never opens the site early).
+
+**The sitemap** (PLAN M1-09b, `website_api/routers/public_sitemap.py`) exists exactly while `robots.txt`
+allows crawling. It lists, once per language with the others as alternates:
+
+- every page the site serves, except the visitor's own (cart, checkout, account, repair tracking) and
+  the product and category pages, which show nothing without a record;
+- every product a visitor can open: active, in the card policy and in the catalogue selection, with an
+  address no other product shares (`cards.public_addresses`).
+
+`lastmod` is when a page was last published, or when a product last changed. One file holds at most
+50,000 addresses; a longer list is cut and logged.
 
 Where it lives:
 
@@ -60,7 +72,8 @@ Where it lives:
 
 ```sh
 curl -sI https://<slug>-c.allmizan.live/ | grep -i x-robots-tag               # off: noindex; on: nothing
-curl -s  https://<slug>-c.allmizan.live/robots.txt                            # off: Disallow; on: Allow
+curl -s  https://<slug>-c.allmizan.live/robots.txt                            # off: Disallow; on: Allow, Sitemap
+curl -s  https://<slug>-c.allmizan.live/sitemap.xml | grep -c '<url>'         # off: 0 (404); on: the addresses
 curl -sI https://web-api.allmizan.live/health | grep -i x-robots-tag           # always noindex
 ```
 
