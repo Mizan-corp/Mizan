@@ -46,6 +46,22 @@ COPY deploy/server/startup_clock.py /srv/mizan/startup_clock.py
 # The public runtime's sources: the pages' /_m/ addresses carry their hash (runtime_files.py).
 # The built modules are the web image's (Dockerfile.web).
 COPY system/site-runtime /srv/mizan/system/site-runtime
+# The files homie keeps on its own disk (host-files.txt), under their repo paths. Data only: nothing in
+# the container uses them, and homie's host-drift.sh reads them to say which of its files differ.
+COPY deploy/server/host-files.txt /srv/mizan/deploy-host/
+COPY deploy/server/edge/nginx.conf /srv/mizan/deploy-host/deploy/server/edge/
+COPY deploy/server/deploy.sh deploy/server/host-drift.sh deploy/server/compose.yaml \
+     deploy/server/backup.sh deploy/server/backup-offsite.sh deploy/server/uploads-offsite.sh \
+     deploy/server/mizan-cron.sh \
+     deploy/server/mizan-deploy-entry deploy/server/mizan-deploy-run deploy/server/mizan-tunnel-watch.sh \
+     deploy/server/mizan-backup.service deploy/server/mizan-backup.timer \
+     deploy/server/mizan-uploads-offsite.service deploy/server/mizan-uploads-offsite.timer \
+     deploy/server/mizan-tunnel-watch.service deploy/server/mizan-tunnel-watch.timer \
+     deploy/server/mizan-cron@.service deploy/server/mizan-cron-hourly.timer \
+     deploy/server/mizan-cron-six-hourly.timer deploy/server/mizan-cron-nightly.timer \
+     deploy/server/mizan-cron-weekly.timer deploy/server/mizan-cron-daily.timer \
+     /srv/mizan/deploy-host/deploy/server/
+COPY deploy/failover/mizan-guard.sh deploy/failover/mizan-guard.service /srv/mizan/deploy-host/deploy/failover/
 USER mizan
 WORKDIR /srv/mizan
 EXPOSE 8000
