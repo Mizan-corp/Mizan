@@ -62,19 +62,21 @@ class Decision(BaseModel):
 async def approve(change_id: uuid.UUID, body: Decision, request: Request, db: AsyncSession = Depends(get_db),
                   admin: User = Depends(require_admin)):
     """Approve and apply: the activity switches, modules leave and join, as previewed."""
-    from app.platform.notifications.models.notification import Notification
+    from app.platform.notifications.write import add_notification
 
     change = await _get(db, change_id)
     tenant = await get_tenant(db, change.tenant_id)
-    admin_id, tenant_id, to_name = admin.id, tenant.id, changes._name(change.to_activity)
+    admin_id, tenant_id = admin.id, tenant.id
+    to_name, to_name_en = changes._name(change.to_activity), changes._name_en(change.to_activity)
     result = await changes.apply(db, change, tenant, admin_id)  # commits the workspace's changes
 
     await bind_tenant(db, tenant_id)
-    db.add(Notification(
-        tenant_id=tenant_id, title="تغيّر نشاط المنشأة",
-        body=f"أصبح نشاط مساحة العمل «{to_name}». القوائم والشاشات تتبع النشاط الجديد.",
+    add_notification(
+        db, tenant_id=tenant_id, title=("تغيّر نشاط المنشأة", "Your business activity changed"),
+        body=(f"أصبح نشاط مساحة العمل «{to_name}». القوائم والشاشات تتبع النشاط الجديد.",
+              f"The workspace's activity is now “{to_name_en}”. Menus and screens follow the new activity."),
         type="system", severity="info",
-    ))
+    )
     await db.commit()
     await unbind_tenant(db)
 

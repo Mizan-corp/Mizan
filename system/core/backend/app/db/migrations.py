@@ -6267,3 +6267,14 @@ MIGRATIONS.append(("v173_category_addresses", """
     CREATE UNIQUE INDEX IF NOT EXISTS uq_categories_tenant_slug ON categories (tenant_id, lower(slug)) WHERE slug IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS uq_subcategories_tenant_slug ON subcategories (tenant_id, lower(slug)) WHERE slug IS NOT NULL;
 """))
+
+# A notification in both languages (E1-06b): Mizan writes each title and body in Arabic and in
+# English (app/platform/notifications/write.py), and the ERP shows the screen's language. Nullable:
+# the rows written before keep their Arabic only and show as written. The id was reserved, so it
+# comes after higher ones; the runner applies by id in list order. A busy table fails the release
+# within 3 s instead of queueing the shop's requests.
+MIGRATIONS.append(("v170_notification_english", """
+    SET LOCAL lock_timeout = '3s';
+    ALTER TABLE notifications ADD COLUMN IF NOT EXISTS title_en varchar(256);
+    ALTER TABLE notifications ADD COLUMN IF NOT EXISTS body_en text;
+"""))

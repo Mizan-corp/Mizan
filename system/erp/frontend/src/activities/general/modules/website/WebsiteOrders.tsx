@@ -59,13 +59,28 @@ function PaymentBadge({ state }: { state: string }) {
   );
 }
 
-/** When something happened, in the screen's language with Latin digits and Cairo's time, like the
- * ERP's other dates (lib/format) and the Studio's (sf4: Arabic-Indic digits in English mode). */
+/** The tab's one way to write when something happened: Latin digits and a 12-hour clock in the
+ * screen's language (sf11: the list had 24-hour times, the details AM/PM). "" when unknown. */
+function writeWhen(iso: string | null | undefined, lang: "ar" | "en", month: "short" | "long", timeZone?: string | null): string {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const en = lang === "en";
+  const write = (zone: string) =>
+    d.toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month, year: "numeric", timeZone: zone })
+    + (en ? ", " : "، ")
+    + d.toLocaleTimeString(en ? "en-US" : "ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: zone });
+  let out: string;
+  try {
+    out = write(timeZone || "Africa/Cairo");
+  } catch {
+    out = write("Africa/Cairo"); // a zone this browser doesn't know
+  }
+  return out.replace(/[\u202f\u00a0]/g, " ");
+}
+
+/** A date in one of the tab's lists, in Cairo's time: "26 Dec 2026, 4:38 AM", «26 ديسمبر 2026، 4:38 ص». */
 export function orderDate(iso: string | null, lang: MoneyLang = getUILang()): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString(lang === "en" ? "en-GB" : "ar-EG-u-nu-latn",
-    { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
+  return writeWhen(iso, lang === "en" ? "en" : "ar", "short") || "—";
 }
 
 /** A name the owner gave in both languages, in the screen's: the English one when there is one. */
@@ -87,20 +102,7 @@ export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | 
  * language with Latin digits and the workspace's time zone: «25 ديسمبر 2026، 11:40 ص», "25 December
  * 2026, 11:40 AM" ("" when unknown). */
 export function historyStart(iso: string | null | undefined, lang: "ar" | "en", timeZone?: string | null): string {
-  const d = iso ? new Date(iso) : null;
-  if (!d || Number.isNaN(d.getTime())) return "";
-  const en = lang === "en";
-  const write = (zone: string) =>
-    d.toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: zone })
-    + (en ? ", " : "، ")
-    + d.toLocaleTimeString(en ? "en-US" : "ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: zone });
-  let out: string;
-  try {
-    out = write(timeZone || "Africa/Cairo");
-  } catch {
-    out = write("Africa/Cairo"); // a zone this browser doesn't know
-  }
-  return out.replace(/[\u202f\u00a0]/g, " ");
+  return writeWhen(iso, lang, "long", timeZone);
 }
 
 /** An order's money as the shop writes it, in the screen's language: «265 ج.م», "265.50 EGP" (sf5). */

@@ -263,11 +263,12 @@ async def email_invoice(db: AsyncSession, invoice_id: uuid.UUID, to_email: str |
     if not res.get("ok", True):
         raise HTTPException(502, "تعذر إرسال البريد الإلكتروني، حاول مرة أخرى")
 
-    from app.platform.notifications.models.notification import Notification
+    from app.platform.notifications.write import add_notification
 
     tenant_id = user.tenant_id or sale.get("tenant_id")
     if tenant_id:
-        db.add(Notification(id=uuid.uuid4(), tenant_id=tenant_id, type="invoice_sent", severity="info",
-                            title=f"تم إرسال الفاتورة {inv_num}",
-                            body=f"تم إرسال الفاتورة عبر البريد الإلكتروني إلى {recipient}.", link="/sales", is_read=False))
+        add_notification(db, tenant_id=tenant_id, type="invoice_sent", severity="info", link="/sales",
+                         title=(f"تم إرسال الفاتورة {inv_num}", f"Invoice {inv_num} sent"),
+                         body=(f"تم إرسال الفاتورة عبر البريد الإلكتروني إلى {recipient}.",
+                               f"The invoice was emailed to {recipient}."))
     return {"ok": True, "message": f"تم إرسال الفاتورة {inv_num} بنجاح إلى {recipient}", "provider": res.get("provider")}

@@ -470,25 +470,24 @@ async def storefront_checkout(
 
     # Trigger In-App Notification for Merchant ERP
     try:
-        from app.platform.notifications.models.notification import Notification
+        from app.platform.notifications.write import add_notification
 
-        notif = Notification(
-            id=uuid.uuid4(),
+        add_notification(
+            db,
             tenant_id=tenant.id,
             type="storefront_order",
             severity="info",
-            title=f"طلب متجر إلكتروني جديد ({order_number})",
-            body=f"قام العميل «{order.customer_name}» بإرسال طلب جديد بقيمة {total_amount} ج.م بانتظار التجهيز.",
+            title=(f"طلب متجر إلكتروني جديد ({order_number})", f"New online shop order ({order_number})"),
+            body=(f"قام العميل «{order.customer_name}» بإرسال طلب جديد بقيمة {total_amount} ج.م بانتظار التجهيز.",
+                  f"{order.customer_name} placed a new order worth {total_amount} EGP, waiting to be prepared."),
             link="/storefront",
-            data_json={
+            data={
                 "order_number": order_number,
                 "order_id": str(order.id),
                 "customer_name": order.customer_name,
                 "total_amount": str(total_amount),
             },
-            is_read=False,
         )
-        db.add(notif)
     except Exception as e:
         logger.warning("Could not create storefront notification: %s", e)
 

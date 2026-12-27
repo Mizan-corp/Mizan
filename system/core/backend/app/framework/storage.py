@@ -174,6 +174,7 @@ async def ensure_room(db: AsyncSession, incoming: int) -> None:
 
 async def measure_all(db: AsyncSession) -> int:
     """Nightly: measure every active workspace, and warn those past 80%."""
+    from app.platform.notifications.write import add_notification
     from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
     tenants = (await db.execute(text("SELECT id FROM tenants WHERE status <> 'deleted'"))).scalars().all()
@@ -186,13 +187,17 @@ async def measure_all(db: AsyncSession) -> int:
                   AND created_at > now() - interval '1 day' LIMIT 1
             """), {"t": tid})
             if not recent:
-                await db.execute(text("""
-                    INSERT INTO notifications (id, tenant_id, type, severity, title, body, link, is_read)
-                    VALUES (gen_random_uuid(), :t, 'storage_alert', :sev, :title, :body, '/settings', false)
-                """), {"t": tid, "sev": "error" if u["state"] == "full" else "warning",
-                       "title": "مساحة التخزين ممتلئة" if u["state"] == "full" else "مساحة التخزين تقترب من الحد",
-                       "body": f"تستخدم منشأتك {u['percent']}% من مساحة التخزين. حرّر مساحة أو رقِّ الباقة من لوحة المالك."
-                               + (" رفع الملفات متوقف حتى ذلك؛ البيع والعمل اليومي مستمران." if u["state"] == "full" else "")})
+                full = u["state"] == "full"
+                add_notification(
+                    db, tenant_id=tid, type="storage_alert", severity="error" if full else "warning", link="/settings",
+                    title=("مساحة التخزين ممتلئة" if full else "مساحة التخزين تقترب من الحد",
+                           "Storage is full" if full else "Storage is nearly full"),
+                    body=(f"تستخدم منشأتك {u['percent']}% من مساحة التخزين. حرّر مساحة أو رقِّ الباقة من لوحة المالك."
+                          + (" رفع الملفات متوقف حتى ذلك؛ البيع والعمل اليومي مستمران." if full else ""),
+                          f"Your business uses {u['percent']}% of its storage. Free some space or upgrade the plan "
+                          "from the owner portal." + (" Uploads are stopped until then; selling and daily work go on."
+                                                      if full else "")),
+                )
         await db.commit()
     current_tenant_id.set(None)
     return len(tenants)

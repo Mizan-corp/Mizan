@@ -176,9 +176,11 @@ async def add_to_care_team(db: AsyncSession, tenant_id, patient_id: str, user_id
     return member
 
 
-async def notify_privacy_officers(db: AsyncSession, tenant_id, title: str, body: str, data: dict) -> None:
-    """An in-app notification to every user whose roles hold clinic:privacy. Doesn't commit."""
-    from app.platform.notifications.models.notification import Notification
+async def notify_privacy_officers(db: AsyncSession, tenant_id, title: tuple[str, str], body: tuple[str, str],
+                                  data: dict) -> None:
+    """An in-app notification to every user whose roles hold clinic:privacy, each text as (Arabic,
+    English). Doesn't commit."""
+    from app.platform.notifications.write import add_notification
 
     ids = (await db.execute(text("""
         SELECT DISTINCT u.id FROM users u
@@ -187,15 +189,15 @@ async def notify_privacy_officers(db: AsyncSession, tenant_id, title: str, body:
         WHERE u.tenant_id = :t AND u.is_active AND r.grants ? 'clinic:privacy'
     """), {"t": tenant_id})).scalars().all()
     for uid in ids:
-        db.add(Notification(tenant_id=tenant_id, user_id=uid, type="clinic_break_glass", severity="warning",
-                            title=title, body=body, link="/clinic?tab=privacy", data_json=data, is_read=False))
+        add_notification(db, tenant_id=tenant_id, user_id=uid, type="clinic_break_glass", severity="warning",
+                         title=title, body=body, link="/clinic?tab=privacy", data=data)
 
 
-async def notify_users(db: AsyncSession, tenant_id, user_ids, *, type: str, title: str, body: str, link: str,
-                       data: dict, severity: str = "info") -> None:
-    """An in-app notification to each of these users. Doesn't commit."""
-    from app.platform.notifications.models.notification import Notification
+async def notify_users(db: AsyncSession, tenant_id, user_ids, *, type: str, title: tuple[str, str],
+                       body: tuple[str, str], link: str, data: dict, severity: str = "info") -> None:
+    """An in-app notification to each of these users, each text as (Arabic, English). Doesn't commit."""
+    from app.platform.notifications.write import add_notification
 
     for uid in {u for u in user_ids if u}:
-        db.add(Notification(tenant_id=tenant_id, user_id=uid, type=type, severity=severity,
-                            title=title, body=body, link=link, data_json=data, is_read=False))
+        add_notification(db, tenant_id=tenant_id, user_id=uid, type=type, severity=severity,
+                         title=title, body=body, link=link, data=data)

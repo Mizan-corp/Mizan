@@ -26,17 +26,20 @@ const state = vi.hoisted(() => ({
   locale: "ar" as "ar" | "en",
   data: { unread_count: 0, total_count: 0, items: [] as unknown[] },
   del: vi.fn(async () => ({})),
+  scan: { generated_count: 0, message: "" },
+  toast: { success: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: {
     get: vi.fn(async () => state.data),
-    post: vi.fn(async () => ({ generated_count: 0, message: "" })),
+    post: vi.fn(async () => state.scan),
     del: state.del,
   },
 }));
 vi.mock("@/lib/sound", () => ({ sound: { click: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: state.toast }));
 vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (path: string) => path }) }));
 vi.mock("@/i18n", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n")>()),
@@ -48,6 +51,8 @@ import { NotificationCenter } from "./NotificationCenter";
 afterEach(() => {
   cleanup();
   state.del.mockClear();
+  state.toast.success.mockClear();
+  state.scan = { generated_count: 0, message: "" };
 });
 
 function withThree() {
@@ -201,8 +206,8 @@ describe("NotificationCenter icons and links", () => {
 });
 
 // The panel in English (E1-06b, sf4): the bell, the rows, «عرض», «تحديد كمقروء», the filters and the
-// empty state had English names (#507) but Arabic words. A notification's own title and body are
-// written when it is created, in Arabic today (gap list), so this workspace's are English.
+// empty state had English names (#507) but Arabic words. These rows' titles are English already;
+// a notification's own two languages are below.
 describe("NotificationCenter in English", () => {
   const english = () => {
     state.data = {
@@ -235,5 +240,100 @@ describe("NotificationCenter in English", () => {
     fireEvent.click(renderBell());
     await screen.findByText("No new notifications");
     expect(arabicShown()).toEqual([]);
+  });
+});
+
+// A notification's own words (v170): Mizan writes each one in Arabic and in English (title_en,
+// body_en) and the panel shows the screen's language. One written before has only its Arabic: an
+// English screen shows it as written, marked as Arabic, and its buttons name it by it.
+describe("A notification in both languages", () => {
+  const ORDER_AR = "طلب متجر إلكتروني جديد (ORD-2612-0001)";
+  const ORDER_EN = "New online shop order (ORD-2612-0001)";
+  const OLD = "تنبيه: انخفاض المخزون عن حد إعادة الطلب";
+  const both = () => {
+    state.data = {
+      unread_count: 2,
+      total_count: 2,
+      items: [
+        item("b1", ORDER_AR, false, {
+          type: "storefront_order", link: "/storefront", title_en: ORDER_EN,
+          body: "قام العميل «Wirya» بإرسال طلب جديد بقيمة 315 ج.م بانتظار التجهيز.",
+          body_en: "Wirya placed a new order worth 315 EGP, waiting to be prepared.",
+        }),
+        // Written in English with the shop's Arabic name of a product that has no English one.
+        item("b3", "تنبيه: أصناف قاربت على النفاد بالمستودع", true, {
+          type: "low_stock", severity: "warning", title_en: "Products running low in stock",
+          body: "يوجد 1 منتجات وصلت للحد الأدنى للمخزون ومنها: (زبادي).",
+          body_en: "1 product reached the minimum stock, including: (زبادي). Please raise a purchase order.",
+        }),
+        item("b2", OLD, false, { type: "low_stock", severity: "warning", link: "/inventory", title_en: null,
+                                 body: "وصلت 1 منتجات للحد الأدنى لإعادة الطلب", body_en: null }),
+      ],
+    };
+  };
+
+  async function open() {
+    const bell = renderBell();
+    await waitFor(() => expect(bell.textContent).toContain("2"));
+    fireEvent.click(bell);
+  }
+
+  it("shows a notification's English on an English screen, and an older one's Arabic marked as Arabic", async () => {
+    state.locale = "en";
+    both();
+    await open();
+    await screen.findByText(ORDER_EN);
+    expect(screen.getByText("Wirya placed a new order worth 315 EGP, waiting to be prepared.")).toBeTruthy();
+    expect(screen.queryByText(ORDER_AR)).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark as read: " + ORDER_EN })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View notification: " + ORDER_EN })).toBeTruthy();
+
+    expect(screen.getByText(OLD).getAttribute("lang")).toBe("ar");
+    expect(screen.getByText("وصلت 1 منتجات للحد الأدنى لإعادة الطلب").getAttribute("lang")).toBe("ar");
+    expect(screen.getByText(ORDER_EN).getAttribute("lang")).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete notification: " + OLD })).toBeTruthy();
+    // The English sentence stays English (not marked Arabic) around the product's Arabic name.
+    const english = screen.getByText(/^1 product reached the minimum stock/);
+    expect(english.getAttribute("lang")).toBeNull();
+    expect(arabicShown(document.body, [OLD, "زبادي"]).filter((t) => !t.includes("زبادي"))).toEqual([]);
+  });
+
+  // dir="auto" follows the first letter: a customer's Arabic name turned the English sentence around.
+  it("lays an English sentence out left to right when it starts with an Arabic name", async () => {
+    state.locale = "en";
+    const said = "محمد عبد الله placed a new order worth 315 EGP, waiting to be prepared.";
+    state.data = { unread_count: 2, total_count: 2, items: [
+      item("d1", ORDER_AR, false, { title_en: ORDER_EN, body: "قام العميل «محمد عبد الله» بإرسال طلب جديد", body_en: said }),
+      item("d2", OLD, false, { title_en: null, body_en: null }),
+    ] };
+    await open();
+    expect((await screen.findByText(said)).getAttribute("dir")).toBe("ltr");
+    expect(screen.getByText(ORDER_EN).getAttribute("dir")).toBe("ltr");
+    expect(screen.getByText(OLD).getAttribute("dir")).toBe("auto");
+  });
+
+  it("shows the Arabic on an Arabic screen", async () => {
+    state.locale = "ar";
+    both();
+    await open();
+    await screen.findByText(ORDER_AR);
+    expect(screen.queryByText(ORDER_EN)).toBeNull();
+    expect(screen.getByRole("button", { name: "حدّد كمقروء: " + ORDER_AR })).toBeTruthy();
+    expect(screen.getByText(ORDER_AR).closest("[lang]")?.getAttribute("lang") ?? null).not.toBe("en");
+  });
+
+  it.each([
+    ["en", 2, "2 new alerts"],
+    ["en", 0, "No new alerts"],
+    ["ar", 2, "تم توليد 2 تنبيهات نظام جديدة"],
+  ] as const)("the scan says what it found in the screen's language (%s, %i)", async (locale, count, said) => {
+    state.locale = locale;
+    state.scan = { generated_count: count, message: count ? `تم توليد ${count} تنبيهات نظام جديدة` : "لا توجد تنبيهات جديدة" };
+    both();
+    await open();
+    await screen.findByText(locale === "en" ? ORDER_EN : ORDER_AR);
+    const refresh = locale === "en" ? "Check and refresh notifications" : "فحص وتحديث التنبيهات";
+    fireEvent.click(screen.getByRole("button", { name: refresh }));
+    await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith(said));
   });
 });

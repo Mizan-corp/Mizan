@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.services import reports
+from app.platform.notifications.write import add_notification, count
 
 logger = logging.getLogger("mizan.accounting")
 NOTIFICATION_TYPE = "accounting_reconciliation"
@@ -40,6 +41,16 @@ def _summary(rec: dict) -> str:
     return "؛ ".join(parts)
 
 
+def _summary_en(rec: dict) -> str:
+    parts = [f"{i['label_en']}: difference {i['difference']:,.2f}" for i in rec["differences"][:4]]
+    if len(rec["differences"]) > 4:
+        parts.append(f"and {count(len(rec['differences']) - 4, 'more item')}")
+    if rec["parties"]:
+        parts.append(f"{count(len(rec['parties']), 'customer or supplier', 'customers or suppliers')} "
+                     "whose balance differs from the books")
+    return "; ".join(parts)
+
+
 async def check_workspace(db: AsyncSession, tenant_id: uuid.UUID) -> dict | None:
     """Reconcile one workspace (bound by the caller). Returns the reconciliation when it found
     differences, None when it agrees or the ledger is empty. Notifies at most once a day."""
@@ -55,16 +66,18 @@ async def check_workspace(db: AsyncSession, tenant_id: uuid.UUID) -> dict | None
         has_opening = await db.scalar(text(
             "SELECT 1 FROM acc_entries WHERE tenant_id = :t AND source_type = 'opening' LIMIT 1"), {"t": tenant_id})
         body = "الفحص الليلي وجد فروقاً بين الدفاتر والأرصدة التشغيلية: " + _summary(rec) + "."
+        body_en = "The nightly check found differences between the books and the operational balances: " + _summary_en(rec) + "."
         if not has_opening:
             body += " لم يُسجَّل القيد الافتتاحي بعد، وهو سبب الفروق غالباً."
-        data = json.dumps({"differences": [{k: i[k] for k in ("key", "ledger", "operational", "difference")}
-                                           for i in rec["differences"]], "parties": len(rec["parties"])}, default=str)
+            body_en += " No opening entry is recorded yet, which is usually the cause."
+        data = json.loads(json.dumps({"differences": [{k: i[k] for k in ("key", "ledger", "operational", "difference")}
+                                                      for i in rec["differences"]], "parties": len(rec["parties"])},
+                                     default=str))
         for user_id in await _recipients(db, tenant_id):
-            await db.execute(text("""
-                INSERT INTO notifications (id, tenant_id, user_id, type, severity, title, body, link, data_json, is_read)
-                VALUES (:id, :t, :u, :type, 'warning', :title, :body, :link, CAST(:data AS jsonb), false)
-            """), {"id": uuid.uuid4(), "t": tenant_id, "u": user_id, "type": NOTIFICATION_TYPE,
-                   "title": "فروق بين الدفاتر والأرصدة", "body": body, "link": LINK, "data": data})
+            add_notification(db, tenant_id=tenant_id, user_id=user_id, type=NOTIFICATION_TYPE, severity="warning",
+                             title=("فروق بين الدفاتر والأرصدة", "The books and the balances differ"),
+                             body=(body, body_en), link=LINK, data=data)
+        await db.flush()
     return rec
 
 

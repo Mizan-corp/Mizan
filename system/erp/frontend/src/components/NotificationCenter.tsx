@@ -28,6 +28,7 @@ import { api } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import { sound } from "@/lib/sound";
 import { useTenantNav } from "@app/lib/tenant";
+import { dataLang, erpNamed } from "@app/lib/erpStrings";
 import { Button } from "@/components/kit/button";
 import { Badge } from "@/components/kit/badge";
 import {
@@ -43,6 +44,10 @@ export interface InAppNotification {
   severity: "info" | "warning" | "error" | "success";
   title: string;
   body: string;
+  /** The English Mizan wrote beside them (v170); none on notifications from before, which show
+   * their Arabic. */
+  title_en?: string | null;
+  body_en?: string | null;
   link: string | null;
   data: Record<string, unknown>;
   is_read: boolean;
@@ -77,7 +82,8 @@ export function NotificationCenter() {
   const [filterType, setFilterType] = useState<string>("all");
   const queryClient = useQueryClient();
   const { tenantTo } = useTenantNav();
-  const en = useI18nStore((s) => s.locale) === "en";
+  const locale = useI18nStore((s) => s.locale);
+  const en = locale === "en";
   const L = (ar: string, english: string) => (en ? english : ar);
 
   // 1. Fetch Notifications with Auto-Refetch
@@ -135,7 +141,8 @@ export function NotificationCenter() {
     },
     onSuccess: (res) => {
       sound.click();
-      toast.success(res.message);
+      const found = res.generated_count;
+      toast.success(en ? (found ? `${found} new ${found === 1 ? "alert" : "alerts"}` : "No new alerts") : res.message);
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
@@ -302,7 +309,15 @@ export function NotificationCenter() {
               </p>
             </div>
           ) : (
-            filteredItems.map((n) => (
+            filteredItems.map((n) => {
+              // One from before v170 has only its Arabic: an English screen shows it marked as such. An
+              // English text may hold the shop's Arabic names, even first (a customer's): it stays
+              // English, left to right.
+              const title = erpNamed(locale, n.title, n.title_en);
+              const body = erpNamed(locale, n.body, n.body_en);
+              const titleLang = en && n.title_en ? undefined : dataLang(locale, title);
+              const bodyLang = en && n.body_en ? undefined : dataLang(locale, body);
+              return (
               <div
                 key={n.id}
                 className={`p-3 transition-colors flex items-start gap-3 hover:bg-muted/30 ${
@@ -318,8 +333,8 @@ export function NotificationCenter() {
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h4 dir="auto" className={`text-xs ${!n.is_read ? "font-black text-foreground" : "font-medium text-muted-foreground"}`}>
-                        {n.title}
+                      <h4 dir={en && n.title_en ? "ltr" : "auto"} lang={titleLang} className={`text-xs ${!n.is_read ? "font-black text-foreground" : "font-medium text-muted-foreground"}`}>
+                        {title}
                       </h4>
                       {getSeverityBadge(n.severity)}
                     </div>
@@ -333,8 +348,8 @@ export function NotificationCenter() {
                     )}
                   </div>
 
-                  <p dir="auto" className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
-                    {n.body}
+                  <p dir={en && n.body_en ? "ltr" : "auto"} lang={bodyLang} className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
+                    {body}
                   </p>
 
                   <div className="flex items-center justify-between pt-1 text-[10px]">
@@ -351,7 +366,7 @@ export function NotificationCenter() {
                             if (!n.is_read) markReadMutation.mutate(n.id);
                             setOpen(false);
                           }}
-                          aria-label={L(`عرض التنبيه: ${n.title}`, `View notification: ${n.title}`)}
+                          aria-label={L(`عرض التنبيه: ${title}`, `View notification: ${title}`)}
                           className="font-bold text-primary hover:underline flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-primary/10 transition"
                         >
                           <span>{L("عرض", "View")}</span>
@@ -363,7 +378,7 @@ export function NotificationCenter() {
                         <button
                           onClick={() => markReadMutation.mutate(n.id)}
                           title={L("تحديد كمقروء", "Mark as read")}
-                          aria-label={L(`حدّد كمقروء: ${n.title}`, `Mark as read: ${n.title}`)}
+                          aria-label={L(`حدّد كمقروء: ${title}`, `Mark as read: ${title}`)}
                           className="text-muted-foreground hover:text-foreground p-1 rounded hover:bg-muted transition"
                         >
                           <CheckCheck aria-hidden="true" className="size-3" />
@@ -373,7 +388,7 @@ export function NotificationCenter() {
                       <button
                         onClick={() => deleteMutation.mutate(n.id)}
                         title={L("حذف التنبيه", "Delete notification")}
-                        aria-label={L(`احذف التنبيه: ${n.title}`, `Delete notification: ${n.title}`)}
+                        aria-label={L(`احذف التنبيه: ${title}`, `Delete notification: ${title}`)}
                         className="text-muted-foreground hover:text-destructive-ink p-1 rounded hover:bg-muted transition"
                       >
                         <Trash2 aria-hidden="true" className="size-3" />
@@ -382,7 +397,7 @@ export function NotificationCenter() {
                   </div>
                 </div>
               </div>
-            ))
+            ); })
           )}
         </div>
 
