@@ -70,10 +70,10 @@ MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _ANON_PUBLIC_FORM_RE = re.compile(r"/forms/[^/]+/[^/]+/[^/]+")
 _ANON_PUBLIC_CART_RE = re.compile(r"/cart/[^/]+/[^/]+/(?:add|set|checkout)")
 # The visitor account writes (public_accounts.py): a code request, a code
-# verification, a sign-out and the three address actions, all native HTML forms on
+# verification, a sign-out, deleting the account and the three address actions, all native HTML forms on
 # the same zero-JavaScript runtime.
 _ANON_PUBLIC_ACCOUNT_RE = re.compile(
-    r"/account/[^/]+/[^/]+/(?:code|verify|signout|address/(?:save|delete|default)"
+    r"/account/[^/]+/[^/]+/(?:code|verify|signout|delete|address/(?:save|delete|default)"
     r"|wishlist/(?:add|remove))")
 # The repair-tracking lookup (public_track.py) and the service-request form
 # (public_requests.py): the same zero-JavaScript runtime, the same native-form

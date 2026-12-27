@@ -467,15 +467,23 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                        if "INSERT INTO site_customer_sessions" in call.args[0].text)
         self.assertRegex(session.args[1]["h"], r"^[0-9a-f]{64}$")
         self.assertEqual(session.args[1]["ttl"], pa._SESSION_TTL_SECONDS)
-        cookie = res.headers["set-cookie"]
-        self.assertIn("mizan_acct_site=", cookie)
+        cookies = res.headers.getlist("set-cookie")
+        cookie = next(v for v in cookies if v.startswith("mizan_acct_site=") and "Max-Age=0" not in v)
         self.assertIn("HttpOnly", cookie)
-        # The pages are /site/<slug>/...: a cookie on /<slug> never came back, and the visitor
-        # stayed signed out after a right code (sf9 trial).
-        self.assertIn("Path=/site/site;", cookie)
-        # The code is used: its cookie goes.
-        self.assertTrue(any(v.startswith("mizan_acode_site=") and "Max-Age=0" in v and "Path=/site/site" in v
-                            for v in res.headers.getlist("set-cookie")), res.headers)
+        # The browser sends it on the pages (/site/<slug>/...) and on every write the visitor
+        # posts (/account/..., /cart/...): a cookie on /<slug>, then on /site/<slug>, reached
+        # neither the sign-out nor the address book, the wishlist or a signed-in checkout.
+        path = cookie.split("Path=", 1)[1].split(";", 1)[0]
+        for route in ("/site/site/account", "/account/site/account/signout", "/account/site/account/delete",
+                      "/account/site/account/address/save", "/account/site/account/wishlist/add",
+                      "/cart/site/cart/add", "/cart/site/checkout/checkout"):
+            self.assertTrue(route.startswith(path), (route, path))
+        self.assertEqual(path, "/")
+        # The code is used: its cookie goes, and so does a session copy an earlier release left on
+        # the site's pages.
+        for name in ("mizan_acode_site=", "mizan_acct_site="):
+            self.assertTrue(any(v.startswith(name) and "Max-Age=0" in v and "Path=/site/site" in v for v in cookies),
+                            (name, cookies))
         self.assertIn("SameSite=lax", cookie)
         self.assertIn(f"Max-Age={pa._SESSION_TTL_SECONDS}", cookie)
         # The cookie value is the token whose hash the row keeps.
@@ -490,10 +498,9 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         delete = next(call for call in db.execute.await_args_list
                       if "DELETE FROM site_customer_sessions" in call.args[0].text)
         self.assertEqual(delete.args[1]["h"], hashlib.sha256(token.encode("utf-8")).hexdigest())
-        cookie = res.headers["set-cookie"]
-        self.assertIn("mizan_acct_site=", cookie)
-        self.assertIn("Max-Age=0", cookie)
-        self.assertIn("Path=/site/site;", cookie)
+        # Both copies go: the session cookie on / and one an earlier release set on the pages.
+        cleared = [v for v in res.headers.getlist("set-cookie") if v.startswith("mizan_acct_site=") and "Max-Age=0" in v]
+        self.assertEqual(sorted(v.split("Path=", 1)[1].split(";", 1)[0] for v in cleared), ["/", "/site/site"])
 
     async def test_signout_without_a_cookie_answers_the_same_and_deletes_nothing(self):
         db = db_scripted([None])
@@ -544,3 +551,56 @@ class CodeSentTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_used_or_expired_code_says_nothing(self):
         got, _ = await self.read(str(uuid.uuid4()), None)
         self.assertIsNone(got)
+
+
+class AccountDeleteTests(unittest.IsolatedAsyncioTestCase):
+    """A visitor deletes their own account: only by the confirmation step's POST (confirm=yes), only
+    the account their session cookie names, in this site's workspace; then they are signed out."""
+
+    setUp = SessionTests.setUp
+    tearDown = SessionTests.tearDown
+
+    async def _post(self, pairs, visitor, counts=None):
+        req = make_request(form=make_form(pairs), cookies={"mizan_acct_site": "tok", "mizan_acode_site": "x"})
+        deleter = AsyncMock(return_value=counts)
+        audit = AsyncMock()
+        db = db_scripted([])
+        with patch(_ACTIVATION, AsyncMock(return_value=activation_row())), \
+                patch('website_api.routers.public_accounts.bind_tenant', AsyncMock(side_effect=_bind_context)), \
+                patch.object(pa, "_visitor", AsyncMock(return_value=visitor)), \
+                patch("app.platform.site.customer_delete.delete_customer", deleter), \
+                patch("app.platform.audit.service.log", audit):
+            res = await pa.account_delete("site", "account", req, db)
+        return res, deleter, audit, db
+
+    async def test_without_yes_nothing_is_deleted(self):
+        visitor = {"customer_id": uuid.uuid4()}
+        for pairs in ([("website", "")], [("confirm", "no"), ("website", "")],
+                      [("confirm", "yes"), ("website", "bot")],            # the honeypot
+                      [("confirm", "yes"), ("customer", "x"), ("website", "")]):  # no other key
+            res, deleter, _audit, db = await self._post(pairs, visitor)
+            deleter.assert_not_awaited()
+            db.commit.assert_not_awaited()
+            self.assertIn("account=back", res.headers["location"])
+
+    async def test_yes_deletes_the_sessions_own_account_and_signs_out(self):
+        customer = uuid.uuid4()
+        counts = {"sessions": 1, "addresses": 0, "wishlist": 0, "codes": 0, "orders_unlinked": 2, "carts_unlinked": 1}
+        res, deleter, audit, db = await self._post([("confirm", "yes"), ("website", "")],
+                                                   {"customer_id": customer}, counts)
+        deleter.assert_awaited_once()
+        self.assertEqual(deleter.await_args.args[1:], (TID, customer))
+        db.commit.assert_awaited()
+        self.assertIn("account=deleted", res.headers["location"])
+        cookies = res.headers.getlist("set-cookie")
+        for name, path in (("mizan_acct_site=", "/"), ("mizan_acct_site=", "/site/site"), ("mizan_acode_site=", "/site/site")):
+            self.assertTrue(any(v.startswith(name) and "Max-Age=0" in v and f"Path={path};" in v + ";" for v in cookies),
+                            (name, path, cookies))
+        # The audit line: the account's id and the counts, no phone or name.
+        self.assertEqual(audit.await_args.args[1:3], ("site_customer", "delete"))
+        self.assertEqual(audit.await_args.args[5:7], (customer, counts))
+
+    async def test_without_a_session_it_answers_like_signing_out(self):
+        res, deleter, _audit, _db = await self._post([("confirm", "yes"), ("website", "")], None)
+        deleter.assert_not_awaited()
+        self.assertIn("account=out", res.headers["location"])

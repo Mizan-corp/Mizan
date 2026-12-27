@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   listCustomers: vi.fn(),
   customerOrders: vi.fn(),
   senderStatus: vi.fn(),
+  deleteCustomer: vi.fn(),
 }));
 
 vi.mock("./siteCustomers", () => ({
@@ -17,6 +18,7 @@ vi.mock("./siteCustomers", () => ({
     listCustomers: state.listCustomers,
     customerOrders: state.customerOrders,
     senderStatus: state.senderStatus,
+    deleteCustomer: state.deleteCustomer,
   }),
 }));
 
@@ -171,5 +173,60 @@ describe("WebsiteCustomers", () => {
     fireEvent.click(retry);
     expect(await screen.findByText("123456")).toBeTruthy();
     expect(state.listPendingCodes).toHaveBeenCalledTimes(2);
+  });
+
+  // A visitor account is personal data: the merchant can delete it, after a confirmation.
+  it("deletes an account only after the dialog confirms, and keeps the others", async () => {
+    const other = { ...customer, id: "cu2", phone_e164: "+201099999999", name: "سارة" };
+    state.listPendingCodes.mockResolvedValue({ items: [code], interim: true });
+    state.listCustomers.mockResolvedValue({ items: [customer, other], page: 1, page_size: 50 });
+    state.deleteCustomer.mockResolvedValue({ deleted: true });
+    render(<WebsiteCustomers apiBase="/api" />);
+    fireEvent.click(await screen.findByRole("button", { name: "احذف حساب +201012345678" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("تحذف حساب العميل ده؟");
+    expect(dialog.textContent).toContain("الطلبات هتفضل بالاسم والرقم");
+    expect(state.deleteCustomer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "احذف الحساب" }));
+    await waitFor(() => expect(state.deleteCustomer).toHaveBeenCalledWith("cu1"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "احذف حساب +201012345678" })).toBeNull());
+    expect(screen.getByRole("button", { name: "احذف حساب +201099999999" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("اتمسح حساب +201012345678");
+    // Its waiting code went with it.
+    expect(screen.queryByText("123456")).toBeNull();
+  });
+
+  it("cancelling deletes nothing, and a failure says so in the dialog", async () => {
+    state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
+    state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
+    state.deleteCustomer.mockRejectedValue(new Error("boom"));
+    render(<WebsiteCustomers apiBase="/api" />);
+    fireEvent.click(await screen.findByRole("button", { name: "احذف حساب +201012345678" }));
+    fireEvent.click(await screen.findByRole("button", { name: "إلغاء" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(state.deleteCustomer).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole("button", { name: "احذف حساب +201012345678" }));
+    fireEvent.click(await screen.findByRole("button", { name: "احذف الحساب" }));
+    expect(await screen.findByText("تعذّر حذف الحساب. جرّب تاني.")).toBeTruthy();
+    // The dialog stays open to try again, and the account is still listed behind it.
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "احذف حساب +201012345678", hidden: true })).toBeTruthy();
+  });
+
+  it("reads in English on an English screen", async () => {
+    state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
+    state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
+    setUILang("en");
+    try {
+      render(<WebsiteCustomers apiBase="/api" />);
+      expect(await screen.findByText("Customer accounts")).toBeTruthy();
+      fireEvent.click(await screen.findByRole("button", { name: "Delete the account of +201012345678" }));
+      expect((await screen.findByRole("alertdialog")).textContent).toContain("Delete this customer account?");
+      expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Delete account" })).toBeTruthy();
+    } finally {
+      setUILang("ar");
+    }
   });
 });

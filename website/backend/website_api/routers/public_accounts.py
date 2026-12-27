@@ -87,6 +87,8 @@ _SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 _CODE_RE = re.compile(r"^[0-9]{6}$")
 _POST_KEYS_CODE = {"phone", "website"}
 _POST_KEYS_SIGNOUT = {"website"}
+# Deleting one's own account: the confirmation step's form says yes, nothing else.
+_POST_KEYS_DELETE = {"confirm", "website"}
 _POST_KEYS_VERIFY = {"phone", "code", "website"}
 # Address actions (D8): save creates or edits one address, delete removes it and
 # default moves the one default marker. Ten per customer is the design cap.
@@ -104,6 +106,23 @@ def normalize_phone(raw: object, row=None) -> str | None:
 
 def _cookie_name(slug: str) -> str:
     return f"{_ACCOUNT_COOKIE}_{slug}"
+
+
+# Where the session cookie goes: the whole host, like the cart cookie (public_cart.py), so the
+# visitor's own writes carry it. The pages are /site/<slug>/..., but the forms post to
+# /account/<slug>/... and /cart/<slug>/...: a cookie on /site/<slug> (or the older /<slug>) never
+# reached them, so sign-out left the session alive, addresses and the wishlist never saved and a
+# signed-in checkout was a guest's. The name carries the slug, so two sites on one host never meet.
+SESSION_COOKIE_PATH = "/"
+
+
+def _clear_session(res: RedirectResponse, slug: str, request: Request) -> None:
+    """Sign the browser out: the session cookie, and the copy a release that scoped it to the site's
+    pages set."""
+    res.delete_cookie(_cookie_name(slug), path=SESSION_COOKIE_PATH, httponly=True, samesite="lax",
+                      secure=secure_cookie(request))
+    res.delete_cookie(_cookie_name(slug), path=f"/site/{slug}", httponly=True, samesite="lax",
+                      secure=secure_cookie(request))
 
 
 def code_cookie_name(slug: str) -> str:
@@ -369,13 +388,17 @@ async def account_verify(slug: str, page_path: str, request: Request,
                 _cookie_name(slug),
                 token,
                 max_age=_SESSION_TTL_SECONDS,
-                path=f"/site/{slug}",
+                path=SESSION_COOKIE_PATH,
                 httponly=True,
                 samesite="lax",
                 secure=secure_cookie(request),
             )
-            # The code is used: the code step has nothing left to say.
-            res.delete_cookie(code_cookie_name(slug), path=f"/site/{slug}")
+            # The code is used: the code step has nothing left to say. A session cookie an earlier
+            # release left on the site's pages goes too, so the browser holds this one only.
+            res.delete_cookie(code_cookie_name(slug), path=f"/site/{slug}", httponly=True, samesite="lax",
+                              secure=secure_cookie(request))
+            res.delete_cookie(_cookie_name(slug), path=f"/site/{slug}", httponly=True, samesite="lax",
+                              secure=secure_cookie(request))
             return res
 
         await db.execute(text(
@@ -414,7 +437,46 @@ async def account_signout(slug: str, page_path: str, request: Request,
             ), {"tid": row.tid, "h": _token_hash(token)})
             await db.commit()
         res = _back(back, "out")
-        res.delete_cookie(_cookie_name(slug), path=f"/site/{slug}")
+        _clear_session(res, slug, request)
+        return res
+    finally:
+        current_tenant_id.set(None)
+
+
+@router.post("/account/{slug}/{page_path}/delete")
+async def account_delete(slug: str, page_path: str, request: Request,
+                         db: AsyncSession = Depends(get_db)):
+    """The visitor deletes their own account (platform/site/customer_delete.py), then is signed
+    out. Only from the confirmation step's POST (`confirm=yes`); the page never deletes on load.
+    The account is the session cookie's, in this site's workspace, never one named by the form.
+    Without a session it answers like signing out."""
+    host, back = await _gate(slug, page_path, request)
+    read = await _read_form(request)
+    if read is None:
+        return back
+    values, honeypot = read
+    if honeypot or set(values) - _POST_KEYS_DELETE or values.get("confirm") != "yes":
+        return back
+
+    row = await _activation_or_404(db, host, slug, page_path)
+    try:
+        await bind_tenant(db, row.tid)
+        visitor = await _visitor(db, request, slug)
+        marker = "out"
+        if visitor:
+            from app.platform.audit.service import log as audit_log
+            from app.platform.site.customer_delete import delete_customer
+
+            counts = await delete_customer(db, row.tid, visitor["customer_id"])
+            if counts is not None:
+                await audit_log(db, "site_customer", "delete", None, None, visitor["customer_id"], counts,
+                                "العميل حذف حسابه من الموقع")
+                marker = "deleted"
+            await db.commit()
+        res = _back(back, marker)
+        _clear_session(res, slug, request)
+        res.delete_cookie(code_cookie_name(slug), path=f"/site/{slug}", httponly=True, samesite="lax",
+                          secure=secure_cookie(request))
         return res
     finally:
         current_tenant_id.set(None)

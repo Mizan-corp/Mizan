@@ -4,7 +4,7 @@ The visitor runtime ships zero JavaScript, so every visitor write is a native
 HTML form and cannot echo a double-submit CSRF token. Three such surfaces exist:
 the contact form (POST /forms/{slug}/{page}/{node}), the cart
 (POST /cart/{slug}/{page}/(add|set|checkout)) and the account code pair
-(POST /account/{slug}/{page}/(code|verify|signout)). Each route carries its own
+(POST /account/{slug}/{page}/(code|verify|signout|delete)). Each route carries its own
 cross-site boundary - activation host match, Origin allowlist, rate limits,
 body caps, honeypot, uniform 303 - so the middleware exemption is limited to
 exactly those shapes and to POST, and nothing else widens.
@@ -100,7 +100,8 @@ class AnonymousWriteCsrfExemptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 200)
 
     async def test_account_writes_pass_without_a_csrf_token(self):
-        for mode in ("code", "verify", "signout"):
+        # Deleting one's own account is the same native form (the confirmation step's POST).
+        for mode in ("code", "verify", "signout", "delete"):
             res = await self._call("POST", f"/account/site/account/{mode}")
             self.assertEqual(res.status_code, 200, f"{mode}: {res.text}")
 
@@ -135,7 +136,7 @@ class AnonymousWriteCsrfExemptionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res.status_code, 403, path)
 
     async def test_unknown_account_write_mode_stays_protected(self):
-        for mode in ("signout/extra", "session", "signin"):
+        for mode in ("signout/extra", "delete/extra", "session", "signin"):
             res = await self._call("POST", f"/account/site/account/{mode}")
             self.assertEqual(res.status_code, 403, mode)
 
