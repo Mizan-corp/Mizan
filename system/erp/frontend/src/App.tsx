@@ -44,18 +44,25 @@ import Shell from "@app/components/AppShell";
 import LoginPage from "@app/platform/core/screens/LoginPage";
 import { IS_ON_PREMISE } from "@app/lib/deployment";
 
-function Page({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<div className="grid place-items-center p-16"><span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" /></div>}>{children}</Suspense>;
+function PageSpinner() {
+  return <div className="grid place-items-center p-16"><span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" /></div>;
 }
 
-function Guard({ perm, module, children }: { perm: string; module?: string; children: React.ReactNode }) {
+function Page({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<PageSpinner />}>{children}</Suspense>;
+}
+
+export function Guard({ perm, module, children }: { perm: string; module?: string; children: React.ReactNode }) {
   const { token, user, can } = useAuth();
   const hasModule = useModulesStore((s) => s.hasModule);
+  const modulesKnown = useModulesStore((s) => s.isLoaded);
   const { tenantTo } = useTenantNav();
   const roleScreens = useRoleScreens();
 
   if (!token || !user) return <Navigate to={tenantTo("/login")} replace />;
   if (module && !hasModule(module)) {
+    // On a first sign-in the list is still on its way: wait for it before saying the module is off.
+    if (!modulesKnown) return <PageSpinner />;
     return (
       <Empty className="mx-auto mt-16 max-w-md border border-dashed">
         <EmptyHeader>

@@ -129,8 +129,8 @@ interface PaletteAction {
 
 /* ── Precision Raycast/Linear Command Palette ──────────────────── */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { can, tenant } = useAuth();
-  const { hasModule } = useModulesStore();
+  const { can } = useAuth();
+  const { hasModule, activeModules } = useModulesStore();
   const nav = useNavigate();
   const { locale, t, tf } = useErpText();
   const [q, setQ] = useState("");
@@ -173,75 +173,77 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const roleScreens = useRoleScreens().data?.screens;
   // Static actions and navigation
   const staticItems = useMemo<PaletteAction[]>(() => {
-    const isHealthcare = tenant?.sector === "healthcare";
-    const list: PaletteAction[] = isHealthcare
-      ? [
-          {
-            id: "act-new-clinic-appt",
-            label: t("حجز موعد كشف جديد"),
-            hint: t("العيادات والمواعيد"),
-            kbd: "F2",
-            group: "action",
-            icon: <Calendar className="size-4 text-teal-400" />,
-            run: () => nav("/clinic?tab=appointments"),
-          },
-          {
-            id: "act-new-clinic-patient",
-            label: t("فتح ملف مريض جديد (EMR)"),
-            hint: t("سجل المرضى"),
-            kbd: "N",
-            group: "action",
-            icon: <Users className="size-4 text-teal-400" />,
-            run: () => nav("/clinic?tab=patients"),
-          },
-          {
-            id: "act-new-clinic-shift",
-            label: t("نوبتجيات الكادر الطبي"),
-            hint: t("مناوبات الأطباء والتمريض"),
-            kbd: "S",
-            group: "action",
-            icon: <Clock className="size-4 text-amber-500" />,
-            run: () => nav("/shifts"),
-          },
-        ]
-      : [
-          {
-            id: "act-new-sale",
-            label: t("فاتورة بيع جديدة"),
-            hint: t("نقطة البيع السريعة"),
-            kbd: "F2",
-            group: "action",
-            icon: <ShoppingCart className="size-4 text-primary" />,
-            run: () => nav("/pos"),
-          },
-          {
-            id: "act-new-product",
-            label: t("إضافة صنف جديد"),
-            hint: t("الكتالوج"),
-            kbd: "N",
-            group: "action",
-            icon: <Plus className="size-4 text-emerald-500" />,
-            run: () => nav("/products"),
-          },
-          {
-            id: "act-new-shift",
-            label: t("إدارة وردية الصندوق"),
-            hint: t("الورديات والخزائن"),
-            kbd: "S",
-            group: "action",
-            icon: <Clock className="size-4 text-amber-500" />,
-            run: () => nav("/shifts"),
-          },
-          {
-            id: "act-sales-log",
-            label: t("سجل الفواتير والمردودات"),
-            hint: t("المبيعات"),
-            kbd: "V",
-            group: "action",
-            icon: <Receipt className="size-4 text-blue-500" />,
-            run: () => nav("/sales"),
-          },
-        ];
+    // The clinic's actions where the clinic is installed; the shop's where it isn't, or where the
+    // till is installed beside it.
+    const clinic = hasModule("healthcare_clinic");
+    const clinicActions: PaletteAction[] = [
+      {
+        id: "act-new-clinic-appt",
+        label: t("حجز موعد كشف جديد"),
+        hint: t("العيادات والمواعيد"),
+        kbd: "F2",
+        group: "action",
+        icon: <Calendar className="size-4 text-teal-400" />,
+        run: () => nav("/clinic?tab=appointments"),
+      },
+      {
+        id: "act-new-clinic-patient",
+        label: t("فتح ملف مريض جديد (EMR)"),
+        hint: t("سجل المرضى"),
+        kbd: "N",
+        group: "action",
+        icon: <Users className="size-4 text-teal-400" />,
+        run: () => nav("/clinic?tab=patients"),
+      },
+      {
+        id: "act-new-clinic-shift",
+        label: t("نوبتجيات الكادر الطبي"),
+        hint: t("مناوبات الأطباء والتمريض"),
+        kbd: "S",
+        group: "action",
+        icon: <Clock className="size-4 text-amber-500" />,
+        run: () => nav("/shifts"),
+      },
+    ];
+    const shopActions: PaletteAction[] = [
+      {
+        id: "act-new-sale",
+        label: t("فاتورة بيع جديدة"),
+        hint: t("نقطة البيع السريعة"),
+        kbd: "F2",
+        group: "action",
+        icon: <ShoppingCart className="size-4 text-primary" />,
+        run: () => nav("/pos"),
+      },
+      {
+        id: "act-new-product",
+        label: t("إضافة صنف جديد"),
+        hint: t("الكتالوج"),
+        kbd: "N",
+        group: "action",
+        icon: <Plus className="size-4 text-emerald-500" />,
+        run: () => nav("/products"),
+      },
+      {
+        id: "act-new-shift",
+        label: t("إدارة وردية الصندوق"),
+        hint: t("الورديات والخزائن"),
+        kbd: "S",
+        group: "action",
+        icon: <Clock className="size-4 text-amber-500" />,
+        run: () => nav("/shifts"),
+      },
+      {
+        id: "act-sales-log",
+        label: t("سجل الفواتير والمردودات"),
+        hint: t("المبيعات"),
+        kbd: "V",
+        group: "action",
+        icon: <Receipt className="size-4 text-blue-500" />,
+        run: () => nav("/sales"),
+      },
+    ];
+    const list: PaletteAction[] = [...(clinic ? clinicActions : []), ...(!clinic || hasModule("pos") ? shopActions : [])];
 
     if (hasModule("restaurant")) {
       list.push({
@@ -287,7 +289,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [can, hasModule, nav, tenant?.sector, roleScreens, locale]);
+  }, [can, hasModule, nav, activeModules, roleScreens, locale]);
 
   // Combine static and live search results
   const allResults = useMemo<PaletteAction[]>(() => {
