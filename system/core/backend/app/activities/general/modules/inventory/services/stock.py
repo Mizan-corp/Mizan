@@ -339,6 +339,24 @@ async def reorder_alerts_enabled(db: AsyncSession) -> bool:
     return str(value).strip().lower() not in ("false", "0", "no", "off")
 
 
+# A product that needs restocking: active, tracked, with a reorder point the owner set, and its stock
+# in all warehouses (`b.qty`) at or below it. The purchase suggestions list these and the nightly
+# digest counts them.
+AT_REORDER_POINT = """p.is_active AND p.reorder_point > 0 AND p.stock_status = 'tracked'
+          AND COALESCE(b.qty, 0) <= p.reorder_point"""
+
+
+async def count_at_reorder_point(db: AsyncSession, tenant_id: uuid.UUID) -> int:
+    """How many of the workspace's products are at or below their reorder point. It names the
+    workspace itself: the nightly job reads every workspace with none bound (#517)."""
+    return await db.scalar(text(f"""
+        SELECT COUNT(*) FROM products p
+        LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :t GROUP BY product_id) b
+               ON b.product_id = p.id
+        WHERE p.tenant_id = :t AND {AT_REORDER_POINT}
+    """), {"t": tenant_id}) or 0
+
+
 async def products_at_reorder_level(db: AsyncSession, limit: int = 50) -> list:
     """Active tracked products whose stock in all warehouses is at or below their reorder level
     (when they have one), lowest stock first: (id, name, qty, level, name_en)."""

@@ -12,7 +12,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.notifications.write import add_notification, count
-from app.activities.general.modules.inventory.models.product import Product
+from app.activities.general.modules.inventory.services.stock import count_at_reorder_point
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
 from app.platform.tenancy.models import Tenant
@@ -152,14 +152,11 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
         sales_res = await db.execute(sales_stmt)
         sales_cnt, sales_sum = sales_res.one()
 
-        # Low stock count
-        low_stock_stmt = select(func.count(Product.id)).where(
-            Product.tenant_id == tenant.id,
-            Product.is_active == True,  # noqa: E712
-            Product.reorder_point > 0,
-        )
-        low_stock_res = await db.execute(low_stock_stmt)
-        low_stock_cnt = low_stock_res.scalar_one()
+        low_stock_cnt = await count_at_reorder_point(db, tenant.id)
+        restock_ar, restock_en = ((
+            f"يوجد {low_stock_cnt} أصناف وصلت لحد إعادة الطلب وتحتاج تزويد.",
+            f"{count(low_stock_cnt, 'item')} reached the reorder point and {'needs' if low_stock_cnt == 1 else 'need'} restocking.",
+        ) if low_stock_cnt else ("لا توجد أصناف وصلت لحد إعادة الطلب.", "No items have reached their reorder point."))
 
         # Create daily digest notification
         add_notification(
@@ -168,9 +165,9 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
             title=("تقرير الأداء والعمليات اليومي (Daily Digest)", "Daily performance digest"),
             body=(
                 f"ملخص نشاط اليوم: تم تسجيل مبيعات إجمالية بقيمة {float(sales_sum):,.2f} ج.م عبر {sales_cnt} فاتورة. "
-                f"يوجد {low_stock_cnt} أصناف وصلت لحد إعادة الطلب وتحتاج تزويد.",
+                f"{restock_ar}",
                 f"Today: sales of {float(sales_sum):,.2f} EGP over {count(sales_cnt, 'invoice')}. "
-                f"{count(low_stock_cnt, 'item')} reached the reorder level and need restocking.",
+                f"{restock_en}",
             ),
             type="system",
             severity="info",
