@@ -11,6 +11,7 @@ import { Textarea } from "@/components/kit/textarea";
 import { Skeleton } from "@/components/kit/skeleton";
 import { useTranslation } from "@/i18n";
 import { optionLabel, type FieldDef, type FieldType } from "@app/lib/workspace";
+import { dataLang } from "@app/lib/erpStrings";
 
 interface EditorField extends FieldDef { own: boolean; changed: boolean }
 interface EditorRecord { record: string; label: string; label_en: string; builtin: { key: string; label: string; label_en?: string | null }[]; fields: EditorField[] }
@@ -116,13 +117,13 @@ export default function FieldsSettings() {
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground"><span className="font-semibold">{t.builtin}:</span> {current.builtin.map((b) => (locale === "en" && b.label_en) || b.label).join(locale === "en" ? ", " : "، ")}</p>
+      <p className="text-xs text-muted-foreground"><span className="font-semibold">{t.builtin}:</span> {((names) => <span lang={dataLang(locale, names)}>{names}</span>)(current.builtin.map((b) => (locale === "en" && b.label_en) || b.label).join(locale === "en" ? ", " : "، "))}</p>
       {current.fields.length === 0 ? <Empty text={t.none} hint={`${t.noneHint} «${locale === "en" ? current.label_en : current.label}».`} /> : (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {current.fields.map((f) => (
             <li key={f.key} className={"flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between " + (f.hidden ? "opacity-60" : "")}>
               <div className="min-w-0">
-                <p className="font-semibold">{name(f)} <span className="text-xs font-normal text-muted-foreground">· {t.types[f.type]}</span></p>
+                <p className="font-semibold">{dataLang(locale, name(f)) ? <span lang="ar">{name(f)}</span> : name(f)} <span className="text-xs font-normal text-muted-foreground">· {t.types[f.type]}</span></p>
                 <div className="mt-1 flex flex-wrap gap-1">
                   <Badge tone={f.own ? "muted" : "brand"}>{f.own ? t.own : t.fromActivity}</Badge>
                   {f.required && <Badge tone="warning">{t.required}</Badge>}

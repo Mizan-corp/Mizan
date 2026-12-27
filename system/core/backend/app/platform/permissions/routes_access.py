@@ -12,6 +12,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.permissions import access
+from app.platform.permissions.roles import role_name_en
 
 router = APIRouter(prefix="/access", tags=["roles and access"])  # under /authz
 
@@ -36,15 +37,21 @@ class UserRolesIn(BaseModel):
 
 
 def _out(r: dict) -> dict:
-    return {"id": str(r["id"]), "code": r["code"], "name": r["name"], "grants": sorted(r["grants"] or []),
-            "standard": bool(r.get("standard", r.get("tenant_id") is None))}
+    return {"id": str(r["id"]), "code": r["code"], "name": r["name"], "name_en": role_name_en(r),
+            "grants": sorted(r["grants"] or []), "standard": bool(r.get("standard", r.get("tenant_id") is None))}
 
 
 @router.get("/permissions")
 async def list_permissions(db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
+    """Every permission that can be granted, each saying whether its module is installed in this
+    workspace (Users › Permissions lists those, and any the role already holds)."""
+    from app.framework.activation import get_active_modules
+    from app.framework.screens import installed
     from app.platform.community.service import workspace_permissions
 
-    return access.declared_permissions() + await workspace_permissions(db)
+    active = await get_active_modules(db)
+    return ([{**p, "installed": installed(p["module"], active)} for p in access.declared_permissions()]
+            + [{**p, "installed": True} for p in await workspace_permissions(db)])
 
 
 @router.get("/roles")
@@ -70,14 +77,14 @@ async def create_role(data: RoleIn, db: AsyncSession = Depends(get_db), user: Us
     row = (await db.execute(text("""
         INSERT INTO sys_roles (id, tenant_id, code, name, name_en, is_system, is_clinical, grants)
         VALUES (gen_random_uuid(), :t, :code, :name, :name, false, false, CAST(:g AS jsonb))
-        RETURNING id, code, name, grants, tenant_id
+        RETURNING id, code, name, name_en, grants, tenant_id
     """), {"t": user.tenant_id, "code": code, "name": data.name.strip(), "g": json.dumps(grants)})).mappings().one()
     await db.commit()
     return _out(dict(row))
 
 
 async def _workspace_role(db: AsyncSession, role_id: uuid.UUID) -> dict:
-    row = (await db.execute(text("SELECT id, code, name, grants, tenant_id FROM sys_roles WHERE id = :id"),
+    row = (await db.execute(text("SELECT id, code, name, name_en, grants, tenant_id FROM sys_roles WHERE id = :id"),
                             {"id": role_id})).mappings().first()
     if not row:
         raise HTTPException(404, "الدور غير موجود")
@@ -94,9 +101,12 @@ async def update_role(role_id: uuid.UUID, data: RoleUpdate, db: AsyncSession = D
     if data.grants is not None:
         role["grants"] = await _check_grants(db, data.grants, user)
     if data.name is not None:
+        if role["name_en"] == role["name"]:  # the one name the owner wrote, kept in both columns
+            role["name_en"] = data.name.strip()
         role["name"] = data.name.strip()
-    await db.execute(text("UPDATE sys_roles SET name = :n, grants = CAST(:g AS jsonb), updated_at = now() WHERE id = :id"),
-                     {"n": role["name"], "g": json.dumps(role["grants"]), "id": role_id})
+    await db.execute(text("UPDATE sys_roles SET name = :n, name_en = :en, grants = CAST(:g AS jsonb), updated_at = now()"
+                          " WHERE id = :id"), {"n": role["name"], "en": role["name_en"], "g": json.dumps(role["grants"]),
+                                               "id": role_id})
     await db.commit()
     return _out(role)
 

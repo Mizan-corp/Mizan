@@ -1,25 +1,33 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
+import "./usersStrings";
 
-interface RoleRef { id: string; code: string; name: string }
+/** Names come in both languages; name_en is null when there is no English (a role the owner named). */
+interface RoleRef { id: string; code: string; name: string; name_en?: string | null }
 interface UserRow {
   id: string; username: string; full_name: string; role: string; is_active: boolean;
-  is_manager: boolean; roles?: RoleRef[] | null; acting_role_name?: string | null;
+  is_manager: boolean; roles?: RoleRef[] | null; acting_role_name?: string | null; acting_role_name_en?: string | null;
   /** The owner's own login in this workspace: its password is managed in the owner panel (#75). */
   owner_account_id?: string | null;
   position_id?: string | null;
   position_name?: string | null;
+  position_name_en?: string | null;
 }
 interface RoleDef extends RoleRef { grants: string[]; standard: boolean }
-interface PermDef { id: string; name: string; module: string }
+/** `installed`: its module is installed in this workspace (the dialog lists those, and any held). */
+interface PermDef { id: string; name: string; name_en?: string | null; module: string; installed?: boolean }
 /** A job title: general, the workspace's activity's, or the workspace's own. Suggests roles. */
-interface PositionDef { id: string; name: string; activity: string | null; standard: boolean; suggested_role_ids: string[] }
+interface PositionDef {
+  id: string; name: string; name_en?: string | null; activity: string | null; standard: boolean; suggested_role_ids: string[];
+}
 export default function UsersPage() {
   const qc = useQueryClient();
+  const { en, t, tf, named, lang } = useErpText();
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ username: "", full_name: "", password: "", role: "cashier" });
   const [permFor, setPermFor] = useState<UserRow | null>(null);
@@ -95,37 +103,59 @@ export default function UsersPage() {
     if (suggested.length) setRoleIds((s) => [...new Set([...s, ...suggested])]);
   }
 
-  const roleLabel = (code: string) => roles.data?.find((r) => r.code === code && r.standard)?.name ?? code;
+  const roleLabel = (code: string) => {
+    const r = roles.data?.find((x) => x.code === code && x.standard);
+    return r ? named(r.name, r.name_en) : code;
+  };
+  /** A name from the server in the screen's language, marked when it is the owner's Arabic. */
+  const shown = (text: string) => <span lang={lang(text)}>{text}</span>;
+  const permCount = (n: number) => tf(n === 1 && en ? "صلاحية واحدة" : "{n} صلاحية", { n });
+
+  // The installed modules' permissions; any the role holds from a module that isn't installed is
+  // listed apart, so saving never drops it unseen.
+  const held = new Set(perms);
+  const listed = (catalogue.data ?? []).filter((p) => p.installed !== false);
+  const apart = (catalogue.data ?? []).filter((p) => p.installed === false && held.has(p.id));
+  const permBox = (p: PermDef) => (
+    <label key={p.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-sm transition-colors ${perms.includes(p.id) ? "border-primary bg-primary/10 font-bold text-primary" : "border-line hover:bg-secondary/40"}`}>
+      <input
+        type="checkbox"
+        checked={perms.includes(p.id)}
+        onChange={(e) => setPerms((s) => e.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id))}
+      />
+      {shown(named(p.name, p.name_en))}
+    </label>
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">المستخدمون والصلاحيات</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("المستخدمون والصلاحيات")}</h1>
         </div>
-        <Button onClick={() => setCreating(true)}><Plus size={16} /> مستخدم جديد</Button>
+        <Button onClick={() => setCreating(true)}><Plus size={16} /> {t("مستخدم جديد")}</Button>
       </div>
 
       {list.isLoading ? (
-        <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
+        <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
             <Skeleton className="h-10 w-full" />
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
           </div>
       ) : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !list.data?.length ? (
-        <Empty text="لا يوجد مستخدمون" />
+        <Empty text={t("لا يوجد مستخدمون")} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-muted">
-                <th className="p-3 text-start">اسم المستخدم</th>
-                <th className="p-3 text-start">الاسم</th>
-                <th className="hidden p-3 text-start lg:table-cell">المسمى الوظيفي</th>
-                <th className="hidden p-3 text-start md:table-cell">الدور الحالي</th>
-                <th className="hidden p-3 text-start sm:table-cell">الأدوار المسندة</th>
-                <th className="p-3 text-start">الحالة</th>
+                <th className="p-3 text-start">{t("اسم المستخدم")}</th>
+                <th className="p-3 text-start">{t("الاسم")}</th>
+                <th className="hidden p-3 text-start lg:table-cell">{t("المسمى الوظيفي")}</th>
+                <th className="hidden p-3 text-start md:table-cell">{t("الدور الحالي")}</th>
+                <th className="hidden p-3 text-start sm:table-cell">{t("الأدوار المسندة")}</th>
+                <th className="p-3 text-start">{t("الحالة")}</th>
                 <th className="p-3 text-start"></th>
               </tr>
             </thead>
@@ -134,21 +164,27 @@ export default function UsersPage() {
                 <tr key={u.id} className="border-b border-line/60 last:border-0 hover:bg-elevated">
                   <td className="p-3 font-bold" dir="ltr">{u.username}</td>
                   <td className="w-full max-w-0 truncate p-3">{u.full_name}</td>
-                  <td className="hidden p-3 text-muted lg:table-cell">{u.position_name ?? "—"}</td>
-                  <td className="hidden p-3 md:table-cell"><Badge tone="brand">{u.acting_role_name ?? roleLabel(u.role)}</Badge></td>
-                  <td className="hidden p-3 text-muted sm:table-cell">
-                    <span className="line-clamp-1">{u.roles?.length ? u.roles.map((r) => r.name).join("، ") : "—"}</span>
+                  <td className="hidden p-3 text-muted lg:table-cell">{u.position_name ? shown(named(u.position_name, u.position_name_en)) : "—"}</td>
+                  <td className="hidden p-3 md:table-cell">
+                    <Badge tone="brand">{shown(u.acting_role_name ? named(u.acting_role_name, u.acting_role_name_en) : roleLabel(u.role))}</Badge>
                   </td>
-                  <td className="p-3"><Badge tone={u.is_active ? "success" : "muted"}>{u.is_active ? "نشط" : "موقوف"}</Badge></td>
+                  <td className="hidden p-3 text-muted sm:table-cell">
+                    <span className="line-clamp-1">
+                      {u.roles?.length
+                        ? u.roles.map((r, i) => <Fragment key={r.id}>{i > 0 && t("، ")}{shown(named(r.name, r.name_en))}</Fragment>)
+                        : "—"}
+                    </span>
+                  </td>
+                  <td className="p-3"><Badge tone={u.is_active ? "success" : "muted"}>{u.is_active ? t("نشط") : t("موقوف")}</Badge></td>
                   <td className="p-3">
                     <div className="flex gap-1">
-                      <Button variant="outline" onClick={() => openRoles(u)}>الأدوار</Button>
-                      <Button variant="outline" onClick={() => openPerms(u)}>الصلاحيات</Button>
+                      <Button variant="outline" onClick={() => openRoles(u)}>{t("الأدوار")}</Button>
+                      <Button variant="outline" onClick={() => openPerms(u)}>{t("الصلاحيات")}</Button>
                       {u.owner_account_id ? (
                         <span
                           className="rounded-md p-2 text-muted/50"
-                          title="كلمة مرور المالك تُغيَّر من لوحة المالك"
-                          aria-label="كلمة مرور المالك تُغيَّر من لوحة المالك"
+                          title={t("كلمة مرور المالك تُغيَّر من لوحة المالك")}
+                          aria-label={t("كلمة مرور المالك تُغيَّر من لوحة المالك")}
                         >
                           <KeyRound size={16} />
                         </span>
@@ -156,7 +192,7 @@ export default function UsersPage() {
                         <button
                           className="rounded-md p-2 text-muted hover:bg-elevated hover:text-ink"
                           onClick={() => { setPwFor(u); setNewPw(""); }}
-                          aria-label="كلمة مرور جديدة"
+                          aria-label={t("كلمة مرور جديدة")}
                         >
                           <KeyRound size={16} />
                         </button>
@@ -170,7 +206,7 @@ export default function UsersPage() {
         </div>
       )}
 
-      <Modal open={creating} onClose={() => setCreating(false)} title="مستخدم جديد">
+      <Modal open={creating} onClose={() => setCreating(false)} title={t("مستخدم جديد")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -180,37 +216,37 @@ export default function UsersPage() {
         >
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-sm font-medium">اسم المستخدم *</label>
-              <Input autoFocus dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+              <label htmlFor="new-user-username" className="mb-1 block text-sm font-medium">{t("اسم المستخدم *")}</label>
+              <Input id="new-user-username" autoFocus dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium">الاسم الكامل *</label>
-              <Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+              <label htmlFor="new-user-full-name" className="mb-1 block text-sm font-medium">{t("الاسم الكامل *")}</label>
+              <Input id="new-user-full-name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-sm font-medium">كلمة المرور *</label>
-              <Input type="password" dir="ltr" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <label htmlFor="new-user-password" className="mb-1 block text-sm font-medium">{t("كلمة المرور *")}</label>
+              <Input id="new-user-password" type="password" dir="ltr" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium">الدور</label>
-              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                {(roles.data ?? []).filter((r) => r.standard).map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+              <label htmlFor="new-user-role" className="mb-1 block text-sm font-medium">{t("الدور")}</label>
+              <Select id="new-user-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+                {(roles.data ?? []).filter((r) => r.standard).map((r) => <option key={r.code} value={r.code}>{named(r.name, r.name_en)}</option>)}
               </Select>
             </div>
           </div>
           {create.isError && <ErrorBox message={(create.error as Error).message} />}
           <Button type="submit" className="w-full h-10 font-bold" disabled={create.isPending || !form.username || !form.password || !form.full_name}>
-            {create.isPending ? <Spinner /> : "إنشاء المستخدم"}
+            {create.isPending ? <Spinner /> : t("إنشاء المستخدم")}
           </Button>
         </form>
       </Modal>
 
-      <Modal open={!!permFor} onClose={() => setPermFor(null)} title={`صلاحيات — ${permFor?.full_name ?? ""}`} wide>
+      <Modal open={!!permFor} onClose={() => setPermFor(null)} title={tf("صلاحيات — {name}", { name: permFor?.full_name ?? "" })} wide>
         <div className="flex flex-col gap-6">
           <p className="text-sm text-muted-foreground">
-            صلاحيات الدور الذي يعمل به المستخدم الآن. إذا اختلفت عن دوره القياسي يُنشأ له دور خاص به بهذه الصلاحيات بالضبط.
+            {t("صلاحيات الدور الذي يعمل به المستخدم الآن. إذا اختلفت عن دوره القياسي يُنشأ له دور خاص به بهذه الصلاحيات بالضبط.")}
           </p>
           {loadPerms.isPending || catalogue.isLoading ? (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-busy="true">
@@ -219,54 +255,52 @@ export default function UsersPage() {
           ) : loadPerms.isError || catalogue.isError ? (
             <ErrorBox message={((loadPerms.error ?? catalogue.error) as Error).message} />
           ) : (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {(catalogue.data ?? []).map((p) => (
-                <label key={p.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-sm transition-colors ${perms.includes(p.id) ? "border-primary bg-primary/10 font-bold text-primary" : "border-line hover:bg-secondary/40"}`}>
-                  <input
-                    type="checkbox"
-                    checked={perms.includes(p.id)}
-                    onChange={(e) => setPerms((s) => e.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id))}
-                  />
-                  {p.name}
-                </label>
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{listed.map(permBox)}</div>
+              {apart.length > 0 && (
+                <fieldset className="flex flex-col gap-2 rounded-lg border border-dashed border-line p-3">
+                  <legend className="px-1 text-sm font-medium">{t("مُسندة من وحدات غير مثبتة")}</legend>
+                  <p className="text-xs text-muted-foreground">{t("الدور يملك هذه الصلاحيات ووحداتها غير مثبتة في المنشأة. أزل علامة أي منها لسحبها.")}</p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{apart.map(permBox)}</div>
+                </fieldset>
+              )}
+            </>
           )}
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={isManager} onChange={(e) => setIsManager(e.target.checked)} />
-            مدير (يعتمد المرتجعات والخصومات)
+            {t("مدير (يعتمد المرتجعات والخصومات)")}
           </label>
           {savePerms.isError && <ErrorBox message={(savePerms.error as Error).message} />}
           <Button className="w-full h-10 font-bold" disabled={savePerms.isPending || loadPerms.isPending || !perms.length} onClick={() => savePerms.mutate()}>
-            {savePerms.isPending ? <Spinner /> : "حفظ الصلاحيات"}
+            {savePerms.isPending ? <Spinner /> : t("حفظ الصلاحيات")}
           </Button>
         </div>
       </Modal>
 
-      <Modal open={!!rolesFor} onClose={() => setRolesFor(null)} title={`الأدوار — ${rolesFor?.full_name ?? ""}`} wide>
+      <Modal open={!!rolesFor} onClose={() => setRolesFor(null)} title={tf("الأدوار — {name}", { name: rolesFor?.full_name ?? "" })} wide>
         <div className="flex flex-col gap-4">
           <div>
-            <label htmlFor="user-position" className="mb-1 block text-sm font-medium">المسمى الوظيفي</label>
+            <label htmlFor="user-position" className="mb-1 block text-sm font-medium">{t("المسمى الوظيفي")}</label>
             <Select id="user-position" value={positionId} onChange={(e) => pickPosition(e.target.value)} disabled={positions.isLoading}>
-              <option value="">— بدون مسمى —</option>
+              <option value="">{t("— بدون مسمى —")}</option>
               {positions.data?.some((p) => p.standard && p.activity !== "general") && (
-                <optgroup label="خاصة بنشاط المنشأة">
-                  {positions.data.filter((p) => p.standard && p.activity !== "general").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <optgroup label={t("خاصة بنشاط المنشأة")}>
+                  {positions.data.filter((p) => p.standard && p.activity !== "general").map((p) => <option key={p.id} value={p.id}>{named(p.name, p.name_en)}</option>)}
                 </optgroup>
               )}
-              <optgroup label="عامة">
-                {positions.data?.filter((p) => p.standard && p.activity === "general").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <optgroup label={t("عامة")}>
+                {positions.data?.filter((p) => p.standard && p.activity === "general").map((p) => <option key={p.id} value={p.id}>{named(p.name, p.name_en)}</option>)}
               </optgroup>
               {positions.data?.some((p) => !p.standard) && (
-                <optgroup label="مسميات المنشأة">
-                  {positions.data.filter((p) => !p.standard).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <optgroup label={t("مسميات المنشأة")}>
+                  {positions.data.filter((p) => !p.standard).map((p) => <option key={p.id} value={p.id} lang={lang(named(p.name, p.name_en))}>{named(p.name, p.name_en)}</option>)}
                 </optgroup>
               )}
             </Select>
-            <p className="mt-1 text-xs text-muted">المسمى يقترح الأدوار المناسبة فقط؛ الأدوار وحدها تحدد الصلاحيات.</p>
+            <p className="mt-1 text-xs text-muted">{t("المسمى يقترح الأدوار المناسبة فقط؛ الأدوار وحدها تحدد الصلاحيات.")}</p>
           </div>
           <p className="text-sm text-muted-foreground">
-            يعمل المستخدم بدور واحد في كل مرة، ويبدّل بين أدواره من القائمة العلوية. لا يمكنك إسناد دور يتجاوز صلاحيات دورك الحالي.
+            {t("يعمل المستخدم بدور واحد في كل مرة، ويبدّل بين أدواره من القائمة العلوية. لا يمكنك إسناد دور يتجاوز صلاحيات دورك الحالي.")}
           </p>
           {loadRoles.isPending || roles.isLoading ? (
             <div className="flex flex-col gap-2" aria-busy="true">
@@ -286,14 +320,14 @@ export default function UsersPage() {
                         checked={on}
                         onChange={(e) => setRoleIds((s) => e.target.checked ? [...s, r.id] : s.filter((x) => x !== r.id))}
                       />
-                      <span className={`truncate ${on ? "font-bold text-primary" : ""}`}>{r.name}</span>
-                      {!r.standard && <Badge tone="muted">خاص بالمنشأة</Badge>}
-                      <span className="num text-xs text-muted">{r.grants.length} صلاحية</span>
+                      <span className={`truncate ${on ? "font-bold text-primary" : ""}`} lang={lang(named(r.name, r.name_en))}>{named(r.name, r.name_en)}</span>
+                      {!r.standard && <Badge tone="muted">{t("خاص بالمنشأة")}</Badge>}
+                      <span className="num text-xs text-muted">{permCount(r.grants.length)}</span>
                     </label>
                     {on && (
                       <label className="flex shrink-0 cursor-pointer items-center gap-1 text-xs text-muted">
                         <input type="radio" name="active-role" checked={activeRoleId === r.id} onChange={() => setActiveRoleId(r.id)} />
-                        الدور الحالي
+                        {t("الدور الحالي")}
                       </label>
                     )}
                   </div>
@@ -303,12 +337,12 @@ export default function UsersPage() {
           )}
           {saveRoles.isError && <ErrorBox message={(saveRoles.error as Error).message} />}
           <Button className="w-full h-10 font-bold" disabled={saveRoles.isPending || loadRoles.isPending || !roleIds.length} onClick={() => saveRoles.mutate()}>
-            {saveRoles.isPending ? <Spinner /> : "حفظ الأدوار"}
+            {saveRoles.isPending ? <Spinner /> : t("حفظ الأدوار")}
           </Button>
         </div>
       </Modal>
 
-      <Modal open={!!pwFor} onClose={() => setPwFor(null)} title={`كلمة مرور جديدة — ${pwFor?.username ?? ""}`}>
+      <Modal open={!!pwFor} onClose={() => setPwFor(null)} title={tf("كلمة مرور جديدة — {name}", { name: pwFor?.username ?? "" })}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -317,12 +351,12 @@ export default function UsersPage() {
           className="flex flex-col gap-3"
         >
           <div>
-            <label className="mb-1 block text-sm font-medium">كلمة المرور الجديدة</label>
-            <Input autoFocus type="password" dir="ltr" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+            <label htmlFor="new-password" className="mb-1 block text-sm font-medium">{t("كلمة المرور الجديدة")}</label>
+            <Input id="new-password" autoFocus type="password" dir="ltr" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
           </div>
           {resetPw.isError && <ErrorBox message={(resetPw.error as Error).message} />}
           <Button type="submit" className="w-full h-10 font-bold" disabled={resetPw.isPending || !newPw}>
-            {resetPw.isPending ? <Spinner /> : "تعيين كلمة المرور"}
+            {resetPw.isPending ? <Spinner /> : t("تعيين كلمة المرور")}
           </Button>
         </form>
       </Modal>

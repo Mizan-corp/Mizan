@@ -123,6 +123,28 @@ describe("the shell in English", () => {
     await screen.findByText("Nothing matches “zzz”");
     expect(arabicShown()).toEqual([]);
   });
+
+  it("names the acting role and the roles to switch to in English (sf7: «مدير عام» stayed)", async () => {
+    const roles = [
+      { id: "r1", code: "admin", name: "مدير عام", name_en: "General manager" },
+      // A role the owner made has only the name they wrote: it shows as written.
+      { id: "r2", code: "ws-driver-1a2b3c", name: "Driver", name_en: null },
+    ];
+    auth.user = { ...auth.user, acting_role: roles[0], roles } as unknown as typeof auth.user;
+    try {
+      await renderShell("en");
+      const menu = screen.getByRole("button", { name: "User menu" });
+      expect(menu.textContent).toContain("General manager · Wirya");
+      fireEvent.click(menu);
+      await screen.findByText("Sign out");
+      expect(screen.getAllByText((_, el) => el?.tagName === "P" && el.textContent === "ammar · General manager").length).toBe(1);
+      expect(screen.getByRole("menuitemradio", { name: "General manager" })).toBeTruthy();
+      expect(screen.getByRole("menuitemradio", { name: "Driver" })).toBeTruthy();
+      expect(arabicShown()).toEqual([]);
+    } finally {
+      auth.user = { ...auth.user, acting_role: null, roles: [] };
+    }
+  });
 });
 
 describe("the shell in Arabic", () => {
@@ -132,5 +154,16 @@ describe("the shell in Arabic", () => {
     expect(within(nav).getByText("الكاشير والمبيعات")).toBeTruthy();
     expect(within(nav).getByText("فواتير المبيعات والمرتجعات")).toBeTruthy();
     expect(screen.getByText(/تجربة مجانية/)).toBeTruthy();
+  });
+
+  it("names the acting role in Arabic", async () => {
+    const admin = { id: "r1", code: "admin", name: "مدير عام", name_en: "General manager" };
+    auth.user = { ...auth.user, acting_role: admin, roles: [admin] } as unknown as typeof auth.user;
+    try {
+      await renderShell("ar");
+      expect(screen.getByRole("button", { name: "قائمة المستخدم" }).textContent).toContain("مدير عام · Wirya");
+    } finally {
+      auth.user = { ...auth.user, acting_role: null, roles: [] };
+    }
   });
 });

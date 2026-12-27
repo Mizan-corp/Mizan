@@ -35,31 +35,38 @@
   "forms": {
     "customer": {
       "label": "العميل",
+      "label_en": "Customer",
       "fields": [
         {
           "key": "name",
           "label": "اسم العميل أو المؤسسة",
+          "label_en": "Customer or company name",
           "locked": true
         },
         {
           "key": "phone",
-          "label": "رقم الهاتف / الواتساب"
+          "label": "رقم الهاتف / الواتساب",
+          "label_en": "Phone / WhatsApp"
         },
         {
           "key": "email",
-          "label": "البريد الإلكتروني"
+          "label": "البريد الإلكتروني",
+          "label_en": "Email"
         },
         {
           "key": "tax_id",
-          "label": "الرقم الضريبي"
+          "label": "الرقم الضريبي",
+          "label_en": "Tax ID"
         },
         {
           "key": "credit_limit",
-          "label": "الحد الائتماني (ج.م)"
+          "label": "الحد الائتماني (ج.م)",
+          "label_en": "Credit limit (EGP)"
         },
         {
           "key": "address",
-          "label": "العنوان"
+          "label": "العنوان",
+          "label_en": "Address"
         }
       ]
     }

@@ -58,14 +58,18 @@ async def update_my_settings(data: dict[str, Any], db: AsyncSession = Depends(ge
 async def list_users(db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
     rows = await db.execute(text("""
         SELECT u.*, w.name as default_warehouse_name,
-               (SELECT json_agg(json_build_object('id', r.id, 'code', r.code, 'name', r.name) ORDER BY a.created_at)
+               (SELECT json_agg(json_build_object('id', r.id, 'code', r.code, 'name', r.name, 'name_en', r.name_en,
+                                                  'standard', r.tenant_id IS NULL) ORDER BY a.created_at)
                 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
                 WHERE a.user_id = u.id AND a.is_active) AS roles,
-               ar.name AS acting_role_name,
+               ar.name AS acting_role_name, ar.code AS acting_role_code, ar.name_en AS acting_role_name_en,
+               ar.tenant_id IS NULL AS acting_role_standard,
                (SELECT op.id FROM user_positions up JOIN org_positions op ON op.id = up.position_id
                 WHERE up.user_id = u.id ORDER BY up.is_primary DESC, up.created_at DESC LIMIT 1) AS position_id,
                (SELECT op.name FROM user_positions up JOIN org_positions op ON op.id = up.position_id
-                WHERE up.user_id = u.id ORDER BY up.is_primary DESC, up.created_at DESC LIMIT 1) AS position_name
+                WHERE up.user_id = u.id ORDER BY up.is_primary DESC, up.created_at DESC LIMIT 1) AS position_name,
+               (SELECT op.name_en FROM user_positions up JOIN org_positions op ON op.id = up.position_id
+                WHERE up.user_id = u.id ORDER BY up.is_primary DESC, up.created_at DESC LIMIT 1) AS position_name_en
         FROM users u
         LEFT JOIN warehouses w ON w.id = u.default_warehouse_id
         LEFT JOIN sys_roles ar ON ar.id = u.active_role_id
@@ -73,7 +77,21 @@ async def list_users(db: AsyncSession = Depends(get_db), current_user: User = De
     """), {"t": current_user.tenant_id})
     # Explicit workspace filter on top of RLS (#112). The legacy per-user permissions column no
     # longer decides anything (roles do), and password hashes never leave the server.
-    return [{k: v for k, v in dict(r._mapping).items() if k not in ("permissions", "password_hash")} for r in rows.fetchall()]
+    return [_listed(dict(r._mapping)) for r in rows.fetchall()]
+
+
+def _listed(row: dict) -> dict:
+    """A user as the list sends them: roles named in both languages (E1-06b), no secrets."""
+    from app.platform.permissions.roles import role_name_en
+
+    out = {k: v for k, v in row.items() if k not in ("permissions", "password_hash", "acting_role_code",
+                                                      "acting_role_standard")}
+    out["roles"] = [{"id": r["id"], "code": r["code"], "name": r["name"], "name_en": role_name_en(r)}
+                    for r in row["roles"]] if row["roles"] else row["roles"]
+    out["acting_role_name_en"] = role_name_en({"code": row["acting_role_code"], "name": row["acting_role_name"],
+                                               "name_en": row["acting_role_name_en"],
+                                               "standard": row["acting_role_standard"]}) if row["acting_role_code"] else None
+    return out
 
 
 @router.post("", response_model=UserOut)

@@ -13,12 +13,36 @@
     "purchases"
   ],
   "permissions": [
-    "mfg.view",
-    "mfg.orders.create",
-    "mfg.orders.execute",
-    "mfg.bom.manage",
-    "mfg.qc.inspect",
-    "mfg.oee.manage"
+    {
+      "id": "mfg.view",
+      "name": "عرض التصنيع",
+      "name_en": "View manufacturing"
+    },
+    {
+      "id": "mfg.orders.create",
+      "name": "إنشاء أوامر الإنتاج",
+      "name_en": "Create production orders"
+    },
+    {
+      "id": "mfg.orders.execute",
+      "name": "تنفيذ أوامر الإنتاج وتحديث حالتها",
+      "name_en": "Run production orders and update their status"
+    },
+    {
+      "id": "mfg.bom.manage",
+      "name": "إدارة شجرة المنتج (BOM)",
+      "name_en": "Manage bills of materials (BOM)"
+    },
+    {
+      "id": "mfg.qc.inspect",
+      "name": "فحص الجودة",
+      "name_en": "Quality inspections"
+    },
+    {
+      "id": "mfg.oee.manage",
+      "name": "تسجيل كفاءة المعدات (OEE)",
+      "name_en": "Record equipment effectiveness (OEE)"
+    }
   ],
   "routes": [
     {

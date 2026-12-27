@@ -13,12 +13,36 @@
     "purchases"
   ],
   "permissions": [
-    "fod.view",
-    "fod.batches.create",
-    "fod.batches.execute",
-    "fod.recipes.manage",
-    "fod.haccp.log",
-    "fod.recall.simulate"
+    {
+      "id": "fod.view",
+      "name": "عرض التصنيع الغذائي",
+      "name_en": "View food manufacturing"
+    },
+    {
+      "id": "fod.batches.create",
+      "name": "إنشاء التشغيلات",
+      "name_en": "Create batches"
+    },
+    {
+      "id": "fod.batches.execute",
+      "name": "تنفيذ التشغيلات وتحديث حالتها",
+      "name_en": "Run batches and update their status"
+    },
+    {
+      "id": "fod.recipes.manage",
+      "name": "إدارة الوصفات",
+      "name_en": "Manage recipes"
+    },
+    {
+      "id": "fod.haccp.log",
+      "name": "تسجيل نقاط التحكم الحرجة (HACCP)",
+      "name_en": "Log critical control points (HACCP)"
+    },
+    {
+      "id": "fod.recall.simulate",
+      "name": "الاستدعاء التجريبي (Mock Recall)",
+      "name_en": "Run mock recalls"
+    }
   ],
   "routes": [
     {

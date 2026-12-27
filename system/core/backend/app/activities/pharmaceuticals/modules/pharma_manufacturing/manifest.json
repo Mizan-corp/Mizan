@@ -14,12 +14,36 @@
     "pharmacy"
   ],
   "permissions": [
-    "phm.view",
-    "phm.ebr.sign",
-    "phm.qp.release",
-    "phm.deviations.manage",
-    "phm.capa.manage",
-    "phm.calibration.manage"
+    {
+      "id": "phm.view",
+      "name": "عرض التصنيع الدوائي",
+      "name_en": "View pharmaceutical manufacturing"
+    },
+    {
+      "id": "phm.ebr.sign",
+      "name": "توقيع سجلات التشغيل الإلكترونية (EBR)",
+      "name_en": "Sign electronic batch records (EBR)"
+    },
+    {
+      "id": "phm.qp.release",
+      "name": "الإفراج عن التشغيلات (QP)",
+      "name_en": "Release batches (QP)"
+    },
+    {
+      "id": "phm.deviations.manage",
+      "name": "إدارة الحيود",
+      "name_en": "Manage deviations"
+    },
+    {
+      "id": "phm.capa.manage",
+      "name": "إدارة الإجراءات التصحيحية والوقائية (CAPA)",
+      "name_en": "Manage corrective and preventive actions (CAPA)"
+    },
+    {
+      "id": "phm.calibration.manage",
+      "name": "إدارة معايرة الأجهزة",
+      "name_en": "Manage equipment calibration"
+    }
   ],
   "routes": [
     {

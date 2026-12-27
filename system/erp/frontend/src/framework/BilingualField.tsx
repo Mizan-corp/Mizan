@@ -9,6 +9,8 @@ import { Bold, Italic, List, ListOrdered } from "lucide-react";
 import { Input } from "@/components/ui";
 import { Textarea } from "@/components/kit/textarea";
 import { cn } from "@/lib/utils";
+import { useErpText } from "@app/lib/erpStrings";
+import "./formStrings";
 
 export type Bilingual = { ar: string; en: string };
 type Lang = keyof Bilingual;
@@ -35,6 +37,7 @@ export function BilingualField({ id, label, value, onChange, kind = "text", requ
   controlClassName?: string;
 }) {
   const name = label ?? "";
+  const { t, tf } = useErpText();
   return (
     <div className="@container flex min-w-0 flex-col gap-1.5">
       {label && <span className="text-xs font-semibold">{label}{required && " *"}</span>}
@@ -42,7 +45,7 @@ export function BilingualField({ id, label, value, onChange, kind = "text", requ
         {SIDES.map(({ lang, dir, tag }) => {
           const props = {
             id: lang === "ar" ? id : `${id}_${lang}`, lang, dir,
-            "aria-label": ariaLabels?.[lang] ?? `${name} ${lang === "ar" ? "بالعربي" : "بالإنجليزي"}`.trim(),
+            "aria-label": ariaLabels?.[lang] ?? tf(lang === "ar" ? "{name} بالعربي" : "{name} بالإنجليزي", { name }).trim(),
             value: value[lang], disabled,
             onValue: (v: string) => onChange({ ...value, [lang]: v }),
           };
@@ -59,7 +62,7 @@ export function BilingualField({ id, label, value, onChange, kind = "text", requ
           }
           return (
             <div key={lang} className="flex min-w-0 flex-col gap-1">
-              <span className="text-[11px] text-muted-foreground" aria-hidden="true">{tag}</span>
+              <span className="text-[11px] text-muted-foreground" aria-hidden="true">{t(tag)}</span>
               {control}
             </div>
           );
@@ -89,6 +92,7 @@ function toEditable(value: string): string {
 function RichTextInput({ id, lang, dir, value, onValue, disabled, ...rest }: {
   id: string; lang: Lang; dir: "rtl" | "ltr"; value: string; onValue: (v: string) => void; disabled?: boolean; "aria-label": string;
 }) {
+  const { t, tf } = useErpText();
   const box = useRef<HTMLDivElement>(null);
   const last = useRef<string | null>(null);
   // Only a value from outside (open another record, clear the form) replaces the content, so the
@@ -115,9 +119,9 @@ function RichTextInput({ id, lang, dir, value, onValue, disabled, ...rest }: {
   return (
     <div className={cn("rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/30",
                        disabled && "opacity-50")}>
-      <div className="flex gap-0.5 border-b border-input px-1 py-0.5" role="toolbar" aria-label={`${rest["aria-label"]}: تنسيق`}>
+      <div className="flex gap-0.5 border-b border-input px-1 py-0.5" role="toolbar" aria-label={tf("{name}: تنسيق", { name: rest["aria-label"] })}>
         {TOOLS.map(({ command, label, Icon }) => (
-          <button key={command} type="button" aria-label={label} title={label} disabled={disabled}
+          <button key={command} type="button" aria-label={t(label)} title={t(label)} disabled={disabled}
                   className="inline-flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
                   onMouseDown={(e) => e.preventDefault()} onClick={() => run(command)}>
             <Icon className="size-4" />

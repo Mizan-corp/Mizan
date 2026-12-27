@@ -20,6 +20,20 @@ export function erpFormat(locale: Locale, ar: string, vars: Record<string, strin
   return out;
 }
 
+const ARABIC = /[\u0600-\u06FF]/;
+
+/** A record's name in the ERP's language: its English one in English mode when it has one, else
+ * the name as written. */
+export function erpNamed(locale: Locale, ar: string, en: string | null | undefined): string {
+  return locale === "en" && en?.trim() ? en : ar;
+}
+
+/** lang="ar" for the owner's Arabic data shown on an English screen (a role with no English name),
+ * so it is read right and told apart from the screen's own words. */
+export function dataLang(locale: Locale, text: string | null | undefined): "ar" | undefined {
+  return locale === "en" && text && ARABIC.test(text) ? "ar" : undefined;
+}
+
 /** t and tf in the ERP's language, for a component (it re-renders when the language changes). */
 export function useErpText() {
   const locale = useI18nStore((s) => s.locale);
@@ -28,5 +42,7 @@ export function useErpText() {
     en: locale === "en",
     t: (ar: string) => erpText(locale, ar),
     tf: (ar: string, vars: Record<string, string | number>) => erpFormat(locale, ar, vars),
+    named: (ar: string, en: string | null | undefined) => erpNamed(locale, ar, en),
+    lang: (text: string | null | undefined) => dataLang(locale, text),
   };
 }

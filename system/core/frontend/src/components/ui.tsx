@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { spring } from "@/components/motion";
+import { useTranslation } from "@/i18n";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -13,10 +14,11 @@ import { cn } from "@/lib/utils";
    Kept for the not-yet-migrated screens; same API, kit styling. */
 
 export function Spinner({ className = "" }: { className?: string }) {
+  const { t } = useTranslation();
   return (
     <span
       className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent ${className}`}
-      aria-label="جارٍ التحميل"
+      aria-label={t("common.loadingShort")}
     />
   );
 }
@@ -118,6 +120,7 @@ export function Modal({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const { t } = useTranslation();
   useEffect(() => {
     if (!open) return;
     const originalOverflow = document.body.style.overflow;
@@ -179,7 +182,7 @@ export function Modal({
                   sound.click();
                   onClose();
                 }}
-                aria-label="إغلاق النافذة"
+                aria-label={t("common.closeWindow")}
                 className="tactile-btn flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground active:scale-95"
               >
                 <X size={18} />
@@ -203,7 +206,7 @@ export function ConfirmDialog({
   onClose,
   title,
   message,
-  confirmLabel = "تأكيد",
+  confirmLabel,
   danger = true,
 }: {
   open: boolean;
@@ -214,6 +217,7 @@ export function ConfirmDialog({
   confirmLabel?: string;
   danger?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <Modal open={open} onClose={onClose} title={title}>
       <div className="space-y-4">
@@ -227,7 +231,7 @@ export function ConfirmDialog({
               onConfirm();
             }}
           >
-            {confirmLabel}
+            {confirmLabel ?? t("common.confirm")}
           </Button>
           <Button
             variant="ghost"
@@ -237,7 +241,7 @@ export function ConfirmDialog({
               onClose();
             }}
           >
-            إلغاء
+            {t("common.cancel")}
           </Button>
         </div>
       </div>
@@ -257,6 +261,7 @@ export function Empty({ text, hint, icon, action }: { text: string; hint?: strin
 }
 
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useTranslation();
   return (
     <motion.div
       initial={{ opacity: 0, y: -4 }}
@@ -267,7 +272,7 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
       <span className="flex items-center gap-2"><XCircle size={16} className="shrink-0" /> {message}</span>
       {onRetry && (
         <Button variant="outline" onClick={onRetry}>
-          إعادة المحاولة
+          {t("common.retry")}
         </Button>
       )}
     </motion.div>
@@ -283,6 +288,7 @@ const ToastCtx = createContext<{ toast: (kind: ToastKind, message: string) => vo
 export const useToast = () => useContext(ToastCtx);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t: tr } = useTranslation();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toast = useCallback((kind: ToastKind, message: string) => {
     if (kind === "success") {
@@ -337,7 +343,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   setToasts((all) => all.filter((x) => x.id !== t.id));
                 }}
                 className="opacity-60 hover:opacity-100 p-1 rounded-md transition"
-                aria-label="إغلاق التنبيه"
+                aria-label={tr("common.closeAlert")}
               >
                 <X size={14} />
               </button>
