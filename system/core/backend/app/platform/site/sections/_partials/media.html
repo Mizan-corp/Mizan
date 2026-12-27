@@ -1,15 +1,15 @@
 {#- An uploaded photo or video (content kind `media`). The focal point places the crop in every
-    variant; widths and srcset come with the media pipeline (PLAN M1-08). -#}
-{% macro media(m, cls="", eager=false, decorative=false) -%}
+    variant. A photo from the media pipeline (PLAN M1-08a) also gets its widths as AVIF and WebP
+    `srcset`, its `width` and `height`; `sizes` says how wide the variant draws it (CSS lengths,
+    `100vw` by default). The poster and phone source of a video come with M1-08b. -#}
+{% macro media(m, cls="", eager=false, decorative=false, sizes="100vw") -%}
 {% set f = media_file(m) %}
 {%- if f -%}
 {%- if m.get("kind") == "video" -%}
 <video class="mz-media{% if cls %} {{ cls }}{% endif %}" src="{{ f }}" muted playsinline preload="metadata"
 {%- if m.get("focal") %} style="--mz-focal:{{ focal(m) }}"{% endif %}></video>
 {%- else -%}
-<img class="mz-media{% if cls %} {{ cls }}{% endif %}" src="{{ f }}" alt="{{ '' if decorative else (m.get("alt") | plain) }}"
-{%- if eager %} fetchpriority="high"{% else %} loading="lazy"{% endif %} decoding="async"
-{%- if m.get("focal") %} style="--mz-focal:{{ focal(m) }}"{% endif %}>
+{{ image(m, cls=cls, eager=eager, decorative=decorative, sizes=sizes) }}
 {%- endif -%}
 {%- endif -%}
 {%- endmacro %}
