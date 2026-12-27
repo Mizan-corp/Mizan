@@ -1,0 +1,60 @@
+{
+  "id": "tech",
+  "kind": "site_theme",
+  "version": "1.0.0",
+  "order": 2,
+  "name": "تقني داكن",
+  "name_en": "Dark tech",
+  "description": "كحلي غامق وأزرق فاقع، للأجهزة والصيانة.",
+  "description_en": "Deep navy and signal blue, for devices and repairs.",
+  "colors": {
+    "primary": "#00A8E8",
+    "ink": "#00171F",
+    "ink_card": "#003459",
+    "background": "#F1F5F8",
+    "card": "#FFFFFF",
+    "paper": "#FFFFFF",
+    "soft": "#E0F3FB",
+    "foreground": "#0D2430",
+    "heading": "#00171F",
+    "muted": "#475A64",
+    "border": "#D5E0E6",
+    "link": "#00668A",
+    "on_ink": "#E3EEF3",
+    "on_ink_muted": "#A9C4CF"
+  },
+  "type": {
+    "body": "1.0625rem",
+    "lead": "clamp(1.0625rem, .98rem + .38vw, 1.3125rem)",
+    "small": ".875rem",
+    "h3": "clamp(1.25rem, 1.08rem + .6vw, 1.625rem)",
+    "h2": "clamp(1.625rem, 1.3rem + 1.8vw, 2.875rem)",
+    "h1": "clamp(2.1rem, 1.55rem + 3vw, 4.25rem)",
+    "heading_weight": 700
+  },
+  "space": {
+    "gutter": "clamp(1rem, 4.2vw, 2.5rem)",
+    "wrap": "82.5rem",
+    "section": "clamp(3rem, 1.5rem + 8vw, 8.5rem)",
+    "xs": ".5rem",
+    "s": ".75rem",
+    "m": "1rem",
+    "l": "1.5rem",
+    "xl": "2.5rem"
+  },
+  "shape": {
+    "tile": "24px",
+    "card": "14px",
+    "field": "14px",
+    "button": "999px",
+    "sheet": "20px",
+    "chip": "999px"
+  },
+  "depth": {
+    "shadow": "deep"
+  },
+  "motion": {
+    "personality": "lively",
+    "smooth_scroll": true
+  }
+}

@@ -26,8 +26,8 @@ Rules the platform owns, not the section templates:
 `render_page` is pure; `public_html` reads what a visitor's page needs and calls it.
 
 Styles and behaviour are files on the site's own host (D10, PLAN M1-13, `runtime_files.py`): the
-base stylesheet and one per section type on the page, hashed and cached for a year, with only the
-font faces inline; and the runtime's `core` module, which loads the modules the page's variants
+base stylesheet, the site's theme and one per section type on the page, hashed and cached for a year,
+with only the font faces inline; and the runtime's `core` module, which loads the modules the page's variants
 name in `data-mz-runtime`. The page carries no inline script.
 """
 from __future__ import annotations
@@ -45,6 +45,7 @@ from jinja2 import FunctionLoader, StrictUndefined, TemplateNotFound, pass_conte
 from jinja2.sandbox import SandboxedEnvironment
 from markupsafe import Markup, escape
 
+from . import themes
 from .documents import TEMPLATES, is_schema2
 from .outside_links import allowed_outside
 from .photos import srcsets
@@ -625,15 +626,15 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     if site_name:
         head.append(Markup('<meta property="og:site_name" content="{}">\n').format(site_name))
     from .render import _font_faces  # the self-hosted faces of today's renderer, until M1-11's list
+    theme = themes.known((site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None)
     # Critical CSS stays inline: the font faces, so the fonts start loading with the page.
     styles = "<style>" + _font_faces("plex-arabic").replace("</", "<\\/") + "</style>\n" + "".join(
         str(Markup('<link rel="stylesheet" href="{}">\n').format(url))
-        for url in [stylesheet_url("base"), *page.css] if url)
+        for url in [stylesheet_url("base"), stylesheet_url(f"theme-{theme}"), *page.css] if url)
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
-    theme = (site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
-        head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=escape(theme or "classic"),
+        head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=theme,
         skip=escape(page.ui("skip")), header=header, h1=h1, main=main, **parts)
 
 

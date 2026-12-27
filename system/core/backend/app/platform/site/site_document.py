@@ -22,6 +22,7 @@ import json
 import re
 from typing import Any
 
+from . import themes
 from .documents import MAX_DOCUMENT_BYTES, SCHEMA, TEMPLATES
 from .sections.kinds import (
     CAN_WAIT,
@@ -43,8 +44,7 @@ from .sections.kinds import (
 )
 
 SITE_KIND = "site"
-# D8's first themes. PLAN M1-10 replaces this list with the site theme packages.
-THEMES = ("classic", "tech", "sign")
+THEMES = tuple(themes.themes())  # the theme packages, in the order an owner sees them (themes.py)
 MAX_LANGUAGES = 6
 MAX_MENUS = 8
 MENU_KEY = re.compile(r"^[a-z][a-z0-9_]{1,23}$")
@@ -155,7 +155,7 @@ def default_site_document(name: str | None = None, languages: tuple[str, ...] = 
     English, hidden from search engines, no analytics, empty menus, the platform's shell."""
     return {
         "schema": SCHEMA,
-        "theme": {"id": "classic", "overrides": {}},
+        "theme": {"id": themes.FIRST, "overrides": {}},
         "identity": {"name": {languages[0]: name.strip()[:60]}} if name and name.strip() else {},
         "languages": {"list": list(languages), "default": languages[0]},
         "search_engines": False,

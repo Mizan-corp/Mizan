@@ -1,0 +1,81 @@
+"""The themes a shop's site can wear (ADR-021 D8, PLAN M1-10): token packages, never markup.
+
+A theme is `app/themes/site/<id>/theme.json` (`"kind": "site_theme"`, checked by
+`framework.manifest.theme_problems`). It sets colours, type, space, shape, depth and motion; a section's
+variant, content and order never depend on it. Its stylesheet is one file, `/_m/<hash>/theme-<id>.css`
+(runtime_files.py), linked after the base:
+
+- `:root` carries every token the base and the section types read (`--mz-*`), with the colours of the
+  `default` surface;
+- each other surface (`paper`, `soft`, `ink`, `brand`) maps the same colour roles again, so a section put
+  on it, its cards and its buttons all read there (`tokens.site_surfaces`).
+"""
+from __future__ import annotations
+
+import json
+import logging
+from functools import lru_cache
+from pathlib import Path
+
+from app.framework.manifest import theme_problems
+
+from .tokens import site_surfaces
+
+THEMES_DIR = Path(__file__).resolve().parents[2] / "themes" / "site"
+FIRST = "classic"  # what a new site wears, and any site whose theme is gone
+log = logging.getLogger(__name__)
+
+_SHADOWS = {
+    "none": ("none", "none"),
+    "soft": ("0 1px 2px rgb(17 24 39 / .06),0 4px 16px rgb(17 24 39 / .05)", "0 12px 32px -16px rgb(17 24 39 / .28)"),
+    "deep": ("0 1px 1px rgb(0 23 31 / .06),0 10px 30px -12px rgb(0 23 31 / .28)", "0 20px 40px -20px rgb(0 0 0 / .6)"),
+}
+_DURATIONS = {"none": ("0ms", "0ms"), "calm": ("180ms", "250ms"), "lively": ("180ms", "360ms")}
+_LENGTHS = {"type": "text", "space": "gap", "shape": "radius"}
+_NAMES = {("space", "gutter"): "gutter", ("space", "wrap"): "wrap", ("space", "section"): "section-pad"}
+
+
+@lru_cache(maxsize=1)
+def themes() -> dict[str, dict]:
+    """id -> theme, in the order an owner sees them. One that fails its checks is left out."""
+    found = []
+    for path in sorted(THEMES_DIR.glob("*/theme.json")):
+        try:
+            theme = json.loads(path.read_text(encoding="utf-8"))
+            problems = theme_problems(theme) or ([] if theme["id"] == path.parent.name else ["id isn't the folder's name"])
+        except ValueError as err:
+            problems = [f"not JSON: {err}"]
+        if problems:
+            log.error("site theme %s left out: %s", path.parent.name, "; ".join(problems))
+        else:
+            found.append(theme)
+    return {t["id"]: t for t in sorted(found, key=lambda t: (t.get("order", 100), t["id"]))}
+
+
+def known(theme_id) -> str:
+    """The theme a site is drawn in: its own, or the first one when that is not there any more."""
+    return theme_id if isinstance(theme_id, str) and theme_id in themes() else FIRST
+
+
+def _roles(roles: dict[str, str]) -> str:
+    return ";".join(f"--mz-{name}:{value}" for name, value in roles.items())
+
+
+def stylesheet(theme: dict) -> str:
+    """The theme's CSS: its tokens on :root, and the colour roles again for each other surface."""
+    surfaces = site_surfaces(theme["colors"])
+    ink, brand = surfaces["ink"], surfaces["brand"]
+    tokens = {
+        "ink": ink["bg"], "on-ink": ink["heading"], "on-ink-muted": ink["muted"], "brand": brand["bg"],
+        "on-brand": brand["fg"], "soft": surfaces["soft"]["bg"], "paper": surfaces["paper"]["bg"],
+        **{_NAMES.get((group, key), f"{prefix}-{key}"): value for group, prefix in _LENGTHS.items()
+           for key, value in theme[group].items() if key != "heading_weight"},
+        "heading-weight": str(theme["type"]["heading_weight"]),
+        "shadow-paper": _SHADOWS[theme["depth"]["shadow"]][0], "shadow-raised": _SHADOWS[theme["depth"]["shadow"]][1],
+        "dur-fast": _DURATIONS[theme["motion"]["personality"]][0], "dur-base": _DURATIONS[theme["motion"]["personality"]][1],
+        "ease": "cubic-bezier(.16,1,.3,1)",
+    }
+    rules = [":root{" + _roles({**surfaces["default"], **tokens}) + "}"]
+    rules += [f".mz-surface-{name}{{{_roles(surfaces[name])};background:var(--mz-bg);color:var(--mz-fg)}}"
+              for name in surfaces if name != "default"]
+    return "\n".join(rules) + "\n"

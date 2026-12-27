@@ -1,0 +1,58 @@
+{
+  "id": "classic",
+  "kind": "site_theme",
+  "version": "1.0.0",
+  "order": 1,
+  "name": "ميزان الأساسي",
+  "name_en": "Mizan classic",
+  "description": "شكل مواقع ميزان النهارده: أبيض وأزرق وكلام واضح.",
+  "description_en": "How Mizan sites look today: white, blue and plain to read.",
+  "colors": {
+    "primary": "#0F5FD7",
+    "ink": "#111827",
+    "background": "#FFFFFF",
+    "card": "#F7F8FA",
+    "paper": "#FBFAF7",
+    "soft": "#EEF3FB",
+    "foreground": "#1D2433",
+    "heading": "#111827",
+    "muted": "#4B5563",
+    "border": "#E3E6EB",
+    "link": "#0B55C4",
+    "on_ink_muted": "#C9CED8"
+  },
+  "type": {
+    "body": "1rem",
+    "lead": "1.125rem",
+    "small": ".875rem",
+    "h3": "1.125rem",
+    "h2": "clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem)",
+    "h1": "clamp(1.875rem, 1.2rem + 2.6vw, 3rem)",
+    "heading_weight": 700
+  },
+  "space": {
+    "gutter": "clamp(1rem, 4.2vw, 2.5rem)",
+    "wrap": "82.5rem",
+    "section": "clamp(2.5rem, 1.5rem + 5vw, 5.5rem)",
+    "xs": ".5rem",
+    "s": ".75rem",
+    "m": "1rem",
+    "l": "1.5rem",
+    "xl": "2.5rem"
+  },
+  "shape": {
+    "tile": "14px",
+    "card": "14px",
+    "field": "10px",
+    "button": "999px",
+    "sheet": "20px",
+    "chip": "999px"
+  },
+  "depth": {
+    "shadow": "soft"
+  },
+  "motion": {
+    "personality": "calm",
+    "smooth_scroll": false
+  }
+}

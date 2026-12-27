@@ -5,7 +5,8 @@ entry at a time. Development only: the website API answers /_dev/sections outsid
 
 - `frame()` is a real schema-2 page drawn by the page assembler, so it links the same stylesheets
   and runtime modules as a visitor's page and is served under the same CSP. Each entry has a label
-  and the anchor `<type>--<variant>--<state>`; `only` draws one entry alone.
+  and the anchor `<type>--<variant>--<state>`; `only` draws one entry alone. Before the first entry it
+  shows the theme's surfaces, each with the contrast its colours have on it (tokens.SURFACE_PAIRS).
 - `page()` is the reviewer's page around it: links that switch theme, language and width (no
   script), the list of entries, and the frame at the chosen width, since a section's layout follows
   the width of the viewport it is drawn in.
@@ -27,6 +28,8 @@ from .assemble import PageRender, direction, render_page
 from .sections.declare import SectionType
 from .sections.validate import upgrade_section
 from .site_document import THEMES
+from .themes import themes
+from .tokens import site_surfaces, surface_contrasts
 
 PATH = "/_dev/sections"
 FRAME_PATH = PATH + "/frame"
@@ -80,6 +83,21 @@ def _label(t: SectionType, entry: Entry, lang: str) -> Markup:
         Markup("{} ").format(variant) if variant else "", entry.variant, entry.state)
 
 
+def _contrasts(theme: str) -> str:
+    """Each surface of the theme with the contrast its colours have on it, and what each needs."""
+    rows = []
+    for name, roles in site_surfaces(themes()[theme]["colors"]).items():
+        cells = Markup("").join(
+            Markup('<li><b style="color:var(--mz-{});background:var(--mz-{});padding:0 .35em">أب Aa</b> {} / {} '
+                   '<strong>{}</strong>{}</li>').format(a, b, a, b, ratio, "" if ratio >= need else f" (needs {need})")
+            for a, b, ratio, need in surface_contrasts(roles))
+        rows.append(Markup('<div class="mz-surface-{}" id="surface--{}"><div class="mz-wrap" dir="ltr" lang="en" '
+                           'style="padding-block:1rem"><p><strong>{}</strong> <code>{}</code></p><ul style="columns:15rem;'
+                           'list-style:none;padding:0;margin:0;font-size:.8125rem">{}</ul></div></div>')
+                    .format(name, name, name, roles["bg"], cells))
+    return str(Markup("").join(rows))
+
+
 def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str = "ar",
           only: str | None = None) -> str:
     """The gallery page in `lang` under `theme`: every drawable entry, or the one named `only`
@@ -95,6 +113,13 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
             '<div class="mz-wrap" id="{}" style="padding-block:1.25rem .25rem;border-block-start:1px dashed '
             'var(--mz-border);font-size:.8125rem;color:var(--mz-muted)">{}</div>')
             .format(entry.anchor, _label(types[entry.type], entry, lang)))
+
+    if only is None:
+        first = drawn[0].section["id"] if drawn else None
+        entry_caption, table = caption, _contrasts(theme)
+
+        def caption(section: dict) -> str:  # the theme's surfaces come before the first entry
+            return (table if section["id"] == first else "") + entry_caption(section)
 
     page = PageRender(lang=lang, languages=LANGUAGES, path=FRAME_PATH + "?" + _query(theme=theme, only=only),
                       served=None, contacts=CONTACTS)
