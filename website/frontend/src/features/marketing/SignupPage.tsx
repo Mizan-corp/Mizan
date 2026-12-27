@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "@app/seo/LocaleLink";
+import { localizeHref } from "@app/seo/paths";
 import {
   User as UserIcon,
   AtSign,
@@ -87,7 +88,8 @@ export default function SignupPage() {
       track("signup_start");
       // A ?sector= link opens the setup step on its activity.
       const sector = searchParams.get("sector");
-      navigate(sector ? `/onboarding?${new URLSearchParams({ sector })}` : "/onboarding");
+      const setup = localizeHref("/onboarding", locale);
+      navigate(sector ? `${setup}?${new URLSearchParams({ sector })}` : setup);
     } catch (err: any) {
       sound.error();
       setError(

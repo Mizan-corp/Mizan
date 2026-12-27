@@ -16,13 +16,7 @@ describe("Sector and Module Mapping (Anti-Regression)", () => {
     const modules = getSectorModules("healthcare");
     const moduleIds = modules.map((m) => m.id);
 
-    // Must include domain-specific healthcare modules
     expect(moduleIds).toContain("healthcare_clinic");
-    expect(moduleIds).toContain("appointments");
-    expect(moduleIds).toContain("prescriptions");
-    expect(moduleIds).toContain("insurance_claims");
-    expect(moduleIds).toContain("lab_orders");
-    expect(moduleIds).toContain("inpatient_beds");
 
     // Must NEVER include cross-sector irrelevant modules
     expect(moduleIds).not.toContain("recipe_bom");
@@ -53,13 +47,10 @@ describe("Sector and Module Mapping (Anti-Regression)", () => {
     expect(moduleIds).not.toContain("recipe_bom");
   });
 
-  it("pharmacy sector loads FEFO expiry and INN alternatives", () => {
-    const modules = getSectorModules("pharmacy");
-    const moduleIds = modules.map((m) => m.id);
-
+  it("pharmacy sector loads the pharmacy and its batches", () => {
+    const moduleIds = getSectorModules("pharmacy").map((m) => m.id);
     expect(moduleIds).toContain("pharmacy");
-    expect(moduleIds).toContain("fefo_expiry");
-    expect(moduleIds).toContain("inn_alternatives");
+    expect(moduleIds).toContain("batches");
     expect(moduleIds).not.toContain("tuition_fees");
   });
 
@@ -116,5 +107,26 @@ describe("Sign-up's cards", () => {
     expect(tagline_en).toMatch(/[A-Za-z]/);
     expect(tagline_en).not.toMatch(/[\u0600-\u06FF]/);
     expect(Math.max(tagline!.length, tagline_en!.length)).toBeLessThanOrEqual(80);
+  });
+});
+
+// The setup's last step lists what the workspace starts with. It had switches that did nothing (the
+// activity's own modules are always installed) and entries that are no module, or are only planned:
+// loyalty points, buy one get one, lab orders, pipe diameters.
+const general = JSON.parse(readFileSync(join(ACTIVITIES, "general/activity.json"), "utf8")).modules as string[];
+
+describe("What a new workspace starts with", () => {
+  it.each(offered.map((a) => [a.id, a] as const))("%s lists only modules it gets, in both languages", (id, activity) => {
+    const gets = new Set([...general, ...activity.modules]);
+    const list = getSectorModules(id);
+    expect(list.map((m) => m.id).filter((m) => !gets.has(m))).toEqual([]);
+    expect(new Set(list.map((m) => m.id)).size).toBe(list.length);
+    // Everything the activity adds to every shop's modules is on the list.
+    expect(activity.modules.filter((m: string) => !list.some((l) => l.id === m))).toEqual([]);
+    for (const m of list) {
+      expect(`${m.label} ${m.desc}`).not.toMatch(/[A-Za-z]/);
+      expect(m.label_en && m.desc_en, m.id).toBeTruthy();
+      expect(`${m.label_en} ${m.desc_en}`).not.toMatch(/[\u0600-\u06FF]/);
+    }
   });
 });
