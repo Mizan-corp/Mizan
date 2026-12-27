@@ -1,0 +1,19 @@
+{
+  "name": {
+    "ar": "الشعار في النص",
+    "en": "Logo in the middle"
+  },
+  "variant": "centered",
+  "content": {
+    "nav": "main",
+    "actions": [
+      "search",
+      "language",
+      "cart"
+    ]
+  },
+  "settings": {
+    "sticky": true,
+    "surface": "default"
+  }
+}

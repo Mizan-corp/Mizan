@@ -1,0 +1,27 @@
+{
+  "name": {
+    "ar": "سطر واحد",
+    "en": "One line"
+  },
+  "variant": "strip",
+  "content": {
+    "items": [
+      {
+        "id": "i_notice",
+        "text": {
+          "ar": "الاستلام من المحل متاح",
+          "en": "Pickup from the shop is available"
+        },
+        "link": {
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          }
+        }
+      }
+    ]
+  },
+  "settings": {
+    "surface": "brand"
+  }
+}

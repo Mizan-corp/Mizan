@@ -28,6 +28,7 @@ from .sections.kinds import (
     CAN_WAIT,
     ITEM_ID,
     LANGUAGE,
+    MENU_KEY,
     MUST,
     Bool,
     Check,
@@ -37,6 +38,7 @@ from .sections.kinds import (
     Link,
     List,
     Media,
+    Options,
     Problem,
     Text,
     _exact_keys,
@@ -47,7 +49,6 @@ SITE_KIND = "site"
 THEMES = tuple(themes.themes())  # the theme packages, in the order an owner sees them (themes.py)
 MAX_LANGUAGES = 6
 MAX_MENUS = 8
-MENU_KEY = re.compile(r"^[a-z][a-z0-9_]{1,23}$")
 GA4 = re.compile(r"^G-[A-Z0-9]{4,15}$")
 META_PIXEL = re.compile(r"^[0-9]{6,20}$")
 SHELL_PLACES = ("home", "page", *TEMPLATES)
@@ -94,27 +95,6 @@ class Pattern(Kind):
 
     def json_schema(self):
         return {"type": "string", "pattern": self.pattern.pattern, "examples": [self.example]}
-
-
-class Options(Kind):
-    """Some of a fixed set of options, each at most once, in the owner's order."""
-    kind = "options"
-
-    def __init__(self, *options: str, max: int, **kw):
-        super().__init__(**kw)
-        self.options, self.max = tuple(options), max
-
-    def problems(self, value, path, check):
-        if value is None:
-            return self.required_problem(value, path, check)
-        if not (isinstance(value, list) and all(v in self.options for v in value) and len(set(value)) == len(value)):
-            return [Problem(path, f"must list some of {', '.join(self.options)}, each once")]
-        if len(value) > self.max:
-            return [Problem(path, f"holds at most {self.max}")]
-        return []
-
-    def json_schema(self):
-        return {"type": "array", "items": {"enum": list(self.options)}, "uniqueItems": True, "maxItems": self.max}
 
 
 def _menu_link() -> dict[str, Kind]:

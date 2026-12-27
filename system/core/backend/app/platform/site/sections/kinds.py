@@ -22,6 +22,7 @@ from app.framework.manifest import PAGE_ICONS, page_url
 from app.platform.site.outside_links import allowed_outside
 
 LANGUAGE = re.compile(r"^[a-z]{2,3}$")
+MENU_KEY = re.compile(r"^[a-z][a-z0-9_]{1,23}$")
 ITEM_ID = re.compile(r"^i_[a-z0-9]{4,16}$")
 SECTION_ID = re.compile(r"^s_[a-z0-9]{8,16}$")
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -420,6 +421,41 @@ class Choice(Kind):
         if self.default is not None:
             out["default"] = self.default
         return out
+
+
+class Options(Kind):
+    """Some of a fixed set of options, each at most once, in the owner's order."""
+    kind = "options"
+
+    def __init__(self, *options: str, max: int, **kw):
+        super().__init__(**kw)
+        self.options, self.max = tuple(options), max
+
+    def problems(self, value, path, check):
+        if value is None:
+            return self.required_problem(value, path, check)
+        if not (isinstance(value, list) and all(v in self.options for v in value) and len(set(value)) == len(value)):
+            return [Problem(path, f"must list some of {', '.join(self.options)}, each once")]
+        if len(value) > self.max:
+            return [Problem(path, f"holds at most {self.max}")]
+        return []
+
+    def json_schema(self):
+        return {"type": "array", "items": {"enum": list(self.options)}, "uniqueItems": True, "maxItems": self.max}
+
+
+class Menu(Kind):
+    """One of the site document's menus, by its name (D7): the owner edits its links once, for every
+    part of the site that shows it."""
+    kind = "menu"
+
+    def problems(self, value, path, check):
+        if value is None:
+            return self.required_problem(value, path, check)
+        return [] if isinstance(value, str) and MENU_KEY.match(value) else [Problem(path, "must be a menu's name")]
+
+    def json_schema(self):
+        return {"type": "string", "pattern": MENU_KEY.pattern, "examples": ["main"]}
 
 
 class Surface(Choice):

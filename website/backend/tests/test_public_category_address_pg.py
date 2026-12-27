@@ -165,6 +165,55 @@ class CategoryAddressTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, status, asked)
         return unquote(res.headers['location'])
 
+    async def test_a_section_sites_category_bar_lists_what_the_shop_shows(self):
+        """The header group of a schema-2 page (PLAN M1-20): the categories holding something the site shows,
+        by name and readable address in each language, and the visitor's cart count."""
+        from sqlalchemy import text
+
+        from website_api.routers.public_cart import _token_hash
+
+        slug, t, cookie = self.slug, self.tids[self.slug], 'c' * 43
+        text_page = {'schema': 2, 'kind': 'page', 'template': None, 'sections': []}
+        header = {'schema': 2, 'kind': 'group', 'template': 'header', 'sections': [
+            {'id': 's_header0001', 'type': 'header', 'type_version': 1, 'variant': 'two-row', 'variant_phone': None,
+             'content': {'actions': ['cart', 'account', 'language']}, 'settings': {}},
+            {'id': 's_catbar0001', 'type': 'category-bar', 'type_version': 1, 'variant': 'pill-row', 'variant_phone': None,
+             'content': {}, 'data': {'nav': {'source': 'inventory.shop_categories', 'mode': 'query'}}, 'settings': {}}]}
+        site = {'schema': 2, 'identity': {'name': {'ar': 'متجر', 'en': 'Shop'}}, 'languages': {'list': ['ar', 'en'], 'default': 'ar'}}
+        async with self.sm() as s:
+            await s.execute(text("UPDATE categories SET name_en = 'Laptops' WHERE id = :c"), {'c': self.c['laptops']})
+            for kind, page, template, tree_ in (('page', 'about', None, text_page), ('page', 'cart', None, text_page),
+                                                ('group', None, 'header', header), ('site', None, None, site)):
+                await s.execute(text(
+                    "INSERT INTO site_pages (id, tenant_id, kind, template, slug, titles, status, draft_tree, published_tree, is_home)"
+                    " VALUES (:id, :t, :k, :tp, :s, CAST(:ti AS jsonb), 'published', CAST(:tr AS jsonb), CAST(:tr AS jsonb), false)"), {
+                    'id': uuid.uuid4(), 't': t, 'k': kind, 'tp': template, 's': page,
+                    'ti': json.dumps({'ar': 'عنّا', 'en': 'About'}), 'tr': json.dumps(tree_)})
+                if page:
+                    await s.execute(text(
+                        "INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled, allow_connected_data, theme)"
+                        " VALUES (:t, :h, :s, :p, true, true, '{}')"), {'t': t, 'h': f'{slug}-c.example', 's': slug, 'p': page})
+            await s.execute(text("INSERT INTO site_carts (id, tenant_id, token_hash, status, items)"
+                                 " VALUES (:id, :t, :h, 'open', CAST(:i AS jsonb))"), {
+                'id': uuid.uuid4(), 't': t, 'h': _token_hash(cookie), 'i': json.dumps([{'p': str(uuid.uuid4()), 'q': 3}])})
+            await s.commit()
+        try:
+            async with self.client() as c:
+                for path, name, address in (('/about', 'لابتوبات', '/category/لابتوبات'), ('/en/about', 'Laptops', '/en/category/لابتوبات')):
+                    res = await c.get(path, headers={'cookie': f'mizan_cart={cookie}'})
+                    self.assertEqual(res.status_code, 200, path)
+                    bar = res.text.split('mz-cats-row')[1].split('</nav>')[0]
+                    links = [(unquote(h), n) for h, n in re.findall(r'<a class="mz-menu-link" href="([^"]+)">([^<]+)</a>', bar)]
+                    self.assertEqual(links, [(address, name)])  # neither the empty category nor the hidden one
+                    self.assertEqual((await c.get(address)).status_code, 200)
+                    self.assertIn('data-mz-count="cart">3</span>', res.text)
+                    self.assertNotIn('mz-tool--account', res.text)  # this site has no account page
+                self.assertIn('data-mz-count="cart" hidden></span>', (await c.get('/about')).text)
+        finally:
+            async with self.sm() as s:
+                await s.execute(text('DELETE FROM site_carts WHERE tenant_id = :t'), {'t': t})
+                await s.commit()
+
     async def test_each_category_answers_on_its_readable_address(self):
         async with self.client() as c:
             for path in ('/category/لابتوبات', '/en/category/لابتوبات', '/category/monitors', '/category/mice'):

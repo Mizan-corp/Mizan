@@ -121,8 +121,9 @@ Motion: chrome presets `glass-on-scroll` (AW 0–120 px; ZY background at 40 px,
 ### `category-bar`: Category bar
 Where: group `header` · Today: **chrome**, the header's link bar (`.mz-header-bar`, `site/render.py:1841`)
 Variants: `pill-row` (AW second header row: category pills, horizontal scroll)
-Content: `source` choice (`categories` | `menu`), `extra_links` list ≤ 4 {link}
-Data: `inventory.categories` (top level, order) or a menu
+Content: `all` link? (all products, first), `nav` menu or bound to the shop's categories, `extra_links` list
+≤ 4 {`link`, `icon`?}; one in a button style sits at the end (AW «احجز صيانة»)
+Data: `nav` ← `inventory.shop_categories` (on the site, holding something it shows, in the owner's order)
 Settings: show from (tablet | desktop), highlight current
 Runtime: none
 Motion: hover `underline-grow`

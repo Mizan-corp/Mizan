@@ -38,7 +38,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote, urlsplit
 
 import nh3
 from jinja2 import FunctionLoader, StrictUndefined, TemplateNotFound, pass_context
@@ -47,6 +47,7 @@ from markupsafe import Markup, escape
 
 from . import themes
 from .documents import TEMPLATES, is_schema2
+from .icons import icon
 from .outside_links import allowed_outside
 from .photos import srcsets
 from .runtime_files import scripts, stylesheet_url
@@ -69,6 +70,15 @@ UI = {
     "read_less": {"ar": "اقرأ أقل", "en": "Read less"},
     "was": {"ar": "بدلًا من", "en": "Was"},
     "close": {"ar": "إغلاق", "en": "Close"},
+    "main_menu": {"ar": "القائمة الرئيسية", "en": "Main menu"},
+    "categories": {"ar": "أقسام المتجر", "en": "Shop categories"},
+    "search": {"ar": "بحث", "en": "Search"},
+    "account": {"ar": "حسابي", "en": "My account"},
+    "saved": {"ar": "المفضلة", "en": "Saved items"},
+    "compare": {"ar": "المقارنة", "en": "Compare"},
+    "cart": {"ar": "السلة", "en": "Cart"},
+    "whatsapp": {"ar": "واتساب", "en": "WhatsApp"},
+    "phone": {"ar": "اتصل بنا", "en": "Call us"},
     "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
 }
 _TAG = re.compile(r"<[^>]*>")
@@ -178,8 +188,18 @@ def environment() -> SandboxedEnvironment:
     env.filters.update(tx=_tx, rich=_rich, plain=_plain)
     env.tests["shown"] = _shown
     env.globals.update(resolve=_resolve, ui=_ui, money=_money, media_file=_media_file, focal=_focal,
-                       image=_image, stars=_stars)
+                       image=_image, stars=_stars, icon=icon, menu=_page_call("menu"), brand=_page_call("brand"),
+                       action=_page_call("action"), target=_page_call("href"), search_target=_page_call("search_target"),
+                       other_languages=_page_call("other_languages"), is_current=_page_call("is_current"))
     return env
+
+
+def _page_call(name: str):
+    """A template global that asks the page being drawn: `menu("main")` is `page.menu("main")`."""
+    @pass_context
+    def call(context, *args, **kw):
+        return getattr(_page(context), name)(*args, **kw)
+    return call
 
 
 def _stylesheet(t: SectionType) -> str | None:
@@ -210,6 +230,12 @@ class PageRender:
     record_href: Callable[[str, str], str | None] | None = None
     data: Mapping[str, Mapping[str, list]] = field(default_factory=dict)
     media: Mapping[str, Mapping] = field(default_factory=dict)
+    # What the site's own parts draw (header, phone bars, footer): the site document's identity and
+    # menus, the home page's address, and the visitor's own numbers ("cart": 2).
+    identity: Mapping = field(default_factory=dict)
+    menus: Mapping[str, Mapping] = field(default_factory=dict)
+    home: str | None = None
+    counts: Mapping[str, int] = field(default_factory=dict)
     prefixed: bool = False
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
@@ -401,6 +427,68 @@ class PageRender:
             return None
         return {"href": target[0], "external": target[1], "label": label, "style": value.get("style") or "link"}
 
+    # The site's own parts -----------------------------------------------------------------------
+    def is_current(self, href: str | None) -> bool:
+        """Whether this address is the page being drawn."""
+        if not href or not href.startswith("/"):
+            return False
+        return urlsplit(href).path.rstrip("/") == urlsplit(self.here or self.path).path.rstrip("/")
+
+    def menu(self, name: str | None) -> list[dict]:
+        """A menu's links that lead somewhere on this page, each with its icon, whether it is this page,
+        and its own links. A link without a target of its own stays while one below it has."""
+        def entry(item) -> dict | None:
+            if not isinstance(item, dict) or not isinstance(item.get("link"), dict):
+                return None
+            below = [x for x in (entry(child) for child in item.get("children") or []) if x]
+            label = self.text(item["link"].get("label"))
+            link = self.link(item["link"]) or ({"href": None, "external": False, "label": label} if below and label else None)
+            return link and {**link, "icon": item.get("icon"), "current": self.is_current(link["href"]), "children": below}
+
+        items = (self.menus.get(name) or {}).get("items") if name else None
+        return [x for x in (entry(item) for item in items or []) if x]
+
+    def brand(self, on_dark: bool = False) -> Markup:
+        """The site's logo (the one for dark surfaces there), or its name, linked to the home page."""
+        logo = self.identity.get("logo_on_dark") if on_dark else None
+        if not self.media_file(logo):
+            logo = self.identity.get("logo")
+        file = self.media_file(logo)
+        inside = (self.image(logo, alt=self.plain(self.identity.get("name")), base="", lazy=False,
+                             sizes=_logo_sizes(self.media.get(file))) if file else self.text(self.identity.get("name")))
+        if not inside:
+            return Markup("")
+        if self.home is None:
+            return Markup('<span class="mz-brand">{}</span>').format(inside)
+        return Markup('<a class="mz-brand" href="{}">{}</a>').format(self.home, inside)
+
+    def action(self, name: str) -> dict | None:
+        """One of the visitor's shortcuts (account, saved, compare, cart, whatsapp, phone), or None where
+        this site has no page or number for it."""
+        to = {"kind": name} if name in ("whatsapp", "phone") else {
+            "kind": "template", "template": "wishlist" if name == "saved" else name}
+        target = self.href(to)
+        if target is None:
+            return None
+        return {"name": name, "href": target[0], "external": target[1], "label": self.ui(name),
+                "icon": {"account": "user", "saved": "heart"}.get(name, name), "count": self.counts.get(name),
+                "text": self.contacts.get("phone") if name == "phone" else None}
+
+    def search_target(self) -> dict | None:
+        """Where the search field sends its words: the search page, else the shop's list."""
+        target = next((t for t in (self.href({"kind": "template", "template": x}) for x in ("search", "shop")) if t), None)
+        if target is None:
+            return None
+        url = urlsplit(target[0])
+        return {"action": url.path, "href": target[0], "hidden": parse_qsl(url.query)}
+
+    def other_languages(self) -> list[dict]:
+        from .lang_switch import switch_href
+        return [{"code": lang, "dir": direction(lang), "name": LANGUAGE_NAMES.get(lang, lang),
+                 "short": "ع" if lang == "ar" else lang.upper(),
+                 "href": switch_href(self.here, lang, self.default, self.path, prefixed=self.prefixed)}
+                for lang in self.languages if lang != self.lang]
+
 
 # ---- Sections ---------------------------------------------------------------------------------
 
@@ -574,7 +662,7 @@ def _fallback_header(site: dict, page: PageRender, home: str | None) -> str:
             href, lang, lang, direction(lang), LANGUAGE_NAMES.get(lang, lang)))
     nav = (Markup('<nav class="mz-langs" aria-label="{}">{}</nav>').format(page.ui("languages"), Markup("").join(links))
            if links else Markup(""))
-    return str(Markup('<header class="mz-g mz-g--header"><div class="mz-wrap mz-bar">{}{}</div></header>')
+    return str(Markup('<header class="mz-g mz-g--header mz-g--plain"><div class="mz-wrap mz-bar">{}{}</div></header>')
                .format(brand_html, nav))
 
 
@@ -607,6 +695,8 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
                    for s in sections)
 
     identity = site.get("identity") if isinstance(site.get("identity"), dict) else {}
+    page.identity, page.home = identity, home
+    page.menus = site.get("menus") if isinstance(site.get("menus"), dict) else {}
     page_title = page.plain(title) or page.plain(identity.get("name"))
     site_name = page.plain(identity.get("name"))
     h1 = "" if h1_owner is not None else str(Markup('<h1 class="mz-sr">{}</h1>').format(page_title))
@@ -735,10 +825,12 @@ def has_data_bindings(doc) -> bool:
 async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: str, path: str,
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
                       served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
-                      here: str | None = None, prefixed: bool = False) -> str:
+                      here: str | None = None, prefixed: bool = False,
+                      counts: Mapping[str, int] | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
-    `served`: the page paths a visitor can open on this host; links to other pages are not drawn."""
+    `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
+    `counts`: the visitor's own numbers for the header's badges ({"cart": 2})."""
     from sqlalchemy import text
 
     from app.framework.activation import get_active_modules
@@ -759,14 +851,18 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     chosen = lang if lang in languages else languages[0]
     types = registry().available(await get_active_modules(db))
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
-                      served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed)
+                      served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed,
+                      counts=dict(counts or {}))
     doc = page_row.published_tree
-    if allow_data and chosen in ("ar", "en") and has_data_bindings(doc):
+    bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
+    if allow_data and chosen in ("ar", "en") and bound:
         from app.framework.storefront_runtime import SourceContext
 
         from .storefront.registry import collection_registry
         context = SourceContext(tenant_id, chosen, frozenset(await get_active_modules(db)), audience="public")
-        page.data = await resolve_data(collection_registry(db), context, doc["sections"], link_base)
+        page.data = await resolve_data(collection_registry(db), context, [s for d in bound for s in d["sections"]])
+        for row in (r for slots in page.data.values() for rows in slots.values() for r in rows if r["href"]):
+            row["href"] = page.internal(row["href"])
     page.media = await media_facts(db, tenant_id, media_files(doc, site, *groups.values()))
     home = page.internal("/") if has_home else None
     return render_page(doc, page, types=types, title=titles, site=site, groups=groups, canonical=canonical, home=home,

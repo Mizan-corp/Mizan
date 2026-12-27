@@ -1,0 +1,31 @@
+{
+  "name": {
+    "ar": "أقسام المتجر",
+    "en": "Shop categories"
+  },
+  "variant": "pill-row",
+  "content": {
+    "all": {
+      "label": {
+        "ar": "كل المنتجات",
+        "en": "All products"
+      },
+      "to": {
+        "kind": "template",
+        "template": "shop"
+      },
+      "style": "link"
+    }
+  },
+  "data": {
+    "nav": {
+      "mode": "query",
+      "source": "inventory.shop_categories",
+      "limit": 12
+    }
+  },
+  "settings": {
+    "show_from": "tablet",
+    "surface": "ink"
+  }
+}

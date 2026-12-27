@@ -37,7 +37,7 @@
   },
   "space": {
     "gutter": "clamp(1rem, 4.2vw, 2.5rem)",
-    "wrap": "82.5rem",
+    "wrap": "89.5rem",
     "section": "clamp(3rem, 1.5rem + 8vw, 8.5rem)",
     "xs": ".5rem",
     "s": ".75rem",

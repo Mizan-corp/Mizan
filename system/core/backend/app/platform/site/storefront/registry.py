@@ -17,6 +17,9 @@ def product_links(db):
     never links into a 404; the same rule and reader as card sections (card_runtime).
     Explicit trusted registration, never client metadata."""
     async def links(context, module, source, keys):
+        if (module, source) == ('inventory', 'shop_categories') and keys:
+            by_id = (await category_addresses(db)(context)).by_id
+            return {k: f"/category/{by_id.get(k) or 'c/' + k}" for k in keys}
         if (module, source) != ('inventory', 'category_products') or not keys:
             return {}
         from .card_runtime import product_page_published

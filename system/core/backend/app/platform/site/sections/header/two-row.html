@@ -1,0 +1,9 @@
+{#- allwirya.live: the logo, a wide search field and the shortcuts. Its links are the category bar's. -#}
+{% from "partials/chrome.html" import search_form, shortcuts, menu_row with context %}
+{% from "partials/link.html" import link_to with context %}
+{% set dark = s.settings.surface in ("ink", "brand") %}
+<div class="mz-wrap mz-hd mz-hd--two-row{% if s.settings.sticky %} mz-hd--sticky{% endif %}">
+{{ brand(dark) }}
+{{ search_form(ids.base, c.search_placeholder) }}
+<div class="mz-hd-tools">{{ shortcuts(c.actions) }}{% if c.cta %}{{ link_to(c.cta, "mz-hd-cta") }}{% endif %}</div>
+</div>
