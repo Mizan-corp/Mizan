@@ -62,7 +62,7 @@ On a pattern host the site's pages are at clean addresses (ADR-021 D11, PLAN M1-
 
 | Address | Page |
 |---|---|
-| `/`, `/about`, `/product/<address>` | the site's default language |
+| `/`, `/about`, `/product/<address>`, `/category/<address>` | the site's default language |
 | `/en`, `/en/about`, `/en/product/<address>` | another language, under its code |
 
 - **Old addresses move.** `/site/<slug>/…` and `?lang=<code>` answer **301** to the clean address,

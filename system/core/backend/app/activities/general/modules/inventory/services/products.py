@@ -86,6 +86,13 @@ async def _ensure_category_name_free(db: AsyncSession, name: str, own_id: uuid.U
         raise ConflictError(_category_taken(name))
 
 
+def _keep_address(row: Category | Subcategory, new_name: str) -> None:
+    """Before a rename: remember the address the category's page leaves (/category/<address>)."""
+    previous = previous_addresses(row.slug, row.name, row.previous_slugs, row.slug, new_name)
+    if previous is not None:
+        row.previous_slugs = previous
+
+
 async def list_categories(db: AsyncSession) -> list[CategoryOut]:
     return (await db.execute(
         select(Category).order_by(func.nullif(Category.code, '').asc().nullslast(), Category.name)
@@ -108,6 +115,7 @@ async def update_category(db: AsyncSession, cat_id: uuid.UUID, data: CategoryCre
     if not cat:
         raise NotFoundError(CATEGORY_NOT_FOUND)
     await _ensure_category_name_free(db, data.name, cat_id)
+    _keep_address(cat, data.name)
     cat.name = data.name
     cat.code = data.code or None
     if "name_en" in data.model_fields_set:  # not sent: a screen that doesn't show it keeps it
@@ -184,6 +192,7 @@ async def update_subcategory(db: AsyncSession, sub_id: uuid.UUID, data: Subcateg
     if not sub:
         raise NotFoundError(SUBCATEGORY_NOT_FOUND)
     await _check_subcategory(db, data, sub_id)
+    _keep_address(sub, data.name)
     sub.name = data.name
     sub.category_id = data.category_id
     sub.code = data.code or None

@@ -6251,3 +6251,19 @@ MIGRATIONS.append(("v167_repair_ticket_stages", """
     CREATE INDEX IF NOT EXISTS ix_site_maintenance_requests_extra_serial
         ON site_maintenance_requests (tenant_id, (extra ->> 'serial'));
 """))
+
+# A category's address on the shop's site (PLAN M1-09c): /category/<address> instead of
+# /category/c/<id>. `slug` is its own address (the ERP field comes with PLAN M2-02); without one its
+# name is, as for products. `previous_slugs` keeps the addresses it answered on before a rename, so a
+# link already out there moves to the current one. Both tables, since a subcategory the owner
+# publishes has a page of its own. Additive and idempotent; existing rows start empty.
+# v173: free on master and in the open pull requests (v170 is the notifications work, #549/#555).
+MIGRATIONS.append(("v173_category_addresses", """
+    SET LOCAL lock_timeout = '3s';
+    ALTER TABLE categories ADD COLUMN IF NOT EXISTS slug varchar(120);
+    ALTER TABLE categories ADD COLUMN IF NOT EXISTS previous_slugs jsonb NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE subcategories ADD COLUMN IF NOT EXISTS slug varchar(120);
+    ALTER TABLE subcategories ADD COLUMN IF NOT EXISTS previous_slugs jsonb NOT NULL DEFAULT '[]'::jsonb;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_categories_tenant_slug ON categories (tenant_id, lower(slug)) WHERE slug IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_subcategories_tenant_slug ON subcategories (tenant_id, lower(slug)) WHERE slug IS NOT NULL;
+"""))

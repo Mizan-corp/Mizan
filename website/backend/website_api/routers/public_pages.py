@@ -381,7 +381,8 @@ _PAGE_NOTICE_HOME = {"en": "Go to the home page", "ar": "الرجوع للصفح
 
 def _route_notice_document(titles, lang_override: str | None, theme: dict | None,
                            link_base: str, back: bool, *, wording: dict | None = None,
-                           links: list | None = None, own_title: bool = False, prefixed: bool = False) -> str:
+                           links: list | None = None, own_title: bool = False, prefixed: bool = False,
+                           categories: dict | None = None) -> str:
     """The missing-record notice inside the site's own header and footer.
 
     It used to be a standalone bare page: a visitor who followed an old or wrong
@@ -394,7 +395,7 @@ def _route_notice_document(titles, lang_override: str | None, theme: dict | None
     `wording` is {lang: (heading, text)}; `links` is [(labels per language, root-relative
     href)], the first one primary. Without `links`, `back` adds the one link home.
     """
-    from app.platform.site.render import render_document
+    from app.platform.site.render import readable_categories, render_document
     titles = titles if isinstance(titles, dict) else {}
     wording = wording or _ROUTE_NOTICE
     languages = [k for k in titles.keys() if isinstance(k, str) and k] or ["en"]
@@ -433,8 +434,9 @@ def _route_notice_document(titles, lang_override: str | None, theme: dict | None
                        "children": copy}]}]}
     meta = {"canonical": "", "titles": {lang: title}, "descriptions": {}, "languages": languages,
             "default_language": default_lang, "noindex": True, "prefixed": prefixed}
-    return render_document(tree, meta, theme if isinstance(theme, dict) else None, lang=lang,
-                           link_base=link_base, brand_href=(link_base or "/") if back else None, notice=True)
+    with readable_categories(categories):
+        return render_document(tree, meta, theme if isinstance(theme, dict) else None, lang=lang,
+                               link_base=link_base, brand_href=(link_base or "/") if back else None, notice=True)
 
 
 async def _function_page_path(db: AsyncSession, host: str, slug: str, tenant_id, block_type: str) -> str | None:
@@ -540,6 +542,20 @@ async def _shop_page_path(db: AsyncSession, host: str, slug: str, tenant_id) -> 
         "shop", None)
 
 
+async def _category_addresses(db: AsyncSession, host: str, slug: str, tid):
+    """The published categories' readable addresses (/category/<segment>), empty when this site
+    serves no category page at /category."""
+    from app.activities.general.modules.inventory.storefront.cards import CategoryAddresses
+    from app.platform.site.storefront.registry import category_addresses
+    modules = frozenset(await get_active_modules(db))
+    if "inventory" not in modules or await _activation(db, host, slug, "category") is None:
+        return CategoryAddresses({}, {}, {})
+    try:
+        return await category_addresses(db)(SourceContext(tid, "ar", modules, audience="public"))
+    except SourceUnavailable:
+        return CategoryAddresses({}, {}, {})
+
+
 async def _category_page_path(db: AsyncSession, host: str, slug: str, tenant_id) -> str | None:
     """The site's category page (the template /<page>/c/<id> renders), or None."""
     return await _template_free_page(
@@ -594,7 +610,8 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
         return HTMLResponse(_route_notice_document(page.titles, request.query_params.get("lang"),
                                                    theme if isinstance(theme, dict) else {},
                                                    base, back=home, wording=_PAGE_NOTICE,
-                                                   links=links, own_title=True, prefixed=clean),
+                                                   links=links, own_title=True, prefixed=clean,
+                                                   categories=(await _category_addresses(db, host, slug, tid)).by_id),
                             status_code=404, headers=_HEADERS)
     finally:
         current_tenant_id.set(None)
@@ -1017,10 +1034,10 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          pagination_base: str | None = None, form_error: str | None = None,
                          categories: list | None = None, shop_params=None, shop_extra: dict | None = None,
                          indexable: bool = False, country: str | None = None, here: str | None = None,
-                         prefixed: bool = False) -> str:
+                         prefixed: bool = False, category_segments: dict | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
-    from app.platform.site.render import render_document
+    from app.platform.site.render import readable_categories, render_document
     from app.platform.site.storefront.bindings import resolve_tree
     from app.platform.site.storefront.registry import (scalar_registry, collection_registry,
                                                        item_resolver, route_availability)
@@ -1176,16 +1193,17 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     # The widths of the photos on the page: the logo, the products' and the cart's.
     from app.platform.site.assemble import media_facts, media_files
     photos = await media_facts(db, tenant_id, media_files(settings_value, shop, cart_data))
-    return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
-                           lang=lang, link_base=link_base, form_action_base=form_action_base,
-                           form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
-                           checkout=checkout, track=track, account=account, services=services,
-                           brand_href=site_root, pagination=pagination, form_error=form_error,
-                           page_path=getattr(page, "slug", None),
-                           is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
-                           cart_count=cart_count, categories=categories,
-                           route_kind=route_kind if route_item is not None else None, shop=shop,
-                           country=country, photos=photos)
+    with readable_categories(category_segments):
+        return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
+                               lang=lang, link_base=link_base, form_action_base=form_action_base,
+                               form_sent=form_sent, cart=cart_data, cart_add_base=cart_add_base,
+                               checkout=checkout, track=track, account=account, services=services,
+                               brand_href=site_root, pagination=pagination, form_error=form_error,
+                               page_path=getattr(page, "slug", None),
+                               is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
+                               cart_count=cart_count, categories=categories,
+                               route_kind=route_kind if route_item is not None else None, shop=shop,
+                               country=country, photos=photos)
 
 
 _ORDER_TOKEN_RE = re.compile(r"[0-9a-f]{32}")
@@ -1436,6 +1454,15 @@ async def public_product(slug: str, item_slug: str, request: Request, db: AsyncS
     return await _serve_public(slug, "product", "p", None, request, db, route_slug=item_slug)
 
 
+# A category's readable address (PLAN M1-09c): the category template drawn for the category the
+# segment names. /category/c/<id> answers 301 to it.
+@router.api_route("/site/{slug}/category/{item_slug}", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def public_category(slug: str, item_slug: str, request: Request, db: AsyncSession = Depends(get_db)):
+    if not _PRODUCT_SLUG_RE.fullmatch(item_slug):
+        return await _unknown_address(slug, request, db)
+    return await _serve_public(slug, "category", "c", None, request, db, route_slug=item_slug)
+
+
 # Last on purpose: any other site address (/site/<slug>/en/about, /site/<slug>/a/b/c)
 # answers with the site's not-found page instead of the framework's JSON 404.
 @router.api_route("/site/{slug}/{rest:path}", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -1562,9 +1589,12 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 allow_indexing(request)
             return HTMLResponse(html, headers=_SECTION_HEADERS)
 
+        categories = await _category_addresses(db, host, slug, row.tid)
+
         def notice(**wording) -> HTMLResponse:
             return HTMLResponse(_route_notice_document(page.titles, lang_q, theme, lang_base,
-                                                       back=site_root is not None, prefixed=clean, **wording),
+                                                       back=site_root is not None, prefixed=clean,
+                                                       categories=categories.by_id, **wording),
                                 status_code=404, headers=_HEADERS)
 
         if route_item is None and route_slug is None and not at_root and _reads_url_record(page.published_tree):
@@ -1575,7 +1605,22 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if target is None or target == f"/{page_path}":
                 target = ""
             return RedirectResponse(f"/site/{slug}{target}{lang_suffix}", status_code=302)
-        if route_slug is not None:
+        if kind == "c" and page_path == "category":
+            # A category's page is at its readable address; its id, an address it had before a rename
+            # and another spelling of the address all move there, with the visitor's filters.
+            from app.platform.site.storefront.registry import public_segment
+            if route_slug is not None:
+                segment = public_segment(route_slug)
+                route_item = categories.by_segment.get(segment)
+                at = segment if route_item else categories.moved.get(segment)
+                if at is None:
+                    return notice()
+            else:
+                at = categories.by_id.get(route_item)
+            if at is not None and at != route_slug:
+                query = getattr(getattr(request, "url", None), "query", "")
+                return RedirectResponse(f"/site/{slug}/category/{at}" + (f"?{query}" if query else ""), status_code=301)
+        elif route_slug is not None:
             # Public product address: the URL segment selects the record, and the
             # resolver only ever matches records the recorded consent already
             # names, so an unconsented product answers like a missing one: the same
@@ -1739,7 +1784,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if at_root:
                 canonical = f"https://{host}{base or '/'}"
             elif route_slug is not None:
-                canonical = f"https://{host}{base}/product/{route_slug}"
+                canonical = f"https://{host}{base}/{page_path}/{route_slug}"
             else:
                 canonical = f"https://{host}{base}/{page_path}{suffix}"
             html = await _render_public(
@@ -1747,6 +1792,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 canonical,
                 link_base=lang_base,
                 prefixed=clean,
+                category_segments=categories.by_id,
                 query=request.query_params.get("q"),
                 lang_override=request.query_params.get("lang"),
                 route_item=route_item,

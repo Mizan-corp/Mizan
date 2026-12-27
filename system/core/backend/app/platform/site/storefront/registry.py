@@ -88,6 +88,22 @@ def hidden_product_category(db):
     return resolve
 
 
+def public_segment(value: str) -> str:
+    """An address segment as records answer on it: lowercase words with one dash between them."""
+    from app.activities.general.modules.inventory.storefront.cards import _public_slug_key
+    return _public_slug_key(value)
+
+
+def category_addresses(db):
+    """The published categories' public addresses (/category/<segment>), both ways, with those they
+    answered on before (inventory cards.category_addresses). Explicit trusted registration."""
+    from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+
+    async def read(context):
+        return await inventory_cards.category_addresses(db, context)
+    return read
+
+
 def route_availability(db):
     """Visitor-notice gate for dynamic template routes (/site/.../{p|c}/<id>).
 

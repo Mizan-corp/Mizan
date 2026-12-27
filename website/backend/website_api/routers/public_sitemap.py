@@ -7,8 +7,10 @@ names it in its `Sitemap:` line.
 It lists, once per language with the others as alternates:
 - every page the site serves on this host, except a visitor's own (cart, checkout, account, repair
   tracking) and the product and category pages, which show nothing without a record;
-- every product a visitor can open, at its own address, when the product page is served.
-A page's `lastmod` is when it was last published, a product's when it last changed.
+- every product a visitor can open, and every category holding one, at its own address, when the
+  product or the category page is served.
+A page's `lastmod` is when it was last published, a product's when it last changed, a category's when
+one of its products did.
 """
 from __future__ import annotations
 
@@ -38,7 +40,7 @@ MAX_URLS = 50_000  # the sitemap protocol's limit for one file
 
 async def _entries(db: AsyncSession, host: str, slug: str) -> list[tuple[str, tuple[str, ...], object]]:
     """[(path in the default language, the languages it is served in, when it changed)]."""
-    from app.activities.general.modules.inventory.storefront.cards import public_addresses
+    from app.activities.general.modules.inventory.storefront.cards import public_addresses, public_category_addresses
     from app.platform.site.render import visitor_only_page
 
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
@@ -66,16 +68,18 @@ async def _entries(db: AsyncSession, host: str, slug: str) -> list[tuple[str, tu
         if visitor_only_page(page.published_tree) or pp._reads_url_record(page.published_tree):
             continue
         out.append(("/" if page.is_home else f"/{page.slug}", await pp._page_languages(db, page), page.published_at))
-    product = next((p for p in pages if p.slug == "product" and p.slug in connected), None)
-    if product is not None:
-        languages = await pp._page_languages(db, product)
-        context = SourceContext(tid, languages[0], frozenset(await get_active_modules(db)), audience="public")
+    modules = frozenset(await get_active_modules(db))
+    for path, read in (("category", public_category_addresses), ("product", public_addresses)):
+        page = next((p for p in pages if p.slug == path and p.slug in connected), None)
+        if page is None:
+            continue
+        languages = await pp._page_languages(db, page)
         try:
-            products = await public_addresses(db, context)
+            records = await read(db, SourceContext(tid, languages[0], modules, audience="public"))
         except SourceUnavailable as err:
-            log.warning("sitemap of %s: no products: %s", slug, err)
-            products = []
-        out += [(f"/product/{segment}", languages, changed) for segment, changed in products]
+            log.warning("sitemap of %s: no %s pages: %s", slug, path, err)
+            continue
+        out += [(f"/{path}/{segment}", languages, changed) for segment, changed in records]
     return out
 
 

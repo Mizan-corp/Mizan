@@ -43,6 +43,8 @@ def tree(*blocks):
 HEADING = {'id': 'n_h001', 'type': 'heading', 'settings': {'desktop': {'level': 1}},
            'content': {'ar': {'text': 'صفحة'}, 'en': {'text': 'Page'}}, 'children': []}
 PRODUCT = {'id': 'n_prod01', 'type': 'product_detail', 'settings': {}, 'content': {}, 'children': []}
+LISTING = {'id': 'n_list01', 'type': 'product_listing', 'settings': {'desktop': {'scope': 'route'}},
+           'content': {}, 'children': []}
 CART = {'id': 'n_cart01', 'type': 'cart', 'settings': {}, 'content': {}, 'children': []}
 
 
@@ -55,7 +57,7 @@ class SitemapTests(unittest.IsolatedAsyncioTestCase):
         from sqlalchemy import text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from app.activities.general.modules.inventory.models.product import Product
+        from app.activities.general.modules.inventory.models.product import Category, Product
         from app.activities.general.modules.inventory.storefront import cards, provider
         from app.core.config import settings
         from app.db.base import get_db
@@ -93,12 +95,16 @@ class SitemapTests(unittest.IsolatedAsyncioTestCase):
                     # In the card policy, not in the catalogue selection: its address resolves, its page is a 404.
                     'unselected': ('Unselected', 'unselected', True, True)}
                 ids = {k: uuid.uuid4() for k in products}
+                filled, empty = uuid.uuid4(), uuid.uuid4()
+                s.add_all([Category(id=filled, tenant_id=t, name='ماوسات'), Category(id=empty, tenant_id=t, name='Empty')])
+                await s.flush()
                 for key, (name, address, active, _on) in products.items():
-                    s.add(Product(id=ids[key], tenant_id=t, name=name, slug=address, retail_price=100, is_active=active))
+                    s.add(Product(id=ids[key], tenant_id=t, name=name, slug=address, retail_price=100, is_active=active,
+                                  category_id=filled if key == 'm90' else None))
                 await s.flush()
                 await s.execute(text("INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, :pk, :pv), (:t, :k, :v)"), {
                     't': t, 'pk': provider.SETTING_KEY, 'pv': json.dumps({
-                        'schema': provider.SCHEMA, 'categories': [],
+                        'schema': provider.SCHEMA, 'categories': [str(filled), str(empty)],
                         'products': [str(ids[k]) for k, p in products.items() if p[3] and k != 'unselected']}),
                     'k': cards.SETTING_KEY, 'v': json.dumps({
                         'schema': cards.SCHEMA_V4, 'products': [str(ids[k]) for k, p in products.items() if p[3]],
@@ -109,6 +115,7 @@ class SitemapTests(unittest.IsolatedAsyncioTestCase):
                         ('about', tree(HEADING), {'ar': 'عن المتجر'}, 'published', False, True),
                         ('cart', tree(CART), both, 'published', False, True),
                         ('product', tree(PRODUCT), both, 'published', False, True),
+                        ('category', tree(LISTING), both, 'published', False, True),
                         ('draft', tree(HEADING), both, 'draft', False, True),
                         ('unserved', tree(HEADING), both, 'published', False, False)):
                     pid = uuid.uuid4()
@@ -136,7 +143,7 @@ class SitemapTests(unittest.IsolatedAsyncioTestCase):
             p.stop()
         async with self.engine.begin() as conn:
             for t in self.tids.values():
-                for table in ('site_activation', 'site_page_revisions', 'site_pages', 'store_settings', 'products'):
+                for table in ('site_activation', 'site_page_revisions', 'site_pages', 'store_settings', 'products', 'categories'):
                     await conn.execute(text(f'DELETE FROM {table} WHERE tenant_id = :t'), {'t': t})
                 await conn.execute(text('DELETE FROM tenants WHERE id = :t'), {'t': t})
         await self.engine.dispose()
@@ -161,7 +168,8 @@ class SitemapTests(unittest.IsolatedAsyncioTestCase):
             sound = 'سماعة-map'
             self.assertEqual(sorted(locs), sorted([
                 '/', '/en', '/about', '/product/logitech-m90', '/en/product/logitech-m90',
-                f'/product/{sound}', f'/en/product/{sound}']))
+                f'/product/{sound}', f'/en/product/{sound}', '/category/ماوسات', '/en/category/ماوسات']),
+                'the category with no product on the site is left out')
             self.assertEqual(len(urls), len(locs))
             self.assertEqual((await c.get('/product/unselected')).status_code, 404)
             for path, u in locs.items():
