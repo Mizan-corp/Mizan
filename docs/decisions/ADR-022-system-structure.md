@@ -2,8 +2,9 @@
 
 ## Status
 **Proposed 2026-12-27.** It writes down the owner's structure decisions of 27 Dec 2026 ("Round 5" in the
-design repository's `DECISIONS.md`) and waits for his review. The open questions are at the end.
-Nothing here is built yet.
+design repository's `DECISIONS.md`). The coordinator reviewed it the same day; it stays proposed until the owner
+answers the questions at the end. Two parts are already being built because they could not wait: repairs (D4) and platform
+staff (D5b).
 
 It changes two rules: the `/modules/<module_id>` prefix in [MODULE_STANDARD.md](../MODULE_STANDARD.md) and
 [API_STANDARDS.md](../API_STANDARDS.md) §5. Folders (ADR-010), activation (ADR-006) and `/ext/v1`
@@ -18,19 +19,20 @@ Measured on master `dfec4c19` from the running route table, the manifests and th
 | Paths that start with their module's id | 449, and 32 more under `/modules/<id>` |
 | `/site` | 97 routes from 4 owners: site 81, inventory 11, helpdesk 3, core 2 |
 | Finance and inventory | spread over 10 and 9 segments |
-| Routes with a response model | 79 |
+| Routes with a response model | 79, of which 32 are a bare `dict`: 47 name their fields |
 | Same method and path registered twice | `GET` and `POST /hospitality/housekeeping`, by `hospitality` and `housekeeping`; the second never runs |
-| Platform files that import an activity's module | 26, of which 18 are in `platform/site` |
-| Module imports missing from the manifest | 23 pairs of modules, at 45 places |
+| Platform files that import an activity's module | 27, of which 19 are in `platform/site` (one hides it in a string) |
+| Module imports missing from the manifest | 21 pairs of modules |
 | Signed-in module routes (889) | 145 check their own module; 355 check that any module of the activity is on; 389 check no module |
 
-Three of these are business problems, not only untidy code:
+Four things are business problems, not only untidy code:
 
 - **A website order never becomes a sale.** Completing it posts to the books
   (`accounting/posting/site_orders.py`), but no `sales` row is made, and the sales reports read only `sales`.
 - **One person is two records.** `site_customers` (website accounts) and `customers` (the ERP) are not
   linked. `storefront_orders.customer_id` holds a website account's id, not a customer's.
 - **Repairs live in the website.** Tickets are `site_maintenance_requests`, in `platform/site`.
+- **The platform's admin was a user of a customer's workspace.** Deleting that workspace deleted him (D5b).
 
 ## Decision
 
@@ -86,8 +88,17 @@ Sources (Odoo 19): [manifests](https://www.odoo.com/documentation/19.0/developer
   "Any module of the activity" ends: a screen that needs a second module declares it in `dependencies`.
 - The answer is **404** with `code: "module_not_installed"`, not today's 403: for that workspace the address
   doesn't exist. The app shows the same "turn it on in the module centre" message from the code.
-- Always-on modules pass by definition. Of the modules with no check today, `hr` (26 routes) is one a
-  workspace can really be without; its routes check permissions only.
+- Always-on modules pass by definition. Of the modules with no check today, a workspace can really be without
+  four. Every route below still checks its permission and sees only its own workspace, so nothing leaks between
+  workspaces; the gap is that switching the module off doesn't switch it off. **Step 2 fixes all four:**
+
+  | Routes | What answers with the module off |
+  |---|---|
+  | `hr`, 22 routes with the `payroll` permission | Employees with their pay, shifts, attendance and its CSV import, advances, payroll calculation, settings and the HR log: read and write |
+  | `hr`, 3 with `payroll:approve` or `payroll:pay` | Approve, pay or reopen a month's payroll. Paying takes money out of a safe |
+  | `hr`, 3 printed reports (a 60-second print token) | Monthly payroll, one employee's payroll, attendance |
+  | `hr`, `GET /hr/employees` | Also answers roles with an accounting permission, for journal lines |
+  | `pos_hardware`, 3 · `automation_worker`, 2 | The till's printer settings · job names and the workspace's own runs |
 
 ### D4. Boundaries and target homes
 **Tables keep their names.** What moves is the model class, the service and the routes. Renaming tables would
@@ -110,8 +121,25 @@ cost a migration and gain nothing.
 | Order | What the customer asked for, with stages. `source`: `website`, `phone` or `till`. Staff enter phone orders on the same screen |
 | Invoice | What was sold (`sales`), with the same `source`. A till sale is an invoice directly |
 | The link | Completing an order creates its invoice through the sales service, so reports, the customer's account and the books take one path. Stock left when the order was accepted, so the invoice must not take it again. Taking a completed order back cancels its invoice. `site_orders` posting stops for new orders; past entries stay as they are. Until accounts are linked (M4-04a), the invoice carries the customer staff pick, or none |
+| No double counting | Below: what stops it, for orders and for the books |
 | Goes away | `general/storefront`: planned, its routes aren't mounted, only its tables are used |
 | Slices | M2-08 (cart), M2-09 (delivery), M2-11 (checkout), M2-13 (ERP screens). **The plan has no slice for the link between order and invoice: this ADR adds M2-20.** It goes before M2-10, which posts order payments to the books; the other way round, that posting is built twice |
+
+What stops an order counting twice (all in M2-20, each with a test):
+
+- **One order, one invoice.** `sales.order_id` is unique per workspace. Completing locks the order's row, and does
+  nothing if its invoice exists.
+- **Orders completed before the release** have a `site_order` entry in the books and no invoice. They are not
+  converted, and nothing creates an invoice for them later: completing refuses while an active `site_order`
+  entry exists (`posting.active_source`). Taking such an order back reverses that entry, as today; only then
+  can completing it make an invoice.
+- **The books.** `on_site_order_completed` is removed in the same release that creates invoices, so a completed
+  order posts once, through `sale.confirmed`. `on_site_order_reopened` stays, for the old entries only. The nightly
+  reconciliation lists any order with both a `site_order` entry and an invoice.
+- **Stock and cost.** The goods left stock when the order was accepted, at the cost kept on each line
+  (`unit_cost`). The invoice takes those costs and moves no stock.
+- **Money.** M2-10 records a payment on the order; the invoice takes it over. It is never a second receipt.
+- **Reports** read `sales` only. The website tab's order counts stay counts of orders and are never added to sales.
 
 **3. Customers: `contacts`**, one record per person
 
@@ -124,15 +152,17 @@ cost a migration and gain nothing.
 | Leaves | `customer_payments` and `customer_adjustments` go to `sales`: they settle invoices, and they are why `contacts` imports `sales`, `pos` and `finance` |
 | Slices | M4-04a (accounts and linking), M4-04b (the account page) |
 
-**4. Repairs: `repairs`**, new, in `activities/maintenance/modules/repairs/`
+**4. Repairs: `repairs`** (approved with E1-B; step 1 is #574, v169)
 
 | | |
 |---|---|
-| Owns | `repair_tickets`, `repair_lines`, `repair_quotes`; stage history stays in `record_stage_events` |
-| Needs | `contacts`, `inventory` (parts), `sales` (the invoice on delivery). **Not `site`:** intake, quote, print and delivery all work without one |
-| On a site | The booking, lookup and tracking sections ship with the module, and appear only when a site exists |
-| Replaces | `site_maintenance_requests`, `site_maintenance_lookups`, `/site/maintenance` (trial data is dropped, as the plan says) |
-| Slices | M3-06 (backend), M3-07 (screens), M3-08 (booking), M3-09 (tracking) |
+| Home | `activities/general/modules/repairs/`: any shop can switch it on. Electronics and maintenance start with it |
+| Owns | `repair_tickets`: the table `site_maintenance_requests`, **renamed with every ticket kept**. A view with the old name serves the previous release, for one release. Later, its quotes and lines |
+| Needs | Step 1: `core` only. Step 4 adds `contacts`, `inventory` (parts) and `sales` (the invoice). **Never `site`** |
+| Permissions | `repairs:view`, `repairs:manage`, `repairs:price` |
+| On a site | The site keeps the page, its limits and tokens, and asks a registry (`tracking.py` in the module) which ticket a code and phone open. Shown only when a site exists |
+| Replaces | `/site/maintenance`, answered by the module for one release |
+| Slices | E1-B step 1 (tickets), then M3-06 to M3-09; parts, labour and the invoice are step 4 |
 
 ### D5. Dependencies point one way
 1. **Platform code never imports an activity's module** (`app/platform`, `app/framework`, `app/onprem`).
@@ -157,8 +187,25 @@ cost a migration and gain nothing.
    `contacts`, `finance`, `inventory` → `pos` → `sales` → `repairs`; `purchases` beside `pos`;
    `accounting` listens to events.
 4. **A module that is always on never imports one that may be off.** The optional one registers with it.
-   `accounting` gives `reporting` its profit figures; `field_service` and `real_estate` give `helpdesk`
-   their job data. This is Odoo's link module without the extra module.
+   `accounting` gives `reporting` its profit figures. This is Odoo's link module without the extra module.
+
+### D5b. Three identities, never one row
+| Who | Table | Belongs to | Signs in at |
+|---|---|---|---|
+| Platform staff | `platform_staff` (v174) | Mizan, no workspace | `/admin` |
+| An owner | `owner_accounts` | The workspaces they own | `/owner` |
+| A workspace's user | `users` | One workspace | That workspace's address |
+
+- One person may hold all three. They are separate rows with separate passwords and sessions, and nothing links a
+  staff account to the others.
+- **No flag or role on a `users` row gives platform access.** `users.is_superadmin` and the role `superadmin` stop
+  being read in v174 and are dropped one release later, so a rollback locks nobody out.
+- v174 copies each platform admin under the same id: password, two-step sign-in, sessions and audit log carry
+  over. The old login becomes an ordinary one, and its workspace can be deleted.
+- Routes that act on every workspace live on the admin API only.
+
+**Why:** until 27 Dec 2026 the only platform admin was a user of a customer's trial workspace. Its owner could
+delete the workspace and him with it, and its people could reset his password (#567 closed both).
 
 ### D6. Response contracts
 - Every route declares a **response model** with named fields (`dict` and `Any` don't count), or a
@@ -199,16 +246,16 @@ The first move PR adds the frozen paths to the CI guard, and a test that pins th
 | Step | What | Carried by |
 |---|---|---|
 | 1 | The CI guard (D8) | Next PR, no production code |
-| 2 | The loader's module check (D3), the alias helper, the frozen list | Its own small PR |
+| 2 | The loader's module check (D3), which closes `hr`'s gap; the alias helper; the frozen list | Its own small PR |
 | 3 | Response models for sales, inventory and finance (no path changes) | One PR each |
 | 4 | Inventory | M2-02 |
 | 5 | Sales, with orders and the invoice link | M2-20 first, then M2-08 to M2-11 and M2-13 |
-| 6 | Repairs | M3-06 to M3-09 |
+| 6 | Repairs | Step 1 in #574 (v169); then M3-06 to M3-09 |
 | 7 | Contacts, with accounts | M4-04a, M4-04b |
 | 8 | Finance, purchases, POS, reporting | No slice carries them. One PR each, finance first |
 
 M5 is the acceptance run and moves nothing. Prototype modules don't move: they are deleted in their own
-lane, or take the new paths when they are finished (`restaurant`, `kitchen_display`).
+lane, `field_service` and `real_estate` with them, or take the new paths when they are finished (`restaurant`, `kitchen_display`).
 
 ### D8. CI holds the line
 A test in the required "Unit tests" check fails on:
