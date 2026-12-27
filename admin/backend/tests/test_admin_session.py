@@ -150,7 +150,8 @@ async def test_writes_need_the_sessions_own_csrf_token():
         headers, csrf = await sign_in(c, user)
         write = "/admoon/tenants"  # creates a workspace; an empty body is refused once past CSRF (422)
         assert (await c.post(write, headers=headers, json={})).status_code == 403
-        assert (await c.post(write, headers={**headers, "X-CSRF-Token": "x" + csrf[1:]}, json={})).status_code == 403
+        altered = ("y" if csrf[0] == "x" else "x") + csrf[1:]  # one token in 64 starts with x already
+        assert (await c.post(write, headers={**headers, "X-CSRF-Token": altered}, json={})).status_code == 403
         # A double-submit pair a sibling host could plant is not the session's token.
         planted = {**headers, "Cookie": headers["Cookie"] + "; csrf_token=planted", "X-CSRF-Token": "planted"}
         assert (await c.post(write, headers=planted, json={})).status_code == 403
