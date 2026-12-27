@@ -69,6 +69,9 @@ ARG PUBLIC_SITE_HOST_PATTERN="{slug}-c.allmizan.live"
 COPY deploy/server/mizan-common.conf deploy/server/mizan-panel-headers.conf deploy/server/mizan-panels.conf \
      deploy/server/mizan-storefront.conf /etc/nginx/
 COPY deploy/server/storefront-hosts.sh /usr/local/bin/storefront-hosts
+# The hashes of the website's inline code, for its Content-Security-Policy (nginx.conf): written by
+# the website's build (scripts/prerender.mjs) and checked with the rest by nginx -t below.
+COPY --from=build /repo/website/frontend/dist-csp/mizan-site-scripts.conf /etc/nginx/conf.d/
 RUN set -eu; \
     sh /usr/local/bin/storefront-hosts "$PUBLIC_SITE_HOST_PATTERN" >> /etc/nginx/conf.d/mizan.conf; \
     nginx -t

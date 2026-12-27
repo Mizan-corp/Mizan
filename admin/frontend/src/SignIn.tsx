@@ -5,7 +5,9 @@ import { useAuth, type User } from "@/stores/auth";
 import { errorText } from "@app/lib/format";
 import { Button, ErrorNote, Field, Input } from "@app/ui";
 
-export default function SignIn({ notice }: { notice?: string }) {
+export type Session = User & { csrf_token: string };
+
+export default function SignIn({ notice, onSignedIn }: { notice?: string; onSignedIn: (session: Session) => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -16,15 +18,10 @@ export default function SignIn({ notice }: { notice?: string }) {
     setBusy(true);
     setError(null);
     try {
-      const { access_token } = await api.post<{ access_token: string }>("/auth/login", { username, password });
-      useAuth.getState().setToken(access_token);
-      const me = await api.get<User>("/auth/me");
-      if (!me.is_superadmin && me.role !== "superadmin") {
-        useAuth.getState().logout();
-        setError("This account can't use the admin panel. Ask a teammate to give you access.");
-        return;
-      }
-      useAuth.getState().setUser(me);
+      // The session is an httpOnly cookie the API sets (E1-12); the answer is the user and the
+      // session's CSRF token, kept in memory only. The API refuses anyone but platform staff.
+      const me = await api.post<Session>("/auth/login", { username, password });
+      onSignedIn(me);
     } catch (err) {
       useAuth.getState().logout();
       setError(errorText(err));

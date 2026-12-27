@@ -7,13 +7,13 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
-from app.core import keys
 from app.core.config import settings
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
-from app.platform.auth.security import create_access_token, hash_password
+from app.platform.auth.security import hash_password
 from app.platform.tenancy.models import Tenant
 from main import app
+from tests.sessions import admin_session_headers
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -48,7 +48,7 @@ async def admin_headers(tag: str) -> dict:
                     role="superadmin", is_superadmin=True, password_hash=hash_password("x"))
         db.add(user)
         await db.commit()
-    return {"Authorization": f"Bearer {create_access_token({'sub': str(user.id)}, key=keys.ADMIN_SESSION)}"}
+    return admin_session_headers(user)  # the panel's cookie session and its CSRF token (E1-12)
 
 
 async def _forget(tag: str, login: str) -> None:

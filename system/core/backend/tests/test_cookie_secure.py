@@ -35,7 +35,10 @@ DOCKERFILE_API = REPO / "deploy/server/Dockerfile.api"
 
 # Cookies that are Secure whatever the request says, each with its reason. Only `__Host-` cookies
 # belong here: the browser refuses one without Secure.
-ALWAYS_SECURE: dict[str, str] = {}
+ALWAYS_SECURE: dict[str, str] = {
+    "system/core/backend/app/platform/auth/admin_session.py":
+        "__Host-mizan_admin: the __Host- prefix requires Secure; the admin API runs only on the cloud, behind TLS",
+}
 
 EDGE = ("172.18.0.5", 40000)        # the edge on the compose network: a trusted proxy
 STRANGER = ("203.0.113.9", 40000)   # anything else

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from admin_api.common import days_until, iso, tenant_names
 from admin_api.routers.activity import recent_activity
 from app.db.base import get_db
-from app.dependencies import require_superadmin
+from app.platform.auth.admin_session import require_admin
 from app.platform.billing.models import BillingInvoice
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
@@ -26,7 +26,7 @@ def _activity_name(activity_id: str) -> str | None:
 
 
 @router.get("")
-async def overview(db: AsyncSession = Depends(get_db), _: User = Depends(require_superadmin)):
+async def overview(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     now = datetime.now(UTC)
     on_trial = (Tenant.plan == "trial") & (Tenant.status != "suspended")
     total, active, trial, paying, suspended = (await db.execute(select(

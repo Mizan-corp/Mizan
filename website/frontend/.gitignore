@@ -4,3 +4,4 @@
 !.env.production
 dist
 dist-ssr
+dist-csp

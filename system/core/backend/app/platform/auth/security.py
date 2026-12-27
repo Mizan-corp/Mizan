@@ -10,9 +10,9 @@ from app.core.config import settings
 
 # Each kind of token is signed with its own key (app/core/keys.py), so a token of one kind never
 # verifies as another, whatever its claims say. Workspace sessions carry no scope; the admin API's
-# sessions have no scope either and differ by key alone.
+# have scope "admin" (its httpOnly cookie, app/platform/auth/admin_session.py).
 KEY_BY_SCOPE = {None: keys.ERP_SESSION, "print": keys.PRINT_TOKEN, "owner": keys.OWNER_SESSION,
-                "developer": keys.DEVELOPER_SESSION}
+                "developer": keys.DEVELOPER_SESSION, "admin": keys.ADMIN_SESSION}
 
 
 def hash_password(password: str) -> str:

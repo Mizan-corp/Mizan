@@ -71,6 +71,10 @@ interface AuthState {
   token: string | null;
   user: User | null;
   tenant: TenantInfo | null;
+  /** The admin panel's CSRF token for its cookie session (COOKIE_SESSION), held in memory only. */
+  csrf: string | null;
+  /** A cookie session's user and CSRF token, from the sign-in answer or GET /auth/me. */
+  setSession: (user: User, csrf: string) => void;
   setTenant: (t: TenantInfo | null) => void;
   login: (token: string, user: User) => void;
   setToken: (token: string) => void;
@@ -84,6 +88,9 @@ interface AuthState {
 const APP = (import.meta.env.VITE_APP_KIND as string | undefined) ?? "system";
 const KEY = APP === "system" ? "mizan.session" : `mizan.session.${APP}`;
 const LEGACY_KEY = APP === "system" ? "vendora.session" : KEY;
+// The admin panel's session is an httpOnly cookie on its API (E1-12): the page keeps no token at
+// all, so nothing of it is in localStorage for a script on this shared origin to read.
+export const COOKIE_SESSION = APP === "admin";
 const TENANT_KEY = "mizan.tenant";
 const LEGACY_TENANT_KEY = "vendora.tenant";
 // Kept after sign-out, so a signed-out employee is sent back to their workspace's sign-in page
@@ -99,6 +106,7 @@ export function lastWorkspaceSlug(): string | null {
 }
 
 function persist(token: string | null, user: User | null, tenant: TenantInfo | null) {
+  if (COOKIE_SESSION) return;
   if (token) {
     localStorage.setItem(KEY, JSON.stringify({ token, user, tenant }));
   } else {
@@ -115,6 +123,15 @@ export function applyBrandHue(hue?: number) {
 }
 
 function load(): { token: string | null; user: User | null } {
+  if (COOKIE_SESSION) {
+    // A token an earlier version kept here: drop it (its holder signs in once more).
+    try {
+      localStorage.removeItem(KEY);
+    } catch {
+      /* storage unavailable */
+    }
+    return { token: null, user: null };
+  }
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
     if (raw) return JSON.parse(raw);
@@ -135,6 +152,8 @@ try {
 export const useAuth = create<AuthState>((set, get) => ({
   ...load(),
   tenant: null,
+  csrf: null,
+  setSession: (user, csrf) => set({ user, csrf }),
   setTenant: (tenant) => {
     set({ tenant });
     applyBrandHue(tenant?.palette?.hue);
@@ -167,7 +186,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     localStorage.removeItem(LEGACY_KEY);
     localStorage.removeItem(TENANT_KEY);
     localStorage.removeItem(LEGACY_TENANT_KEY);
-    set({ token: null, user: null, tenant: null });
+    set({ token: null, user: null, tenant: null, csrf: null });
   },
   /** Permissions decide, never role names. "a|b" means either one. */
   // The acting role's permissions only: no "*", no bypass for any role (#94).

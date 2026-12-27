@@ -7,6 +7,8 @@
 //   dist/dev.html                              the shell for dev.allmizan.live
 //   dist/robots.txt, dist/robots-dev.txt
 //   dist/sitemap.xml + dist/sitemaps/{pages,blog,docs}.xml
+//   dist-csp/mizan-site-scripts.conf           the hashes of the pages' inline code, for the
+//                                              site's Content-Security-Policy (nginx, scripts/csp.mjs)
 //
 // lastmod: a page's date changes only when its rendered content changes. The dates live in
 // src/seo/lastmod.json; `node scripts/prerender.mjs --update-lastmod` (or SEO_UPDATE_LASTMOD=1)
@@ -17,6 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import Beasties from "beasties";
+import { nginxMap } from "./csp.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
@@ -215,6 +218,14 @@ if (UPDATE_LASTMOD) {
 } else if (changed.length) {
   console.warn(`prerender: ${changed.length} page(s) changed since src/seo/lastmod.json (dated today): ${changed.slice(0, 5).join(", ")}${changed.length > 5 ? "…" : ""}`);
 }
+// The inline code every HTML file of the build carries, allowed by hash in nginx's policy.
+const htmlFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === ".vite" ? [] : htmlFiles(join(dir, e.name))) : e.name.endsWith(".html") ? [join(dir, e.name)] : [],
+  );
+mkdirSync(join(ROOT, "dist-csp"), { recursive: true });
+writeFileSync(join(ROOT, "dist-csp", "mizan-site-scripts.conf"), nginxMap(htmlFiles(DIST).map((f) => readFileSync(f, "utf8"))));
+
 rmSync(join(ROOT, "dist-ssr"), { recursive: true, force: true });
 // The build's manifest and template aren't for visitors.
 rmSync(join(DIST, ".vite"), { recursive: true, force: true });
