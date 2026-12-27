@@ -36,6 +36,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.client_ip import client_ip
+from app.core.cookies import secure_cookie
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.platform.settings import countries
@@ -111,16 +112,6 @@ def code_cookie_name(slug: str) -> str:
 
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def _is_secure(request: Request) -> bool:
-    """Whether the session cookie may be marked Secure: the request's own scheme,
-    or the proxy's forwarded one. Local http development stays usable."""
-    url = getattr(request, "url", None)
-    if url is not None and getattr(url, "scheme", "") == "https":
-        return True
-    forwarded = request.headers.get("x-forwarded-proto", "") if getattr(request, "headers", None) else ""
-    return "https" in (forwarded or "").lower()
 
 
 def _code_hash(code: str, salt: str) -> str:
@@ -303,7 +294,7 @@ async def account_code(slug: str, page_path: str, request: Request,
         res = _back(back, "sent")
         # The page's path, where the code step is drawn (/site/<slug>/...).
         res.set_cookie(code_cookie_name(slug), str(code_id), max_age=_CODE_TTL_SECONDS, path=f"/site/{slug}",
-                       httponly=True, samesite="lax", secure=_is_secure(request))
+                       httponly=True, samesite="lax", secure=secure_cookie(request))
         return res
     finally:
         current_tenant_id.set(None)
@@ -381,7 +372,7 @@ async def account_verify(slug: str, page_path: str, request: Request,
                 path=f"/site/{slug}",
                 httponly=True,
                 samesite="lax",
-                secure=_is_secure(request),
+                secure=secure_cookie(request),
             )
             # The code is used: the code step has nothing left to say.
             res.delete_cookie(code_cookie_name(slug), path=f"/site/{slug}")

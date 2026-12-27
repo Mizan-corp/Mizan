@@ -77,6 +77,10 @@ visitor's API session cookie. Two rules keep an ERP session out of a site's reac
   cookies stay on the site host. `tests/test_site_origins.py` scans every `set_cookie` in the five
   backends, and the frontends for cookie writes with a domain. The only one is the marketing site's
   clean-up of Google Analytics' own cookies after consent is withdrawn.
+- **Cookies are Secure by one rule.** Every `set_cookie` decides Secure with
+  `app.core.cookies.secure_cookie(request)`. On the cloud that is always (`COOKIE_SECURE=always`);
+  elsewhere it follows the visitor's https. A `__Host-` cookie is always Secure, because the prefix
+  requires it. `tests/test_cookie_secure.py` scans every `set_cookie`.
 - **The APIs' CORS never answers a site host.** All four APIs, whatever `CORS_ORIGINS` and
   `CORS_ORIGIN_REGEX` allow, give a site host's origin no `Access-Control-Allow-Origin` and no
   `Access-Control-Allow-Credentials`, refuse its preflight (400), and leave the error handler's

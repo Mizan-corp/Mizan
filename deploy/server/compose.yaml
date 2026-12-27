@@ -30,6 +30,9 @@ x-api: &api
     # The image tag is the commit SHA, so /api/version can report the live release.
     MIZAN_COMMIT: ${MIZAN_TAG:?set MIZAN_TAG in .env}
     MIZAN_BEHIND_CLOUDFLARE: "1"
+    # Every cookie Secure (app/core/cookies.py): TLS ends at Cloudflare, so every visitor is on
+    # https, whatever scheme a hop behind it reports.
+    COOKIE_SECURE: always
     UPLOAD_DIR: /data/uploads
     PRIVATE_UPLOAD_DIR: /data/private_uploads
     OWNER_API_URL: https://owner-api.allmizan.live/api

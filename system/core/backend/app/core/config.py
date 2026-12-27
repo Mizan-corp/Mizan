@@ -1,4 +1,5 @@
 import warnings
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -95,6 +96,10 @@ class Settings(BaseSettings):
     # "whatsapp" posts it to the self-hosted OpenWA gateway and needs all three
     # values below. It stays off until a dedicated number exists.
     OTP_SENDER: str = "merchant_visible"
+    # Whether cookies are marked Secure (app/core/cookies.py). "always" on the cloud, where TLS ends
+    # at Cloudflare (deploy/server/compose.yaml). "auto" follows the visitor's scheme, for local
+    # development and on-site installs on a plain-http network.
+    COOKIE_SECURE: Literal["auto", "always"] = "auto"
     OPENWA_BASE_URL: str = ""
     OPENWA_SESSION_ID: str = ""
     OPENWA_API_KEY: str = ""

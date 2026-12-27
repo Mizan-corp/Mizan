@@ -137,6 +137,12 @@ secret the scheduled jobs use), `PAYMOB_*`, `MIZAN_INSTALLERS`, `TUNNEL_TOKEN`.
   and only when that address is in Cloudflare's published ranges (`app/core/cloudflare_ranges.py`).
   To narrow the trusted networks to this host's real subnet, set `FORWARDED_ALLOW_IPS` in the api
   slots' environment. Details: [`docs/anonymous-rate-limits.md`](../../docs/anonymous-rate-limits.md).
+- The visitor's scheme: TLS ends at Cloudflare, and the edge forwards `X-Forwarded-Proto: https`.
+  The web server passes that on to the API for shop hosts (`$mizan_forwarded_proto` in
+  `nginx.conf`), never its own `$scheme`, which is http behind the edge. uvicorn takes the scheme
+  from those trusted proxies. The API slots also run with `COOKIE_SECURE=always`, so every cookie is
+  Secure whatever a hop reports (`app/core/cookies.py`; tests: `tests/test_forwarded_proto.py` and
+  `system/core/backend/tests/test_cookie_secure.py`).
 - Memory (measured): API ~190 MB, PostgreSQL ~60 MB, nginx ~5 MB.
 
 ## Restoring from the off-site copy

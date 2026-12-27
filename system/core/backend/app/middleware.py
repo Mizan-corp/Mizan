@@ -20,6 +20,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.status import HTTP_403_FORBIDDEN
 
+from app.core.cookies import secure_cookie
+
 CSRF_COOKIE = "csrf_token"
 CSRF_HEADER = "X-CSRF-Token"
 
@@ -90,13 +92,6 @@ def _script_rel_path(path: str) -> str:
     return path
 
 
-def _is_https(request: Request) -> bool:
-    if request.url.scheme == "https":
-        return True
-    forwarded = request.headers.get("X-Forwarded-Proto", "")
-    return "https" in forwarded.lower()
-
-
 def _is_exempt(path: str) -> bool:
     rel = _script_rel_path(path)
     if rel.startswith("/storefront/") or rel.startswith("/store/"):
@@ -154,7 +149,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
                 key=CSRF_COOKIE,
                 value=secrets.token_urlsafe(32),
                 httponly=False,  # must be readable by the SPA to echo into the header
-                secure=_is_https(request),
+                secure=secure_cookie(request),
                 samesite="lax",
                 max_age=24 * 3600,
                 path="/",
