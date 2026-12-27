@@ -144,7 +144,7 @@ describe("the Website tab in English", () => {
     expect(within(orders).getAllByText("315 EGP").length).toBeGreaterThan(0);
     expect(within(orders).getAllByText("Delivery to “Inside Suez”: 50 EGP").length).toBeGreaterThan(0);
     expect(within(orders).getAllByText("Pickup at the shop").length).toBeGreaterThan(0);
-    expect(within(orders).getAllByText(/20 Dec 2026/).length).toBeGreaterThan(0);
+    expect(within(orders).getAllByText(/20 Dec 2026, 12:41 PM/).length).toBeGreaterThan(0);
     expect(within(orders).getAllByText("Cash on delivery").length).toBeGreaterThan(0);
     expect(within(orders).getAllByText("Unpaid").length).toBeGreaterThan(0);
     expect(within(orders).getByRole("combobox", { name: "Order ORD-202612-4383 status" }).textContent).toContain("New");
@@ -164,7 +164,7 @@ describe("the Website tab in Arabic", () => {
     expect(within(orders).getAllByText("315 ج.م").length).toBeGreaterThan(0);
     expect(within(orders).getAllByText("توصيل لـ «داخل السويس»: 50 ج.م").length).toBeGreaterThan(0);
     expect(within(orders).getByRole("combobox", { name: "حالة الطلب ORD-202612-4383" }).textContent).toContain("جديد");
-    expect(orders.textContent).toMatch(/20\u200f?\/12\u200f?\/2026/);
+    expect(orders.textContent).toContain("20 ديسمبر 2026، 12:41 م");
     expect(orders.textContent).not.toMatch(/[\u0660-\u0669]/);
   });
 });

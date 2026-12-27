@@ -16,17 +16,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/kit/table";
-import { getUILang, useUILang } from "@app/platform/site/studio/uiStrings";
+import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { createSiteFormsClient, type SiteFormSubmission } from "./siteForms";
+import { orderDate } from "./WebsiteOrders";
 import { inLang } from "./websiteStrings";
-
-function submissionDate(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString(getUILang() === "en" ? "en-GB" : "ar-EG-u-nu-latn",
-    { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
-}
 
 /**
  * The wa.me address for the phone a visitor left, the way the kit writes the owner's own number
@@ -164,7 +158,7 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
                   <span className="line-clamp-2 whitespace-pre-wrap">{s.payload.message ?? ""}</span>
                 </TableCell>
                 <TableCell dir="ltr">{s.page_slug ? `/${s.page_slug}` : "—"}</TableCell>
-                <TableCell>{submissionDate(s.created_at)}</TableCell>
+                <TableCell>{orderDate(s.created_at)}</TableCell>
                 <TableCell className="text-end">
                   {s.read_at ? (
                     <Badge variant="secondary">{t("مقروءة")}</Badge>

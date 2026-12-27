@@ -22,7 +22,7 @@ vi.mock("./siteOrders", () => ({
   }),
 }));
 
-import WebsiteOrders, { historyStart } from "./WebsiteOrders";
+import WebsiteOrders, { historyStart, orderDate } from "./WebsiteOrders";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 
@@ -373,6 +373,21 @@ describe("WebsiteOrders", () => {
     expect(historyStart("2026-12-25T09:40:00+00:00", "ar", "Mars/Olympus")).toBe("25 ديسمبر 2026، 11:40 ص");
     expect(historyStart(null, "ar")).toBe("");
     expect(historyStart("not a date", "en")).toBe("");
+  });
+
+  // sf11: one order showed "26 Dec 2026, 04:38" in the list and "26 December 2026, 4:40 AM" in its
+  // details. Both write the time the same way (12-hour, AM/PM like ص/م); a list's month is short.
+  it("writes a list's date with the same clock as the details", () => {
+    expect(orderDate("2026-12-26T02:38:00+00:00", "en")).toBe("26 Dec 2026, 4:38 AM");
+    expect(orderDate("2026-12-26T13:05:00+00:00", "en")).toBe("26 Dec 2026, 3:05 PM");
+    expect(orderDate("2026-12-26T02:38:00+00:00", "ar")).toBe("26 ديسمبر 2026، 4:38 ص");
+    expect(orderDate("2026-12-26T13:05:00+00:00", "ar")).toBe("26 ديسمبر 2026، 3:05 م");
+    expect(orderDate(null, "en")).toBe("—");
+    expect(orderDate("not a date", "ar")).toBe("—");
+    for (const lang of ["ar", "en"] as const) {
+      const clock = (when: string) => when.split(/[,،] /)[1];
+      expect(clock(orderDate("2026-12-26T02:38:00+00:00", lang))).toBe(clock(historyStart("2026-12-26T02:38:00+00:00", lang)));
+    }
   });
 
   it("says when the stage history starts in English", async () => {
