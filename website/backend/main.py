@@ -6,6 +6,7 @@ from website_api.site_addresses import SiteAddresses
 from website_api.routers import (analytics, branding, dev_sections, developers, public_accounts, public_cart, public_forms,
                                  public_pages, public_requests, public_robots, public_runtime, public_sitemap, public_track,
                                  signup, uploads)
+from website_api.limits import TooMany, too_many_page
 
 app = create_app(
     title="Mizan Website API",
@@ -18,6 +19,8 @@ app = create_app(
     # public site-asset kinds, so business documents (po_invoice) and
     # unrecorded paths stay unreachable for anonymous visitors.
 )
+# A public form over its limit answers as a page of the site, never raw JSON (limits.py).
+app.add_exception_handler(TooMany, too_many_page)
 # Shop sites answer search engines per site, by the owner's «يظهر في جوجل» (public_robots.py).
 app.add_middleware(public_robots.SiteRobots)
 # A shop's own host serves its pages at clean addresses (/about, /en/about; site_addresses.py).

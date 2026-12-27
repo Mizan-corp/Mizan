@@ -56,9 +56,9 @@ class PublicClientAddressTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         settings.PUBLIC_SITE_HOST = self._saved_host
 
-    async def denied(self, call, request, status=404):
+    async def denied(self, call, request, status=429):
         """The (key, window, limit) a refused request was counted under; nothing else was read.
-        A page view over the limit is asked to slow down (429); the other routes answer 404."""
+        Every route over its limit is asked to slow down (429)."""
         db = AsyncMock()
         shared = AsyncMock(return_value=False)
         with patch.object(ratelimit, "allow", shared):
@@ -71,19 +71,19 @@ class PublicClientAddressTests(unittest.IsolatedAsyncioTestCase):
     async def test_page_views_count_in_the_shared_counter(self):
         for call in (lambda r, db: pp.public_page("site", "home", r, db),
                      lambda r, db: pp.public_unknown("site", "a/b", r, db)):
-            key = await self.denied(call, make_request("198.51.100.7", x_forwarded_for=FORGED), 429)
+            key = await self.denied(call, make_request("198.51.100.7", x_forwarded_for=FORGED))
             self.assertEqual(key, (f"page:198.51.100.7:{HOST}", pp._RATE_WINDOW_SECONDS, pp._RATE_MAX_REQUESTS))
 
     async def test_through_cloudflare_the_page_counts_under_the_visitor(self):
         with patch.dict(os.environ, BEHIND):
             key = await self.denied(lambda r, db: pp.public_page("site", "home", r, db),
-                                    make_request(CLOUDFLARE_EDGE, cf_connecting_ip=VISITOR, x_forwarded_for=FORGED), 429)
+                                    make_request(CLOUDFLARE_EDGE, cf_connecting_ip=VISITOR, x_forwarded_for=FORGED))
         self.assertEqual(key[0], f"page:{VISITOR}:{HOST}")
 
     async def test_a_forged_cf_connecting_ip_does_not_change_the_page_key(self):
         with patch.dict(os.environ, BEHIND):
             key = await self.denied(lambda r, db: pp.public_page("site", "home", r, db),
-                                    make_request("198.51.100.7", cf_connecting_ip=FORGED), 429)
+                                    make_request("198.51.100.7", cf_connecting_ip=FORGED))
         self.assertEqual(key[0], f"page:198.51.100.7:{HOST}")
 
     async def test_through_cloudflare_the_cart_counts_under_the_visitor(self):
@@ -108,8 +108,10 @@ class LimitTests(unittest.TestCase):
         # Forms, sign-in, cart and checkout keep their stricter limits.
         self.assertEqual(pf._FORM_RATE_MAX_REQUESTS, 10)
         self.assertEqual((pc._CART_RATE_MAX_REQUESTS, pc._CHECKOUT_RATE_MAX_REQUESTS), (20, 5))
-        self.assertEqual((pa._CODE_RATE_MAX_REQUESTS, pa._CODE_RATE_WINDOW_SECONDS, pa._VERIFY_MAX_REQUESTS),
-                         (5, 300, 30))
+        # Sign-in: loose per address, which many people share, and strict per phone number.
+        self.assertEqual((pa._ACTION_WINDOW_SECONDS, pa._ACTION_LIMITS["code"], pa._ACTION_LIMITS["verify"]), (300, 20, 40))
+        self.assertEqual((pa._RESEND_COOLDOWN_SECONDS, pa._PHONE_DAILY_MAX, pa._VERIFY_MAX_REQUESTS, pa._CODE_ATTEMPTS),
+                         (60, 10, 30, 5))
         self.assertEqual((pr._RATE_MAX_REQUESTS, pt._TRACK_RATE_MAX_REQUESTS), (5, 5))
 
     def test_the_page_fallback_counts_in_the_database_s_fixed_windows(self):
@@ -142,7 +144,7 @@ class FallbackMemoryTests(unittest.TestCase):
             (pc._checkout_hits, pc._checkout_rate_ok),
             (pf._form_hits, pf._form_rate_ok),
             (pr._hits, lambda key: pr._rate_ok(key, pr._RATE_WINDOW_SECONDS, pr._RATE_MAX_REQUESTS)),
-            (pa._code_hits, pa._rate_ok),
+            (pa._code_hits, lambda key: pa._action_ok(key, 20)),
             (pa._verify_hits, pa._verify_ok),
             (pt._track_hits, pt._track_rate_ok),
         )

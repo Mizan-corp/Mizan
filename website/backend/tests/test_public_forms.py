@@ -325,7 +325,7 @@ class PublicFormTests(unittest.IsolatedAsyncioTestCase):
             await pf.submit_form("site", "contact", "n_form01", make_request(form=GOOD_FORM), db2)
         with self.assertRaises(pf.HTTPException) as cm:
             await pf.submit_form("site", "contact", "n_form01", make_request(form=GOOD_FORM), db)
-        self.assertEqual(cm.exception.status_code, 404)
+        self.assertEqual(cm.exception.status_code, 429)
         db.execute.assert_not_called()
 
     async def test_cross_site_origin_is_refused_without_db(self):

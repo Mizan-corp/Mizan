@@ -7,7 +7,7 @@ that is not exposable through the consent-checked route reader gets the same
 303 as a real mutation and stores nothing (no oracle); a successful add
 creates the cart row server-side and answers 303 with the opaque HttpOnly
 cookie; existing carts update in place; the per-(IP, host, slug) fixed
-window rate limit 404s over-limit posts.
+window rate limit answers over-limit posts 429.
 DB is mocked like test_public_forms.py.
 """
 import types
@@ -143,7 +143,7 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(ratelimit, "allow", shared):
             with self.assertRaises(pc.HTTPException) as cm:
                 await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
-        self.assertEqual(cm.exception.status_code, 404)
+        self.assertEqual(cm.exception.status_code, 429)
         self.assertEqual(shared.await_args.args[:3], (f"cart:203.0.113.10:{HOST}:site", 60, 20))
         db.execute.assert_not_called()
 
@@ -170,14 +170,14 @@ class PublicCartTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(cm.exception.status_code, 404)
         db.execute.assert_not_called()
 
-    async def test_rate_limit_404s_over_limit_posts(self):
+    async def test_rate_limit_429s_over_limit_posts(self):
         pc._cart_hits[f"203.0.113.10:{HOST}:site"] = [1e12] * pc._CART_RATE_MAX_REQUESTS
         db = AsyncMock()
         m1, m2 = patched()
         with m1, m2:
             with self.assertRaises(pc.HTTPException) as cm:
                 await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
-            self.assertEqual(cm.exception.status_code, 404)
+            self.assertEqual(cm.exception.status_code, 429)
         db.execute.assert_not_called()
 
     async def test_honeypot_gets_fake_success_and_stores_nothing(self):

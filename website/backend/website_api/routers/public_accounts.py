@@ -9,7 +9,8 @@ same redirect, and every answer is a 303 back to the page.
 
 Two answers are deliberately uniform because they must never tell a stranger
 whether a phone has an account: a code request always redirects to the same
-place whether the number is known, unknown, throttled or on cooldown, and a
+place whether the number is known or unknown, a refused one (limits.py) says the
+same for both, and a
 verification attempt reveals nothing until the code itself is right. The
 redirect carries `account=ok` or `account=bad` so the page can speak, and that
 marker only differs once a correct code has been presented.
@@ -48,13 +49,21 @@ from app.platform.site.wishlist import WISHLIST_LIMIT, exposable_name
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
+from ..limits import TooMany, until_next
 from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate, _workspace_label
 
 router = APIRouter(tags=["Public site accounts"])
 
-# Per (client IP, host, slug): a visitor cannot grind code requests.
-_CODE_RATE_WINDOW_SECONDS = 300
-_CODE_RATE_MAX_REQUESTS = 5
+# Per (action, client IP, host, slug): each action counts alone, so asking for codes never stops a
+# visitor from doing something else. An address is often many people (Egyptian mobile networks share
+# them), so these stop a flood; what is strict is per phone number: a code a minute and ten a day,
+# thirty tries a day and five per code. Signing out has no limit: nobody is kept signed in.
+_ACTION_WINDOW_SECONDS = 300
+_ACTION_LIMITS = {
+    "code": 20, "verify": 40, "delete": 10,
+    "address_save": 30, "address_delete": 30, "address_default": 30,
+    "wishlist_add": 60, "wishlist_remove": 60,
+}
 _code_hits = BoundedHits()
 
 # Per (host, slug, phone): wrong guesses against one number, counted in
@@ -143,10 +152,10 @@ def _code_hash(code: str, salt: str) -> str:
     return hashlib.sha256((salt + ":" + code).encode("ascii")).hexdigest()
 
 
-def _rate_ok(key: str) -> bool:
+def _action_ok(key: str, limit: int) -> bool:
     now = time.monotonic()
-    hits = [t for t in _code_hits.get(key, []) if now - t < _CODE_RATE_WINDOW_SECONDS]
-    if len(hits) >= _CODE_RATE_MAX_REQUESTS:
+    hits = [t for t in _code_hits.get(key, []) if now - t < _ACTION_WINDOW_SECONDS]
+    if len(hits) >= limit:
         _code_hits[key] = hits
         return False
     hits.append(now)
@@ -165,8 +174,9 @@ def _verify_ok(key: str) -> bool:
     return True
 
 
-async def _gate(slug: str, page_path: str, request: Request) -> tuple[str, RedirectResponse]:
-    """The shared boundary. Returns (host, redirect back to the page)."""
+async def _gate(slug: str, page_path: str, request: Request, action: str | None) -> tuple[str, RedirectResponse]:
+    """The shared boundary. Returns (host, redirect back to the page). `action` names its limit in
+    _ACTION_LIMITS; None has none (signing out)."""
     host = _public_host(request)
     _workspace_gate(host, slug)
     if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
@@ -182,11 +192,10 @@ async def _gate(slug: str, page_path: str, request: Request) -> tuple[str, Redir
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
-    client = client_ip(request)
-    code_key = f"code:{client}:{host}:{slug}"
-    if not await ratelimit.allow(code_key, _CODE_RATE_WINDOW_SECONDS, _CODE_RATE_MAX_REQUESTS,
-                                 lambda: _rate_ok(f"{client}:{host}:{slug}")):
-        raise _not_found()
+    if action is not None:
+        key, limit = f"account:{action}:{client_ip(request)}:{host}:{slug}", _ACTION_LIMITS[action]
+        if not await ratelimit.allow(key, _ACTION_WINDOW_SECONDS, limit, lambda: _action_ok(key, limit)):
+            raise TooMany(slug, page_path, until_next(_ACTION_WINDOW_SECONDS))
 
     lang = request.query_params.get("lang")
     lang_suffix = ""
@@ -257,7 +266,7 @@ async def _activation_or_404(db: AsyncSession, host: str, slug: str, page_path: 
 @router.post("/account/{slug}/{page_path}/code")
 async def account_code(slug: str, page_path: str, request: Request,
                        db: AsyncSession = Depends(get_db)):
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, "code")
     read = await _read_form(request)
     if read is None:
         return back
@@ -271,17 +280,21 @@ async def account_code(slug: str, page_path: str, request: Request,
     try:
         await bind_tenant(db, row.tid)
         recent = (await db.execute(text(
-            "SELECT count(*) AS n FROM site_customer_codes"
+            "SELECT count(*) AS n, EXTRACT(EPOCH FROM min(created_at) + interval '24 hours' - now()) AS wait"
+            " FROM site_customer_codes"
             " WHERE tenant_id = :tid AND phone_e164 = :p AND created_at > now() - interval '24 hours'"
         ), {"tid": row.tid, "p": phone})).first()
+        # Neither answer reads the accounts: they say only that codes were asked for.
         if recent is not None and int(recent.n) >= _PHONE_DAILY_MAX:
-            return _back(back, "back")
+            raise TooMany(slug, page_path, recent.wait)
         cooldown = (await db.execute(text(
             "SELECT 1 FROM site_customer_codes"
             " WHERE tenant_id = :tid AND phone_e164 = :p AND created_at > now() - make_interval(secs => :secs)"
         ), {"tid": row.tid, "p": phone, "secs": _RESEND_COOLDOWN_SECONDS})).first()
         if cooldown is not None:
-            return _back(back, "back")
+            # A code is a moment old (the button pressed twice, or another phone of theirs): the code
+            # step, which says so and when to ask for a new one.
+            return _back(back, "wait")
 
         # A new code retires the previous one, and takes the merchant-visible
         # plaintext copy with it.
@@ -328,7 +341,7 @@ async def account_code(slug: str, page_path: str, request: Request,
 @router.post("/account/{slug}/{page_path}/verify")
 async def account_verify(slug: str, page_path: str, request: Request,
                          db: AsyncSession = Depends(get_db)):
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, "verify")
     read = await _read_form(request)
     if read is None:
         return back
@@ -345,7 +358,7 @@ async def account_verify(slug: str, page_path: str, request: Request,
         verify_key = f"verify:{host}:{slug}:{phone}"
         if not await ratelimit.allow(verify_key, _VERIFY_WINDOW_SECONDS, _VERIFY_MAX_REQUESTS,
                                      lambda: _verify_ok(f"{host}:{slug}:{phone}")):
-            return _back(back, "bad")
+            raise TooMany(slug, page_path, until_next(_VERIFY_WINDOW_SECONDS))
 
         pending = (await db.execute(text(
             "SELECT id, code_hash, code_salt, attempts FROM site_customer_codes"
@@ -425,7 +438,7 @@ async def account_signout(slug: str, page_path: str, request: Request,
     """Sign out: delete this session's row and clear the cookie. A visitor without
     a cookie still gets the same redirect - the answer never says whether a
     session existed."""
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, None)
     read = await _read_form(request)
     if read is None:
         return back
@@ -456,7 +469,7 @@ async def account_delete(slug: str, page_path: str, request: Request,
     out. Only from the confirmation step's POST (`confirm=yes`); the page never deletes on load.
     The account is the session cookie's, in this site's workspace, never one named by the form.
     Without a session it answers like signing out."""
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, "delete")
     read = await _read_form(request)
     if read is None:
         return back
@@ -496,7 +509,7 @@ async def account_address_save(slug: str, page_path: str, request: Request,
     No id means create, an owned id means edit; the first address a visitor saves
     becomes their default. A visitor without a session gets the same redirect as
     any other answer - the page, not this route, says what happened."""
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, "address_save")
     read = await _read_form(request)
     if read is None:
         return back
@@ -559,7 +572,7 @@ async def account_address_delete(slug: str, page_path: str, request: Request,
                                  db: AsyncSession = Depends(get_db)):
     """Delete one address. When it carried the default marker the oldest remaining
     address takes it, so a visitor is never left without a default."""
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, "address_delete")
     read = await _read_form(request)
     if read is None:
         return back
@@ -602,7 +615,7 @@ async def account_address_default(slug: str, page_path: str, request: Request,
                                   db: AsyncSession = Depends(get_db)):
     """Move the default marker. The clear runs before the set so the one-default
     index is never asked to hold two rows at once."""
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, "address_default")
     read = await _read_form(request)
     if read is None:
         return back
@@ -644,7 +657,7 @@ async def account_wishlist_add(slug: str, page_path: str, request: Request,
     same consent-checked reader the cart uses, so an unconsented or unavailable
     product is saved nowhere and answers like any other post. A second save of
     the same product changes nothing."""
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, "wishlist_add")
     read = await _read_form(request)
     if read is None:
         return back
@@ -688,7 +701,7 @@ async def account_wishlist_remove(slug: str, page_path: str, request: Request,
     """Drop one product from the wishlist. Removing something that is not there is
     the same answer as removing something that is, so the post says nothing about
     what the visitor has saved."""
-    host, back = await _gate(slug, page_path, request)
+    host, back = await _gate(slug, page_path, request, "wishlist_remove")
     read = await _read_form(request)
     if read is None:
         return back

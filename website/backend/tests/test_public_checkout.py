@@ -206,7 +206,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(ratelimit, "allow", shared):
             with self.assertRaises(pc.HTTPException) as cm:
                 await pc.cart_checkout("site", "home", make_request(), db)
-        self.assertEqual(cm.exception.status_code, 404)
+        self.assertEqual(cm.exception.status_code, 429)
         calls = shared.await_args_list
         self.assertTrue(calls[0].args[0].startswith("cart:"))
         self.assertTrue(calls[1].args[0].startswith("checkout:"))
@@ -496,7 +496,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         # The activation triple is read, but the cart table is never touched.
         self.assertEqual(db.execute.await_count, 3)
         db.add.assert_not_called()
-    async def test_checkout_rate_limit_404s_over_limit_posts(self):
+    async def test_checkout_rate_limit_429s_over_limit_posts(self):
         db = db_scripted(script(cart=cart_row([{"p": PRODUCT_A, "q": 1}])))
         p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("1.00")}))
         with p1, p2, p3, p4:
@@ -505,7 +505,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
                     script(cart=cart_row([{"p": PRODUCT_A, "q": 1}]))))
             with self.assertRaises(Exception) as cm:
                 await pc.cart_checkout("site", "home", make_request(), db)
-        self.assertEqual(getattr(cm.exception, "status_code", None), 404)
+        self.assertEqual(getattr(cm.exception, "status_code", None), 429)
 
 
 class CheckoutPrefillTests(unittest.IsolatedAsyncioTestCase):

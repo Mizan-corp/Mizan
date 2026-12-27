@@ -39,6 +39,7 @@ from app.framework import stages as S
 from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
 
 from .. import ratelimit
+from ..limits import TooMany, until_next
 from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
 
 router = APIRouter(tags=["Public site maintenance tracking"])
@@ -164,7 +165,7 @@ async def track_lookup(slug: str, page_path: str, request: Request,
     track_key = f"track:{client}:{host}:{slug}"
     if not await ratelimit.allow(track_key, _TRACK_RATE_WINDOW_SECONDS, _TRACK_RATE_MAX_REQUESTS,
                                  lambda: _track_rate_ok(f"{client}:{host}:{slug}")):
-        raise _not_found()
+        raise TooMany(slug, page_path, until_next(_TRACK_RATE_WINDOW_SECONDS))
 
     lang = request.query_params.get("lang")
     lang_part = f"lang={lang}" if isinstance(lang, str) and _SLUG_RE.fullmatch(lang) else ""

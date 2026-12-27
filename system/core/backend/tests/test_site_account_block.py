@@ -140,6 +140,18 @@ class CodeSentTests(unittest.TestCase):
         self.assertIn(".mz-account-hint{", render_document(page, meta, lang="en", account={**code, "code": SENT}))
         self.assertNotIn(".mz-account-hint{", render_document(page, meta, lang="en", account=code))
 
+    def test_a_code_asked_for_twice_says_one_is_there_and_when_to_ask_again(self):
+        # The button pressed twice, or a number whose code is a moment old (sf12): not a refusal.
+        for lang, line in (("en", "A code was asked for this number a moment ago. Enter it here, or ask for a new one in a minute."),
+                           ("ar", "فيه كود اتطلب للرقم ده من شوية. اكتبه هنا، أو اطلب كود جديد بعد دقيقة.")):
+            html = render_page(tree(), lang=lang, validate=False,
+                               account={**BASE, "state": "code_entry", "error": False, "marker": "wait"})
+            self.assertIn(f'<p class="mz-form-success" role="status">{line}</p>', html)
+            self.assertIn('name="phone"', html)
+            self.assertIn('name="code"', html)
+        # The browser that asked has the code's own line, which says both already.
+        self.assertNotIn("a moment ago", self.account(marker="wait"))
+
 
 class SignedInTests(unittest.TestCase):
     def test_it_greets_the_visitor_and_offers_sign_out(self):
