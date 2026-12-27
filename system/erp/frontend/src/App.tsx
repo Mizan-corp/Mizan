@@ -40,7 +40,7 @@ import { HOST_WORKSPACE, signInPath, useTenantNav } from "@app/lib/tenant";
 import { appUrl } from "@/lib/urls";
 import { Button } from "@/components/kit/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/kit/empty";
-import Shell from "@app/components/AppShell";
+import SessionScopeLayout from "@app/platform/core/screens/SessionScopeLayout";
 import LoginPage from "@app/platform/core/screens/LoginPage";
 import { IS_ON_PREMISE } from "@app/lib/deployment";
 
@@ -177,7 +177,7 @@ export default function App() {
       <Route
         element={
           <Guard perm="">
-            <Shell />
+            <SessionScopeLayout />
           </Guard>
         }
       >

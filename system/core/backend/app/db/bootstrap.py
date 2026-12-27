@@ -15,7 +15,6 @@ Creates two accounts in the default workspace:
 Change both passwords after the first sign-in.
 """
 import asyncio
-import json
 import os
 import uuid
 
@@ -80,7 +79,7 @@ async def bootstrap() -> str:
         existing = set((await db.scalars(select(StoreSetting.key).where(StoreSetting.tenant_id == tenant.id))).all())
         for key, value in (("store_name", tenant.name), ("currency", "EGP")):
             if key not in existing:
-                db.add(StoreSetting(tenant_id=tenant.id, key=key, value=json.dumps(value, ensure_ascii=False)))
+                db.add(StoreSetting(tenant_id=tenant.id, key=key, value=value))
         await db.commit()
         platform = os.environ.get("MIZAN_PLATFORM_USERNAME", "platform")
         return f"created app admin '{username}' and admin-panel account '{platform}' in workspace '{tenant.name}'"

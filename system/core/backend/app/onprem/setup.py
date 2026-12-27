@@ -105,10 +105,12 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
 
         await ensure_default_safe(db, tenant.id)  # expenses and receipts need a safe from the first day
         await set_active_modules(db, tenant.active_modules, preset_id=SECTOR_TO_PRESET.get(tenant.sector))
-        existing = set((await db.scalars(select(StoreSetting.key).where(StoreSetting.tenant_id == tenant.id))).all())
+        existing = {s.key: s for s in (await db.scalars(select(StoreSetting).where(StoreSetting.tenant_id == tenant.id))).all()}
         for key, value in (("store_name", tenant.name), ("currency", "EGP")):
             if key not in existing:
-                db.add(StoreSetting(tenant_id=tenant.id, key=key, value=json.dumps(value, ensure_ascii=False)))
+                db.add(StoreSetting(tenant_id=tenant.id, key=key, value=value))
+            elif existing[key].value == json.dumps(value, ensure_ascii=False):
+                existing[key].value = value  # earlier versions saved it in quotes, which every screen and invoice showed
         users = await db.scalar(select(func.count()).select_from(User).where(User.tenant_id == tenant.id))
         await db.commit()
         return {"workspace_id": str(tenant.id), "slug": tenant.slug, "admin": admin.username,

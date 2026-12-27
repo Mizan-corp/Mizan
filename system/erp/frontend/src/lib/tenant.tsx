@@ -197,7 +197,8 @@ export function useTenantNav() {
    * Checks whether a given ERP route is currently active, accounting for tenant prefixes.
    */
   const isPathActive = (targetPath: string): boolean => {
-    const fullTarget = tenantTo(targetPath);
+    // An address without the workspace (/products) is compared as it is, though links add the workspace.
+    const fullTarget = parsed.slug ? tenantTo(targetPath) : targetPath;
     const [targetPathWithoutQuery, targetQuery] = fullTarget.split("?");
     const currentPath = location.pathname.replace(/\/+$/, "") || "/";
     const targetPathClean = targetPathWithoutQuery.replace(/\/+$/, "") || "/";
