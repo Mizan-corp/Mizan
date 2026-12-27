@@ -57,14 +57,19 @@
       "label_en": "Repairs and the site",
       "items": [
         {
-          "screen": "website.pages",
-          "label": "طلبات الموقع وتذاكر الصيانة",
-          "label_en": "Site orders and repair tickets"
+          "screen": "repairs.tickets",
+          "label": "تذاكر الصيانة",
+          "label_en": "Repair tickets"
         },
         {
           "screen": "helpdesk.catalog",
           "label": "خدمات الصيانة وطلبات الخدمة",
           "label_en": "Repair services and service requests"
+        },
+        {
+          "screen": "website.pages",
+          "label": "الموقع وطلباته",
+          "label_en": "Website and orders"
         }
       ]
     },

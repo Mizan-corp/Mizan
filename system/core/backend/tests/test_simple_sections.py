@@ -53,7 +53,7 @@ ANSWERS = {'name': {'ar': 'وريا', 'en': 'Wirya'}, 'whatsapp': '01012345678',
 
 
 def kit_pages():
-    pages, _ = kit.build_pages(ANSWERS, site_kit('retail'), {'has_inventory': True, 'has_helpdesk': True,
+    pages, _ = kit.build_pages(ANSWERS, site_kit('retail'), {'has_inventory': True, 'has_helpdesk': True, 'has_tracking': True,
                                                             'categories': [{'id': C1, 'name': 'لابتوبات'}]})
     return {p['role']: p['tree'] for p in pages}
 

@@ -35,6 +35,9 @@ async def test_old_rows_that_break_a_new_foreign_key_leave_it_not_valid_instead_
     async with engine.connect() as conn:
         tx = await conn.begin()
         try:
+            # v163 ran before v169 renamed the repair tickets' table: put its name back for the re-run.
+            await conn.execute(text("DROP VIEW IF EXISTS site_maintenance_requests"))
+            await conn.execute(text("ALTER TABLE repair_tickets RENAME TO site_maintenance_requests"))
             await conn.execute(text("ALTER TABLE hlt_cost_centers DROP CONSTRAINT hlt_cost_centers_tenant_id_fkey"))
             await conn.execute(text(
                 "INSERT INTO hlt_cost_centers (code, name, tenant_id) VALUES ('ZZ', 'orphan', gen_random_uuid())"))

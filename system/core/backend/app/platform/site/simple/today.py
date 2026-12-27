@@ -10,7 +10,7 @@ screen that already shows it:
 | order | `StorefrontOrder` | `site.orders` (Website > orders) | `POST /site/orders/{id}/status` |
 | request | `HelpdeskEnquiry` | `helpdesk:view`, Help Desk active | `PATCH /helpdesk/enquiries/{id}/status` (`helpdesk:manage`) |
 | message | `SiteFormSubmission` | `site.messages` (Website > messages) | `POST /site/forms/submissions/{id}/read` |
-| tracking | `SiteMaintenanceLookup` + its request | `site.orders` (Website > maintenance) | none (look only) |
+| tracking | `SiteTrackToken` + what its tracker says of the record | the tracker's (`repairs:view`) | none (look only) |
 
 A kind the user may not see is reported as `allowed: false` with no rows and no counts.
 
@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.framework import stages as S
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
@@ -75,8 +76,7 @@ def stage_names(stages: list[dict], known: tuple[str, ...] | None = None) -> dic
     if known is None:
         from app.activities.general.modules.storefront.service import ORDER_STATUSES as known
 
-    return {st["id"]: {"name": st["name"], "name_en": st["name_en"]} for st in stages
-            if st["id"] not in known or st.get("declared", {}).get("name", st["name"]) != st["name"]}
+    return S.stage_names(stages, known)
 
 
 def order_path(status: str, delivery_type: str | None, stages: list[dict]) -> list[str]:
@@ -242,16 +242,14 @@ def _message(s, slug, since) -> dict:
     }
 
 
-def _tracking(lookup, req, times: int, since, names: dict[str, dict] | None = None) -> dict:
-    # The request's repair ticket stage; `names` holds the shop's names for the stages the
-    # screen's own words (the standard ladder's) can't name.
-    step_key = req.stage or "received"
+def _tracking(token, seen: dict, times: int, since) -> dict:
+    """A customer who looked their record up; `seen` is what its tracker says of it to the team."""
     return {
-        "kind": "tracking", "id": str(lookup.id), "ref": req.tracking_code, "at": _iso(lookup.created_at),
-        "new": _is_new(lookup.created_at, since), "status": step_key, "next": None, "waiting": False,
-        "name": req.customer_name or "", "phone": req.customer_phone or "", "wa": wa_digits(req.customer_phone),
-        "device": req.device_label or "", "times": times, "request_id": str(req.id),
-        "lang": customer_lang(req.customer_name), "names": names or {},
+        "kind": "tracking", "id": str(token.id), "ref": seen["ref"], "at": _iso(token.created_at),
+        "new": _is_new(token.created_at, since), "status": seen["status"], "next": None, "waiting": False,
+        "name": seen["name"], "phone": seen["phone"], "wa": wa_digits(seen["phone"]),
+        "device": seen["device"], "times": times, "request_id": str(token.record_id),
+        "lang": customer_lang(seen["name"]), "names": seen["names"],
     }
 
 
@@ -323,27 +321,27 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
     else:
         sections["messages"] = {"allowed": False}
 
-    if orders:
-        from app.platform.site.models import SiteMaintenanceLookup as L
-        from app.platform.site.models import SiteMaintenanceRequest as R
-        looked = select(L.request_id).where(L.tenant_id == tid, L.created_at > since).distinct()
+    from app.framework.tracking import trackers
+
+    allowed = {t.record: t for t in await trackers(db) if can(user, t.permission)}
+    if allowed:
+        from app.platform.site.models import SiteTrackToken as T
+        mine = (T.tenant_id == tid, T.record.in_(allowed))
+        looked = select(T.record, T.record_id).where(*mine, T.created_at > since).distinct()
         sections["tracking"] = {"allowed": True, "can_act": False, "new": await _count(db, looked), "waiting": 0}
         if with_items:
-            rows = (await db.execute(select(L, R).join(R, R.id == L.request_id)
-                                     .where(L.tenant_id == tid, L.created_at >= start)
-                                     .order_by(L.created_at.desc()).limit(PER_KIND * 5))).all()
-            latest: dict[uuid.UUID, tuple] = {}
-            times: dict[uuid.UUID, int] = {}
-            for lookup, req in rows:
-                times[req.id] = times.get(req.id, 0) + 1
-                latest.setdefault(req.id, (lookup, req))
-            names: dict[str, dict] = {}
-            if latest:
-                from app.framework.stages import stages_for
-                from app.platform.site.models import MAINTENANCE_STEPS
-
-                names = stage_names(await stages_for(db, "repair_ticket"), (*MAINTENANCE_STEPS, "cancelled"))
-            items += [_tracking(lk, rq, times[rq.id], since, names) for lk, rq in list(latest.values())[:PER_KIND]]
+            rows = (await db.execute(select(T).where(*mine, T.created_at >= start)
+                                     .order_by(T.created_at.desc()).limit(PER_KIND * 5))).scalars().all()
+            latest: dict[tuple, object] = {}
+            times: dict[tuple, int] = {}
+            for token in rows:
+                key = (token.record, token.record_id)
+                times[key] = times.get(key, 0) + 1
+                latest.setdefault(key, token)
+            seen_as = {record: await t.team_view(db, [rid for rec, rid in latest if rec == record])
+                       for record, t in allowed.items()}
+            items += [_tracking(token, seen_as[rec][rid], times[rec, rid], since)
+                      for (rec, rid), token in latest.items() if rid in seen_as[rec]][:PER_KIND]
     else:
         sections["tracking"] = {"allowed": False}
 

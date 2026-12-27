@@ -1,0 +1,72 @@
+{
+  "id": "standard",
+  "module": "repairs",
+  "status": "active",
+  "description": "Bench repair tickets on the six-step ladder, for every activity. An activity's variant replaces the stages and adds the device's fields.",
+  "screens": {},
+  "fields": {},
+  "uses": [],
+  "terms": {},
+  "settings": {},
+  "permissions": [],
+  "templates": {},
+  "widgets": [],
+  "stages": {
+    "repair_ticket": [
+      {
+        "id": "received",
+        "name": "تم الاستلام",
+        "name_en": "Received",
+        "kind": "open",
+        "public": 1,
+        "required": true
+      },
+      {
+        "id": "diagnosis",
+        "name": "الفحص والتشخيص",
+        "name_en": "Diagnosis",
+        "kind": "active",
+        "public": 2
+      },
+      {
+        "id": "waiting_parts",
+        "name": "بانتظار قطع غيار",
+        "name_en": "Waiting for parts",
+        "kind": "waiting",
+        "public": 3
+      },
+      {
+        "id": "repairing",
+        "name": "جارٍ الإصلاح",
+        "name_en": "Repairing",
+        "kind": "active",
+        "public": 4
+      },
+      {
+        "id": "ready",
+        "name": "جاهز للاستلام",
+        "name_en": "Ready for pickup",
+        "kind": "active",
+        "public": 5,
+        "notify": true,
+        "required": true
+      },
+      {
+        "id": "delivered",
+        "name": "تم التسليم",
+        "name_en": "Delivered",
+        "kind": "done",
+        "public": 6,
+        "required": true
+      },
+      {
+        "id": "cancelled",
+        "name": "ملغي",
+        "name_en": "Cancelled",
+        "kind": "cancelled",
+        "public": null,
+        "required": true
+      }
+    ]
+  }
+}

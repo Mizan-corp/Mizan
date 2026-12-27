@@ -48,7 +48,7 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
         self.tid = uuid.uuid4()
         cat = uuid.uuid4()
         async with self.sm() as s:
-            s.add(Tenant(id=self.tid, name='Simple menu', slug=self.slug, active_modules=['inventory', 'website']))
+            s.add(Tenant(id=self.tid, name='Simple menu', slug=self.slug, active_modules=['inventory', 'website', 'repairs']))
             await s.flush()
             s.add(Category(id=cat, tenant_id=self.tid, name='مشروبات'))
             await s.flush()

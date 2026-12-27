@@ -12,8 +12,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import (Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text,
-                        UniqueConstraint, func, text)
+from sqlalchemy import (Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, SmallInteger, String, UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -189,67 +188,27 @@ class SiteDeliveryZone(TenantScoped, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-# The standard repair ladder (maintenance tracking D5), now the site's standard stage set for
-# repair tickets (variants/standard/variant.json, ERP-GAPS G3); an activity's site variant may
-# replace it. A request's stage is SiteMaintenanceRequest.stage; `step` keeps the index of the
-# stage on this ladder (its public step's for another set's stages) for one release.
-MAINTENANCE_STEPS = ("received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered")
+class SiteTrackToken(TenantScoped, Base):
+    """A one-time token to one tracking result (docs/studio-maintenance-tracking-design.md D4).
 
+    Written by the public lookup after a correct code and phone, and spent by the page that shows the
+    result through a conditional UPDATE. Only the token's SHA-256 is stored. `record` names what it
+    opens (framework/tracking.py: "repair_ticket"); the record belongs to its module, so there is no
+    foreign key: a token to a record that is gone opens nothing."""
 
-class SiteMaintenanceRequest(TenantScoped, Base):
-    """One repair/device tracking record (maintenance tracking, Functions blocks;
-    docs/studio-maintenance-tracking-design.md).
+    __tablename__ = "site_track_tokens"
+    __table_args__ = (Index("ux_site_track_tokens_hash", "tenant_id", "token_hash", unique=True),
+                      Index("ix_site_track_tokens_created", "tenant_id", "record", "created_at"))
 
-    Website-side per G11: written by the merchant from the Website tab, read by
-    visitors only through the code+phone lookup, which returns the public minimum.
-    tracking_code is the capability (D2): MNT- + 8 Crockford-base32 characters from
-    a cryptographic RNG - never sequential. stage is one of the workspace's repair
-    ticket stages (app/framework/stages.py); cancelled_at marks a cancelled request,
-    which the visitor sees as a plain cancellation without a step. internal_note
-    never leaves the back office."""
-
-    __tablename__ = "site_maintenance_requests"
-    __table_args__ = (UniqueConstraint("tenant_id", "tracking_code", name="uq_site_maintenance_code"),)
-    # updated_at is set by the database on every UPDATE (onupdate=now()). Without this the
-    # flush expires it, and the Website tab's answer after a step change or a cancel reads it
-    # after the commit: a lazy load an async session refuses (MissingGreenlet, a 500 although
-    # the change was saved). eager_defaults brings it back in the UPDATE's own RETURNING.
-    __mapper_args__ = {"eager_defaults": True}
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    tracking_code: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
-    customer_name: Mapped[str] = mapped_column(String(128), nullable=False)
-    customer_phone: Mapped[str] = mapped_column(String(32), nullable=False)
-    device_label: Mapped[str] = mapped_column(String(255), nullable=False)
-    fault: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    step: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
-    stage: Mapped[str] = mapped_column(String(32), nullable=False, default="received",
-                                       server_default=text("'received'"))
-    public_note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    internal_note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Values of the fields variants and the workspace add (app/framework/fields.py).
-    extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
-
-
-class SiteMaintenanceLookup(TenantScoped, Base):
-    """One one-time visitor result token for the maintenance lookup (design D4).
-
-    Written by the public track endpoint after a correct code+phone pair; spent by
-    the block renderer through a conditional UPDATE. Only the SHA-256 of the token is
-    stored. Expired and spent rows are inert and only ever read by token hash."""
-
-    __tablename__ = "site_maintenance_lookups"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    request_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("site_maintenance_requests.id", ondelete="CASCADE"), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    record: Mapped[str] = mapped_column(String(32), nullable=False)
+    record_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
 
 class SiteCustomer(TenantScoped, Base):
     """One visitor account for this merchant site (storefront accounts D1/D2,

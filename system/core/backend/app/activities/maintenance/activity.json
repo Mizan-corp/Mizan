@@ -20,6 +20,7 @@
   },
   "modules": [
     "field_service",
+    "repairs",
     "inventory",
     "operations",
     "finance",
@@ -54,6 +55,11 @@
           "screen": "field_service.field_service",
           "label_en": "Work orders and fault reports",
           "label": "أوامر الشغل وبلاغات الأعطال"
+        },
+        {
+          "screen": "repairs.tickets",
+          "label": "تذاكر الصيانة",
+          "label_en": "Repair tickets"
         },
         {
           "screen": "finance.customers",

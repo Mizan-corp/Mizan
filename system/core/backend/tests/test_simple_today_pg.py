@@ -25,7 +25,7 @@ os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 DB_URL = os.environ.get('MIZAN_SIMPLE_DB', '')
-OWNER = frozenset({'site.design', 'site.orders', 'site.messages', 'inventory', 'helpdesk:view', 'helpdesk:manage'})
+OWNER = frozenset({'site.design', 'site.orders', 'repairs:view', 'site.messages', 'inventory', 'helpdesk:view', 'helpdesk:manage'})
 
 
 @unittest.skipUnless(DB_URL, 'MIZAN_SIMPLE_DB not set to a migrated Postgres')
@@ -48,7 +48,7 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
         self.perms = OWNER
         async with self.sm() as s:
             s.add(Tenant(id=self.tid, name='Simple today', slug=self.slug,
-                         active_modules=['inventory', 'website', 'helpdesk']))
+                         active_modules=['inventory', 'website', 'helpdesk', 'repairs']))
             await s.commit()
         self.patches = [patch('app.core.config.settings.SIMPLE_STUDIO_WORKSPACES', self.slug)]
         for p in self.patches:
@@ -63,7 +63,7 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
         for p in reversed(self.patches):
             p.stop()
         async with self.engine.begin() as conn:
-            for table in ('site_maintenance_lookups', 'site_maintenance_requests', 'site_form_submissions',
+            for table in ('site_track_tokens', 'repair_tickets', 'site_form_submissions',
                           'site_pages', 'helpdesk_enquiries', 'store_settings'):
                 await conn.execute(text(f'DELETE FROM {table} WHERE tenant_id = :t'), {'t': self.tid})
             await conn.execute(text('DELETE FROM storefront_order_items WHERE order_id IN'
@@ -123,7 +123,8 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
 
     async def seed(self):
         from app.activities.general.modules.helpdesk.models import HelpdeskEnquiry
-        from app.platform.site.models import SiteFormSubmission, SiteMaintenanceLookup, SiteMaintenanceRequest, SitePage
+        from app.activities.general.modules.repairs.models import RepairTicket
+        from app.platform.site.models import SiteFormSubmission, SitePage, SiteTrackToken
         await self.order('ORD-202612-1001', ago=timedelta(minutes=50))
         await self.order('ORD-202611-0001', status='completed', ago=timedelta(days=20))
         await self.order('ORD-202611-0002', status='pending', ago=timedelta(days=12))
@@ -139,13 +140,13 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
             s.add(SiteFormSubmission(tenant_id=self.tid, page_id=page.id, block_id='n_form',
                                      payload={'name': 'سارة', 'phone': '٠١٢٢٣٣٤٤٥٥٦', 'message': 'عندكم شاحن HP؟'},
                                      created_at=self.now - timedelta(minutes=30)))
-            req = SiteMaintenanceRequest(tenant_id=self.tid, tracking_code='MNT-ABCD2345', customer_name='حسن',
+            req = RepairTicket(tenant_id=self.tid, tracking_code='MNT-ABCD2345', customer_name='حسن',
                                          customer_phone='01099887766', device_label='لابتوب Dell', step=3,
                                          stage='repairing')
             s.add(req)
             await s.flush()
             for minutes in (25, 20):
-                s.add(SiteMaintenanceLookup(tenant_id=self.tid, token_hash=uuid.uuid4().hex * 2, request_id=req.id,
+                s.add(SiteTrackToken(tenant_id=self.tid, token_hash=uuid.uuid4().hex * 2, record='repair_ticket', record_id=req.id,
                                             expires_at=self.now, created_at=self.now - timedelta(minutes=minutes)))
             await s.commit()
 
@@ -239,6 +240,11 @@ class LiveTodayTests(unittest.IsolatedAsyncioTestCase):
         out = await self.today()
         self.assertNotIn('request', {i['kind'] for i in out['items']})
         self.assertEqual(out['sections']['requests'], {'allowed': False, 'module': True})
+
+        # Repair tracking shows to whoever sees repair tickets.
+        self.assertEqual(out['sections']['tracking'], {'allowed': False})
+        self.perms = frozenset({'site.orders', 'repairs:view'})
+        self.assertTrue((await self.today())['sections']['tracking']['allowed'])
 
         # Neither: refused.
         self.perms = frozenset({'inventory'})

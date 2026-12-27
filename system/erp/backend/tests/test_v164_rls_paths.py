@@ -48,7 +48,8 @@ async def cleanup_db_connections():
 
 def _v164_tables() -> list[str]:
     sql = dict(MIGRATIONS)["v164_tenant_scoped_rls"]
-    return re.findall(r"'([a-z0-9_]+)'", sql.split("ARRAY[", 1)[1].split("]", 1)[0])
+    renamed = {"site_maintenance_requests": "repair_tickets"}  # by v169, which left a view of the old name
+    return [renamed.get(t, t) for t in re.findall(r"'([a-z0-9_]+)'", sql.split("ARRAY[", 1)[1].split("]", 1)[0])]
 
 
 async def _two_workspaces(modules_a=("finance", CLINIC), modules_b=("finance", CLINIC)) -> list[uuid.UUID]:

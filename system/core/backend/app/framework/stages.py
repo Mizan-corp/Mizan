@@ -266,6 +266,30 @@ async def history(db: AsyncSession, record: str, record_id: uuid.UUID, *, for_cu
     return out
 
 
+def moves_from(stages: list[dict], current: str) -> list[dict]:
+    """Where a record at `current` may go: each visible stage the rules allow, and how."""
+    out = []
+    for st in stages:
+        try:
+            how = check_move(stages, current, st["id"], note="-")
+        except HTTPException:
+            continue
+        out.append({"id": st["id"], "how": how})
+    return out
+
+
+def stage_out(st: dict) -> dict:
+    """A stage as the screens read it."""
+    return {k: st[k] for k in ("id", "name", "name_en", "kind", "public", "hidden", "required")}
+
+
+def stage_names(stages: list[dict], known: tuple[str, ...]) -> dict[str, dict]:
+    """The names a screen can't say in its own words: the stages the workspace renamed, and those of
+    an activity's set the screen has no words for (`known`: the ids it has)."""
+    return {st["id"]: {"name": st["name"], "name_en": st["name_en"]} for st in stages
+            if st["id"] not in known or st.get("declared", {}).get("name", st["name"]) != st["name"]}
+
+
 def rail(stages: list[dict], current: str | None) -> dict:
     """The visitor's status rail: one step per public step number (named after the first visible
     stage on it), which are done, and the current one. A cancelled record says so."""

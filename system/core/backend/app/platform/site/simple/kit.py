@@ -323,7 +323,10 @@ def wanted_roles(answers: dict, facts: dict) -> tuple[list[str], list[str]]:
         else:
             warnings.append("helpdesk_inactive")
     if sells["track"]:
-        roles.add("track")
+        if facts["has_tracking"]:
+            roles.add("track")
+        else:
+            warnings.append("tracking_inactive")
     if sells["accounts"]:
         roles.add("account")
     return [r for r in ROLES if r in roles], warnings
@@ -518,7 +521,7 @@ BUILDERS = {"home": build_home, "shop": build_shop, "product": build_product, "c
 def build_pages(answers: dict, copy: dict, facts: dict) -> tuple[list[dict], list[str]]:
     """[{role, slug, titles, tree}] for every wanted role, and the warnings for what was left out.
 
-    `facts`: {"has_inventory": bool, "has_helpdesk": bool, "categories": [{"id", "name"}]}, the
+    `facts`: {"has_inventory": bool, "has_helpdesk": bool, "has_tracking": bool, "categories": [{"id", "name"}]}, the
     categories being the ones on the site after this build, in display order.
     """
     roles, warnings = wanted_roles(answers, facts)

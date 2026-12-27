@@ -342,6 +342,18 @@
     "component": "RealEstatePage"
   },
   {
+    "path": "repairs",
+    "perm": "repairs:view",
+    "module": "repairs",
+    "component": "RepairsPage"
+  },
+  {
+    "path": "repairs/tickets/:ticketId",
+    "perm": "repairs:view",
+    "module": "repairs",
+    "component": "TicketPage"
+  },
+  {
     "path": "reports",
     "perm": "reports",
     "module": null,

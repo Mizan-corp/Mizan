@@ -113,7 +113,7 @@ def _not_wanted(snap: Snapshot) -> set[str]:
     if not isinstance(answers, dict) or not isinstance(answers.get("sells"), dict):
         return set()
     try:
-        facts = {"has_inventory": snap.has_inventory, "has_helpdesk": snap.has_helpdesk,
+        facts = {"has_inventory": snap.has_inventory, "has_helpdesk": snap.has_helpdesk, "has_tracking": snap.has_tracking,
                  "categories": [1] if snap.category_count else []}
         wanted, _ = kit.wanted_roles(answers, facts)
     except (KeyError, TypeError):

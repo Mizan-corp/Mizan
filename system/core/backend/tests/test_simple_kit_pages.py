@@ -44,7 +44,7 @@ def answers(languages=('ar', 'en'), **over):
     return value
 
 
-FACTS = {'has_inventory': True, 'has_helpdesk': True,
+FACTS = {'has_inventory': True, 'has_helpdesk': True, 'has_tracking': True,
          'categories': [{'id': CAT_A, 'name': 'لابتوبات'}, {'id': CAT_B, 'name': 'شاشات'}]}
 
 
@@ -159,9 +159,9 @@ class WhatIsBuilt(unittest.TestCase):
     def test_roles_follow_what_the_shop_sells_and_which_modules_are_on(self):
         roles = list(build(sells={'products': False, 'services': False, 'track': False, 'accounts': False})[0])
         self.assertEqual(roles, ['home', 'contact', 'policies'])
-        pages, warnings = build(facts={'has_inventory': False, 'has_helpdesk': False, 'categories': []})
-        self.assertEqual(list(pages), ['home', 'contact', 'track', 'account', 'policies'])
-        self.assertEqual(warnings, ['inventory_inactive', 'helpdesk_inactive'])
+        pages, warnings = build(facts={'has_inventory': False, 'has_helpdesk': False, 'has_tracking': False, 'categories': []})
+        self.assertEqual(list(pages), ['home', 'contact', 'account', 'policies'])  # nothing to track: no page
+        self.assertEqual(warnings, ['inventory_inactive', 'helpdesk_inactive', 'tracking_inactive'])
         pages, warnings = build(facts={**FACTS, 'categories': []})
         self.assertNotIn('category', pages)
         self.assertEqual(warnings, ['no_categories'])

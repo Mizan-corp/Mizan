@@ -279,7 +279,7 @@ export default function Wizard(p:WizardProps){
      title={a.activity==='healthcare'?t('الخدمات وطلب ميعاد'):t('الخدمات وطلب خدمة')}
      desc={serviceCount?tf('{n} خدمة من الدعم الفني. الطلبات بتوصلك هناك.',{n:serviceCount}):t('الخدمات من الدعم الفني. الطلبات بتوصلك هناك.')}
      onChange={v=>set({sells:{...a.sells,services:v}})}/>
-    <Toggle id="sm-track" on={a.sells.track} title={t('تتبع الصيانة بالكود')} desc={t('العميل يكتب الكود ورقمه ويعرف جهازه وصل لفين')} onChange={v=>set({sells:{...a.sells,track:v}})}/>
+    {state.prefill?.has_tracking!==false&&<Toggle id="sm-track" on={a.sells.track} title={t('تتبع الصيانة بالكود')} desc={t('العميل يكتب الكود ورقمه ويعرف جهازه وصل لفين')} onChange={v=>set({sells:{...a.sells,track:v}})}/>}
     <Toggle id="sm-accounts" on={a.sells.accounts} title={t('حساب للعميل')} desc={t('طلباتي وعناويني ومحفوظاتي، بكود على الموبايل')} onChange={v=>set({sells:{...a.sells,accounts:v}})}/>
    </div>
    <p className="sm-hint">{t('طلبات الموقع بتوصلك في ميزان › الموقع › الطلبات، وطلبات الخدمة في الدعم الفني.')}</p>

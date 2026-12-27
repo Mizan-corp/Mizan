@@ -4,6 +4,7 @@
  * records stay in the storefront tables; this is a read/lifecycle surface over
  * /site/orders. No public commerce route is revived by this panel.
  */
+import { historyStart, writeWhen } from "@app/framework/stages";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { ListState } from "@/components/app/shared";
@@ -21,7 +22,7 @@ import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { getUILang, useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { moneyText, type MoneyLang } from "@app/platform/site/money";
-import "./stageStrings";
+import "@app/framework/stageStrings";
 import "./websiteStrings";
 import {
   needsWarehouse,
@@ -59,25 +60,6 @@ function PaymentBadge({ state }: { state: string }) {
   );
 }
 
-/** The tab's one way to write when something happened: Latin digits and a 12-hour clock in the
- * screen's language (sf11: the list had 24-hour times, the details AM/PM). "" when unknown. */
-function writeWhen(iso: string | null | undefined, lang: "ar" | "en", month: "short" | "long", timeZone?: string | null): string {
-  const d = iso ? new Date(iso) : null;
-  if (!d || Number.isNaN(d.getTime())) return "";
-  const en = lang === "en";
-  const write = (zone: string) =>
-    d.toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month, year: "numeric", timeZone: zone })
-    + (en ? ", " : "، ")
-    + d.toLocaleTimeString(en ? "en-US" : "ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: zone });
-  let out: string;
-  try {
-    out = write(timeZone || "Africa/Cairo");
-  } catch {
-    out = write("Africa/Cairo"); // a zone this browser doesn't know
-  }
-  return out.replace(/[\u202f\u00a0]/g, " ");
-}
-
 /** A date in one of the tab's lists, in Cairo's time: "26 Dec 2026, 4:38 AM", «26 ديسمبر 2026، 4:38 ص». */
 export function orderDate(iso: string | null, lang: MoneyLang = getUILang()): string {
   return writeWhen(iso, lang === "en" ? "en" : "ar", "short") || "—";
@@ -96,13 +78,6 @@ export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | 
     zone: named(o.zone_name, o.zone_name_en),
     fee: Number(o.delivery_fee) > 0 ? money(o.delivery_fee) : t("مجاني"),
   });
-}
-
-/** When a record's stage history starts, and when each of its moves happened, in the screen's
- * language with Latin digits and the workspace's time zone: «25 ديسمبر 2026، 11:40 ص», "25 December
- * 2026, 11:40 AM" ("" when unknown). */
-export function historyStart(iso: string | null | undefined, lang: "ar" | "en", timeZone?: string | null): string {
-  return writeWhen(iso, lang, "long", timeZone);
 }
 
 /** An order's money as the shop writes it, in the screen's language: «265 ج.م», "265.50 EGP" (sf5). */

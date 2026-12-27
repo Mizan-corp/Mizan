@@ -33,6 +33,8 @@ export type SimpleState = {
     activity?: string | null;
     has_inventory?: boolean;
     has_helpdesk?: boolean;
+    /** An active module has records customers follow on the site (repair tickets). */
+    has_tracking?: boolean;
     product_count?: number;
     category_count?: number;
     service_count?: number;

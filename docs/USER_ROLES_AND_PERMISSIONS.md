@@ -106,7 +106,8 @@ needs the one for its area:
 
 - `site.design`: pages, both Studios, media, the look and menus, every `/site/module-settings`
   route (the data the site shows), «يظهر في جوجل» and publishing.
-- `site.orders`: website orders and repair tracking (`/site/orders`, `/site/maintenance`).
+- `site.orders`: website orders (`/site/orders`).
+- `repairs:view`, `repairs:manage`: read repair tickets; book devices, move and cancel tickets (`/repairs/tickets`, the `repairs` module). The standard manager and receptionist roles hold both; where v169 turned the module on, so do roles that held `site.orders`.
 - `site.customers`: visitor accounts and their pending sign-in codes (`/site/customers`).
 - `site.messages`: form messages (`/site/forms`).
 - `site.settings`: delivery (`/site/delivery`).

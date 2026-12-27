@@ -1,14 +1,10 @@
-// Client for the Website tab's maintenance API (/site/maintenance,
-// app/platform/site/maintenance.py). Repair tracking is website-side (G11): the merchant
-// books a device that arrived by phone or in person, with the fields the activity adds to a
-// repair ticket, moves it through the workspace's repair ticket stages (ERP-GAPS G3) and
-// cancels wrong records. Editing the booking and deleting stay out of v1
-// (docs/studio-maintenance-tracking-design.md, D3).
+// Repair tickets (the repairs module): the calls to /repairs/tickets, which books a device with the
+// fields the activity adds, moves it through the workspace's stages and cancels it without deleting.
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
 import type { FieldDef } from "@app/lib/workspace";
-import type { OrderMove, OrderStage, StageHistory } from "./siteOrders";
+import type { Stage, StageHistory, StageMove } from "@app/framework/stages";
 
-export type MaintenanceRequest = {
+export type Ticket = {
   id: string;
   tracking_code: string;
   customer_name: string;
@@ -22,7 +18,7 @@ export type MaintenanceRequest = {
   /** The values of the repair ticket's fields; a sensitive one is masked for a role without privacy. */
   extra?: Record<string, unknown>;
   /** Where it may move from here, and how (forward, back with a note, cancel). */
-  moves?: OrderMove[];
+  moves?: StageMove[];
   public_note: string | null;
   internal_note: string | null;
   cancelled: boolean;
@@ -30,23 +26,26 @@ export type MaintenanceRequest = {
   updated_at: string | null;
 };
 
-export type MaintenanceList = {
-  items: MaintenanceRequest[];
+export type TicketList = {
+  items: Ticket[];
   /** The workspace's repair ticket stages, renamed and hidden ones included. */
-  stages: OrderStage[];
+  stages: Stage[];
   /** The repair ticket's fields (the activity's and the workspace's own). */
   fields?: FieldDef[];
   /** The fields the device line is built from when it is left as it is (electronics: brand, model). */
   label_from?: string[];
 };
 
-export type MaintenanceFilter = {
+/** One ticket, with what its page needs to show it. */
+export type TicketDetail = Omit<TicketList, "items"> & { item: Ticket };
+
+export type TicketFilter = {
   /** "all" or a stage id. */
   stage?: string;
   search?: string;
 };
 
-export type MaintenanceDraft = {
+export type TicketDraft = {
   customer_name: string;
   customer_phone: string;
   device_label: string;
@@ -54,16 +53,16 @@ export type MaintenanceDraft = {
   extra?: Record<string, unknown>;
 };
 
-export type MaintenanceStageChange = {
+export type StageChange = {
   stage: string;
   /** Omitted stays as it is; null or blank clears the note (backend rule). */
   public_note: string | null;
   internal_note: string | null;
 };
 
-export type MaintenanceWriteResult = {
+export type WriteResult = {
   ok: boolean;
-  item: MaintenanceRequest;
+  item: Ticket;
 };
 
 async function request<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
@@ -87,26 +86,29 @@ async function request<T>(baseUrl: string, method: string, path: string, body?: 
   return (await response.json()) as T;
 }
 
-function listPath({ stage, search }: MaintenanceFilter): string {
+function listPath({ stage, search }: TicketFilter): string {
   const params = new URLSearchParams();
   if (stage && stage !== "all") params.set("stage", stage);
   const trimmed = search?.trim();
   if (trimmed) params.set("search", trimmed);
   const query = params.toString();
-  return query ? `/site/maintenance?${query}` : "/site/maintenance";
+  return query ? `/repairs/tickets?${query}` : "/repairs/tickets";
 }
 
-export function createSiteMaintenanceClient({ baseUrl }: { baseUrl: string }) {
+export type RepairsClient = ReturnType<typeof createRepairsClient>;
+
+export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
   return {
-    list: (filter: MaintenanceFilter = {}) => request<MaintenanceList>(baseUrl, "GET", listPath(filter)),
-    create: (draft: MaintenanceDraft) =>
-      request<MaintenanceWriteResult>(baseUrl, "POST", "/site/maintenance", draft),
-    setStage: (requestId: string, change: MaintenanceStageChange) =>
-      request<MaintenanceWriteResult>(baseUrl, "POST", `/site/maintenance/${requestId}/stage`, change),
-    cancel: (requestId: string, internalNote?: string | null) =>
-      request<MaintenanceWriteResult>(baseUrl, "POST", `/site/maintenance/${requestId}/cancel`,
+    list: (filter: TicketFilter = {}) => request<TicketList>(baseUrl, "GET", listPath(filter)),
+    get: (ticketId: string) => request<TicketDetail>(baseUrl, "GET", `/repairs/tickets/${ticketId}`),
+    create: (draft: TicketDraft) =>
+      request<WriteResult>(baseUrl, "POST", "/repairs/tickets", draft),
+    setStage: (ticketId: string, change: StageChange) =>
+      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/stage`, change),
+    cancel: (ticketId: string, internalNote?: string | null) =>
+      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/cancel`,
         internalNote ? { internal_note: internalNote } : {}),
-    history: (requestId: string) =>
-      request<StageHistory>(baseUrl, "GET", `/site/maintenance/${requestId}/history`),
+    history: (ticketId: string) =>
+      request<StageHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
   };
 }

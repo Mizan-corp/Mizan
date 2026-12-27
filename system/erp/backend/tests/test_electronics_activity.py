@@ -32,9 +32,9 @@ def test_the_package_declares_its_variants_stages_fields_and_settings():
     # Not finished by the sign-up rule (PLAN E1-08): no intake receipt, repair price or customer
     # messages yet (M3-06, M3-07, M3-09, M3-10). Admins and tests still create it.
     assert "electronics" not in OFFERED
-    assert {"pos", "inventory", "website", "site", "helpdesk"} <= set(base_modules("electronics"))
+    assert {"pos", "inventory", "repairs", "website", "site", "helpdesk"} <= set(base_modules("electronics"))
     assert variants.variants_for("electronics") == {"inventory": "electronics", "helpdesk": "electronics",
-                                                    "site": "electronics"}
+                                                    "repairs": "electronics"}
     stages = S.declared("repair_ticket", "electronics")
     assert [s["id"] for s in stages] == REPAIR_STAGES
     by_id = {s["id"]: s for s in stages}
@@ -54,7 +54,7 @@ def test_the_package_declares_its_variants_stages_fields_and_settings():
     assert all(f["public"] for f in product.values())  # the site may show them (none is sensitive)
     assert variants.setting("site", "order_code", "electronics") == "WO-{YYMM}-{seq4}"
     # The clerk types brand and model once; the ticket's device line is built from them.
-    assert variants.setting("site", "device_label_from", "electronics") == ["brand", "model"]
+    assert variants.setting("repairs", "device_label_from", "electronics") == ["brand", "model"]
     assert variants.terms_for("electronics")["ticket"] == "تذكرة صيانة"
 
 
@@ -100,8 +100,8 @@ async def test_a_new_electronics_workspace_gets_the_package():
     from app.framework import fields as F
     from app.framework import stages as S
     from app.framework.activation import get_active_modules
-    from app.platform.site.maintenance import (MaintenanceIn, MaintenanceStageIn, create_maintenance,
-                                               list_maintenance, move_maintenance)
+    from app.activities.general.modules.repairs.router import create_ticket, list_tickets, move_ticket
+    from app.activities.general.modules.repairs.schemas import StageMoveIn, TicketIn
     from app.platform.tenancy.context import bind_tenant, current_tenant_id
     from app.platform.tenancy.models import Tenant
     from app.platform.tenancy.service import create_workspace
@@ -119,7 +119,7 @@ async def test_a_new_electronics_workspace_gets_the_package():
         async with AsyncSessionLocal() as db:
             await bind_tenant(db, tenant.id)
             assert await db.scalar(text("SELECT sector FROM tenants WHERE id = :t"), {"t": tenant.id}) == "electronics"
-            assert {"website", "helpdesk", "pos", "inventory"} <= set(await get_active_modules(db))
+            assert {"repairs", "website", "helpdesk", "pos", "inventory"} <= set(await get_active_modules(db))
             assert [s["id"] for s in await S.stages_for(db, "repair_ticket")] == REPAIR_STAGES
             fields = {f["key"]: f for f in await F.fields_for(db, "repair_ticket", "electronics")}
             assert list(fields) == REPAIR_FIELDS and fields["device_password"]["sensitive"]
@@ -129,7 +129,7 @@ async def test_a_new_electronics_workspace_gets_the_package():
 
             # A ticket booked as the front desk would, by someone without the privacy permission.
             desk = SimpleNamespace(tenant_id=tenant.id, id=owner.id, full_name="الاستقبال", effective_permissions=frozenset())
-            out = await create_maintenance(MaintenanceIn(
+            out = await create_ticket(TicketIn(
                 customer_name="منى", customer_phone="01012345678", fault="الشاشة مش بتنور",
                 extra={"device_type": "laptop", "brand": "Lenovo", "model": "IdeaPad 3", "serial": "PF3ABC12",
                        "accessories": ["charger", "bag"], "device_password": "2468"}), db=db, user=desk)
@@ -137,13 +137,13 @@ async def test_a_new_electronics_workspace_gets_the_package():
             assert item["device_label"] == "Lenovo IdeaPad 3"  # typed once, as brand and model
             assert (item["stage"], item["extra"]["device_password"], item["extra"]["accessories"]) == (
                 "received", F.MASK, ["charger", "bag"])
-            stored = await db.scalar(text("SELECT extra ->> 'device_password' FROM site_maintenance_requests WHERE id = :i"),
+            stored = await db.scalar(text("SELECT extra ->> 'device_password' FROM repair_tickets WHERE id = :i"),
                                      {"i": uuid.UUID(item["id"])})
             assert stored == "2468"
             for stage in ("diagnosing", "quote_sent"):
-                item = (await move_maintenance(uuid.UUID(item["id"]), MaintenanceStageIn(stage=stage), db=db, user=desk))["item"]
+                item = (await move_ticket(uuid.UUID(item["id"]), StageMoveIn(stage=stage), db=db, user=desk))["item"]
             assert (item["stage"], item["step"]) == ("quote_sent", 2)
-            found = await list_maintenance(search="PF3ABC", page=1, page_size=50, db=db, user=desk)
+            found = await list_tickets(search="PF3ABC", page=1, page_size=50, db=db, user=desk)
             assert [i["tracking_code"] for i in found["items"]] == [item["tracking_code"]]
             assert [s["id"] for s in found["stages"]] == REPAIR_STAGES
             assert found["label_from"] == ["brand", "model"]

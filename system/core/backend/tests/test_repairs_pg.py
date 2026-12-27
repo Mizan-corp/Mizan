@@ -1,6 +1,6 @@
 """The Website tab's repair-stage and cancel calls against a real Postgres session.
 
-The offline tests (test_site_maintenance.py) hand _row() a plain namespace, so they never saw
+The offline tests (test_repairs.py) hand _row() a plain namespace, so they never saw
 what a real session does after an UPDATE: updated_at is set by the database (onupdate=now()),
 so SQLAlchemy expires it at flush, and reading it after the commit is a lazy load that an async
 session refuses (MissingGreenlet). The step was saved, then the answer failed with a 500. These
@@ -56,16 +56,17 @@ class LiveMaintenanceStepTests(unittest.IsolatedAsyncioTestCase):
         current_tenant_id.reset(self.token)
         async with self.engine.begin() as conn:
             await conn.execute(text('DELETE FROM record_stage_events WHERE tenant_id = :t'), {'t': self.tid})
-            await conn.execute(text('DELETE FROM site_maintenance_requests WHERE tenant_id = :t'), {'t': self.tid})
+            await conn.execute(text('DELETE FROM repair_tickets WHERE tenant_id = :t'), {'t': self.tid})
             await conn.execute(text('DELETE FROM tenants WHERE id = :t'), {'t': self.tid})
         await self.engine.dispose()
 
     async def _create(self):
-        from app.platform.site.maintenance import MaintenanceIn, create_maintenance
+        from app.activities.general.modules.repairs.router import create_ticket
+        from app.activities.general.modules.repairs.schemas import TicketIn
 
         async with self.sm() as s:
-            out = await create_maintenance(
-                MaintenanceIn(customer_name='عميل', customer_phone='01001234567',
+            out = await create_ticket(
+                TicketIn(customer_name='عميل', customer_phone='01001234567',
                               device_label='HP EliteBook', fault='لا يعمل'),
                 db=s, user=self.user)
         return uuid.UUID(out['item']['id'])
@@ -73,20 +74,21 @@ class LiveMaintenanceStepTests(unittest.IsolatedAsyncioTestCase):
     async def _stored(self, request_id):
         from sqlalchemy import select
 
-        from app.platform.site.models import SiteMaintenanceRequest
+        from app.activities.general.modules.repairs.models import RepairTicket
 
         async with self.sm() as s:
-            return (await s.execute(select(SiteMaintenanceRequest)
-                                    .where(SiteMaintenanceRequest.id == request_id))).scalar_one()
+            return (await s.execute(select(RepairTicket)
+                                    .where(RepairTicket.id == request_id))).scalar_one()
 
     async def test_changing_the_stage_answers_with_the_saved_record(self):
-        from app.platform.site.maintenance import MaintenanceStageIn, maintenance_history, move_maintenance
+        from app.activities.general.modules.repairs.router import move_ticket, ticket_history
+        from app.activities.general.modules.repairs.schemas import StageMoveIn
 
         request_id = await self._create()
         self.assertEqual((await self._stored(request_id)).stage, 'received')
         async with self.sm() as s:
-            out = await move_maintenance(
-                request_id, MaintenanceStageIn(stage='waiting_parts', public_note=' جاهز قريبًا ', internal_note='بطارية'),
+            out = await move_ticket(
+                request_id, StageMoveIn(stage='waiting_parts', public_note=' جاهز قريبًا ', internal_note='بطارية'),
                 db=s, user=self.user)
         self.assertTrue(out['ok'])
         item = out['item']
@@ -100,22 +102,22 @@ class LiveMaintenanceStepTests(unittest.IsolatedAsyncioTestCase):
 
         # A second change answers too (updated_at moves with it).
         async with self.sm() as s:
-            again = await move_maintenance(request_id, MaintenanceStageIn(stage='repairing'), db=s, user=self.user)
+            again = await move_ticket(request_id, StageMoveIn(stage='repairing'), db=s, user=self.user)
         self.assertEqual((again['item']['stage'], again['item']['step']), ('repairing', 3))
         self.assertEqual(again['item']['public_note'], 'جاهز قريبًا')
 
         # Both moves are in the history, newest first, with the notes the first one set.
         async with self.sm() as s:
-            moves = (await maintenance_history(request_id, db=s, user=self.user))['items']
+            moves = (await ticket_history(request_id, db=s, user=self.user))['items']
         self.assertEqual([(m['from'], m['to']) for m in moves], [('waiting_parts', 'repairing'), ('received', 'waiting_parts')])
         self.assertEqual((moves[1]['public_note'], moves[1]['internal_note']), ('جاهز قريبًا', 'بطارية'))
 
     async def test_cancelling_answers_with_the_saved_record(self):
-        from app.platform.site.maintenance import cancel_maintenance
+        from app.activities.general.modules.repairs.router import cancel_ticket
 
         request_id = await self._create()
         async with self.sm() as s:
-            out = await cancel_maintenance(request_id, db=s, user=self.user)
+            out = await cancel_ticket(request_id, db=s, user=self.user)
         self.assertTrue(out['item']['cancelled'])
         self.assertIsNotNone(out['item']['updated_at'])
         stored = await self._stored(request_id)

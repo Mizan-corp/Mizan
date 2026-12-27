@@ -26,9 +26,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' /
 
 from fastapi import HTTPException
 
+from app.framework import stages as S
+from app.framework import tracking
+from app.models.registry import load_all_models
 from website_api.routers import public_pages as pp
 from website_api import ratelimit
 from website_api.routers import public_track as pt
+
+load_all_models()
 
 TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
 HOST = "sites.example"
@@ -84,6 +89,14 @@ def db_scripted(results):
     db.connection.return_value = AsyncMock()
     db.calls = calls
     return db
+
+
+def with_repairs(case, on=True):
+    """The workspace runs the repairs module (or not): its real tracker, without the module lookup."""
+    found = [t for module_id, t in tracking._trackers() if module_id == "repairs"] if on else []
+    patcher = patch.object(tracking, "trackers", AsyncMock(return_value=found))
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 
 def activation_row():
@@ -191,6 +204,7 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
         ratelimit._degraded = True
         self.addCleanup(setattr, ratelimit, "_degraded", False)
         pt._track_hits.clear()
+        with_repairs(self)
         self._host, pp.settings.PUBLIC_SITE_HOST = getattr(pp.settings, "PUBLIC_SITE_HOST", None), HOST
 
     def tearDown(self):
@@ -205,7 +219,7 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
         token = loc.split("tr=")[1]
         self.assertRegex(token, r"^[A-Za-z0-9_-]{43}$")
         insert_sql, params = db.calls[-1]
-        self.assertIn("INSERT INTO site_maintenance_lookups", insert_sql)
+        self.assertIn("INSERT INTO site_track_tokens", insert_sql)
         self.assertEqual(params["h"], hashlib.sha256(token.encode()).hexdigest())
         self.assertNotIn(token, str(params.values()).replace(params["h"], ""))
         self.assertNotIn("0123ABCD", loc)
@@ -226,6 +240,13 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(wrong_phone.headers["location"], unknown.headers["location"])
         self.assertEqual(unknown.headers["location"], "/site/s/p?trn=1")
 
+    async def test_a_shop_without_repairs_answers_the_same_and_reads_no_ticket(self):
+        with_repairs(self, on=False)
+        db = db_scripted(ok_script())
+        out = await pt.track_lookup("s", "p", make_request(form=good_form()), db=db)
+        self.assertEqual(out.headers["location"], "/site/s/p?trn=1")
+        self.assertFalse(any("repair_tickets" in sql or "INSERT" in sql for sql, _ in db.calls))
+
     async def test_lang_is_kept_and_failure_stores_nothing(self):
         db = db_scripted(ok_script(req=None))
         out = await pt.track_lookup("s", "p", make_request(form=good_form(), query={"lang": "ar"}), db=db)
@@ -236,8 +257,6 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
 
 def run_stages(activity=None, **changes):
     """A workspace's repair ticket stages (app/framework/stages.py) without a database."""
-    from app.framework import stages as S
-
     return [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
              "changed": False, **changes.get(st["id"], {})} for st in S.declared("repair_ticket", activity)]
 
@@ -247,9 +266,10 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.stages = run_stages()
-        patcher = patch.object(pt.S, "stages_for", AsyncMock(side_effect=lambda *a, **k: self.stages))
+        patcher = patch.object(S, "stages_for", AsyncMock(side_effect=lambda *a, **k: self.stages))
         patcher.start()
         self.addCleanup(patcher.stop)
+        with_repairs(self)
 
     async def asyncSetUp(self):
         from app.platform.tenancy.context import current_tenant_id
@@ -270,7 +290,7 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
         return types.SimpleNamespace(**base)
 
     async def test_consume_returns_exactly_the_public_view(self):
-        db = db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()), self.req_row()])
+        db = db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()), self.req_row()])
         view = await pt.consume_lookup(db, self.TOKEN)
         self.assertEqual(view, {"device_label": "HP EliteBook", "tracking_code": "MNT-7K3Q9X2M", "step_key": "waiting_parts",
                                 "step_name": "بانتظار قطع غيار", "step_name_en": "Waiting for parts",
@@ -290,6 +310,12 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await pt.consume_lookup(db, self.TOKEN))
         self.assertEqual(len(db.calls), 1)
 
+    async def test_a_token_opens_nothing_once_the_module_is_off(self):
+        with_repairs(self, on=False)
+        db = db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4())])
+        self.assertIsNone(await pt.consume_lookup(db, self.TOKEN))
+        self.assertEqual(len(db.calls), 1)
+
     async def test_malformed_token_never_queries(self):
         for bad in (None, "", "short", "a" * 44, "a b" + "c" * 40, 123):
             db = db_scripted([])
@@ -297,7 +323,7 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(db.calls, [])
 
     async def test_cancelled_request_shows_no_step(self):
-        db = db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()),
+        db = db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()),
                           self.req_row(stage="cancelled", cancelled_at=datetime.datetime(2026, 12, 2, tzinfo=datetime.timezone.utc))])
         view = await pt.consume_lookup(db, self.TOKEN)
         self.assertEqual((view["step_key"], view["step_name"]), ("cancelled", "ملغي"))
@@ -306,24 +332,24 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_shop_s_names_and_hidden_stages_are_what_the_visitor_reads(self):
         # Renamed in Settings › Stages: the visitor reads the new name.
         self.stages = run_stages(waiting_parts={"name": "مستنيين القطعة", "name_en": "Part on order"})
-        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()), self.req_row()]), self.TOKEN)
+        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()), self.req_row()]), self.TOKEN)
         self.assertEqual((view["step_name"], view["step_name_en"], view["step_position"]), ("مستنيين القطعة", "Part on order", 3))
         # Kept from visitors: they read the step before it, and the rail has one step fewer.
         self.stages = run_stages(waiting_parts={"public": None})
-        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()), self.req_row()]), self.TOKEN)
+        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()), self.req_row()]), self.TOKEN)
         self.assertEqual((view["step_key"], view["step_name"], view["step_position"], view["step_total"]),
                          ("diagnosis", "الفحص والتشخيص", 2, 5))
 
     async def test_an_activity_s_own_stages_name_the_step(self):
         # The electronics shop's quote, which waits on the customer: step 3 of 6.
         self.stages = run_stages("electronics")
-        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()),
+        view = await pt.consume_lookup(db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()),
                                                     self.req_row(stage="quote_sent")]), self.TOKEN)
         self.assertEqual((view["step_key"], view["step_name_en"], view["step_position"], view["step_total"]),
                          ("quote_sent", "Waiting for your approval of the cost", 3, 6))
 
     async def test_empty_note_is_none(self):
-        db = db_scripted([types.SimpleNamespace(request_id=uuid.uuid4()), self.req_row(public_note="")])
+        db = db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()), self.req_row(public_note="")])
         self.assertIsNone((await pt.consume_lookup(db, self.TOKEN))["public_note"])
 
 

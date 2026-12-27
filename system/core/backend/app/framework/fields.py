@@ -43,7 +43,7 @@ from app.platform.tenancy.context import TenantScoped
 RECORDS: dict[str, str | None] = {
     "product": "products", "sale": "sales", "sale_line": "sale_items", "customer": "customers",
     "supplier": "suppliers", "purchase_line": "purchase_order_items",
-    "repair_ticket": "site_maintenance_requests", "service_request": "helpdesk_enquiries",
+    "repair_ticket": "repair_tickets", "service_request": "helpdesk_enquiries",
     "website_order": "storefront_orders", "site_customer": "site_customers", "appointment": None,
 }
 RECORD_LABELS = {

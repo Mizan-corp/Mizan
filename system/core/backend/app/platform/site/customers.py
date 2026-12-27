@@ -34,12 +34,13 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.site.code_sender import WhatsAppSender, build_code_sender
+from app.framework.stages import stage_out
 from app.platform.site.customer_orders import owner_condition
 from app.platform.site.models import SiteCustomer, SiteCustomerCode
 from app.platform.site.phone_match import phone_digits, phone_tail_expr
 from app.platform.tenancy.context import current_tenant_id
 
-from .orders import _order, _stage_out, _stages
+from .orders import _order, _stages
 
 customers_router = APIRouter(prefix="/site/customers", tags=["Site customers"])
 
@@ -259,4 +260,4 @@ async def customer_orders(
     )).scalars().all()
     # The workspace's stages too, so the panel names each order's stage as the orders list does
     # (renamed in Settings › Stages, in Arabic and English).
-    return {"items": [_order(o) for o in orders], "stages": [_stage_out(st) for st in await _stages(db)]}
+    return {"items": [_order(o) for o in orders], "stages": [stage_out(st) for st in await _stages(db)]}

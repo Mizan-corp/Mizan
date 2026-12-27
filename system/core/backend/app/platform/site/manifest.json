@@ -8,7 +8,7 @@
   "version": "0.1.0",
   "icon": "Globe",
   "description": "باني المواقع: صفحات الموقع ومسوداتها ونشرها ومراجعاتها (ADR-015، الخطوة S2).",
-  "variants": ["standard", "electronics", "fashion"],
+  "variants": ["standard", "fashion"],
   "dependencies": [
     "core"
   ],
@@ -20,8 +20,8 @@
     },
     {
       "id": "site.orders",
-      "name": "طلبات الموقع ومتابعة الصيانة",
-      "name_en": "Website orders and repair tracking"
+      "name": "طلبات الموقع",
+      "name_en": "Website orders"
     },
     {
       "id": "site.customers",
@@ -40,18 +40,6 @@
     }
   ],
   "screens": [],
-  "forms": {
-    "repair_ticket": {
-      "label": "تذكرة صيانة",
-      "label_en": "Repair ticket",
-      "fields": [
-        {"key": "customer_name", "label": "اسم العميل", "label_en": "Customer name", "locked": true},
-        {"key": "customer_phone", "label": "رقم التليفون", "label_en": "Phone number", "locked": true},
-        {"key": "device_label", "label": "الجهاز", "label_en": "Device", "locked": true},
-        {"key": "fault", "label": "العطل", "label_en": "Fault"}
-      ]
-    }
-  },
   "widgets": [],
   "srs": [],
   "settings_schema": [],

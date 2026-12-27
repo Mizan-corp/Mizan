@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Website tab maintenance section (approved Arabic mockup 2026-12-05): lists repair
-// requests with a per-stage filter, creates a request with the activity's fields, moves it
+// Repair tickets' list (approved Arabic mockup 2026-12-05): lists repair
+// tickets with a per-stage filter, creates a request with the activity's fields, moves it
 // through the workspace's stages (ERP-GAPS G3) while setting both notes, and cancels without
 // deleting. The step column header must read "المرحلة" (the mockup had "المحلة"), and the
 // current-step label is its own line.
@@ -15,8 +15,13 @@ const state = vi.hoisted(() => ({
   history: vi.fn(),
 }));
 
-vi.mock("./siteMaintenance", () => ({
-  createSiteMaintenanceClient: () => ({
+const access = vi.hoisted(() => ({ manage: true }));
+vi.mock("@/stores/auth", () => ({
+  useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => p !== "repairs:manage" || access.manage }),
+}));
+
+vi.mock("../api", () => ({
+  createRepairsClient: () => ({
     list: state.list,
     create: state.create,
     setStage: state.setStage,
@@ -25,7 +30,8 @@ vi.mock("./siteMaintenance", () => ({
   }),
 }));
 
-import WebsiteMaintenance from "./WebsiteMaintenance";
+import { MemoryRouter } from "react-router-dom";
+import RepairsPage from "./RepairsPage";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 
 type Kind = "open" | "active" | "waiting" | "done" | "cancelled";
@@ -85,10 +91,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("WebsiteMaintenance", () => {
+describe("RepairsPage", () => {
   it("lists requests and labels the step column المرحلة", async () => {
     state.list.mockResolvedValue({ items: [row], stages: STAGES });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     expect(await screen.findByText("MNT-7K3Q9X2M")).toBeTruthy();
     expect(screen.getByText("أحمد سمير")).toBeTruthy();
     expect(screen.getByText("HP EliteBook 840")).toBeTruthy();
@@ -99,7 +105,7 @@ describe("WebsiteMaintenance", () => {
 
   it("filters by a stage and by the cancelled chip", async () => {
     state.list.mockResolvedValue({ items: [row], stages: STAGES });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.click(screen.getByRole("button", { name: "جار الإصلاح" }));
     await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "repairing", search: "" }));
@@ -109,7 +115,7 @@ describe("WebsiteMaintenance", () => {
 
   it("searches by code or phone", async () => {
     state.list.mockResolvedValue({ items: [row], stages: STAGES });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.change(screen.getByRole("searchbox", { name: "ابحث بالكود أو الرقم أو الجهاز" }), {
       target: { value: " 01001234567 " },
@@ -120,7 +126,7 @@ describe("WebsiteMaintenance", () => {
   it("creates a request from the dialog and reloads the list", async () => {
     state.list.mockResolvedValue({ items: [row], stages: STAGES });
     state.create.mockResolvedValue({ ok: true, item: { ...row, id: "m3", tracking_code: "MNT-NEW00001" } });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.click(screen.getByRole("button", { name: /تذكرة جديدة/ }));
     fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: "منى علي" } });
@@ -141,7 +147,7 @@ describe("WebsiteMaintenance", () => {
 
   it("keeps the create button disabled until the required fields are filled", async () => {
     state.list.mockResolvedValue({ items: [row], stages: STAGES });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.click(screen.getByRole("button", { name: /تذكرة جديدة/ }));
     const submit = screen.getByRole("button", { name: "إنشاء التذكرة" }) as HTMLButtonElement;
@@ -157,7 +163,7 @@ describe("WebsiteMaintenance", () => {
       ok: true,
       item: { ...row, stage: "ready", step: 4, step_key: "ready", public_note: "جاهز للاستلام", internal_note: null },
     });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.click(screen.getByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" }));
 
@@ -191,7 +197,7 @@ describe("WebsiteMaintenance", () => {
   it("says where a ticket older than the stage history is and when the history starts", async () => {
     state.list.mockResolvedValue({ items: [row], stages: STAGES });
     state.history.mockResolvedValue({ items: [], since: "2026-12-25T05:58:51+00:00", older: true, time_zone: "Africa/Cairo" });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.click(screen.getByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" }));
     // In the workspace's time zone, with Latin digits, as for orders (#531): 05:58 UTC is 7:58 in Cairo.
@@ -206,7 +212,7 @@ describe("WebsiteMaintenance", () => {
       items: [{ from: "diagnosis", to: "waiting_parts", name: "بانتظار قطع غيار", name_en: null,
                 public_note: null, internal_note: "طلبنا الشاشة", user_name: "سارة", at: "2026-12-05T09:00:00+00:00" }],
     });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.click(screen.getByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" }));
     // More than one back isn't offered; one back is.
@@ -238,7 +244,7 @@ describe("WebsiteMaintenance", () => {
                      extra: { serial: "PF3ABC12", accessories: ["charger"], device_password: "••••" } };
     state.list.mockResolvedValue({ items: [booked], stages: own, fields });
     state.create.mockResolvedValue({ ok: true, item: booked });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     // The row names the stage as the activity does, and shows what was booked, the password left out.
     expect(await screen.findByText("بانتظار موافقتك على التكلفة", { selector: "[data-slot=badge], span" })).toBeTruthy();
     expect(screen.getByText("السيريال أو IMEI: PF3ABC12 · المستلم مع الجهاز: شاحن")).toBeTruthy();
@@ -271,7 +277,7 @@ describe("WebsiteMaintenance", () => {
     ];
     state.list.mockResolvedValue({ items: [], stages: STAGES, fields, label_from: ["brand", "model"] });
     state.create.mockResolvedValue({ ok: true, item: row });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: /تذكرة جديدة/ }));
     const device = screen.getByLabelText("الجهاز") as HTMLInputElement;
     expect(screen.getByText("بيتكتب لوحده من «الماركة» و«الموديل»، وتقدر تعدّله.")).toBeTruthy();
@@ -304,7 +310,7 @@ describe("WebsiteMaintenance", () => {
     setUILang("en");
     try {
       state.list.mockResolvedValue({ items: [row], stages: STAGES });
-      render(<WebsiteMaintenance apiBase="/api" />);
+      render(<MemoryRouter><RepairsPage /></MemoryRouter>);
       await screen.findByText("MNT-7K3Q9X2M");
       expect(within(screen.getByRole("table")).getByText("Waiting for parts")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Repairing" })).toBeTruthy();
@@ -316,7 +322,7 @@ describe("WebsiteMaintenance", () => {
   it("cancels after confirmation, with an optional reason, and keeps the row as ملغي with no actions", async () => {
     state.list.mockResolvedValue({ items: [row], stages: STAGES });
     state.cancel.mockResolvedValue({ ok: true, item: { ...row, stage: "cancelled", moves: [], cancelled: true } });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-7K3Q9X2M");
     fireEvent.click(screen.getByRole("button", { name: "إلغاء التذكرة MNT-7K3Q9X2M" }));
     expect(await screen.findByText("إلغاء تذكرة الصيانة؟")).toBeTruthy();
@@ -329,7 +335,7 @@ describe("WebsiteMaintenance", () => {
 
   it("shows no actions on an already cancelled row", async () => {
     state.list.mockResolvedValue({ items: [cancelledRow], stages: STAGES });
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     await screen.findByText("MNT-6HF3J8KD");
     expect(screen.queryByRole("button", { name: "إلغاء التذكرة MNT-6HF3J8KD" })).toBeNull();
     expect(screen.queryByRole("button", { name: "تغيير مرحلة MNT-6HF3J8KD" })).toBeNull();
@@ -337,10 +343,24 @@ describe("WebsiteMaintenance", () => {
 
   it("shows the empty state and retries after a failure", async () => {
     state.list.mockRejectedValueOnce(new Error("boom"));
-    render(<WebsiteMaintenance apiBase="/api" />);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     const retry = await screen.findByRole("button", { name: /إعادة المحاولة/ });
     state.list.mockResolvedValueOnce({ items: [], stages: STAGES });
     fireEvent.click(retry);
     expect(await screen.findByText("لسه مفيش تذاكر صيانة")).toBeTruthy();
+  });
+
+  it("reads only for a role without repairs:manage, and links each ticket to its page", async () => {
+    access.manage = false;
+    try {
+      state.list.mockResolvedValue({ items: [row], stages: STAGES });
+      render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+      const link = await screen.findByRole("link", { name: "MNT-7K3Q9X2M" });
+      expect(link.getAttribute("href")).toContain("/repairs/tickets/m1");
+      expect(screen.queryByRole("button", { name: "تذكرة جديدة" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" })).toBeNull();
+    } finally {
+      access.manage = true;
+    }
   });
 });

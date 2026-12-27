@@ -2,6 +2,7 @@
 // siteJsonRequest is the module's shared fetch helper: siteCustomers.ts uses it too.
 // Site-origin orders are managed here while the records stay in the storefront
 // module's tables; the suspended public commerce routes are untouched.
+import type { Stage, StageEvent, StageHistory, StageMove } from "@app/framework/stages";
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
 import { stockWarehouseCalls } from "@app/platform/site/simple/orderWarehouse";
 
@@ -43,16 +44,10 @@ export type SiteOrder = {
   items: SiteOrderItem[];
 };
 
-export type OrderMove = { id: string; how: "forward" | "back" | "cancel" };
-
-/** A stage of the workspace's website orders, named as the workspace names it. */
-export type OrderStage = {
-  id: string;
-  name: string;
-  name_en: string | null;
-  kind: "open" | "active" | "waiting" | "done" | "cancelled";
-  hidden: boolean;
-};
+/** A stage of the workspace's website orders, and where an order may move from it. */
+export type OrderStage = Stage;
+export type OrderMove = StageMove;
+export type { StageEvent, StageHistory };
 
 export type SiteOrdersList = {
   items: SiteOrder[];
@@ -63,23 +58,6 @@ export type SiteOrdersList = {
 };
 
 export type StatusResult = { ok: boolean; status: string; payment_status: string; moves?: OrderMove[] };
-
-/** One move in an order's stage history (GET /site/orders/{id}/history), newest first. */
-export type StageEvent = {
-  to: string;
-  from: string | null;
-  name: string;
-  name_en: string | null;
-  public_note: string | null;
-  internal_note?: string | null;
-  user_name?: string | null;
-  at: string | null;
-};
-
-/** An order's stage history: its moves, when this database began recording moves (`since`) and
- * whether the order is older than that (`older`), so its moves before it aren't listed. */
-/** `time_zone`: the workspace's, which `since` is read in. */
-export type StageHistory = { items: StageEvent[]; since?: string | null; older?: boolean; time_zone?: string | null };
 
 export async function siteJsonRequest<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
   const headers = siteRequestHeaders(baseUrl, method, body !== undefined, typeof document === "undefined" ? "" : document.cookie);

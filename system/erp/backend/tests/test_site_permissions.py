@@ -91,7 +91,7 @@ def test_every_site_route_is_guarded_by_its_own_area():
     assert not [k for k, v in routes.items() if "site.manage" in v]
 
     def area(path: str) -> str:
-        if path.startswith(("/site/orders", "/site/maintenance")):
+        if path.startswith("/site/orders"):
             return "site.orders"
         if path.startswith("/site/customers"):
             return "site.customers"
@@ -101,8 +101,9 @@ def test_every_site_route_is_guarded_by_its_own_area():
             return "site.settings"
         return "site.design"
 
+    # /site/maintenance is the repairs module's (its paths before v169), on its own permissions.
     wrong = {f"{m} {p}": sorted(v) for (m, p), v in routes.items() if p != "/site/simple/today" and
-             p != "/site/simple/today/seen" and v != {area(p)}}
+             p != "/site/simple/today/seen" and not p.startswith("/site/maintenance") and v != {area(p)}}
     assert not wrong, wrong
     # «النهارده في موقعك» shows each kind to whoever may see it (Help Desk requests on helpdesk:view).
     assert routes[("GET", "/site/simple/today")] == {"site.orders", "site.messages"}
@@ -110,7 +111,7 @@ def test_every_site_route_is_guarded_by_its_own_area():
     for key in [("GET", "/site/orders"), ("POST", "/site/orders/{order_id}/status"), ("GET", "/site/pages"),
                 ("POST", "/site/pages/{page_id}/publish"), ("POST", "/site/simple/publish"),
                 ("GET", "/site/customers/pending-codes"), ("GET", "/site/forms/submissions"),
-                ("GET", "/site/delivery"), ("GET", "/site/maintenance")]:
+                ("GET", "/site/delivery")]:
         assert key in routes, key
 
 
@@ -176,12 +177,13 @@ async def test_a_role_with_only_site_orders_moves_orders_but_cannot_publish_or_r
         r = await c.post("/site/orders/stock-warehouse", json={"warehouse_id": str(env["warehouse"])}, headers=admin)
         assert r.status_code == 200, r.text
 
-        # Sees and moves orders, and the repair tracking next to them.
+        # Sees and moves orders; repair tickets are the repairs module's.
         r = await c.get("/site/orders", headers=clerk)
         assert r.status_code == 200 and str(oid) in r.text
         r = await c.post(f"/site/orders/{oid}/status", json={"status": "confirmed"}, headers=clerk)
         assert r.status_code == 200, r.text
-        assert (await c.get("/site/maintenance", headers=clerk)).status_code == 200
+        for path in ("/repairs/tickets", "/site/maintenance"):
+            assert (await c.get(path, headers=clerk)).status_code == 403, path
 
         # No «انشر»: neither the Simple Studio nor a page publishes for them, and the Studio's
         # front door does not open.
@@ -195,11 +197,11 @@ async def test_a_role_with_only_site_orders_moves_orders_but_cannot_publish_or_r
         for path in ("/site/customers/pending-codes", "/site/customers", "/site/forms/submissions", "/site/delivery"):
             assert (await c.get(path, headers=clerk)).status_code == 403, path
 
-        # «النهارده في موقعك» shows them the orders and the tracking, not the messages.
+        # «النهارده في موقعك» shows them the orders, not the messages or the repair tracking.
         r = await c.get("/site/simple/today", headers=clerk)
         assert r.status_code == 200, r.text
         sections = r.json()["sections"]
-        assert sections["orders"]["allowed"] and sections["tracking"]["allowed"]
+        assert sections["orders"]["allowed"] and sections["tracking"] == {"allowed": False}
         assert sections["messages"] == {"allowed": False}
         assert r.json()["suggestions"] == []
 
@@ -215,7 +217,7 @@ async def test_each_area_opens_its_own_screens_only():
         "customers": [("GET", "/site/customers"), ("GET", "/site/customers/pending-codes")],
         "messages": [("GET", "/site/forms/submissions")],
         "settings": [("GET", "/site/delivery")],
-        "orders": [("GET", "/site/orders"), ("GET", "/site/maintenance")],
+        "orders": [("GET", "/site/orders")],
     }
     async with _client() as c:
         for who, paths in own.items():

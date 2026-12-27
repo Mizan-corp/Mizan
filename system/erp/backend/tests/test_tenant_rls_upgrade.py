@@ -73,6 +73,10 @@ async def test_an_upgraded_database_has_rls_on_every_tenant_scoped_table():
                 await conn.execute(text(f'DROP POLICY IF EXISTS tenant_isolation ON "{table}"'))
             short = {gap.split(":")[0] for gap in await rls_gaps(conn)}
             assert short, "the previous release's state was not reproduced"
+            # In that release the repair tickets' table still had the name v169 changed.
+            await conn.execute(text("DROP VIEW site_maintenance_requests"))
+            await conn.execute(text("ALTER TABLE repair_tickets RENAME TO site_maintenance_requests"))
+            await conn.execute(text("DROP INDEX ix_repair_tickets_extra_serial"))  # made since, under the old name
             for _, sql in upgrade:
                 if sql.startswith("python:"):
                     await _run_python(conn, sql.removeprefix("python:"))
