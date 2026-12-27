@@ -385,7 +385,7 @@ export default function PricingPage({
                             : "Current Active Plan"
                           : user
                           ? isAr
-                            ? "ترقية واشتراك فوري"
+                            ? "الترقية والاشتراك"
                             : "Upgrade & Subscribe"
                           : ownerPanel
                           ? isAr

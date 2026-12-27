@@ -21,8 +21,8 @@ export const PRICING_FAQS: Faq[] = [
   {
     qAr: "كيف أدفع الاشتراك؟",
     qEn: "How do I pay for a subscription?",
-    aAr: "من لوحة المالك عبر بوابة الدفع Paymob، بالبطاقات البنكية أو المحافظ الإلكترونية حسب المتاح. لا نستلم بيانات بطاقتك ولا نحتفظ بها.",
-    aEn: "From the owner panel, through the Paymob payment gateway, by bank card or mobile wallet as available. We never receive or store your card details.",
+    aAr: "الدفع عبر الإنترنت غير متاح بعد. راسلنا على واتساب أو اتصل بنا، فنتفق على طريقة الدفع ونفعّل باقتك بعد تأكيده.",
+    aEn: "Online payment isn't available yet. Message us on WhatsApp or call, and we'll agree on how to pay and turn your plan on once the payment is confirmed.",
   },
   {
     qAr: "هل يتجدد الاشتراك تلقائيًا؟",

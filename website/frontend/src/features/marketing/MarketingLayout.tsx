@@ -9,7 +9,6 @@ import {
   Search,
   ArrowRight,
   ArrowLeft,
-  ShieldCheck,
   Lock,
   ChevronDown,
 } from "lucide-react";
@@ -457,10 +456,6 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
 
               {/* Security & Reliability Badges */}
               <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-[#E7D6C1]/90">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#48151F] border border-white/10">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#27835C]" />
-                  {isAr ? "مدفوعات آمنة عبر Paymob" : "Payments secured by Paymob"}
-                </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#48151F] border border-white/10">
                   <Lock className="h-3.5 w-3.5 text-[#B86B76]" />
                   {isAr ? "اتصال مشفّر (HTTPS)" : "Encrypted connection (HTTPS)"}

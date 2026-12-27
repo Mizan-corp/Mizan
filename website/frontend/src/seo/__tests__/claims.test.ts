@@ -20,7 +20,7 @@ describe("marketing claims", () => {
   roots.forEach(collect);
   const banned = [/ZATCA/, /متوافق[ةه]? مع (منظومة )?ETA/, /ETA[- ]?(tax-)?compliant/i, /e-Invoice compliance/i,
     /99\.9/, /1,500\+|\+1,500/, /Neon/, /24\/7/, /مدار الساعة/, /sub-?(10ms|2s|second)/i,
-    /HIPAA|SOC ?2|ISO ?27001/i, /\bSLA\b/, /systems operational/i, /most popular|الأكثر (طلب|اختيار)/i, /Argon2/i,
+    /HIPAA|SOC ?2|ISO ?27001/i, /\bSLA\b/, /systems operational/i, /most popular|الأكثر (طلب|اختيار)/i, /Argon2/i, /secured by Paymob|آمنة عبر Paymob/i,
     /أقل من (ثاني|دقيق)|ثانيتين/, /bank reconciliation|تسوية بنكية/i, /compound units|الوحدات المركبة/i,
     // The till prints an A4 page: no layout for receipt rolls (platform/printing/routes/sale.py).
     /(58|80) ?(mm|مم)/i, /thermal receipt|إيصال(ات)? حراري|طابعة حرارية/i];
