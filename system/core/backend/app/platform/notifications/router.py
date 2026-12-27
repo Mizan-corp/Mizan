@@ -373,7 +373,7 @@ async def generate_system_alerts(
                           "becomes read-only. Renew it from the owner portal." if left > 0 else
                           f"The subscription of “{tenant.name}” has ended: the workspace is read-only and your data is kept. "
                           "Renew it from the owner portal."),
-                    link="/billing",
+                    link="/pricing",
                     data={"remaining_days": left},
                 )
                 generated_count += 1
@@ -402,6 +402,12 @@ async def generate_system_alerts(
                     data={"remaining_days": remaining_days},
                 )
                 generated_count += 1
+
+    # 4. The month's invoices against the plan's, for those who run the workspace (never a refusal).
+    from app.platform.billing.services.invoice_notice import tell_invoice_limit
+
+    if tenant and await tell_invoice_limit(db, tenant.id):
+        generated_count += 1
 
     await db.commit()
 

@@ -23,12 +23,13 @@ import {
   type PlanLimits,
 } from "@/lib/plans";
 import { APP_KIND, appUrl } from "@/lib/urls";
-import { Button } from "@/components/kit/button";
+import { Button, buttonVariants } from "@/components/kit/button";
 import { Badge } from "@/components/kit/badge";
 import { toast as sonnerToast } from "sonner";
 import { useTranslation } from "@/i18n";
 import { motion } from "motion/react";
 import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
+import { InvoiceLimitNotice, upgradeLabel, type InvoiceQuota } from "./InvoiceLimitNotice";
 import { PRICING_FAQS } from "./pricingFaqs";
 
 interface SubscriptionInfo {
@@ -46,6 +47,7 @@ interface SubscriptionInfo {
   is_trial: boolean;
   trial_remaining_days: number | null;
   is_writable: boolean;
+  quotas?: { monthly_sales: InvoiceQuota };
 }
 
 function PlainLayout({ children }: { children: ReactNode }) {
@@ -284,6 +286,12 @@ export default function PricingPage({
                   </span>
                 </div>
               </div>
+              {subInfo.quotas?.monthly_sales.notice && (
+                <div className="mt-3">
+                  <InvoiceLimitNotice quota={subInfo.quotas.monthly_sales} lang={isAr ? "ar" : "en"}
+                    action={<a href={appUrl("owner", `/workspaces/${tenant.id}`)} className={buttonVariants({ size: "sm" })}>{upgradeLabel(isAr ? "ar" : "en")}</a>} />
+                </div>
+              )}
             </div>
           )}
         </div>

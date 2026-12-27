@@ -1,6 +1,7 @@
 """Mizan's plans, read from plans.json: the one place prices, the trial, limits and plan copy live.
 
-Billing enforces the limits (app/platform/billing/plans.py builds PLANS_CONFIG from here), the
+Billing enforces the limits (app/platform/billing/plans.py builds PLANS_CONFIG from here), except the
+monthly invoices, which never stop a sale and only tell those who run the workspace; the
 signup API serves the file, and the frontends import the same JSON (system/core/frontend/src/lib/plans.ts).
 """
 import json

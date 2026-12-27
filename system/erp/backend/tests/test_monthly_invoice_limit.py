@@ -1,9 +1,8 @@
 """The plan's monthly invoice limit counts confirmed sales invoices only (app/catalog/plans.json).
 
 Quotations, drafts, returns, cancelled invoices, the sample data and last month's invoices never
-count; a sale partly or fully returned still does. The limit is checked whenever a sale becomes a
-confirmed invoice (a new sale, a confirmed draft, a confirmed quotation), never for drafts or
-quotations, and its message says what counts.
+count; a sale partly or fully returned still does. Reaching it never refuses a sale:
+test_invoice_limit_sells_on.py.
 """
 import os
 import uuid
@@ -11,15 +10,12 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy import insert, select
 
 from app.activities.general.modules.sales.models.sale import Sale, SaleStatus
-from app.activities.general.modules.sales.routes import sales as sale_routes
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.catalog.plans import invoice_limit_text
 from app.db.base import AsyncSessionLocal
-from app.platform.auth.models.user import User, user_warehouses
 from app.platform.billing.services import plan_gating
 
 from tests.test_money_flows_sales import _env, _sale
@@ -128,50 +124,29 @@ async def test_sample_data_and_last_months_invoices_do_not_count():
 
 
 @pytest.mark.asyncio
-async def test_the_limit_refuses_the_next_invoice_and_says_what_counts(limit_of):
+async def test_what_the_owner_panel_and_the_erp_show_goes_past_the_limit(limit_of):
     env = await _env()
     limit_of(2)
-    async with AsyncSessionLocal() as s:
-        await sales_service.create_quotation(s, _sale(env), env["cashier_id"])
-        await sales_service.create_draft_sale(s, _sale(env), env["cashier_id"])
-    cancelled = await _sale_now(env)
-    async with AsyncSessionLocal() as s:
-        await sales_service.cancel_sale(s, cancelled.id, env["cashier_id"])
     returned = await _sale_now(env)
     async with AsyncSessionLocal() as s:
         await sales_service.return_sale(s, returned.id, env["cashier_id"])
-    async with AsyncSessionLocal() as s:  # one confirmed invoice so far (the returned one): room for one more
-        await plan_gating.check_sales_volume_limit(s, env["tenant_id"])
-    await _sale_now(env)
-    async with AsyncSessionLocal() as s:
-        with pytest.raises(HTTPException) as refused:
-            await plan_gating.check_sales_volume_limit(s, env["tenant_id"])
-    assert refused.value.status_code == 403
-    counts, rule = invoice_limit_text("ar")
-    assert "(2/2)" in refused.value.detail and counts in refused.value.detail and rule in refused.value.detail
-
-    async with AsyncSessionLocal() as s:  # what the owner panel and the ERP show
-        usage = await plan_gating.get_tenant_limits_and_usage(s, env["tenant_id"])
-    assert usage["usage"]["current_monthly_sales"] == 2
-    assert usage["quotas"]["monthly_sales"] == {"used": 2, "max": 2, "percentage": 100.0}
-
-
-@pytest.mark.asyncio
-async def test_confirming_a_draft_or_quotation_is_held_to_the_limit(limit_of):
-    env = await _env()
-    async with AsyncSessionLocal() as s:
-        await s.execute(insert(user_warehouses).values(user_id=env["cashier_id"], warehouse_id=env["warehouse_id"]))
-        await s.commit()
-    await _sale_now(env)
-    limit_of(1)
-    async with AsyncSessionLocal() as s:  # saving drafts and quotations is never limited
-        q = await sales_service.create_quotation(s, _sale(env), env["cashier_id"])
-        d = await sales_service.create_draft_sale(s, _sale(env), env["cashier_id"])
-    for confirm in (lambda s, u: sale_routes.confirm_draft(d.id, db=s, current_user=u),
-                    lambda s, u: sale_routes.confirm_quotation(q.id, None, db=s, current_user=u)):
+    for used, notice in ((2, "reached"), (3, "reached")):
+        await _sale_now(env)
         async with AsyncSessionLocal() as s:
-            user = (await s.execute(select(User).where(User.id == env["cashier_id"]))).scalar_one()
-            with pytest.raises(HTTPException) as refused:
-                await confirm(s, user)
-            assert refused.value.status_code == 403
-    assert await _count(env) == 1
+            usage = await plan_gating.get_tenant_limits_and_usage(s, env["tenant_id"])
+        assert usage["usage"]["current_monthly_sales"] == used
+        assert usage["quotas"]["monthly_sales"] == {"used": used, "max": 2, "percentage": 100.0, "notice": notice}
+
+
+@pytest.mark.parametrize("used, limit, level", [
+    (0, 500, None), (399, 500, None), (400, 500, "near"), (499, 500, "near"), (500, 500, "reached"), (900, 500, "reached"),
+    (79, 100, None), (80, 100, "near"), (9_000_000, 9_999_999, None), (0, 0, None),
+])
+def test_when_it_is_near_or_reached(used, limit, level):
+    assert plan_gating.invoice_limit_level(used, limit) == level
+
+
+def test_the_rule_says_selling_goes_on():
+    """Every page that prints the plans prints this rule (plans.json)."""
+    assert "لا يتوقف البيع" in invoice_limit_text("ar")[1]
+    assert "never stop a sale" in invoice_limit_text("en")[1]

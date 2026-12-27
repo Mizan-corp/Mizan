@@ -818,6 +818,12 @@ export default function Workspace() {
             <Meter label="المستخدمون" limit="max_users" used={quotas.users.used} max={quotas.users.max} />
             <Meter label="الفروع" limit="max_branches" used={quotas.branches.used} max={quotas.branches.max} />
             <Meter label="فواتير البيع المؤكدة هذا الشهر" limit="max_monthly_sales" used={quotas.monthly_sales.used} max={quotas.monthly_sales.max} />
+            {quotas.monthly_sales.notice && (
+              <p role="status" className="rounded-lg bg-sand/60 px-3 py-2.5 text-sm leading-relaxed text-ink-2">
+                {quotas.monthly_sales.notice === "reached" ? "وصلت إلى حد فواتير الباقة هذا الشهر." : "اقتربت من حد فواتير الباقة هذا الشهر."}{" "}
+                البيع مستمر ولا يتوقف. لو كان هذا حجم مبيعاتك كل شهر، فباقة أكبر من الباقات بالأسفل تناسبك.
+              </p>
+            )}
           </div>
         </Panel>
         )}

@@ -1,5 +1,5 @@
 {
-  "_about": "Mizan's plans: the only source of prices, the trial, limits and the plan copy. Billing enforces these limits (app/platform/billing/plans.py); the website, the ERP's pricing page, the owner panel and the admin panel print them (system/core/frontend/src/lib/plans.ts). A limit at or above its unlimited_from value is shown as unlimited (storage never is).",
+  "_about": "Mizan's plans: the only source of prices, the trial, limits and the plan copy. Billing enforces the users, branches and storage limits (app/platform/billing/plans.py); the monthly invoices never stop a sale, those who run the workspace are told when they near it (billing/services/invoice_notice.py); the website, the ERP's pricing page, the owner panel and the admin panel print them (system/core/frontend/src/lib/plans.ts). A limit at or above its unlimited_from value is shown as unlimited (storage never is).",
   "currency": "EGP",
   "annual_months_charged": 10,
   "unlimited_from": { "max_users": 999, "max_branches": 999, "max_monthly_sales": 1000000, "max_storage_mb": null },
@@ -22,8 +22,8 @@
       "en": "confirmed sales invoices"
     },
     "rule": {
-      "ar": "حد الفواتير الشهري يحسب فواتير البيع المؤكدة فقط، من أول الشهر بتوقيت القاهرة. عروض الأسعار والمسودات والمرتجعات والفواتير الملغاة وفواتير البيانات التجريبية لا تُحتسب.",
-      "en": "The monthly invoice limit counts confirmed sales invoices only, from the 1st of the month (Cairo time). Quotations, drafts, returns, cancelled invoices and the sample data's invoices don't count."
+      "ar": "حد الفواتير الشهري يحسب فواتير البيع المؤكدة فقط، من أول الشهر بتوقيت القاهرة. عروض الأسعار والمسودات والمرتجعات والفواتير الملغاة وفواتير البيانات التجريبية لا تُحتسب. ولا يتوقف البيع عند بلوغ الحد: يصل المالكَ والمديرين تنبيه عند 80% منه وعند بلوغه.",
+      "en": "The monthly invoice limit counts confirmed sales invoices only, from the 1st of the month (Cairo time). Quotations, drafts, returns, cancelled invoices and the sample data's invoices don't count. Reaching it will never stop a sale: the owner and managers get a notice at 80% of it and when it's reached."
     }
   },
   "plans": [

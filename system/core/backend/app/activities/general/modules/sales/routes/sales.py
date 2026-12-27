@@ -54,19 +54,27 @@ async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User) -> Sa
     return sale
 
 
-async def _invoice_limit(db: AsyncSession, user: User) -> None:
-    """The plan's monthly limit of confirmed sales invoices, checked before a sale becomes one
-    (a new sale, a confirmed draft or quotation). Drafts and quotations are never limited."""
+async def _writable(db: AsyncSession, user: User) -> None:
+    """Refuses a sale in a workspace that is suspended or whose trial or subscription ended. The
+    plan's monthly invoices never refuse one: after it, _tell_invoice_limit."""
     if user.tenant_id:
-        from app.platform.billing.services.plan_gating import check_sales_volume_limit
-        await check_sales_volume_limit(db, user.tenant_id)
+        from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
+        await check_tenant_active_and_writable(db, user.tenant_id)
+
+
+async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
+    """Once a sale is recorded: those who run the workspace hear when its month nears the plan's
+    invoices. Never the seller, and never an error for the sale."""
+    from app.platform.billing.services.invoice_notice import after_sale
+    await after_sale(db, user.tenant_id)
 
 
 @router.post("", response_model=SaleOut)
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
-    await _invoice_limit(db, current_user)
+    await _writable(db, current_user)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     sale = await sale_service.create_sale(db, data, current_user.id, actor=current_user)
+    await _tell_invoice_limit(db, current_user)
 
     # Check stock after sale and notify manager if stock <= reorder_level
     product_ids = [item.product_id for item in data.items if hasattr(item, "product_id")]
@@ -108,8 +116,10 @@ async def list_drafts(limit: int = Query(100, ge=1, le=200), offset: int = Query
 async def confirm_draft(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos"))):
     """Confirm a draft sale — deduct stock, assign invoice number."""
     await _sale_in_reach(db, sale_id, current_user)
-    await _invoice_limit(db, current_user)
-    return await sale_service.confirm_draft_sale(db, sale_id, current_user.id, actor=current_user)
+    await _writable(db, current_user)
+    sale = await sale_service.confirm_draft_sale(db, sale_id, current_user.id, actor=current_user)
+    await _tell_invoice_limit(db, current_user)
+    return sale
 
 
 def _may_change(user: User, sale: Sale) -> None:
@@ -328,14 +338,16 @@ async def confirm_quotation(sale_id: uuid.UUID, data: ConfirmQuotationRequest | 
     """A quotation becomes a confirmed sale; its money goes into the user's own open shift's
     drawer, a safe, a wallet, or the customer's account."""
     await _sale_in_reach(db, sale_id, current_user)
-    await _invoice_limit(db, current_user)
-    return await sale_service.confirm_quotation(
+    await _writable(db, current_user)
+    sale = await sale_service.confirm_quotation(
         db, sale_id, current_user.id,
         destination=data.destination if data else "drawer",
         safe_id=data.safe_id if data else None,
         wallet_id=data.wallet_id if data else None,
         actor=current_user,
     )
+    await _tell_invoice_limit(db, current_user)
+    return sale
 
 
 @router.get("/{sale_id}/print")
