@@ -38,6 +38,11 @@ CSRF_EXEMPT_SUFFIXES = (
     "/docs",
     "/openapi.json",
     "/auth/login",
+    # The admin panel's second sign-in step (E1-12): no session yet, like login. Its challenge
+    # cookie is SameSite=Strict and the routes take only the panels' own origins.
+    "/auth/login/code",
+    "/auth/login/email-code",
+    "/auth/login/email-code/send",
     "/auth/reauthenticate",
     "/auth/print-token",
     "/platform/signup",

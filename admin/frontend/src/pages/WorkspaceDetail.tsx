@@ -7,6 +7,7 @@ import { openWithSession, openWorkspaceWithSession } from "@/lib/handoff";
 import { workspaceUrl } from "@/lib/urls";
 import { actions, type Module, useAction, useModules, useOwners, useWorkspace, type WorkspaceDetail as Detail } from "@app/lib/data";
 import { ago, categoryLabel, date, dateTime, errorText, moduleLabel, modeLabel, money, num, PLANS, planLabel, plural, pulse, sectorLabel, trialText } from "@app/lib/format";
+import { useWithCode } from "@app/WithCode";
 import { TRIAL_DAYS } from "@/lib/plans";
 import {
   ActivityList,
@@ -532,6 +533,8 @@ function ChangeOwner({ tenantId }: { tenantId: string }) {
   const [login, setLogin] = useState("");
   const owners = useOwners({ q: login.trim() || undefined });
   const move = useAction(actions.moveWorkspace, { success: () => "Owner changed", then: () => setOpen(false) });
+  const { withCode, prompt } = useWithCode(); // when a platform admin's owner link changes (E1-12)
+  const [moveError, setMoveError] = useState<string | null>(null);
   const target = (owners.data?.items ?? []).find((o) => o.login === login.trim().toLowerCase());
   return (
     <>
@@ -542,11 +545,15 @@ function ChangeOwner({ tenantId }: { tenantId: string }) {
           <Input value={login} onChange={(e) => setLogin(e.target.value)} className="code" autoFocus />
         </Field>
         <p className="mt-2 text-sm text-mute">{target ? `${target.full_name} · ${target.workspace_count} workspace(s)` : login.trim() ? "No owner with that username." : ""}</p>
-        {move.isError && <ErrorNote>{errorText(move.error)}</ErrorNote>}
+        {moveError && <ErrorNote>{moveError}</ErrorNote>}
         <ModalActions>
-          <Button variant="primary" disabled={!target} busy={move.isPending} onClick={() => move.mutate({ owner_id: target!.id, tenant_id: tenantId })}>Change owner</Button>
+          <Button variant="primary" disabled={!target} busy={move.isPending}
+                  onClick={() => { setMoveError(null); withCode((code) => move.mutateAsync({ owner_id: target!.id, tenant_id: tenantId, code })).catch((e) => setMoveError(errorText(e))); }}>
+            Change owner
+          </Button>
           <Button onClick={() => setOpen(false)}>Cancel</Button>
         </ModalActions>
+        {prompt}
       </Modal>
     </>
   );

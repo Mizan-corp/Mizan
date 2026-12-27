@@ -150,11 +150,24 @@ async def test_an_admin_api_session_opens_only_the_admin_api():
     people = await _people()
     admin_app = _admin_app()
     async with _client(admin_app) as admin_api, _client(app) as erp:
-        signed_in = await admin_api.post("/auth/login", json={"username": people["staff"].username, "password": PASSWORD})
-        assert signed_in.status_code == 200
-        # The admin API's session is an httpOnly cookie, never a token in the answer (E1-12).
+        # The admin API's session is an httpOnly cookie, never a token in the answer, and comes after
+        # the password and a code from the admin's authenticator app (E1-12).
+        from sqlalchemy import text
+
         from app.core import keys
-        from app.platform.auth import admin_session
+        from app.platform.auth import admin_session, admin_two_step, totp
+
+        secret = totp.new_secret()
+        async with AsyncSessionLocal() as s:
+            await s.execute(text("INSERT INTO admin_two_step (user_id, secret, enabled_at) VALUES (:u, :s, now())"),
+                            {"u": people["staff"].id, "s": admin_two_step.seal(secret)})
+            await s.commit()
+        challenge = await admin_api.post("/auth/login", json={"username": people["staff"].username, "password": PASSWORD})
+        assert challenge.status_code == 200 and challenge.json() == {"step": "code"}
+        signed_in = await admin_api.post(
+            "/auth/login/code", json={"code": totp.code_at(secret, totp.current_step())},
+            headers={"Cookie": f"{admin_two_step.CHALLENGE_COOKIE}={challenge.cookies[admin_two_step.CHALLENGE_COOKIE]}"})
+        assert signed_in.status_code == 200
 
         token = signed_in.cookies[admin_session.COOKIE]
         cookie = {"Cookie": f"{admin_session.COOKIE}={token}"}

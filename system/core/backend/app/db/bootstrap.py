@@ -13,6 +13,10 @@ Creates two accounts in the default workspace:
 - the platform admin, from MIZAN_PLATFORM_USERNAME / MIZAN_PLATFORM_PASSWORD
   (default platform / changeme), who signs in to the admin panel.
 Change both passwords after the first sign-in.
+
+The platform admin has no staff address, so the admin panel can't email them a sign-in code. On a
+server the operator sets one with the SQL in docs/SECURITY_STANDARDS.md §1a, as the first step. Local
+compose sets MIZAN_PLATFORM_EMAIL (a Mailpit address) instead; it is ignored in production.
 """
 import asyncio
 import json
@@ -63,8 +67,9 @@ async def bootstrap() -> str:
             password_hash=password_hash,
             owner_account_id=owner.id,
         ))
+        platform_id = uuid.uuid4()
         db.add(User(
-            id=uuid.uuid4(),
+            id=platform_id,
             tenant_id=tenant.id,
             username=os.environ.get("MIZAN_PLATFORM_USERNAME", "platform"),
             full_name="Platform admin",
@@ -73,6 +78,11 @@ async def bootstrap() -> str:
             password_hash=hash_password(os.environ.get("MIZAN_PLATFORM_PASSWORD", "changeme")),
         ))
         await db.flush()
+        from app.core.config import settings
+
+        if os.environ.get("MIZAN_PLATFORM_EMAIL") and not settings.is_production:  # local compose only
+            await db.execute(text("INSERT INTO admin_two_step (user_id, email) VALUES (:u, lower(:e))"),
+                             {"u": platform_id, "e": os.environ["MIZAN_PLATFORM_EMAIL"].strip()})
         from app.platform.permissions.access import set_access
 
         for user in (await db.scalars(select(User).where(User.tenant_id == tenant.id))).all():
