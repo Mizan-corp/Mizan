@@ -17,7 +17,8 @@ Actions > **Deploy (homie)** > Run workflow (`.github/workflows/deploy-server.ym
    then runs `ssh mizan-deploy@<homie> "deploy <commit sha>"`, sending the job's short-lived
    `GITHUB_TOKEN` on stdin.
 4. On homie the forced command logs in to GHCR with that token, then runs `/srv/mizan/deploy.sh <sha>`:
-   back up, migrate, bring up the idle slot, wait for it, move the edge, prove it, stop the old slot
+   say which of homie's files differ from this release's (*Updating the scripts on homie*), back up,
+   migrate, bring up the idle slot, wait for it, move the edge, prove it, stop the old slot
    (see *Two slots and an edge*). A failed migration leaves the running version untouched.
 
 Master's own CI must be green on the commit before you dispatch: the `verify` job refuses a
@@ -322,13 +323,64 @@ pins the three values and refuses a floating image tag.
 
 ## Updating the scripts on homie
 
-The release does not copy `compose.yaml` or `deploy.sh` to homie. When they change, copy by hand
-as the owner: `scp deploy/server/{compose.yaml,deploy.sh,backup.sh,backup-offsite.sh,mizan-cron.sh} homie:/srv/mizan/`,
-plus `deploy/server/edge/` (a directory, `scp -r`) once the host has been cut over to slots. That
-direct `deploy.sh` copy is for later changes: the cutover itself uses `deploy.slots.sh`, because
-the live script must match the live layout (above).
-The two `mizan-deploy-*` scripts are installed once into `/usr/local/sbin` (root-owned, mode 755),
-and so is `deploy/failover/mizan-guard.sh`.
+homie keeps its own copies of `deploy.sh`, `compose.yaml`, the job scripts and the systemd units, and no
+release installs them. `deploy/server/host-files.txt` lists each one with its path on homie, and the API
+image carries a copy of each. Before the backup, every release has `/srv/mizan/host-drift.sh` compare the
+two, under `== host files against <sha>` in the job log:
+
+| Line | Meaning |
+|---|---|
+| nothing | Every file matches. |
+| `!! differs: <path> (host …, release …)` | homie has another version. The two values start each file's sha256. |
+| `!! comments only: <path> (…)` | The same, but only comment lines differ, so it behaves the same. |
+| `-- missing: <path>` | Never installed. Expected for the three `uploads-offsite` files until the bucket is configured. |
+| `-- host-only: <path>` | A `mizan-*` script or unit that the list does not name. Bring it into the repo. |
+| `host files not compared: …` | The check could not run. The release goes on. |
+
+- **The diff stays on homie.** The job log is public, so it gets no line of any file. The full diff is in
+  `/srv/mizan/host-drift/<sha>.diff` (mode 600, the last five are kept): `-` is homie's line, `+` the
+  release's.
+- **It only warns**, and it is cut off after 60 seconds, so it can never stop a release or a rollback.
+  **After a rollback, do not act on the lines:** they compare homie with an older release.
+- **Nothing from the image runs on homie.** The copies come out of a container that is created and never
+  started. From the image's list, `host-drift.sh` accepts only paths under `/srv/mizan/`,
+  `/usr/local/sbin/mizan-*` and `/etc/systemd/system/mizan-*`.
+
+To install a file, work between releases, from a checkout of the released commit. Keep the old copy in
+`/srv/mizan/before/`: next to a script in `/usr/local/sbin` or a unit it would show up as host-only.
+
+```bash
+# /srv/mizan: deploy.sh, compose.yaml, mizan-cron.sh, backup.sh, backup-offsite.sh, host-drift.sh
+f=deploy.sh
+scp deploy/server/$f homie:/srv/mizan/$f.new
+ssh homie "cd /srv/mizan && mkdir -p before && cp -p $f before/$f.\$(date +%F) && chmod --reference=$f $f.new && mv $f.new $f"
+# the first time there is no old copy: scp it straight to its place, and chmod 755 a script
+
+# the edge's nginx.conf: written in place, because the container mounts this one file and would keep
+# reading the old one after a mv
+scp deploy/server/edge/nginx.conf homie:/srv/mizan/edge/nginx.conf.new
+ssh homie 'cd /srv/mizan && mkdir -p before && cp -p edge/nginx.conf before/nginx.conf.$(date +%F) &&
+  cat edge/nginx.conf.new > edge/nginx.conf && rm edge/nginx.conf.new &&
+  docker compose exec -T edge nginx -t && docker compose exec -T edge nginx -s reload'
+
+# /usr/local/sbin (mode 755) and /etc/systemd/system (mode 644): copy the file to homie, then on homie
+scp deploy/failover/mizan-guard.service homie:/tmp/
+f=mizan-guard.service; to=/etc/systemd/system; mode=644
+mkdir -p /srv/mizan/before && cp $to/$f /srv/mizan/before/$f.$(date +%F) && sudo install -m $mode /tmp/$f $to/$f
+sudo systemctl daemon-reload              # after a unit
+sudo systemctl restart mizan-guard        # after mizan-guard.sh or mizan-guard.service
+```
+
+Then compare again, with the running release: `sh /srv/mizan/host-drift.sh "$(sed -n 's/^MIZAN_TAG=//p' /srv/mizan/.env)"`.
+
+If `nginx -t` refuses the new file, the edge keeps running the old one: put it back with
+`cat before/nginx.conf.<date> > edge/nginx.conf` before anything restarts the edge.
+
+A release starts only the `api` and `web` slots from `compose.yaml`. A change to `postgres`, `edge` or
+`tunnel` in it takes effect when that service is recreated.
+
+The cutover to slots is the exception to all this: it uses `deploy.slots.sh`, because the live script
+must match the live layout (above).
 
 ## Roll back
 

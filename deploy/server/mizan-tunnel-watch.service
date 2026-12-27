@@ -1,0 +1,7 @@
+[Unit]
+Description=Mizan: restart the Cloudflare tunnel when the public path breaks but the origin is fine
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mizan-tunnel-watch.sh

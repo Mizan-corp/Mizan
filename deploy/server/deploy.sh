@@ -29,6 +29,7 @@ EDGE_API=18000
 # cannot tell a race from a routing fault. The tests set the sleep to 0.
 EDGE_VERIFY_TRIES=${EDGE_VERIFY_TRIES:-15}
 EDGE_VERIFY_SLEEP=${EDGE_VERIFY_SLEEP:-2}
+HOST_FILES_TIMEOUT=${HOST_FILES_TIMEOUT:-60}   # seconds the comparison of the host's files may take
 cd "$ROOT"
 if [ -f "$FENCED" ]; then
   # latitude took over the database (deploy/failover): this copy is stale; never migrate or serve it.
@@ -54,6 +55,17 @@ fi
 for repo in mizan-api mizan-web; do
   docker image inspect "ghcr.io/mizan-corp/$repo:$TAG" >/dev/null 2>&1 || docker pull -q "ghcr.io/mizan-corp/$repo:$TAG"
 done
+
+# This host runs its own copies of this script, compose.yaml, the job scripts and the units, and no
+# release installs them: say which ones differ from this release's. Warn only: refusing would block a
+# rollback, whose copies are older than the host's, and a change to this script could never ship.
+# Bounded, and without the release's lock, so a docker that hangs here costs a minute and no more.
+echo "== host files against $TAG"
+if [ -r "$ROOT/host-drift.sh" ]; then
+  timeout -k 5 "$HOST_FILES_TIMEOUT" sh "$ROOT/host-drift.sh" "$TAG" 9>&- || echo "host files not fully compared: stopped or failed"
+else
+  echo "host files not compared: $ROOT/host-drift.sh is not installed"
+fi
 
 echo "== backup"
 "$ROOT/backup.sh"
