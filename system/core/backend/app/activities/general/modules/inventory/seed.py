@@ -47,6 +47,7 @@ async def seed_catalog(db, ctx) -> None:
                 unit=rng.choice(["عدد", "عدد", "عدد", "متر", "كجم"]),
                 retail_price=retail, wholesale_price=(retail * Decimal("0.88")).quantize(Decimal("0.25")),
                 cost_price=cost, reorder_point=Decimal(rng.randrange(5, 25)),
+                stock_status="tracked",  # seed_stock stocks every one, as a receipt would mark it
                 is_active=True, is_demo=True,
             ))
     db.add_all(categories)

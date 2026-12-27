@@ -3,11 +3,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-export interface LowStockRow { product_id: string; product_name: string; current_qty: number; unit: string }
+/** A product that needs attention in a branch, by the server's one rule (inventory/services/stock.py):
+ * "low" when all branches together are at or below its reorder point (or have run out, with no point);
+ * "out_here" when only this branch has none, which a transfer solves. */
+export interface LowStockRow {
+  product_id: string;
+  product_name: string;
+  name_en: string | null;
+  /** This branch's quantity, and every branch's together. */
+  current_qty: string | number;
+  total_qty: string | number;
+  reorder_point: string | number;
+  unit: string;
+  state: "low" | "out_here";
+}
 
 export function useLowStock(warehouseId: string | null | undefined) {
   return useQuery({
-    queryKey: ["dash", "low", warehouseId],
+    queryKey: ["low-stock", warehouseId],
     queryFn: () => api.get<LowStockRow[]>("/stock/low-stock", { warehouse_id: warehouseId! }),
     enabled: !!warehouseId,
   });

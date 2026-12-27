@@ -25,7 +25,12 @@ import { dateTime, moneyEGP, qty as fq } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { useTenantNav } from "@app/lib/tenant";
+import { useErpText } from "@app/lib/erpStrings";
+import { useLowStock } from "./api";
 import { InventoryHeader } from "./components/InventoryHeader";
+import { LowStockList } from "./components/LowStockList";
+import "./inventoryStrings";
+import { stockStatus, type StockStatus } from "./lib";
 
 interface Product {
   id: string;
@@ -40,6 +45,7 @@ interface Product {
   /** Weighted average cost (the ledger's value); 0 until the first costed receipt. */
   avg_cost?: string | null;
   reorder_point?: string | number | null;
+  stock_status?: string | null;
 }
 
 interface Movement {
@@ -68,21 +74,14 @@ export default function InventoryPage() {
     enabled: !!wid,
   });
 
-  // Low stock count for quick alert badge
-  const lowStockQuery = useQuery({
-    queryKey: ["low-stock-count", wid],
-    queryFn: () =>
-      api.get<{ product_id: string; product_name: string; current_qty: number; unit: string }[]>("/stock/low-stock", {
-        warehouse_id: wid,
-      }),
-    enabled: !!wid,
-  });
+  // What is low, for the badge (the tab and the table read the same answer)
+  const lowStockQuery = useLowStock(wid);
 
   const costVal = valuationQuery.data?.total_cost_value ?? 0;
   const retailVal = valuationQuery.data?.total_retail_value ?? 0;
   const expectedProfit = retailVal - costVal;
   const profitMarginPercent = costVal > 0 ? ((expectedProfit / costVal) * 100).toFixed(1) : "0";
-  const lowCount = lowStockQuery.data?.length ?? 0;
+  const lowCount = lowStockQuery.data?.filter((r) => r.state === "low").length ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -255,7 +254,7 @@ export default function InventoryPage() {
 
       {/* Tab Panels */}
       {tab === "valuation" && <DetailedLedgerTab wid={wid} />}
-      {tab === "low" && <LowStockAlertsTab wid={wid} />}
+      {tab === "low" && <LowStockList wid={wid} />}
       {tab === "movements" && <MovementsAuditTab wid={wid} />}
     </div>
   );
@@ -266,6 +265,8 @@ export default function InventoryPage() {
  */
 function DetailedLedgerTab({ wid }: { wid: string }) {
   const { toast } = useToast();
+  const { t } = useErpText();
+  const lowStock = useLowStock(wid);
   const { user, can } = useAuth();
   const isManager = Boolean(
     user?.is_manager ||
@@ -280,7 +281,7 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
   const [bulkReorderVal, setBulkReorderVal] = useState("5");
 
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "in_stock" | "low_stock" | "out_of_stock">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | StockStatus>("all");
   const [page, setPage] = useState(1);
   const pageSize = 30;
 
@@ -299,13 +300,14 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
     mutationFn: () =>
       api.post<{ ok: boolean; updated_count: number }>("/products/bulk-reorder-level", {
         product_ids: selectedIds,
-        reorder_level: Number(bulkReorderVal) || 5,
+        reorder_level: Number(bulkReorderVal), // 0: no reorder point
       }),
     onSuccess: (data) => {
       sound.success();
       toast("success", `تم تحديث حد إعادة الطلب إلى (${bulkReorderVal}) لـ ${data.updated_count} صنف بنجاح`);
       setSelectedIds([]);
       productsQuery.refetch();
+      lowStock.refetch();
     },
     onError: (err: any) => {
       sound.error();
@@ -328,25 +330,20 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
   });
 
   const balances = (balancesQuery.data ?? {}) as Record<string, number>;
+  const lowById = new Map((lowStock.data ?? []).map((r) => [r.product_id, r]));
 
   // Combine product details with current warehouse balance
   const rows = products.map((p) => {
     const rawQty = balances[p.id];
     const qty = typeof rawQty === "number" ? rawQty : 0;
-    const reorderPoint = p.reorder_point ? Number(p.reorder_point) : 5;
+    const reorderPoint = Number(p.reorder_point || 0); // 0: none set
     // Valued at the average cost, as the ledger is; the listed cost only before any costed receipt.
     const cost = Number(p.avg_cost || 0) > 0 ? Number(p.avg_cost) : Number(p.cost_price || 0);
     const retail = Number(p.retail_price || 0);
     const totalValuation = qty * cost;
 
-    let status: "out_of_stock" | "low_stock" | "in_stock";
-    if (qty <= 0) {
-      status = "out_of_stock";
-    } else if (qty <= reorderPoint) {
-      status = "low_stock";
-    } else {
-      status = "in_stock";
-    }
+    // The server's rule, never this branch's quantity against a number; unknown until it answers.
+    const status: StockStatus | null = lowStock.data ? stockStatus(p, lowById.get(p.id)) : null;
 
     return {
       ...p,
@@ -404,8 +401,9 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
           >
             <option value="all">كافة الحالات</option>
             <option value="in_stock">متوفر فقط</option>
-            <option value="low_stock">منخفض المخزون</option>
-            <option value="out_of_stock">نافد المخزون</option>
+            <option value="low_stock">{t("وصل لحد الطلب")}</option>
+            <option value="out_of_stock">{t("نفد الرصيد")}</option>
+            <option value="out_here">{t("خلص في الفرع ده")}</option>
           </Select>
 
           <Button
@@ -449,7 +447,7 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
             />
             <Button
               size="sm"
-              disabled={bulkSetReorder.isPending}
+              disabled={bulkSetReorder.isPending || !/^\d+$/.test(bulkReorderVal.trim())}
               onClick={() => bulkSetReorder.mutate()}
               className="h-8 gap-1.5 font-bold"
             >
@@ -516,7 +514,8 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
                     className={cn(
                       "border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0",
                       r.status === "low_stock" && "bg-amber-500/10 dark:bg-amber-500/15 border-amber-500/30",
-                      r.status === "out_of_stock" && "bg-destructive/5"
+                      r.status === "out_of_stock" && "bg-destructive/5",
+                      r.status === "out_here" && "bg-muted/40"
                     )}
                   >
                     {isManager && (
@@ -555,7 +554,7 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
                     <TableCell className="p-3 text-center">
                       <span
                         className={`num text-sm font-black ${
-                          r.status === "out_of_stock"
+                          r.status === "out_of_stock" || r.status === "out_here"
                             ? "text-destructive-ink"
                             : r.status === "low_stock"
                             ? "text-amber-600 dark:text-amber-400"
@@ -569,7 +568,7 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
 
                     {/* Reorder Point */}
                     <TableCell className="num p-3 text-center text-xs text-muted-foreground">
-                      {r.reorderPoint}
+                      {r.reorderPoint > 0 ? r.reorderPoint : t("مفيش حد")}
                     </TableCell>
 
                     {/* Unit Cost */}
@@ -592,19 +591,23 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
                       {r.status === "out_of_stock" ? (
                         <Badge variant="destructive" className="h-5 gap-1 px-2 text-[10px] font-bold">
                           <XCircle className="size-3" />
-                          نفد الرصيد
+                          {t("نفد الرصيد")}
                         </Badge>
                       ) : r.status === "low_stock" ? (
                         <Badge variant="warning" className="h-5 gap-1 px-2 text-[10px] font-bold">
                           <AlertTriangle className="size-3" />
-                          أوشك على النفاد
+                          {t("وصل لحد الطلب")}
                         </Badge>
-                      ) : (
+                      ) : r.status === "out_here" ? (
+                        <Badge variant="outline" className="h-5 px-2 text-[10px] font-bold">{t("خلص في الفرع ده")}</Badge>
+                      ) : r.status === "untracked" ? (
+                        <span className="text-[10px] text-muted-foreground">{t("رصيده مش متابَع")}</span>
+                      ) : r.status === "in_stock" ? (
                         <Badge variant="success" className="h-5 gap-1 px-2 text-[10px] font-semibold">
                           <CheckCircle2 className="size-3" />
-                          متوفر
+                          {t("متوفر")}
                         </Badge>
-                      )}
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -656,93 +659,6 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/**
- * Dedicated Low Stock Alerts Tab
- */
-function LowStockAlertsTab({ wid }: { wid: string }) {
-  const { tenantTo } = useTenantNav();
-  const q = useQuery({
-    queryKey: ["low-stock-full", wid],
-    queryFn: () =>
-      api.get<{ product_id: string; product_name: string; current_qty: number; unit: string }[]>(
-        "/stock/low-stock",
-        { warehouse_id: wid },
-      ),
-    enabled: !!wid,
-  });
-
-  return q.isLoading ? (
-    <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
-      <Skeleton className="h-10 w-full rounded-lg" />
-      {Array.from({ length: 6 }).map((_, i) => (
-        <Skeleton key={i} className="h-12 w-full rounded-lg" />
-      ))}
-    </div>
-  ) : q.isError ? (
-    <ErrorBox message={(q.error as Error).message} onRetry={() => q.refetch()} />
-  ) : !q.data?.length ? (
-    <Empty
-      text="لا توجد أصناف تحت حد الطلب"
-      hint="كافة الأصناف المسجلة في هذا المخزن أعلى من حد إعادة الطلب"
-    />
-  ) : (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
-        <span className="flex items-center gap-2 font-medium">
-          <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          يوجد <strong className="num font-bold">{q.data.length}</strong> أصناف قاربت على النفاد أو نفدت تماماً وتحتاج لأمر شراء توريد.
-        </span>
-        <Link
-          to={tenantTo("/purchases/suggestions")}
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 text-xs border-amber-500/30 bg-card")}
-        >
-          اقتراحات الشراء
-        </Link>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                <TableHead className="p-3 text-start">الصنف</TableHead>
-                <TableHead className="p-3 text-center">الرصيد الحالي المتاح</TableHead>
-                <TableHead className="p-3 text-start">الوحدة</TableHead>
-                <TableHead className="p-3 text-end">الإجراء الموصى به</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {q.data.map((r) => (
-                <TableRow
-                  key={r.product_id}
-                  className="border-b border-border/40 text-xs hover:bg-muted/30 last:border-0"
-                >
-                  <TableCell className="p-3 font-semibold text-foreground">
-                    {r.product_name}
-                  </TableCell>
-                  <TableCell className="num p-3 text-center font-bold text-destructive-ink">
-                    {fq(r.current_qty)}
-                  </TableCell>
-                  <TableCell className="p-3 text-muted-foreground">{r.unit}</TableCell>
-                  <TableCell className="p-3 text-end">
-                    <Link
-                      to={tenantTo("/purchases/suggestions")}
-                      className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 text-xs text-primary")}
-                    >
-                      طلب توريد
-                      <ArrowUpRight className="size-3" />
-                    </Link>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
     </div>
   );
 }
