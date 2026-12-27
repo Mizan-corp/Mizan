@@ -3117,8 +3117,15 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
             for code, url in alternates.items():
                 if page_url(url, "url"):
                     head.append(f'<link rel="alternate" hreflang="{_esc(code)}" href="{_esc(url)}">')
+        # The switch keeps the address the visitor is on (meta "here": its path and query), only
+        # the language changes (sf10 trial); hreflang above stays the page's own address.
+        from app.platform.site.lang_switch import switch_href
+
+        here = meta.get("here")
         locale = {"current": lang, "default": default_language,
-                  "switches": [(code, _LOCALE_LABELS.get(code, code), _lang_url(code))
+                  "switches": [(code, _LOCALE_LABELS.get(code, code),
+                                switch_href(here, code, default_language, _lang_url(default_language))
+                                if isinstance(here, str) else _lang_url(code))
                                for code in languages if code != lang]}
 
     # The default language lives at the bare address and every other one at ?lang=<code>,

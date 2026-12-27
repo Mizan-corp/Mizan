@@ -183,6 +183,8 @@ class PageRender:
     languages: tuple[str, ...]
     link_base: str = ""
     path: str = "/"
+    # The path and query the visitor asked for, which the language switch keeps (lang_switch.py).
+    here: str | None = None
     pages: Mapping[str, str] = field(default_factory=dict)
     served: frozenset[str] | None = None
     contacts: Mapping[str, str] = field(default_factory=dict)
@@ -479,6 +481,8 @@ _DOCUMENT = (
 
 def _fallback_header(site: dict, page: PageRender, home: str | None) -> str:
     """The header while a site has no header group yet: its name or logo, and its languages."""
+    from .lang_switch import switch_href
+
     identity = site.get("identity") if isinstance(site.get("identity"), dict) else {}
     logo = page.media_file(identity.get("logo"))
     name = page.text(identity.get("name"))
@@ -493,7 +497,7 @@ def _fallback_header(site: dict, page: PageRender, home: str | None) -> str:
     for lang in page.languages:
         if lang == page.lang:
             continue
-        href = page.path + ("" if lang == page.default else ("&" if "?" in page.path else "?") + "lang=" + lang)
+        href = switch_href(page.here, lang, page.default, page.path)
         links.append(Markup('<a href="{}" hreflang="{}" lang="{}" dir="{}">{}</a>').format(
             href, lang, lang, direction(lang), LANGUAGE_NAMES.get(lang, lang)))
     nav = (Markup('<nav class="mz-langs" aria-label="{}">{}</nav>').format(page.ui("languages"), Markup("").join(links))
@@ -624,7 +628,8 @@ def has_data_bindings(doc) -> bool:
 
 async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: str, path: str,
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
-                      served: set[str] | None = None, allow_data: bool = False, indexable: bool = False) -> str:
+                      served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
+                      here: str | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn."""
@@ -647,7 +652,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     languages = languages_of(site) or tuple(k for k in titles if isinstance(k, str)) or ("ar",)
     chosen = lang if lang in languages else languages[0]
     types = registry().available(await get_active_modules(db))
-    page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, pages=pages,
+    page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}))
     doc = page_row.published_tree
     if allow_data and chosen in ("ar", "en") and has_data_bindings(doc):

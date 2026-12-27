@@ -971,6 +971,16 @@ def _listing_page(request: Request) -> int | None:
     return number if 1 <= number <= 10000 else None
 
 
+def _here(request: Request) -> str | None:
+    """The path and query the visitor asked for: the language switch keeps them (lang_switch.py)."""
+    url = getattr(request, "url", None)
+    path = getattr(url, "path", None)
+    if not isinstance(path, str):
+        return None
+    query = getattr(url, "query", "")
+    return path + ("?" + query if query else "")
+
+
 async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id: uuid.UUID, canonical: str,
                          link_base: str | None = None, query: str | None = None,
                          lang_override: str | None = None, route_item: str | None = None,
@@ -986,7 +996,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          site_root: str | None = None, listing_page: int | None = None,
                          pagination_base: str | None = None, form_error: str | None = None,
                          categories: list | None = None, shop_params=None, shop_extra: dict | None = None,
-                         indexable: bool = False, country: str | None = None) -> str:
+                         indexable: bool = False, country: str | None = None, here: str | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import render_document
@@ -1111,7 +1121,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                          functional=True)
     meta = {"canonical": canonical, "titles": titles,
             "descriptions": {lang: description} if description else {}, "languages": languages,
-            "default_language": default_lang, ("index" if indexable else "noindex"): True}
+            "default_language": default_lang, ("index" if indexable else "noindex"): True, "here": here}
     # A paged listing: page one is the canonical address and the series is described by
     # rel=prev/next, so the later pages never read as duplicates of it.
     pagination = None
@@ -1506,7 +1516,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                                      path=path, canonical=f"https://{host}{path}",
                                      contacts={"whatsapp": whatsapp} if whatsapp else {},
                                      served=await _served_paths(db, host, slug, row.tid),
-                                     allow_data=bool(row.allow_data), indexable=indexable)
+                                     allow_data=bool(row.allow_data), indexable=indexable,
+                                     here=_here(request))
             if indexable:
                 from .public_robots import allow_indexing
                 allow_indexing(request)
@@ -1704,6 +1715,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 form_sent=request.query_params.get("form_sent"),
                 form_error=request.query_params.get("form_error"),
                 country=countries.known(getattr(row, "country", None)),
+                here=_here(request),
                 cart_cookie=(getattr(request, "cookies", None) or {}).get("mizan_cart"),
                 cart_set_base=f"/cart/{slug}/{page_path}/set",
                 cart_allow_data=bool(row.allow_data),
