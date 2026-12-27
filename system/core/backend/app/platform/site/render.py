@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import html as _html
 import re
+from contextlib import contextmanager
 from contextvars import ContextVar
 from decimal import Decimal
 from urllib.parse import urlsplit
@@ -341,6 +342,20 @@ _FORM_ERROR: ContextVar[str | None] = ContextVar("mz_form_error", default=None)
 # record) whose empty state is the main heading. Set by render_document; a page rendered on its
 # own (the Studio's checks, tests) has none, and the blocks fall back to their own content.
 _PAGE_CTX: ContextVar[dict | None] = ContextVar("mz_page_ctx", default=None)
+# The published categories' readable addresses (category id -> segment), set by the visitor route.
+_CATEGORY_SEGMENTS: ContextVar[dict] = ContextVar("mz_category_segments", default={})
+_CATEGORY_BY_ID = re.compile(r"^/category/c/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=$|[?#])")
+
+
+@contextmanager
+def readable_categories(segments: dict | None):
+    """While drawing, links to a category's page by its id (/category/c/<id>, what menus and buttons
+    store, so a rename never breaks them) come out at its readable address (/category/<segment>)."""
+    token = _CATEGORY_SEGMENTS.set(segments or {})
+    try:
+        yield
+    finally:
+        _CATEGORY_SEGMENTS.reset(token)
 
 
 def _label(lang: str, value, block: str, key: str) -> str:
@@ -2155,6 +2170,9 @@ def _site_link(href: str, link_base: str | None, link_lang: str | None = None) -
     unchanged."""
     if not href.startswith("/") or href.startswith("//"):
         return href
+    by_id = _CATEGORY_BY_ID.match(href)
+    if by_id and _CATEGORY_SEGMENTS.get().get(by_id[1]):
+        href = f"/category/{_CATEGORY_SEGMENTS.get()[by_id[1]]}{href[by_id.end():]}"
     if link_base:
         # On a shop's own host the base is a language's prefix, and its home page is /en, not /en/.
         home = href == "/" and link_base[1:] in LANGUAGES

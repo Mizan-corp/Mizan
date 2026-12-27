@@ -1,5 +1,6 @@
 """Inventory-owned optional website card fields, independent of name-only selection."""
 import json
+from dataclasses import dataclass
 from uuid import UUID
 from sqlalchemy import select
 from app.framework import rich_text
@@ -918,6 +919,79 @@ async def probe_route_categories(db, context, limit=24):
         StoreSetting.key == _provider.SETTING_KEY))
     categories = _provider.publication_ids(publication_raw)['categories']
     return [str(c) for c in sorted(categories, key=str)[:limit]]
+
+
+@dataclass(frozen=True)
+class CategoryAddresses:
+    """The published categories' addresses (/category/<segment>). `by_id`: category id -> segment,
+    `by_segment`: its reverse, `moved`: a segment a category answered on before -> the one it answers
+    on now."""
+    by_id: dict
+    by_segment: dict
+    moved: dict
+
+
+async def category_addresses(db, context):
+    """The addresses of the categories and subcategories the catalogue selection publishes, under a
+    recorded v4+ policy, as their pages are (route_category_available).
+
+    As for products, a category answers on its own address, or on its name's while it has none. When
+    two could answer on one, an own address wins over a name and a category over a subcategory; two
+    alike (subcategories of one name under two categories) both keep /category/c/<id>."""
+    none = CategoryAddresses({}, {}, {})
+    if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+        return none
+    from app.activities.general.modules.inventory.models.product import Category, Subcategory
+    from app.activities.general.modules.inventory.storefront import provider as _provider
+    settings = dict((await db.execute(select(StoreSetting.key, StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id,
+        StoreSetting.key.in_([SETTING_KEY, _provider.SETTING_KEY])))).all())
+    try:
+        recorded = json.loads(settings[SETTING_KEY]).get('schema') if settings.get(SETTING_KEY) else None
+    except (TypeError, ValueError, AttributeError):
+        raise SourceUnavailable('Invalid website card policy.') from None
+    published = _provider.publication_ids(settings.get(_provider.SETTING_KEY))['categories']
+    if recorded not in LINKED or not published:
+        return none
+    rows = []
+    for rank, model in enumerate((Category, Subcategory)):
+        rows += [(rank, r) for r in (await db.execute(select(model.id, model.name, model.slug, model.previous_slugs).where(
+            model.tenant_id == context.tenant_id, model.id.in_(published)))).all()]
+    claims = {}
+    for rank, r in rows:
+        key = _public_slug_key(r.slug or r.name)
+        if key:
+            claims.setdefault(key, {}).setdefault((0 if r.slug else 1, rank), []).append(str(r.id))
+    by_segment = {}
+    for key, holders in claims.items():
+        first = holders[min(holders)]
+        if len(first) == 1:
+            by_segment[key] = first[0]
+    by_id = {cid: key for key, cid in by_segment.items()}
+    left = {}
+    for _, r in rows:
+        if str(r.id) in by_id:
+            for old in {_public_slug_key(x) for x in (r.name, *(r.previous_slugs or [])) if isinstance(x, str)}:
+                if old and old not in by_segment:
+                    left.setdefault(old, []).append(by_id[str(r.id)])
+    return CategoryAddresses(by_id, by_segment, {old: now[0] for old, now in left.items() if len(now) == 1})
+
+
+async def public_category_addresses(db, context):
+    """The categories a visitor finds products in -> [(address segment, when one of its products last
+    changed)], in address order, for the site's sitemap."""
+    from sqlalchemy import func
+    addresses = await category_addresses(db, context)
+    products = await _catalogue_products(db, context) if addresses.by_id else ()
+    if not products:
+        return []
+    changed = {}
+    for ids in (Product.category_id, Product.subcategory_id):
+        for cid, at in (await db.execute(select(ids, func.max(Product.updated_at)).where(
+                Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(products),
+                ids.in_([UUID(x) for x in addresses.by_id])).group_by(ids))).all():
+            changed[addresses.by_id[str(cid)]] = at
+    return sorted(changed.items())
 
 
 def category_links(rows) -> list:

@@ -57,7 +57,7 @@ children under their parent exactly as before.
 
 ### Category pages on the website
 
-A category page (`/site/<site>/category/c/<id>`) for a main category lists the products filed under
+A category page (`/category/<address>` on the shop's own host) for a main category lists the products filed under
 it, which includes its subcategories' products (a child's products carry the parent as their
 category). A subcategory can be published on its own: the website's catalogue selection
 (`PUT /site/module-settings/inventory`) accepts subcategory ids in `categories`, and
@@ -67,9 +67,19 @@ page lists only the products filed under that subcategory. The page is chosen by
 subcategory ids are distinct UUIDs, so one predicate (`category_id = id OR subcategory_id = id`)
 serves both. The `categories` name collection still lists main categories only.
 
-Category pages are addressed by id. Readable category addresses (`/category/<slug>`) would need a
-slug column on both tables (subcategory names are unique per parent only), a form field, a resolver
-and canonical redirect like the product one, and link building in the renderer; not done yet.
+**Its address** (PLAN M1-09c, `storefront/cards.category_addresses`) works as a product's does
+([product-public-address.md](product-public-address.md)):
+
+- It is the category's own `slug` when it has one, otherwise its normalized name: «قطع كمبيوتر» is
+  `/category/قطع-كمبيوتر`. The ERP field for typing a `slug` comes with PLAN M2-02.
+- **When two could answer on one address,** an own `slug` wins over a name, and a category over a
+  subcategory. Two alike (subcategories of one name under two categories) both stay at
+  `/category/c/<id>` until one is renamed.
+- **Old addresses arrive.** `/category/c/<id>`, another spelling, and an address the category had
+  before a rename (`previous_slugs`, the last 5) answer 301 to the current one, with the visitor's
+  filters. A category that later takes an old address answers there itself.
+- **Menus and buttons store the id** (`/category/c/<id>`), so a rename never breaks them. The renderer
+  writes the readable address when it draws the link (`render.readable_categories`).
 
 ## Deleting
 

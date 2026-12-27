@@ -53,9 +53,11 @@ allows crawling. It lists, once per language with the others as alternates:
 - every page the site serves, except the visitor's own (cart, checkout, account, repair tracking) and
   the product and category pages, which show nothing without a record;
 - every product a visitor can open: active, in the card policy and in the catalogue selection, with an
-  address no other product shares (`cards.public_addresses`).
+  address no other product shares (`cards.public_addresses`);
+- every published category holding such a product, when it has a readable address
+  (`cards.public_category_addresses`).
 
-`lastmod` is when a page was last published, or when a product last changed. One file holds at most
+`lastmod` is when a page was last published, when a product last changed, or when one of a category's products did. One file holds at most
 50,000 addresses; a longer list is cut and logged.
 
 Where it lives:

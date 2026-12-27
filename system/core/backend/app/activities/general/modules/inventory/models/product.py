@@ -19,11 +19,19 @@ class Category(TenantScoped, Base):
     name_en: Mapped[str | None] = mapped_column(String(128), nullable=True)
     code: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Its address on the shop's site (/category/<slug>, v173); empty means its name's. `previous_slugs`:
+    # the addresses it answered on before, newest first, so links already out there still arrive.
+    slug: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    previous_slugs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     subcategories: Mapped[list["Subcategory"]] = relationship(back_populates="category", cascade="all, delete-orphan")
-    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_categories_name"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "name", name="uq_categories_name"),
+        Index("uq_categories_tenant_slug", "tenant_id", text("lower(slug)"), unique=True,
+              postgresql_where=text("slug IS NOT NULL")),
+    )
 
 class Subcategory(TenantScoped, Base):
     __tablename__ = "subcategories"
@@ -33,13 +41,20 @@ class Subcategory(TenantScoped, Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     name_en: Mapped[str | None] = mapped_column(String(128), nullable=True)
     code: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    # As a category's (v173).
+    slug: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    previous_slugs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     category: Mapped["Category"] = relationship(back_populates="subcategories")
     products: Mapped[list["Product"]] = relationship(back_populates="subcategory")
     # One name per category (v101; the same name may sit under two categories).
-    __table_args__ = (UniqueConstraint("tenant_id", "category_id", "name", name="uq_subcategories_category_name"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "category_id", "name", name="uq_subcategories_category_name"),
+        Index("uq_subcategories_tenant_slug", "tenant_id", text("lower(slug)"), unique=True,
+              postgresql_where=text("slug IS NOT NULL")),
+    )
 
 
 class Product(TenantScoped, Base):
