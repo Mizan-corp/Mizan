@@ -56,8 +56,9 @@ reuses the public_forms boundary posture (host match, activation triple,
 block existence in the published tree, Origin allowlist, streamed body
 cap) with a stricter per-IP rate limit, the checkout's per-IP shape
 (5 posts / 60 s). A correct pair never reveals more than: device label,
-current step with its position ("Step 2 of 6"), the public note and the
-last-update date. Customer name, phone, internal note and every other
+the ticket's code (the one the visitor typed, so a customer with two
+devices can tell them apart), current step with its position ("Step 2 of
+6"), the public note and the last-update date. Customer name, phone, internal note and every other
 column never leave the server. The result comes back through a 303 to
 the same page carrying a one-time, five-minute result token
 (`?tr=<random>`), so codes and phones never appear in URLs, logs or

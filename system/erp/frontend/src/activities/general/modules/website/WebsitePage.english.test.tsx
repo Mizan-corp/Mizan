@@ -60,8 +60,15 @@ const ROUTES: Record<string, unknown> = {
   "/settings/country": { code: "EG", regions: [{ id: "EG-SUZ", ar: "السويس", en: "Suez" }, { id: "EG-C", ar: "القاهرة", en: "Cairo" }],
     regions_label: { ar: "المحافظة", en: "Governorate" } },
   "/site/maintenance": { items: [{ id: "m1", tracking_code: "MT-4821", customer_name: "Sara Ali", customer_phone: "01000000001",
-    device_label: "iPhone 12", fault: "Cracked screen", step: 1, step_key: "diagnosis", public_note: null, internal_note: null,
-    cancelled: false, created_at: AT, updated_at: AT }], steps: ["received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered"] },
+    device_label: "iPhone 12", fault: "Cracked screen", step: 1, step_key: "diagnosis", stage: "diagnosis", public_note: null,
+    internal_note: null, cancelled: false, created_at: AT, updated_at: AT }],
+    // The workspace's repair ticket stages (#522), each with its English.
+    stages: [["received", "تم الاستلام", "Received", "open"], ["diagnosis", "الفحص والتشخيص", "Diagnosis", "active"],
+      ["waiting_parts", "بانتظار قطع غيار", "Waiting for parts", "waiting"], ["repairing", "جارٍ الإصلاح", "Repairing", "active"],
+      ["ready", "جاهز للاستلام", "Ready for pickup", "active"], ["delivered", "تم التسليم", "Delivered", "done"],
+      ["cancelled", "ملغي", "Cancelled", "cancelled"]].map(([id, name, name_en, kind], i) => ({
+      id, name, name_en, kind, public: kind === "cancelled" ? null : i + 1, notify: false, required: true, hidden: false })),
+    fields: [], label_from: [] },
   "/site/forms/submissions": { submissions: [{ id: "s1", page_id: "p1", page_slug: "contact", block_id: "b1",
     payload: { name: "Omar", email: "omar@example.com", message: "Do you deliver to Suez?" }, created_at: AT, read_at: null }] },
   "/site/module-settings/core": { value: { display_name: "Wirya", tagline: "Computer accessories" }, edit_token: "t1" },
@@ -109,6 +116,13 @@ describe("the Website tab in English", () => {
   it("writes nothing of its own in Arabic", async () => {
     await renderTab("en");
     expect(arabicShown()).toEqual([]);
+  });
+
+  it("names repair tickets and their stages in English (#522)", async () => {
+    await renderTab("en");
+    const tickets = screen.getByRole("region", { name: "Repair tickets" });
+    expect(within(tickets).getAllByText("Diagnosis").length).toBeGreaterThan(0);
+    expect(within(tickets).getByRole("button", { name: "Change the stage of MT-4821" })).toBeTruthy();
   });
 
   it("stays English with an order's details, a customer's orders and a zone's form open", async () => {

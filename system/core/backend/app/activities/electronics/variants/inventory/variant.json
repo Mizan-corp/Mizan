@@ -1,0 +1,43 @@
+{
+  "id": "electronics",
+  "module": "inventory",
+  "status": "active",
+  "description": "Repair & electronics shop (ERP-GAPS §3.1): a product says whether it is new, used or refurbished, its warranty in months and what comes in the box. All three are public (the site may show them); the product page lists only product attributes today.",
+  "screens": {},
+  "fields": {
+    "product": [
+      {
+        "key": "condition",
+        "label": "حالة المنتج",
+        "label_en": "Condition",
+        "type": "choice",
+        "public": true,
+        "options": [
+          {"value": "new", "label": "جديد", "label_en": "New"},
+          {"value": "used", "label": "مستعمل", "label_en": "Used"},
+          {"value": "refurbished", "label": "مجدد", "label_en": "Refurbished"}
+        ]
+      },
+      {
+        "key": "warranty_months",
+        "label": "الضمان (بالشهور)",
+        "label_en": "Warranty (months)",
+        "type": "number",
+        "public": true
+      },
+      {
+        "key": "box_contents",
+        "label": "محتويات العلبة",
+        "label_en": "In the box",
+        "type": "long_text",
+        "public": true
+      }
+    ]
+  },
+  "uses": [],
+  "terms": {},
+  "settings": {},
+  "permissions": [],
+  "templates": {},
+  "widgets": []
+}

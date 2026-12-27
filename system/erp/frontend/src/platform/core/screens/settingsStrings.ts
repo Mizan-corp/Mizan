@@ -10,7 +10,7 @@ addErpStrings({
     "The workspace’s settings, as your current role allows. The owner account’s settings stay separate.",
   "عام · مساحة العمل وتفضيلاتي": "General · The workspace and my preferences",
   "الحقول · حقول السجلات الإضافية": "Fields · Records’ extra fields",
-  "المراحل · مراحل الطلبات": "Stages · Order stages",
+  "المراحل · مراحل الطلبات وتذاكر الصيانة": "Stages · Order and repair ticket stages",
   "البحث في الموديولز": "Search modules",
   "إعدادات الموديولز": "Module settings",
   "جارٍ تحميل الموديولز...": "Loading modules...",

@@ -87,6 +87,17 @@ class TrackBlockTests(unittest.TestCase):
         self.assertNotIn("<form", html)
         self.assertNotIn('name="code"', html)
 
+    def test_the_ticket_s_code_is_next_to_the_device(self):
+        # A customer with two devices tells them apart by the code they typed.
+        html = render_page(track_tree(), lang="en", track={"result": view(tracking_code="MNT-7K3Q9X2M")})
+        self.assertIn('<p class="mz-track-device">HP EliteBook <span class="mz-track-code" dir="ltr">· MNT-7K3Q9X2M</span></p>',
+                      html)
+        # Only a code of the tracking code's shape is printed; none, or anything else, prints the device alone.
+        for bad in (None, "", "MNT-<b>x</b>", "ORD-2612-0101", 7):
+            html = render_page(track_tree(), lang="en", track={"result": view(tracking_code=bad)})
+            self.assertIn('<p class="mz-track-device">HP EliteBook</p>', html)
+            self.assertNotIn('class="mz-track-code"', html)
+
     def test_result_in_arabic(self):
         html = render_page(track_tree(lang="ar"), lang="ar", track={"post_base": POST_BASE, "result": view()})
         self.assertIn("الخطوة 3 من 6 · بانتظار قطع غيار", html)
@@ -109,6 +120,33 @@ class TrackBlockTests(unittest.TestCase):
         for result in (view(step_key="hacked"), "string", {"device_label": 5, "step_key": "ready"}):
             html = render_page(track_tree(), lang="en", track={"post_base": POST_BASE, "result": result})
             self.assertIn('name="code"', html)
+
+    def test_the_ladder_s_words_are_the_standard_repair_stages_names(self):
+        from app.framework import stages as S
+
+        for st in S.declared("repair_ticket", None):
+            self.assertEqual((TRACK_STEP_LABELS["ar"][st["id"]], TRACK_STEP_LABELS["en"][st["id"]]),
+                             (st["name"], st["name_en"]), st["id"])
+
+    def test_the_shop_s_name_for_the_stage_is_what_the_visitor_reads(self):
+        # Renamed in Settings › Stages, or an activity's own stage (ERP-GAPS G3).
+        renamed = view(step_name="مستنيين القطعة", step_name_en="Part on order")
+        self.assertIn("الخطوة 3 من 6 · مستنيين القطعة", render_page(track_tree(lang="ar"), lang="ar", track={"result": renamed}))
+        self.assertIn("Step 3 of 6 · Part on order", render_page(track_tree(), lang="en", track={"result": renamed}))
+        own = view(step_key="quote_sent", step_name="بانتظار موافقتك على التكلفة",
+                   step_name_en="Waiting for your approval of the cost")
+        self.assertIn("Step 3 of 6 · Waiting for your approval of the cost",
+                      render_page(track_tree(), lang="en", track={"result": own}))
+        # Renamed in Arabic only: an English page keeps the ladder's English words, and a stage
+        # the ladder doesn't know keeps its Arabic name.
+        self.assertIn("Step 3 of 6 · Waiting for parts",
+                      render_page(track_tree(), lang="en", track={"result": view(step_name="مستنيين القطعة", step_name_en=None)}))
+        self.assertIn("Step 3 of 6 · بانتظار موافقتك",
+                      render_page(track_tree(), lang="en", track={"result": view(step_key="quote_sent", step_name="بانتظار موافقتك")}))
+        # The shop's words are escaped like every other value.
+        html = render_page(track_tree(), lang="en", track={"result": view(step_name_en="<b>x</b>")})
+        self.assertNotIn("<b>x</b>", html)
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
 
     def test_bad_position_shows_the_label_only(self):
         for pos in (0, 7, True, "3", None):

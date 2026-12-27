@@ -1,0 +1,291 @@
+{
+  "schema": 1,
+  "home": "/pos",
+  "menu": [
+    {
+      "id": "checkout",
+      "label": "الكاشير والمبيعات",
+      "label_en": "Cashier and sales",
+      "items": [
+        {
+          "screen": "pos.pos",
+          "label": "الكاشير (نقطة البيع)",
+          "label_en": "Cashier (POS)"
+        },
+        {
+          "screen": "pos.sales",
+          "label": "فواتير المبيعات والمرتجعات",
+          "label_en": "Sales invoices and returns"
+        },
+        {
+          "screen": "pos.shifts",
+          "label": "الورديات وتسليم الدرج",
+          "label_en": "Shifts and drawer handover"
+        }
+      ]
+    },
+    {
+      "id": "stock",
+      "label": "المنتجات والمخزون",
+      "label_en": "Products and stock",
+      "items": [
+        {
+          "screen": "inventory.products",
+          "label": "المنتجات والضمان والباركود",
+          "label_en": "Products, warranty and barcodes"
+        },
+        {
+          "screen": "inventory.inventory",
+          "label": "المخزون والجرد",
+          "label_en": "Stock and stocktaking"
+        },
+        {
+          "screen": "inventory.operations",
+          "label": "التحويلات والتسويات والهالك",
+          "label_en": "Transfers, adjustments and waste"
+        },
+        {
+          "screen": "inventory.purchases",
+          "label": "طلبيات وتوريدات الموردين",
+          "label_en": "Supplier orders and deliveries"
+        }
+      ]
+    },
+    {
+      "id": "repairs",
+      "label": "الصيانة والموقع",
+      "label_en": "Repairs and the site",
+      "items": [
+        {
+          "screen": "website.pages",
+          "label": "طلبات الموقع وتذاكر الصيانة",
+          "label_en": "Site orders and repair tickets"
+        },
+        {
+          "screen": "helpdesk.catalog",
+          "label": "خدمات الصيانة وطلبات الخدمة",
+          "label_en": "Repair services and service requests"
+        }
+      ]
+    },
+    {
+      "id": "money",
+      "label": "العملاء والموردون والمالية",
+      "label_en": "Customers, suppliers and finance",
+      "items": [
+        {
+          "screen": "finance.customers",
+          "label": "العملاء والبيع الآجل",
+          "label_en": "Customers and credit sales"
+        },
+        {
+          "screen": "finance.suppliers",
+          "label": "الموردون والمستحقات",
+          "label_en": "Suppliers and payables"
+        },
+        {
+          "screen": "finance.finance",
+          "label": "الخزائن والمصروفات",
+          "label_en": "Cash boxes and expenses"
+        },
+        {
+          "screen": "accounting.journal"
+        },
+        {
+          "screen": "accounting.accounts"
+        },
+        {
+          "screen": "accounting.reports"
+        },
+        {
+          "screen": "accounting.periods"
+        },
+        {
+          "screen": "reporting.reports",
+          "label": "تقارير المبيعات والمنتجات",
+          "label_en": "Sales and product reports"
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "label": "فريق المحل والإدارة",
+      "label_en": "Shop team and management",
+      "items": [
+        {
+          "screen": "hr.hr",
+          "label": "فريق المحل",
+          "label_en": "Shop team"
+        },
+        {
+          "screen": "hr.hr_payroll"
+        },
+        {
+          "screen": "core.users"
+        },
+        {
+          "screen": "core.settings"
+        },
+        {
+          "screen": "core.modules"
+        },
+        {
+          "screen": "core.archive"
+        }
+      ]
+    }
+  ],
+  "dashboard": [
+    "reporting.sales_today",
+    "reporting.sales_month",
+    "pos.shift_status",
+    "inventory.low_stock_count",
+    "reporting.sales_trend",
+    "pos.recent_sales",
+    "inventory.low_stock"
+  ],
+  "roles": {
+    "cashier": {
+      "home": "pos.pos",
+      "menu": [
+        {
+          "id": "checkout",
+          "label": "الكاشير",
+          "label_en": "Cashier",
+          "items": [
+            {
+              "screen": "pos.pos",
+              "label": "الكاشير (نقطة البيع)",
+              "label_en": "Cashier (POS)"
+            },
+            {
+              "screen": "pos.sales",
+              "label": "فواتيري والمرتجعات",
+              "label_en": "My invoices and returns"
+            },
+            {
+              "screen": "pos.shifts",
+              "label": "ورديتي ودرج النقدية",
+              "label_en": "My shift and cash drawer"
+            },
+            {
+              "screen": "finance.customers",
+              "label": "العملاء والبيع الآجل",
+              "label_en": "Customers and credit sales"
+            }
+          ]
+        }
+      ],
+      "dashboard": [
+        "pos.shift_status",
+        "reporting.sales_today",
+        "pos.recent_sales"
+      ]
+    },
+    "storekeeper": {
+      "home": "inventory.inventory",
+      "menu": [
+        {
+          "id": "stock",
+          "label": "المخزن",
+          "label_en": "Warehouse",
+          "items": [
+            {
+              "screen": "inventory.inventory",
+              "label": "المخزون والجرد",
+              "label_en": "Stock and stocktaking"
+            },
+            {
+              "screen": "inventory.products",
+              "label": "المنتجات والباركود",
+              "label_en": "Products and barcodes"
+            },
+            {
+              "screen": "inventory.operations",
+              "label": "التحويلات والتسويات والهالك",
+              "label_en": "Transfers, adjustments and waste"
+            },
+            {
+              "screen": "inventory.purchases",
+              "label": "استلام توريدات الموردين",
+              "label_en": "Receiving supplier deliveries"
+            },
+            {
+              "screen": "finance.suppliers",
+              "label": "الموردون",
+              "label_en": "Suppliers"
+            }
+          ]
+        }
+      ],
+      "dashboard": [
+        "inventory.low_stock_count",
+        "inventory.low_stock"
+      ]
+    },
+    "accountant": {
+      "home": "finance.finance",
+      "menu": [
+        {
+          "id": "money",
+          "label": "الحسابات",
+          "label_en": "Accounts",
+          "items": [
+            {
+              "screen": "finance.finance",
+              "label": "الخزائن والمصروفات",
+              "label_en": "Cash boxes and expenses"
+            },
+            {
+              "screen": "accounting.journal"
+            },
+            {
+              "screen": "accounting.accounts"
+            },
+            {
+              "screen": "accounting.reports"
+            },
+            {
+              "screen": "accounting.periods"
+            },
+            {
+              "screen": "finance.customers",
+              "label": "العملاء والآجل",
+              "label_en": "Customers and credit"
+            },
+            {
+              "screen": "finance.suppliers",
+              "label": "الموردون والمستحقات",
+              "label_en": "Suppliers and payables"
+            },
+            {
+              "screen": "pos.sales",
+              "label": "فواتير المبيعات",
+              "label_en": "Sales invoices"
+            },
+            {
+              "screen": "pos.shifts",
+              "label": "الورديات وتسليم الدرج",
+              "label_en": "Shifts and drawer handover"
+            },
+            {
+              "screen": "inventory.inventory",
+              "label": "تقييم المخزون",
+              "label_en": "Stock valuation"
+            },
+            {
+              "screen": "reporting.reports",
+              "label": "التقارير",
+              "label_en": "Reports"
+            }
+          ]
+        }
+      ],
+      "dashboard": [
+        "reporting.sales_today",
+        "reporting.sales_month",
+        "reporting.sales_trend"
+      ]
+    }
+  }
+}

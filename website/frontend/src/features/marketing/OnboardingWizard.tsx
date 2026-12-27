@@ -32,6 +32,7 @@ import {
   Hotel,
   Dumbbell,
   Wrench,
+  Laptop,
   Factory,
   Apple,
   FlaskConical,
@@ -129,6 +130,7 @@ interface SectorMeta {
 const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: LucideIcon; badge?: string; popular?: boolean }> = {
   // Commerce & Retail
   retail: { category: "commerce", icon: ShoppingCart, badge: "Retail-POS", popular: true },
+  electronics: { category: "commerce", icon: Laptop, badge: "صيانة وتتبع" },
   wholesale: { category: "commerce", icon: Truck, badge: "تسعير كميات", popular: true },
   ecommerce: { category: "commerce", icon: Globe, badge: "ربط متجر", popular: true },
   warehousing: { category: "commerce", icon: Warehouse, badge: "مستودعات 3PL" },

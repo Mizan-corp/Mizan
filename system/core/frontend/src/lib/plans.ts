@@ -77,6 +77,7 @@ export const COMPARISON: { label: Text; values: Record<string, ComparisonValue> 
 export const SECTOR_OPTIONS = [
   // Phase 1: Core Business Systems
   { value: "retail", label: "تجارة، تجزئة، وسوبرماركت (Retail)", desc: "سوبرماركت، معارض، ومخازن تجارية وRetail-POS مع موازين وباركود" },
+  { value: "electronics", label: "محل صيانة وإلكترونيات (Repair & electronics shop)", desc: "لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل" },
   { value: "restaurant", label: "مطاعم، كافيهات، وضيافة (Restaurant)", desc: "إدارة صالة، طاولات، وشاشات مطبخ KDS تفاعلية وRestaurant-POS" },
   { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", desc: "دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي" },
   { value: "consulting", label: "مكاتب محاسبة واستشارات (Consulting)", desc: "ساعات قابلة للفوترة، خطابات تكليف، عقود، وتقارير أرباح المشروعات" },
@@ -177,6 +178,7 @@ export const SECTOR_PRIMARY_ROUTES: Record<string, string> = {
   entertainment: "/ent",
   petroleum: "/oil",
   retail: "/pos",
+  electronics: "/pos",
   plumbing: "/pos",
 };
 
@@ -404,6 +406,14 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
     { id: "contractor_accounts", label: "حسابات مقاولي التشطيبات والسباكة", desc: "كشوف حسابات آجلة، حدود الائتمان، ومتابعة سداد الفواتير", badge: "مقاولين", defaultChecked: true },
     { id: "purchases", label: "فواتير الموردين والمصانع", desc: "استلام طلبيات المصانع، مقارنة الأسعار، وتسجيل تكاليف النقل", badge: "توريد", defaultChecked: true },
     { id: "finance", label: "الخزينة وأوراق القبض والشيكات", desc: "الشيكات وسندات القبض ومصروفات المعرض وتقفيل الخزائن", badge: "مالية", defaultChecked: true },
+  ],
+  electronics: [
+    { id: "pos", label: "كاشير وفواتير البيع", desc: "بيع الأجهزة والإكسسوارات بالباركود، والفواتير والمرتجعات", badge: "كاشير", defaultChecked: true },
+    { id: "inventory", label: "المنتجات والمخزون", desc: "حالة المنتج (جديد، مستعمل، مجدد)، الضمان بالشهور، ومحتويات العلبة", badge: "مخزون", defaultChecked: true },
+    { id: "website", label: "الموقع وتتبع الصيانة", desc: "تذاكر الصيانة بمراحلها وكود متابعة للعميل، وطلبات الموقع", badge: "صيانة", defaultChecked: true },
+    { id: "helpdesk", label: "خدمات الصيانة وطلبات الخدمة", desc: "الخدمات اللي بتعرضها على الموقع وطلبات العملاء ليها", badge: "خدمات", defaultChecked: true },
+    { id: "purchases", label: "المشتريات وقطع الغيار", desc: "توريدات الموردين وقطع الغيار وفواتير الشراء", badge: "مشتريات", defaultChecked: true },
+    { id: "finance", label: "الخزينة والمالية", desc: "الخزينة والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
   ],
   retail: [
     { id: "pos", label: "نقطة بيع سريعة وباركود (Retail POS)", desc: "كاشير سريع، موازين إلكترونية، اختصارات سريعة وفواتير لحظية", badge: "كاشير", defaultChecked: true },
