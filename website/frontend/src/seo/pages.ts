@@ -73,13 +73,13 @@ const STATIC_PAGES: StaticPage[] = [
     ar: {
       title: "ميزان ERP | برنامج حسابات ومخازن وكاشير لإدارة أعمالك في مصر",
       description:
-        "ميزان منصة مصرية لإدارة الأعمال: الحسابات والمخازن والمبيعات وكاشير يعمل بدون إنترنت والموارد البشرية في نظام واحد، على السحابة أو على أجهزتك. جرّبه مجانًا 14 يومًا.",
+        "ميزان منصة مصرية لإدارة الأعمال: الحسابات والمخازن والمبيعات والكاشير والموارد البشرية في نظام واحد، على السحابة أو على أجهزتك. جرّبه مجانًا 14 يومًا.",
       crumb: "الرئيسية",
     },
     en: {
       title: "Mizan ERP | Accounting, Inventory and POS Software for Egypt",
       description:
-        "Egyptian business software: accounting, inventory, sales, an offline-ready POS and HR in one system, in the cloud or on your own computers. Free for 14 days.",
+        "Egyptian business software: accounting, inventory, sales, a POS and HR in one system, in the cloud or on your own computers. Free for 14 days.",
       crumb: "Home",
     },
     extra: (lang, url) => [ld.softwareApplication(lang, SITE_URL, paidPlans), ld.faqPage(url, lang, HOME_FAQS)],
@@ -126,13 +126,13 @@ const STATIC_PAGES: StaticPage[] = [
     ar: {
       title: "إدارة المخازن والمستودعات في ميزان | ميزان ERP",
       description:
-        "تابع أرصدة الأصناف في كل مستودع لحظيًا، مع تنبيهات النواقص وتواريخ الصلاحية والتحويل بين الفروع في برنامج ميزان.",
+        "تابع أرصدة الأصناف في كل مستودع لحظيًا، مع تنبيهات النواقص والتحويل بين الفروع في برنامج ميزان.",
       crumb: "إدارة المخزون",
     },
     en: {
       title: "Inventory and Warehouse Management in Mizan",
       description:
-        "Live stock levels in every warehouse, low-stock alerts, expiry dates and transfers between branches, in Mizan.",
+        "Live stock levels in every warehouse, low-stock alerts and transfers between branches, in Mizan.",
       crumb: "Inventory",
     },
   },
@@ -237,7 +237,7 @@ const STATIC_PAGES: StaticPage[] = [
     module: `${M}/BlogPage.tsx`,
     ar: {
       title: "مدونة ميزان | مقالات عن الأنظمة والكاشير والمحاسبة",
-      description: "مقالات من فريق ميزان عن بناء أنظمة إدارة الأعمال: الكاشير بدون إنترنت، عزل بيانات المنشآت، والأنظمة المعيارية.",
+      description: "مقالات من فريق ميزان عن بناء أنظمة إدارة الأعمال: عزل بيانات المنشآت، والأنظمة المعيارية.",
       crumb: "المدونة",
     },
   },

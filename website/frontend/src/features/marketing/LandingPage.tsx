@@ -75,11 +75,11 @@ export default function LandingPage() {
       id: "sales",
       titleEn: "Sales & POS Terminal",
       titleAr: "المبيعات ونقاط البيع السريعة",
-      descEn: "Fast barcode checkout, invoice printing, split payments and held bills. If the internet drops at checkout, the sale is kept on the device and sent when it's back.",
-      descAr: "بيع سريع بالباركود، طباعة الفاتورة، الدفع بأكثر من طريقة، وتعليق الفواتير. وإذا انقطع الإنترنت عند الدفع تُحفظ الفاتورة على الجهاز وتُرسل عند عودته.",
+      descEn: "Fast barcode checkout, invoice printing, split payments and held bills.",
+      descAr: "بيع سريع بالباركود، طباعة الفاتورة، الدفع بأكثر من طريقة، وتعليق الفواتير.",
       icon: Zap,
-      statsEn: "Sales kept when offline",
-      statsAr: "الفاتورة لا تضيع عند انقطاع النت",
+      statsEn: "Split payments",
+      statsAr: "الدفع بأكثر من طريقة",
     },
     {
       id: "inventory",
@@ -549,7 +549,7 @@ export default function LandingPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Check className="h-4 w-4 text-[#27835C] shrink-0" />
-                        <span>{isAr ? "بالعربية، والشاشات الأساسية بالإنجليزية أيضًا" : "In Arabic, with the main screens in English too"}</span>
+                        <span>{isAr ? "بالعربية، والإنجليزية قيد الإضافة" : "In Arabic; English is in progress"}</span>
                       </div>
                     </div>
                   </div>

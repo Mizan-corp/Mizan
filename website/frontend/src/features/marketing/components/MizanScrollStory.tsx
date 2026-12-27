@@ -47,8 +47,8 @@ export function MizanScrollStory() {
         "يمرر الكاشير الباركود، فتصدر الفاتورة، وتنتقل العملية فوراً لكافة أقسام المنظومة.",
       descEn:
         "The cashier scans the barcode, the invoice is issued, and the sale flows straight into every other module.",
-      metricLabelAr: "الفاتورة تُحفظ عند انقطاع النت",
-      metricLabelEn: "Sales kept when offline",
+      metricLabelAr: "الدفع بأكثر من طريقة",
+      metricLabelEn: "Split payments",
       metricVal: "✓",
       icon: ShoppingCart,
       renderVisual: (ar) => (

@@ -481,8 +481,8 @@ export default function FeatureDetailPage() {
               </h2>
               <p className="text-xs sm:text-sm text-[#E7D6C1] leading-relaxed">
                 {isAr
-                  ? "ابدأ اليوم تجربة ميزان المجانية وشاهد المخزون يتحدّث مع كل بيعة، وتنبيهات إعادة الطلب، وفواتير تُحفظ عند انقطاع الإنترنت."
-                  : "Start your free trial: stock that follows every sale, reorder alerts, and sales kept when the internet drops."}
+                  ? "ابدأ اليوم تجربة ميزان المجانية وشاهد المخزون يتحدّث مع كل بيعة، وتنبيهات إعادة الطلب."
+                  : "Start your free trial: stock that follows every sale, and reorder alerts."}
               </p>
               <div className="pt-2 flex flex-wrap justify-center gap-4">
                 <Button

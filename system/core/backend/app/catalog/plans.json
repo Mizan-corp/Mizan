@@ -156,10 +156,6 @@
   ],
   "comparison": [
     {
-      "label": { "ar": "حفظ الفواتير عند انقطاع الإنترنت", "en": "Sales kept when the internet drops" },
-      "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
-    },
-    {
       "label": { "ar": "عزل بيانات كل منشأة (RLS)", "en": "Each business's data isolated (RLS)" },
       "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
     },

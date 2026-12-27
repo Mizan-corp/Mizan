@@ -52,8 +52,8 @@ export default function IndustriesPage() {
       comingSoon: false,
       titleAr: "مواد البناء والأدوات الصحية والكهرباء",
       titleEn: "Building Materials & Contracting Supplies",
-      taglineAr: "أصناف بالمتر واللفة والشيكارة، وحسابات الموردين، وتسجيل الهالك والتوالف.",
-      taglineEn: "Items sold by the metre, coil or bag, supplier accounts, and scrap write-offs.",
+      taglineAr: "حسابات الموردين، وتسجيل الهالك والتوالف.",
+      taglineEn: "Supplier accounts, and scrap write-offs.",
       descAr: "حل متخصص لشركات وتجار الأسمنت، السيراميك، الأدوات الصحية، السباكة، والأسلاك والإنارة. يتابع آلاف الأصناف وأرصدتها في كل مخزن، والبيع الآجل لعملائك من المقاولين.",
       descEn: "For building materials, hardware, plumbing and electrical merchants: thousands of items with their stock in every warehouse, and selling on credit to contractors.",
       featuresAr: [

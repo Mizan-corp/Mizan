@@ -7,9 +7,9 @@ import type { Faq } from "@/features/billing/pricingFaqs";
 export const HOME_FAQS: Faq[] = [
   {
     qEn: "Can the cashier keep selling when the internet goes down?",
-    qAr: "كيف يضمن ميزان استمرار البيع عند انقطاع كابل الإنترنت؟",
-    aEn: "Yes, for sales already on the till. If the connection drops at checkout, the sale is kept on the device and sent automatically when it's back, never twice. If your internet is often unreliable, Mizan can run entirely on one computer or on your shop's local network, with no internet at all.",
-    aAr: "إذا انقطع الإنترنت عند الدفع، تُحفظ الفاتورة على الجهاز وتُرسل تلقائيًا فور عودة الاتصال، دون أن تتكرر. وإذا كان الإنترنت عندك غير مستقر دائمًا، يمكن تشغيل ميزان بالكامل على جهاز واحد أو على شبكة المحل بدون إنترنت.",
+    qAr: "هل يستمر البيع عند انقطاع الإنترنت؟",
+    aEn: "In the cloud, no: the till needs the internet. If yours is often unreliable, Mizan can run entirely on one computer or on your shop's local network, with no internet at all.",
+    aAr: "على السحابة لا: الكاشير يحتاج إلى الإنترنت. وإذا كان الإنترنت عندك غير مستقر، يمكن تشغيل ميزان بالكامل على جهاز واحد أو على شبكة المحل بدون إنترنت.",
   },
   {
     qEn: "Does Mizan work with the printers and barcode scanners I already have?",

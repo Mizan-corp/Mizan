@@ -65,8 +65,8 @@ export default function BlogPage() {
 
             <p className="mx-auto max-w-2xl text-base text-[#77716E] font-body leading-relaxed">
               {isAr
-                ? "شروحات عن عزل بيانات المنشآت في PostgreSQL، والكاشير عند انقطاع الإنترنت، والأنظمة المعيارية."
-                : "Articles on keeping each business's data apart, the till when the internet drops, and modular ERP."}
+                ? "شروحات عن عزل بيانات المنشآت في PostgreSQL، والأنظمة المعيارية."
+                : "Articles on keeping each business's data apart, and modular ERP."}
             </p>
           </div>
 
