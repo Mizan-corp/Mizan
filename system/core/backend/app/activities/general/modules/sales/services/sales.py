@@ -290,7 +290,8 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
                 db.add(SaleItem(sale_id=sale_id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
                                 unit_cost=item.unit_cost, discount=item.discount))
             await db.flush()
-        rows = (await db.execute(text("SELECT qty, unit_price, discount FROM sale_items WHERE sale_id = :id"), {"id": sale_id})).all()
+        rows = (await db.execute(text("SELECT qty, unit_price, discount FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
+                                 {"tid": bound_tenant_id(), "id": sale_id})).all()
         gross = sum((Decimal(r.qty) * Decimal(r.unit_price) for r in rows), Decimal("0"))
         line_discounts = sum((Decimal(r.discount or 0) for r in rows), Decimal("0"))
         invoice_discount = data.discount_amount if "discount_amount" in sent else Decimal(row.discount_amount or 0)
@@ -685,9 +686,9 @@ async def _payment_lines(db, sale: Sale) -> list[tuple[str, Decimal, uuid.UUID |
     """How a sale was paid: (method, amount, wallet_id, safe_id) from its sale_payments lines, or,
     for sales from before those were kept, what the sale's own fields say."""
     rows = (await db.execute(text(
-        "SELECT method, wallet_id, safe_id, SUM(amount) AS amt FROM sale_payments WHERE sale_id = :sid "
-        "GROUP BY method, wallet_id, safe_id ORDER BY method"
-    ), {"sid": sale.id})).all()
+        "SELECT method, wallet_id, safe_id, SUM(amount) AS amt FROM sale_payments "
+        "WHERE tenant_id = :tid AND sale_id = :sid GROUP BY method, wallet_id, safe_id ORDER BY method"
+    ), {"tid": bound_tenant_id(), "sid": sale.id})).all()
     lines = [(r.method, _d(r.amt), r.wallet_id, r.safe_id) for r in rows if _d(r.amt) > 0]
     if lines:
         return lines
@@ -704,17 +705,17 @@ async def _payment_lines(db, sale: Sale) -> list[tuple[str, Decimal, uuid.UUID |
 async def _returned_qty(db, sale_id) -> dict[str, Decimal]:
     rows = (await db.execute(text(
         "SELECT si.product_id, SUM(si.qty) AS qty FROM sale_items si JOIN sales r ON r.id = si.sale_id "
-        "WHERE r.return_of = :sid AND r.status = 'returned' GROUP BY si.product_id"
-    ), {"sid": sale_id})).all()
+        "WHERE si.tenant_id = :tid AND r.return_of = :sid AND r.status = 'returned' GROUP BY si.product_id"
+    ), {"tid": bound_tenant_id(), "sid": sale_id})).all()
     return {str(r.product_id): _d(r.qty) for r in rows}
 
 
 async def _refunded(db, sale_id) -> dict[tuple, Decimal]:
     rows = (await db.execute(text(
         "SELECT sp.method, sp.wallet_id, SUM(sp.amount) AS amt FROM sale_payments sp "
-        "JOIN sales r ON r.id = sp.sale_id WHERE r.return_of = :sid AND r.status = 'returned' "
-        "GROUP BY sp.method, sp.wallet_id"
-    ), {"sid": sale_id})).all()
+        "JOIN sales r ON r.id = sp.sale_id "
+        "WHERE sp.tenant_id = :tid AND r.return_of = :sid AND r.status = 'returned' GROUP BY sp.method, sp.wallet_id"
+    ), {"tid": bound_tenant_id(), "sid": sale_id})).all()
     return {(r.method, r.wallet_id): _d(r.amt) for r in rows}
 
 

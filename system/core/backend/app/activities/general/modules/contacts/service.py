@@ -13,6 +13,7 @@ from app.activities.general.modules.contacts.models.customer_payment import Cust
 from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.sales.models.sale import Sale
 from app.platform.audit.service import log as audit_log
+from app.platform.tenancy.context import bound_tenant_id
 
 CUSTOMER_NOT_FOUND = "العميل غير موجود"
 
@@ -165,10 +166,10 @@ async def adjust_balance(db: AsyncSession, customer_id: uuid.UUID, new_balance: 
 async def has_transactions(db: AsyncSession, customer_id: uuid.UUID) -> bool:
     """Whether the customer has any sales, payments or balance adjustments."""
     return bool((await db.execute(text("""
-        SELECT EXISTS (SELECT 1 FROM sales WHERE customer_id = :id)
-            OR EXISTS (SELECT 1 FROM customer_payments WHERE customer_id = :id)
-            OR EXISTS (SELECT 1 FROM customer_adjustments WHERE customer_id = :id)
-    """), {"id": customer_id})).scalar())
+        SELECT EXISTS (SELECT 1 FROM sales WHERE tenant_id = :tid AND customer_id = :id)
+            OR EXISTS (SELECT 1 FROM customer_payments WHERE tenant_id = :tid AND customer_id = :id)
+            OR EXISTS (SELECT 1 FROM customer_adjustments WHERE tenant_id = :tid AND customer_id = :id)
+    """), {"tid": bound_tenant_id(), "id": customer_id})).scalar())
 
 
 ALREADY_REVERSED = "هذه الدفعة عُكست من قبل"
@@ -186,7 +187,8 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
         raise HTTPException(404, "الدفعة غير موجودة")
     if paid.amount is None or Decimal(str(paid.amount)) <= 0 or paid.reverses_id is not None:
         raise HTTPException(409, "هذه حركة عكس، لا تُعكس")
-    if await db.scalar(text("SELECT 1 FROM customer_payments WHERE reverses_id = :id"), {"id": payment_id}):
+    if await db.scalar(text("SELECT 1 FROM customer_payments WHERE tenant_id = :tid AND reverses_id = :id"),
+                       {"tid": bound_tenant_id(), "id": payment_id}):
         raise HTTPException(409, ALREADY_REVERSED)
     if paid.shift_id is not None:
         raise HTTPException(409, "استُلمت هذه الدفعة في درج وردية: ألغِ حركة الدرج من شاشة الوردية")
@@ -223,7 +225,8 @@ async def reverse_drawer_receipt(db: AsyncSession, payment_id: uuid.UUID, user_i
     paid = (await db.execute(select(CustomerPayment).where(CustomerPayment.id == payment_id).with_for_update())).scalar_one_or_none()
     if paid is None or paid.amount is None or Decimal(str(paid.amount)) <= 0 or paid.reverses_id is not None:
         return None
-    if await db.scalar(text("SELECT 1 FROM customer_payments WHERE reverses_id = :id"), {"id": payment_id}):
+    if await db.scalar(text("SELECT 1 FROM customer_payments WHERE tenant_id = :tid AND reverses_id = :id"),
+                       {"tid": bound_tenant_id(), "id": payment_id}):
         raise HTTPException(409, ALREADY_REVERSED)
     customer = (await db.execute(select(Customer).where(Customer.id == paid.customer_id).with_for_update())).scalar_one()
     amount = Decimal(str(paid.amount))
@@ -259,17 +262,17 @@ STATEMENT = """
                            WHERE si.sale_id = s.id) it ON true
         CROSS JOIN LATERAL (SELECT COALESCE(cr.amount, CASE WHEN cr.n = 0 AND COALESCE(s.is_credit, false)
                                    THEN COALESCE(it.lines, 0) - COALESCE(s.discount_amount, 0) ELSE 0 END) AS amount) d
-        WHERE s.customer_id = :cid AND d.amount > 0
+        WHERE s.tenant_id = :tid AND s.customer_id = :cid AND d.amount > 0
           AND ((s.status = 'confirmed' AND s.return_of IS NULL) OR (s.status = 'returned' AND s.return_of IS NOT NULL))
         UNION ALL
         SELECT p.id, p.created_at, CASE WHEN p.amount < 0 THEN 'payment_reversal' ELSE 'payment' END,
                (ROW_NUMBER() OVER (ORDER BY p.created_at, p.id))::text, p.note, p.method, p.sale_id, NULL, ABS(p.amount), -p.amount,
                (p.amount > 0 AND p.shift_id IS NULL AND (p.safe_id IS NOT NULL OR p.wallet_id IS NOT NULL)
                 AND NOT EXISTS (SELECT 1 FROM customer_payments r WHERE r.reverses_id = p.id))
-        FROM customer_payments p WHERE p.customer_id = :cid
+        FROM customer_payments p WHERE p.tenant_id = :tid AND p.customer_id = :cid
         UNION ALL
         SELECT a.id, a.created_at, a.kind, (ROW_NUMBER() OVER (ORDER BY a.created_at, a.id))::text, a.note, NULL, NULL, NULL, a.amount, a.amount, false
-        FROM customer_adjustments a WHERE a.customer_id = :cid
+        FROM customer_adjustments a WHERE a.tenant_id = :tid AND a.customer_id = :cid
     )
 """
 
@@ -284,12 +287,13 @@ async def _customer(db: AsyncSession, customer_id: uuid.UUID) -> Customer:
 async def statement(db: AsyncSession, customer_id: uuid.UUID, page: int, page_size: int, newest_first: bool = False) -> dict:
     """One page of the statement, with the balance after each line (over the whole statement)."""
     await _customer(db, customer_id)
-    total = (await db.execute(text(STATEMENT + "SELECT COUNT(*) FROM lines"), {"cid": customer_id})).scalar_one()
+    total = (await db.execute(text(STATEMENT + "SELECT COUNT(*) FROM lines"),
+                              {"tid": bound_tenant_id(), "cid": customer_id})).scalar_one()
     order = "DESC" if newest_first else "ASC"
     rows = (await db.execute(text(STATEMENT + f"""
         SELECT l.*, SUM(l.signed) OVER (ORDER BY l.at, l.id) AS balance FROM lines l
         ORDER BY l.at {order}, l.id {order} LIMIT :lim OFFSET :off
-    """), {"cid": customer_id, "lim": page_size, "off": (page - 1) * page_size})).mappings().all()
+    """), {"tid": bound_tenant_id(), "cid": customer_id, "lim": page_size, "off": (page - 1) * page_size})).mappings().all()
     items = [{"id": str(r["id"]), "type": r["type"], "ref": r["ref"], "note": r["note"], "method": r["method"],
               "sale_id": str(r["sale_id"]) if r["sale_id"] else None, "date": r["at"].isoformat(),
               "amount": float(r["amount"]), "debit": float(r["signed"]) if r["signed"] > 0 else 0.0,
@@ -310,7 +314,7 @@ async def account(db: AsyncSession, customer_id: uuid.UUID) -> dict:
                COALESCE(SUM(signed) FILTER (WHERE type IN ('opening', 'adjustment')), 0) AS total_adjustments,
                COALESCE(SUM(signed), 0) AS balance_due
         FROM lines
-    """), {"cid": customer_id})).mappings().one()
+    """), {"tid": bound_tenant_id(), "cid": customer_id})).mappings().one()
     return {
         "customer_id": str(customer_id),
         "customer_name": c.name,

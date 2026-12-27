@@ -20,18 +20,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of
 from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.platform.tenancy.context import bound_tenant_id
 
 
 async def _payments(db: AsyncSession, sale_id) -> list:
     return (await db.execute(text(
-        "SELECT method, wallet_id, safe_id, SUM(amount) AS amount FROM sale_payments WHERE sale_id = :id "
-        "GROUP BY method, wallet_id, safe_id ORDER BY method"), {"id": sale_id})).all()
+        "SELECT method, wallet_id, safe_id, SUM(amount) AS amount FROM sale_payments "
+        "WHERE tenant_id = :tid AND sale_id = :id "
+        "GROUP BY method, wallet_id, safe_id ORDER BY method"), {"tid": bound_tenant_id(), "id": sale_id})).all()
 
 
 async def _cost(db: AsyncSession, sale_id) -> Decimal:
     return Decimal(str(await db.scalar(text(
-        "SELECT COALESCE(SUM(qty * COALESCE(unit_cost, 0)), 0) FROM sale_items WHERE sale_id = :id"),
-        {"id": sale_id}) or 0)).quantize(Decimal("0.01"))
+        "SELECT COALESCE(SUM(qty * COALESCE(unit_cost, 0)), 0) FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
+        {"tid": bound_tenant_id(), "id": sale_id}) or 0)).quantize(Decimal("0.01"))
 
 
 async def _money_lines(db, tid, doc, payments, *, debit: bool) -> tuple[list, Decimal]:

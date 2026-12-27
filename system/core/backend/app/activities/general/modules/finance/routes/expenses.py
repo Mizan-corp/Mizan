@@ -14,6 +14,7 @@ from app.platform.tenancy import clock
 from app.activities.general.modules.finance.schemas.expense import ExpenseStatus, ExpenseApprove, ExpenseCancel, ExpenseCreate, ExpenseUpdate, ExpenseVendorCreate, ExpenseVendorUpdate
 from app.activities.general.modules.finance.services import expenses as expenses_service
 from app.activities.general.modules.finance.services.access import branch_scope
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(tags=["expenses"])
 
@@ -51,13 +52,13 @@ def _branch_filter(branches: list[uuid.UUID] | None, where_parts: list[str], par
 async def list_vendors(search: Annotated[str | None, Query(max_length=128)] = None, include_inactive: bool = False,
                        db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
     where = ["(:all OR v.is_active IS NOT FALSE)"]
-    params: dict = {"all": include_inactive}
+    params: dict = {"tid": bound_tenant_id(), "all": include_inactive}
     if search:
         where.append("(v.name ILIKE :s OR v.phone ILIKE :s)")
         params["s"] = f"%{search}%"
     rows = await db.execute(sqlt(f"""
         SELECT v.*, (SELECT COUNT(*) FROM expenses e WHERE e.vendor_id = v.id) as expense_count
-        FROM expense_vendors v WHERE {' AND '.join(where)}
+        FROM expense_vendors v WHERE v.tenant_id = :tid AND {' AND '.join(where)}
         ORDER BY v.name
     """), params)
     return [dict(r._mapping) for r in rows.fetchall()]
@@ -116,7 +117,7 @@ async def list_expenses(
     if date_from and date_to and date_from > date_to:
         raise HTTPException(400, "تاريخ البداية بعد تاريخ النهاية")
     branches = await branch_scope(db, current_user, warehouse_id)
-    params: dict = {}
+    params: dict = {"tid": bound_tenant_id()}
     where_parts = ["1=1"]
     if search:
         where_parts.append("(e.description ILIKE :s OR v.name ILIKE :s)")
@@ -146,7 +147,10 @@ async def list_expenses(
         params["rec"] = recurring
     where = " AND ".join(where_parts)
     offset = (page - 1) * page_size
-    count = await db.execute(sqlt(f"SELECT COUNT(*) FROM expenses e LEFT JOIN expense_vendors v ON v.id = e.vendor_id WHERE {where}"), params)
+    count = await db.execute(sqlt(f"""
+        SELECT COUNT(*) FROM expenses e LEFT JOIN expense_vendors v ON v.id = e.vendor_id
+        WHERE e.tenant_id = :tid AND {where}
+    """), params)
     total = count.scalar()
     rows = await db.execute(sqlt(f"""
         SELECT e.*, v.name as vendor_name, fc.name as category_name, w.name as warehouse_name,
@@ -156,7 +160,7 @@ async def list_expenses(
         LEFT JOIN financial_categories fc ON fc.id = e.category_id
         LEFT JOIN warehouses w ON w.id = e.warehouse_id
         LEFT JOIN users u ON u.id = e.created_by
-        WHERE {where}
+        WHERE e.tenant_id = :tid AND {where}
         ORDER BY e.date DESC, e.created_at DESC
         LIMIT :lim OFFSET :off
     """), {**params, "lim": page_size, "off": offset})
@@ -273,7 +277,7 @@ async def expense_summary(
     if date_from and date_to and date_from > date_to:
         raise HTTPException(400, "تاريخ البداية بعد تاريخ النهاية")
     branches = await branch_scope(db, current_user, warehouse_id)
-    params: dict = {}
+    params: dict = {"tid": bound_tenant_id()}
     where_parts = ["e.status = 'approved'"]
     if date_from:
         where_parts.append("e.date >= :df")
@@ -293,14 +297,14 @@ async def expense_summary(
             COUNT(*) as count,
             COUNT(*) FILTER (WHERE e.is_recurring) as recurring_count,
             COALESCE(SUM(e.amount) FILTER (WHERE e.is_recurring), 0) as recurring_total
-        FROM expenses e WHERE {where}
+        FROM expenses e WHERE e.tenant_id = :tid AND {where}
     """), params)
     summary = dict(r.mappings().first())
 
     cats = await db.execute(sqlt(f"""
         SELECT fc.name, fc.color, SUM(e.amount) as total, COUNT(*) as count
         FROM expenses e JOIN financial_categories fc ON fc.id = e.category_id
-        WHERE {where}
+        WHERE e.tenant_id = :tid AND {where}
         GROUP BY fc.name, fc.color ORDER BY total DESC
     """), params)
     summary["by_category"] = [dict(r._mapping) for r in cats.fetchall()]

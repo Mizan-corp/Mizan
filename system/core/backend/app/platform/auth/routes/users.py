@@ -12,6 +12,7 @@ from app.dependencies import get_current_user, require_perm
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserCreate, UserOut, UserUpdate
 from app.platform.auth.services import auth as auth_service
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -19,7 +20,8 @@ router = APIRouter(prefix="/users", tags=["users"])
 @router.get("/managers")
 async def list_managers(db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
     """Any authenticated user can get the list of managers (for shift close)."""
-    rows = await db.execute(text("SELECT id, full_name FROM users WHERE is_manager = true AND is_active = true ORDER BY full_name"))
+    rows = await db.execute(text("SELECT id, full_name FROM users WHERE tenant_id = :tid AND is_manager = true "
+                                 "AND is_active = true ORDER BY full_name"), {"tid": bound_tenant_id()})
     return [{"id": str(r.id), "full_name": r.full_name} for r in rows.fetchall()]
 
 

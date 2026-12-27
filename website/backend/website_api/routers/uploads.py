@@ -175,8 +175,9 @@ async def public_upload(path: str, db: AsyncSession = Depends(get_db)):
     try:
         row = (
             await db.execute(
-                text("SELECT owner_id FROM workspace_files WHERE url = :url AND kind = :kind LIMIT 1"),
-                {"url": url, "kind": kind},
+                text("SELECT owner_id FROM workspace_files"
+                     " WHERE tenant_id = CAST(:tid AS uuid) AND url = :url AND kind = :kind LIMIT 1"),
+                {"tid": tid, "url": url, "kind": kind},
             )
         ).first()
         referenced = (

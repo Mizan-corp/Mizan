@@ -9,6 +9,7 @@ from app.db.base import get_db
 from app.dependencies import get_print_user
 from app.activities.general.modules.pos.service import compute_summary
 from app.platform.permissions.access import can
+from app.platform.tenancy.context import bound_tenant_id
 
 from . import _make_pdf, PaperSize, ar_egp, ar_num, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of, top_band, wrap
 
@@ -41,10 +42,10 @@ async def print_shift_summary(shift_id: uuid.UUID,
 
     handover_row = await db.execute(text("""
         SELECT metadata FROM archived_documents
-        WHERE doc_type = 'shift_handover'
+        WHERE tenant_id = :tid AND doc_type = 'shift_handover'
         AND ref_id = :sid
         ORDER BY created_at DESC LIMIT 1
-    """), {"sid": shift_id})
+    """), {"tid": bound_tenant_id(), "sid": shift_id})
     handover = handover_row.fetchone()
     if handover and handover[0]:
         import json as _j
@@ -57,9 +58,9 @@ async def print_shift_summary(shift_id: uuid.UUID,
                pw.name as wallet_name, dt.created_at
         FROM drawer_transactions dt
         LEFT JOIN payment_wallets pw ON pw.id = dt.wallet_id
-        WHERE dt.shift_id = :sid AND dt.type IN ('deposit','expense','withdrawal') AND dt.cancelled_at IS NULL
+        WHERE dt.tenant_id = :tid AND dt.shift_id = :sid AND dt.type IN ('deposit','expense','withdrawal') AND dt.cancelled_at IS NULL
         ORDER BY dt.created_at
-    """), {"sid": shift_id})
+    """), {"tid": bound_tenant_id(), "sid": shift_id})
     txns = [dict(r._mapping) for r in tx_rows.fetchall()]
 
     sales_rows = await db.execute(text("""
@@ -72,9 +73,9 @@ async def print_shift_summary(shift_id: uuid.UUID,
         LEFT JOIN customers c ON c.id = s.customer_id
         LEFT JOIN payment_wallets pw ON pw.id = s.wallet_id
         LEFT JOIN sale_items si ON si.sale_id = s.id
-        WHERE s.shift_id = :sid AND s.status = 'confirmed'
+        WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
         GROUP BY s.id, c.name, pw.name ORDER BY s.created_at
-    """), {"sid": shift_id})
+    """), {"tid": bound_tenant_id(), "sid": shift_id})
     sales = [dict(r._mapping) for r in sales_rows.fetchall()]
 
     if sales:
@@ -83,9 +84,9 @@ async def print_shift_summary(shift_id: uuid.UUID,
             SELECT si.sale_id, p.name as product_name, p.unit, si.qty, si.unit_price,
                    (si.qty * si.unit_price - si.discount) as line_total
             FROM sale_items si JOIN products p ON p.id = si.product_id
-            WHERE si.sale_id = ANY(:sale_ids)
+            WHERE si.tenant_id = :tid AND si.sale_id = ANY(:sale_ids)
             ORDER BY si.id
-        """), {"sale_ids": sale_ids})
+        """), {"tid": bound_tenant_id(), "sale_ids": sale_ids})
         items_by_sale: dict = {}
         for r in items_rows.fetchall():
             d = dict(r._mapping)
@@ -98,9 +99,9 @@ async def print_shift_summary(shift_id: uuid.UUID,
         SELECT s.invoice_number, s.created_at,
                COALESCE(NULLIF(MAX(s.net_total), 0), SUM(si.qty * si.unit_price), 0) as total
         FROM sales s LEFT JOIN sale_items si ON si.sale_id = s.id
-        WHERE s.shift_id = :sid AND s.status = 'returned'
+        WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'returned'
         GROUP BY s.id ORDER BY s.created_at
-    """), {"sid": shift_id})
+    """), {"tid": bound_tenant_id(), "sid": shift_id})
     returns = [dict(r._mapping) for r in ret_rows.fetchall()]
 
     wallet_totals: dict = {}

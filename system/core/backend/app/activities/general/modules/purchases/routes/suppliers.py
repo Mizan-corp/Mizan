@@ -62,10 +62,9 @@ def _filters(type: str | None, include_inactive: bool, search: str | None,
     """The list's filter. `inactive_with_balance`: only stopped suppliers whose account is not
     settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
     if inactive_with_balance:
-        where = "WHERE NOT is_active AND balance <> 0"
+        where = "NOT is_active AND balance <> 0"
     else:
-        where = "WHERE true" if include_inactive else "WHERE is_active=true"
-    where = where.replace("WHERE ", "WHERE tenant_id = :tid AND ", 1)
+        where = "true" if include_inactive else "is_active=true"
     params: dict = {"tid": bound_tenant_id()}
     if type:
         where += " AND type=:type"
@@ -87,8 +86,9 @@ async def list_suppliers(type: SupplierType | None = None, include_inactive: boo
     from app.framework.fields import masker
 
     where, params = _filters(type, include_inactive, search, inactive_with_balance)
-    total = (await db.execute(text(f"SELECT COUNT(*) FROM suppliers {where}"), params)).scalar()
-    r = await db.execute(text(f"SELECT * FROM suppliers {where} ORDER BY name OFFSET :offset LIMIT :limit"), {**params, "offset": (page - 1) * page_size, "limit": page_size})
+    total = (await db.execute(text(f"SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}"), params)).scalar()
+    r = await db.execute(text(f"SELECT * FROM suppliers WHERE tenant_id = :tid AND {where} ORDER BY name OFFSET :offset LIMIT :limit"),
+                         {**params, "offset": (page - 1) * page_size, "limit": page_size})
     mask = await masker(db, "supplier", user)
     items = [{**row._mapping, "extra": mask(row._mapping["extra"])} for row in r.fetchall()]
     return Page(items=items, total=total, page=page, size=page_size, pages=-( -total // page_size))
@@ -108,13 +108,13 @@ async def suppliers_summary(type: SupplierType | None = None, include_inactive: 
     where, params = _filters(type, include_inactive, search)
     everyone, _ = _filters(type, True, search)
     row = (await db.execute(text(f"""
-        SELECT (SELECT COUNT(*) FROM suppliers {where}) AS total,
+        SELECT (SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}) AS total,
                COUNT(*) FILTER (WHERE balance > 0) AS due_count,
                COALESCE(SUM(balance) FILTER (WHERE balance > 0), 0) AS total_payables,
                COUNT(*) FILTER (WHERE balance <= 0 AND (is_active OR :all)) AS settled_count,
                COUNT(*) FILTER (WHERE NOT is_active AND balance <> 0) AS inactive_with_balance,
                COALESCE(SUM(balance) FILTER (WHERE NOT is_active AND balance <> 0), 0) AS inactive_balance
-        FROM suppliers {everyone}
+        FROM suppliers WHERE tenant_id = :tid AND {everyone}
     """), {**params, "all": include_inactive})).mappings().one()  # noqa: S608
     return dict(row)
 
@@ -148,9 +148,9 @@ async def update_supplier(sid: uuid.UUID, data: SupplierIn, db: AsyncSession = D
 async def delete_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):
     """A supplier with purchases or account movements is never deleted (ADR-014 D4): deactivate it."""
     used = await db.scalar(text("""
-        SELECT EXISTS (SELECT 1 FROM purchase_orders WHERE supplier_id = :id)
-            OR EXISTS (SELECT 1 FROM supplier_transactions WHERE supplier_id = :id)
-    """), {"id": sid})
+        SELECT EXISTS (SELECT 1 FROM purchase_orders WHERE tenant_id = :tid AND supplier_id = :id)
+            OR EXISTS (SELECT 1 FROM supplier_transactions WHERE tenant_id = :tid AND supplier_id = :id)
+    """), {"tid": bound_tenant_id(), "id": sid})
     if used:
         raise HTTPException(409, "لا يمكن حذف مورد له مشتريات أو حركات حساب. يمكنك إيقافه بدلًا من ذلك")
     # Soft-delete, as before: supplier prices and history may still refer to it.

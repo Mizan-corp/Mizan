@@ -109,7 +109,7 @@ def as_uuid(value) -> uuid.UUID | None:
 async def get_settings(db):
     import json as _json
     from sqlalchemy import text
-    rows = await db.execute(text("SELECT key, value FROM store_settings"))
+    rows = await db.execute(text("SELECT key, value FROM store_settings WHERE tenant_id = :tid"), {"tid": bound_tenant_id()})
     out = {}
     for r in rows.fetchall():
         try:
@@ -398,3 +398,4 @@ from . import purchase  # noqa: F401
 from . import archive  # noqa: F401
 from . import inventory  # noqa: F401
 from . import shift  # noqa: F401
+from app.platform.tenancy.context import bound_tenant_id

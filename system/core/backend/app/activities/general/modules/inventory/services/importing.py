@@ -251,7 +251,8 @@ class ProductImporter:
 
     async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> _Ctx:
         products = (await db.execute(text(
-            "SELECT id, name, barcode, slug, cost_price, avg_cost, stock_status FROM products WHERE is_active"))).mappings().all()
+            "SELECT id, name, barcode, slug, cost_price, avg_cost, stock_status "
+            "FROM products WHERE tenant_id = :tid AND is_active"), {"tid": bound_tenant_id()})).mappings().all()
         by_barcode: dict[str, tuple] = {}
         by_name: dict[str, list] = {}
         info: dict[uuid.UUID, dict] = {}
@@ -271,7 +272,8 @@ class ProductImporter:
         for sid, cid, name in subs:
             sub_by_name.setdefault(normalize_name(name), []).append((sid, cid))
         moved = {(r[0], r[1]) for r in (await db.execute(text(
-            "SELECT DISTINCT product_id, warehouse_id FROM stock_movements"))).all()}
+            "SELECT DISTINCT product_id, warehouse_id FROM stock_movements WHERE tenant_id = :tid"),
+            {"tid": bound_tenant_id()})).all()}
         brands = {normalize_name(n): i for i, n in (await db.execute(select(Brand.id, Brand.name))).all()}
         return _Ctx(user=user, options=options, file_name=getattr(self, "file_name", ""), warehouses=self._warehouses, fields=self._fields,
                     brands=brands, specs=getattr(self, "_specs", {}),
@@ -638,8 +640,8 @@ class ProductImporter:
         out: list[Msg] = []
         moved = (await db.execute(text(
             "SELECT DISTINCT p.name FROM stock_movements m JOIN products p ON p.id = m.product_id "
-            "WHERE m.product_id = ANY(:pids) AND m.id <> ALL(:mids) AND m.created_at >= :since ORDER BY p.name LIMIT 6"),
-            {"pids": pids, "mids": mids, "since": since})).scalars().all()
+            "WHERE m.tenant_id = :tid AND m.product_id = ANY(:pids) AND m.id <> ALL(:mids) AND m.created_at >= :since ORDER BY p.name LIMIT 6"),
+            {"tid": bound_tenant_id(), "pids": pids, "mids": mids, "since": since})).scalars().all()
         if moved:
             out.append(Msg(f"أصناف من الاستيراد ليها حركات بعده (بيع أو شراء أو تسوية أو تحويل): {_names(moved)}",
                            f"Products from the import have movements since (a sale, purchase, adjustment or transfer): {_names(moved, ', ')}"))

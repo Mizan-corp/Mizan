@@ -20,6 +20,7 @@ from app.core.ratelimit import RateLimiter
 from app.db.base import get_db
 from app.platform.community import service
 from app.platform.community.models import CommunityModule
+from app.platform.tenancy.context import bound_tenant_id
 
 ext = APIRouter(prefix="/ext/v1", tags=["Extension API v1"])
 ext_limiter = RateLimiter(max_requests=240, window_seconds=60)
@@ -60,7 +61,7 @@ async def installation(request: Request, db: AsyncSession = Depends(get_db), _=D
 
 
 def _page(limit: int, offset: int) -> dict:
-    return {"limit": limit, "offset": offset}
+    return {"tid": bound_tenant_id(), "limit": limit, "offset": offset}
 
 
 async def _list(db: AsyncSession, sql: str, count_sql: str, params: dict) -> dict:
@@ -151,10 +152,10 @@ Offset = Query(0, ge=0)
 async def customers(q: str | None = None, limit: int = Limit, offset: int = Offset,
                     inst: Installation = Depends(installation), db: AsyncSession = Depends(get_db)):
     inst.need("customers:read")
-    where = "WHERE name ILIKE :q OR phone ILIKE :q" if q else ""
+    where = "(name ILIKE :q OR phone ILIKE :q)" if q else "true"
     params = {**_page(limit, offset), "q": f"%{q}%"}
-    return await _list(db, f"SELECT id, name, phone, address, balance, credit_limit, created_at FROM customers {where} "  # noqa: S608
-                           "ORDER BY created_at DESC LIMIT :limit OFFSET :offset", f"SELECT count(*) FROM customers {where}", params)  # noqa: S608
+    return await _list(db, f"SELECT id, name, phone, address, balance, credit_limit, created_at FROM customers WHERE tenant_id = :tid AND {where} "  # noqa: S608
+                           "ORDER BY created_at DESC LIMIT :limit OFFSET :offset", f"SELECT count(*) FROM customers WHERE tenant_id = :tid AND {where}", params)  # noqa: S608
 
 
 class NewCustomer(BaseModel):
@@ -180,29 +181,30 @@ async def create_customer(data: NewCustomer, inst: Installation = Depends(instal
 async def suppliers(limit: int = Limit, offset: int = Offset, inst: Installation = Depends(installation),
                     db: AsyncSession = Depends(get_db)):
     inst.need("suppliers:read")
-    return await _list(db, "SELECT id, name, phone, address, balance, is_active FROM suppliers ORDER BY name LIMIT :limit OFFSET :offset",
-                       "SELECT count(*) FROM suppliers", _page(limit, offset))
+    return await _list(db, "SELECT id, name, phone, address, balance, is_active FROM suppliers "
+                           "WHERE tenant_id = :tid ORDER BY name LIMIT :limit OFFSET :offset",
+                       "SELECT count(*) FROM suppliers WHERE tenant_id = :tid", _page(limit, offset))
 
 
 @ext.get("/products")
 async def products(q: str | None = None, limit: int = Limit, offset: int = Offset,
                    inst: Installation = Depends(installation), db: AsyncSession = Depends(get_db)):
     inst.need("products:read")
-    where = "WHERE is_active AND (name ILIKE :q OR code ILIKE :q OR barcode = :raw)" if q else "WHERE is_active"
+    where = "is_active AND (name ILIKE :q OR code ILIKE :q OR barcode = :raw)" if q else "is_active"
     params = {**_page(limit, offset), "q": f"%{q}%", "raw": q}
     return await _list(db, "SELECT id, code, barcode, name, unit, retail_price, wholesale_price, updated_at "  # noqa: S608
-                           f"FROM products {where} ORDER BY name LIMIT :limit OFFSET :offset",
-                       f"SELECT count(*) FROM products {where}", params)  # noqa: S608
+                           f"FROM products WHERE tenant_id = :tid AND {where} ORDER BY name LIMIT :limit OFFSET :offset",
+                       f"SELECT count(*) FROM products WHERE tenant_id = :tid AND {where}", params)  # noqa: S608
 
 
 @ext.get("/stock")
 async def stock(product_id: uuid.UUID | None = None, limit: int = Limit, offset: int = Offset,
                 inst: Installation = Depends(installation), db: AsyncSession = Depends(get_db)):
     inst.need("stock:read")
-    where = "WHERE product_id = :p" if product_id else ""
+    where = "product_id = :p" if product_id else "true"
     params = {**_page(limit, offset), "p": product_id}
-    return await _list(db, f"SELECT product_id, warehouse_id AS branch_id, qty, updated_at FROM stock_balances {where} "  # noqa: S608
-                           "ORDER BY updated_at DESC LIMIT :limit OFFSET :offset", f"SELECT count(*) FROM stock_balances {where}", params)  # noqa: S608
+    return await _list(db, f"SELECT product_id, warehouse_id AS branch_id, qty, updated_at FROM stock_balances WHERE tenant_id = :tid AND {where} "  # noqa: S608
+                           "ORDER BY updated_at DESC LIMIT :limit OFFSET :offset", f"SELECT count(*) FROM stock_balances WHERE tenant_id = :tid AND {where}", params)  # noqa: S608
 
 
 @ext.get("/sales")
@@ -210,15 +212,16 @@ async def sales(since: str | None = None, limit: int = Limit, offset: int = Offs
                 inst: Installation = Depends(installation), db: AsyncSession = Depends(get_db)):
     """Confirmed sales, newest first; `since` (ISO time) for sales after it."""
     inst.need("sales:read")
-    where = "WHERE status <> 'draft'" + (" AND created_at > CAST(:since AS timestamptz)" if since else "")
+    where = "status <> 'draft'" + (" AND created_at > CAST(:since AS timestamptz)" if since else "")
     params = {**_page(limit, offset), "since": since}
     page = await _list(db, "SELECT id, invoice_number, customer_id, warehouse_id AS branch_id, status, total, net_total, "  # noqa: S608
-                           f"paid_amount, is_credit, created_at FROM sales {where} ORDER BY created_at DESC LIMIT :limit OFFSET :offset",
-                       f"SELECT count(*) FROM sales {where}", params)  # noqa: S608
+                           f"paid_amount, is_credit, created_at FROM sales WHERE tenant_id = :tid AND {where} ORDER BY created_at DESC LIMIT :limit OFFSET :offset",
+                       f"SELECT count(*) FROM sales WHERE tenant_id = :tid AND {where}", params)  # noqa: S608
     ids = [i["id"] for i in page["items"]]
     if ids:
         lines = (await db.execute(text("SELECT sale_id, product_id, qty, unit_price, discount FROM sale_items "
-                                       "WHERE sale_id = ANY(CAST(:ids AS uuid[]))"), {"ids": ids})).mappings().all()
+                                       "WHERE tenant_id = :tid AND sale_id = ANY(CAST(:ids AS uuid[]))"),
+                                  {"tid": bound_tenant_id(), "ids": ids})).mappings().all()
         by_sale: dict[str, list] = {}
         for ln in lines:
             item = _plain(dict(ln))
@@ -232,13 +235,15 @@ async def sales(since: str | None = None, limit: int = Limit, offset: int = Offs
 async def employees(limit: int = Limit, offset: int = Offset, inst: Installation = Depends(installation),
                     db: AsyncSession = Depends(get_db)):
     inst.need("employees:read")
-    return await _list(db, "SELECT id, emp_code, name, position, is_active FROM hr_employees ORDER BY name LIMIT :limit OFFSET :offset",
-                       "SELECT count(*) FROM hr_employees", _page(limit, offset))
+    return await _list(db, "SELECT id, emp_code, name, position, is_active FROM hr_employees "
+                           "WHERE tenant_id = :tid ORDER BY name LIMIT :limit OFFSET :offset",
+                       "SELECT count(*) FROM hr_employees WHERE tenant_id = :tid", _page(limit, offset))
 
 
 @ext.get("/branches")
 async def branches(limit: int = Limit, offset: int = Offset, inst: Installation = Depends(installation),
                    db: AsyncSession = Depends(get_db)):
     inst.need("branches:read")
-    return await _list(db, "SELECT id, code, name, is_active FROM warehouses ORDER BY name LIMIT :limit OFFSET :offset",
-                       "SELECT count(*) FROM warehouses", _page(limit, offset))
+    return await _list(db, "SELECT id, code, name, is_active FROM warehouses "
+                           "WHERE tenant_id = :tid ORDER BY name LIMIT :limit OFFSET :offset",
+                       "SELECT count(*) FROM warehouses WHERE tenant_id = :tid", _page(limit, offset))

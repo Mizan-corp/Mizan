@@ -31,9 +31,9 @@ class CustomerImporter(PartyImporter):
     noun = "العميل"
     noun_en = "Customer"
     history_sql = """
-        SELECT customer_id FROM sales WHERE customer_id = ANY(:ids)
-        UNION SELECT customer_id FROM customer_payments WHERE customer_id = ANY(:ids)
-        UNION SELECT customer_id FROM customer_adjustments WHERE customer_id = ANY(:ids)
+        SELECT customer_id FROM sales WHERE tenant_id = :tid AND customer_id = ANY(:ids)
+        UNION SELECT customer_id FROM customer_payments WHERE tenant_id = :tid AND customer_id = ANY(:ids)
+        UNION SELECT customer_id FROM customer_adjustments WHERE tenant_id = :tid AND customer_id = ANY(:ids)
     """
     balance_table = "customer_adjustments"
     balance_fk = "customer_id"

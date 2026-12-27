@@ -26,8 +26,8 @@ async def _require_employee(db: AsyncSession, employee_id) -> dict:
 async def _code_taken(db: AsyncSession, code: str | None, except_id=None) -> bool:
     if not code:
         return False
-    return (await db.execute(text("SELECT 1 FROM hr_employees WHERE emp_code = :c AND id IS DISTINCT FROM :id"),
-                             {"c": code, "id": except_id})).first() is not None
+    return (await db.execute(text("SELECT 1 FROM hr_employees WHERE tenant_id = :tid AND emp_code = :c AND id IS DISTINCT FROM :id"),
+                             {"tid": bound_tenant_id(), "c": code, "id": except_id})).first() is not None
 
 
 async def _check_shift(db: AsyncSession, shift_id: str | None) -> None:

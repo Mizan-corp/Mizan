@@ -15,6 +15,7 @@ from app.activities.general.modules.inventory.services import stock as stock_ser
 from app.activities.general.modules.inventory.services import warehouses as warehouses_service
 from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS
 from app.platform.audit.service import log as audit_log
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/stock", tags=["stock"])
 
@@ -204,7 +205,7 @@ async def list_movements(
 
     from sqlalchemy import text as sqlt
     conditions = ["1=1"]
-    params: dict = {}
+    params: dict = {"tid": bound_tenant_id()}
     if product_id:
         conditions.append("sm.product_id = :product_id")
         params["product_id"] = product_id
@@ -213,7 +214,7 @@ async def list_movements(
         params["warehouse_id"] = warehouse_id
     where_sql = " AND ".join(conditions)
 
-    count_result = await db.execute(sqlt(f"SELECT COUNT(*) FROM stock_movements sm WHERE {where_sql}"), params)
+    count_result = await db.execute(sqlt(f"SELECT COUNT(*) FROM stock_movements sm WHERE sm.tenant_id = :tid AND {where_sql}"), params)
     total = count_result.scalar_one() or 0
     pages = max(1, ceil(total / page_size))
     offset = (page - 1) * page_size
@@ -225,7 +226,7 @@ async def list_movements(
         FROM stock_movements sm
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
-        WHERE {where_sql}
+        WHERE sm.tenant_id = :tid AND {where_sql}
         ORDER BY sm.created_at DESC LIMIT :limit OFFSET :offset
     """), params)
     items = [dict(r._mapping) for r in rows.fetchall()]

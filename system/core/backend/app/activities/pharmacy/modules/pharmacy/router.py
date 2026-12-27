@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/pharmacy", tags=["Pharmacy Module"])
 
@@ -32,7 +33,7 @@ DRUG_SQL = """
            COALESCE((SELECT sum(b.qty) FROM stock_balances b WHERE b.product_id = p.id), 0) AS stock_qty,
            (SELECT min(l.expiry_date) FROM batches_lots l WHERE l.product_id = p.id AND l.qty > 0
                 AND l.expiry_date >= CURRENT_DATE) AS nearest_expiry
-    FROM products p
+    FROM products p WHERE p.tenant_id = :tid
 """
 
 
@@ -52,14 +53,14 @@ class CreateDrugRequest(BaseModel):
 async def summary(db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory", "pos"))):
     row = (await db.execute(text("""
         SELECT
-          (SELECT count(*) FROM products WHERE is_active AND extra ? 'scientific_name') AS drugs,
-          (SELECT count(*) FROM products WHERE is_active AND (extra->>'requires_prescription')::boolean) AS prescription_only,
-          (SELECT count(*) FROM products WHERE is_active AND (extra->>'is_controlled')::boolean) AS controlled,
-          (SELECT count(*) FROM batches_lots WHERE qty > 0 AND expiry_date < CURRENT_DATE) AS expired_batches,
-          (SELECT count(*) FROM batches_lots WHERE qty > 0 AND expiry_date >= CURRENT_DATE
+          (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND extra ? 'scientific_name') AS drugs,
+          (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND (extra->>'requires_prescription')::boolean) AS prescription_only,
+          (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND (extra->>'is_controlled')::boolean) AS controlled,
+          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date < CURRENT_DATE) AS expired_batches,
+          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date >= CURRENT_DATE
                 AND expiry_date <= CURRENT_DATE + 90) AS expiring_batches,
-          (SELECT count(*) FROM pharmacy_prescriptions WHERE dispensed_at >= CURRENT_DATE) AS prescriptions_today
-    """))).mappings().one()
+          (SELECT count(*) FROM pharmacy_prescriptions WHERE tenant_id = :tid AND dispensed_at >= CURRENT_DATE) AS prescriptions_today
+    """), {"tid": bound_tenant_id()})).mappings().one()
     return dict(row)
 
 
@@ -67,11 +68,11 @@ async def summary(db: AsyncSession = Depends(get_db), _=Depends(require_perm("in
 async def list_drugs(search: str | None = None, db: AsyncSession = Depends(get_db),
                      _=Depends(require_perm("inventory", "pos"))):
     """The formulary: products with drug details, their sellable stock and nearest expiry."""
-    where = "WHERE p.is_active AND (p.extra ? 'scientific_name' OR p.extra ? 'requires_prescription')"
-    params: dict = {}
+    where = " AND p.is_active AND (p.extra ? 'scientific_name' OR p.extra ? 'requires_prescription')"
+    params: dict = {"tid": bound_tenant_id()}
     if search:
         where += " AND (p.name ILIKE :s OR p.extra->>'scientific_name' ILIKE :s OR p.barcode = :b OR p.code ILIKE :s)"
-        params = {"s": f"%{search}%", "b": search}
+        params.update(s=f"%{search}%", b=search)
     rows = (await db.execute(text(DRUG_SQL + where + " ORDER BY p.name LIMIT 300"), params)).mappings().all()
     return [dict(r) for r in rows]
 
@@ -96,11 +97,11 @@ async def create_drug(data: CreateDrugRequest, db: AsyncSession = Depends(get_db
 async def _drug_subcategory(db: AsyncSession) -> uuid.UUID:
     sub = await db.scalar(text("""
         SELECT s.id FROM subcategories s JOIN categories c ON c.id = s.category_id
-        WHERE c.name = 'أدوية' ORDER BY s.name LIMIT 1
-    """))
+        WHERE s.tenant_id = :tid AND c.name = 'أدوية' ORDER BY s.name LIMIT 1
+    """), {"tid": bound_tenant_id()})
     if sub:
         return sub
-    cat = await db.scalar(text("SELECT id FROM categories WHERE name = 'أدوية'"))
+    cat = await db.scalar(text("SELECT id FROM categories WHERE tenant_id = :tid AND name = 'أدوية'"), {"tid": bound_tenant_id()})
     if not cat:
         cat = await db.scalar(text("INSERT INTO categories (id, name) VALUES (gen_random_uuid(), 'أدوية') RETURNING id"))
     return await db.scalar(text(
@@ -111,15 +112,15 @@ async def _drug_subcategory(db: AsyncSession) -> uuid.UUID:
 async def alternatives(product_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                        _=Depends(require_perm("inventory", "pos"))):
     """Other products with the same scientific name (same active ingredient), cheapest first."""
-    base = (await db.execute(text(DRUG_SQL + " WHERE p.id = :id"), {"id": product_id})).mappings().first()
+    base = (await db.execute(text(DRUG_SQL + " AND p.id = :id"), {"tid": bound_tenant_id(), "id": product_id})).mappings().first()
     if not base:
         raise HTTPException(404, "الدواء غير موجود")
     if not base["scientific_name"]:
         return {"drug": dict(base), "alternatives": []}
     rows = (await db.execute(text(DRUG_SQL + """
-        WHERE p.is_active AND p.id <> :id AND lower(p.extra->>'scientific_name') = lower(:sci)
+        AND p.is_active AND p.id <> :id AND lower(p.extra->>'scientific_name') = lower(:sci)
         ORDER BY p.retail_price
-    """), {"id": product_id, "sci": base["scientific_name"]})).mappings().all()
+    """), {"tid": bound_tenant_id(), "id": product_id, "sci": base["scientific_name"]})).mappings().all()
     return {"drug": dict(base), "alternatives": [dict(r) for r in rows]}
 
 
@@ -131,8 +132,8 @@ async def list_batches(db: AsyncSession = Depends(get_db), _=Depends(require_per
                l.warehouse_id, w.name AS warehouse_name, l.batch_number, l.expiry_date, l.qty AS quantity_on_hand,
                l.unit_cost AS purchase_cost, l.status, (l.expiry_date - CURRENT_DATE) AS days_left
         FROM batches_lots l JOIN products p ON p.id = l.product_id JOIN warehouses w ON w.id = l.warehouse_id
-        WHERE l.qty > 0 ORDER BY l.expiry_date NULLS LAST, p.name LIMIT 500
-    """))).mappings().all()
+        WHERE l.tenant_id = :tid AND l.qty > 0 ORDER BY l.expiry_date NULLS LAST, p.name LIMIT 500
+    """), {"tid": bound_tenant_id()})).mappings().all()
     return [dict(r) for r in rows]
 
 
@@ -154,8 +155,8 @@ async def list_prescriptions(limit: int = Query(200, le=1000), db: AsyncSession 
         SELECT rx.id, rx.rx_number, rx.patient_name, rx.patient_national_id, rx.doctor_name, rx.doctor_license,
                rx.total_amount, rx.status, rx.dispensed_at, rx.sale_id, s.invoice_number
         FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
-        ORDER BY rx.dispensed_at DESC LIMIT :n
-    """), {"n": limit})).mappings().all()
+        WHERE rx.tenant_id = :tid ORDER BY rx.dispensed_at DESC LIMIT :n
+    """), {"tid": bound_tenant_id(), "n": limit})).mappings().all()
     return [dict(r) for r in rows]
 
 
@@ -179,6 +180,6 @@ async def controlled_register(limit: int = Query(300, le=2000), db: AsyncSession
         LEFT JOIN products p ON p.id = c.product_id
         LEFT JOIN pharmacy_drugs d ON d.id = c.drug_id
         LEFT JOIN sales s ON s.id = c.sale_id
-        ORDER BY c.logged_at DESC LIMIT :n
-    """), {"n": limit})).mappings().all()
+        WHERE c.tenant_id = :tid ORDER BY c.logged_at DESC LIMIT :n
+    """), {"tid": bound_tenant_id(), "n": limit})).mappings().all()
     return [dict(r) for r in rows]

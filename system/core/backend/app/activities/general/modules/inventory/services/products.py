@@ -129,8 +129,8 @@ async def delete_category(db: AsyncSession, cat_id: uuid.UUID) -> None:
     # join is kept so a row written before that column existed still blocks the delete.
     count = await db.scalar(sqlt(
         "SELECT COUNT(*) FROM products p LEFT JOIN subcategories s ON s.id = p.subcategory_id "
-        "WHERE (p.category_id = :id OR s.category_id = :id) AND p.is_active = true"
-    ), {"id": cat_id})
+        "WHERE p.tenant_id = :tid AND (p.category_id = :id OR s.category_id = :id) AND p.is_active = true"
+    ), {"tid": bound_tenant_id(), "id": cat_id})
     if count and count > 0:
         raise BusinessError(f"لا يمكن حذف التصنيف — يوجد {count} منتج نشط مرتبط به")
     # Detach soft-deleted (inactive) products so FK RESTRICT doesn't block deletion: first their
@@ -201,7 +201,9 @@ async def delete_subcategory(db: AsyncSession, sub_id: uuid.UUID) -> None:
     sub = result.scalar_one_or_none()
     if not sub:
         raise NotFoundError(SUBCATEGORY_NOT_FOUND)
-    count = await db.scalar(sqlt("SELECT COUNT(*) FROM products WHERE subcategory_id = :id AND is_active = true"), {"id": sub_id})
+    count = await db.scalar(sqlt(
+        "SELECT COUNT(*) FROM products WHERE tenant_id = :tid AND subcategory_id = :id AND is_active = true"
+    ), {"tid": bound_tenant_id(), "id": sub_id})
     if count and count > 0:
         raise BusinessError(f"لا يمكن حذف التصنيف الفرعي — يوجد {count} منتج نشط مرتبط به")
     # Detach soft-deleted (inactive) products so FK RESTRICT doesn't block deletion
@@ -286,8 +288,8 @@ async def list_products(
         wh_status: dict[str, str] = {}
         if warehouse_id:
             wh_rows = (await db.execute(text(
-                "SELECT product_id, status FROM warehouse_product_status WHERE warehouse_id = :wid"
-            ), {"wid": warehouse_id})).fetchall()
+                "SELECT product_id, status FROM warehouse_product_status WHERE tenant_id = :tid AND warehouse_id = :wid"
+            ), {"tid": bound_tenant_id(), "wid": warehouse_id})).fetchall()
             wh_status = {str(r[0]): str(r[1]) for r in wh_rows}
 
         for po in items_out:
@@ -610,7 +612,7 @@ async def product_movements(
     if from_date and to_date and from_date > to_date:
         raise HTTPException(400, "تاريخ البداية بعد تاريخ النهاية")
     conditions = ["sm.product_id = :product_id"]
-    params: dict = {"product_id": product_id}
+    params: dict = {"tid": bound_tenant_id(), "product_id": product_id}
     if from_date:
         params["from_date"] = datetime.combine(from_date, time.min, tzinfo=UTC)
         conditions.append("sm.created_at >= :from_date")
@@ -618,7 +620,7 @@ async def product_movements(
         params["to_date"] = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)
         conditions.append("sm.created_at < :to_date")
     where_sql = " AND ".join(conditions)
-    total = (await db.execute(text(f"SELECT COUNT(*) FROM stock_movements sm WHERE {where_sql}"), params)).scalar() or 0
+    total = (await db.execute(text(f"SELECT COUNT(*) FROM stock_movements sm WHERE sm.tenant_id = :tid AND {where_sql}"), params)).scalar() or 0
     pages = max(1, ceil(total / page_size))
     params["limit"] = page_size
     params["offset"] = (page - 1) * page_size
@@ -629,7 +631,7 @@ async def product_movements(
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
         LEFT JOIN users u ON u.id = sm.created_by
-        WHERE {where_sql}
+        WHERE sm.tenant_id = :tid AND {where_sql}
         ORDER BY sm.created_at DESC LIMIT :limit OFFSET :offset
     """), params)
     items = [dict(r._mapping) for r in rows.fetchall()]

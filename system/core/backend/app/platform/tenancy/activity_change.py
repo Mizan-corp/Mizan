@@ -188,11 +188,12 @@ async def preview(db: AsyncSession, tenant, to: str, offered_only: bool = False)
         rows = 0
         for table in module_tables(m["id"]):
             if "tenant_id" in table.c:
-                rows += await db.scalar(text(f"SELECT count(*) FROM {table.name}")) or 0
+                rows += await db.scalar(text(f"SELECT count(*) FROM {table.name} WHERE tenant_id = :t"), {"t": tenant.id}) or 0
         if rows:
             data.append({**m, "rows": rows, "kept_always": keeps_data(m["id"])})
     for m in p["own_leaving"]:
-        m["rows"] = await db.scalar(text("SELECT count(*) FROM ext_records WHERE module_id = :m"), {"m": m["id"]}) or 0
+        m["rows"] = await db.scalar(text("SELECT count(*) FROM ext_records WHERE tenant_id = :t AND module_id = :m"),
+                                    {"t": tenant.id, "m": m["id"]}) or 0
     new_theme = theme_after(tenant, to)
     return {
         "from": {"id": tenant.sector, "name": _name(tenant.sector)},

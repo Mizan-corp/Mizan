@@ -266,14 +266,14 @@ async def account_code(slug: str, page_path: str, request: Request,
         await bind_tenant(db, row.tid)
         recent = (await db.execute(text(
             "SELECT count(*) AS n FROM site_customer_codes"
-            " WHERE phone_e164 = :p AND created_at > now() - interval '24 hours'"
-        ), {"p": phone})).first()
+            " WHERE tenant_id = :tid AND phone_e164 = :p AND created_at > now() - interval '24 hours'"
+        ), {"tid": row.tid, "p": phone})).first()
         if recent is not None and int(recent.n) >= _PHONE_DAILY_MAX:
             return _back(back, "back")
         cooldown = (await db.execute(text(
             "SELECT 1 FROM site_customer_codes"
-            " WHERE phone_e164 = :p AND created_at > now() - make_interval(secs => :secs)"
-        ), {"p": phone, "secs": _RESEND_COOLDOWN_SECONDS})).first()
+            " WHERE tenant_id = :tid AND phone_e164 = :p AND created_at > now() - make_interval(secs => :secs)"
+        ), {"tid": row.tid, "p": phone, "secs": _RESEND_COOLDOWN_SECONDS})).first()
         if cooldown is not None:
             return _back(back, "back")
 
@@ -343,9 +343,9 @@ async def account_verify(slug: str, page_path: str, request: Request,
 
         pending = (await db.execute(text(
             "SELECT id, code_hash, code_salt, attempts FROM site_customer_codes"
-            " WHERE phone_e164 = :p AND used_at IS NULL AND expires_at > now()"
+            " WHERE tenant_id = :tid AND phone_e164 = :p AND used_at IS NULL AND expires_at > now()"
             " ORDER BY created_at DESC LIMIT 1"
-        ), {"p": phone})).first()
+        ), {"tid": row.tid, "p": phone})).first()
         if pending is None:
             return _back(back, "bad")
 
@@ -355,8 +355,8 @@ async def account_verify(slug: str, page_path: str, request: Request,
             ), {"id": pending.id})
             customer_id = uuid.uuid4()
             customer = (await db.execute(text(
-                "SELECT id FROM site_customers WHERE phone_e164 = :p"
-            ), {"p": phone})).first()
+                "SELECT id FROM site_customers WHERE tenant_id = :tid AND phone_e164 = :p"
+            ), {"tid": row.tid, "p": phone})).first()
             if customer is None:
                 await db.execute(text(
                     "INSERT INTO site_customers (id, phone_e164, verified_at, last_seen_at)"
@@ -530,8 +530,8 @@ async def account_address_save(slug: str, page_path: str, request: Request,
                 return _back(back, "addr_bad")
         else:
             count = (await db.execute(text(
-                "SELECT count(*) AS n FROM site_customer_addresses WHERE customer_id = :c"
-            ), {"c": visitor["customer_id"]})).first()
+                "SELECT count(*) AS n FROM site_customer_addresses WHERE tenant_id = :tid AND customer_id = :c"
+            ), {"tid": row.tid, "c": visitor["customer_id"]})).first()
             if count is not None and int(count.n) >= _ADDRESS_MAX:
                 await db.commit()
                 return _back(back, "addr_full")
@@ -582,9 +582,9 @@ async def account_address_delete(slug: str, page_path: str, request: Request,
         if gone.is_default:
             await db.execute(text(
                 "UPDATE site_customer_addresses SET is_default = true"
-                " WHERE id = (SELECT id FROM site_customer_addresses WHERE customer_id = :c"
+                " WHERE id = (SELECT id FROM site_customer_addresses WHERE tenant_id = :tid AND customer_id = :c"
                 " ORDER BY created_at NULLS LAST, id LIMIT 1)"
-            ), {"c": visitor["customer_id"]})
+            ), {"tid": row.tid, "c": visitor["customer_id"]})
         await db.commit()
         return _back(back, "addr_ok")
     finally:
@@ -661,8 +661,8 @@ async def account_wishlist_add(slug: str, page_path: str, request: Request,
             await db.commit()
             return _back(back, "wish_bad")
         count = (await db.execute(text(
-            "SELECT count(*) AS n FROM site_customer_wishlist_items WHERE customer_id = :c"
-        ), {"c": visitor["customer_id"]})).first()
+            "SELECT count(*) AS n FROM site_customer_wishlist_items WHERE tenant_id = :tid AND customer_id = :c"
+        ), {"tid": row.tid, "c": visitor["customer_id"]})).first()
         if count is not None and int(count.n) >= WISHLIST_LIMIT:
             await db.commit()
             return _back(back, "wish_full")

@@ -99,7 +99,7 @@ async def ensure_month_open(db: AsyncSession, month: str, what: str = "سجلا�
 
 async def load_hr_settings(db: AsyncSession) -> dict:
     """The stored settings rows (key → text); the engine reads them through effective_settings."""
-    rows = await db.execute(text("SELECT key, value FROM hr_settings"))
+    rows = await db.execute(text("SELECT key, value FROM hr_settings WHERE tenant_id = :tid"), {"tid": bound_tenant_id()})
     return {r[0]: r[1] for r in rows.fetchall()}
 
 
@@ -110,7 +110,7 @@ async def hr_settings(db: AsyncSession) -> dict:
 
 async def load_shifts_map(db: AsyncSession) -> dict:
     shifts_rows = await db.execute(
-        text("SELECT id, name, start_time, end_time FROM hr_shifts")
+        text("SELECT id, name, start_time, end_time FROM hr_shifts WHERE tenant_id = :tid"), {"tid": bound_tenant_id()}
     )
     return {
         r[0]: {"id": r[0], "name": r[1], "start_time": r[2], "end_time": r[3]}
@@ -125,8 +125,8 @@ EMPLOYEE_COLUMNS = (
 
 
 async def load_active_employees(db: AsyncSession, employee_id=None) -> list[dict]:
-    emp_q = f"SELECT {', '.join(EMPLOYEE_COLUMNS)} FROM hr_employees WHERE is_active=TRUE"
-    params = {}
+    emp_q = f"SELECT {', '.join(EMPLOYEE_COLUMNS)} FROM hr_employees WHERE tenant_id = :tid AND is_active=TRUE"
+    params = {"tid": bound_tenant_id()}
     if employee_id:
         emp_q += " AND id=:eid"
         params["eid"] = employee_id
@@ -148,10 +148,10 @@ async def load_attendance_by_employee(db: AsyncSession, month: str, employee_id=
         text(f"""
             SELECT employee_id, {', '.join(ATTENDANCE_COLUMNS)}
             FROM hr_attendance
-            WHERE work_date >= :start AND work_date < :end AND (CAST(:eid AS uuid) IS NULL OR employee_id = :eid)
+            WHERE tenant_id = :tid AND work_date >= :start AND work_date < :end AND (CAST(:eid AS uuid) IS NULL OR employee_id = :eid)
             ORDER BY employee_id, work_date
         """),
-        {"eid": employee_id, "start": start, "end": end},
+        {"tid": bound_tenant_id(), "eid": employee_id, "start": start, "end": end},
     )).mappings().all()
     out: dict = {}
     for r in rows:
@@ -195,11 +195,11 @@ async def load_hr_records_by_employee(db: AsyncSession, month: str, employee_id=
     rows = (await db.execute(
         text("""
             SELECT employee_id, record_type, COALESCE(SUM(amount),0) FROM hr_advances
-            WHERE date >= :start AND date < :end AND status <> 'cancelled'
+            WHERE tenant_id = :tid AND date >= :start AND date < :end AND status <> 'cancelled'
               AND (CAST(:eid AS uuid) IS NULL OR employee_id = :eid)
             GROUP BY employee_id, record_type
         """),
-        {"eid": employee_id, "start": start, "end": end},
+        {"tid": bound_tenant_id(), "eid": employee_id, "start": start, "end": end},
     )).all()
     out: dict = {}
     for eid, record_type, amount in rows:
@@ -310,8 +310,8 @@ def _entry_params(period_id, employee_id, result: dict, current_user_id, varianc
 async def save_payroll_entry(db: AsyncSession, period_id, employee_id, result: dict, current_user_id: str) -> Decimal:
     """Upsert one employee's entry in the period from the engine's result and return its net."""
     variance = (await db.execute(
-        text("SELECT drawer_variance FROM hr_payroll_entries WHERE period_id=:p AND employee_id=:e"),
-        {"p": period_id, "e": employee_id},
+        text("SELECT drawer_variance FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id=:p AND employee_id=:e"),
+        {"tid": bound_tenant_id(), "p": period_id, "e": employee_id},
     )).scalar_one_or_none()
     params, net = _entry_params(period_id, employee_id, result, current_user_id, variance)
     await db.execute(UPSERT_ENTRY, params)
@@ -360,7 +360,8 @@ async def calculate_payroll_month(
     employees = await load_active_employees(db, employee_id)
     computed = await calculate_month(db, month, employees, settings, shifts_map, employee_id)
     variances = dict((await db.execute(
-        text("SELECT employee_id, drawer_variance FROM hr_payroll_entries WHERE period_id = :p"), {"p": period["id"]},
+        text("SELECT employee_id, drawer_variance FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = :p"),
+        {"tid": bound_tenant_id(), "p": period["id"]},
     )).all())
 
     rows, results = [], []
@@ -444,7 +445,8 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
 
     # Ensure expense category exists
     cat_id = (await db.execute(
-        text("SELECT id FROM financial_categories WHERE name='رواتب' AND type='expense'")
+        text("SELECT id FROM financial_categories WHERE tenant_id = :tid AND name='رواتب' AND type='expense'"),
+        {"tid": bound_tenant_id()},
     )).scalar_one_or_none()
     if not cat_id:
         cat_id = (await db.execute(
@@ -455,15 +457,16 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
     # screen, never through the expenses screen).
     marker = f"HR payroll month {month}"
     expense_id = (await db.execute(
-        text("SELECT id FROM expenses WHERE notes=:n AND status <> 'cancelled' LIMIT 1"), {"n": marker}
+        text("SELECT id FROM expenses WHERE tenant_id = :tid AND notes=:n AND status <> 'cancelled' LIMIT 1"),
+        {"tid": bound_tenant_id(), "n": marker},
     )).scalar_one_or_none()
     # A month whose nets are all zero still has something for the ledger when salaries were earned
     # (an advance recovered from them, an absence withheld): its expense (of 0) keys that entry.
     earned = total > 0 or bool(await db.scalar(text("""
         SELECT EXISTS (SELECT 1 FROM hr_payroll_entries
-                       WHERE period_id = :p AND COALESCE(base_salary, 0) + COALESCE(overtime_pay, 0)
+                       WHERE tenant_id = :tid AND period_id = :p AND COALESCE(base_salary, 0) + COALESCE(overtime_pay, 0)
                              + COALESCE(bonus_payment, 0) + COALESCE(bonus, 0) > 0)
-    """), {"p": period["id"]}))
+    """), {"tid": bound_tenant_id(), "p": period["id"]}))
     if expense_id is None and earned:
         expense_id = (await db.execute(
             text("""
@@ -506,8 +509,8 @@ async def _carry_advances(db: AsyncSession, period_id, month: str, user_id) -> N
     the employee's advances when this month recovered only the rest. The next month must be open."""
     rows = (await db.execute(text("""
         SELECT employee_id, advances_carried FROM hr_payroll_entries
-        WHERE period_id = :p AND advances_carried > 0 ORDER BY employee_id
-    """), {"p": period_id})).all()
+        WHERE tenant_id = :tid AND period_id = :p AND advances_carried > 0 ORDER BY employee_id
+    """), {"tid": bound_tenant_id(), "p": period_id})).all()
     if not rows:
         return
     nxt = next_month(month)
@@ -525,8 +528,9 @@ async def _carry_advances(db: AsyncSession, period_id, month: str, user_id) -> N
 async def _cancel_carried(db: AsyncSession, period_id, month: str, user_id) -> None:
     """Reopening a month takes back the advances it carried to the next one (refused when that
     month is approved or paid: they were deducted there)."""
-    if not await db.scalar(text("SELECT 1 FROM hr_advances WHERE carried_from_period_id = :p AND status <> 'cancelled' LIMIT 1"),
-                           {"p": period_id}):
+    if not await db.scalar(text("SELECT 1 FROM hr_advances WHERE tenant_id = :tid AND carried_from_period_id = :p"
+                                " AND status <> 'cancelled' LIMIT 1"),
+                           {"tid": bound_tenant_id(), "p": period_id}):
         return
     await ensure_month_open(db, next_month(month), "السلف المرحّلة إليه من الشهر السابق")
     await db.execute(text("""

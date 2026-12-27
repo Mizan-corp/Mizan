@@ -99,7 +99,7 @@ def _name(a: dict) -> dict:
 # ── sums over the lines ───────────────────────────────────────────────────────────────────────
 
 def _line_filter(warehouse_id, include_closing: bool, extra: str = "") -> str:
-    sql = "l.tenant_id = :t AND e.tenant_id = :t"
+    sql = "e.tenant_id = :t"  # each statement filters the lines itself (l.tenant_id)
     if warehouse_id:
         sql += " AND l.warehouse_id = :wh"
     if not include_closing:
@@ -121,7 +121,7 @@ async def account_sums(db: AsyncSession, tenant_id: uuid.UUID, *, date_from: dat
         params.pop("wh")
     rows = (await db.execute(text(
         f"SELECT l.account_id, SUM(l.debit) AS d, SUM(l.credit) AS c FROM acc_lines l "  # noqa: S608 (fixed filters, bound values)
-        f"JOIN acc_entries e ON e.id = l.entry_id WHERE {where} GROUP BY l.account_id"), params)).all()
+        f"JOIN acc_entries e ON e.id = l.entry_id WHERE l.tenant_id = :t AND {where} GROUP BY l.account_id"), params)).all()
     return {r.account_id: (Decimal(r.d), Decimal(r.c)) for r in rows}
 
 
@@ -340,12 +340,12 @@ async def _lines_page(db: AsyncSession, tenant_id: uuid.UUID, where: str, params
                    row_number() OVER (ORDER BY {order}) AS rn
             FROM acc_lines l JOIN acc_entries e ON e.id = l.entry_id JOIN acc_accounts a ON a.id = l.account_id
             {_PARTY_JOINS}
-            WHERE {where}
+            WHERE l.tenant_id = :t AND {where}
         ) x ORDER BY rn LIMIT :lim OFFSET :off
     """), params)).all()  # noqa: S608 (fixed filters, bound values)
     totals = (await db.execute(text(
         f"SELECT COUNT(*) AS n, COALESCE(SUM(l.debit), 0) AS d, COALESCE(SUM(l.credit), 0) AS c FROM acc_lines l "  # noqa: S608
-        f"JOIN acc_entries e ON e.id = l.entry_id WHERE {where}"), params)).one()
+        f"JOIN acc_entries e ON e.id = l.entry_id WHERE l.tenant_id = :t AND {where}"), params)).one()
     net = Decimal(totals.d) - Decimal(totals.c)
     return ([_line_row(r, sign, opening) for r in rows],
             {"count": totals.n, "total_debit": money(totals.d), "total_credit": money(totals.c),
@@ -376,7 +376,7 @@ async def _balance_before(db: AsyncSession, tenant_id, where_extra: str, params:
         p["wh"] = warehouse_id
     row = (await db.execute(text(
         f"SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM acc_lines l JOIN acc_entries e ON e.id = l.entry_id "  # noqa: S608
-        f"WHERE {sql}"), p)).scalar_one()
+        f"WHERE l.tenant_id = :t AND {sql}"), p)).scalar_one()
     return Decimal(row)
 
 

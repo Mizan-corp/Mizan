@@ -179,7 +179,8 @@ async def default_bank_account(db: AsyncSession, tenant_id: uuid.UUID) -> uuid.U
     """Where bank, cheque and card payments with no named account go: the first active bank
     (a safe of type bank), else a "default bank account" under the bank group."""
     bank = await db.scalar(text(
-        "SELECT id FROM safes WHERE safe_type = 'bank' AND is_active ORDER BY created_at, id LIMIT 1"))
+        "SELECT id FROM safes WHERE tenant_id = :t AND safe_type = 'bank' AND is_active ORDER BY created_at, id LIMIT 1"),
+        {"t": tenant_id})
     if bank:
         return await money_account(db, tenant_id, "safe", bank)
     return await money_account(db, tenant_id, "default_bank", tenant_id)

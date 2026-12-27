@@ -25,6 +25,7 @@ from app.activities.general.modules.sales.schemas import (
     UpdateSale,
 )
 from app.activities.general.modules.sales.services import sales as sale_service
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/sales", tags=["sales"])
 
@@ -444,15 +445,15 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
     # Returns are their own documents (ADR-014 D4): the sale lists them and how much of each
     # product came back; a return names the sale it returns.
     returns = (await db.execute(sqlt(
-        "SELECT id, invoice_number, net_total, created_at FROM sales WHERE return_of = :id AND status = 'returned' "
-        "ORDER BY created_at"
-    ), {"id": sale_id})).fetchall()
+        "SELECT id, invoice_number, net_total, created_at FROM sales "
+        "WHERE tenant_id = :tid AND return_of = :id AND status = 'returned' ORDER BY created_at"
+    ), {"tid": bound_tenant_id(), "id": sale_id})).fetchall()
     result["returns"] = [{"id": str(r.id), "invoice_number": r.invoice_number, "net_total": float(r.net_total or 0),
                           "created_at": r.created_at.isoformat() if r.created_at else None} for r in returns]
     returned_qty = dict((await db.execute(sqlt(
         "SELECT si.product_id, SUM(si.qty) FROM sale_items si JOIN sales r ON r.id = si.sale_id "
-        "WHERE r.return_of = :id AND r.status = 'returned' GROUP BY si.product_id"
-    ), {"id": sale_id})).fetchall())
+        "WHERE si.tenant_id = :tid AND r.return_of = :id AND r.status = 'returned' GROUP BY si.product_id"
+    ), {"tid": bound_tenant_id(), "id": sale_id})).fetchall())
     left = {str(k): float(v) for k, v in returned_qty.items()}
     for item in result["items"]:
         pid = str(item["product_id"])

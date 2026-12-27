@@ -107,7 +107,8 @@ def _token_hash(token: str) -> str:
 # address carries the token, so it opens in any browser, not only the one holding the cart cookie.
 _CART_WITH_ORDER = (
     "SELECT c.id, c.items, c.status, c.order_number, o.access_token FROM site_carts c"
-    " LEFT JOIN storefront_orders o ON o.tenant_id = c.tenant_id AND o.order_number = c.order_number")
+    " LEFT JOIN storefront_orders o ON o.tenant_id = c.tenant_id AND o.order_number = c.order_number"
+    " WHERE c.tenant_id = :tid")
 
 
 _DELIVERY_VALUE = re.compile(r"pickup|zone:[0-9a-f-]{36}")
@@ -313,8 +314,8 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
         if not set_cookie:
             cart = (await db.execute(text(
                 "SELECT id, items FROM site_carts"
-                " WHERE token_hash = :h AND status = 'open'"
-            ), {"h": _token_hash(token)})).first()
+                " WHERE tenant_id = :tid AND token_hash = :h AND status = 'open'"
+            ), {"tid": row.tid, "h": _token_hash(token)})).first()
             if cart is None:
                 # The cookie's cart is not open any more: it became an order, or
                 # it is past its life. Reusing that token would collide with
@@ -584,8 +585,8 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
         # row, never from the posted form.
         visitor = await _visitor(db, request, slug)
         cart = (await db.execute(text(
-            f"{_CART_WITH_ORDER} WHERE c.token_hash = :h"
-        ), {"h": _token_hash(token)})).first()
+            f"{_CART_WITH_ORDER} AND c.token_hash = :h"
+        ), {"tid": row.tid, "h": _token_hash(token)})).first()
         if cart is None:
             return back
         if cart.status == "converted":
@@ -607,8 +608,8 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
         ), {"id": cart.id})).rowcount
         if not claimed:
             other = (await db.execute(text(
-                f"{_CART_WITH_ORDER} WHERE c.id = :id"
-            ), {"id": cart.id})).first()
+                f"{_CART_WITH_ORDER} AND c.id = :id"
+            ), {"tid": row.tid, "id": cart.id})).first()
             await db.commit()
             return back_to(_ordered(other)) if other and other.order_number else back
 

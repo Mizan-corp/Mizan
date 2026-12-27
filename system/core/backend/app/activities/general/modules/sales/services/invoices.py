@@ -61,9 +61,9 @@ async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_i
         SELECT si.*, p.name as product_name, p.unit, p.code as product_code
         FROM sale_items si
         JOIN products p ON p.id = si.product_id
-        WHERE si.sale_id = :id
+        WHERE si.tenant_id = :tid AND si.sale_id = :id
         ORDER BY si.id
-    """), {"id": invoice_id})
+    """), {"tid": sale_row.tenant_id, "id": invoice_id})
     items = [{k: _esc(v) for k, v in r._mapping.items()} for r in items_res.fetchall()]
 
     # Fetch store / tenant settings
@@ -76,7 +76,7 @@ async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_i
     tax_id = ""
 
     # Check store settings
-    s_rows = await db.execute(text("SELECT key, value FROM store_settings"))
+    s_rows = await db.execute(text("SELECT key, value FROM store_settings WHERE tenant_id = :tid"), {"tid": sale_row.tenant_id})
     for r in s_rows.fetchall():
         if r.key == "store_name" and r.value:
             store_name = r.value

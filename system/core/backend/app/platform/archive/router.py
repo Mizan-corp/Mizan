@@ -14,6 +14,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.archive.models import ArchivedDocument, DocType
 from app.platform.tenancy import clock
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/archive", tags=["archive"])
 
@@ -32,7 +33,7 @@ async def list_documents(
     if from_date and to_date and from_date > to_date:
         raise BusinessError("تاريخ البداية بعد تاريخ النهاية")
     conditions = ["1=1"]
-    params: dict = {"limit": limit}
+    params: dict = {"tid": bound_tenant_id(), "limit": limit}
     if doc_type:
         conditions.append("ad.doc_type = :doc_type")
         params["doc_type"] = doc_type.value
@@ -50,7 +51,7 @@ async def list_documents(
         SELECT ad.*, u.full_name as created_by_name
         FROM archived_documents ad
         LEFT JOIN users u ON u.id = ad.created_by
-        WHERE {' AND '.join(conditions)}
+        WHERE ad.tenant_id = :tid AND {' AND '.join(conditions)}
         ORDER BY ad.created_at DESC LIMIT :limit
     """), params)
     return [dict(r._mapping) for r in rows.fetchall()]

@@ -4,12 +4,17 @@ Each workspace numbers its own orders, so two shops' first orders carry the same
 confirmation looked its order up by that code alone, and a visitor's sign-in claimed and listed past
 orders by phone alone: on a server table without RLS (a production boot made many), shop B's visitor
 was shown shop A's order and a sign-in at shop A took shop B's. Each read or claim here runs with the
-shop bound (mizan_app), as the routes run it, in a transaction with RLS off on the order and cart
-tables, rolled back at the end.
+shop bound (mizan_app), as the routes run it, in a transaction with RLS off on the tables it reads,
+rolled back at the end.
+
+The plain reads had the same hole: a page was looked up by its address alone, so shop B's "home"
+could be shop A's, and a sign-in by phone alone, so shop A's code was checked against shop B's and the
+visitor signed in as shop B's customer. Those run with RLS on as well.
 
 Runs on DATABASE_URL (CI's Unit tests job: the migrated inventory_db) or MIZAN_SIMPLE_DB, and is
 skipped without a database. It creates two workspaces and deletes them.
 """
+import json
 import os
 import secrets
 import sys
@@ -17,6 +22,9 @@ import types
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+from starlette.responses import RedirectResponse
 
 DB_URL = os.environ.get('MIZAN_SIMPLE_DB') or os.environ.get('DATABASE_URL', '')
 if '/unused' in DB_URL:
@@ -76,16 +84,17 @@ class TwoShopsWithoutRlsTests(unittest.IsolatedAsyncioTestCase):
 
         ids = [shop.tid for shop in self.shops]
         async with self.engine.begin() as conn:
-            for table in ('storefront_order_items', 'storefront_orders', 'site_carts', 'site_customers'):
+            for table in ('storefront_order_items', 'storefront_orders', 'site_carts', 'site_customer_sessions',
+                          'site_customer_codes', 'site_customers', 'site_pages'):
                 await conn.execute(text(f'DELETE FROM {table} WHERE tenant_id = ANY(:t)'), {'t': ids})
             await conn.execute(text('DELETE FROM tenants WHERE id = ANY(:t)'), {'t': ids})
         await self.engine.dispose()
 
-    async def _without_rls(self):
+    async def _without_rls(self, *tables):
         from sqlalchemy import text
 
         db = self.sm()
-        for table in ('storefront_orders', 'storefront_order_items', 'site_carts'):
+        for table in tables or ('storefront_orders', 'storefront_order_items', 'site_carts'):
             await db.execute(text(f'ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY'))
             await db.execute(text(f'ALTER TABLE {table} DISABLE ROW LEVEL SECURITY'))
         return db
@@ -134,6 +143,84 @@ class TwoShopsWithoutRlsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(owners, {a.tid: customer, b.tid: None}, "a sign-in at shop A took shop B's order")
         self.assertEqual(claimed, 1)
         self.assertEqual([str(o['total_amount']) for o in listed], ['111.00'])
+
+    async def _session(self, rls, *tables):
+        """A session whose commits are flushes, so nothing it does is kept; RLS off on `tables` unless `rls`."""
+        db = self.sm() if rls else await self._without_rls(*tables)
+        db.commit = AsyncMock(side_effect=db.flush)
+        return db
+
+    async def test_a_page_is_the_shops_own(self):
+        from sqlalchemy import text
+
+        from app.platform.tenancy.context import current_tenant_id
+        from website_api.routers import public_pages as pp
+
+        tree = {"id": "n_r000", "type": "section", "settings": {}, "content": {}, "children": []}
+        async with self.engine.begin() as conn:
+            for shop in self.shops:
+                await conn.execute(text(
+                    "INSERT INTO site_pages (id, tenant_id, slug, titles, status, published_tree)"
+                    " VALUES (gen_random_uuid(), :t, 'home', CAST(:ti AS jsonb), 'published', CAST(:tr AS jsonb))"),
+                    {'t': shop.tid, 'ti': json.dumps({'ar': f'Page {shop.total}', 'en': f'Page {shop.total}'}),
+                     'tr': json.dumps(tree)})
+        request = types.SimpleNamespace(
+            headers={'host': 'shops.example'}, client=types.SimpleNamespace(host='198.51.100.7'), query_params={}, cookies={},
+            method='GET', url=types.SimpleNamespace(query='', path='/site/shop/home'))
+        for rls in (True, False):
+            for shop in self.shops:
+                db = await self._session(rls, 'site_pages')
+                row = types.SimpleNamespace(tid=shop.tid, tstatus='active', allow_data=False, activation_theme={}, country='EG')
+                try:
+                    with patch.object(pp, '_workspace_gate'), patch.object(pp, '_page_rate_ok', AsyncMock(return_value=True)), \
+                            patch.object(pp, '_public_host', return_value='shops.example'), \
+                            patch.object(pp, '_activation', AsyncMock(return_value=row)):
+                        page = await pp._serve_public('shop', 'home', None, None, request, db)
+                finally:
+                    current_tenant_id.set(None)
+                    await db.rollback()
+                    await db.close()
+                self.assertIn(f'Page {shop.total}', page.body.decode(), f"another shop's page was served (rls={rls})")
+
+    async def test_a_sign_in_uses_the_shops_own_code_and_customer(self):
+        from sqlalchemy import text
+
+        from app.platform.tenancy.context import current_tenant_id
+        from website_api.routers import public_accounts as pa
+
+        # The same phone at both shops: a customer and a waiting code each, shop B's the newer.
+        async with self.engine.begin() as conn:
+            for n, shop in enumerate(self.shops):
+                shop.customer, shop.code = uuid.uuid4(), f'{n + 1}' * 6
+                await conn.execute(text("INSERT INTO site_customers (id, tenant_id, phone_e164) VALUES (:id, :t, :p)"),
+                                   {'id': shop.customer, 't': shop.tid, 'p': self.e164})
+                await conn.execute(text(
+                    "INSERT INTO site_customer_codes (id, tenant_id, phone_e164, code_hash, code_salt, sent_via, expires_at, created_at)"
+                    " VALUES (gen_random_uuid(), :t, :p, :h, 'salt', 'merchant_visible', now() + interval '10 minutes',"
+                    " now() + make_interval(secs => :n))"),
+                    {'t': shop.tid, 'p': self.e164, 'h': pa._code_hash(shop.code, 'salt'), 'n': n})
+        request = types.SimpleNamespace(headers={}, cookies={}, query_params={}, url=types.SimpleNamespace(scheme='https'))
+        for rls in (True, False):
+            for shop in self.shops:
+                db = await self._session(rls, 'site_customer_codes', 'site_customers', 'site_customer_sessions', 'storefront_orders')
+                back = RedirectResponse('/site/shop/account?account=back', status_code=303)
+                row = types.SimpleNamespace(tid=shop.tid, tstatus='active', country='EG')
+                try:
+                    with patch.object(pa, '_gate', AsyncMock(return_value=('shops.example', back))), \
+                            patch.object(pa, '_read_form', AsyncMock(return_value=({'phone': self.phone, 'code': shop.code}, False))), \
+                            patch.object(pa, '_activation_or_404', AsyncMock(return_value=row)), \
+                            patch.object(pa.ratelimit, 'allow', AsyncMock(return_value=True)):
+                        answer = await pa.account_verify('shop', 'account', request, db)
+                    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+                    signed_in = (await db.execute(text(
+                        'SELECT customer_id FROM site_customer_sessions WHERE customer_id = ANY(:c)'),
+                        {'c': [s.customer for s in self.shops]})).scalars().all()
+                finally:
+                    current_tenant_id.set(None)
+                    await db.rollback()
+                    await db.close()
+                self.assertIn('account=ok', answer.headers['location'], f"the shop's own code was refused (rls={rls})")
+                self.assertEqual(signed_in, [shop.customer], f"signed in as another shop's customer (rls={rls})")
 
 
 if __name__ == '__main__':

@@ -39,8 +39,8 @@ class SupplierImporter(PartyImporter):
     noun = "المورد"
     noun_en = "Supplier"
     history_sql = """
-        SELECT supplier_id FROM purchase_orders WHERE supplier_id = ANY(:ids)
-        UNION SELECT supplier_id FROM supplier_transactions WHERE supplier_id = ANY(:ids)
+        SELECT supplier_id FROM purchase_orders WHERE tenant_id = :tid AND supplier_id = ANY(:ids)
+        UNION SELECT supplier_id FROM supplier_transactions WHERE tenant_id = :tid AND supplier_id = ANY(:ids)
     """
     balance_table = "supplier_transactions"
     balance_fk = "supplier_id"

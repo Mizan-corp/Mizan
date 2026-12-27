@@ -32,6 +32,7 @@ from app.activities.general.modules.hr.services import employees as employees_se
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payslips
+from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/hr", tags=["hr"])
 
@@ -64,14 +65,14 @@ async def get_audit_log(entity_type: Annotated[str | None, Query(max_length=32)]
                         page_size: PageSize = 50, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """The HR audit trail, newest first, paged; `entity_type`: employee, attendance, advance,
     payroll_entry, payroll_period (services/audit.py lists what is logged)."""
-    where, params = "WHERE (CAST(:et AS text) IS NULL OR a.entity_type = :et)", {"et": entity_type}
+    params = {"tid": bound_tenant_id(), "et": entity_type}
     out = await _paged(db, """a.id, a.action_type, a.entity_type, a.entity_id, a.reason, a.details, a.created_at,
                u.full_name as performed_by_name, e.name AS employee_name""",
-                       f"""FROM hr_audit_log a LEFT JOIN users u ON a.performed_by=u.id
-                           LEFT JOIN hr_employees e ON e.id::text = CASE
+                       """FROM hr_audit_log a LEFT JOIN users u ON a.performed_by=u.id
+                           LEFT JOIN hr_employees e ON e.tenant_id = a.tenant_id AND e.id::text = CASE
                                WHEN a.entity_type IN ('employee', 'advance', 'attendance') THEN a.entity_id
                                ELSE a.details->>'employee_id' END
-                           {where}""", params, "a.created_at DESC, a.id", page, page_size)
+                           WHERE a.tenant_id = :tid AND (CAST(:et AS text) IS NULL OR a.entity_type = :et)""", params, "a.created_at DESC, a.id", page, page_size)
     for d in out["items"]:
         d['created_at'] = d['created_at'].isoformat() if d['created_at'] else None
     return out
@@ -86,8 +87,8 @@ async def list_shifts(db: AsyncSession = Depends(get_db), _=Depends(require_perm
     how many active employees work it."""
     return _rows(await db.execute(text("""
         SELECT s.*, (SELECT COUNT(*) FROM hr_employees e WHERE e.shift_id = s.id AND e.is_active) AS employees
-        FROM hr_shifts s ORDER BY s.is_active DESC, s.start_time, s.name
-    """)))
+        FROM hr_shifts s WHERE s.tenant_id = :tid ORDER BY s.is_active DESC, s.start_time, s.name
+    """), {"tid": bound_tenant_id()}))
 
 
 @router.post("/shifts")
@@ -124,9 +125,9 @@ async def delete_shift(shift_id: Annotated[str, Path(max_length=32)], db: AsyncS
     if not await db.scalar(text("SELECT 1 FROM hr_shifts WHERE id = :id FOR UPDATE"), {"id": shift_id}):
         raise HTTPException(404, SHIFT_NOT_FOUND)
     used = await db.scalar(text("""
-        SELECT EXISTS (SELECT 1 FROM hr_employees WHERE shift_id = :id)
-            OR EXISTS (SELECT 1 FROM hr_attendance WHERE shift_override = :id)
-    """), {"id": shift_id})
+        SELECT EXISTS (SELECT 1 FROM hr_employees WHERE tenant_id = :tid AND shift_id = :id)
+            OR EXISTS (SELECT 1 FROM hr_attendance WHERE tenant_id = :tid AND shift_override = :id)
+    """), {"tid": bound_tenant_id(), "id": shift_id})
     if used:
         await db.execute(text("UPDATE hr_shifts SET is_active = false, updated_at = now() WHERE id = :id"), {"id": shift_id})
     else:
@@ -164,12 +165,12 @@ async def list_employees(include_inactive: bool = False, q: Annotated[str | None
     without pay."""
     full = can(current_user, PAYROLL)
     where = """FROM hr_employees e LEFT JOIN hr_shifts s ON s.id = e.shift_id
-               WHERE (:all OR e.is_active)
+               WHERE e.tenant_id = :tid AND (:all OR e.is_active)
                  AND (CAST(:q AS text) IS NULL OR e.name ILIKE :like OR e.emp_code ILIKE :like)"""
     term = (q or "").strip()
     escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     out = await _paged(db, "e.*, s.name AS shift_name", where,
-                       {"all": include_inactive and full, "q": term or None, "like": f"%{escaped}%"},
+                       {"tid": bound_tenant_id(), "all": include_inactive and full, "q": term or None, "like": f"%{escaped}%"},
                        "e.is_active DESC, e.name, e.id", page, page_size)
     if not full:
         out["items"] = [{k: r.get(k) for k in PUBLIC_EMPLOYEE_FIELDS} for r in out["items"]]
@@ -206,8 +207,8 @@ async def list_attendance(employee_id: uuid.UUID | None = None, month: OptionalM
                           page: Page = 1, page_size: PageSize = 50,
                           db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """Attendance days, newest first, paged: {items, total, page, page_size}."""
-    q = "FROM hr_attendance a JOIN hr_employees e ON a.employee_id=e.id WHERE 1=1"
-    params = {}
+    q = "FROM hr_attendance a JOIN hr_employees e ON a.employee_id=e.id WHERE a.tenant_id = :tid"
+    params = {"tid": bound_tenant_id()}
     if employee_id:
         q += " AND a.employee_id=:eid"
         params['eid'] = employee_id
@@ -246,9 +247,9 @@ async def list_payroll(month: OptionalMonth = None, db: AsyncSession = Depends(g
         FROM hr_payroll_entries pe
         JOIN hr_payroll_periods p ON pe.period_id = p.id
         JOIN hr_employees e ON pe.employee_id = e.id
-        WHERE 1=1
+        WHERE pe.tenant_id = :tid
     """
-    params = {}
+    params = {"tid": bound_tenant_id()}
     if month:
         q += " AND p.month=:month"
         params['month'] = month
@@ -353,8 +354,8 @@ async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMon
                         page: Page = 1, page_size: PageSize = 50,
                         db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """Advances, deductions and bonuses, newest first, paged: {items, total, page, page_size}."""
-    q = "FROM hr_advances a JOIN hr_employees e ON a.employee_id=e.id WHERE 1=1"
-    params = {}
+    q = "FROM hr_advances a JOIN hr_employees e ON a.employee_id=e.id WHERE a.tenant_id = :tid"
+    params = {"tid": bound_tenant_id()}
     if employee_id:
         q += " AND a.employee_id=:eid"
         params['eid'] = employee_id

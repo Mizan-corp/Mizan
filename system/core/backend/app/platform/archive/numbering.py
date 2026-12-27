@@ -23,10 +23,12 @@ _COLUMN = {"sales": "invoice_number", "archived_documents": "doc_number", "safe_
 async def _highest_given(db: AsyncSession, prefix: str) -> int:
     pattern = f"^{prefix}-([0-9]{{1,18}})$"
     parts = " UNION ALL ".join(
-        f"SELECT substring({_COLUMN[t]} from :pat)::bigint AS n FROM {t} WHERE {_COLUMN[t]} LIKE :like"
+        f"SELECT substring({_COLUMN[t]} from :pat)::bigint AS n FROM {t} "
+        "WHERE tenant_id = COALESCE(CAST(:tid AS uuid), NULLIF(current_setting('app.tenant_id', true), '')::uuid) "
+        f"AND {_COLUMN[t]} LIKE :like"
         for t in _SOURCES.get(prefix, _DEFAULT_SOURCES))
     return int((await db.execute(text(f"SELECT COALESCE(MAX(n), 0) FROM ({parts}) x"),
-                                 {"pat": pattern, "like": f"{prefix}-%"})).scalar() or 0)
+                                 {"pat": pattern, "like": f"{prefix}-%", "tid": current_tenant_id.get()})).scalar() or 0)
 
 
 async def next_value(db: AsyncSession, prefix: str, *,
