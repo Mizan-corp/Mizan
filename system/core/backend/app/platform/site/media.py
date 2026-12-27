@@ -22,7 +22,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
@@ -102,10 +102,8 @@ async def list_media(db: AsyncSession = Depends(get_db),
         select(WorkspaceFile, SiteMedia).outerjoin(SiteMedia, SiteMedia.file_id == WorkspaceFile.id)
         .where(WorkspaceFile.kind == KIND, WorkspaceFile.tenant_id == tid)
         .order_by(WorkspaceFile.created_at.desc()))).all()
-    total = await db.scalar(
-        select(func.coalesce(func.sum(WorkspaceFile.size), 0))
-        .where(WorkspaceFile.tenant_id == tid))
-    return {"items": [_row(f, m) for f, m in rows], "total_bytes": int(total or 0)}
+    total = await files.total_bytes(db, tid)
+    return {"items": [_row(f, m) for f, m in rows], "total_bytes": total}
 
 
 @media_router.post("", status_code=201)
@@ -127,8 +125,8 @@ async def upload_media(file: UploadFile = File(...), db: AsyncSession = Depends(
     except images.ImageRefused as err:
         raise HTTPException(400, str(err)) from None
     from app.framework.storage import ensure_room
-    # Storage quota (ADR-006 D3), like every other upload route; the widths count too.
-    await ensure_room(db, len(data) + sum(len(w.data) for w in prepared.widths))
+    # Storage quota (ADR-006 D3), like every other upload route: the photo alone, not its widths.
+    await ensure_room(db, len(data))
     try:
         url = await files.store(db, data, kind=KIND, filename=file.filename,
                                 content_type=content_type, owner_id=None, replace=False)

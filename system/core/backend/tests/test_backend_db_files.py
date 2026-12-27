@@ -229,7 +229,7 @@ class MediaQuotaTests(unittest.IsolatedAsyncioTestCase):
         db.execute.return_value = result
         upload = UploadFile(file=io.BytesIO(png), filename="f.png",
                             headers=Headers({"content-type": "image/png"}))
-        # The photo's widths (PLAN M1-08a) count against the quota with it, before anything is stored.
+        # The quota is checked before anything is stored, for the photo and not for its widths.
         widths = media.images.Prepared(4, 4, (media.images.Width(4, 4, "image/webp", b"w" * 10),
                                               media.images.Width(4, 4, "image/avif", b"a" * 7)))
         with patch.object(media.files, "store", new=AsyncMock(return_value=stored.url)) as store, \
@@ -237,7 +237,7 @@ class MediaQuotaTests(unittest.IsolatedAsyncioTestCase):
              patch("app.framework.storage.ensure_room", new=AsyncMock()) as room:
             await media.upload_media(upload, db, type("U", (), {"tenant_id": TID})())
         room.assert_awaited_once()
-        self.assertEqual(room.await_args.args[1], len(png) + 17)
+        self.assertEqual(room.await_args.args[1], len(png))  # the photo alone: its widths aren't charged
         self.assertEqual(store.await_count, 3)
 
 

@@ -202,11 +202,14 @@ async def purge_removed_module_data(db: AsyncSession) -> dict[str, Any]:
 
 
 async def measure_storage(db: AsyncSession) -> dict[str, Any]:
-    """Each workspace's storage, analysed by module; a warning at 80% (ADR-006 D3)."""
-    from app.framework.storage import measure_all
+    """Each workspace's storage, analysed by module; a warning at 80% (ADR-006 D3). The message also
+    says what the photos' widths take on the disk, which no workspace is charged for."""
+    from app.framework.storage import generated_everywhere, measure_all
 
     n = await measure_all(db)
-    return {"message": f"قيست مساحة التخزين لـ {n} منشأة", "items_processed": n}
+    widths = await generated_everywhere(db)
+    return {"message": f"قيست مساحة التخزين لـ {n} منشأة. مقاسات الصور اللي المنصة بتعملها واخدة "
+                       f"{widths / 1024 / 1024:.1f} ميجا على القرص، ومش محسوبة على أي منشأة", "items_processed": n}
 
 
 async def accounting_reconciliation(db: AsyncSession) -> dict[str, Any]:

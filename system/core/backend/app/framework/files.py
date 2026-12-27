@@ -47,9 +47,12 @@ BLOB_API_VERSION = "11"
 EXT = re.compile(r"^\.[a-z0-9]{1,8}$")
 
 
-# One width of a photo (platform/site/photos.py) is a file of the photo's kind + this, owned by the
-# photo's id: `remove` deletes the widths with their photo.
+# The photos a site draws at different sizes. Each width the platform makes of one
+# (platform/site/photos.py) is a file of the photo's kind + `_width`, owned by the photo's id:
+# `remove` deletes the widths with their photo, and the storage quota doesn't count them.
+PHOTO_KINDS = ("site_image", "product_image", "logo")
 WIDTH_SUFFIX = "_width"
+WIDTH_KINDS = tuple(kind + WIDTH_SUFFIX for kind in PHOTO_KINDS)
 
 
 class WorkspaceFile(TenantScoped, Base):
@@ -427,8 +430,17 @@ async def read_public(db: AsyncSession, url: str) -> bytes | None:
 
 
 async def total_bytes(db: AsyncSession, tenant_id) -> int:
-    return int(await db.scalar(text("SELECT COALESCE(sum(size), 0) FROM workspace_files WHERE tenant_id = :t"),
-                               {"t": tenant_id}) or 0)
+    """What the workspace's own files weigh: everything but the widths made from its photos."""
+    return int(await db.scalar(text("SELECT COALESCE(sum(size), 0) FROM workspace_files"
+                                    " WHERE tenant_id = :t AND kind <> ALL(:widths)"),
+                               {"t": tenant_id, "widths": list(WIDTH_KINDS)}) or 0)
+
+
+async def width_bytes(db: AsyncSession, tenant_id) -> int:
+    """What the widths made from its photos weigh: on the platform's disk, not in its quota."""
+    return int(await db.scalar(text("SELECT COALESCE(sum(size), 0) FROM workspace_files"
+                                    " WHERE tenant_id = :t AND kind = ANY(:widths)"),
+                               {"t": tenant_id, "widths": list(WIDTH_KINDS)}) or 0)
 
 
 async def purge_workspace(tenant_id) -> int:

@@ -50,7 +50,7 @@ router = APIRouter()
 # platform/site/media.py), each still subject to the reference rule.
 PUBLIC_KINDS = ("logo", "logo_icon", "cover", "site_image", "product_image")
 # The widths of those photos: each answers for the photo it was made from.
-WIDTH_KINDS = {kind + files.WIDTH_SUFFIX: kind for kind in ("site_image", "product_image", "logo")}
+WIDTH_KINDS = {kind + files.WIDTH_SUFFIX: kind for kind in files.PHOTO_KINDS}
 
 _PATH = re.compile(r"^t/[0-9a-fA-F-]{36}/[a-z_]{1,32}/[A-Za-z0-9_.-]{1,120}$")
 

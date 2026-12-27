@@ -4,7 +4,8 @@ One workspace at a time. Every Studio image, product photo and logo of it with n
 is read from storage, prepared as an upload is (`images.prepare`) and recorded; the original and
 its address are never touched. Each photo is its own transaction, so a run that stops half-way
 keeps what it did, and a second run finds only what is left. `--dry-run` prepares every photo and
-writes nothing: the bytes it reports are the bytes a real run stores.
+writes nothing: the bytes it reports are the bytes a real run stores. They are on the platform's
+disk and don't count towards the workspace's storage quota (framework/storage.py).
 """
 from __future__ import annotations
 
@@ -27,12 +28,10 @@ async def _workspace(db, tenant: str):
 
 async def backfill(sessionmaker, tenant: str, *, dry_run: bool = False, say=print) -> dict:
     """Make the missing widths of `tenant` (a slug or an id). Returns the counts and bytes."""
-    from fastapi import HTTPException
     from sqlalchemy import select, text
 
     from app.framework import files
     from app.framework.files import WorkspaceFile
-    from app.framework.storage import ensure_room
     from app.platform.site import images, photos
     from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
@@ -41,7 +40,7 @@ async def backfill(sessionmaker, tenant: str, *, dry_run: bool = False, say=prin
             await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
             tid, slug = await _workspace(db, tenant)
     done = {"tenant": slug, "photos": 0, "already": 0, "made": 0, "files": 0, "bytes": 0, "originals": 0,
-            "skipped": [], "stopped": None}
+            "skipped": []}
     try:
         async with sessionmaker() as db:
             await bind_tenant(db, tid)
@@ -73,11 +72,6 @@ async def backfill(sessionmaker, tenant: str, *, dry_run: bool = False, say=prin
                 size = sum(len(w.data) for w in widths)
                 await bind_tenant(db, tid)  # reading a file from the database backend ends the binding
                 if not dry_run:
-                    try:
-                        await ensure_room(db, done["bytes"] + size)
-                    except HTTPException:
-                        done["stopped"] = "the workspace's storage is full"
-                        break
                     try:
                         await photos.store_widths(db, row, prepared, widths, name)
                         await db.commit()
@@ -118,9 +112,6 @@ async def _main(args: argparse.Namespace) -> int:
           f"{done['files']} file(s), {done['bytes'] / 1024 / 1024:.2f} MB next to originals of "
           f"{done['originals'] / 1024 / 1024:.2f} MB; {len(done['skipped'])} left as they are "
           f"({time.monotonic() - started:.0f} s).")
-    if done["stopped"]:
-        print(f"✘ Stopped: {done['stopped']}. What was made is kept; free some room and run it again.", file=sys.stderr)
-        return 1
     return 0
 
 

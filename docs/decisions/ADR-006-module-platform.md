@@ -182,7 +182,8 @@ custom fields, role screens.
 ```
 
 ### D3. Storage quota (cloud, where Mizan provides storage)
-- **What counts**: database rows, files, and kept (uninstalled) data.
+- **What counts**: database rows, files, and kept (uninstalled) data. The smaller copies the platform
+  makes of a workspace's photos don't: only the photo as uploaded does (`framework/storage.py`).
 - **The owner sees it analysed by module**, and can free space or export it.
 - **Limits**: a warning at 80%. At 100% new uploads are blocked, while sales and daily work
   never stop. More can be bought.

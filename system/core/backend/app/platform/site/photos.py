@@ -4,8 +4,8 @@
 
 - `store_widths`: the one place that writes them, for the Studio's library (`media.py`), the ERP's
   product photos and logo (`widths_for_upload`) and the backfill (`photo_backfill.py`). Each width is
-  a workspace file of kind `<kind>_width` owned by the original's id, so the quota counts it and
-  `files.remove` deletes it with the original; `site_media` keeps the photo's size and the list.
+  a workspace file of kind `<kind>_width` owned by the original's id, so
+  `files.remove` deletes it with the original and the storage quota leaves it out; `site_media` keeps the photo's size and the list.
 - `srcsets` and `photo_html`: what a page offers. A copy that isn't smaller than the original is
   never offered: at its full width the original itself is.
 """
@@ -28,7 +28,7 @@ from app.platform.site.models import SiteMedia
 log = logging.getLogger(__name__)
 
 # The kinds of file a site draws at different sizes: the Studio's library, product photos, the logo.
-KINDS = ("site_image", "product_image", "logo")
+KINDS = files.PHOTO_KINDS
 TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp")
 
 
@@ -63,10 +63,8 @@ async def store_widths(db, row: WorkspaceFile, prepared: images.Prepared, widths
 
 async def widths_for_upload(db, url: str, data: bytes, name: str | None) -> None:
     """The widths of a photo an ERP screen just stored at `url`, in the caller's transaction. The
-    upload stands without them: a file that isn't a readable photo, a full storage quota or a
-    storage error leaves the photo as it was sent, and the backfill can make them later."""
-    from app.framework.storage import ensure_room
-
+    upload stands without them: a file that isn't a readable photo or a storage error leaves the
+    photo as it was sent, and the backfill can make them later."""
     try:
         prepared = await asyncio.to_thread(images.prepare, data)
     except images.ImageRefused as err:
@@ -74,7 +72,6 @@ async def widths_for_upload(db, url: str, data: bytes, name: str | None) -> None
         return
     widths = useful(prepared, len(data))
     try:
-        await ensure_room(db, len(data) + sum(len(w.data) for w in widths))
         await db.flush()  # the original's record, outside the savepoint: it stays whatever happens below
         async with db.begin_nested():
             row = (await db.execute(select(WorkspaceFile).where(WorkspaceFile.url == url))).scalar_one()

@@ -137,13 +137,8 @@ class PhotoWidthsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({w.owner_id for w in files["logo_width"]}, {str(files["logo"][0].id)})
 
     async def test_an_upload_stands_without_its_widths(self):
-        from fastapi import HTTPException
-
-        # Not a photo the pipeline can read; no room for the copies; the storage failing half-way.
+        # Not a photo the pipeline can read; the storage failing half-way.
         url = await self.photo(self.a, b"\xff\xd8\xff not really a photo")
-        self.assertTrue(self.on_disk(url))
-        with patch("app.framework.storage.ensure_room", AsyncMock(side_effect=HTTPException(413, "full"))):
-            url = await self.photo(self.a, noisy(1000, 800))
         self.assertTrue(self.on_disk(url))
         self.assertEqual(set(await self.files(self.a)), {"product_image"})
 
@@ -210,18 +205,66 @@ class PhotoWidthsTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(LookupError):
             await backfill(self.sm, "no-such-workspace", **quiet)
 
-    async def test_the_backfill_stops_when_the_storage_is_full_and_goes_on_later(self):
-        from fastapi import HTTPException
+    async def quota(self, t):
+        """What the storage quota charges workspace `t`: its files' bytes, and the rows of each module
+        (their bytes are the tables' average row size, which every workspace's writes move)."""
+        from app.framework.storage import measure
 
+        async with self.bound(t) as db:
+            out = await measure(db, t)
+            await db.commit()
+        rows = {m: e["rows"] for m, e in out["by_module"].items() if e["rows"]}
+        return out["by_module"].get("files", {"bytes": 0})["bytes"], rows, out["generated_bytes"]
+
+    async def test_an_upload_is_charged_its_original_alone(self):
+        from app.platform.site import media
+
+        await self.quota(self.a)  # the first measure writes its own record, which the next one counts
+        start, rows, made = await self.quota(self.a)
+        self.assertEqual((start, made), (0, 0))
+        data = noisy(1000, 800)
+        await self.photo(self.a, data)
+        files, after, made = await self.quota(self.a)
+        self.assertEqual(files, len(data))
+        self.assertEqual(sum(after.values()) - sum(rows.values()), 1, "one record: the photo's")
+        self.assertEqual(made, sum(w.size for w in (await self.files(self.a))["product_image_width"]))
+        self.assertGreater(made, 0)
+        # The Studio's library the same (#540), and its own total.
+        studio = noisy(1600, 900)
+        await self.call(self.a, media.upload_media, pipeline.upload(studio))
+        files, after, _ = await self.quota(self.a)
+        self.assertEqual(files, len(data) + len(studio))
+        self.assertEqual(sum(after.values()) - sum(rows.values()), 2)
+        self.assertEqual((await self.call(self.a, media.list_media))["total_bytes"], len(data) + len(studio))
+        # The upload's own check asks for the photo's size, whatever its widths weigh.
+        with patch("app.framework.storage.ensure_room", AsyncMock()) as room:
+            await self.call(self.a, media.upload_media, pipeline.upload(studio))
+        self.assertEqual([c.args[1] for c in room.await_args_list], [len(studio)])
+
+    async def test_the_backfill_changes_no_quota(self):
+        from app.framework import files as store
+        from app.framework.storage import generated_everywhere, usage
         from app.platform.site.photo_backfill import backfill
 
-        for n in range(2):
-            await self.old_photo(self.a, "product_image", noisy(800, 800), f"p{n}")
-        with patch("app.framework.storage.ensure_room", AsyncMock(side_effect=[None, HTTPException(413, "full")])):
-            done = await backfill(self.sm, str(self.a), say=lambda *_: None)
-        self.assertEqual((done["made"], done["stopped"]), (1, "the workspace's storage is full"))
-        done = await backfill(self.sm, str(self.a), say=lambda *_: None)
-        self.assertEqual((done["already"], done["made"], done["stopped"]), (1, 1, None))
+        await self.quota(self.a)  # the first measure writes its own record, which the next one counts
+        # Files on the disk, then files in the database (their bytes are rows of a table too).
+        for backend in (store.backend(), store._DB()):
+            with patch.object(store, "backend", return_value=backend):
+                await self.old_photo(self.a, "product_image", noisy(1000, 800), "x")
+                await self.old_photo(self.a, "site_image", noisy(1434, 442))
+                files, rows, made = await self.quota(self.a)
+                async with self.bound(self.a) as db:
+                    shown = {m["module"]: m["rows"] for m in (await usage(db, self.a))["by_module"]}
+                async with self.sm() as db:
+                    everywhere = await generated_everywhere(db)
+                done = await backfill(self.sm, str(self.a), say=lambda *_: None)
+                self.assertEqual(done["made"], 2)
+                self.assertEqual(await self.quota(self.a), (files, rows, made + done["bytes"]))
+                async with self.bound(self.a) as db:
+                    self.assertEqual({m["module"]: m["rows"] for m in (await usage(db, self.a))["by_module"]}, shown)
+                async with self.sm() as db:
+                    self.assertGreaterEqual(await generated_everywhere(db), everywhere + done["bytes"])
+        await self.exec("DELETE FROM workspace_file_blobs WHERE tenant_id = :t", t=self.a)
 
     async def test_a_page_reads_only_its_workspaces_photos(self):
         from app.platform.site.assemble import media_facts
@@ -234,6 +277,7 @@ class PhotoWidthsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(facts[a]["size"], size)
 
     on_disk = pipeline.PipelineTests.on_disk
+    call = pipeline.PipelineTests.call
 
 
 if __name__ == "__main__":
