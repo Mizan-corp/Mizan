@@ -5,8 +5,11 @@
 const ARABIC = /[\u0600-\u06FF]/;
 const NAMES = ["aria-label", "title", "placeholder", "alt", "aria-description"];
 
+/** Marked by the screen itself. The page's own <html lang="ar">, which `@/i18n` sets when it loads,
+ * says nothing about a text on an English screen: counting it would pass everything. */
 function marked(el: Element | null): boolean {
-  return !!el?.closest('[lang="ar"]');
+  const by = el?.closest('[lang="ar"]');
+  return !!by && by !== document.documentElement;
 }
 
 /** `data`: the owner's names with no English (a product's Arabic name) that a control's English name
