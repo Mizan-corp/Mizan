@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from app.framework.activation import require_module
 
 router = APIRouter(
-    prefix="/modules/{{id}}",
+    prefix="/{{path}}",
     tags=["{{name_en}}"],
     dependencies=[Depends(require_module("{{id}}"))],
 )

@@ -40,7 +40,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 | `models.py` | Database tables (SQLAlchemy). | Every table belongs to a workspace (TenantScoped: `tenant_id` filtered and stamped, row-level security); table names start with the module id; money is `Numeric`, never float (`system/erp/backend/tests/test_money_columns.py` fails on a new money-named `Float` column); important records are archived, never deleted. |
 | `schemas.py` | Request and response schemas (Pydantic). | Routes accept and return schemas, never models. |
 | `service.py` | Business logic. | One business operation per function, in one transaction; raises `HTTPException` with an Arabic message; the only place other modules call into. Never touches another module's tables. |
-| `router.py` | API routes, `prefix="/modules/<module_id>"`, guarded by `require_module`. | Thin: parse, check permission (`require_perm`), call the service. Older modules keep their historical URLs. |
+| `router.py` | API routes, `prefix="/<module_id>"` with `-` for `_`, then the model: `/inventory/products/{id}/archive` (ADR-022 D1); guarded by `require_module`; each with a response model. | Thin: parse, check permission (`require_perm`), call the service. Older modules keep their historical URLs. |
 | `hooks.py` | Names the module's extension points (`before_confirm`, `after_confirm`, …). | The module calls `await emit("<module>.<moment>", db, ...)` (`app/framework/hooks.py`); only the workspace's variant of the module runs. |
 | `messages.py` (optional) | `MESSAGES = Messages(record=…, messages=…, ready=…)`: what the shop tells customers about this module's records, in Arabic and English (`app/framework/messages.py`). | The module calls `queue.offer(db, record, row)` after a record changes; the queue, the consent and who sends are `app/platform/messaging`'s. Offered only where the module is active. |
 | `listeners.py` (optional) | `LISTENERS = {"sale.confirmed": fn, …}`: business events from other modules this module reacts to (`app/framework/events.py`). | A module announces facts with `await notify("<event>", db, ...)` without knowing who listens; only modules active in the workspace run, in the caller's transaction (e.g. the accounting module's postings). |
@@ -70,7 +70,7 @@ The general modules (the core ERP, always available) keep their historical URLs 
 | File | What goes in it |
 |---|---|
 | `index.ts` | The module's `ModuleDefinition` (`src/framework/types.ts`): id, activity, kind, status, screens, and `widgets` (widget id → lazy component, for every widget the manifest declares). Collected by `src/framework/registry.ts` (active modules only). Menus are not here: they come from the manifest's `screens` through `/settings/screens`. |
-| `api.ts` | The module's API calls (paths under `/modules/<module_id>`). |
+| `api.ts` | The module's API calls (paths under `/<module_id>`). |
 | `screens/README.md` | Full pages, one file each, `<Name>Page.tsx`. |
 | `components/README.md` | Parts used only by this module's screens; shared parts go in `@/components`. |
 | `variants/README.md` | Business modules only. Screens an activity adds to this module live in the activity: `src/activities/<activity>/variants/<module_id>/` (e.g. the pharmacy counter at `src/activities/pharmacy/variants/pos/`, imported as `@activities/pharmacy/variants/pos`). |
@@ -163,6 +163,13 @@ python manage.py module catalog     # regenerate docs/MODULE_CATALOG.md from the
 unique ids, frontend mirrors backend, planned modules not offered, Windows-safe names, activity
 folders holding only their known parts, activities' variants adapting real modules that list
 them, and that this document covers every file in the template.
+
+`system/erp/backend/tests/test_structure.py` keeps the structure from getting worse (ADR-022 D8). It
+fails on a method and path registered twice, an address that doesn't start with its module's id, a
+route without a response model, platform code that imports a module, and a module that imports one its
+`dependencies` don't name. Older violations are in `structure_baseline.json`, which may only shrink.
+When you fix one (or delete a module), take it off the list, from `system/erp/backend`:
+`python -m tests.structure_rules --prune`.
 
 ## Community modules (outside developers)
 

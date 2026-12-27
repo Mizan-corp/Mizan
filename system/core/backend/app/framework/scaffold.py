@@ -35,6 +35,7 @@ def _target(rel: Path) -> Path:
 def _values(manifest: dict, variant: str | None = None) -> dict[str, str]:
     values = {
         "id": manifest["id"],
+        "path": manifest["id"].replace("_", "-"),  # its addresses start with this (ADR-022 D1)
         "name": manifest.get("name") or manifest["id"],
         "name_en": manifest.get("name_en") or manifest.get("name") or manifest["id"],
         "activity": manifest.get("activity", "general"),

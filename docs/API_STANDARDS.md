@@ -63,8 +63,11 @@ a text too long, a number out of range) is a 400 or 409 with an Arabic message, 
 
 ## 5. Routes and versions
 
-- Modules mount their routes through the loader; new modules use `/modules/<module_id>/…`
-  (the core ERP keeps its historical paths: `/sales`, `/stock`, `/hr`…).
+- Modules mount their routes through the loader. A path is module, model, record, action:
+  `/inventory/products/{id}/archive`, with `-` for `_` in the module's id
+  ([ADR-022](decisions/ADR-022-system-structure.md) D1). Older paths (`/products`, `/stock`,
+  `/modules/<module_id>`) stay until their module moves.
+- Every route declares a response model with named fields, or the `response_class` of a page or file.
 - **Public contracts are versioned and documented**: `/ext/v1` (the extension API for modules'
   servers) and its webhooks are documented at `dev.allmizan.live/docs` and change only with
   deprecation (ADR-007). Internal app APIs aren't versioned; the app and API ship together.

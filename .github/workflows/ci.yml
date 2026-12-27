@@ -159,6 +159,8 @@ jobs:
 
       - name: Unit suites
         env:
+          # test_structure.py: its list of old violations may only shrink, compared with this commit's.
+          STRUCTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/inventory_db
           # The *_pg.py tests of the core and the website skip themselves without it.
           MIZAN_SIMPLE_DB: postgresql+asyncpg://postgres:postgres@localhost:5433/inventory_db
