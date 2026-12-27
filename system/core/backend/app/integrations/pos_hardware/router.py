@@ -1,19 +1,19 @@
 """API router for POS Hardware & Thermal Printing module."""
 from __future__ import annotations
 
-import base64
-import datetime
-import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import require_perm
 from app.db.base import get_db
 from app.platform.auth.models.user import User
+from app.platform.printing.routes import get_settings
+from app.platform.printing.routes.receipt import DEFAULT_WIDTH, FOOTER_NOTE, HEADER_NOTE, Lang, sample_page
+from app.platform.settings.vat import vat_settings
 from app.integrations.pos_hardware.models import PosHardwareProfile
 
 router = APIRouter(prefix="/modules/pos_hardware", tags=["pos-hardware"])
@@ -29,28 +29,12 @@ class HardwareProfileSchema(BaseModel):
     printer_type: str = "browser_thermal"
     printer_ip: str | None = None
     printer_port: int = 9100
-    paper_width: str = "80mm"
+    paper_width: Literal["80mm", "58mm"] = DEFAULT_WIDTH
     auto_print: bool = True
     cash_drawer_pulse: bool = True
     show_tax_qr: bool = True
-    header_note: str | None = "أهلاً وسهلاً بكم — نسعد بخدمتكم دائماً"
-    footer_note: str | None = "البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة"
-
-
-def _build_zatca_tlv_mock(seller_name: str, tax_number: str, timestamp_str: str, total_str: str, tax_str: str) -> str:
-    """Helper to build standard TLV base64 string for tax QR preview."""
-    def _tlv_tag(tag: int, val: str) -> bytes:
-        val_bytes = val.encode("utf-8")
-        return bytes([tag, len(val_bytes)]) + val_bytes
-
-    tlv_bytes = (
-        _tlv_tag(1, seller_name)
-        + _tlv_tag(2, tax_number)
-        + _tlv_tag(3, timestamp_str)
-        + _tlv_tag(4, total_str)
-        + _tlv_tag(5, tax_str)
-    )
-    return base64.b64encode(tlv_bytes).decode("ascii")
+    header_note: str | None = Field(HEADER_NOTE, max_length=500)
+    footer_note: str | None = Field(FOOTER_NOTE, max_length=500)
 
 
 @router.get("/config")
@@ -68,12 +52,12 @@ async def get_hardware_config(
         profile = PosHardwareProfile(
             workstation_name="كاشير رئيسي (Workstation 1)",
             printer_type="browser_thermal",
-            paper_width="80mm",
+            paper_width=DEFAULT_WIDTH,
             auto_print=True,
             cash_drawer_pulse=True,
             show_tax_qr=True,
-            header_note="أهلاً وسهلاً بكم — نسعد بخدمتكم دائماً",
-            footer_note="البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة",
+            header_note=HEADER_NOTE,
+            footer_note=FOOTER_NOTE,
             is_default=True,
         )
         db.add(profile)
@@ -132,39 +116,19 @@ async def update_hardware_config(
     }
 
 
+class PreviewRequest(HardwareProfileSchema):
+    lang: Lang = "ar"
+
+
 @router.post("/test-print")
 async def generate_test_print(
-    payload: HardwareProfileSchema | None = None,
+    payload: PreviewRequest,
+    db: AsyncSession = Depends(get_db),
     user: User = Depends(WRITE),
-) -> dict[str, Any]:
-    """Generate test receipt data with Egyptian tax QR payload."""
-    now_iso = datetime.datetime.now().isoformat()
-    qr_data = _build_zatca_tlv_mock(
-        seller_name="متجر ميزان",
-        tax_number="300987654300003",
-        timestamp_str=now_iso,
-        total_str="250.00",
-        tax_str="32.61",
-    )
-
-    width = payload.paper_width if payload else "80mm"
-    return {
-        "status": "ready",
-        "paper_width": width,
-        "store_name": "متجر ميزان",
-        "tax_number": "300987654300003",
-        "invoice_no": "TEST-" + uuid.uuid4().hex[:6].upper(),
-        "timestamp": now_iso,
-        "cashier": user.full_name or user.username or "كاشير 1",
-        "header_note": payload.header_note if payload else "أهلاً وسهلاً بكم — نسعد بخدمتكم دائماً",
-        "footer_note": payload.footer_note if payload else "البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة",
-        "items": [
-            {"name": "محبس نحاس إيطالي 1/2 بوصة", "qty": 2, "price": 85.0, "total": 170.0},
-            {"name": "شريط تفلون مانع تسريب 12م", "qty": 4, "price": 20.0, "total": 80.0},
-        ],
-        "subtotal": 217.39,
-        "tax": 32.61,
-        "total": 250.0,
-        "qr_payload": qr_data,
-        "cash_drawer_pulse": payload.cash_drawer_pulse if payload else True,
-    }
+) -> dict[str, str]:
+    """The receipt these settings would print (saved or not), with sample lines: the settings screen
+    shows it and prints it."""
+    html = sample_page(width=payload.paper_width, lang=payload.lang, settings=await get_settings(db),
+                       notes=(payload.header_note, payload.footer_note), cashier=user.full_name or user.username or "",
+                       vat=await vat_settings(db))
+    return {"paper_width": payload.paper_width, "html": html}

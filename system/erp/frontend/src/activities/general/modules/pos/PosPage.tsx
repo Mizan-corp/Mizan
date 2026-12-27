@@ -32,7 +32,8 @@ import {
   Building2,
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
-import { api, ApiError, apiUrl, openPrintDoc } from "@/lib/api";
+import { api, ApiError, apiUrl } from "@/lib/api";
+import { printDocument, printReceipt, receiptParams, receiptPath } from "@app/lib/documents";
 import { D, money } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
@@ -68,7 +69,7 @@ interface Wallet { id: string; name: string; type: string }
  * allow_price_override and sales:override_price); the server checks the same. */
 interface CartItem { product: Product; qty: number; discount: string; price?: string }
 interface SplitPart { method: string; amount: string; wallet_id: string }
-interface SaleResult { id: string; invoice_number: string; extra?: Record<string, unknown> }
+interface SaleResult { id: string; invoice_number: string; status?: string; extra?: Record<string, unknown> }
 interface HeldBill { id: string; cart: CartItem[]; mode: "retail" | "wholesale"; at: string }
 
 const HELD_KEY = "mizan.held_bills";
@@ -369,7 +370,7 @@ export default function PosPage() {
         e.preventDefault();
         if (lastSale) {
           sound.click();
-          openPrintDoc(`/print/sale/${lastSale.id}`);
+          printReceipt(lastSale.id);
         } else {
           toast("info", "لا توجد فاتورة سابقة في هذه الجلسة لإعادة طباعتها");
         }
@@ -467,7 +468,7 @@ export default function PosPage() {
         }
         try {
           const { token } = await api.post<{ token: string }>("/auth/print-token", {});
-          win.location.href = `${apiUrl(`/print/sale/${r.id}`)}?token=${encodeURIComponent(token)}`;
+          win.location.href = `${apiUrl(receiptPath(r.id))}?${new URLSearchParams({ ...receiptParams(), token })}`;
         } catch (e) {
           win.close();
           toast("error", (e as Error).message);
@@ -571,7 +572,7 @@ export default function PosPage() {
           <span className="inline-flex items-center gap-1 text-muted-foreground" title="على السطر المحدد في السلة؛ ↑ ↓ لتغييره، Delete لحذفه">
             <Kbd>+</Kbd><Kbd>-</Kbd> الكمية
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => lastSale && openPrintDoc(`/print/sale/${lastSale.id}`)}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => lastSale && printReceipt(lastSale.id)}>
             <Kbd>F7</Kbd> آخر إيصال
           </span>
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => { sound.click(); setMode(m => m === "retail" ? "wholesale" : "retail"); }}>
@@ -1514,9 +1515,9 @@ export default function PosPage() {
           <div className="flex gap-2 justify-center pt-2">
             <Button
               className="tactile-btn font-bold px-6 shadow"
-              onClick={() => saleDone && openPrintDoc(`/print/sale/${saleDone.id}`)}
+              onClick={() => saleDone && (saleDone.status === "quotation" ? printDocument(`/print/sale/${saleDone.id}`) : printReceipt(saleDone.id))}
             >
-              <Printer size={16} /> طباعة إيصال الفاتورة
+              <Printer size={16} /> {saleDone?.status === "quotation" ? "طباعة عرض السعر" : "طباعة الإيصال"}
             </Button>
             <Button variant="outline" className="tactile-btn" onClick={() => setSaleDone(null)}>
               فاتورة جديدة

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmBody, editBody, editTotal, lineIssue, pagesOf, paymentLabel, returnItems, saleActions, statusLabel, type EditLine } from "../lib";
+import { confirmBody, editBody, editTotal, hasReceipt, lineIssue, pagesOf, paymentLabel, returnItems, saleActions, statusLabel, type EditLine } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
 const doc = (status: string, extra: Record<string, unknown> = {}) =>
@@ -80,5 +80,12 @@ describe("paymentLabel", () => {
     expect(paymentLabel({ payment_method: "wallet", is_credit: false })).toBe("محفظة");
     expect(paymentLabel({ payment_method: "cash", is_credit: true })).toBe("آجل");
     expect(paymentLabel({ payment_method: "cash", is_credit: false, status: "quotation" })).toBe("—");
+  });
+});
+
+describe("hasReceipt", () => {
+  it("is for sales and returns, not for offers, drafts and cancelled sales", () => {
+    expect(["confirmed", "returned", "quotation", "draft", "cancelled"].filter((status) => hasReceipt({ status } as never)))
+      .toEqual(["confirmed", "returned"]);
   });
 });

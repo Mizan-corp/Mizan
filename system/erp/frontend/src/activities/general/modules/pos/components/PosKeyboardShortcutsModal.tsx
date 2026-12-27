@@ -67,7 +67,7 @@ export function PosKeyboardShortcutsModal({ isOpen, onClose }: PosKeyboardShortc
     {
       key: "F10",
       title: "إعدادات الطابعة الحرارية والعتاد",
-      description: "تخصيص مقاس الورق (80mm / 58mm) ومعاينة الفاتورة",
+      description: "تخصيص مقاس الورق (80mm / 58mm) ومعاينة الإيصال",
       icon: <Printer className="h-4 w-4 text-pink-400" />,
     },
     {

@@ -121,7 +121,7 @@ async def test_the_receipt_printer_settings_need_the_pos_and_its_test_print_work
         assert (await c.put("/modules/pos_hardware/config", headers=clerk, json={"footer_note": "x"})).status_code == 403
         assert (await c.put("/modules/pos_hardware/config", headers=cashier, json={"footer_note": "شكرًا"})).status_code == 200
         r = await c.post("/modules/pos_hardware/test-print", headers=cashier, json={"paper_width": "58mm"})
-        assert r.status_code == 200 and r.json()["paper_width"] == "58mm" and r.json()["cashier"] == "cashier"
+        assert r.status_code == 200 and r.json()["paper_width"] == "58mm" and "cashier" in r.json()["html"]
 
 
 async def test_subscription_message_log_and_wipe_demo_need_a_permission():

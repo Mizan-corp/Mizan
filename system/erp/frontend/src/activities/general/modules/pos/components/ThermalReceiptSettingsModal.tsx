@@ -1,141 +1,123 @@
-import { useState, useEffect } from "react";
-import {
-  Printer,
-  QrCode,
-  Receipt,
-  Check,
-  Zap,
-  Sliders,
-  X,
-  RefreshCw,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Printer, Receipt, Check, Sliders, X, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { sound } from "@/lib/sound";
 import { Button } from "@/components/ui";
-import { lineTax, rateOf, useVat } from "@app/lib/vat";
+import { useI18nStore } from "@/i18n";
 
 interface ThermalReceiptSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSettingsSaved?: (config: any) => void;
 }
 
-export function ThermalReceiptSettingsModal({
-  isOpen,
-  onClose,
-  onSettingsSaved,
-}: ThermalReceiptSettingsModalProps) {
+type PaperWidth = "80mm" | "58mm";
+interface PrinterConfig {
+  paper_width: PaperWidth;
+  header_note: string | null;
+  footer_note: string | null;
+  [other: string]: unknown;
+}
+
+const PAPERS: { width: PaperWidth; label: string; hint: string }[] = [
+  { width: "80mm", label: "80 مم", hint: "طابعات الكاشير المكتبية: كل صنف في سطر بأعمدته." },
+  { width: "58mm", label: "58 مم", hint: "الطابعات الصغيرة والمحمولة: اسم الصنف ثم أرقامه تحته." },
+];
+
+/** Give the page in `frame` the roll's width and its own length, as a printed receipt does itself. */
+function fit(frame: HTMLIFrameElement, width: PaperWidth): void {
+  const doc = frame.contentDocument;
+  if (!doc?.body) return;
+  const px = doc.body.getBoundingClientRect().height;
+  frame.style.height = `${Math.ceil(px)}px`;
+  const mm = parseInt(width, 10);
+  const page = doc.getElementById("page");
+  if (page) page.textContent = `@page{size:${mm}mm ${Math.max(Math.ceil((px * 25.4) / 96) + 1, mm + 1)}mm;margin:0}`;
+}
+
+export function ThermalReceiptSettingsModal({ isOpen, onClose }: ThermalReceiptSettingsModalProps) {
   const [activeTab, setActiveTab] = useState<"config" | "preview">("config");
-  const [paperWidth, setPaperWidth] = useState<"80mm" | "58mm">("80mm");
-  const [autoPrint, setAutoPrint] = useState(true);
-  const [showTaxQr, setShowTaxQr] = useState(true);
-  // The sample receipt shows VAT the way real receipts do (ADR-014 D6): only for a VAT-registered
-  // workspace, computed by the same rule as the stored amounts.
-  const vat = useVat();
-  const registered = !!vat.data?.vat_registered;
-  const sample = lineTax(250, "standard", rateOf(vat.data, "standard"), registered, vat.data?.prices_include_vat ?? true);
-  const [cashDrawerPulse, setCashDrawerPulse] = useState(true);
-  const [headerNote, setHeaderNote] = useState("أهلاً وسهلاً بكم — نسعد بخدمتكم دائماً");
-  const [footerNote, setFooterNote] = useState("البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة");
+  const [config, setConfig] = useState<PrinterConfig | null>(null);
+  const [failed, setFailed] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [lang, setLang] = useState<"ar" | "en">(() => (useI18nStore.getState().locale === "en" ? "en" : "ar"));
+  const [preview, setPreview] = useState("");
+  const frame = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    setIsLoading(true);
-    api
-      .get<{
-        paper_width: "80mm" | "58mm";
-        auto_print: boolean;
-        show_tax_qr: boolean;
-        cash_drawer_pulse: boolean;
-        header_note: string | null;
-        footer_note: string | null;
-      }>("/modules/pos_hardware/config")
-      .then((cfg) => {
-        if (cfg) {
-          if (cfg.paper_width) setPaperWidth(cfg.paper_width);
-          if (typeof cfg.auto_print === "boolean") setAutoPrint(cfg.auto_print);
-          if (typeof cfg.show_tax_qr === "boolean") setShowTaxQr(cfg.show_tax_qr);
-          if (typeof cfg.cash_drawer_pulse === "boolean") setCashDrawerPulse(cfg.cash_drawer_pulse);
-          if (cfg.header_note) setHeaderNote(cfg.header_note);
-          if (cfg.footer_note) setFooterNote(cfg.footer_note);
-        }
-      })
-      .catch(() => {
-        // use defaults if network error
-      })
-      .finally(() => setIsLoading(false));
+    setConfig(null);
+    setFailed("");
+    api.get<PrinterConfig>("/modules/pos_hardware/config").then(setConfig, (e: Error) => setFailed(e.message));
   }, [isOpen]);
+
+  // The preview is the receipt itself, laid out by the server from these settings, saved or not.
+  useEffect(() => {
+    if (!isOpen || activeTab !== "preview" || !config) return;
+    let current = true;
+    setPreview("");
+    api.post<{ html: string }>("/modules/pos_hardware/test-print", { ...config, lang })
+      .then((r) => current && setPreview(r.html), (e: Error) => current && setFailed(e.message));
+    return () => { current = false; };
+  }, [isOpen, activeTab, config, lang]);
 
   if (!isOpen) return null;
 
+  const paperWidth = config?.paper_width ?? "80mm";
+  const change = (part: Partial<PrinterConfig>) => setConfig((c) => (c ? { ...c, ...part } : c));
+
   const handleSave = async () => {
+    if (!config) return;
     setIsSaving(true);
+    setFailed("");
     try {
       sound.click();
-      const payload = {
-        workstation_name: "كاشير رئيسي (Workstation 1)",
-        printer_type: "browser_thermal",
-        paper_width: paperWidth,
-        auto_print: autoPrint,
-        show_tax_qr: showTaxQr,
-        cash_drawer_pulse: cashDrawerPulse,
-        header_note: headerNote,
-        footer_note: footerNote,
-      };
-      await api.put("/modules/pos_hardware/config", payload);
+      await api.put("/modules/pos_hardware/config", config);
       sound.success();
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2500);
-      onSettingsSaved?.(payload);
-    } catch {
+    } catch (e) {
       sound.error();
+      setFailed((e as Error).message);
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleTestPrint = () => {
-    sound.click();
-    window.print();
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-3xl rounded-3xl border border-white/10 bg-card p-6 shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-3xl rounded-3xl border border-border bg-card p-6 shadow-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+        <div className="flex items-center justify-between border-b border-border pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/20 text-primary border border-primary/30">
               <Printer className="h-6 w-6" />
             </div>
             <div>
               <h2 className="text-lg font-bold text-foreground">
-                إعدادات عتاد الكاشير والطباعة الحرارية
+                طابعة الإيصالات
               </h2>
               <p className="text-xs text-muted-foreground">
-                تكوين طابعة الإيصالات، مقاس الورق (80mm / 58mm)، والباركود الضريبي
+                مقاس ورق الإيصال (80mm / 58mm)، وما يُكتب أعلاه وأسفله
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-full p-2 text-muted-foreground hover:bg-white/10 hover:text-foreground transition"
+            className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Tab navigation */}
-        <div className="flex items-center gap-2 border-b border-white/10 py-3">
+        <div className="flex items-center gap-2 border-b border-border py-3">
           <button
             onClick={() => setActiveTab("config")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
               activeTab === "config"
                 ? "bg-primary text-primary-foreground shadow-md"
-                : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
             <Sliders className="h-4 w-4" />
@@ -146,7 +128,7 @@ export function ThermalReceiptSettingsModal({
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
               activeTab === "preview"
                 ? "bg-primary text-primary-foreground shadow-md"
-                : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
             <Receipt className="h-4 w-4" />
@@ -156,314 +138,112 @@ export function ThermalReceiptSettingsModal({
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto py-4 space-y-6">
-          {isLoading ? (
+          {!config ? (
             <div className="flex flex-col items-center justify-center py-12 gap-3 text-muted-foreground">
               <RefreshCw className="h-6 w-6 animate-spin text-primary" />
-              <span>جارٍ تحميل تكوين العتاد...</span>
+              <span>جارٍ تحميل الإعدادات…</span>
             </div>
           ) : activeTab === "config" ? (
             <div className="space-y-6">
-              {/* Paper Width Selector */}
-              <div>
-                <label className="block text-sm font-semibold text-foreground mb-3">
-                  نوع ومقاس ورق الطابعة الحرارية
-                </label>
+              <div role="group" aria-labelledby="receipt-paper">
+                <p id="receipt-paper" className="mb-3 text-sm font-semibold text-foreground">مقاس ورق الطابعة</p>
                 <div className="grid grid-cols-2 gap-4">
-                  <div
-                    onClick={() => setPaperWidth("80mm")}
-                    className={`cursor-pointer rounded-2xl border-2 p-4 transition flex flex-col gap-2 ${
-                      paperWidth === "80mm"
-                        ? "border-primary bg-primary/10 shadow-lg"
-                        : "border-white/10 bg-white/5 hover:border-white/20"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-base text-foreground">
-                        80 مم (قياسي POS Standard)
+                  {PAPERS.map((paper) => (
+                    <button
+                      key={paper.width}
+                      type="button"
+                      aria-pressed={paperWidth === paper.width}
+                      onClick={() => change({ paper_width: paper.width })}
+                      className={`flex flex-col gap-2 rounded-2xl border-2 p-4 text-start transition ${
+                        paperWidth === paper.width ? "border-primary bg-primary/10" : "border-border hover:border-primary/40"
+                      }`}
+                    >
+                      <span className="flex items-center justify-between gap-2 font-bold text-foreground">
+                        {paper.label}
+                        {paperWidth === paper.width && <Check className="h-4 w-4 text-primary" aria-hidden />}
                       </span>
-                      {paperWidth === "80mm" && (
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs">
-                          ✓
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      العرض الأكثر شيوعاً لكاشير المحلات، يدعم رمز QR الضريبي بالكامل وتفاصيل الأصناف
-                      والأسعار براحة تامة.
-                    </p>
-                    <div className="mt-2 text-[11px] font-mono bg-black/40 px-2 py-1 rounded text-primary">
-                      عرض الورقة: ~72-80mm (48-56 حرفاً في السطر)
-                    </div>
-                  </div>
-
-                  <div
-                    onClick={() => setPaperWidth("58mm")}
-                    className={`cursor-pointer rounded-2xl border-2 p-4 transition flex flex-col gap-2 ${
-                      paperWidth === "58mm"
-                        ? "border-primary bg-primary/10 shadow-lg"
-                        : "border-white/10 bg-white/5 hover:border-white/20"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-base text-foreground">
-                        58 مم (مدمج محمول Compact)
-                      </span>
-                      {paperWidth === "58mm" && (
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs">
-                          ✓
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      مخصص لطابعات البلوتوث والمحمولة ونقاط البيع السريعة، خطوط مدمجة وتكثيف عمودي
-                      لتوفير الورق.
-                    </p>
-                    <div className="mt-2 text-[11px] font-mono bg-black/40 px-2 py-1 rounded text-primary">
-                      عرض الورقة: ~48-58mm (32-36 حرفاً في السطر)
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Toggles */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex items-center justify-between p-4 rounded-2xl border border-white/10 bg-white/5">
-                  <div className="space-y-0.5">
-                    <span className="text-sm font-semibold text-foreground flex items-center gap-2">
-                      <Printer className="h-4 w-4 text-primary" />
-                      طباعة تلقائية عند البيع
-                    </span>
-                    <p className="text-xs text-muted-foreground">
-                      فتح شاشة الطباعة فورياً بعد إتمام الدفع بنجاح
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={autoPrint}
-                    onChange={(e) => setAutoPrint(e.target.checked)}
-                    className="h-5 w-5 accent-primary cursor-pointer"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between p-4 rounded-2xl border border-white/10 bg-white/5">
-                  <div className="space-y-0.5">
-                    <span className="text-sm font-semibold text-foreground flex items-center gap-2">
-                      <QrCode className="h-4 w-4 text-emerald-400" />
-                      QR الفاتورة الإلكترونية والضريبية
-                    </span>
-                    <p className="text-xs text-muted-foreground">
-                      رمز TLV مشفر متوافق مع هيئة الضرائب والزكاة
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={showTaxQr}
-                    onChange={(e) => setShowTaxQr(e.target.checked)}
-                    className="h-5 w-5 accent-primary cursor-pointer"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between p-4 rounded-2xl border border-white/10 bg-white/5">
-                  <div className="space-y-0.5">
-                    <span className="text-sm font-semibold text-foreground flex items-center gap-2">
-                      <Zap className="h-4 w-4 text-amber-400" />
-                      فتح درج النقدية التلقائي
-                    </span>
-                    <p className="text-xs text-muted-foreground">
-                      إرسال نبضة لفتح الدرج عند عمليات الدفع النقدي
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={cashDrawerPulse}
-                    onChange={(e) => setCashDrawerPulse(e.target.checked)}
-                    className="h-5 w-5 accent-primary cursor-pointer"
-                  />
+                      <span className="text-xs text-muted-foreground">{paper.hint}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
               {/* Text customizers */}
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
-                    الترويسة المخصصة للإيصال (Header Note)
+                  <label htmlFor="receipt-header" className="block text-xs font-semibold text-muted-foreground mb-1">
+                    سطر أعلى الإيصال
                   </label>
                   <input
+                    id="receipt-header"
                     type="text"
-                    value={headerNote}
-                    onChange={(e) => setHeaderNote(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                    maxLength={500}
+                    value={config.header_note ?? ""}
+                    onChange={(e) => change({ header_note: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
                     placeholder="مثال: أهلاً وسهلاً بكم في متجرنا"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
-                    تذييل الإيصال وسياسة الاسترجاع (Footer Note)
+                  <label htmlFor="receipt-footer" className="block text-xs font-semibold text-muted-foreground mb-1">
+                    سطر أسفل الإيصال، مثل سياسة الاسترجاع
                   </label>
                   <input
+                    id="receipt-footer"
                     type="text"
-                    value={footerNote}
-                    onChange={(e) => setFooterNote(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                    maxLength={500}
+                    value={config.footer_note ?? ""}
+                    onChange={(e) => change({ footer_note: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
                     placeholder="مثال: البضاعة المباعة ترد وتستبدل خلال 14 يوماً"
                   />
                 </div>
               </div>
             </div>
           ) : (
-            /* Live Thermal Preview Tab */
-            <div className="flex flex-col items-center justify-center py-2 space-y-4">
-              <div className="text-xs text-muted-foreground flex items-center gap-2">
-                <span>نمط العرض الحالي:</span>
-                <span className="font-bold text-primary">{paperWidth}</span>
-                <span>• يحاكي الورق الحراري الفعلي وخطوط ESC/POS</span>
+            <div className="flex flex-col items-center gap-4 py-2">
+              <div className="flex items-center gap-1 rounded-xl border border-border p-1" role="group" aria-label="لغة الإيصال">
+                {(["ar", "en"] as const).map((l) => (
+                  <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}
+                          className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${lang === l ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+                    {l === "ar" ? "العربية" : "English"}
+                  </button>
+                ))}
               </div>
-
-              {/* Simulated Thermal Ticket Container */}
-              <div
-                className={`border border-stone-400/40 bg-stone-100 text-stone-900 shadow-2xl p-4 font-mono text-xs rounded-md transition-all duration-300 ${
-                  paperWidth === "80mm" ? "w-[340px]" : "w-[240px] text-[10px]"
-                }`}
-                style={{ direction: "rtl" }}
-              >
-                {/* Header */}
-                <div className="text-center border-b border-dashed border-stone-400 pb-2 mb-2">
-                  <div className="text-sm font-black">متجر ميزان</div>
-                  <div className="text-[10px] text-stone-600">الفرع الرئيسي</div>
-                  <div className="text-[10px] text-stone-600">س.ت: 000000 • ض.م: 000000000000000</div>
-                  <div className="mt-1 text-[11px] font-semibold text-stone-700">{headerNote}</div>
-                </div>
-
-                {/* Metadata */}
-                <div className="text-[10px] border-b border-dashed border-stone-400 pb-2 mb-2 space-y-0.5">
-                  <div className="flex justify-between">
-                    <span>فاتورة رقم:</span>
-                    <span className="font-bold">INV-2026-0042</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>التاريخ:</span>
-                    <span>{new Date().toLocaleDateString("ar-EG")}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>الكاشير:</span>
-                    <span>أحمد ممدوح (كاشير 1)</span>
-                  </div>
-                </div>
-
-                {/* Items */}
-                <div className="border-b border-dashed border-stone-400 pb-2 mb-2">
-                  <div className="flex justify-between font-bold border-b border-stone-300 pb-1 mb-1">
-                    <span>الصنف</span>
-                    <span>الكمية × السعر</span>
-                    <span>الإجمالي</span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div>
-                      <div className="font-semibold">محبس نحاس إيطالي 1/2</div>
-                      <div className="flex justify-between text-stone-600">
-                        <span>2 × 85.00 ج.م</span>
-                        <span className="font-bold text-stone-900">170.00 ج.م</span>
-                      </div>
-                    </div>
-                    <div>
-                      <div className="font-semibold">شريط تفلون مانع تسريب</div>
-                      <div className="flex justify-between text-stone-600">
-                        <span>4 × 20.00 ج.م</span>
-                        <span className="font-bold text-stone-900">80.00 ج.م</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Totals */}
-                <div className="space-y-1 border-b border-dashed border-stone-400 pb-2 mb-2 text-[11px]">
-                  {registered && (
-                    <>
-                      <div className="flex justify-between">
-                        <span>الإجمالي قبل الضريبة:</span>
-                        <span>{sample.net.toFixed(2)} ج.م</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>ضريبة القيمة المضافة:</span>
-                        <span>{sample.tax.toFixed(2)} ج.م</span>
-                      </div>
-                    </>
-                  )}
-                  <div className="flex justify-between text-sm font-black pt-1 border-t border-stone-300">
-                    <span>الإجمالي النهائي:</span>
-                    <span>{sample.gross.toFixed(2)} ج.م</span>
-                  </div>
-                  <div className="flex justify-between text-stone-600 text-[10px]">
-                    <span>طريقة الدفع:</span>
-                    <span>نقداً (Cash)</span>
-                  </div>
-                </div>
-
-                {/* QR Code */}
-                {showTaxQr && registered && (
-                  <div className="flex flex-col items-center justify-center my-3 gap-1">
-                    {/* SVG Tax QR placeholder */}
-                    <div className="p-2 bg-white rounded border border-stone-300 shadow-sm">
-                      <svg width="84" height="84" viewBox="0 0 84 84" fill="none">
-                        <rect width="84" height="84" fill="white" />
-                        {/* 4 corner position markers */}
-                        <rect x="6" y="6" width="22" height="22" fill="black" />
-                        <rect x="8" y="8" width="18" height="18" fill="white" />
-                        <rect x="11" y="11" width="12" height="12" fill="black" />
-
-                        <rect x="56" y="6" width="22" height="22" fill="black" />
-                        <rect x="58" y="8" width="18" height="18" fill="white" />
-                        <rect x="61" y="11" width="12" height="12" fill="black" />
-
-                        <rect x="6" y="56" width="22" height="22" fill="black" />
-                        <rect x="8" y="58" width="18" height="18" fill="white" />
-                        <rect x="11" y="61" width="12" height="12" fill="black" />
-
-                        {/* QR internal patterns */}
-                        <rect x="34" y="8" width="16" height="4" fill="black" />
-                        <rect x="38" y="16" width="12" height="4" fill="black" />
-                        <rect x="10" y="34" width="24" height="4" fill="black" />
-                        <rect x="36" y="30" width="12" height="12" fill="black" />
-                        <rect x="54" y="34" width="20" height="4" fill="black" />
-                        <rect x="34" y="50" width="16" height="6" fill="black" />
-                        <rect x="56" y="56" width="10" height="10" fill="black" />
-                        <rect x="70" y="68" width="8" height="8" fill="black" />
-                        <rect x="40" y="68" width="8" height="8" fill="black" />
-                      </svg>
-                    </div>
-                    <span className="text-[9px] text-stone-600 font-sans">
-                      رمز الفاتورة الإلكترونية المعتمد
-                    </span>
-                  </div>
-                )}
-
-                {/* Footer Note */}
-                <div className="text-center text-[9px] text-stone-600 mt-2 border-t border-dotted border-stone-400 pt-2">
-                  <p>{footerNote}</p>
-                  <p className="mt-1 font-sans text-stone-400">Powered by Mizan POS</p>
-                </div>
-              </div>
+              {preview ? (
+                <iframe
+                  ref={frame}
+                  title={`معاينة الإيصال ${paperWidth}`}
+                  srcDoc={preview}
+                  onLoad={(e) => fit(e.currentTarget, paperWidth)}
+                  style={{ width: paperWidth }}
+                  className="box-content max-w-full shrink-0 border border-border bg-white shadow-lg"
+                />
+              ) : (
+                <RefreshCw className="my-16 h-6 w-6 animate-spin text-primary" aria-label="جارٍ تجهيز المعاينة" />
+              )}
+              <p className="text-center text-xs text-muted-foreground">بعرض الورق الفعلي، وبلغة شاشة الكاشير عند الطباعة.</p>
             </div>
           )}
         </div>
 
+        {failed && <p role="alert" className="pt-3 text-sm font-semibold text-destructive-ink">{failed}</p>}
+
         {/* Footer actions */}
-        <div className="flex items-center justify-between border-t border-white/10 pt-4">
+        <div className="flex items-center justify-between border-t border-border pt-4">
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={handleTestPrint}
-              className="gap-2 border-white/10 text-foreground hover:bg-white/10"
-            >
-              <Printer className="h-4 w-4 text-primary" />
-              طباعة تجريبية (Test Print)
-            </Button>
+            {activeTab === "preview" && (
+              <Button variant="outline" disabled={!preview} className="gap-2"
+                      onClick={() => { sound.click(); frame.current?.contentWindow?.print(); }}>
+                <Printer className="h-4 w-4 text-primary" />
+                طباعة تجريبية
+              </Button>
+            )}
             {savedSuccess && (
               <span className="flex items-center gap-1.5 text-xs text-emerald-400 font-semibold animate-in fade-in">
                 <Check className="h-4 w-4" />
-                تم حفظ التكوين بنجاح!
+                تم حفظ الإعدادات
               </span>
             )}
           </div>
@@ -472,7 +252,7 @@ export function ThermalReceiptSettingsModal({
             <Button variant="ghost" onClick={onClose} className="text-muted-foreground">
               إغلاق
             </Button>
-            <Button onClick={handleSave} disabled={isSaving} className="gap-2 bg-primary">
+            <Button onClick={handleSave} disabled={isSaving || !config} className="gap-2 bg-primary">
               {isSaving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               حفظ الإعدادات
             </Button>

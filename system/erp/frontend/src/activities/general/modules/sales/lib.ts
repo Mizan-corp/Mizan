@@ -23,6 +23,9 @@ export const PERM = {
 export const fullyReturned = (s: Pick<SaleRow, "status" | "returns_total" | "net_total">): boolean =>
   s.status === "confirmed" && D(s.returns_total ?? 0).gt(0) && D(s.returns_total ?? 0).gte(D(s.net_total ?? 0));
 
+/** What the till gives the customer a receipt for: a sale or its return (a quotation prints on A4). */
+export const hasReceipt = (s: Pick<SaleRow, "status">): boolean => s.status === "confirmed" || s.status === "returned";
+
 export function statusLabel(s: Pick<SaleRow, "status" | "returns_total" | "net_total" | "is_credit">): string {
   if (s.status === "cancelled") return "ملغاة";
   if (s.status === "quotation") return "عرض سعر";

@@ -26,7 +26,7 @@ async def _field_labels(db: AsyncSession) -> tuple[dict, dict]:
             {f["key"]: f for f in await fields_for(db, "sale", activity)})
 
 
-def _extra_text(extra, fields: dict) -> str:
+def _extra_text(extra, fields: dict, yes: str = "نعم") -> str:
     """'Batch: B1 · Expiry: 2027-07-30' from a record's extra values, in field order."""
     if isinstance(extra, str):
         import json
@@ -37,7 +37,7 @@ def _extra_text(extra, fields: dict) -> str:
         value = (extra or {}).get(key)
         if value in (None, "", False):
             continue
-        shown = "نعم" if value is True else (fmt_date(value) if field.get("type") == "date" else value)
+        shown = yes if value is True else (fmt_date(value) if field.get("type") == "date" else value)
         parts.append(f"{h(field.get('label') or key)}: {h(str(shown))}")
     return " · ".join(parts)
 

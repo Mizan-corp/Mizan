@@ -4,7 +4,8 @@ const shown: string[] = [];
 vi.mock("sonner", () => ({ toast: { error: (m: string) => shown.push(m) } }));
 
 import { ApiError, DocumentError } from "@/lib/api";
-import { documentErrorMessage, installDocumentErrorHandler, showDocumentError } from "../documents";
+import { useI18nStore } from "@/i18n";
+import { documentErrorMessage, installDocumentErrorHandler, receiptParams, receiptPath, showDocumentError } from "../documents";
 
 type Handler = (e: { reason: unknown; preventDefault: () => void }) => void;
 
@@ -28,5 +29,15 @@ describe("print and export errors reach the user (REP-18)", () => {
     handler!({ reason: new ApiError(500, "not a document"), preventDefault: () => prevented.push(2) });
     expect(shown).toEqual(["تعذر الاتصال بالخادم"]);
     expect(prevented).toEqual([1]);
+  });
+});
+
+describe("the till's receipt", () => {
+  it("is asked for in the language of the screen", () => {
+    expect(receiptPath("s1")).toBe("/print/receipt/s1");
+    useI18nStore.setState({ locale: "en" });
+    expect(receiptParams()).toEqual({ lang: "en" });
+    useI18nStore.setState({ locale: "ar" });
+    expect(receiptParams()).toEqual({ lang: "ar" });
   });
 });

@@ -16,6 +16,7 @@ Each document needs its permission and a branch the user works in (a manager, `s
 | Route | Permission | Branch |
 |---|---|---|
 | `/print/sale/{id}` | `sales`, `pos` or `accounting:view` | the sale's |
+| `/print/receipt/{id}` | as `/print/sale` | the sale's |
 | `/print/purchase/{id}` | `purchases` | the order's |
 | `/print/shift/{id}` | the shift's own cashier, or a manager / `supervise` | the shift's |
 | `/print/dispatch/{doc_number}` | `operations` or `inventory` | a branch the goods left or reached |
@@ -25,6 +26,13 @@ Each document needs its permission and a branch the user works in (a manager, `s
 
 A dispatch prints from its archived document and the stock movements it made; a hand-over from the
 archived `shift_handover` document (the tables these routes read before never existed).
+
+## The till's receipt (`routes/receipt.py`)
+`/print/receipt/{id}?lang=ar|en` prints a sale, its return or a quotation on a roll: 80 or 58 mm wide, as the
+till's printer settings say (F10, `integrations/pos_hardware`: one setting per workspace). It fills the POS
+module's `templates/receipts/`. The page measures itself, sets `@page` to the roll's width and its own length, and
+opens the print dialog; the settings screen previews the same page (`sample_page`). The cash a customer handed
+over and the change aren't printed: a sale doesn't store them.
 
 ## Escaping (PLAT-5)
 Every text that comes from the workspace (the store's name and address, customers, suppliers,

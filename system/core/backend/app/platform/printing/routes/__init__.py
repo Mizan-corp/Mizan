@@ -406,6 +406,7 @@ async def _make_pdf(html_response, title: str, filename: str, db, paper_size_ove
 
 # Import sub-modules to register endpoints on the shared router
 from . import sale  # noqa: F401
+from . import receipt  # noqa: F401
 from . import dispatch  # noqa: F401
 from . import purchase  # noqa: F401
 from . import archive  # noqa: F401
