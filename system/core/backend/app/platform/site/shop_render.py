@@ -292,12 +292,33 @@ def _add_control(p: dict, lang: str, *, big: bool = False, form_id: str | None =
             f'<input type="hidden" name="product" value="{R._esc(pid)}">{_honeypot()}{qty_html}{button}</form>')
 
 
-def card_html(p: dict, lang: str, eager: bool = False) -> str:
+# How wide each product photo's box is drawn (assets/shop.css), measured from 340 to 1920 px: a card's
+# in a rail and in the listing beside its filters, the product page's, its thumbnails and the
+# cart line's. When one of those layouts changes, so does its line here.
+RAIL_SIZES = "(max-width:768px) calc(35.2vw - 24px), (max-width:1200px) calc(20vw - 30px), 210px"
+GRID_SIZES = ("(max-width:768px) calc(40vw - 31px), (max-width:1024px) calc(26.7vw - 36px), "
+              "(max-width:1200px) calc(20vw - 83px), 157px")
+PLAIN_GRID_SIZES = ("(max-width:768px) calc(40vw - 31px), (max-width:1024px) calc(26.7vw - 36px), "
+                    "(max-width:1200px) calc(20vw - 30px), 210px")
+PRODUCT_SIZES = "(max-width:768px) calc(84vw - 54px), (max-width:1200px) calc(44vw - 57px), 472px"
+
+
+def _photo(src: str, alt: str, sizes: str, box: str, after: str, narrowest: float = 0.0) -> str:
+    """A product photo contained in its box, offered at its widths when the pipeline knows it."""
+    from app.platform.site.photos import contained, photo_html
+
+    facts = (_ctx().get("photos") or {}).get(src)
+    if facts and facts.get("height"):
+        sizes = contained(sizes, facts, narrowest)
+    return photo_html(R._esc(src), facts, sizes=sizes, alt=alt, box=box, after=after)
+
+
+def card_html(p: dict, lang: str, eager: bool = False, sizes: str = RAIL_SIZES) -> str:
     name = p.get("name") or ""
     out = p.get("availability") == "out_of_stock"
     img = p.get("image") if isinstance(p.get("image"), dict) else None
-    plate = (f'<img src="{R._esc(img["src"])}" alt="{R._esc(img.get("alt") or name)}" width="240" height="240" '
-             f'loading="{"eager" if eager else "lazy"}" decoding="async">' if img
+    plate = (_photo(img["src"], R._esc(img.get("alt") or name), sizes, ' width="240" height="240"',
+                    f' loading="{"eager" if eager else "lazy"}" decoding="async"') if img
              else f'<span class="mz-pc-noimg">{R._icon_svg("Package")}</span>')
     now, was = _amount(p.get("price")), _amount(p.get("compare_at"))
     badge = ""
@@ -577,7 +598,9 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
                + _chips(data, lang) + '</p>')
     cards = data.get("items") or []
     if cards:
-        grid = '<div class="mz-grid">' + "".join(card_html(p, lang, eager=i < 4) for i, p in enumerate(cards)) + '</div>'
+        sizes = GRID_SIZES if filters else PLAIN_GRID_SIZES
+        grid = ('<div class="mz-grid">'
+                + "".join(card_html(p, lang, eager=i < 4, sizes=sizes) for i, p in enumerate(cards)) + '</div>')
     else:
         grid = _listing_empty(data, c, lang)
     note = "" if live else f'<p class="mz-sample-note">{R._esc(_t(lang, "sample_note"))}</p>'
@@ -816,9 +839,11 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
     n = len(gallery)
     if gallery:
         figs = "".join(
-            f'<figure id="{nid}-g{i + 1}"><img src="{R._esc(g["src"])}" alt="{R._esc(name)}'
-            f'{"" if i == 0 else f" ({i + 1})"}" width="600" height="600" loading="{"eager" if i == 0 else "lazy"}" '
-            f'decoding="async">' + (f'<span class="mz-pd-count"><bdi>{i + 1} / {n}</bdi></span>' if n > 1 else "")
+            f'<figure id="{nid}-g{i + 1}">'
+            # A portrait photo makes its box taller, so it is never drawn narrower than 84% of it.
+            + _photo(g["src"], R._esc(name) + ("" if i == 0 else f" ({i + 1})"), PRODUCT_SIZES,
+                     ' width="600" height="600"', f' loading="{"eager" if i == 0 else "lazy"}" decoding="async"', 0.84)
+            + (f'<span class="mz-pd-count"><bdi>{i + 1} / {n}</bdi></span>' if n > 1 else "")
             + '</figure>' for i, g in enumerate(gallery))
     else:
         figs = f'<figure class="mz-pd-noimg">{R._icon_svg("Package")}</figure>'
@@ -826,7 +851,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
     if n > 1:
         thumbs = ('<div class="mz-pd-thumbs">' + "".join(
             f'<a href="#{nid}-g{i + 1}" aria-label="{R._esc(_t(lang, "photo"))} {i + 1}">'
-            f'<img src="{R._esc(g["src"])}" alt="" width="64" height="64" loading="lazy"></a>'
+            + _photo(g["src"], "", "52px", ' width="64" height="64"', ' loading="lazy"') + '</a>'
             for i, g in enumerate(gallery)) + '</div>')
     shop_href = ctx.get("shop_href") or _link("/shop")
     brand = ""
@@ -1104,7 +1129,8 @@ _COPY.update({
 def cart_line_photo(line: dict) -> str:
     src = line.get("image") if isinstance(line.get("image"), str) else None
     if src:
-        return f'<span class="mz-cart-photo"><img src="{R._esc(src)}" alt="" width="64" height="64" loading="lazy"></span>'
+        return ('<span class="mz-cart-photo">' + _photo(src, "", "56px", ' width="64" height="64"', ' loading="lazy"')
+                + '</span>')
     return f'<span class="mz-cart-photo">{R._icon_svg("Package")}</span>'
 
 

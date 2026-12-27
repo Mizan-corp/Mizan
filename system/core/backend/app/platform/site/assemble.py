@@ -47,6 +47,7 @@ from markupsafe import Markup, escape
 
 from .documents import TEMPLATES, is_schema2
 from .outside_links import allowed_outside
+from .photos import srcsets
 from .runtime_files import scripts, stylesheet_url
 from .sections.declare import SectionType, Variant
 from .sections.kinds import TEMPLATE_ROUTES, UPLOAD, List, RichText
@@ -158,12 +159,6 @@ def _point(value) -> tuple[float, float] | None:
             and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 for v in value)):
         return float(value[0]), float(value[1])
     return None
-
-
-def _srcset(facts: Mapping, content_type: str) -> str:
-    widths = sorted((w for w in facts.get("widths") or () if isinstance(w, dict) and w.get("type") == content_type
-                     and isinstance(w.get("url"), str) and isinstance(w.get("w"), int)), key=lambda w: w["w"])
-    return ", ".join(f"{quote(w['url'], safe='/:._-~')} {w['w']}w" for w in widths)
 
 
 def _stars(value):
@@ -323,7 +318,7 @@ class PageRender:
         head = Markup('<img class="{}" src="{}"').format(css, file) if css else Markup('<img src="{}"').format(file)
         if not facts or not isinstance(facts.get("width"), int) or not isinstance(facts.get("height"), int):
             return head + tail + Markup(">")
-        webp, avif = _srcset(facts, "image/webp"), _srcset(facts, "image/avif")
+        webp, avif = srcsets(facts, file)
         img = head + Markup('{} width="{}" height="{}"').format(
             Markup(' srcset="{}" sizes="{}"').format(webp, sizes) if webp else "", facts["width"], facts["height"]
         ) + tail + Markup(">")
@@ -698,15 +693,19 @@ def media_files(*documents) -> set[str]:
 
 async def media_facts(db, tenant_id, files) -> dict[str, dict]:
     """What the media pipeline knows of these files (`site_media`, PLAN M1-08a): file → width,
-    height, focal point and widths. A file it never saw (an older upload) is left out."""
+    height, focal point, widths and the original's size in bytes. A file it never saw (an older
+    upload) is left out."""
     from sqlalchemy import text
 
     if not files:
         return {}
     rows = (await db.execute(text(
-        "SELECT url, width, height, focal_x, focal_y, widths FROM site_media WHERE tenant_id = :t AND url = ANY(:u)"
+        "SELECT m.url, m.width, m.height, m.focal_x, m.focal_y, m.widths, f.size FROM site_media m"
+        " JOIN workspace_files f ON f.id = m.file_id AND f.tenant_id = m.tenant_id"
+        " WHERE m.tenant_id = :t AND m.url = ANY(:u)"
     ), {"t": tenant_id, "u": sorted(files)})).all()
-    return {r.url: {"width": r.width, "height": r.height, "focal": [r.focal_x, r.focal_y], "widths": r.widths}
+    return {r.url: {"width": r.width, "height": r.height, "focal": [r.focal_x, r.focal_y], "widths": r.widths,
+                    "size": r.size}
             for r in rows}
 
 

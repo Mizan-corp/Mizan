@@ -47,6 +47,11 @@ BLOB_API_VERSION = "11"
 EXT = re.compile(r"^\.[a-z0-9]{1,8}$")
 
 
+# One width of a photo (platform/site/photos.py) is a file of the photo's kind + this, owned by the
+# photo's id: `remove` deletes the widths with their photo.
+WIDTH_SUFFIX = "_width"
+
+
 class WorkspaceFile(TenantScoped, Base):
     __tablename__ = "workspace_files"
 
@@ -372,9 +377,13 @@ async def remove(db: AsyncSession, *, kind: str | None = None, owner_id: str | N
     else:
         q = q.where(WorkspaceFile.kind == kind)
         q = q.where(WorkspaceFile.owner_id == owner_id) if owner_id else q.where(WorkspaceFile.owner_id.is_(None))
-    rows = (await db.execute(q)).scalars().all()
+    rows = list((await db.execute(q)).scalars().all())
     if not rows:
         return
+    for r in list(rows):  # a photo's widths go with it
+        rows += (await db.execute(select(WorkspaceFile).where(
+            WorkspaceFile.tenant_id == r.tenant_id, WorkspaceFile.kind == r.kind + WIDTH_SUFFIX,
+            WorkspaceFile.owner_id == str(r.id)))).scalars().all()
     for r in rows:
         if r.url.startswith(PRIVATE) and _PRIVATE_KEY.match(r.url) and os.path.isfile(_private_path(r.url)):
             os.remove(_private_path(r.url))
@@ -384,6 +393,37 @@ async def remove(db: AsyncSession, *, kind: str | None = None, owner_id: str | N
         log.warning("could not delete %d stored file(s); their records are removed anyway", len(rows))
     for r in rows:
         await db.delete(r)
+
+
+async def discard(urls: list[str]) -> None:
+    """Delete files whose records were rolled back (a store that failed half-way). The database
+    backend keeps the bytes in the same transaction, so they are gone already."""
+    if not urls or isinstance(backend(), _DB):
+        return
+    try:
+        await backend().delete(urls)
+    except HTTPException:
+        log.warning("could not delete %d stored file(s) of a failed upload", len(urls))
+
+
+async def read_public(db: AsyncSession, url: str) -> bytes | None:
+    """The bytes of a public file (`store`), or None when the storage no longer has it."""
+    if url.startswith("/uploads/") and ".." not in url:
+        if isinstance(backend(), _DB):
+            found = await _DB().read(db, url)
+            return found[0] if found else None
+        from app.core.config import settings
+        path = os.path.join(settings.UPLOAD_DIR, url.removeprefix("/uploads/"))
+        return await asyncio.to_thread(_read, path) if os.path.isfile(path) else None
+    if url.startswith("https://") and _blob_token():
+        def fetch() -> bytes:
+            with urllib.request.urlopen(url, timeout=60) as res:
+                return res.read()
+        try:
+            return await asyncio.to_thread(fetch)
+        except urllib.error.URLError:
+            return None
+    return None
 
 
 async def total_bytes(db: AsyncSession, tenant_id) -> int:

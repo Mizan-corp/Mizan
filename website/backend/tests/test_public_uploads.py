@@ -143,6 +143,36 @@ class PublicUploadTests(unittest.IsolatedAsyncioTestCase):
             res = await up.public_upload(f"t/{TID}/product_image/file-abc123.png", db)
             self.assertIsInstance(res, FileResponse)
 
+    async def test_a_width_answers_for_the_photo_it_was_made_from(self):
+        # A page's <picture> names the widths (platform/site/photos.py): each is as public as its photo.
+        photo = "11111111-2222-4333-8444-555555555555"
+        for kind in ("site_image", "logo"):
+            d = os.path.join(self.root, "t", str(TID), kind + "_width")
+            os.makedirs(d)
+            with open(os.path.join(d, "w-abc123.png"), "wb") as f:
+                f.write(b"\x89PNG")
+            path = f"t/{TID}/{kind}_width/w-abc123.png"
+            db = db_for(row=(photo,), refs=[(f"/uploads/t/{TID}/{kind}/file-abc123.png", None), (1,)])
+            self.assertIsInstance(await up.public_upload(path, db), FileResponse)
+            looked_up = db.execute.await_args_list[2].args[1]
+            self.assertEqual((looked_up["t"], str(looked_up["id"]), looked_up["kind"]), (str(TID), photo, kind))
+            # The reference check asks about the photo's own address, not the width's.
+            asked = db.execute.await_args_list[3].args[1]
+            self.assertEqual(asked["u"], f"/uploads/t/{TID}/{kind}/file-abc123.png")
+            for db in (db_for(row=None),                                  # no such width
+                       db_for(row=("not-a-uuid",)),                       # owned by nothing
+                       db_for(row=(photo,), refs=[None]),                 # its photo is gone
+                       db_for(row=(photo,), refs=[("/x", None), None, None])):  # its photo isn't public
+                with self.assertRaises(HTTPException) as ctx:
+                    await up.public_upload(path, db)
+                self.assertEqual(ctx.exception.status_code, 404)
+
+    async def test_a_width_of_a_business_document_is_never_served(self):
+        db = db_for(row=("11111111-2222-4333-8444-555555555555",))
+        with self.assertRaises(HTTPException):
+            await up.public_upload(f"t/{TID}/po_invoice_width/w-abc123.png", db)
+        db.execute.assert_not_called()
+
     async def test_no_configured_public_host_serves_nothing(self):
         with patch.object(up.settings, "PUBLIC_SITE_HOST", ""):
             db = db_for(row=(None,))
