@@ -29,7 +29,7 @@ from pathlib import Path
 PREFIX = "/_m/"
 _HERE = Path(__file__).resolve().parent
 APP_DIR = _HERE.parents[1]
-BASE_CSS = _HERE / "sections" / "_base.css"
+BASE_CSS = [_HERE / "sections" / name for name in ("_base.css", "_overlay.css")]
 # What decides the built modules' bytes, besides everything under src/.
 _BUILD_INPUTS = ("build.mjs", "package.json", "tsconfig.json")
 
@@ -108,7 +108,7 @@ def stylesheets() -> dict[str, tuple[str, bytes]]:
         if texts:
             put(name, "\n".join(texts))
 
-    add("base", [BASE_CSS])
+    add("base", BASE_CSS)
     for theme_id, theme in themes.themes().items():
         put(f"theme-{theme_id}", themes.stylesheet(theme))
     for folder in _type_folders():

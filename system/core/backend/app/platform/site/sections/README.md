@@ -55,7 +55,8 @@ attribute); `x is shown` says whether a field has copy in the page's language. L
 `width` and `height` when the media pipeline made them (`site/images.py`, at upload): give
 `sizes` as wide as the variant draws it (`100vw` by default), and `eager=true` for the first
 large photo of a page. The platform draws the `<section>` around the template, the skip link, `<main>` and
-the groups; `_base.css` holds the skeleton. Every `--mz-*` token, and the colours of the surfaces a
+the groups; `_base.css` holds the skeleton. Anything that opens over the page is drawn with `overlay()`
+(`_partials/overlay.html`, `_overlay.css`; how it behaves: `system/site-runtime/README.md`). Every `--mz-*` token, and the colours of the surfaces a
 section can sit on, come from the site's theme (`site/themes.py`, `app/themes/site/`): a section's CSS
 names a token, never a colour, so it reads on every surface of every theme. Templates never
 carry a `<script>`: behaviour comes from the runtime modules a variant names (`runtime=`), which the

@@ -96,8 +96,8 @@ class RuntimeTests(unittest.TestCase):
 class StylesheetTests(unittest.TestCase):
     def test_the_base_and_one_per_section_type(self):
         sheets = rf.stylesheets()
-        self.assertEqual(sheets['base'][1], (rf.BASE_CSS.read_text().strip() + '\n').encode())
-        sections = rf.BASE_CSS.parent
+        self.assertEqual(sheets['base'][1], ('\n'.join(p.read_text().strip() for p in rf.BASE_CSS) + '\n').encode())
+        sections = rf.BASE_CSS[0].parent
         for folder in ('faq', 'rich_text'):
             own = (sections / folder / 'section.css').read_text().strip()
             self.assertTrue(sheets[folder][1].decode().startswith(own))

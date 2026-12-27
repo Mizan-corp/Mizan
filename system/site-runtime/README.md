@@ -24,10 +24,31 @@ and forms post. A module upgrades what is already on the page and never draws wh
 | Module | Does |
 |---|---|
 | `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-nav` (`forward`, `back`, `tab`) for the page transitions. |
+| `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
 | `share` | The product page's share button: the phone's share sheet, else the address copied. |
 
 A module is a file in `src/modules/` exporting `init(runtime)` (`src/runtime.ts`); its name must be
 one of the names a variant may declare (`RUNTIME_MODULES` in `sections/declare.py`).
+
+## Overlays
+
+A section draws an overlay closed, with `overlay()` from `sections/_partials/overlay.html`, and names
+`overlay` in its variant's `runtime`. The looks and motion are in `sections/_overlay.css`.
+
+- **Open it** with `<a href="#<id>" data-mz-open="<id>">`, or with a link to the page it stands for
+  (`/cart`). `[data-mz-close]` inside closes it; so do Escape, a tap beside it and, on phones, the back button.
+- **Presets** (`data-mz-overlay`): `side-drawer`, `bottom-sheet`, `full-screen`, `menu-stagger`, `lightbox`;
+  `data-mz-phone` names another one below 768 px. `dropdown` is a `hidden` `.mz-drop` beside its opener.
+- **From another module:** `runtime.emit('open-overlay', { id })`, `emit('close-overlay', { id })`, and
+  `emit('toast', { text, kind, action: { label, href, open } })`. It tells `overlay-opened` and
+  `overlay-closed` with `{ id }`.
+- **While a modal one is open,** `<html>` has `data-overlay`; the phone's bottom bars hide on it. Toasts
+  sit above a bar whose height the page gives as `--mz-bar-h`.
+- **On phones each open overlay is a history entry** (`history.state.mzOverlays`). A link inside one takes the
+  entry's place, so back never lands on a step that does nothing. Code that writes `history.state` keeps the
+  rest of it.
+- **Without the module** (no script, or an old browser) the opener's link shows the overlay as a panel
+  through `:target`.
 
 ## Building and serving
 

@@ -460,10 +460,11 @@ cross-document view transitions (`@view-transition { navigation: auto }`) where 
 them. With JavaScript off, links are plain links.
 
 **Overlays** (one overlay manager for drawers, sheets, full-screen search, menus, lightbox,
-dialogs, toasts): every overlay has an enter **and an exit** animation (`@starting-style` and
-`allow-discrete` on `display`/`overlay`, falling back to the runtime), a backdrop, focus trap,
-Escape, scroll lock, `inert` background, and on phones the back button closes it (a history
-entry). Presets: `side-drawer` (from the inline end, 360 ms), `bottom-sheet` (360 ms, 20 px
+dialogs, toasts): every overlay has an enter **and an exit** animation (the runtime's `data-open`
+state drives both; `allow-discrete` on `display`/`overlay` keeps a closing one on screen, and where a
+browser lacks it, Safari and Firefox today, the runtime closes it once it has left), a backdrop, focus
+trap, Escape, scroll lock, `inert` background (a modal `<dialog>`), and on phones the back button closes
+it (a history entry). Presets: `side-drawer` (from the inline end, 360 ms), `bottom-sheet` (360 ms, 20 px
 radius), `full-screen` (220 ms `screen-in`), `dropdown`, `menu-stagger`, `lightbox` (pinch and
 swipe), `toast` (in 250/400 ms, out animated, at most 3, 3.2 s / 5 s with an action, above the
 bottom bar).

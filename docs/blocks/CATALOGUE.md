@@ -296,7 +296,7 @@ a toast kind)
 Content: message templates per event (`added`, `saved`, `removed`, `copied`, `error`, `pick_option`)
 Data: runtime events
 Settings: position
-Runtime: `core`
+Runtime: `overlay`
 Motion: overlay `toast` (AW in 250 / 400 ms, exit animated; ZY `shake` on the size chips for "pick a size")
 
 ### `back-to-top`: Back to top

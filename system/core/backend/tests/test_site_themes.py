@@ -199,6 +199,20 @@ class StylesheetTests(unittest.TestCase):
 
         self.assertEqual(len({rest(t) for t in SHIPPED}), 1)
 
+    def test_a_theme_without_motion_opens_and_closes_at_once(self):
+        def durations(theme_id):
+            root = re.search(r':root\{(.*?)\}', themes.stylesheet(SHIPPED[theme_id])).group(1)
+            return dict(re.findall(r'--mz-(dur-[a-z]+|motion):([^;]+)', root))
+
+        self.assertEqual(durations('sign'), {'dur-fast': '0ms', 'dur-base': '0ms', 'dur-sheet': '0ms', 'motion': '0'})
+        self.assertEqual(durations('tech'), {'dur-fast': '180ms', 'dur-base': '250ms', 'dur-sheet': '360ms', 'motion': '1'})
+        # A time the overlays' own rules spell out, other than a token's fallback, follows the theme's motion.
+        css = (APP_DIR / 'platform/site/sections/_overlay.css').read_text(encoding='utf-8')
+        timed = [d for d in re.findall(r'[a-z-]+:[^;{}]+', re.sub(r',\d+ms\)', ')', css)) if re.search(r'\dms', d)]
+        self.assertGreater(len(timed), 5)
+        for declaration in timed:
+            self.assertIn('var(--mz-motion)', declaration)
+
     def test_colour_keys_have_a_use(self):
         """Every colour a theme may name changes the CSS, so none is a promise nothing keeps."""
         for key in SITE_THEME_COLORS:

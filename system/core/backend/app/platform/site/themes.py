@@ -31,7 +31,8 @@ _SHADOWS = {
     "soft": ("0 1px 2px rgb(17 24 39 / .06),0 4px 16px rgb(17 24 39 / .05)", "0 12px 32px -16px rgb(17 24 39 / .28)"),
     "deep": ("0 1px 1px rgb(0 23 31 / .06),0 10px 30px -12px rgb(0 23 31 / .28)", "0 20px 40px -20px rgb(0 0 0 / .6)"),
 }
-_DURATIONS = {"none": ("0ms", "0ms"), "calm": ("180ms", "250ms"), "lively": ("180ms", "360ms")}
+# fast, base and sheet (what opens over the page), as measured on allwirya.live (ADR-021 D9).
+_DURATIONS = {"none": ("0ms", "0ms", "0ms"), "calm": ("180ms", "250ms", "360ms"), "lively": ("180ms", "250ms", "360ms")}
 _TRACKING = {"normal": "0", "tight": "-.02em"}
 _NOT_LENGTHS = ("heading_weight", "arabic", "latin", "tracking")
 _LENGTHS = {"type": "text", "space": "gap", "shape": "radius"}
@@ -88,7 +89,8 @@ def stylesheet(theme: dict) -> str:
         "font": typefaces.stack(theme["type"]["arabic"], theme["type"]["latin"]),
         "heading-weight": str(theme["type"]["heading_weight"]), "tracking": _TRACKING[theme["type"]["tracking"]],
         "shadow-paper": _SHADOWS[theme["depth"]["shadow"]][0], "shadow-raised": _SHADOWS[theme["depth"]["shadow"]][1],
-        "dur-fast": _DURATIONS[theme["motion"]["personality"]][0], "dur-base": _DURATIONS[theme["motion"]["personality"]][1],
+        **dict(zip(("dur-fast", "dur-base", "dur-sheet"), _DURATIONS[theme["motion"]["personality"]])),
+        "motion": "0" if theme["motion"]["personality"] == "none" else "1",
         "ease": "cubic-bezier(.16,1,.3,1)",
     }
     rules = [":root{" + _roles({**surfaces["default"], **tokens}) + "}"]
