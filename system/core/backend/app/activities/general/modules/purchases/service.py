@@ -21,7 +21,7 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import record_movement
+from app.activities.general.modules.inventory.services.stock import AT_REORDER_POINT, record_movement
 from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
@@ -32,14 +32,13 @@ SUGGESTIONS_LIMIT = 500
 async def get_purchase_suggestions(db: AsyncSession) -> list[dict[str, Any]]:
     """Active tracked products whose stock across all warehouses (the maintained balances, not a scan
     of every movement) is at or below their reorder point: the lowest stock first, at most 500."""
-    rows = await db.execute(text("""
+    rows = await db.execute(text(f"""
         SELECT p.id, p.name, p.barcode AS sku, p.cost_price, p.reorder_point, p.reorder_qty,
                COALESCE(b.qty, 0) AS total_stock, p.unit
         FROM products p
         LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :tid GROUP BY product_id) b
                ON b.product_id = p.id
-        WHERE p.tenant_id = :tid AND p.is_active AND p.reorder_point > 0 AND p.stock_status = 'tracked'
-          AND COALESCE(b.qty, 0) <= p.reorder_point
+        WHERE p.tenant_id = :tid AND {AT_REORDER_POINT}
         ORDER BY total_stock ASC, p.name
         LIMIT :lim
     """), {"tid": bound_tenant_id(), "lim": SUGGESTIONS_LIMIT})

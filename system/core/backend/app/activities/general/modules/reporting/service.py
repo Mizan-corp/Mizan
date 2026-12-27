@@ -89,9 +89,11 @@ async def _lines_cte(db: AsyncSession, scope: Scope, params: dict) -> str:
 
 # ── sales ─────────────────────────────────────────────────────────────────────────────────────
 
-async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> dict:
+async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope: Scope,
+                        tenant_id: uuid.UUID | None = None) -> dict:
+    """Of the bound workspace, or of `tenant_id` for a caller with none bound (the nightly digest)."""
     v = await _vat_sql(db)
-    params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    params: dict = {"tid": tenant_id or bound_tenant_id(), "start": start, "end": end}
     row = (await db.execute(text(f"""
         SELECT COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices,
                COUNT(*) FILTER (WHERE s.status = 'returned') AS returns,
@@ -104,6 +106,12 @@ async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope:
     return {"total_sales": money(row.sales - row.returned), "gross_sales": money(row.sales),
             "returns_total": money(row.returned), "tax_total": money(row.tax),
             "invoice_count": row.invoices, "returns_count": row.returns, "warehouse_ids": scope.out()}
+
+
+async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date) -> dict:
+    """A workspace's sales of a day over every branch, by the rule of the daily report and the home's
+    card. It names the workspace itself: the nightly digest runs with none bound (#517)."""
+    return await _sales_totals(db, *day_range(day, day), Scope(None), tenant_id)
 
 
 async def daily_sales(db: AsyncSession, target_date: date, scope: Scope) -> dict:
