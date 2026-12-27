@@ -19,7 +19,8 @@ export function WorkspaceMark({
   name?: string | null;
   logoUrl?: string | null;
   size?: "sm" | "md" | "lg" | "xl";
-  tone?: "light" | "dark";
+  /** The surface it sits on: "dark" is the deep sign-in cover, "rail" the side rail of any theme. */
+  tone?: "light" | "dark" | "rail";
   className?: string;
 }) {
   const [broken, setBroken] = useState(false);
@@ -34,7 +35,9 @@ export function WorkspaceMark({
   const skin =
     tone === "dark"
       ? "bg-white/10 text-brand-deep-foreground border border-white/15"
-      : "bg-primary/10 text-primary border border-primary/15";
+      : tone === "rail"
+        ? "bg-sidebar-accent text-sidebar-accent-foreground border border-sidebar-border"
+        : "bg-primary/10 text-primary border border-primary/15";
 
   if (logoUrl && !broken) {
     return (

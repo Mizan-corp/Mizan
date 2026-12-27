@@ -4,8 +4,8 @@
   "name_en": "Mizan",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "أزرق فيروزي على أبيض بارد: هوية ويريا للمتجر والإدارة.",
-  "palette": "wirya",
+  "description": "عنابي على عاجي دافئ: هوية ميزان.",
+  "palette": "mizan",
   "fonts": {
     "body": "Manrope",
     "display": "Cormorant Garamond",

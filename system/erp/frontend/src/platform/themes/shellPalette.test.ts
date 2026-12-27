@@ -1,10 +1,11 @@
 /**
- * The admin shell's palette is the Wirya identity (light sidebar, teal primary), approved as a
- * mockup before it was built. These checks keep the three copies of it honest:
- *   - app/themes/_palettes/wirya.json      the palette a workspace actually receives;
+ * Mizan's own screens wear Mizan's own identity: Oxblood Burgundy #651E2C on Warm Ivory. On
+ * 9 December 2026 one shop's palette became the default theme and turned the owner panel, the
+ * admin panel, the ERP and every sign-in page into that shop's blue. These checks pin the brand,
+ * and keep its copies honest:
+ *   - app/themes/_palettes/mizan.json      the palette a workspace actually receives;
  *   - system/core/frontend/src/styles.css  the fallback used before a theme pack loads;
  *   - components/kit/button.tsx            hover must use the token, not an opacity trick.
- * They also keep the old burgundy literals from creeping back in.
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -13,7 +14,7 @@ import { themeCss, type ThemePack } from "@/lib/theme";
 
 const here = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const CSS = readFileSync(here("../../../../../core/frontend/src/styles.css"), "utf8");
-const PALETTE = JSON.parse(readFileSync(here("../../../../../core/backend/app/themes/_palettes/wirya.json"), "utf8")) as {
+const PALETTE = JSON.parse(readFileSync(here("../../../../../core/backend/app/themes/_palettes/mizan.json"), "utf8")) as {
   id: string;
   colors: { light: Record<string, string>; dark: Record<string, string> };
 };
@@ -33,13 +34,24 @@ function block(css: string, selector: string): Record<string, string> {
   return out;
 }
 
-const BURGUNDY = ["#651e2c", "#35151d", "#481822", "#521723", "#b86b76", "#d4626e", "#faf6f0",
-  "#f5ebdd", "#e7d6c1", "#efe4d6", "#262321", "#77716e", "#decfc0"];
+/** The brand, written out here on purpose: changing the default palette must fail this test. */
+const BRAND = { light: { primary: "#651E2C", background: "#FAF6F0", "brand-deep": "#35151D" }, dark: { primary: "#D4626E", background: "#270F16" } };
 
-describe("admin shell palette", () => {
-  it("no burgundy literal survives in the stylesheet", () => {
-    const lower = CSS.toLowerCase();
-    for (const hex of BURGUNDY) expect(lower.includes(hex), `${hex} still hardcoded`).toBe(false);
+describe("Mizan's own palette", () => {
+  it("is the brand burgundy, and the default theme composes it", () => {
+    const theme = JSON.parse(readFileSync(here("../../../../../core/backend/app/themes/mizan/theme.json"), "utf8")) as { palette: string };
+    expect(theme.palette).toBe("mizan");
+    expect(PALETTE.colors.light).toMatchObject(BRAND.light);
+    expect(PALETTE.colors.dark).toMatchObject(BRAND.dark);
+  });
+
+  it("is what every app shows before a theme pack loads", () => {
+    const root = block(CSS, ":root {\n  color-scheme");
+    for (const [token, value] of Object.entries(PALETTE.colors.light)) expect(root[`--${token}`], `--${token}`).toBe(value);
+  });
+
+  it("no other palette's primary is written into the shared stylesheet", () => {
+    expect(CSS.toLowerCase()).not.toMatch(/#(00a8e8|00171f|007ea7|33bdf0)\b/);
   });
 
   it("the default theme block is the shipped palette, token for token", () => {
@@ -56,10 +68,10 @@ describe("admin shell palette", () => {
   it("a palette becomes CSS variables, hover included", () => {
     const theme: ThemePack = { id: PALETTE.id, name: "x", colors: PALETTE.colors };
     const css = themeCss(theme, "/api");
-    expect(css).toContain("--primary-hover: #33BDF0;");
-    expect(css).toContain("--brand-deep: #00171F;");
-    expect(css).toContain("--sidebar: #FFFFFF;");
-    expect(css).toContain("--primary: #00A8E8;");
+    expect(css).toContain("--primary-hover: #521723;");
+    expect(css).toContain("--brand-deep: #35151D;");
+    expect(css).toContain(`--sidebar: ${PALETTE.colors.light.sidebar};`);
+    expect(css).toContain("--primary: #651E2C;");
   });
 
   it("the default theme asks for the Arabic face the mockup used", () => {

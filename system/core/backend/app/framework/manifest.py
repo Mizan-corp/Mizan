@@ -227,7 +227,7 @@ THEME_REQUIRED = ("background", "foreground", "card", "card-foreground", "primar
                   "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground", "sidebar-border",
                   "sidebar-ring")
 THEME_OPTIONAL = ("popover", "popover-foreground", "primary-hover", "brand-deep", "brand-deep-foreground",
-                  "destructive", "destructive-foreground", "success", "success-foreground", "warning",
+                  "brand-deep-accent", "destructive", "destructive-foreground", "success", "success-foreground", "warning",
                   "warning-foreground", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5")
 THEME_TOKENS = THEME_REQUIRED + THEME_OPTIONAL
 THEME_SHADOWS = ("flat", "soft", "raised")

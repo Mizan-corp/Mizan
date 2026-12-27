@@ -4,6 +4,7 @@ import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { BookOpen, KeyRound, LogOut, Menu, UserRound, Users } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/kit/sheet";
 import { Spinner } from "@/components/ui";
+import { MizanLogo } from "@/components/MizanLogo";
 import { cn } from "@/lib/utils";
 import { LanguageToggle } from "./DevHeader";
 import { useDevI18n } from "./i18n";
@@ -23,7 +24,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     <div className="flex h-full flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground">
       <NavLink to={devPath("/")} onClick={onNavigate} className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5 transition hover:bg-sidebar-accent/50">
         <span className="flex size-9 items-center justify-center rounded-lg border border-sidebar-border/30 bg-sidebar-primary/20 p-1">
-          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-6" />
+          <MizanLogo size="sm" variant="icon" />
         </span>
         <div className="flex min-w-0 flex-col leading-tight">
           <span className="truncate font-bold">{t("Mizan", "ميزان")}</span>

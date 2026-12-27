@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 interface MizanLogoProps {
   className?: string;
   size?: "sm" | "md" | "lg" | "xl";
@@ -15,6 +17,8 @@ export function MizanLogo({
   locale,
   showWordmark = true,
 }: MizanLogoProps) {
+  // Its own gradient ids: two marks on one page can sit on different surfaces.
+  const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const actualVariant = showWordmark === false ? "icon" : variant;
   // Determine text direction from HTML if locale not passed
   const isArabic =
@@ -41,24 +45,24 @@ export function MizanLogo({
       viewBox="0 0 48 40"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={`${iconSizes[size]} shrink-0 transition-transform duration-300 hover:scale-105`}
+      className={`${iconSizes[size]} shrink-0 transition-transform duration-300 hover:scale-105 ${theme === "dark" ? "mizan-mark-on-deep" : ""}`}
       aria-hidden="true"
     >
       <defs>
         {/* Subtle linear gradients for rich origami faceting */}
-        <linearGradient id="mizan-left-outer" x1="4" y1="4" x2="16" y2="36" gradientUnits="userSpaceOnUse">
+        <linearGradient id={`mizan-left-outer-${uid}`} x1="4" y1="4" x2="16" y2="36" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="var(--mizan-mark-1)" />
           <stop offset="100%" stopColor="var(--mizan-mark-2)" />
         </linearGradient>
-        <linearGradient id="mizan-left-inner" x1="12" y1="4" x2="24" y2="36" gradientUnits="userSpaceOnUse">
+        <linearGradient id={`mizan-left-inner-${uid}`} x1="12" y1="4" x2="24" y2="36" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="var(--mizan-mark-3)" />
           <stop offset="100%" stopColor="var(--mizan-mark-4)" />
         </linearGradient>
-        <linearGradient id="mizan-right-inner" x1="36" y1="4" x2="24" y2="36" gradientUnits="userSpaceOnUse">
+        <linearGradient id={`mizan-right-inner-${uid}`} x1="36" y1="4" x2="24" y2="36" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="var(--mizan-mark-3)" />
           <stop offset="100%" stopColor="var(--mizan-mark-4)" />
         </linearGradient>
-        <linearGradient id="mizan-right-outer" x1="44" y1="4" x2="32" y2="36" gradientUnits="userSpaceOnUse">
+        <linearGradient id={`mizan-right-outer-${uid}`} x1="44" y1="4" x2="32" y2="36" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="var(--mizan-mark-1)" />
           <stop offset="100%" stopColor="var(--mizan-mark-2)" />
         </linearGradient>
@@ -67,22 +71,22 @@ export function MizanLogo({
       {/* Left Outer Facet */}
       <polygon
         points="3,36 9,6 18,17 11,36"
-        fill="url(#mizan-left-outer)"
+        fill={`url(#mizan-left-outer-${uid})`}
       />
       {/* Left Inner Fold */}
       <polygon
         points="9,6 24,36 18,17"
-        fill="url(#mizan-left-inner)"
+        fill={`url(#mizan-left-inner-${uid})`}
       />
       {/* Right Inner Fold */}
       <polygon
         points="39,6 24,36 30,17"
-        fill="url(#mizan-right-inner)"
+        fill={`url(#mizan-right-inner-${uid})`}
       />
       {/* Right Outer Facet */}
       <polygon
         points="45,36 39,6 30,17 37,36"
-        fill="url(#mizan-right-outer)"
+        fill={`url(#mizan-right-outer-${uid})`}
       />
       {/* Subtle top highlights for metallic/origami architectural edge */}
       <polygon

@@ -7,6 +7,7 @@ entries. One canonical copy per font family; palettes carry their license/source
 import json
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 
@@ -78,9 +79,8 @@ class PaletteRegistryTests(unittest.TestCase):
             self.assertEqual(set(t["colors"]), {"light", "dark"}, tid)
 
     LEGACY_ORIGINALS = {"amber", "cobalt", "emerald", "mizan", "monokai", "slate"}
-    # Mizan's own identities (not Open Color derivations): the storefront palette the admin
-    # shell shares with allwirya.live, and the warm editorial one it replaced.
-    ORIGINAL_COMPOSITIONS = LEGACY_ORIGINALS | {"wirya"}
+    # Hand-made palettes, not Open Color derivations.
+    ORIGINAL_COMPOSITIONS = LEGACY_ORIGINALS | {"azure"}
 
     def test_palettes_carry_source_and_license(self):
         for pid, pal in service.palette_registry().items():
@@ -111,12 +111,42 @@ class PaletteRegistryTests(unittest.TestCase):
         self.assertEqual(fonts["body"], "Manrope")
 
     def test_primary_hover_is_a_registry_token(self):
-        """The shell's button hover is a real token, not an opacity trick: the storefront
-        palette carries its own hover colour and the API accepts the name."""
+        """The shell's button hover is a real token, not an opacity trick."""
         self.assertIn("primary-hover", THEME_TOKENS)
-        for mode in ("light", "dark"):
-            self.assertIn("primary-hover", service.palette_registry()["wirya"]["colors"][mode])
-        self.assertEqual(service.file_themes()["mizan"]["colors"]["light"]["primary-hover"], "#33BDF0")
+        for pid in ("mizan", "azure"):
+            for mode in ("light", "dark"):
+                self.assertIn("primary-hover", service.palette_registry()[pid]["colors"][mode])
+
+    def test_the_default_theme_is_mizans_own_brand(self):
+        """The brand primary, written out: a shop's palette can't become the default again."""
+        theme = service.file_themes()[service.DEFAULT]
+        self.assertEqual((service.DEFAULT, theme["palette"]), ("mizan", "mizan"))
+        self.assertEqual(theme["colors"]["light"]["primary"], "#651E2C")
+        self.assertEqual(theme["colors"]["light"]["background"], "#FAF6F0")
+        self.assertEqual(theme["colors"]["dark"]["primary"], "#D4626E")
+
+    def test_a_renamed_palette_keeps_its_old_id(self):
+        """Workspaces and profiles stored "wirya" before it got a neutral name."""
+        self.assertNotIn("wirya", service.palette_registry())
+        self.assertEqual(service.check_palette_choice("wirya"), "azure")
+        tenant = SimpleNamespace(palette={"name": "mizan", "palette": "wirya"})
+        out = service._with_palette_choice(service.file_themes()["mizan"], tenant)
+        self.assertEqual((out["palette"], out["colors"]["light"]["primary"]), ("azure", "#00A8E8"))
+
+    def test_public_sites_do_not_inherit_mizans_burgundy(self):
+        """A site that follows a workspace on the default theme keeps the colours it was
+        published with; a theme or a palette the workspace picked still reaches its site."""
+        themes = service.file_themes()
+        site = lambda theme, palette: service.site_colors(  # noqa: E731
+            service._with_palette_choice(themes[theme], SimpleNamespace(palette=palette)),
+            SimpleNamespace(palette=palette))
+        for stored in ({}, None, {"name": "mizan"}, {"name": "gone"}, {"name": "mizan", "palette": "gone"}):
+            light = site("mizan", stored)
+            self.assertEqual({k: light[k] for k in ("background", "foreground", "card", "primary", "primary-foreground")},
+                             {"background": "#F1F5F8", "foreground": "#0D2430", "card": "#FFFFFF",
+                              "primary": "#00A8E8", "primary-foreground": "#00171F"}, stored)
+        self.assertEqual(site("mizan", {"name": "mizan", "palette": "mizan"})["primary"], "#651E2C")
+        self.assertEqual(site("grape", {"name": "grape"}), themes["grape"]["colors"]["light"])
 
     def test_palette_override_choice(self):
         self.assertEqual(service.check_palette_choice("grape"), "grape")

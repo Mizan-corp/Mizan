@@ -39,7 +39,7 @@ export function Button({
   const styles = {
     default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover",
     ghost: "hover:bg-accent hover:text-accent-foreground",
-    danger: "bg-destructive text-white shadow-xs hover:bg-destructive/90",
+    danger: "bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90",
     outline: "border border-input bg-card shadow-xs hover:bg-accent hover:text-accent-foreground",
   }[normalizedVariant];
 
@@ -101,7 +101,7 @@ export function Badge({ tone = "muted", children }: { tone?: "muted" | "success"
     muted: "bg-secondary text-secondary-foreground",
     success: "bg-success text-success-foreground",
     warning: "bg-warning text-warning-foreground",
-    danger: "bg-destructive text-white",
+    danger: "bg-destructive text-destructive-foreground",
     brand: "bg-primary text-primary-foreground",
   }[tone];
   return <span className={`inline-flex items-center justify-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ${tones}`}>{children}</span>;
