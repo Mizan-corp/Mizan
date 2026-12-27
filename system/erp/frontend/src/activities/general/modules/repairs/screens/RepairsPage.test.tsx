@@ -13,20 +13,29 @@ const state = vi.hoisted(() => ({
   setStage: vi.fn(),
   cancel: vi.fn(),
   history: vi.fn(),
+  messages: vi.fn(),
+  receiptSettings: vi.fn(),
+  saveReceiptSettings: vi.fn(),
+  print: vi.fn(),
 }));
+vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 
 const access = vi.hoisted(() => ({ manage: true }));
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => p !== "repairs:manage" || access.manage }),
 }));
 
-vi.mock("../api", () => ({
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
   createRepairsClient: () => ({
     list: state.list,
     create: state.create,
     setStage: state.setStage,
     cancel: state.cancel,
     history: state.history,
+    messages: state.messages,
+    receiptSettings: state.receiptSettings,
+    saveReceiptSettings: state.saveReceiptSettings,
   }),
 }));
 
@@ -362,5 +371,58 @@ describe("RepairsPage", () => {
     } finally {
       access.manage = true;
     }
+  });
+
+  const MESSAGES = {
+    whatsapp: "201001234567", lang: "ar", suggested: "received",
+    items: [{ id: "received", text: "استلمنا جهازك", text_en: "We received your device" }, { id: "general", text: "بخصوص جهازك", text_en: "About your device" }],
+  };
+
+  it("offers the message and the receipt as soon as a ticket is booked", async () => {
+    state.list.mockResolvedValue({ items: [], stages: STAGES });
+    state.create.mockResolvedValue({ ok: true, item: row });
+    state.messages.mockResolvedValue(MESSAGES);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "تذكرة جديدة" }));
+    fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: "أحمد" } });
+    fireEvent.change(screen.getByLabelText("رقم التليفون"), { target: { value: "01001234567" } });
+    fireEvent.change(screen.getByLabelText("الجهاز"), { target: { value: "HP" } });
+    fireEvent.click(screen.getByRole("button", { name: "إنشاء التذكرة" }));
+    const dialog = await screen.findByRole("dialog", { name: "اتسجلت التذكرة" });
+    const link = await within(dialog).findByRole("link", { name: "افتح واتساب" });
+    expect(link.getAttribute("href")).toBe(`https://wa.me/201001234567?text=${encodeURIComponent("استلمنا جهازك")}`);
+    fireEvent.click(within(dialog).getByRole("button", { name: "اطبع إيصال الاستلام" }));
+    expect(state.print).toHaveBeenCalledWith("/repairs/tickets/m1/receipt", { lang: "ar" });
+  });
+
+  it("offers the message after a move to a stage the customer waits for, and only then", async () => {
+    const stages = STAGES.map((s) => ({ ...s, notify: s.id === "ready" }));
+    state.list.mockResolvedValue({ items: [row], stages });
+    state.messages.mockResolvedValue(MESSAGES);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+    const move = async (id: string, label: string) => {
+      state.setStage.mockResolvedValueOnce({ ok: true, item: { ...row, stage: id, step_key: id } });
+      fireEvent.click(await screen.findByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" }));
+      fireEvent.click(await screen.findByRole("radio", { name: label }));
+      fireEvent.click(screen.getByRole("button", { name: "حفظ المرحلة" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "تغيير مرحلة التذكرة" })).toBeNull());
+    };
+    await move("repairing", "جارٍ الإصلاح");
+    expect(screen.queryByRole("dialog", { name: "بلّغ العميل" })).toBeNull();
+    await move("ready", "جاهز للاستلام");
+    await screen.findByRole("dialog", { name: "بلّغ العميل" });
+  });
+
+  it("saves the shop's own conditions and paper for the receipt", async () => {
+    state.list.mockResolvedValue({ items: [], stages: STAGES });
+    state.receiptSettings.mockResolvedValue({ terms: "", terms_en: "", paper: "80mm" });
+    state.saveReceiptSettings.mockResolvedValue({});
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "إيصال الاستلام" }));
+    fireEvent.change(await screen.findByLabelText("شروطك (بتتطبع زي ما تكتبها)"), { target: { value: "الاستلام خلال 30 يوم" } });
+    fireEvent.click(screen.getByRole("radio", { name: "ورقة A5" }));
+    fireEvent.click(screen.getByRole("button", { name: "احفظ الإيصال" }));
+    await waitFor(() => expect(state.saveReceiptSettings).toHaveBeenCalledWith({ terms: "الاستلام خلال 30 يوم", terms_en: "", paper: "A5" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

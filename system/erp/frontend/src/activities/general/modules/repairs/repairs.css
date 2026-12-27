@@ -12,3 +12,4 @@
 .repairs-choice{display:flex;align-items:center;gap:10px;border:1px solid var(--border,#d9cbea);border-radius:8px;background:var(--background,#fff);padding:9px 12px;font-size:13px;cursor:pointer}
 .repairs-choice[data-selected="true"]{background:var(--muted,#faf7ff);border-color:var(--primary,#5b1533)}
 .repairs-choice input{accent-color:var(--primary,#5b1533);margin:0}
+.repairs-message{margin:0;border:1px solid var(--border,#d9cbea);border-radius:8px;background:var(--muted,#faf7ff);padding:10px 12px;line-height:1.7;white-space:pre-line;overflow-wrap:anywhere}

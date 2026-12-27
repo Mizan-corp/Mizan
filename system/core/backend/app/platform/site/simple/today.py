@@ -32,6 +32,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework import stages as S
+from app.core.language import customer_lang
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
@@ -103,22 +104,6 @@ def wa_digits(phone: str | None) -> str | None:
                 continue
     digits = whatsapp_digits("".join(ascii_digits))
     return digits if digits and 8 <= len(digits) <= 15 else None
-
-
-def customer_lang(*texts: str | None) -> str | None:
-    """The language the customer wrote in: Arabic or English letters, whichever there are more of.
-    Orders, requests and messages record no page language, so their own words decide; None when
-    they hold no letters at all (the screen then uses the site's first language)."""
-    arabic = latin = 0
-    for text in texts:
-        for ch in text or "":
-            if "\u0600" <= ch <= "\u06ff":
-                arabic += 1
-            elif ch.isascii() and ch.isalpha():
-                latin += 1
-    if not arabic and not latin:
-        return None
-    return "ar" if arabic >= latin else "en"
 
 
 def _iso(value: datetime | None) -> str | None:

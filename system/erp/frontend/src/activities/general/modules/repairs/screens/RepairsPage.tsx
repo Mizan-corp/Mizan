@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, ReceiptText, RefreshCw } from "lucide-react";
 import { ListState } from "@/components/app/shared";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
@@ -37,6 +37,8 @@ import {
 import { useTenantNav } from "@app/lib/tenant";
 import { createRepairsClient, type Ticket } from "../api";
 import CancelDialog from "../components/CancelDialog";
+import { ForCustomerDialog } from "../components/ForCustomer";
+import ReceiptSettingsDialog from "../components/ReceiptSettingsDialog";
 import StageDialog from "../components/StageDialog";
 import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, updatedLabel } from "../ticketView";
 import "../repairs.css";
@@ -46,7 +48,8 @@ const API_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ??
 
 export default function RepairsPage() {
   // Booking, moving and cancelling need repairs:manage; repairs:view reads.
-  const manage = useAuth((s) => s.can)("repairs:manage");
+  const can = useAuth((s) => s.can);
+  const manage = can("repairs:manage");
   const { tenantTo } = useTenantNav();
   const lang = useUILang();
   const dir = lang === "en" ? "ltr" : "rtl";
@@ -163,7 +166,7 @@ export default function RepairsPage() {
     try {
       const values = Object.fromEntries(Object.entries(extra).filter(([, v]) =>
         v !== "" && v !== undefined && v !== null && !(Array.isArray(v) && !v.length)));
-      await api.create({
+      const out = await api.create({
         customer_name: draft.customer_name.trim(),
         customer_phone: draft.customer_phone.trim(),
         device_label: deviceLine.trim(),
@@ -171,6 +174,7 @@ export default function RepairsPage() {
         ...(Object.keys(values).length ? { extra: values } : {}),
       });
       setCreateOpen(false);
+      setTell({ ticket: out.item, title: t("اتسجلت التذكرة") });
       await load();
     } catch (err) {
       setCreateError(err instanceof Error && err.message ? err.message : t("تعذر إنشاء التذكرة"));
@@ -181,7 +185,14 @@ export default function RepairsPage() {
 
   const [stageTarget, setStageTarget] = useState<Ticket | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Ticket | null>(null);
-  const saved = (ticket: Ticket) => setRows((prev) => (prev ?? []).map((r) => (r.id === ticket.id ? ticket : r)));
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  // What to tell the customer, and why now: the ticket was booked, or got to a stage they wait for.
+  const [tell, setTell] = useState<{ ticket: Ticket; title: string } | null>(null);
+  const saved = (ticket: Ticket) => {
+    const moved = rows?.find((r) => r.id === ticket.id)?.stage !== ticket.stage;
+    if (moved && stages.find((s) => s.id === ticket.stage)?.notify) setTell({ ticket, title: t("بلّغ العميل") });
+    setRows((prev) => (prev ?? []).map((r) => (r.id === ticket.id ? ticket : r)));
+  };
 
   const name = (id: string) => ticketStageName(stages, id, lang);
   // A standard stage the workspace didn't rename keeps the short chip.
@@ -201,11 +212,17 @@ export default function RepairsPage() {
             {t("أجهزة العملاء اللي بتتصلّح عندك. كل تذكرة ليها كود، ولو عندك موقع العميل يتابع جهازه بيه.")}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {manage && (
             <Button type="button" size="sm" onClick={openCreate}>
               <Plus data-icon="inline-start" />
               {t("تذكرة جديدة")}
+            </Button>
+          )}
+          {can("settings") && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setReceiptOpen(true)}>
+              <ReceiptText data-icon="inline-start" />
+              {t("إيصال الاستلام")}
             </Button>
           )}
           <Button
@@ -411,6 +428,8 @@ export default function RepairsPage() {
 
       <StageDialog ticket={stageTarget} stages={stages} api={api} onSaved={saved} onClose={() => setStageTarget(null)} />
       <CancelDialog ticket={cancelTarget} api={api} onSaved={saved} onClose={() => setCancelTarget(null)} />
+      <ForCustomerDialog ticket={tell?.ticket ?? null} title={tell?.title ?? ""} api={api} onClose={() => setTell(null)} />
+      <ReceiptSettingsDialog open={receiptOpen} api={api} onClose={() => setReceiptOpen(false)} />
     </section>
   );
 }

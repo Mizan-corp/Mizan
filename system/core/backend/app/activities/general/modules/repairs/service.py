@@ -15,8 +15,10 @@ from app.framework import fields as F
 from app.framework import stages as S
 from app.framework import variants
 from app.framework.hooks import workspace_activity
+from app.platform.printing.routes import get_settings, store_of
 from app.platform.settings import countries
 from app.platform.tenancy.context import current_tenant_id
+from app.platform.tenancy.models import Tenant
 
 RECORD = "repair_ticket"
 NOT_FOUND = "التذكرة غير موجودة"
@@ -39,6 +41,14 @@ def _tenant(user) -> uuid.UUID:
     if not tid:
         raise HTTPException(status_code=400, detail="لا توجد مساحة عمل مرتبطة")
     return tid
+
+
+async def shop_of(db: AsyncSession) -> dict:
+    """The shop as its papers and messages name it: Settings' details, or the workspace's own name."""
+    store = store_of(await get_settings(db))
+    if not str(store["name"] or "").strip():
+        store["name"] = await db.scalar(select(Tenant.name).where(Tenant.id == current_tenant_id.get()))
+    return {**store, "name": str(store["name"] or "").strip()}
 
 
 async def stages_of(db: AsyncSession) -> list[dict]:
@@ -90,7 +100,7 @@ async def _written(db: AsyncSession, t: RepairTicket, stages: list[dict], user) 
 
 
 async def _page(db: AsyncSession, stages: list[dict], fields: list[dict]) -> dict:
-    return {"stages": [S.stage_out(s) for s in stages], "fields": fields, "label_from": await label_from(db, fields)}
+    return {"stages": [{**S.stage_out(s), "notify": s["notify"]} for s in stages], "fields": fields, "label_from": await label_from(db, fields)}
 
 
 async def own_ticket(db: AsyncSession, ticket_id: uuid.UUID, user) -> RepairTicket:

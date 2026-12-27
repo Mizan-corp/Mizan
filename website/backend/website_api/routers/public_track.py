@@ -35,6 +35,7 @@ from app.core.client_ip import client_ip
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework import tracking
+from app.platform.site.tracking import has_block as _has_block
 from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
 
 from .. import ratelimit
@@ -43,7 +44,6 @@ from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _work
 
 router = APIRouter(tags=["Public site maintenance tracking"])
 
-BLOCK_TYPE = "maintenance_track"
 
 _TRACK_RATE_WINDOW_SECONDS = 60
 _TRACK_RATE_MAX_REQUESTS = 5
@@ -71,14 +71,6 @@ def _track_rate_ok(key: str) -> bool:
 
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
-
-
-def _has_block(node) -> bool:
-    if isinstance(node, dict):
-        if node.get("type") == BLOCK_TYPE:
-            return True
-        return any(_has_block(c) for c in (node.get("children") or []))
-    return False
 
 
 async def consume_lookup(db: AsyncSession, token) -> dict | None:

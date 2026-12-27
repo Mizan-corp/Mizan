@@ -1,0 +1,173 @@
+"""What a repair ticket gives its customer: the printed intake receipt and the messages the team
+sends on WhatsApp. The receipt never prints a sensitive field; the tracking page's address appears
+only while a visitor can open it. Runs on a real, migrated Postgres (DATABASE_URL)."""
+import html
+import json
+import os
+import re
+
+import pytest
+from sqlalchemy import text
+
+from app.activities.general.modules.repairs import messages
+from app.activities.general.modules.repairs.models import RepairTicket
+from tests.test_repairs_module import BYPASS, TICKET, _client, cleanup_db_connections, shops  # noqa: F401  (fixtures)
+
+pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
+DESK = ["repairs:view", "repairs:manage"]
+PASSWORD = "Secret-9182"
+DEVICE = {"device_type": "laptop", "brand": "Dell", "model": "Latitude", "serial": "SN-77",
+          "device_condition": "خدش في الغطا", "accessories": ["charger", "bag"], "device_password": PASSWORD}
+
+
+async def _sql(tenant, statement: str, **values):
+    from app.db.base import engine
+
+    async with engine.begin() as conn:
+        await conn.execute(text(BYPASS))
+        await conn.execute(text(statement), {"t": tenant, **values})
+
+
+async def _shop_named(tenant, **settings):
+    for key, value in settings.items():
+        await _sql(tenant, "INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, :k, :v)", k=key, v=value)
+
+
+async def _book(c, headers, **over) -> dict:
+    r = await c.post("/repairs/tickets", json={**TICKET, **over}, headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()["item"]
+
+
+async def _receipt(c, ticket: dict, headers: dict, **params):
+    token = (await c.post("/auth/print-token", json={}, headers=headers)).json()["token"]
+    return await c.get(f"/repairs/tickets/{ticket['id']}/receipt", params={"token": token, **params}, headers={"accept": "text/html"})
+
+
+def _words(page: str) -> str:
+    return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page.split("</style>")[1])))
+
+
+async def test_the_receipt_says_what_was_taken_in_and_never_the_password(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs"], desk=DESK, owner=[*DESK, "settings", "privacy"])
+    await _sql(t, "UPDATE tenants SET sector = 'electronics' WHERE id = :t")
+    await _shop_named(t, store_name="وريا <b>", store_address="شارع النصر", store_phone="0225551234")
+    async with _client() as c:
+        ticket = await _book(c, h["desk"], fault="مش بيفتح\nوبيسخن", extra=DEVICE)
+        assert (await c.put("/repairs/settings/receipt", headers=h["owner"], json={
+            "terms": " الاستلام خلال 30 يوم ", "terms_en": "Collect within 30 days", "paper": "A5"})).json()["terms"] == "الاستلام خلال 30 يوم"
+        for who in ("desk", "owner"):  # the owner may read the password on the screen; paper never has it
+            r = await _receipt(c, ticket, h[who])
+            assert r.status_code == 200 and PASSWORD not in r.text and "باسورد" not in r.text
+        page, words = r.text, _words(r.text)
+        for said in (ticket["tracking_code"], "منى", "01012345678", "وريا <b>", "شارع النصر · 0225551234", "حالة الجهاز عند الاستلام خدش في الغطا",
+                     "شاحن، شنطة", "SN-77", "مش بيفتح وبيسخن", "شروط الاستلام الاستلام خلال 30 يوم", "توقيع العميل"):
+            assert said in words, said
+        assert "<b>" not in page and 'dir="rtl"' in page and "size:A5" in page
+        assert "تابع جهازك" not in words, "no site, no address"
+        english = _words((await _receipt(c, ticket, h["desk"], lang="en")).text)
+        for said in ("Device intake receipt", "Charger, Bag", "Laptop", "Collect within 30 days"):
+            assert said in english, said
+
+
+async def test_who_may_print_a_receipt(shops):  # noqa: F811
+    a, h = await shops(["core", "repairs"], desk=DESK, viewer=["repairs:view"], seller=["sales"])
+    _, other = await shops(["core", "repairs"], desk=DESK)
+    async with _client() as c:
+        ticket = await _book(c, h["desk"])
+        path = f"/repairs/tickets/{ticket['id']}/receipt"
+        assert (await _receipt(c, ticket, h["viewer"])).status_code == 200
+        assert (await _receipt(c, ticket, h["seller"])).status_code == 403
+        refused = await _receipt(c, ticket, other["desk"])
+        assert refused.status_code == 404 and "التذكرة غير موجودة" in refused.text and "منى" not in refused.text
+        session = h["desk"]["Authorization"][7:]
+        assert (await c.get(path, params={"token": session})).status_code in (401, 403), "a sign-in is not a print token"
+        assert (await c.get(path)).status_code == 401
+        # The conditions and the paper are the shop's settings.
+        assert (await c.get("/repairs/settings/receipt", headers=h["desk"])).status_code == 403
+        assert (await c.put("/repairs/settings/receipt", json={"terms": "x"}, headers=h["desk"])).status_code == 403
+        await _sql(a, "UPDATE tenants SET active_modules = '[\"core\", \"sales\"]'::jsonb WHERE id = :t")
+        assert (await _receipt(c, ticket, h["desk"])).status_code == 403, "the module is off"
+
+
+async def test_the_message_follows_the_stage_in_both_languages(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs"], desk=DESK)
+    async with _client() as c:
+        ticket = await _book(c, h["desk"])
+        path = f"/repairs/tickets/{ticket['id']}"
+        # No store name in Settings yet: the workspace's own.
+        assert "معاك Repairs." in (await c.get(f"{path}/messages", headers=h["desk"])).json()["items"][0]["text"]
+        await _shop_named(t, store_name="وريا")
+
+        async def said() -> dict:
+            out = (await c.get(f"{path}/messages", headers=h["desk"])).json()
+            return {**out, "items": {i["id"]: i for i in out["items"]}}
+
+        out = await said()
+        assert (out["whatsapp"], out["lang"], out["suggested"], list(out["items"])) == ("201012345678", "ar", "received", ["received", "general"])
+        code = ticket["tracking_code"]
+        assert out["items"]["received"]["text"] == f"أهلاً منى، معاك وريا. استلمنا جهازك لابتوب Dell، وكود التذكرة {code}."
+        assert out["items"]["received"]["text_en"] == f"Hello منى, this is وريا. We received your device لابتوب Dell. Your ticket code is {code}."
+
+        await c.post(f"{path}/stage", json={"stage": "waiting_parts", "public_note": "القطعة هتوصل الأحد"}, headers=h["desk"])
+        out = await said()
+        assert out["suggested"] == "update" and "ready" not in out["items"], "never a stage it hasn't reached"
+        assert out["items"]["update"]["text"].endswith("دلوقتي: بانتظار قطع غيار. القطعة هتوصل الأحد.")
+        await c.post(f"{path}/stage", json={"stage": "ready"}, headers=h["desk"])
+        assert "جاهز، تقدر تيجي تستلمه" in (await said())["items"]["ready"]["text"]
+        listed = (await c.get("/repairs/tickets", headers=h["desk"])).json()["stages"]
+        assert [s["id"] for s in listed if s["notify"]] == ["ready"]
+        await c.post(f"{path}/stage", json={"stage": "delivered"}, headers=h["desk"])
+        assert (await said())["suggested"] == "delivered"
+
+        latin = await _book(c, h["desk"], customer_name="Sara Ali", customer_phone="123")
+        out = (await c.get(f"/repairs/tickets/{latin['id']}/messages", headers=h["desk"])).json()
+        assert (out["whatsapp"], out["lang"]) == (None, "en")
+
+
+def test_a_message_never_names_a_stage_the_customer_does_not_see():
+    def stage(id_, public, kind="active"):
+        return {"id": id_, "name": id_, "name_en": id_, "kind": kind, "public": public, "hidden": False}
+
+    stages = [stage("received", 1, "open"), stage("bench", None), stage("testing", 2), stage("margin_check", None),
+              stage("ready", 3), stage("delivered", 4, "done"), stage("cancelled", None, "cancelled")]
+    at = {s["id"]: messages.suggested(stages, s["id"]) for s in stages}
+    assert {k: (kind, shown and shown["id"]) for k, (kind, shown) in at.items()} == {
+        "received": ("received", "received"), "bench": ("received", "received"), "testing": ("update", "testing"),
+        "margin_check": ("update", "testing"), "ready": ("ready", "ready"), "delivered": ("delivered", "delivered"),
+        "cancelled": ("general", None)}
+
+
+async def test_the_tracking_address_appears_only_while_a_visitor_can_open_the_page(shops, monkeypatch):  # noqa: F811
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}.example.test")
+    t, h = await shops(["core", "repairs"], desk=DESK)
+    slug = f"rep-{t.hex[:8]}"
+    async with _client() as c:
+        ticket = await _book(c, h["desk"])
+
+        async def told() -> tuple[bool, bool]:
+            out = (await c.get(f"/repairs/tickets/{ticket['id']}/messages", headers=h["desk"])).json()
+            return f"https://{slug}.example.test/track" in out["items"][0]["text"], f"{slug}.example.test/track" in (await _receipt(c, ticket, h["desk"])).text
+
+        assert await told() == (False, False)
+        tree = {"type": "page", "children": [{"type": "section", "children": [{"type": "maintenance_track", "id": "n1"}]}]}
+        await _sql(t, "INSERT INTO site_pages (id, tenant_id, slug, titles, draft_tree, published_tree, status) VALUES"
+                      " (gen_random_uuid(), :t, 'track', '{\"en\": \"Track\", \"ar\": \"تتبع\"}', CAST(:d AS jsonb), CAST(:d AS jsonb), 'published')", d=json.dumps(tree))
+        assert await told() == (False, False), "published, but no address opens it"
+        await _sql(t, "INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled) VALUES (:t, :h, :s, 'track', true)", h=f"{slug}.example.test", s=slug)
+        assert await told() == (True, True)
+        first = (await c.get(f"/repairs/tickets/{ticket['id']}/messages", headers=h["desk"])).json()["items"][0]
+        assert first["text_en"].endswith(f"https://{slug}.example.test/en/track"), "in the message's own language"
+        await _sql(t, "UPDATE site_activation SET enabled = false WHERE tenant_id = :t")
+        assert await told() == (False, False)
+        await _sql(t, "UPDATE site_activation SET enabled = true WHERE tenant_id = :t")
+        await _sql(t, "UPDATE site_pages SET published_tree = '{\"type\": \"page\", \"children\": []}' WHERE tenant_id = :t")
+        assert await told() == (False, False), "the page no longer has the block"
+
+
+def test_a_message_reads_well_with_little_to_go_on():
+    ticket = RepairTicket(customer_name="منى ", customer_phone="", device_label=" راوتر", tracking_code="MNT-1", public_note="إمتى يناسبك؟")
+    stage = {"name": "جارٍ الإصلاح", "name_en": None}
+    assert messages.write("update", ticket, "", stage, None, "ar") == "أهلاً منى. جهازك راوتر (كود MNT-1) دلوقتي: جارٍ الإصلاح. إمتى يناسبك؟"

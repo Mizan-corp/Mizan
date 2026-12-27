@@ -11,6 +11,8 @@ export type Stage = {
   name_en: string | null;
   kind: "open" | "active" | "waiting" | "done" | "cancelled";
   hidden: boolean;
+  /** The customer is told when a record gets here (repair tickets). */
+  notify?: boolean;
 };
 
 /** One move in a record's stage history, newest first. */
