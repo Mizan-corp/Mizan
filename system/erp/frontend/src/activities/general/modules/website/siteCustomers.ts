@@ -1,7 +1,7 @@
 // Client for the Website tab's customers API (/site/customers,
 // app/platform/site/customers.py): the pending one-time codes the merchant reads
 // out while the merchant-visible sender is the only one enabled, the workspace's
-// customers, and one customer's orders.
+// customers, one customer's orders, and deleting an account.
 import { siteJsonRequest, type OrderStage, type SiteOrder } from "./siteOrders";
 
 export type PendingCode = {
@@ -58,5 +58,8 @@ export function createSiteCustomersClient({ baseUrl }: { baseUrl: string }) {
     customerOrders: (customerId: string) =>
       siteJsonRequest<SiteCustomerOrders>(baseUrl, "GET", `/site/customers/${customerId}/orders`),
     senderStatus: () => siteJsonRequest<SenderStatus>(baseUrl, "GET", "/site/customers/sender"),
+    /** Removes the account, its sessions, codes, addresses and wishlist; its orders and carts stay. */
+    deleteCustomer: (customerId: string) =>
+      siteJsonRequest<{ deleted: true }>(baseUrl, "DELETE", `/site/customers/${customerId}`),
   };
 }

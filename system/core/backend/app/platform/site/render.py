@@ -630,6 +630,37 @@ def _code_resend_html(sent: dict, lang: str, base: str, honeypot: str) -> str:
             + ("ابعت تاني" if ar else "Send again") + '</button></form>')
 
 
+# The signed-in account block's way to delete the account, and the step that asks first.
+_ACCOUNT_DELETE_CSS = (".mz-account-delete-link{margin:8px 0 0;font-size:14px}"
+                       ".mz-account-delete-link a{color:#b42318;text-decoration:underline}"
+                       ".mz-account-delete-title{margin:0;font-weight:700;font-size:18px}"
+                       ".mz-account-hint{margin:0;font-size:14px;"
+                       "color:color-mix(in srgb,var(--foreground,#262321) 72%,transparent)}"
+                       ".mz-account-delete{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}"
+                       ".mz-account-delete .mz-account-delete-yes{margin:0;border:0;cursor:pointer;font:inherit;"
+                       "background:#b42318;color:#fff}"
+                       ".mz-account-delete-no{color:inherit;font-weight:650;text-decoration:underline;"
+                       "min-height:44px;display:inline-flex;align-items:center}")
+
+
+def _account_delete_confirm_html(lang: str, base: str, honeypot: str) -> str:
+    """The account block asking before the visitor deletes their account: what goes, what stays
+    with the shop, a POST that says yes and the way back."""
+    ar = lang.split("-")[0] == "ar"
+    title = "تحذف حسابك؟" if ar else "Delete your account?"
+    body = ("هنمسح حسابك ورقمك وعناوينك ومحفوظاتك، وهتخرج من الموقع. الطلبات اللي عملتها هتفضل عند المحل "
+            "بالاسم والرقم اللي اتسجلوا عليها." if ar else
+            "We'll delete your account, your number, your addresses and your saved products, and sign you "
+            "out. Orders you placed stay with the shop, with the name and number they were placed under.")
+    yes = "أيوه، احذف حسابي" if ar else "Yes, delete my account"
+    no = "لا، ارجع" if ar else "No, go back"
+    return (f'<p class="mz-account-delete-title" role="alert">{title}</p><p class="mz-account-hint">{body}</p>'
+            f'<form class="mz-account-delete" method="post" action="{_esc(base)}/delete?lang={_esc(lang)}">'
+            '<input type="hidden" name="confirm" value="yes">' + honeypot
+            + f'<button class="mz-button mz-button-primary mz-account-delete-yes" type="submit">{yes}</button>'
+            + f'<a class="mz-account-delete-no" href="?lang={_esc(lang)}">{no}</a></form>')
+
+
 # A refused checkout (sf7 trial): the reason beside the field it is about, a short summary on top.
 _CHECKOUT_ERROR_CSS = (".mz-form-error{margin:0;padding:10px 14px;border-radius:var(--radius,8px);color:#b42318;"
                        "background:#fef3f2;border:1px solid #fecdca;font-size:15px;line-height:1.5}"
@@ -993,6 +1024,9 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             f'<input class="mz-form-input" id="mz-acct-{_esc(node_id)}-phone" name="phone"{_TEL_INPUT}'
             f' maxlength="32" required></div>')
         if state == "signed_in":
+            if info.get("marker") == "delete":
+                return ('<div class="mz-form mz-account mz-account-in">' + "".join(parts)
+                        + _account_delete_confirm_html(lang, base, honeypot) + '</div>')
             who = info.get("name") or info.get("phone") or ""
             greeting = _label(lang, c.get("signed_in_message"), "account", "signed_in_message")
             action = f"{base}/signout?lang={lang}"
@@ -1001,7 +1035,10 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     + (f'<p class="mz-account-who">{_esc(who)}</p>' if who else "")
                     + f'<form method="post" action="{_esc(action)}">' + honeypot
                     + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
-                    + f'{_esc(_label(lang, c.get("signout_label"), "account", "signout_label"))}</button></form></div>')
+                    + f'{_esc(_label(lang, c.get("signout_label"), "account", "signout_label"))}</button></form>'
+                    # Deleting the account asks first (a page of its own, the delete is its POST).
+                    + f'<p class="mz-account-delete-link"><a href="?account=delete&amp;lang={_esc(lang)}">'
+                    + ("احذف حسابي" if lang.split("-")[0] == "ar" else "Delete my account") + '</a></p></div>')
         if state == "code_entry":
             action = f"{base}/verify?lang={lang}"
             error = ""
@@ -1036,6 +1073,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     + f'{_esc(_label(lang, c.get("send_label"), "account", "send_label"))}</button></div>')
         action = f"{base}/code?lang={lang}"
         refused = _phone_notice(lang) if info.get("marker") == "phone" else ""
+        # What the visitor just did, said (sf10 trial: signing out showed nothing).
+        done = {"out": ("تم تسجيل خروجك.", "You're signed out."),
+                "deleted": ("اتمسح حسابك. طلباتك اللي اتعملت فاضلة عند المحل.",
+                            "Your account is deleted. Orders you placed stay with the shop.")}.get(info.get("marker"))
+        if done:
+            refused = ('<p class="mz-form-success" role="status">'
+                       + (done[0] if lang.split("-")[0] == "ar" else done[1]) + '</p>')
         return ('<div class="mz-form mz-account mz-account-out">' + "".join(parts) + refused
                 + f'<form method="post" action="{_esc(action)}">' + phone_field + honeypot
                 + '<button class="mz-button mz-button-primary mz-form-submit" type="submit">'
@@ -3192,4 +3236,5 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout else "")
                                  + (f"<style>{_ACCOUNT_CODE_CSS}</style>" if isinstance(account, dict) and account.get("code") else "")
+                                 + (f"<style>{_ACCOUNT_DELETE_CSS}</style>" if isinstance(account, dict) and account.get("state") == "signed_in" else "")
                                  + (f"<style>{device_css}</style>" if device_css else ""), body=body)

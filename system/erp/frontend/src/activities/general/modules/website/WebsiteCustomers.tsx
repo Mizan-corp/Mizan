@@ -5,10 +5,23 @@
  * only one enabled until a WhatsApp number exists, D3a/D5), and the site's
  * customers with their orders. The plaintext code appears here only while it is
  * unused and unexpired; the server filters that, the panel never widens it.
+ *
+ * «احذف الحساب» deletes a visitor account after a confirmation: its sessions, codes,
+ * addresses and wishlist go; its orders stay with the name and phone they recorded
+ * (app/platform/site/customer_delete.py).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { ListState } from "@/components/app/shared";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/kit/alert-dialog";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import {
@@ -20,7 +33,7 @@ import {
   TableRow,
 } from "@/components/kit/table";
 import { money, orderDate, statusLabel } from "./WebsiteOrders";
-import { useUILang } from "@app/platform/site/studio/uiStrings";
+import { getUILang, useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { inLang } from "./websiteStrings";
 import {
@@ -50,6 +63,10 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
   const [stages, setStages] = useState<OrderStage[]>([]);
   const [ordersStatus, setOrdersStatus] = useState<"loading" | "error" | "ready">("ready");
   const [sender, setSender] = useState<SenderStatus | null>(null);
+  // The account the merchant asked to delete, while the dialog asks first.
+  const [deleting, setDeleting] = useState<SiteCustomerRow | null>(null);
+  const [deleteState, setDeleteState] = useState<"idle" | "busy" | "error">("idle");
+  const [deletedPhone, setDeletedPhone] = useState<string | null>(null);
   const api = useMemo(() => createSiteCustomersClient({ baseUrl: apiBase }), [apiBase]);
 
   const load = useCallback(async () => {
@@ -114,6 +131,25 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
     [api, openId],
   );
 
+  const confirmDelete = useCallback(async () => {
+    if (!deleting) return;
+    setDeleteState("busy");
+    try {
+      await api.deleteCustomer(deleting.id);
+      setCustomers((list) => list.filter((c) => c.id !== deleting.id));
+      setCodes((list) => list.filter((c) => c.phone_e164 !== deleting.phone_e164));
+      if (openId === deleting.id) {
+        setOpenId(null);
+        setOrders(null);
+      }
+      setDeletedPhone(deleting.phone_e164);
+      setDeleting(null);
+      setDeleteState("idle");
+    } catch {
+      setDeleteState("error");
+    }
+  }, [api, deleting, openId]);
+
   const isEmpty = status === "ready" && codes.length === 0 && customers.length === 0;
 
   return (
@@ -152,6 +188,14 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
             </span>
           ) : null}
         </div>
+      ) : null}
+
+      {deletedPhone ? (
+        <p role="status" className="text-sm">
+          {inLang("اتمسح حساب ", "Deleted the account of ")}
+          <bdi dir="ltr">{deletedPhone}</bdi>
+          {inLang(". طلباته فاضلة في الطلبات.", ". Its orders stay in Orders.")}
+        </p>
       ) : null}
 
       <ListState
@@ -224,6 +268,10 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
                     stages={stages}
                     ordersStatus={ordersStatus}
                     onToggle={() => void toggleOrders(customer)}
+                    onDelete={() => {
+                      setDeleteState("idle");
+                      setDeleting(customer);
+                    }}
                   />
                 ))}
               </TableBody>
@@ -231,6 +279,44 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
           </div>
         ) : null}
       </ListState>
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open && deleteState !== "busy") setDeleting(null);
+        }}
+      >
+        <AlertDialogContent dir={getUILang() === "en" ? "ltr" : "rtl"} className="text-start">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{inLang("تحذف حساب العميل ده؟", "Delete this customer account?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              <bdi dir="ltr">{deleting?.phone_e164}</bdi>
+              {deleting?.name ? <> · {deleting.name}</> : null}
+              <br />
+              {inLang(
+                "هيتمسح الحساب وجلسات الدخول والأكواد والعناوين والمحفوظات، والعميل هيخرج من الموقع. الطلبات هتفضل بالاسم والرقم اللي اتسجلوا عليها، والحذف مالوش رجوع.",
+                "The account, its sign-ins, codes, addresses and saved products are deleted, and the customer is signed out. Orders stay with the name and phone they were placed under. This can't be undone.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteState === "error" ? (
+            <p role="alert" className="text-destructive-ink text-sm">
+              {inLang("تعذّر حذف الحساب. جرّب تاني.", "Couldn't delete the account. Try again.")}
+            </p>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteState === "busy"}>{inLang("إلغاء", "Cancel")}</AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleteState === "busy"}
+              onClick={() => void confirmDelete()}
+            >
+              {deleteState === "busy" ? inLang("بيتمسح...", "Deleting...") : inLang("احذف الحساب", "Delete account")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
@@ -242,6 +328,7 @@ function CustomerRows({
   stages,
   ordersStatus,
   onToggle,
+  onDelete,
 }: {
   customer: SiteCustomerRow;
   open: boolean;
@@ -249,6 +336,7 @@ function CustomerRows({
   stages: OrderStage[];
   ordersStatus: "loading" | "error" | "ready";
   onToggle: () => void;
+  onDelete: () => void;
 }) {
   const lang = useUILang();
   return (
@@ -267,6 +355,17 @@ function CustomerRows({
             onClick={onToggle}
           >
             {t(open ? "إخفاء" : "الطلبات")}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            className="ms-1"
+            aria-label={inLang(`احذف حساب ${customer.phone_e164}`, `Delete the account of ${customer.phone_e164}`)}
+            onClick={onDelete}
+          >
+            <Trash2 data-icon="inline-start" />
+            {inLang("احذف الحساب", "Delete account")}
           </Button>
         </TableCell>
       </TableRow>

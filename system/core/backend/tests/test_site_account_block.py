@@ -155,6 +155,62 @@ class SignedInTests(unittest.TestCase):
         self.assertIn("+201012345678", html)
 
 
+IN = {**BASE, "state": "signed_in", "name": "منى", "phone": "+201012345678"}
+
+
+class DeleteMyAccountTests(unittest.TestCase):
+    """A visitor can delete their own account: a link, a step that asks, and the delete is that
+    step's POST. Showing the step never deletes anything."""
+
+    def page(self, lang="en", **account):
+        return render_page(tree(), lang=lang, validate=False, account={**IN, **account})
+
+    def test_signed_in_offers_the_link_to_the_step_that_asks(self):
+        html = self.page()
+        self.assertIn('<p class="mz-account-delete-link"><a href="?account=delete&amp;lang=en">Delete my account</a></p>',
+                      html)
+        self.assertNotIn("/delete?", html)  # no form that deletes until the visitor asks
+        self.assertIn('href="?account=delete&amp;lang=ar">احذف حسابي</a>', self.page("ar"))
+
+    def test_the_step_says_what_goes_and_what_stays_then_posts_yes(self):
+        html = self.page(marker="delete")
+        self.assertIn('<p class="mz-account-delete-title" role="alert">Delete your account?</p>', html)
+        self.assertIn("Orders you placed stay with the shop", html)
+        self.assertIn('<form class="mz-account-delete" method="post" action="/account/site/account/delete?lang=en">'
+                      '<input type="hidden" name="confirm" value="yes">', html)
+        self.assertIn('name="website"', html)  # the honeypot, like every visitor form
+        self.assertIn(">Yes, delete my account</button>", html)
+        self.assertIn('<a class="mz-account-delete-no" href="?lang=en">No, go back</a>', html)
+        self.assertNotIn("/signout?", html)
+        ar = self.page("ar", marker="delete")
+        self.assertIn("تحذف حسابك؟", ar)
+        self.assertIn(">أيوه، احذف حسابي</button>", ar)
+        self.assertIn(">لا، ارجع</a>", ar)
+
+    def test_a_signed_out_visitor_never_gets_the_step(self):
+        html = render({**BASE, "marker": "delete"})
+        self.assertNotIn("/delete?", html)
+        self.assertIn('action="/account/site/account/code?lang=en"', html)
+
+
+class WhatJustHappenedTests(unittest.TestCase):
+    def out(self, marker, lang="en"):
+        return render_page(tree(), lang=lang, validate=False, account={**BASE, "marker": marker})
+
+    def test_signing_out_says_so(self):
+        # sf10 trial: sign-out landed on ?account=out with nothing said.
+        self.assertIn('<p class="mz-form-success" role="status">You\'re signed out.</p>', self.out("out"))
+        self.assertIn('role="status">تم تسجيل خروجك.</p>', self.out("out", "ar"))
+
+    def test_a_deleted_account_says_so(self):
+        self.assertIn('role="status">Your account is deleted. Orders you placed stay with the shop.</p>',
+                      self.out("deleted"))
+        self.assertIn('role="status">اتمسح حسابك. طلباتك اللي اتعملت فاضلة عند المحل.</p>', self.out("deleted", "ar"))
+
+    def test_nothing_is_said_on_a_plain_visit(self):
+        self.assertNotIn('role="status"', self.out(None))
+
+
 class InertSampleTests(unittest.TestCase):
     def test_previews_and_exports_never_post(self):
         html = render(None)

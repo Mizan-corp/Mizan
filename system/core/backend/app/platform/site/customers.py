@@ -5,7 +5,7 @@ by the public code endpoints (website_api/routers/public_accounts.py) and live i
 site_customers / site_customer_codes. This module is the merchant's authenticated
 view over them: the pending one-time codes the merchant has to read out while the
 merchant-visible sender is the only one enabled (D3a), the workspace's customers,
-and one customer's orders.
+one customer's orders, and deleting an account (customer_delete.py).
 
 Every route is guarded by site.customers and filtered to the caller's workspace, the
 same way the orders surface next door is. A code's plaintext copy is shown only
@@ -205,6 +205,29 @@ async def list_customers(
             "last_order_at": _iso(last),
         })
     return {"items": items, "page": page, "page_size": page_size}
+
+
+@customers_router.delete("/{customer_id}")
+async def delete_customer_account(
+    customer_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_perm("site.customers")),
+):
+    """Delete one visitor account and its personal data (platform/site/customer_delete.py): its
+    sessions, codes, addresses and wishlist go, its carts and orders stay unlinked, the orders with
+    the name and phone they recorded. Another workspace's account is a 404, like a missing one.
+    The audit line names the account by id only."""
+    from app.platform.audit.service import log as audit_log
+    from app.platform.site.customer_delete import delete_customer
+
+    tid = _tenant_id(user)
+    counts = await delete_customer(db, tid, customer_id)
+    if counts is None:
+        raise HTTPException(status_code=404, detail="العميل غير موجود")
+    await audit_log(db, "site_customer", "delete", user.id, getattr(user, "full_name", None), customer_id, counts,
+                    "حذف حساب عميل من الموقع")
+    await db.commit()
+    return {"deleted": True, **counts}
 
 
 @customers_router.get("/{customer_id}/orders")
