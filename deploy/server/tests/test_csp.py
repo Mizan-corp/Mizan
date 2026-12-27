@@ -87,6 +87,7 @@ def test_each_app_may_call_its_own_api():
     studio = re.search(r"VITE_STUDIO_API=(\S+)", DOCKERFILE).group(1)
     assert origin(studio) in erp, "the hosted Studio saves through this API"
     assert origin(env("website")["VITE_API_URL"]) in site and origin(env("website")["VITE_OWNER_API_URL"]) in site
+    assert origin(env("website")["VITE_API_URL"]) in policy("site")["font-src"], "the theme fonts the sign-up wizard previews"
     assert origin(env("owner")["VITE_API_URL"]) in panel and origin(env("owner")["VITE_SYSTEM_API_URL"]) in panel
     assert origin(env("admin")["VITE_API_URL"]) in panel
 

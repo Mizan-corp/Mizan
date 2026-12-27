@@ -146,6 +146,7 @@ The shop hosts keep the API's own policy (`public_pages.py`). Tests:
 | `style-src 'unsafe-inline'` | all | The pre-rendered pages inline their critical CSS (beasties) and carry style attributes from React. The apps and their libraries (sonner, motion) inject styles at run time. |
 | `https://fonts.googleapis.com` styles, `https://fonts.gstatic.com` fonts | ERP, panels | Google Fonts in `index.html`. The website hosts its own fonts. |
 | `https://api.allmizan.live` fonts | ERP | The workspace theme's fonts (`/api/themes/assets/fonts/...`, ADR-010 D3). |
+| `https://web-api.allmizan.live` fonts | website | The same fonts, previewed in the sign-up wizard's theme step. |
 | `img-src https: data: blob:` | all | Logos, product photos and site images are addresses people enter. Previews and uploads use `blob:` and `data:`. |
 | `connect-src` the app's API | each | ERP: `api.` (the hosted Studio too). Website: `web-api.`, `owner-api.` and `api.`. Panels: `owner-api.`, `admin-api.` and `api.`. Each is read from the app's `.env.production` in the test. |
 | `frame-src` YouTube, Vimeo, Google Maps | ERP | The Studio's video and map blocks (`treerender.tsx` allows only these). The ERP also frames its own Studio preview (`'self'`). |
