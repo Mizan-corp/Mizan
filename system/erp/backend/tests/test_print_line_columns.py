@@ -154,6 +154,19 @@ async def test_the_emailed_invoice_reads_the_same():
     assert (reduced["الكمية"], reduced["السعر"], reduced["الخصم"], reduced["الإجمالي"]) == ("3 زجاجة", "30.00 ج.م", "15.00 ج.م", "75.00 ج.م")
 
 
+def test_a_document_prints_the_shops_time():
+    """10:34 PM in Cairo printed as 08:34 PM, and a sale after midnight as the day before."""
+    from datetime import UTC, datetime
+
+    from app.activities.general.modules.sales.services.invoices import _format_ar_date
+    from app.platform.printing.routes import fmt_date, fmt_dt
+
+    assert fmt_dt(datetime(2026, 12, 27, 20, 34, tzinfo=UTC)) == "27/12/2026  10:34 م"
+    assert fmt_date(datetime(2026, 12, 27, 22, 30, tzinfo=UTC)) == "28 / 12 / 2026"
+    assert fmt_date("2027-07-30") == "30 / 07 / 2027"  # a date (an expiry) isn't a moment
+    assert _format_ar_date(datetime(2026, 12, 27, 20, 34, tzinfo=UTC)) == "2026/12/27 10:34 م"
+
+
 @pytest.mark.parametrize("qty, printed", [("2", "2"), ("2.000", "2"), ("1.5", "1.5"), ("1.25", "1.25"), ("0.125", "0.125"), ("1200", "1,200")])
 def test_a_quantity_prints_as_it_was_sold(qty, printed):
     from app.platform.printing.routes import ar_qty

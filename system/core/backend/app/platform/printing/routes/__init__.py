@@ -140,17 +140,22 @@ def ar_qty(n):
     return ar_num(n, decimals)
 
 
+def _local(v) -> datetime:
+    """A moment on the shop's clock (the database keeps UTC); a plain date stays as it is."""
+    dt = datetime.fromisoformat(str(v))
+    return dt.astimezone(clock.TZ) if dt.tzinfo else dt
+
+
 def fmt_date(v):
     try:
-        return datetime.fromisoformat(str(v)).strftime('%d / %m / %Y')
+        return _local(v).strftime('%d / %m / %Y')
     except Exception:
         return str(v) if v else ''
 
 
 def fmt_dt(v):
     try:
-        dt = datetime.fromisoformat(str(v))
-        return dt.strftime('%d/%m/%Y  %I:%M %p').replace('AM', 'ص').replace('PM', 'م')
+        return _local(v).strftime('%d/%m/%Y  %I:%M %p').replace('AM', 'ص').replace('PM', 'م')
     except Exception:
         return str(v) if v else ''
 
@@ -406,3 +411,4 @@ from . import archive  # noqa: F401
 from . import inventory  # noqa: F401
 from . import shift  # noqa: F401
 from app.platform.tenancy.context import bound_tenant_id
+from app.platform.tenancy import clock

@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.notifications.service import send_email
+from app.platform.tenancy import clock
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -34,6 +35,8 @@ def _format_ar_date(dt_val) -> str:
     try:
         if isinstance(dt_val, str):
             dt_val = datetime.fromisoformat(dt_val)
+        if dt_val.tzinfo:
+            dt_val = dt_val.astimezone(clock.TZ)  # the shop's clock; the database keeps UTC
         return dt_val.strftime("%Y/%m/%d %I:%M %p").replace("AM", "ص").replace("PM", "م")
     except Exception:
         return str(dt_val or "")
