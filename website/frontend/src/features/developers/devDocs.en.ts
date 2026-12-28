@@ -302,7 +302,7 @@ export const EN: DocSection[] = [
         lastUpdated: UPDATED,
         content: {
           overview:
-            "Every business Mizan serves runs on an activity: retail, pharmacy, restaurant… An activity decides which modules a workspace gets, how they're adapted to the trade, its words, menus and dashboards for each role, its positions, its look and its demo data. Mizan's own activities are built exactly this way, one folder each, and you can build one for a trade Mizan doesn't cover yet with the same framework.",
+            "Every business Mizan serves runs on an activity: retail, pharmacy, building supplies… An activity decides which modules a workspace gets, how they're adapted to the trade, its words, menus and dashboards for each role, its positions, its look and its demo data. Mizan's own activities are built exactly this way, one folder each, and you can build one for a trade Mizan doesn't cover yet with the same framework.",
           sections: [
             { id: "layout", title: "The layout", body: "Create one with mizan activity new acme.laundry: a small, complete activity to start from.", codeBlock: { language: "text", code: ACTIVITY_LAYOUT } },
             { id: "manifest", title: "manifest.json", body: "", codeBlock: { language: "json", filename: "manifest.json", code: ACTIVITY_MANIFEST } },

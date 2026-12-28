@@ -49,6 +49,15 @@ describe("pages", () => {
     }
   });
 
+  it("has no page at an address nginx sends home for now (302)", () => {
+    const nginx = readFileSync(resolve(__dirname, "../../../../../deploy/server/nginx.conf"), "utf8");
+    const map = nginx.match(/map \$uri \$mizan_hidden \{([^}]*)\}/)![1];
+    const hidden = [...map.matchAll(/^\s+(\/\S+)\s+\/;$/gm)].map((m) => m[1]);
+    expect(hidden).toContain("/docs/modules/restaurant");
+    expect(nginx).toContain("if ($mizan_hidden) { return 302 $mizan_hidden; }");
+    expect(pages.map((p) => p.path).filter((p) => hidden.includes(p))).toEqual([]);
+  });
+
   it("has the English key pages, with hreflang both ways and x-default on the Arabic page", () => {
     for (const path of ["/en", "/en/product", "/en/features", "/en/pricing", "/en/industries", "/en/about", "/en/contact", "/en/demo"]) {
       const p = pages.find((x) => x.path === path);

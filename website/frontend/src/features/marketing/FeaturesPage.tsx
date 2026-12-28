@@ -5,23 +5,26 @@ import {
   Users,
   Layers,
   Box,
-  Briefcase,
+  Globe,
+  Truck,
+  Wallet,
+  Wrench,
   Check,
   ArrowRight,
   ArrowLeft,
-  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { MarketingLayout } from "./MarketingLayout";
 import { useTranslation } from "@/i18n";
+import { TRIAL_DAYS } from "@/lib/plans";
+import { ProductScreen, SAMPLE_NOTE } from "./components/ProductScreen";
 
 /** Where each module is explained in depth: its page, or its chapter of the user guide. */
 const FEATURE_DETAIL: Record<string, string> = {
-  finance: "/docs/modules/accounting",
-  sales: "/docs/modules/pos",
-  hr: "/docs/modules/hr",
-  inventory: "/features/inventory",
-  purchasing: "/docs/modules/purchasing",
+  till: "/docs/modules/pos",
+  stock: "/features/inventory",
+  suppliers: "/docs/modules/purchasing",
+  money: "/docs/modules/accounting",
 };
 
 export default function FeaturesPage() {
@@ -30,129 +33,209 @@ export default function FeaturesPage() {
 
   const coreFeatures = [
     {
-      id: "finance",
-      titleAr: "إدارة مالية متقدمة",
-      titleEn: "Advanced Financial Management",
-      descAr: "شجرة حسابات موحدة، قيود يومية تلقائية، خزائن ومحافظ، وميزان مراجعة وتقارير أرباح وخسائر.",
-      descEn: "Unified chart of accounts, automated journal entries, safes and wallets, balance sheet, and P&L reports.",
-      icon: BarChart3,
-      badge: "Accounting",
+      id: "website",
+      titleAr: "موقع لمحلك",
+      titleEn: "A website for your shop",
+      descAr: "موقع بأصنافك وأسعارك تجهّزه بنفسك، والصنف الذي في المحل هو الذي على الموقع.",
+      descEn: "A site with your products and prices that you set up yourself. What's in the shop is what's on the site.",
+      icon: Globe,
+      badgeAr: "الموقع",
+      badgeEn: "Website",
       itemsAr: [
-        "إصدار قيود محاسبية تلقائية مع كل حركة",
-        "كشوف حسابات تفصيلية للعملاء والموردين",
-        "ميزان المراجعة وقائمة الدخل والميزانية العمومية",
-        "احتساب ضريبة القيمة المضافة وتقريرها الشهري",
+        "زر على كل صنف يظهره على الموقع أو يخفيه",
+        "حتى 12 صورة للصنف، ومواصفاته في جدول",
+        "الزبون يبحث ويصفّي بالسعر والماركة والقسم",
+        "بالعربية والإنجليزية: تكتب أنت الاسم الإنجليزي للصنف",
       ],
       itemsEn: [
-        "Automated double-entry posting per transaction",
-        "Detailed customer and vendor sub-ledgers",
-        "Trial balance, income statement and balance sheet",
-        "VAT on documents and a monthly VAT report",
+        "A switch on each product shows it on the site or hides it",
+        "Up to 12 photos a product, with its specs in a table",
+        "Customers search, and filter by price, brand and category",
+        "In Arabic and English: you type each product's English name",
       ],
     },
     {
-      id: "sales",
-      titleAr: "إدارة المبيعات ونقاط البيع",
-      titleEn: "Sales & Fast POS Terminal",
-      descAr: "فواتير بضريبة القيمة المضافة، قراءة باركود سريعة، طباعة الفواتير، والدفع بأكثر من طريقة.",
-      descEn: "Invoices with VAT, fast barcode scanning, printed invoices, and split payments.",
+      id: "orders",
+      titleAr: "الطلبات والتوصيل",
+      titleEn: "Orders and delivery",
+      descAr: "الزبون يطلب بالاسم ورقم الموبايل ويدفع عند الاستلام، والطلب يظهر عندك في ميزان.",
+      descEn: "Customers order with a name and a mobile number and pay on delivery. The order shows up in Mizan.",
+      icon: Truck,
+      badgeAr: "الموقع",
+      badgeEn: "Website",
+      itemsAr: [
+        "سعر توصيل لكل منطقة، أو استلام من المحل",
+        "الزبون يرى موعد الوصول قبل أن يطلب",
+        "تنبيه داخل ميزان عندما يصل طلب، ورسالة واتساب جاهزة ترسلها للزبون",
+        "عندما تؤكد الطلب تُخصم البضاعة من المخزن",
+        "مراحل الطلب تسمّيها كما تحب",
+      ],
+      itemsEn: [
+        "A delivery price for each area, or pickup from the shop",
+        "Customers see the arrival date before they order",
+        "An alert inside Mizan when an order comes in, and a WhatsApp message ready for you to send",
+        "Confirm an order and the goods leave your stock",
+        "Name the order's stages the way you work",
+      ],
+    },
+    {
+      id: "till",
+      titleAr: "الكاشير",
+      titleEn: "The till",
+      descAr: "تبيع بالباركود أو بالضغط على صورة الصنف، والمخزون يُخصم مع الفاتورة.",
+      descEn: "Sell by barcode or by clicking the product's photo. The stock goes down with the invoice.",
       icon: ShoppingCart,
-      badge: "Sales & POS",
+      badgeAr: "البيع",
+      badgeEn: "Selling",
       itemsAr: [
-        "قارئات الباركود السلكية واللاسلكية",
-        "تعليق واستئناف الفواتير بسلاسة",
-        "تقفيل الوردية ومطابقة نقد الدرج",
-        "عروض الأسعار التي تتحول إلى فواتير",
+        "كاش أو محفظة أو جزء من كل واحدة، وميزان يسجّل ما دُفع",
+        "تكتب الكمية، ولو مترًا ونصفًا، وتعلّق الفاتورة وترجع إليها",
+        "خصم على الصنف أو على الفاتورة، بحد أقصى تحدده أنت للكاشير",
+        "لو انقطع الإنترنت، تبقى الفواتير على الجهاز وتُرسل عندما يرجع",
+        "مرتجع للفاتورة كلها أو جزء منها، والبضاعة ترجع إلى المخزن",
       ],
       itemsEn: [
-        "Wired and wireless barcode scanners",
-        "Seamless bill holding and resume",
-        "Shift close with a drawer count",
-        "Quotations that become invoices",
+        "Cash, a mobile wallet or part of each: Mizan records what was paid",
+        "Type the quantity, even a metre and a half, and hold a sale to come back to",
+        "A discount on an item or the whole sale, up to the maximum you set for cashiers",
+        "If the internet drops, invoices stay on the device and are sent when it's back",
+        "Return all or part of an invoice, and the goods go back into stock",
       ],
     },
     {
-      id: "hr",
-      titleAr: "إدارة الموارد البشرية",
-      titleEn: "Human Resources & Payroll",
-      descAr: "الحضور والانصراف يدويًا أو باستيراد ملف جهاز البصمة، مسير رواتب محسوب من الحضور، والسلف والخصومات والمكافآت.",
-      descEn: "Attendance entered by hand or imported from your fingerprint device's file, payroll calculated from it, and advances, deductions and bonuses.",
-      icon: Users,
-      badge: "Human Resources",
+      id: "drawer",
+      titleAr: "الوردية والدرج",
+      titleEn: "Shifts and the drawer",
+      descAr: "تفتح الوردية بالعهدة وتغلقها بعدّ الفلوس، فتعرف الفرق في نفس اليوم.",
+      descEn: "Open a shift with a float and close it by counting the cash, so you know the difference the same day.",
+      icon: Wallet,
+      badgeAr: "البيع",
+      badgeEn: "Selling",
       itemsAr: [
-        "احتساب الرواتب والبدلات والخصومات آلياً",
-        "متابعة ورديات الموظفين وجداول العمل",
-        "سجل السلف والخصومات والمكافآت",
-        "اعتماد المسير وصرفه من الخزنة",
+        "المتوقع في الدرج محسوب من المبيعات والمرتجعات والمصروفات",
+        "العجز أو الزيادة يظهر عندما تكتب المبلغ المعدود",
+        "ورقة تسليم تُطبع مع الإغلاق",
+        "كل كاشير يبيع على الفرع الذي حددته له",
       ],
       itemsEn: [
-        "Automated salary and deductions calculation",
-        "Shift scheduling and attendance audits",
-        "Advances, deductions and bonuses",
-        "Approve the payroll and pay it from a safe",
+        "The expected cash is worked out from sales, returns and expenses",
+        "Type what you counted and see if it's short or over",
+        "A handover sheet to print when you close",
+        "Each cashier sells in the branch you gave them",
       ],
     },
     {
-      id: "inventory",
-      titleAr: "إدارة المخزون والمستودعات",
-      titleEn: "Inventory & Warehouses",
-      descAr: "أرصدة الأصناف في مستودعات متعددة، تنبيهات النواقص، التسويات والجرد، والتحويلات بين الفروع.",
-      descEn: "Stock across several warehouses, low-stock alerts, adjustments and counts, and transfers between branches.",
+      id: "repairs",
+      titleAr: "تذاكر الصيانة",
+      titleEn: "Repair tickets",
+      descAr: "كل جهاز تستلمه له كود ومراحل حتى التسليم. تضيف القسم من شاشة «الوحدات».",
+      descEn: "Every device you take in gets a code and stages until it's handed back. You add this section from the “Modules” screen.",
+      icon: Wrench,
+      badgeAr: "الورشة",
+      badgeEn: "Workshop",
+      itemsAr: [
+        "إيصال استلام يُطبع بشروط محلك",
+        "رسالة واتساب مكتوبة لكل مرحلة، ترسلها بضغطة من رقم محلك",
+        "العميل يتابع جهازه من موقعك بالكود ورقم موبايله",
+        "سعر التصليح يوافق عليه العميل، ولو تغيّر يوافق من جديد",
+      ],
+      itemsEn: [
+        "An intake receipt to print, with your shop's own terms",
+        "A WhatsApp message written for each stage: one tap, sent from your shop's number",
+        "Customers follow the device on your site with the code and their number",
+        "The customer approves the repair price, and approves again if it changes",
+      ],
+    },
+    {
+      id: "stock",
+      titleAr: "الأصناف والمخزون",
+      titleEn: "Products and stock",
+      descAr: "رصيد كل صنف في كل فرع، وكل حركة عليه مكتوبة بتاريخها.",
+      descEn: "What you have of each product in each branch, with every movement and its date.",
       icon: Layers,
-      badge: "Warehouses",
+      badgeAr: "المخزن",
+      badgeEn: "Stock",
       itemsAr: [
-        "رصيد كل صنف في كل مخزن لحظيًا",
-        "التشغيلات وتواريخ الصلاحية للبضاعة الواردة",
-        "أذون الصرف والإضافة والتحويلات المخزنية",
-        "تسجيل الهالك والتوالف",
+        "استيراد الأصناف من إكسل، حتى 5,000 صف في الملف",
+        "قائمة بما وصل إلى حد الطلب",
+        "ملصقات باركود بتصميم لبكرة الملصقات أو ورق A4",
+        "تحويل بين الفروع بإذن صرف مطبوع",
+        "تسجيل التالف بسببه، وأكثر من باركود للصنف",
       ],
       itemsEn: [
-        "Live stock of every item in every warehouse",
-        "Batches and expiry dates on incoming goods",
-        "Goods receipt, issue, and branch transfers",
-        "Scrap and damaged inventory write-offs",
+        "Import products from Excel, up to 5,000 rows a file",
+        "A list of everything at its reorder level",
+        "Barcode labels, laid out for a label roll or an A4 sheet",
+        "Move goods between branches with a printed issue note",
+        "Record damaged goods and why, and give a product several barcodes",
       ],
     },
     {
-      id: "purchasing",
-      titleAr: "المشتريات وإدارة الموردين",
-      titleEn: "Purchasing & Vendors",
-      descAr: "أوامر الشراء واستلام البضائع، فواتير ومرتجعات الشراء، والشراء الآجل وحسابات الموردين.",
-      descEn: "Purchase orders and receiving, purchase bills and returns, buying on credit and supplier accounts.",
+      id: "customers",
+      titleAr: "العملاء والآجل",
+      titleEn: "Customers and credit",
+      descAr: "تعرف من عليه فلوس وكم ومنذ متى، وتحدد لكل عميل حدًا.",
+      descEn: "Know who owes you, how much and since when, and set a limit for each customer.",
+      icon: Users,
+      badgeAr: "الحسابات",
+      badgeEn: "Accounts",
+      itemsAr: [
+        "البيع الآجل يتوقف لو تجاوز العميل حده",
+        "الديون حسب عمرها: 30 و60 و90 يومًا",
+        "كشف حساب بكل حركة على الشاشة",
+        "تسجيل الدفعات، والتراجع عن دفعة سُجلت بالخطأ",
+        "رسالة واتساب مكتوبة برقم الفاتورة وإجماليها، ترسلها أنت",
+      ],
+      itemsEn: [
+        "Credit sales stop when a customer passes the limit",
+        "Debts by age: 30, 60 and 90 days",
+        "An on-screen statement with every transaction",
+        "Record payments, and reverse one entered by mistake",
+        "A WhatsApp message written with the invoice's number and total, for you to send",
+      ],
+    },
+    {
+      id: "suppliers",
+      titleAr: "الموردون والمشتريات",
+      titleEn: "Suppliers and purchases",
+      descAr: "أمر الشراء تستلمه كله أو على دفعات، وتعرف كم عليك لكل مورد.",
+      descEn: "Receive a purchase order in one go or in parts, and see what you owe each supplier.",
       icon: Box,
-      badge: "Procurement",
+      badgeAr: "المخزن",
+      badgeEn: "Stock",
       itemsAr: [
-        "أسعار كل مورد لكل صنف وسجل الأسعار",
-        "تسجيل فواتير الشراء وحساب متوسط التكلفة",
-        "اقتراحات شراء للأصناف التي بلغت حد الطلب",
-        "كشف حساب لكل مورد",
+        "تكلفة الصنف تُحسب مع كل استلام",
+        "بكم اشتريت الصنف من قبل، ومن أي مورد",
+        "قائمة بما تحتاج إلى شرائه، تحوّلها إلى أمر شراء",
+        "مرتجع للمورد، وصورة فاتورته مع الأمر",
       ],
       itemsEn: [
-        "Each supplier's prices per item, with history",
-        "Purchase bills and weighted average costing",
-        "Purchase suggestions for items at their reorder level",
-        "A statement for every supplier",
+        "The product's cost is worked out with each delivery",
+        "What you paid for it before, and to which supplier",
+        "A list of what to buy, which you turn into a purchase order",
+        "Returns to a supplier, and a photo of their invoice on the order",
       ],
     },
     {
-      id: "reports",
-      titleAr: "التقارير والمهام التلقائية",
-      titleEn: "Reports & Scheduled Jobs",
-      descAr: "تقارير المبيعات والأرباح والتدفق النقدي وأعمار الديون مع تصدير Excel، ومهام ليلية تعمل وحدها.",
-      descEn: "Sales, profit, cash-flow and debt-aging reports with Excel export, and nightly jobs that run on their own.",
-      icon: Briefcase,
-      badge: "Reports",
+      id: "money",
+      titleAr: "المصروفات والمرتبات والمحاسبة",
+      titleEn: "Expenses, payroll and accounting",
+      descAr: "رصيد الخزنة والمحافظ والبنك، والمرتبات من الحضور. والمحاسبة الكاملة تشغّلها عندما تحتاجها.",
+      descEn: "The balance of the safe, the wallets and the bank, and pay worked out from attendance. You switch on full accounting when you need it.",
+      icon: BarChart3,
+      badgeAr: "الحسابات",
+      badgeEn: "Accounts",
       itemsAr: [
-        "مبيعات يومية وشهرية وأفضل الأصناف وحسب الكاشير",
-        "الأرباح والتدفق النقدي وأعمار ديون العملاء",
-        "إغلاق الورديات المنسية تلقائيًا كل ليلة",
-        "ملخص يومي للمبيعات في إشعارات الإدارة",
+        "المصروف يخرج من الخزنة بعد اعتماده",
+        "الحضور تكتبه أو تستورده من ملف جهاز البصمة",
+        "السلفة تُخصم، والباقي يُرحّل إلى الشهر التالي",
+        "مع المحاسبة: قيود وميزان مراجعة وقائمة دخل وميزانية",
       ],
       itemsEn: [
-        "Daily and monthly sales, top items, by cashier",
-        "Profit, cash flow and customer debt aging",
-        "Forgotten shifts closed automatically every night",
-        "A daily sales summary in the managers' notifications",
+        "An expense leaves the safe once it's approved",
+        "Type in attendance or import your fingerprint device's file",
+        "Advances are deducted, and what's left moves to next month",
+        "With accounting on: journal entries, trial balance, income statement and balance sheet",
       ],
     },
   ];
@@ -160,31 +243,26 @@ export default function FeaturesPage() {
   return (
     <MarketingLayout>
       <div className="py-12 sm:py-20 space-y-16 sm:space-y-24 bg-[#FAF6F0] text-[#262321]">
-        {/* 1. Hero Header matching Image 4 */}
+        {/* 1. Hero Header */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center space-y-5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-4 py-1.5 text-xs font-semibold text-[#651E2C]">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>{isAr ? "قدرات المنظومة الشاملة" : "Complete Platform Capabilities"}</span>
-          </div>
-
           <h1
             className={`text-4xl sm:text-5xl lg:text-6xl font-normal text-[#262321] tracking-tight max-w-4xl mx-auto leading-tight ${
               isAr ? "font-serif-ar" : "font-serif-en"
             }`}
           >
             {isAr
-              ? "مميزات ميزان — كل ما تحتاجه لإدارة أعمالك بكفاءة"
-              : "Mizan Features — Engineered for Total Operational Control"}
+              ? "ما يفعله ميزان لمحلك"
+              : "What Mizan does for your shop"}
           </h1>
 
           <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#77716E] leading-relaxed">
             {isAr
-              ? "مجموعة متكاملة من التطبيقات والوظائف المصممة لتمنحك تحكماً مطلقاً في كل صنف، كل وردية، وكل قرش في منشأتك."
-              : "A comprehensive suite of enterprise-grade tools designed to give you precision control over inventory, finances, and workforce."}
+              ? "من الموقع إلى الدرج: كل قسم وما يعطيك إياه، بالتفاصيل. وما لا يفعله ميزان الآن مكتوب في الصفحة الرئيسية."
+              : "From the website to the cash drawer: what each section gives you, in detail. What Mizan doesn't do yet is listed on the home page."}
           </p>
         </div>
 
-        {/* 2. Six Core Feature Cards Grid matching Image 4 */}
+        {/* 2. Feature cards */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
             {coreFeatures.map((feat) => {
@@ -199,8 +277,8 @@ export default function FeaturesPage() {
                       <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FAF0E4] text-[#651E2C] shadow-xs">
                         <Icon className="h-6 w-6" />
                       </div>
-                      <span className="text-xs font-bold text-[#651E2C] bg-[#651E2C]/10 px-3 py-1 rounded-full font-mono">
-                        {feat.badge}
+                      <span className="text-xs font-bold text-[#651E2C] bg-[#651E2C]/10 px-3 py-1 rounded-full">
+                        {isAr ? feat.badgeAr : feat.badgeEn}
                       </span>
                     </div>
 
@@ -232,7 +310,7 @@ export default function FeaturesPage() {
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#651E2C] hover:text-[#521723] pt-2"
                     >
                       <span>
-                        {isAr ? `تفاصيل ${feat.titleAr}` : `More on ${feat.titleEn}`}
+                        {isAr ? `التفاصيل: ${feat.titleAr}` : `More about: ${feat.titleEn}`}
                       </span>
                       {isAr ? <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
                     </Link>
@@ -243,58 +321,31 @@ export default function FeaturesPage() {
           </div>
         </div>
 
-        {/* 3. Deep Showcase Section: Smart Reports & Analytics matching Image 4 */}
+        {/* 3. Reports */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl border border-[#DECFC0] bg-[#FAF0E4]/60 p-8 sm:p-14 shadow-xl space-y-8">
             <div className="max-w-2xl space-y-3">
               <span className="text-xs font-bold uppercase tracking-widest text-[#B86B76]">
-                {isAr ? "ذكاء الأعمال الفوري" : "BUSINESS INTELLIGENCE"}
+                {isAr ? "التقارير" : "REPORTS"}
               </span>
               <h2
                 className={`text-3xl sm:text-4xl font-normal text-[#262321] tracking-tight ${
                   isAr ? "font-serif-ar" : "font-serif-en"
                 }`}
               >
-                {isAr ? "تقارير وتحليلات ذكية لحظية" : "Live Intelligent Financial Analytics"}
+                {isAr ? "مبيعات اليوم أول ما تفتح ميزان" : "The day's sales, as soon as you open Mizan"}
               </h2>
               <p className="text-xs sm:text-sm text-[#77716E] leading-relaxed">
                 {isAr
-                  ? "تقارير تعرض أرباحك والأصناف الأكثر مبيعًا وأعمار ديون العملاء، دون انتظار نهاية الشهر."
-                  : "Reports of your profit, best-selling items and customer debt aging, without waiting for the end of the month."}
+                  ? "مبيعات المحل والموقع باليوم والشهر، والأصناف الأكثر مبيعًا، وكل كاشير باع بكم. طلب الموقع يدخل في المبيعات عندما يكتمل، وتوصيله في سطر وحده. والربح يظهر صحيحًا لو كتبت تكلفة أصنافك."
+                  : "Sales from the shop and the website by day and month, your best sellers, and what each cashier sold. A website order counts as a sale once it's completed, with its delivery on a line of its own. Profit is right if you've entered what your products cost."}
               </p>
             </div>
 
-            {/* Simulated Live Analytics Dashboard Board */}
-            <div className="rounded-2xl border border-[#DECFC0] bg-[#FFFFFF] p-6 shadow-lg space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 divide-y sm:divide-y-0 sm:divide-s divide-[#E6DCD2] text-center">
-                <div className="p-2">
-                  <div className="text-xs text-[#77716E]">{isAr ? "صافي أرباح الشهر" : "Net Profit"}</div>
-                  <div className="text-lg sm:text-xl font-bold font-mono text-[#27835C] mt-1">EGP 342,850</div>
-                  <div className="text-[10px] text-[#27835C]">{isAr ? "هذا الشهر" : "This month"}</div>
-                </div>
-
-                <div className="p-2">
-                  <div className="text-xs text-[#77716E]">{isAr ? "إجمالي المبيعات" : "Total Sales"}</div>
-                  <div className="text-lg sm:text-xl font-bold font-mono text-[#262321] mt-1">EGP 1,284,300</div>
-                  <div className="text-[10px] text-[#77716E]">{isAr ? "هذا الشهر" : "This month"}</div>
-                </div>
-
-                <div className="p-2">
-                  <div className="text-xs text-[#77716E]">{isAr ? "ديون العملاء" : "Customer Debts"}</div>
-                  <div className="text-lg sm:text-xl font-bold font-mono text-[#651E2C] mt-1">EGP 96,400</div>
-                  <div className="text-[10px] text-[#77716E]">{isAr ? "حسب عمر الدين" : "By age of debt"}</div>
-                </div>
-
-                <div className="p-2">
-                  <div className="text-xs text-[#77716E]">{isAr ? "أصناف عند حد الطلب" : "Items to Reorder"}</div>
-                  <div className="text-lg sm:text-xl font-bold font-mono text-[#262321] mt-1">12</div>
-                  <div className="text-[10px] text-[#77716E]">{isAr ? "تنبيه تلقائي" : "Alerted automatically"}</div>
-                </div>
-              </div>
-              <p className="text-center text-[11px] text-[#77716E]">
-                {isAr ? "أرقام توضيحية لشكل التقارير" : "Sample numbers, to show what the reports look like"}
-              </p>
+            <div className="rounded-2xl border border-[#DECFC0] bg-[#FFFFFF] shadow-lg overflow-hidden">
+              <ProductScreen name="day" className="block w-full h-auto" />
             </div>
+            <p className="text-xs text-[#77716E]">{isAr ? SAMPLE_NOTE.ar : `${SAMPLE_NOTE.en} This screen is still in Arabic.`}</p>
           </div>
         </div>
 
@@ -305,7 +356,7 @@ export default function FeaturesPage() {
               isAr ? "font-serif-ar" : "font-serif-en"
             }`}
           >
-            {isAr ? "ابدأ تجربة كافة المميزات مجاناً لمدة 14 يوماً" : "Experience All Features with 14 Days Free"}
+            {isAr ? `جرّبها على محلك ${TRIAL_DAYS} يومًا مجانًا` : `Try them on your shop, free for ${TRIAL_DAYS} days`}
           </h2>
           <div className="flex justify-center pt-2">
             <Button
@@ -314,7 +365,7 @@ export default function FeaturesPage() {
               render={<Link to="/signup" />}
               nativeButton={false}
             >
-              <span>{isAr ? "ابدأ الآن" : "Start Free Trial"}</span>
+              <span>{isAr ? "ابدأ التجربة المجانية" : "Start the free trial"}</span>
               {isAr ? <ArrowLeft className="h-4 w-4 ms-2" /> : <ArrowRight className="h-4 w-4 ms-2" />}
             </Button>
           </div>

@@ -19,36 +19,36 @@ MARK = (ROOT / "public" / "icon.svg").read_text()
 # (title, subtitle) per page type; keep them true (see src/seo/pages.ts).
 COPY = {
     "home": {
-        "ar": ("أدر أعمالك بتوازن", "الحسابات والمخازن والمبيعات والكاشير في نظام واحد"),
-        "en": ("Run your business in balance", "Accounting, inventory, sales and POS in one system"),
+        "ar": ("المحل والورشة والموقع في نظام واحد", "كاشير ومخزون وتذاكر صيانة وموقع بأصنافك"),
+        "en": ("The shop, the workshop and the website in one system", "A till, stock, repair tickets and a site with your products"),
     },
     "product": {
-        "ar": ("منصة واحدة متصلة", "فاتورة الكاشير تخصم المخزون وتُرحّل القيد تلقائيًا"),
-        "en": ("One connected platform", "A sale updates stock and posts the journal entry"),
+        "ar": ("صنف واحد للكاشير والموقع", "تكتبه مرة واحدة، ويُباع من نفس المخزن"),
+        "en": ("One product list for till and website", "Enter it once, sell it from the same stock"),
     },
     "features": {
-        "ar": ("مميزات ميزان", "محاسبة، نقاط بيع، مخازن، مشتريات، موارد بشرية"),
-        "en": ("Mizan features", "Accounting, POS, inventory, purchasing, HR"),
+        "ar": ("ما يفعله ميزان لمحلك", "موقع، كاشير، مخزون، تذاكر صيانة، حسابات"),
+        "en": ("What Mizan does for your shop", "Website, till, stock, repair tickets, accounts"),
     },
     "industries": {
-        "ar": ("ميزان لنشاطك", "تجزئة، صيدليات، ومواد بناء"),
-        "en": ("Built for your trade", "Retail, pharmacies and building materials"),
+        "ar": ("ميزان لنشاطك", "كمبيوتر وصيانة، تجزئة، كهرباء وسباكة"),
+        "en": ("Mizan for your trade", "Computers and repairs, retail, electrical and plumbing"),
     },
     "pricing": {
         "ar": ("أسعار واضحة بالجنيه المصري", "تجربة مجانية 14 يومًا بدون وسيلة دفع"),
         "en": ("Clear prices in Egyptian pounds", "A free 14-day trial, no payment details"),
     },
     "about": {
-        "ar": ("عن ميزان", "منصة مصرية لإدارة الأعمال من السويس"),
-        "en": ("About Mizan", "An Egyptian business platform from Suez"),
+        "ar": ("عن ميزان", "نظام لمحلك، من السويس"),
+        "en": ("About Mizan", "A system for your shop, made in Suez"),
     },
     "contact": {
         "ar": ("تواصل معنا", "واتساب وهاتف: +20 106 779 0350"),
         "en": ("Contact us", "WhatsApp and phone: +20 106 779 0350"),
     },
     "demo": {
-        "ar": ("جرّب شاشات ميزان", "لوحة التحكم والمبيعات والمخزون"),
-        "en": ("Try Mizan's screens", "The dashboard, sales and stock"),
+        "ar": ("شاشات ميزان كما هي", "الكاشير والأصناف والموقع والصيانة"),
+        "en": ("Mizan's screens, as they are", "The till, products, website and repairs"),
     },
     "blog": {
         "ar": ("مدونة ميزان", "مقالات عن الأنظمة والكاشير والمحاسبة"),
@@ -103,7 +103,7 @@ h1 {{ margin:0; font-family:{'Naskh, Cormorant' if ar else 'Cormorant'}, serif; 
 <div class="wrap">
   <div class="brand"><div class="tile">{MARK}</div><div class="name">{'ميزان ERP' if ar else 'Mizan ERP'}</div></div>
   <div><h1>{title}</h1><div class="sub">{subtitle}</div></div>
-  <div class="foot"><span><span class="dot"></span>{'منصة مصرية لإدارة الأعمال' if ar else 'Business management, made in Egypt'}</span><span class="url">allmizan.live</span></div>
+  <div class="foot"><span><span class="dot"></span>{'نظام لمحلك، من السويس' if ar else 'A system for your shop, made in Suez'}</span><span class="url">allmizan.live</span></div>
 </div></body></html>"""
 
 

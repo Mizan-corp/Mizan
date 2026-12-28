@@ -19,13 +19,8 @@ import {
   Layers,
   Search,
   ShoppingCart,
-  UtensilsCrossed,
   Pill,
-  Stethoscope,
-  Smile,
   Wrench,
-  Laptop,
-  Shirt,
   Zap,
   ImagePlus,
   X,
@@ -123,7 +118,7 @@ interface SectorMeta {
   label_en?: string;
   tagline?: string;
   tagline_en?: string;
-  category: "commerce" | "food" | "health";
+  category: "commerce" | "health";
   icon: LucideIcon;
   badge?: string;
   popular?: boolean;
@@ -132,26 +127,18 @@ interface SectorMeta {
 const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: LucideIcon; badge?: string; popular?: boolean }> = {
   // Commerce & Retail
   retail: { category: "commerce", icon: ShoppingCart, popular: true },
-  electronics: { category: "commerce", icon: Laptop, badge: "صيانة وتتبع" },
-  fashion: { category: "commerce", icon: Shirt, badge: "قطع وطلبات" },
   plumbing: { category: "commerce", icon: Wrench },
   electrical: { category: "commerce", icon: Zap },
   tiles: { category: "commerce", icon: LayoutGrid },
   paint: { category: "commerce", icon: PaintBucket },
 
-  // Food & Hospitality
-  restaurant: { category: "food", icon: UtensilsCrossed, badge: "KDS وطاولات", popular: true },
-
   // Health & Wellness
   pharmacy: { category: "health", icon: Pill, popular: true },
-  healthcare: { category: "health", icon: Stethoscope, popular: true },
-  dental: { category: "health", icon: Smile, badge: "مرضى ومواعيد" },
 };
 
 const CATEGORIES = [
   { id: "all", label: "كافة القطاعات", label_en: "All" },
   { id: "commerce", label: "تجارة وتجزئة", label_en: "Trade and retail" },
-  { id: "food", label: "مطاعم وضيافة", label_en: "Food and hospitality" },
   { id: "health", label: "الصحة", label_en: "Health" },
 ] as const;
 
@@ -765,7 +752,7 @@ export default function OnboardingWizard() {
                 <Input
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
-                  placeholder={L("مثال: مجمع الوادي التجاري، مطعم وكافيه البستان، صيدلية النور", "For example: Al Wadi Stores, Al Nour Pharmacy")}
+                  placeholder={L("مثال: مجمع الوادي التجاري، محل البستان للدهانات، صيدلية النور", "For example: Al Wadi Stores, Al Nour Pharmacy")}
                   autoFocus
                   className="h-11 text-sm font-medium"
                 />

@@ -22,25 +22,25 @@ export default function AboutPage() {
 
   const pillars = [
     {
-      icon: Eye,
-      titleAr: "رؤيتنا",
-      titleEn: "Our Vision",
-      descAr: "أن نكون المنظومة السحابية الرائدة التي تعيد تعريف الكفاءة الإدارية والمالية للشركات في الشرق الأوسط.",
-      descEn: "To become the premier enterprise platform redefining financial and operational clarity across MENA.",
+      icon: Target,
+      titleAr: "لمن",
+      titleEn: "Who it's for",
+      descAr: "محل عنده ورشة صيانة أو موقع أو يريدهما، ولا يريد أن يكتب الصنف أكثر من مرة.",
+      descEn: "A shop that has a workshop or a website, or wants one, and doesn't want to type a product in twice.",
     },
     {
-      icon: Target,
-      titleAr: "مهمتنا",
-      titleEn: "Our Mission",
-      descAr: "تمكين المنشآت التجارية من إدارة أعمالها بنظام موحد سريع في الاستخدام ودقيق في حساباته.",
-      descEn: "Helping businesses run everything in one system that is quick to use and exact in its accounts.",
+      icon: Eye,
+      titleAr: "بوضوح",
+      titleEn: "In the open",
+      descAr: "الأسعار مكتوبة، ولا يتجدد شيء تلقائيًا، وما لا يفعله ميزان الآن مكتوب في الصفحة الرئيسية.",
+      descEn: "Prices are published, nothing renews by itself, and what Mizan doesn't do yet is written on the home page.",
     },
     {
       icon: Shield,
-      titleAr: "قيمنا",
-      titleEn: "Our Values",
-      descAr: "الشفافية الهندسية، أمان البيانات الصارم، التطور المستمر، والتفاني في خدمة نجاح كل عميل.",
-      descEn: "Architectural transparency, rigorous data isolation, continuous evolution, and uncompromising merchant focus.",
+      titleAr: "بياناتك",
+      titleEn: "Your data",
+      descAr: "تنزّل مبيعاتك إكسل في أي وقت، حتى بعد انتهاء الاشتراك.",
+      descEn: "Download your sales to Excel at any time, even after your subscription ends.",
     },
   ];
 
@@ -51,7 +51,7 @@ export default function AboutPage() {
       <div className="py-12 sm:py-20 bg-[#FAF6F0] text-[#262321] transition-colors">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-20">
           
-          {/* 1. Split Hero Section matching Screen 7 (07_about.png) */}
+          {/* 1. Split Hero Section */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             {/* Left Column: Modern Architectural Building Photo */}
             <div className="lg:col-span-6 flex justify-center lg:justify-start order-2 lg:order-1">
@@ -71,27 +71,27 @@ export default function AboutPage() {
             <div className="lg:col-span-6 space-y-6 text-start order-1 lg:order-2">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#E7D6C1] bg-white px-3.5 py-1 text-xs font-semibold text-[#651E2C] shadow-xs">
                 <Building2 className="size-3.5 text-[#B86B76]" />
-                <span>{isAr ? "عن المنصة والمؤسسة" : "About Mizan & Enterprise"}</span>
+                <span>{isAr ? "عن ميزان" : "About Mizan"}</span>
               </div>
 
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-[#262321] leading-tight">
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal text-[#262321] leading-[1.35]">
                 {isAr ? (
                   <>
-                    من نحن <br />
-                    <span className="italic text-[#651E2C]">هدفنا هو تمكين الأعمال من تحقيق المزيد</span>
+                    نظام لمحلك، <br />
+                    <span className="text-[#651E2C]">من السويس.</span>
                   </>
                 ) : (
                   <>
-                    About Us <br />
-                    <span className="italic text-[#651E2C]">Empowering businesses to achieve more</span>
+                    A system for your shop, <br />
+                    <span className="italic text-[#651E2C]">made in Suez.</span>
                   </>
                 )}
               </h1>
 
               <p className="text-base sm:text-lg text-[#77716E] font-body leading-relaxed max-w-xl">
                 {isAr
-                  ? "نظام متكامل يجمع بين القوة والمرونة، مصمم لخدمة الشركات والمؤسسات بكفاءة وموثوقية عالية، لتمكين اتخاذ القرارات الذكية وتحقيق التوازن الشامل."
-                  : "An enterprise platform engineered for balance, flexibility, and absolute financial clarity, empowering modern trading houses to operate without friction."}
+                  ? "ميزان كاشير ومخزون وتذاكر صيانة وموقع للمحل، كلها تقرأ من نفس الأصناف."
+                  : "Mizan is a till, stock, repair tickets and a website for the shop, all reading from the same products."}
               </p>
 
               <div className="pt-2 flex flex-wrap gap-4">
@@ -102,7 +102,7 @@ export default function AboutPage() {
                     size="lg"
                     className="rounded-xl bg-[#651E2C] px-7 py-3.5 text-xs font-bold text-white shadow-md hover:bg-[#521723]"
                   >
-                    <span>{isAr ? "انضم إلينا اليوم" : "Join Us Today"}</span>
+                    <span>{isAr ? "ابدأ التجربة المجانية" : "Start the free trial"}</span>
                     <ArrowIcon className="size-4 ms-2" />
                   </Button>
                 </MizanMagnetic>
@@ -121,7 +121,7 @@ export default function AboutPage() {
             </div>
           </div>
 
-          {/* 2. Three Circular Pillar Cards (رؤيتنا، مهمتنا، قيمنا) matching Screen 7 */}
+          {/* 2. Three Circular Pillar Cards (رؤيتنا، مهمتنا، قيمنا) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {pillars.map((pil, idx) => {
               const Icon = pil.icon;

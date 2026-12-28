@@ -2,105 +2,166 @@ import { useState } from "react";
 import { Link } from "@app/seo/LocaleLink";
 import {
   ShoppingCart,
-  UtensilsCrossed,
+  Laptop,
+  Pill,
   HardHat,
+  MessageCircle,
   Check,
   ArrowRight,
   ArrowLeft,
-  Layers,
+  Store,
 } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { MarketingLayout } from "./MarketingLayout";
 import { useTranslation } from "@/i18n";
-import { TRIAL_DAYS } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 
 export default function IndustriesPage() {
   const { locale } = useTranslation();
   const isAr = locale === "ar";
-  const [activeTab, setActiveTab] = useState("retail");
+  const [activeTab, setActiveTab] = useState("computers");
 
   const industries = [
     {
-      id: "retail",
-      icon: ShoppingCart,
-      comingSoon: false,
-      titleAr: "التجزئة والسوبرماركت والمعارض",
-      titleEn: "Retail, Supermarkets & Showrooms",
-      taglineAr: "بيع سريع بالباركود، وقراءة ملصقات الموازين، وتنبيهات نواقص الأصناف.",
-      taglineEn: "Fast barcode checkout, scale-label reading, and low-stock alerts.",
-      descAr: "صُممت حزمة التجزئة خصيصاً للمتاجر الاستهلاكية، معارض الأجهزة، ومحلات السوبرماركت المزدحمة. تقرأ ملصقات باركود موازين الوزن للمواد الطازجة، وتصدر الفواتير بسرعة، وتحدّث أرصدة المستودعات فورياً.",
-      descEn: "For busy shops, supermarkets and showrooms: reads the barcode labels of weighing scales, fast invoicing, and stock that updates in every branch as you sell.",
+      id: "computers",
+      icon: Laptop,
+      sector: "retail",
+      nameAr: "كمبيوتر وإلكترونيات",
+      nameEn: "Computers and electronics",
+      titleAr: "محلات الكمبيوتر والإلكترونيات والصيانة",
+      titleEn: "Computer, electronics and repair shops",
+      taglineAr: "تبيع الجهاز، وتستلم جهازًا للتصليح، ويطلب زبون من الموقع في نفس اليوم.",
+      taglineEn: "Sell a laptop, take one in for repair and get a website order, all in one day.",
+      descAr: "تسجّل بنشاط التجزئة، وأصنافك بمواصفاتها وصورها على الكاشير والموقع. وتذاكر الصيانة قسم تضيفه بعدها من شاشة «الوحدات»: كود لكل جهاز، وإيصال استلام، ورسالة واتساب مكتوبة ترسلها من رقم محلك.",
+      descEn: "You sign up as a retail shop, with your products, their specs and their photos at the till and on the site. Repair tickets are a section you then add from the “Modules” screen: a code for each device, an intake receipt, and a written WhatsApp message you send from your shop's number.",
       featuresAr: [
-        "دعم قراءة باركود الأوزان للمواد الطازجة",
-        "تقسيم طرق الدفع (نقدي / فيزا / آجل)",
-        "تعليق واستئناف الفواتير بنقرة زر",
-        "تقفيل الوردية ومطابقة الخزينة يوميًا",
+        "المعالج والرامات والتخزين في جدول مواصفات على صفحة الصنف",
+        "العميل يتابع جهازه من موقعك بالكود ورقمه",
+        "العميل يوافق على سعر التصليح نفسه، ولو تغيّر يوافق من جديد",
+        "خانات تزيدها بنفسك على الصنف، مثل السيريال",
       ],
       featuresEn: [
-        "Weight scale barcode scanning",
-        "Split payment methods (Cash/Card/Credit)",
-        "Instant bill holding and resume",
-        "Daily shift close and drawer count",
+        "Processor, memory and storage in a spec table on the product's page",
+        "Customers follow their device on your site with the code and their number",
+        "The customer approves the exact repair price, and again if it changes",
+        "Fields of your own on a product, such as a serial number",
       ],
+      limitAr: "قطع الغيار والمصنعية لا تُخصم من التذكرة بعد: تبيعها من الكاشير.",
+      limitEn: "Parts and labour don't come out of the ticket yet: you sell them at the till.",
+    },
+    {
+      id: "retail",
+      icon: ShoppingCart,
+      sector: "retail",
+      nameAr: "محلات التجزئة",
+      nameEn: "Retail",
+      titleAr: "أي محل تجزئة",
+      titleEn: "Any retail shop",
+      taglineAr: "أدوات منزلية، هدايا، لعب، إكسسوارات: نفس الكاشير ونفس الموقع.",
+      taglineEn: "Housewares, gifts, toys, accessories: the same till and the same website.",
+      descAr: "تبيع بالباركود، وتعرف رصيدك في كل فرع، وتعرض أصنافك على موقعك. ولو عندك ميزان يطبع ملصق باركود بالوزن، يقرؤه الكاشير.",
+      descEn: "Sell by barcode, know your stock in each branch and show your products on your own site. If your scale prints weight barcodes, the till reads them.",
+      featuresAr: [
+        "سعر تجزئة وسعر جملة لكل صنف",
+        "ملصقات باركود تطبعها لأصنافك",
+        "الدفع كاش أو من المحفظة أو جزء من كل واحدة",
+        "تعليق الفاتورة والرجوع إليها",
+        "إغلاق الوردية بعدّ الدرج",
+      ],
+      featuresEn: [
+        "A retail and a wholesale price for each product",
+        "Barcode labels to print for your products",
+        "Cash, a mobile wallet, or part of each",
+        "Hold a sale and come back to it",
+        "Close the shift by counting the drawer",
+      ],
+      limitAr: "كل مقاس أو لون يُسجَّل كصنف مستقل، فمحلات الملابس تحتاج إلى وقت أطول في الإدخال.",
+      limitEn: "Each size or colour is a product of its own, so clothing shops will spend longer entering stock.",
     },
     {
       id: "building",
       icon: HardHat,
-      comingSoon: false,
-      titleAr: "مواد البناء والأدوات الصحية والكهرباء",
-      titleEn: "Building Materials & Contracting Supplies",
-      taglineAr: "حسابات الموردين، وتسجيل الهالك والتوالف.",
-      taglineEn: "Supplier accounts, and scrap write-offs.",
-      descAr: "حل متخصص لشركات وتجار الأسمنت، السيراميك، الأدوات الصحية، السباكة، والأسلاك والإنارة. يتابع آلاف الأصناف وأرصدتها في كل مخزن، والبيع الآجل لعملائك من المقاولين.",
-      descEn: "For building materials, hardware, plumbing and electrical merchants: thousands of items with their stock in every warehouse, and selling on credit to contractors.",
+      sector: "electrical",
+      nameAr: "كهرباء وسباكة ودهانات",
+      nameEn: "Electrical and plumbing",
+      titleAr: "الأدوات الكهربائية والصحية والدهانات والسيراميك",
+      titleEn: "Electrical, plumbing, paint and tile shops",
+      taglineAr: "بيع آجل بحد لكل عميل، وحساب لكل مورد.",
+      taglineEn: "Credit sales with a limit per customer, and an account for each supplier.",
+      descAr: "الكاشير والمخزون والمشتريات نفسها التي في محلات التجزئة، مع البيع على الحساب للمقاول والزبون الدائم، وتسجيل الكسر والتالف.",
+      descEn: "The same till, stock and purchases as any retail shop, with selling on account to contractors and regulars, and a record of breakage.",
       featuresAr: [
-        "البيع الآجل وكشف حساب لكل عميل",
-        "متابعة حسابات الموردين والمدفوعات",
-        "تسجيل كسر السيراميك وتوالف الأنابيب والأسلاك",
-        "أسعار كل مورد لكل صنف وسجل الأسعار",
+        "البيع الآجل يتوقف لو تجاوز العميل حده",
+        "بكم اشتريت الصنف من قبل، ومن أي مورد",
+        "تبيع بالمتر أو بالكيلو بالكسور، مثل 2.5 متر",
+        "أمر شراء تستلمه على دفعات",
+        "تسجيل التالف والكسر بسببه",
       ],
       featuresEn: [
-        "Credit sales and a statement per customer",
-        "Supplier accounts and payments",
-        "Scrap and breakage cost write-offs",
-        "Each supplier's prices per item, with history",
+        "Credit sales stop when a customer passes the limit",
+        "What you paid for a product before, and to whom",
+        "Sell metres and kilos in fractions, such as 2.5 m",
+        "Purchase orders you receive in parts",
+        "Breakage and damage recorded with the reason",
       ],
+      limitAr: "لكل صنف وحدة واحدة: ميزان لا يحوّل المتر إلى كرتونة.",
+      limitEn: "Each product has one unit: Mizan doesn't turn metres into boxes.",
     },
     {
-      id: "restaurant",
-      icon: UtensilsCrossed,
-      comingSoon: true,
-      titleAr: "المطاعم والكافيهات",
-      titleEn: "Restaurants & Cafes",
-      taglineAr: "مخطط الصالة والطاولات، شاشات المطبخ اللحظية (KDS)، وتفكيك وصفات الوجبات الخام.",
-      taglineEn: "Floorplan table mapping, real-time Kitchen Displays (KDS), and raw ingredients recipe costing.",
-      descAr: "منظومة لقطاع الأغذية والمشروبات تربط الطاولات وشاشات المطبخ والكاشير، مع وصفات الأصناف وخصم مقاديرها من المخزن.",
-      descEn: "For restaurants and cafés: tables, kitchen display screens and the till together, with recipes that take their ingredients out of stock.",
+      id: "pharmacy",
+      icon: Pill,
+      sector: "pharmacy",
+      nameAr: "الصيدليات",
+      nameEn: "Pharmacies",
+      titleAr: "الصيدليات",
+      titleEn: "Pharmacies",
+      taglineAr: "يبيع الأقرب انتهاءً، ويمنع بيع المنتهي.",
+      taglineEn: "Sells the nearest expiry first and refuses expired stock.",
+      descAr: "كل تشغيلة بتاريخ انتهائها، وقائمة بما قرب ينتهي. كلّمنا قبل أن تبدأ لنراجع معك ما تحتاجه صيدليتك.",
+      descEn: "Each batch has its expiry date, and there's a list of what's about to expire. Talk to us before you start, so we can go through what your pharmacy needs.",
       featuresAr: [
-        "شاشات مطبخ تفاعلية ملونة تصنف الطلبات وتحدد مدة التحضير",
-        "مخطط تفاعلي لحالة الطاولات (مشغولة، فارغة، قيد التحاسب)",
-        "الدفع بأكثر من طريقة في الفاتورة نفسها",
-        "وصفات الأصناف وخصم مقاديرها وتسجيل الهالك",
+        "قائمة بالأدوية التي قرب انتهاؤها",
+        "تتبع التشغيلة: أين ذهبت",
+        "أدوية الروشتة لا تُباع بدون بياناتها",
+        "بدائل بنفس المادة الفعالة من أدويتك المسجلة",
       ],
       featuresEn: [
-        "Interactive color-coded touch KDS displays",
-        "Table plan with each table's status",
-        "Several payment methods on one bill",
-        "Recipes that deduct ingredients, and waste logging",
+        "A list of medicines close to expiry",
+        "Trace a batch to where it went",
+        "Prescription medicines aren't sold without the prescription's details",
+        "Alternatives with the same active ingredient, from the medicines you've entered",
       ],
+      limitAr: "لا يوجد بيع بالشريط، ولا قائمة أدوية جاهزة، ولا ربط بشركات التأمين.",
+      limitEn: "There's no selling by the strip, no ready-made drug list and no link to insurers.",
+    },
+    {
+      id: "other",
+      icon: MessageCircle,
+      sector: null,
+      nameAr: "نشاط آخر",
+      nameEn: "Something else",
+      titleAr: "نشاطك غير موجود هنا؟",
+      titleEn: "Don't see your trade?",
+      taglineAr: "لو تبيع بضاعة من محل، فغالبًا يناسبك قسم التجزئة.",
+      taglineEn: "If you sell goods from a shop, retail will probably fit.",
+      descAr: "اشرح لنا كيف تعمل، ونقول لك ما يغطيه ميزان اليوم وما لا يغطيه.",
+      descEn: "Tell us how you work, and we'll say what Mizan covers today and what it doesn't.",
+      featuresAr: ["مطعم أو مصنع أو مكتب خدمات: ميزان لا يناسبك الآن"],
+      featuresEn: ["Restaurants, factories and service offices: Mizan isn't for you today"],
+      limitAr: "",
+      limitEn: "",
     },
   ];
 
+  const firstPrice = PLANS.find((p) => p.price_egp)?.price_egp?.toLocaleString("en-US");
   const trialFacts = isAr
     ? [
-        { value: String(TRIAL_DAYS), label: "يومًا تجربة مجانية" },
-        { value: "0", label: "ج.م لبدء التجربة، بدون بطاقة دفع" },
-        { value: "3", label: "طرق تشغيل: سحابي، جهاز، شبكة" },
+        { value: `${TRIAL_DAYS} يومًا`, label: "تجربة بدون بطاقة بنكية" },
+        { value: `${firstPrice} ج.م`, label: "في الشهر لأول باقة، والموقع ضمنها" },
       ]
     : [
-        { value: String(TRIAL_DAYS), label: "day free trial" },
-        { value: "0", label: "EGP to start, no payment card" },
-        { value: "3", label: "ways to run: cloud, PC, LAN" },
+        { value: `${TRIAL_DAYS} days`, label: "to try it, no bank card" },
+        { value: `${firstPrice} EGP`, label: "a month for the first plan, website included" },
       ];
 
   const currentInd = industries.find((i) => i.id === activeTab) || industries[0];
@@ -108,11 +169,11 @@ export default function IndustriesPage() {
   return (
     <MarketingLayout>
       <div className="py-12 sm:py-20 space-y-16 sm:space-y-24 bg-[#FAF6F0] text-[#262321]">
-        {/* 1. Hero Header matching Image 4 */}
+        {/* 1. Hero Header */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center space-y-5">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-4 py-1.5 text-xs font-semibold text-[#651E2C]">
-            <Layers className="h-3.5 w-3.5" />
-            <span>{isAr ? "حلول متخصصة حسب النشاط" : "Domain-Specific Solutions"}</span>
+            <Store className="h-3.5 w-3.5" />
+            <span>{isAr ? "حسب نشاطك" : "By trade"}</span>
           </div>
 
           <h1
@@ -121,26 +182,21 @@ export default function IndustriesPage() {
             }`}
           >
             {isAr
-              ? "حلول مخصصة لنشاطك"
-              : "Tailored Solutions for Your Trade"}
+              ? "ماذا يفعل ميزان لمحل مثل محلك؟"
+              : "What does Mizan do for a shop like yours?"}
           </h1>
 
           <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#77716E] leading-relaxed">
             {isAr
-              ? "لا تفرض عليك ميزان قالباً واحداً جامداً؛ بل تتشكل شاشاتها ووحداتها لتلائم طبيعة أعمال قطاعك بدقة متناهية."
-              : "Mizan adapts to your domain workflows instead of forcing your business into rigid generic templates."}
+              ? "اختر نشاطك، واقرأ ما يعطيك إياه ميزان وما لا يعطيك."
+              : "Pick your trade and read what Mizan gives you, and what it doesn't."}
           </p>
 
-          <p className="max-w-2xl mx-auto text-xs sm:text-sm text-[#55504D] leading-relaxed">
-            {isAr
-              ? "متاح للاشتراك الآن: التجزئة والسوبرماركت، الصيدليات، ومحلات مواد البناء والدهانات والسيراميك والأدوات الكهربائية. المطاعم والكافيهات قريبًا."
-              : "Open for sign-up now: retail and supermarkets, pharmacies, and building-materials, paint, tile and electrical-supply shops. Restaurants and cafes are coming soon."}
-          </p>
         </div>
 
-        {/* 2. Photographic Industry Cards Grid matching Image 4 (Row 1, Screen 5) */}
+        {/* 2. Trades */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
             {industries.map((ind) => {
               const Icon = ind.icon;
               const isSelected = activeTab === ind.id;
@@ -148,7 +204,7 @@ export default function IndustriesPage() {
                 <button
                   key={ind.id}
                   onClick={() => setActiveTab(ind.id)}
-                  className={`last:odd:col-span-2 sm:last:odd:col-span-1 p-4 sm:p-5 rounded-3xl border text-center transition-all flex flex-col items-center justify-center gap-3 ${
+                  className={`p-4 sm:p-5 rounded-3xl border text-center transition-all flex flex-col items-center justify-center gap-3 ${
                     isSelected
                       ? "bg-[#FFFFFF] border-[#651E2C] shadow-lg ring-1 ring-[#651E2C] -translate-y-1"
                       : "bg-[#FFFFFF]/70 border-[#DECFC0] hover:bg-[#FFFFFF] hover:border-[#B86B76]"
@@ -164,26 +220,21 @@ export default function IndustriesPage() {
                     <Icon className="h-6 w-6" />
                   </div>
                   <span className="text-xs font-bold text-[#262321] leading-tight">
-                    {isAr ? ind.titleAr.split(" و")[0] : ind.titleEn.split(",")[0]}
+                    {isAr ? ind.nameAr : ind.nameEn}
                   </span>
-                  {ind.comingSoon && (
-                    <span className="rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-2 py-0.5 text-[10px] font-semibold text-[#77716E]">
-                      {isAr ? "قريبًا" : "Coming soon"}
-                    </span>
-                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* 3. Selected Industry Deep Dive Section matching Image 4 */}
+        {/* 3. Selected Industry Deep Dive Section */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl border border-[#DECFC0] bg-[#FFFFFF] p-8 sm:p-12 shadow-xl space-y-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <div className="lg:col-span-7 space-y-4 text-start">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FAF0E4] text-[#651E2C]">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FAF0E4] text-[#651E2C]">
                     {(() => {
                       const IndIcon = currentInd.icon;
                       return <IndIcon className="h-6 w-6 text-[#651E2C]" />;
@@ -196,11 +247,6 @@ export default function IndustriesPage() {
                       }`}
                     >
                       {isAr ? currentInd.titleAr : currentInd.titleEn}
-                      {currentInd.comingSoon && (
-                        <span className="ms-2 inline-flex align-middle rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-2.5 py-0.5 text-xs font-semibold text-[#77716E]">
-                          {isAr ? "قريبًا" : "Coming soon"}
-                        </span>
-                      )}
                     </h2>
                     <p className="text-xs font-semibold text-[#651E2C] mt-0.5">
                       {isAr ? currentInd.taglineAr : currentInd.taglineEn}
@@ -215,7 +261,7 @@ export default function IndustriesPage() {
                 {/* Features Checkmarks */}
                 <div className="pt-4 border-t border-[#E6DCD2] space-y-2.5">
                   <div className="text-xs font-bold uppercase tracking-wider text-[#77716E]">
-                    {isAr ? "المزايا الميدانية المخصصة للقطاع" : "Key Specialized Features"}
+                    {isAr ? "في التفاصيل" : "In detail"}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#262321]">
                     {(isAr ? currentInd.featuresAr : currentInd.featuresEn).map((f, idx) => (
@@ -225,48 +271,44 @@ export default function IndustriesPage() {
                       </div>
                     ))}
                   </div>
+                  {currentInd.limitAr && (
+                    <p className="pt-2 text-xs sm:text-sm text-[#55504D] leading-relaxed">
+                      <span className="font-semibold text-[#262321]">{isAr ? "اعرف قبل أن تبدأ: " : "Know before you start: "}</span>
+                      {isAr ? currentInd.limitAr : currentInd.limitEn}
+                    </p>
+                  )}
                 </div>
               </div>
 
               {/* Metrics & CTA Box (5 Cols) */}
               <div className="lg:col-span-5 rounded-2xl border border-[#DECFC0] bg-[#FAF0E4]/70 p-6 space-y-6">
-                {!currentInd.comingSoon && (
-                  <>
-                    <div className="text-xs font-bold uppercase tracking-wider text-[#77716E] border-b border-[#DECFC0] pb-2">
-                      {isAr ? "جرّبه على نشاطك" : "Try it on your business"}
-                    </div>
+                <div className="text-xs font-bold uppercase tracking-wider text-[#77716E] border-b border-[#DECFC0] pb-2">
+                  {isAr ? "جرّبه على محلك" : "Try it on your shop"}
+                </div>
 
-                    <div className="grid grid-cols-3 gap-3 text-center">
-                      {trialFacts.map((m) => (
-                        <div key={m.label} className="space-y-1">
-                          <div className="text-base sm:text-lg font-bold font-mono text-[#651E2C]">
-                            {m.value}
-                          </div>
-                          <div className="text-[11px] text-[#77716E] leading-tight">
-                            {m.label}
-                          </div>
-                        </div>
-                      ))}
+                <div className="grid grid-cols-2 gap-3 text-center">
+                  {trialFacts.map((m) => (
+                    <div key={m.label} className="space-y-1">
+                      <div className="text-base sm:text-lg font-bold text-[#651E2C]">{m.value}</div>
+                      <div className="text-[11px] text-[#77716E] leading-tight">{m.label}</div>
                     </div>
-                  </>
-                )}
+                  ))}
+                </div>
 
-                <div className={currentInd.comingSoon ? "" : "pt-2"}>
-                  {currentInd.comingSoon ? (
-                    <div className="w-full rounded-full border border-[#DECFC0] bg-[#FFFFFF] py-3 px-4 text-center text-xs font-semibold text-[#77716E]">
-                      {isAr ? "قريبًا: هذا النشاط غير متاح للاشتراك حاليًا" : "Coming soon: not open for sign-up yet"}
-                    </div>
-                  ) : (
-                    <Button
-                      size="lg"
-                      className="w-full bg-[#651E2C] hover:bg-[#521723] text-[#FAF6F0] rounded-full text-xs font-semibold py-3 shadow-md"
-                      render={<Link to="/signup" />}
-                      nativeButton={false}
-                    >
-                      <span>{isAr ? "تفعيل حزمة هذا القطاع" : "Activate This Industry Suite"}</span>
-                      {isAr ? <ArrowLeft className="h-3.5 w-3.5 ms-2" /> : <ArrowRight className="h-3.5 w-3.5 ms-2" />}
-                    </Button>
-                  )}
+                <div className="pt-2">
+                  <Button
+                    size="lg"
+                    className="w-full bg-[#651E2C] hover:bg-[#521723] text-[#FAF6F0] rounded-full text-xs font-semibold py-3 shadow-md"
+                    render={<Link to={currentInd.sector ? `/signup?sector=${currentInd.sector}` : "/contact"} />}
+                    nativeButton={false}
+                  >
+                    <span>
+                      {currentInd.sector
+                        ? isAr ? "ابدأ التجربة المجانية" : "Start the free trial"
+                        : isAr ? "تواصل معنا" : "Contact us"}
+                    </span>
+                    {isAr ? <ArrowLeft className="h-3.5 w-3.5 ms-2" /> : <ArrowRight className="h-3.5 w-3.5 ms-2" />}
+                  </Button>
                 </div>
               </div>
             </div>
@@ -280,21 +322,21 @@ export default function IndustriesPage() {
               isAr ? "font-serif-ar" : "font-serif-en"
             }`}
           >
-            {isAr ? "نشاطك غير موجود هنا؟" : "Don't see your trade here?"}
+            {isAr ? "اقرأ ما لا يفعله ميزان الآن" : "Read what Mizan doesn't do yet"}
           </h2>
           <p className="text-xs sm:text-sm text-[#77716E]">
             {isAr
-              ? "اشرح لنا طريقة عملك ونخبرك بما يغطيه ميزان اليوم. ويمكن لأي مطوّر أن يبني وحدة لنشاطك على منصة المطورين."
-              : "Tell us how you work and we'll say what Mizan covers today. Any developer can also build a module for your trade on the developer platform."}
+              ? "القائمة قصيرة، وأهم ما فيها: ميزان غير مرتبط بالإيصال الإلكتروني لمصلحة الضرائب."
+              : "The list is short, and the line that matters most is this: Mizan isn't connected to the tax authority's e-receipt system."}
           </p>
           <div className="pt-2">
-            <Link
-              to="/contact"
+            <a
+              href={isAr ? "/#not-yet" : "/en#not-yet"}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#651E2C] hover:underline"
             >
-              <span>{isAr ? "تواصل معنا" : "Contact us"}</span>
+              <span>{isAr ? "شاهد القائمة" : "See the list"}</span>
               {isAr ? <ArrowLeft className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
-            </Link>
+            </a>
           </div>
         </div>
       </div>
