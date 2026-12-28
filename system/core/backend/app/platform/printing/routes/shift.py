@@ -11,7 +11,7 @@ from app.activities.general.modules.pos.service import compute_summary
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import _make_pdf, PaperSize, ar_egp, ar_num, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of, top_band, wrap
+from . import _make_pdf, PaperSize, ar_egp, ar_qty, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of, top_band, wrap
 
 
 @router.get("/shift/{shift_id}", response_class=HTMLResponse)
@@ -136,7 +136,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
             flat_rows.append({
                 "time": s2["created_at"],
                 "name": h(it["product_name"]),
-                "qty": ar_num(float(it["qty"]), 0),
+                "qty": ar_qty(it["qty"]),
                 "unit": h(it["unit"]),
                 "price": ar_egp(float(it["unit_price"])),
                 "total": ar_egp(float(it["line_total"])),

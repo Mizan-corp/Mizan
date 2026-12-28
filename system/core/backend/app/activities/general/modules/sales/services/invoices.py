@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.notifications.service import send_email
+from app.platform.tenancy import clock
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -34,6 +35,8 @@ def _format_ar_date(dt_val) -> str:
     try:
         if isinstance(dt_val, str):
             dt_val = datetime.fromisoformat(dt_val)
+        if dt_val.tzinfo:
+            dt_val = dt_val.astimezone(clock.TZ)  # the shop's clock; the database keeps UTC
         return dt_val.strftime("%Y/%m/%d %I:%M %p").replace("AM", "ص").replace("PM", "م")
     except Exception:
         return str(dt_val or "")
@@ -67,7 +70,7 @@ async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_i
     items = [{k: _esc(v) for k, v in r._mapping.items()} for r in items_res.fetchall()]
 
     # Fetch store / tenant settings
-    store_name = "ميزان لإدارة الموارد"
+    store_name = ""
     store_phone = ""
     store_address = ""
     logo_url = ""
@@ -97,8 +100,7 @@ async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_i
         # The logo is a workspace setting (read above); tenants has no logo column.
         t_row = (await db.execute(text("SELECT name, palette FROM tenants WHERE id = :tid"), {"tid": tenant_id})).fetchone()
         if t_row:
-            if t_row.name:
-                store_name = t_row.name
+            store_name = store_name or t_row.name
         # The workspace theme's brand colour, unless the workspace set a print colour (ADR-010 D3).
         if not explicit_color:
             from app.platform.tenancy.models import Tenant

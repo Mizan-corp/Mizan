@@ -24,6 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.reporting.scope import TZ_NAME, Scope, day_range, day_start, today
+from app.platform.settings.shop_name import shop_name
 from app.platform.tenancy.context import bound_tenant_id
 
 D = Decimal
@@ -368,7 +369,7 @@ async def inventory_print_report(db: AsyncSession, warehouse_id: uuid.UUID, with
     if with_cost:
         summary["total_cost_value"] = money(total_cost)
     return {
-        "store": {"name": settings.get("store_name", ""), "address": settings.get("store_address", ""),
+        "store": {"name": await shop_name(db, settings.get("store_name")), "address": settings.get("store_address", ""),
                   "phone": settings.get("store_phone", "")},
         "warehouse": wh, "generated_at": datetime.now(UTC).isoformat(), "with_cost": with_cost,
         "items": items, "summary": summary,

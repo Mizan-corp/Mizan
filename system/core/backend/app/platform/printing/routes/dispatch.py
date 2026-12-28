@@ -14,7 +14,7 @@ from app.dependencies import get_print_user
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import (_make_pdf, PaperSize, ar_egp, ar_num, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of,
+from . import (_make_pdf, PaperSize, ar_egp, ar_num, ar_qty, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of,
                top_band, wrap)
 
 # Dispatch orders: operations (or inventory), in a branch the goods left or reached.
@@ -76,7 +76,7 @@ async def print_dispatch(doc_number: DocNumber,
     rows_html = "".join(f"""<tr>
           <td style="color:#9ca3af;font-size:9px;text-align:center">{idx}</td>
           <td><div class="td-name">{h(m['product_name'])}</div></td>
-          <td style="text-align:center;white-space:nowrap">{ar_num(float(m['qty']), 0)}</td>
+          <td style="text-align:center;white-space:nowrap">{ar_qty(m['qty'])}</td>
           <td style="text-align:center;white-space:nowrap">{h(m['unit'])}</td>
         </tr>""" for idx, m in enumerate(out, 1))
 
