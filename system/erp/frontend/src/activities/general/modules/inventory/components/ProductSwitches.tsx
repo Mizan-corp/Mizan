@@ -78,6 +78,20 @@ export function OpeningQtyField({ id, qty, warehouseId, warehouses, onChange }: 
   );
 }
 
+/** How few of it, in all branches together, needs a new order. Empty: no point, so it is only told of once it runs out. */
+export function ReorderPointField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const { t } = useErpText();
+  const wrong = !!value.trim() && parseNumber(value) === null;
+  return (
+    <div className="flex flex-col gap-1">
+      <Input id={id} className="num" inputMode="decimal" value={value} aria-invalid={wrong || undefined} onChange={(e) => onChange(e.target.value)} />
+      {wrong
+        ? <p className="text-xs text-destructive" role="alert">{t("اكتب رقم، أو سيبها فاضية.")}</p>
+        : <p className="text-xs text-muted-foreground">{t("ننبّهك لما اللي في كل الفروع يوصل للعدد ده. فاضية: ننبّهك لما يخلص بس.")}</p>}
+    </div>
+  );
+}
+
 /** The product may be sold past zero on purpose. */
 export function BackorderSwitch({ value, onChange, id }: {
   value: unknown; onChange: (v: boolean) => void; id: string;
