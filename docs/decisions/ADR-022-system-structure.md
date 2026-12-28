@@ -1,10 +1,9 @@
 # ADR-022: System structure: endpoints, module boundaries and dependencies
 
 ## Status
-**Proposed 2026-12-27.** It writes down the owner's structure decisions of 27 Dec 2026 ("Round 5" in the
-design repository's `DECISIONS.md`). The coordinator reviewed it the same day; it stays proposed until the owner
-answers the questions at the end. Two parts are already being built because they could not wait: repairs (D4) and platform
-staff (D5b).
+Accepted 2026-12-28. It writes down the owner's structure decisions of 27 Dec 2026 ("Round 5" in the
+design repository's `DECISIONS.md`). The four questions it left open are answered at the end. Built so far:
+repairs, step 1 (D4, #574). In review: platform staff (D5b, #577) and the CI guard (D8, #582).
 
 It changes two rules: the `/modules/<module_id>` prefix in [MODULE_STANDARD.md](../MODULE_STANDARD.md) and
 [API_STANDARDS.md](../API_STANDARDS.md) §5. Folders (ADR-010), activation (ADR-006) and `/ext/v1`
@@ -147,7 +146,7 @@ What stops an order counting twice (all in M2-20, each with a test):
 |---|---|
 | Owns | `customers`, `suppliers`; plus `site_customers`, `site_customer_codes`, `site_customer_sessions`, `site_customer_addresses` |
 | One person | `customers` is the person. A website account is that person's way to sign in and gets a `customer_id`. Orders get a real `customer_id` too; today's column is renamed to what it is, the account's id |
-| Linking | Only after the visitor proves the phone with a code, and only inside the workspace. One active customer with that phone: link. None: create one (question 3). Several: don't guess, staff choose (question 2). A phone typed at checkout never links by itself |
+| Linking | Only after the visitor proves the phone with a code, and only inside the workspace. One active customer with that phone: link. None: create one at their first order after the code (answer 3). Several: don't guess, staff choose (answer 2). A phone typed at checkout never links by itself |
 | What a link shows | The visitor's orders, repairs and bookings. Never the balance, credit limit or staff notes |
 | Leaves | `customer_payments` and `customer_adjustments` go to `sales`: they settle invoices, and they are why `contacts` imports `sales`, `pos` and `finance` |
 | Slices | M4-04a (accounts and linking), M4-04b (the account page) |
@@ -275,10 +274,14 @@ one left in the list. It can't see one module reading another's tables in raw SQ
 - Sales reports will include website sales from the day M2-20 ships. Past orders are not converted, so
   reports for earlier dates don't change.
 
-## Questions for the owner
-1. **Website orders and the plan's invoice limit.** Plans count confirmed sales invoices per month (100 on
-   the trial, 500 on the first paid plan). Once a completed website order is an invoice, should it count?
-   *Proposed: it counts, but reaching the limit never blocks completing an order.*
-2. **Several customers with the same phone.** *Proposed: staff choose which one the account belongs to; nothing links until then.*
-3. **A new customer record when nobody matches.** *Proposed: created at the first order after the code, not at sign-in, so visitors who never buy don't fill the customer list.*
-4. **How long old addresses stay.** *Proposed: 90 days, as in D7.*
+## Answers
+The owner settled the first on 28 Dec 2026. The other three are this ADR's proposals, accepted for him by the
+coordinator the same day.
+
+1. **Website orders count toward the plan's monthly invoices**, once a completed order is an invoice (M2-20).
+   **Nothing ever stops a sale:** past the limit every channel sells on, and the owner and managers are told
+   (#594). So completing an order never asks about the limit.
+2. **Several customers with the same phone:** staff choose which one the account belongs to. Nothing links until then.
+3. **Nobody matches:** the customer record is created at the first order after the code, not at sign-in, so
+   visitors who never buy don't fill the customer list.
+4. **Old addresses stay 90 days**, with the two other conditions in D7.
