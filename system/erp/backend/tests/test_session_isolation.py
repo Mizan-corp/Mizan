@@ -85,3 +85,44 @@ async def test_a_shop_page_cannot_preflight_a_write(signed_in):
     assert pre.status_code == 400
     assert "access-control-allow-origin" not in pre.headers, _no_cors(pre)
     assert "access-control-allow-credentials" not in pre.headers, _no_cors(pre)
+
+
+async def test_a_session_handed_over_leaves_the_cookie_a_password_sign_in_does(signed_in):
+    """«افتح النظام»: the panel hands the app a token. Pictures and links carry no header, so without the cookie
+    every product photo failed (28 Dec 2026)."""
+    c, login, _ = signed_in
+    bearer = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    signed = next(k for k in login.headers.get_list("set-cookie") if k.startswith("access_token="))
+    c.cookies.clear()
+    assert (await c.get("/auth/me")).status_code == 401
+
+    kept = await c.post("/auth/session", headers=bearer)
+    assert kept.status_code == 204, kept.text
+    cookie = next(k for k in kept.headers.get_list("set-cookie") if k.startswith("access_token="))
+
+    def limits(header):
+        parts = [p.strip().lower() for p in header.split(";")]
+        return parts[0], {p for p in parts[1:] if not p.startswith(("max-age", "expires"))}
+
+    def seconds(header):
+        return int(next(p.split("=")[1] for p in header.split(";") if p.strip().lower().startswith("max-age")))
+
+    assert limits(cookie) == limits(signed)
+    assert 0 <= seconds(signed) - seconds(cookie) <= 60  # as long as the token lasts, never longer
+    assert (await c.get("/auth/me")).status_code == 200  # the cookie alone
+
+    out = await c.post("/auth/logout", headers=bearer)
+    assert out.status_code == 204
+    assert "access_token" not in c.cookies
+    c.cookies.clear()
+    assert (await c.post("/auth/session", headers=bearer)).status_code == 401  # signed out: no cookie again
+
+
+async def test_only_the_token_in_the_header_becomes_a_cookie(signed_in):
+    c, _, _ = signed_in  # holds the cookie of its own sign-in
+    csrf = {"X-CSRF-Token": c.cookies.get("csrf_token") or ""}
+    assert (await c.post("/auth/session", headers=csrf)).status_code in (401, 403)
+    assert (await c.post("/auth/session", headers={"Authorization": "Bearer nonsense"})).status_code == 401
+    token = (await c.post("/auth/print-token", headers=csrf)).json()["token"]
+    c.cookies.clear()
+    assert (await c.post("/auth/session", headers={"Authorization": f"Bearer {token}"})).status_code == 401
