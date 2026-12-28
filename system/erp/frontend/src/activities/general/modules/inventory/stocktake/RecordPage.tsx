@@ -12,7 +12,7 @@ import { FinishThese, HOME, smallest, startUrl } from "./StocktakesPage";
 import { num, useWords } from "./words";
 
 export function Record({ s, r, just }: { s: Stocktake; r: Review; just: boolean }) {
-  const { t, tf, items, title, name, names, named, shelf, money, en, lang } = useWords();
+  const { t, tf, items, title, name, names, named, shelf, money, worth, en, lang } = useWords();
   const { toast } = useToast();
   const overview = useOverview(just ? s.warehouse_id : null).data;
   const first = r.lines.filter((l) => l.status === "first"), changed = r.lines.filter((l) => !l.first && (l.status === "difference" || l.status === "none_left"));
@@ -29,7 +29,7 @@ export function Record({ s, r, just }: { s: Stocktake; r: Review; just: boolean 
         <section role="status" className="flex items-center gap-4 py-2">
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-success text-success-foreground"><Check className="size-6" aria-hidden /></span>
           <div><h2 className="text-lg font-semibold">{t(fresh ? "بقى عندك رصيد" : "الجرد اتعتمد")}</h2>
-            <p className="text-[15px] text-muted-foreground md:text-sm">{fresh ? tf("{items}، القيمة {value}.", { items: items(first.length), value: money(r.totals.first.value) }) : tf("رصيد {items} اتظبط على اللي عدّيتوه، ناقص اللي اتباع بعد العد.", { items: items(posted) })}</p></div>
+            <p className="text-[15px] text-muted-foreground md:text-sm">{fresh ? tf(Number(r.totals.first.value) ? "{items}، القيمة {value}." : "{items}. القيمة لما تكتب التكلفة.", { items: items(first.length), value: money(r.totals.first.value) }) : tf("رصيد {items} اتظبط على اللي عدّيتوه، ناقص اللي اتباع بعد العد.", { items: items(posted) })}</p></div>
         </section>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-5">
@@ -46,7 +46,7 @@ export function Record({ s, r, just }: { s: Stocktake; r: Review; just: boolean 
               {s.counted_by.length > 0 && <Sum label={t("عدّه")}>{names(s.counted_by)}</Sum>}
               <Sum label={t("اتعتمد")}>{s.closed_by_name}<small className="block text-[13px] font-normal text-muted-foreground">{dateTime(s.closed_at)}</small></Sum>
               {!fresh && <Sum label={t("مطابق")}>{items(r.totals.same)}</Sum>}
-              {first.length > 0 && <Sum label={t("رصيد أول المدة")} n={first.length}>{money(r.totals.first.value)}</Sum>}
+              {first.length > 0 && <Sum label={t("رصيد أول المدة")} n={first.length}>{worth(r.totals.first.value)}</Sum>}
               {r.not_counted > 0 && <Sum label={t("ما اتعدّش")}>{items(r.not_counted)}</Sum>}
               {r.late > 0 && <Sum label={t("اتعدّ متأخر")}>{items(r.late)}</Sum>}
             </dl>

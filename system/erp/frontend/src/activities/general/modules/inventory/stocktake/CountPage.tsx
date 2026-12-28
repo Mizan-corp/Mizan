@@ -184,7 +184,7 @@ export default function CountPage() {
                 {counted.slice(0, 30).map((x) => (
                   <li key={x.id} className="border-line [&+&]:border-t">
                     <button type="button" onClick={() => show(x.id)} className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-2 text-start hover:bg-background md:px-5", x.id === p?.id && "bg-background")}>
-                      <span className="min-w-0 flex-1"><span className="block truncate font-medium" lang={lang(name(x))}>{name(x)}</span>
+                      <span className="min-w-0 flex-1"><span className="line-clamp-2 font-medium [overflow-wrap:anywhere]" lang={lang(name(x))}>{name(x)}</span>
                         <span className="block truncate text-[13px] text-muted-foreground">
                           {[names(Object.keys(x.counted).map(person).filter(Boolean)), x.last_at && formatTime(x.last_at), x.waiting && t("لسه ما اتبعتش")].filter(Boolean).join(" · ")}
                         </span></span>
@@ -318,7 +318,7 @@ function Adder({ code, first, products, onAdd, onKnown, onScan, onClose }: {
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">
         <label className="grid gap-1.5 text-sm font-medium">{t("اسم الصنف")}
-          <Input ref={nameField} autoFocus autoComplete="off" enterKeyHint="next" maxLength={256} className={FIELD} value={text} placeholder={t("زي: ماوس لاسلكي أسود")} aria-invalid={error?.at === "name" || undefined} aria-describedby="st-new-e"
+          <Input ref={nameField} autoFocus={!first} autoComplete="off" enterKeyHint="next" maxLength={256} className={FIELD} value={text} placeholder={t("زي: ماوس لاسلكي أسود")} aria-invalid={error?.at === "name" || undefined} aria-describedby="st-new-e"
             onChange={(e) => { setText(e.target.value); setError(null); }}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
@@ -330,7 +330,7 @@ function Adder({ code, first, products, onAdd, onKnown, onScan, onClose }: {
             }} />
         </label>
         <label className="grid gap-1.5 text-sm font-medium">{t("العدد")}
-          <Input ref={qtyField} dir="ltr" inputMode="decimal" autoComplete="off" enterKeyHint="done" className={cn(FIELD, "text-center tabular-nums")} value={qty} onFocus={(e) => e.target.select()} aria-invalid={error?.at === "qty" || undefined} aria-describedby="st-new-e" onChange={(e) => { setQty(e.target.value); setError(null); }} />
+          <Input ref={qtyField} autoFocus={!!first} dir="ltr" inputMode="decimal" autoComplete="off" enterKeyHint="done" className={cn(FIELD, "text-center tabular-nums")} value={qty} onFocus={(e) => e.target.select()} aria-invalid={error?.at === "qty" || undefined} aria-describedby="st-new-e" onChange={(e) => { setQty(e.target.value); setError(null); }} />
         </label>
       </div>
       <p id="st-new-e" role="alert" className="mt-1.5 text-[14px] text-destructive-ink empty:hidden">{error?.say}</p>

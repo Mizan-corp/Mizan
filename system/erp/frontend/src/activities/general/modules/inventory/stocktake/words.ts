@@ -102,6 +102,7 @@ addErpStrings({
   "أول جرد بيبقى رصيد أول المدة، مش مكسب.": "A first count becomes your opening stock, not a gain.",
   "ده اللي عندي": "This is what I have", "اعتمد الجرد": "Approve the count", "لسه مفيش عدّ يتراجع.": "Nothing to review yet.",
   "ده اللي عندك؟": "Is this what you have?", "تعتمد الجرد؟": "Approve the count?", "أيوه، اعتمد": "Yes, approve", "اعتمد": "Approve",
+  "هيتسجل {items} بالعدد اللي عدّيتوه.": "{items} recorded with the quantities you counted.",
   "هيتسجل {items} بالعدد اللي عدّيتوه، والقيمة {value}.": "{items} recorded with the quantities you counted, worth {value}.",
   "لسه ما اتجردش: {items}. البيع شغال عادي.": "Not counted yet: {items}. Selling goes on as usual.",
   "أرقام شكلها كبير: {items}. بصّ عليها قبل ما تعتمد.": "Numbers that look too large: {items}. Check them before you approve.",
@@ -117,6 +118,7 @@ addErpStrings({
 
   // The record
   "جرد رقم {n}": "Count no. {n}", "بقى عندك رصيد": "You have your stock", "الجرد اتعتمد": "The count is approved",
+  "{items}. القيمة لما تكتب التكلفة.": "{items}. Their value comes with their cost.",
   "{items}، القيمة {value}.": "{items}, worth {value}.",
   "رصيد {items} اتظبط على اللي عدّيتوه، ناقص اللي اتباع بعد العد.": "Stock of {items} is now what you counted, less what sold after the count.",
   "اللي اتغيّر": "What changed", "مفيش فرق": "No differences", "كل اللي اتجرد قبل كده طلع مطابق.": "Everything counted before matched.",
@@ -144,6 +146,8 @@ export function useWords() {
   const items = (n: number): string =>
     n === 1 ? x.t("صنف واحد") : n === 2 ? x.t("صنفين") : x.tf(n % 100 >= 3 && n % 100 <= 10 ? "{n} أصناف" : "{n} صنف", { n: num(n) });
   const money = (v: string | number): string => `${MONEY.format(Number(D(v).toDecimalPlaces(2)))} ${x.en ? "EGP" : "ج.م"}`;
+  /** A value of nothing means nobody wrote a cost, not that it is worth 0. */
+  const worth = (v: string): string => (Number(v) ? money(v) : x.t("من غير تكلفة لسه"));
   const name = (p: { name: string; name_en: string | null }): string => x.named(p.name, p.name_en);
   /** Its unit, unless it is just pieces: a bare number says that. */
   const unit = (p: { unit: string | null }): string => (p.unit && !PIECES.has(p.unit.trim()) ? p.unit : "");
@@ -152,5 +156,5 @@ export function useWords() {
   const title = (s: Pick<Stocktake, "scope" | "shelf" | "category_name" | "category_name_en">): string =>
     s.scope === "category" ? x.named(s.category_name ?? "", s.category_name_en) : s.scope === "shelf" ? shelf(s.shelf)
       : x.t(s.scope === "uncounted" ? "اللي لسه ما اتجردش" : "كل المحل");
-  return { ...x, items, money, name, names, shelf, title, unit };
+  return { ...x, items, money, worth, name, names, shelf, title, unit };
 }

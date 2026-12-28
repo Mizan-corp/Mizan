@@ -27,6 +27,7 @@ export function useSender(): { waiting: number; send: () => Promise<void>; made:
       if (next) keepProducts(stocktake, next);
       return next;
     });
+    void client.invalidateQueries({ predicate: ({ queryKey: [all, id, part] }) => all === KEYS.all[0] && (id === "overview" || part === "review") });
     if (answer.products.length || answer.late) void client.invalidateQueries({ queryKey: KEYS.one(stocktake) });
   }), [client, user]);
 

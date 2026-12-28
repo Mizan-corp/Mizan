@@ -23,7 +23,7 @@ import { num, useWords } from "./words";
 
 export default function ReviewPage() {
   const { id = "" } = useParams();
-  const { t, tf, items, title, name, names, money, lang } = useWords();
+  const { t, tf, items, title, name, names, money, worth, lang } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -117,7 +117,7 @@ export default function ReviewPage() {
         <aside className="grid gap-4 lg:sticky lg:top-24">
           <Panel title={t("لما تعتمد")}>
             <dl className="text-[14px]">
-              {first.length > 0 && <Sum strong={r.first_time} label={t(r.first_time ? "قيمة اللي عندك" : "أول مرة")} n={r.totals.first.products}>{money(r.totals.first.value)}</Sum>}
+              {first.length > 0 && <Sum strong={r.first_time} label={t(r.first_time ? "قيمة اللي عندك" : "أول مرة")} n={r.totals.first.products}>{worth(r.totals.first.value)}</Sum>}
               {!r.first_time && <>
                 <Sum label={t("ناقص")} n={r.totals.short.products} tone="text-destructive-ink"><SignedMoney value={r.totals.short.value} /></Sum>
                 <Sum label={t("زيادة")} n={r.totals.over.products} tone="text-success-ink"><SignedMoney value={r.totals.over.value} /></Sum>
@@ -130,7 +130,7 @@ export default function ReviewPage() {
           </Panel>
         </aside>
       </div>
-      <div className={cn(FOOT, "lg:hidden")}><Button className={cn(TAP, "flex-1")} disabled={busy || !posted.length} onClick={() => setBox("approve")}>{label}<span className="opacity-85">· {r.first_time ? money(r.totals.first.value) : <SignedMoney value={net} />}</span></Button></div>
+      <div className={cn(FOOT, "lg:hidden")}><Button className={cn(TAP, "flex-1")} disabled={busy || !posted.length} onClick={() => setBox("approve")}>{label}{(!r.first_time || Number(r.totals.first.value) > 0) && <span className="opacity-85">· {r.first_time ? money(r.totals.first.value) : <SignedMoney value={net} />}</span>}</Button></div>
 
       {box && typeof box === "object" && <Details id={id} line={box} busy={busy} onAgain={() => again(box.product_id)} onChoose={(d) => choose(box.product_id, d)} onClose={() => setBox(null)} />}
       {box === "nones" && <Nones left={r.left} busy={busy} onClose={() => setBox(null)} onSave={(list) => act(async () => { if (list.length) put(await decide(id, list)); setBox(null); })} />}
@@ -138,7 +138,7 @@ export default function ReviewPage() {
       {box === "approve" && (
         <Box title={t(r.first_time ? "ده اللي عندك؟" : "تعتمد الجرد؟")} onClose={() => setBox(null)} foot={<><Button className={cn(TAP, "flex-1")} disabled={busy} onClick={yes}>{t(r.first_time ? "أيوه، اعتمد" : "اعتمد")}</Button><Button variant="ghost" className={TAP} onClick={() => setBox(null)}>{t("لسه")}</Button></>}>
           <ul className="grid gap-2.5">
-            {r.first_time ? <li>{tf("هيتسجل {items} بالعدد اللي عدّيتوه، والقيمة {value}.", { items: items(r.totals.first.products), value: money(r.totals.first.value) })}</li> : <>
+            {r.first_time ? <li>{tf(Number(r.totals.first.value) ? "هيتسجل {items} بالعدد اللي عدّيتوه، والقيمة {value}." : "هيتسجل {items} بالعدد اللي عدّيتوه.", { items: items(r.totals.first.products), value: money(r.totals.first.value) })}</li> : <>
               <li>{tf("رصيد {items} هيتعدّل.", { items: items(changed.length) })}</li>
               {r.totals.first.products > 0 && <li>{tf("هيتسجل رصيد أول المدة لـ{items}.", { items: items(r.totals.first.products) })}</li>}</>}
             {left.length + looks.length + skipped.length > 0 && <li>{tf(r.first_time ? "لسه ما اتجردش: {items}. البيع شغال عادي." : "هيفضل زي ما هو: {items}.", { items: items(left.length + looks.length + skipped.length) })}</li>}
