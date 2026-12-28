@@ -329,6 +329,15 @@ async def test_the_printed_invoice_adds_up_with_its_delivery():
     assert "57.00" in page and "On delivery" in page and "335.00" in page
 
 
+async def test_its_whatsapp_message_goes_to_who_ordered_with_all_they_pay():
+    env = await _shop()
+    oid, sale = await _completed(env)
+    order = (await _sql(env, "SELECT customer_name, customer_phone FROM storefront_orders WHERE id = :o", o=oid))[0]
+    m = await _call(env, "GET", f"/invoices/{sale.id}/messages")
+    assert m["whatsapp"] and m["whatsapp"].endswith(order["customer_phone"].lstrip("0"))
+    assert order["customer_name"] in m["items"][0]["text"] and "335" in m["items"][0]["text"]
+
+
 # ── Orders completed before ──────────────────────────────────────────────────────────────────────
 
 async def _completed_before(env) -> uuid.UUID:

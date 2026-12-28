@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.contacts.models.party import Customer
@@ -17,6 +17,7 @@ from app.platform.settings import countries
 from app.platform.settings.countries import money
 from app.platform.settings.countries.phone import wa_digits
 from app.platform.settings.shop_name import shop_of
+from app.platform.tenancy.context import bound_tenant_id
 
 
 def write(kind: str, number: str, total: str, name: str, shop: str, lang: str) -> dict[str, str]:
@@ -41,10 +42,16 @@ async def sale_messages(db: AsyncSession, sale_id: uuid.UUID) -> dict:
     messages, the one that says the most first."""
     sale, name, phone = (await db.execute(
         select(Sale, Customer.name, Customer.phone).outerjoin(Customer, Customer.id == Sale.customer_id).where(Sale.id == sale_id))).one()
-    shop, country = await shop_of(db), await countries.workspace_country(db)
+    if sale.order_id is not None and sale.customer_id is None:  # a website order keeps who ordered itself
+        who = (await db.execute(text("SELECT customer_name, customer_phone FROM storefront_orders WHERE id = :o AND tenant_id = :t"),
+                                {"o": sale.order_id, "t": bound_tenant_id()})).first()
+        if who:
+            name, phone = who.customer_name, who.customer_phone
+    country = await countries.workspace_country(db)
     kind = "quotation" if sale.status == "quotation" else "invoice"
     name = (name or "").strip()
-    texts = {lang: write(kind, sale.invoice_number, money.format(money.exact(sale.net_total or 0), lang, country=country), name, shop["name"], lang)
+    texts = {lang: write(kind, sale.invoice_number, money.format(money.exact(sale.net_total or 0), lang, country=country), name,
+                         (await shop_of(db, lang))["name"], lang)
              for lang in ("ar", "en")}
     number = wa_digits(phone, country)
     return {

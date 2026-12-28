@@ -122,6 +122,8 @@ async def test_an_invoice_goes_on_whatsapp_never_by_mizans_mail_and_its_pdf_need
         r = await c.post(f"/invoices/{sale['id']}/send", json={"email": "buyer@mizan.test"}, headers=env["h"]["cashier"])
         assert r.status_code == 409 and "واتساب" in r.json()["detail"]
 
+        for key, value in (("store_name", "وريا"), ("company_name_en", "Wirya")):
+            await _sql(env, "INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, :k, :v)", t=env["tid"], k=key, v=value)
         url = f"/invoices/{sale['id']}/messages"
         m = (await c.get(url, headers=env["h"]["cashier"])).json()
         number = sale["invoice_number"]
@@ -132,7 +134,7 @@ async def test_an_invoice_goes_on_whatsapp_never_by_mizans_mail_and_its_pdf_need
         await _sql(env, "UPDATE sales SET customer_id = :c, status = 'quotation' WHERE id = :i AND tenant_id = :t", c=customer[0][0], i=sale["id"], t=env["tid"])
         m = (await c.get(url, headers=env["h"]["cashier"])).json()
         assert (m["whatsapp"], m["lang"], m["suggested"]) == ("201012345678", "en", "quotation")
-        assert m["items"][0]["text_en"].startswith("Hello Mona Ali, this is ") and f"our quotation {number}" in m["items"][0]["text_en"]
+        assert m["items"][0]["text_en"].startswith("Hello Mona Ali, this is Wirya.") and "معاك وريا." in m["items"][0]["text"] and f"our quotation {number}" in m["items"][0]["text_en"]
         assert (await c.get(url, headers=store["h"])).status_code == 403
         assert (await c.get(f"/invoices/{uuid.uuid4()}/messages", headers=env["h"]["cashier"])).status_code == 404
 
