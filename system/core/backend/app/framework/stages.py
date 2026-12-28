@@ -217,13 +217,25 @@ def _trim(note: str | None, limit: int = 1000) -> str | None:
     return note[:limit] or None
 
 
+def can_follow(stages: list[dict], current: str | None, target: str) -> bool:
+    """Whether a module's own rule may move a record from `current` to `target` (a price the customer is
+    asked about again): any visible open stage from any open one, whatever their order."""
+    now, to = by_id(stages, current), by_id(stages, target)
+    return bool(now and to and now is not to and not to["hidden"] and not {now["kind"], to["kind"]} & set(CLOSED))
+
+
 async def move(db: AsyncSession, record: str, record_id: uuid.UUID, current: str | None, target: str, *,
                user=None, public_note: str | None = None, internal_note: str | None = None,
-               stages: list[dict] | None = None) -> dict:
+               stages: list[dict] | None = None, follows: bool = False) -> dict:
     """Check and record a move: writes its event and tells the workspace's modules ("stage.moved").
-    Returns the stage moved to; the caller sets the record's stage and commits."""
+    Returns the stage moved to; the caller sets the record's stage and commits. `follows`: the move
+    comes from the module's own rule, checked by can_follow, not from a person choosing a stage."""
     stages = stages if stages is not None else await stages_for(db, record)
-    how = check_move(stages, current, target, note=(internal_note or "") + (public_note or ""))
+    if follows and can_follow(stages, current, target):
+        ids = [s["id"] for s in stages]
+        how = "forward" if ids.index(target) > ids.index(current) else "back"
+    else:
+        how = check_move(stages, current, target, note=(internal_note or "") + (public_note or ""))
     db.add(StageEvent(record=record, record_id=record_id, from_stage=current, to_stage=target,
                       user_id=getattr(user, "id", None), user_name=getattr(user, "full_name", None),
                       public_note=_trim(public_note), internal_note=_trim(internal_note)))

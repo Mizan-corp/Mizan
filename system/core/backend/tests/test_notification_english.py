@@ -30,6 +30,7 @@ CLINIC = APP + "activities/healthcare/modules/healthcare_clinic/"
 WRITERS = {
     APP + "activities/general/modules/accounting/services/nightly.py": 1,   # the books and balances differ
     APP + "activities/general/modules/inventory/services/stock.py": 1,      # low stock after a sale
+    APP + "activities/general/modules/repairs/service.py": 1,               # a customer answered a repair's price
     APP + "activities/general/modules/sales/services/invoices.py": 1,       # an invoice emailed
     APP + "activities/general/modules/storefront/router.py": 1,             # a legacy storefront order
     CLINIC + "router.py": 1,                                                # emergency access to a record
@@ -93,10 +94,10 @@ def test_a_notification_is_only_made_by_the_helper():
     assert made == []
 
 
-def test_the_scan_finds_the_21_places_that_notify():
+def test_the_scan_finds_the_22_places_that_notify():
     found = Counter(where.rsplit(":", 1)[0] for where, *_ in _calls())
     assert dict(found) == WRITERS
-    assert sum(WRITERS.values()) == 21
+    assert sum(WRITERS.values()) == 22
 
 
 def test_each_notification_gives_its_arabic_and_its_english():

@@ -1,5 +1,6 @@
 """Repairs: request and response schemas (Pydantic). Routes accept and return these, never models."""
 import uuid
+from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -26,6 +27,35 @@ class StageMoveIn(BaseModel):
 
 class CancelIn(BaseModel):
     internal_note: str | None = Field(default=None, max_length=2000)
+
+
+class PriceIn(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    note: str | None = Field(default=None, max_length=500)  # what it covers; the customer reads it
+    # Take the ticket's note to the customer away: one written before this price may name another amount
+    # right beside it, on the page that asks for this one.
+    clear_public_note: bool = False
+
+
+class PriceAnswerIn(BaseModel):
+    """What the customer said about the price on the screen: `price_id` names that exact price, so an
+    answer to one that has changed since is refused."""
+    price_id: uuid.UUID
+    answer: Literal["approved", "declined"]
+    via: Literal["counter", "phone"]
+
+
+class PriceOut(BaseModel):
+    id: uuid.UUID
+    amount: str  # "1850.00"
+    currency: str
+    note: str | None
+    state: Literal["asked", "approved", "declined"]
+    set_by: str | None
+    set_at: str
+    answered_via: Literal["counter", "phone", "site"] | None
+    answered_by: str | None  # who of the team wrote it down; null when the customer answered on the site
+    answered_at: str | None
 
 
 class MoveOut(BaseModel):
@@ -55,6 +85,7 @@ class TicketOut(BaseModel):
     step: int
     step_key: str
     extra: dict[str, Any]  # a sensitive field is masked for a role without `privacy`
+    price: PriceOut | None  # the one that counts: the last given
     moves: list[MoveOut]
     public_note: str | None
     internal_note: str | None
@@ -76,6 +107,7 @@ class TicketListOut(TicketPageOut):
 
 class TicketDetailOut(TicketPageOut):
     item: TicketOut
+    prices: list[PriceOut]  # every price given, the last first
 
 
 class TicketWriteOut(BaseModel):
@@ -93,7 +125,7 @@ class HistoryOut(BaseModel):
 
 
 class MessageOut(BaseModel):
-    id: str  # received, update, ready, delivered or general (messages.py)
+    id: str  # price, received, update, ready, delivered or general (messages.py)
     text: str
     text_en: str
 

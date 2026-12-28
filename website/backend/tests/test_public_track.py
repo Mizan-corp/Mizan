@@ -270,6 +270,10 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         with_repairs(self)
+        # No price given: the price itself is test_public_track_price_pg.py's.
+        no_price = patch("app.activities.general.modules.repairs.prices.current", AsyncMock(return_value={}))
+        no_price.start()
+        self.addCleanup(no_price.stop)
 
     async def asyncSetUp(self):
         from app.platform.tenancy.context import current_tenant_id
@@ -295,7 +299,7 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(view, {"device_label": "HP EliteBook", "tracking_code": "MNT-7K3Q9X2M", "step_key": "waiting_parts",
                                 "step_name": "بانتظار قطع غيار", "step_name_en": "Waiting for parts",
                                 "step_position": 3, "step_total": 6,
-                                "public_note": "بانتظار القطعة", "updated_on": "2026-12-02"})
+                                "public_note": "بانتظار القطعة", "price": None, "updated_on": "2026-12-02"})
         sql = db.calls[0][0]
         self.assertIn("used_at IS NULL", sql)
         self.assertIn("expires_at > now()", sql)

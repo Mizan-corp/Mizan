@@ -39,6 +39,11 @@ class Tracker:
     visitor_view: Callable[[AsyncSession, uuid.UUID], Awaitable[dict | None]]
     # (db, ids) -> {id: the record in the team's words} for the site's «اللي وصلك» list.
     team_view: Callable[[AsyncSession, list[uuid.UUID]], Awaitable[dict[uuid.UUID, dict]]]
+    # For a record whose visitor_view may hold a "price" ({"id", "amount", "currency", "note", "on" and
+    # "state": "asked", "approved" or "declined"}): (db, that price's id, "approved" | "declined") ->
+    # (the record's id, whether the answer was taken), or None when there is no such price. The answer
+    # is to the exact price the page showed. The caller commits.
+    answer_price: Callable[[AsyncSession, uuid.UUID, str], Awaitable[tuple[uuid.UUID, bool] | None]] | None = None
 
 
 def digits(value: str) -> str:

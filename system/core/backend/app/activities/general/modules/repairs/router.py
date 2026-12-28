@@ -11,6 +11,8 @@ from app.activities.general.modules.repairs.schemas import (
     CancelIn,
     HistoryOut,
     MessagesOut,
+    PriceAnswerIn,
+    PriceIn,
     ReceiptSettings,
     StageMoveIn,
     TicketDetailOut,
@@ -25,7 +27,7 @@ from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.platform.printing.routes import PRINT_ERRORS, PrintRoute
 
-VIEW, MANAGE = "repairs:view", "repairs:manage"
+VIEW, MANAGE, PRICE = "repairs:view", "repairs:manage", "repairs:price"
 
 tickets = APIRouter()
 
@@ -59,6 +61,18 @@ async def move_ticket(ticket_id: uuid.UUID, data: StageMoveIn, db: AsyncSession 
 async def cancel_ticket(ticket_id: uuid.UUID, data: CancelIn | None = None, db: AsyncSession = Depends(get_db),
                         user: User = Depends(require_perm(MANAGE))):
     return await service.cancel_ticket(db, ticket_id, data, user)
+
+
+@tickets.post("/{ticket_id}/price", response_model=TicketWriteOut)
+async def set_price(ticket_id: uuid.UUID, data: PriceIn, db: AsyncSession = Depends(get_db),
+                    user: User = Depends(require_perm(PRICE))):
+    return await service.set_price(db, ticket_id, data, user)
+
+
+@tickets.post("/{ticket_id}/price-answer", response_model=TicketWriteOut)
+async def answer_price(ticket_id: uuid.UUID, data: PriceAnswerIn, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_perm(MANAGE))):
+    return await service.answer_price(db, ticket_id, data, user)
 
 
 @tickets.get("/{ticket_id}/history", response_model=HistoryOut)

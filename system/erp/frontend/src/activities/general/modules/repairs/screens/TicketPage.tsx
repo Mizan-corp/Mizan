@@ -17,6 +17,7 @@ import CancelDialog from "../components/CancelDialog";
 import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
 import TicketHistory from "../components/TicketHistory";
+import TicketPriceCard from "../components/TicketPriceCard";
 import { badgeVariant, canCancel, canChange, currentKey, extraSummary, ticketStageName, updatedLabel } from "../ticketView";
 import "../repairs.css";
 import "../repairsStrings";
@@ -42,8 +43,9 @@ export default function TicketPage() {
   const [status, setStatus] = useState<"loading" | "error" | "missing" | "ready">("loading");
   const [dialog, setDialog] = useState<"stage" | "cancel" | null>(null);
 
-  const load = useCallback(async () => {
-    setStatus("loading");
+  // `quiet`: the ticket is on the screen already (its price changed); keep it there while it is read again.
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setStatus("loading");
     try {
       setDetail(await api.get(ticketId));
       setStatus("ready");
@@ -87,12 +89,16 @@ export default function TicketPage() {
                 </div>
               )}
             </div>
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr]">
+              <Card className="gap-3 p-4">
+                <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
+                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} stages={stages} api={api} onChanged={() => void load(true)} />
+              </Card>
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("للعميل")}</h2>
                 <ForCustomer ticket={ticket} api={api} />
               </Card>
-              <Card className="p-4 lg:col-start-2 lg:row-span-2">
+              <Card className="p-4 lg:col-start-2 lg:row-start-1 lg:row-span-3">
                 <dl className="m-0 grid gap-3 sm:grid-cols-2">
                   <Line label={t("العميل")}>{ticket.customer_name}</Line>
                   <Line label={t("رقم التليفون")}><a href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a></Line>

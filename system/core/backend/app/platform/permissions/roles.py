@@ -53,7 +53,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock",
         "operations:cancel", "operations:approve",
         "clinic", "clinic:view", "clinic:manage", "clinic:billing", "clinic:all_patients", "clinic:privacy",
-        "repairs:view", "repairs:manage",
+        "repairs:view", "repairs:manage", "repairs:price",
     ],
     "cashier": [
         # Returns at the counter, refunded from the cashier's own open shift; cancelling a sale,

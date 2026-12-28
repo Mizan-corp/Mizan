@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ manage: true, get: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), print: vi.fn() }));
+const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), print: vi.fn() }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 vi.mock("@/stores/auth", () => ({
-  useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => p !== "repairs:manage" || state.manage }),
+  useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => (p === "repairs:manage" ? state.manage : p === "repairs:price" ? state.price : true) }),
 }));
 vi.mock("../api", () => ({ createRepairsClient: () => state }));
 
@@ -42,6 +42,7 @@ const open = () => render(
 
 beforeEach(() => {
   state.manage = true;
+  state.price = true;
   state.get.mockResolvedValue(DETAIL);
   state.messages.mockResolvedValue(MESSAGES);
   state.history.mockResolvedValue({ items: [{ from: "received", to: "waiting_parts", name: "x", name_en: null, public_note: null, internal_note: null, user_name: "Omar", at: ITEM.updated_at }] });
@@ -111,5 +112,78 @@ describe("a repair ticket's page", () => {
     expect(state.print).toHaveBeenCalledWith("/repairs/tickets/t1/receipt", { lang: undefined });
     fireEvent.click(screen.getByRole("button", { name: "جرّب تاني" }));
     await screen.findByRole("link", { name: "افتح واتساب" });
+  });
+
+  const ASKED = {
+    id: "p1", amount: "1850.00", currency: "EGP", note: "Screen", state: "asked", set_by: "Omar", set_at: "2026-12-21T09:00:00+00:00",
+    answered_via: null, answered_by: null, answered_at: null,
+  };
+  const withPrice = (...prices: object[]) => ({ ...DETAIL, item: { ...ITEM, price: prices[0] }, prices });
+
+  it("gives the repair a price, typed as people type it", async () => {
+    state.setPrice.mockResolvedValue({ ok: true, item: ITEM });
+    open();
+    await screen.findByText("لسه مفيش سعر للإصلاح.");
+    fireEvent.click(screen.getByRole("button", { name: "حدد السعر" }));
+    const save = screen.getByRole("button", { name: "احفظ السعر" });
+    fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "0" } });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "١٬٨٥٠٫٥" } });
+    fireEvent.change(screen.getByLabelText(/بيشمل إيه/), { target: { value: " تغيير الشاشة " } });
+    state.get.mockResolvedValue(withPrice(ASKED));
+    fireEvent.click(save);
+    await waitFor(() => expect(state.setPrice).toHaveBeenCalledWith("t1", { amount: "1850.5", note: "تغيير الشاشة", clear_public_note: true }));
+    await screen.findByText("1,850 ج.م");
+    expect(screen.getByText("مستني رد العميل")).toBeTruthy();
+  });
+
+  it("writes down the answer to the exact price on the screen, and how it came", async () => {
+    state.get.mockResolvedValue(withPrice(ASKED));
+    state.answerPrice.mockResolvedValue({ ok: true, item: ITEM });
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "العميل وافق" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "بالتليفون أو واتساب" }));
+    fireEvent.click(screen.getByRole("button", { name: "سجّل موافقته على 1,850 ج.م" }));
+    await waitFor(() => expect(state.answerPrice).toHaveBeenCalledWith("t1", { price_id: "p1", answer: "approved", via: "phone" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the old amount in front of the clerk when the price changed, and shows the new one behind", async () => {
+    state.get.mockResolvedValueOnce(withPrice(ASKED)).mockResolvedValue(withPrice({ ...ASKED, id: "p2", amount: "2400.00" }, ASKED));
+    state.answerPrice.mockRejectedValue(new SiteApiError(409, "السعر اتغيّر من ساعة ما فتحت التذكرة."));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "العميل وافق" }));
+    fireEvent.click(await screen.findByRole("button", { name: "سجّل موافقته على 1,850 ج.م" }));
+    await screen.findByText(/السعر اتغيّر من ساعة/);
+    await screen.findByText("2,400 ج.م");
+    expect(screen.getByRole("button", { name: "سجّل موافقته على 1,850 ج.م" })).toBeTruthy();
+  });
+
+  it("warns that a change drops the approval, and lists the earlier prices, all in English", async () => {
+    setUILang("en");
+    const approved = { ...ASKED, state: "approved", answered_via: "site", answered_at: "2026-12-22T09:00:00+00:00" };
+    state.get.mockResolvedValue(withPrice(approved, { ...ASKED, id: "p0", amount: "2000.00" }));
+    open();
+    await screen.findByText(/Customer approved on the tracking page/);
+    expect(screen.queryByRole("button", { name: "Customer approved" })).toBeNull();
+    expect(screen.getByText("Earlier prices (1)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change the price" }));
+    await screen.findByText(/that approval no longer counts/);
+    await screen.findByText("Now: Waiting for parts");
+    expect((document.body.textContent ?? "").replace("عربي", "").match(/[\u0600-\u06FF]+/g)).toBeNull();
+  });
+
+  it("offers the price only to who may give it, and nothing once the ticket is closed", async () => {
+    state.price = false;
+    state.get.mockResolvedValue(withPrice(ASKED));
+    open();
+    await screen.findByRole("button", { name: "العميل وافق" });
+    expect(screen.queryByRole("button", { name: "غيّر السعر" })).toBeNull();
+    cleanup();
+    state.price = true;
+    state.get.mockResolvedValue({ ...withPrice(ASKED), item: { ...ITEM, price: ASKED, stage: "cancelled", cancelled: true } });
+    open();
+    await screen.findByText("1,850 ج.م");
+    for (const name of ["العميل وافق", "العميل رفض", "غيّر السعر"]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 });

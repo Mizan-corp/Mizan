@@ -141,7 +141,12 @@
     "device_label_from": [
       "brand",
       "model"
-    ]
+    ],
+    "price_stages": {
+      "asked": "quote_sent",
+      "approved": "approved",
+      "declined": "declined"
+    }
   },
   "permissions": [],
   "templates": {},

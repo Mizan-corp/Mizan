@@ -8,6 +8,7 @@ import { useUILang } from "@app/platform/site/studio/uiStrings";
 import type { MessageId, RepairsClient, Ticket, TicketMessages } from "../api";
 
 const LABELS: Record<MessageId, string> = {
+  price: "موافقته على السعر",
   received: "استلمنا الجهاز",
   update: "وصل لفين",
   ready: "الجهاز جاهز",
