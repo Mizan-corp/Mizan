@@ -96,7 +96,7 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
         if allowed is None:
             allowed = await checks.negative_stock_allowed(db, actor)
         if not allowed:
-            raise BusinessError(f"المخزون غير كافي لـ {name} (المتاح {balance})")
+            raise BusinessError(f"المخزون غير كافي لـ {name} (المتاح {_qty(balance)})")
         await _audit(db, actor, "product", "inventory_discrepancy", item.product_id, {
             "product_name": name, "warehouse_id": str(warehouse_id), "balance_before": float(balance),
             "sold_qty": float(item.qty), "deficit": float(item.qty - balance),
@@ -109,6 +109,11 @@ _CENT = Decimal("0.01")
 
 def _d(v) -> Decimal:
     return Decimal(str(v or 0))
+
+
+def _qty(v) -> str:
+    """A quantity as people write it: 567, not 567.000."""
+    return f"{_d(v).normalize():f}"
 
 
 async def _apply_vat(db, sale: Sale, items, amounts=None, inclusive: bool | None = None) -> None:
@@ -832,7 +837,7 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
             name = (await db.execute(text("SELECT name FROM products WHERE id = :id"), {"id": pid})).scalar() or pid
             room = sum((_d(i.qty) for i in orig.items if str(i.product_id) == pid), Decimal("0"))
             room -= (await _returned_qty(db, orig.id)).get(pid, Decimal("0"))
-            raise BusinessError(f"الكمية المرتجعة ({wanted[pid]}) تتجاوز المتبقي القابل للإرجاع ({max(room, Decimal('0'))}) للمنتج {name}")
+            raise BusinessError(f"الكمية المرتجعة ({_qty(wanted[pid])}) تتجاوز المتبقي القابل للإرجاع ({_qty(max(room, Decimal('0')))}) للمنتج {name}")
     fee, fee_tax, goods_before = await _delivery_left(db, orig)
     if wanted is not None:
         fee = fee_tax = Decimal("0")

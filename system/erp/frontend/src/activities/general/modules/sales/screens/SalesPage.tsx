@@ -13,15 +13,15 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  CheckCheck, Download, FilePenLine, MessageCircle, MoreHorizontal, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
+  CheckCheck, Download, FilePenLine, MessageCircle, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
 } from "lucide-react";
 import { api, downloadExport, openPrintDoc } from "@/lib/api";
-import { D, dateTime, formatDateTime, moneyEGP, qty as fq } from "@/lib/format";
+import { D, dateTime, dayHeading, formatDateTime, formatTime, money, moneyEGP, qty as fq } from "@/lib/format";
+import { useDebounced } from "@/lib/useDebounced";
+import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowMenu } from "@/components/app/list";
 import { ListState, Money, Num, PageHeader, SearchField, StatCard, StatusBadge, TablePagination, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/components/kit/dropdown-menu";
+import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator } from "@/components/kit/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/kit/sheet";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
@@ -29,11 +29,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { ConfirmDialog, ErrorBox, Input, Modal, Select, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
 import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource } from "../api";
 import { printReceipt } from "@app/lib/documents";
-import { fullyReturned, hasReceipt, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
+import { fullyReturned, hasReceipt, owedOn, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
+import "../salesStrings";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
 import { InvoiceMessageDialog } from "../components/InvoiceMessageDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
@@ -45,20 +47,46 @@ type Pending =
   | { kind: "partial-return"; sale: SaleRow; items: { product_id: string; qty: string }[] }
   | { kind: "delete"; sale: SaleRow };
 
-/** The search waits for the typing to stop before asking the server. */
-function useDebounced(value: string, ms = 300): string {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
-
 /** Everything taken off a document: its lines' discounts and its own. */
 const discountTotal = (d: SaleDetail) => (d.items ?? []).reduce((s, i) => s.plus(D(i.discount)), D(d.discount_amount));
 
+/** A document's status, with what is left to pay when that is a part of it. */
+function SaleStatus({ sale }: { sale: SaleRow }) {
+  const { t, tf } = useErpText();
+  const status = statusLabel(sale), owed = owedOn(sale);
+  const unpaid = tf("متبقي {amount}", { amount: money(owed) });
+  if (status === "متبقي") return <StatusBadge status={status} label={D(owed).eq(sale.net_total) ? t(status) : unpaid} />;
+  return (
+    <span className="inline-flex flex-wrap justify-end gap-1">
+      <StatusBadge status={status} label={t(status)} />
+      {D(owed).gt(0) && <StatusBadge status="متبقي" label={unpaid} />}
+    </span>
+  );
+}
+
+/** The status in a phone's list: plain words, so that what is still owed is all that stands out. */
+function QuietStatus({ sale }: { sale: SaleRow }) {
+  const { t, tf } = useErpText();
+  const status = statusLabel(sale), owed = owedOn(sale);
+  if (!D(owed).gt(0)) return t(status);
+  return <StatusBadge status="متبقي" tone="warning" label={D(owed).eq(sale.net_total) ? t("متبقي") : tf("متبقي {amount}", { amount: fq(owed) })} />;
+}
+
+/** Ways of paying a phone's row leaves out: the usual one, a sale on credit (its status says so) and none. */
+const USUAL = new Set(["نقدي", "آجل", "—"]);
+
+/** The page's sales, newest first as they come, under the day each was made. */
+function byDay(rows: SaleRow[]): [string, SaleRow[]][] {
+  const days = new Map<string, SaleRow[]>();
+  for (const r of rows) {
+    const day = dayHeading(r.created_at);
+    days.set(day, [...(days.get(day) ?? []), r]);
+  }
+  return [...days];
+}
+
 export default function SalesPage() {
+  const { t, tf, lang, en } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
   const can = useAuth((s) => s.can);
@@ -83,15 +111,16 @@ export default function SalesPage() {
   useEffect(() => setPage(1), [search, view, from, to, source]);
   useEffect(() => setReturnQty({}), [detailId]);
 
-  const filters = { search: search || undefined, from_date: from || undefined, to_date: to || undefined, source: source || undefined };
+  const period = { from_date: from || undefined, to_date: to || undefined, source: source || undefined };
+  const filters = { search: search || undefined, ...period };
   const list = useQuery({
     queryKey: ["sales", "page", view, page, pageSize, filters],
     queryFn: () => api.get<Paged>("/sales/page", { kind: view, page, page_size: pageSize, ...filters }),
     placeholderData: keepPreviousData,
   });
   const summary = useQuery({
-    queryKey: ["sales-summary", filters],
-    queryFn: () => api.get<SalesSummary>("/sales/summary", filters),
+    queryKey: ["sales-summary", period],
+    queryFn: () => api.get<SalesSummary>("/sales/summary", period),
   });
   const detail = useQuery({
     queryKey: ["sale", detailId],
@@ -134,6 +163,9 @@ export default function SalesPage() {
     },
   });
 
+  const exportExcel = () => {
+    downloadExport("/export/sales", { from_date: from || undefined, to_date: to || undefined }, "sales.xlsx").catch(onFail);
+  };
   function downloadPdf(row: Pick<SaleRow, "id" | "invoice_number">) {
     downloadExport(`/invoices/${row.id}/pdf`, undefined, `invoice-${row.invoice_number}.pdf`).catch(onFail);
   }
@@ -174,19 +206,81 @@ export default function SalesPage() {
     },
   };
 
+  const customer = (inv: SaleRow) => inv.customer_name ? <bdi lang={lang(inv.customer_name)}>{inv.customer_name}</bdi> : t("عميل نقدي");
+  const rowMenu = (inv: SaleRow) => {
+    const a = saleActions(inv, can);
+    return (
+      <RowMenu label={tf("إجراءات {number}", { number: inv.invoice_number })}>
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => setDetailId(inv.id)}>عرض التفاصيل</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => openPrintDoc(`/print/sale/${inv.id}`).catch(onFail)}>
+            <Printer /> طباعة A4
+          </DropdownMenuItem>
+          {hasReceipt(inv) && (
+            <DropdownMenuItem onClick={() => printReceipt(inv.id)}><Receipt /> طباعة إيصال</DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={() => downloadPdf(inv)}><Download /> تحميل PDF</DropdownMenuItem>
+          {a.message && (
+            <DropdownMenuItem onClick={() => setMessageFor(inv)}><MessageCircle /> ابعتها واتساب</DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
+        {(a.confirm || a.edit || a.remove) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {a.confirm && (
+                <DropdownMenuItem onClick={() => setConfirming(inv)}>
+                  <CheckCheck /> {inv.status === "quotation" ? "تحويل لفاتورة" : "تأكيد المسودة"}
+                </DropdownMenuItem>
+              )}
+              {a.edit && <DropdownMenuItem onClick={() => setEditingId(inv.id)}><FilePenLine /> تعديل</DropdownMenuItem>}
+              {a.remove && (
+                <DropdownMenuItem variant="destructive" onClick={() => setPending({ kind: "delete", sale: inv })}>
+                  <Trash2 /> حذف
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+          </>
+        )}
+        {(a.returnSale || a.cancel) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {a.returnSale && (
+                <DropdownMenuItem onClick={() => setPending({ kind: "full-return", sale: inv })}>
+                  <Undo2 /> {Number(inv.returns_total ?? 0) > 0 ? "إرجاع المتبقي" : "مرتجع كامل"}
+                </DropdownMenuItem>
+              )}
+              {a.cancel && (
+                <DropdownMenuItem variant="destructive" onClick={() => setPending({ kind: "cancel", sale: inv })}>
+                  <XCircle /> إلغاء الفاتورة
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+          </>
+        )}
+      </RowMenu>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="المبيعات"
-        description="الفواتير والمرتجعات وعروض الأسعار والمسودات"
         actions={
           <div className="flex items-center gap-2">
             {can(PERM.export) && (
-              <Button variant="outline" size="sm" className="gap-1.5 text-xs"
-                      onClick={() => downloadExport("/export/sales", { from_date: from || undefined, to_date: to || undefined }, "sales.xlsx").catch(onFail)}>
-                <Download className="size-3.5" />
-                تصدير
-              </Button>
+              <>
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs max-md:hidden" onClick={exportExcel}>
+                  <Download className="size-3.5" />
+                  تصدير
+                </Button>
+                <div className="md:hidden">
+                  <RowMenu label={t("المزيد")}>
+                    <DropdownMenuGroup><DropdownMenuItem onClick={exportExcel}><Download /> تصدير Excel</DropdownMenuItem></DropdownMenuGroup>
+                  </RowMenu>
+                </div>
+              </>
             )}
             {can("pos") && (
               <Button nativeButton={false} render={<Link to="/pos" />} size="sm" className="gap-1.5 text-xs font-bold shadow-xs">
@@ -198,11 +292,20 @@ export default function SalesPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {s && (
+        <ListSummary figures={[{ label: "صافي المبيعات", value: <Money value={Number(s.net_sales)} /> },
+                               ...(Number(s.outstanding) ? [{ label: "متبقي على العملاء", value: <Money value={Number(s.outstanding)} /> }] : [])]}
+                     note={<>
+                       <Num value={s.invoice_count} /> فاتورة
+                       {Number(s.returns_total) > 0 && <> · مرتجعات <Money value={Number(s.returns_total)} /></>}
+                       {Number(s.delivery_sales) > 0 && <> · منها توصيل <Money value={Number(s.delivery_sales)} /></>}
+                     </>} />
+      )}
+      <div className={`gap-4 md:grid md:grid-cols-2 lg:grid-cols-4 ${s ? "hidden" : "grid"}`}>
         {summary.isLoading ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)
         ) : summary.isError ? (
-          <div className="sm:col-span-2 lg:col-span-4">
+          <div className="md:col-span-2 lg:col-span-4">
             <ErrorBox message={(summary.error as Error).message} onRetry={() => summary.refetch()} />
           </div>
         ) : s && (
@@ -219,26 +322,28 @@ export default function SalesPage() {
         )}
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-        <SearchField value={searchInput} onChange={setSearchInput} placeholder="رقم المستند أو اسم العميل" />
-        <div>
-          <label htmlFor="sales-from" className="mb-1 block text-xs font-medium text-muted-foreground">من تاريخ</label>
-          <Input id="sales-from" type="date" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="sales-to" className="mb-1 block text-xs font-medium text-muted-foreground">إلى تاريخ</label>
-          <Input id="sales-to" type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="sales-source" className="mb-1 block text-xs font-medium text-muted-foreground">المصدر</label>
-          <Select id="sales-source" className="w-32" value={source} onChange={(e) => setSource(e.target.value as SaleSource | "")}>
-            <option value="">الكل</option>
-            <option value="till">المحل</option>
-            <option value="website">الموقع</option>
-          </Select>
-        </div>
+      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
+        <ListFilters active={[from, to, source].filter(Boolean).length}
+                     search={<SearchField value={searchInput} onChange={setSearchInput} placeholder="رقم المستند أو اسم العميل" />}>
+          <div>
+            <label htmlFor="sales-from" className="mb-1 block text-xs font-medium text-muted-foreground">من تاريخ</label>
+            <Input id="sales-from" type="date" className="max-md:h-11 md:w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="sales-to" className="mb-1 block text-xs font-medium text-muted-foreground">إلى تاريخ</label>
+            <Input id="sales-to" type="date" className="max-md:h-11 md:w-40" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="sales-source" className="mb-1 block text-xs font-medium text-muted-foreground">المصدر</label>
+            <Select id="sales-source" className="max-md:h-11 md:w-32" value={source} onChange={(e) => setSource(e.target.value as SaleSource | "")}>
+              <option value="">الكل</option>
+              <option value="till">المحل</option>
+              <option value="website">الموقع</option>
+            </Select>
+          </div>
+        </ListFilters>
         <Tabs value={view} onValueChange={(v) => setView(v as View)}>
-          <TabsList>
+          <TabsList className="max-md:h-13! max-md:w-full max-md:justify-start max-md:rounded-none max-md:border-b max-md:bg-transparent max-md:p-0 max-md:*:h-full max-md:*:flex-none max-md:*:rounded-none max-md:*:border-0 max-md:*:px-3 max-md:*:shadow-none! max-md:*:data-active:border-b-2 max-md:*:data-active:border-foreground max-md:*:data-active:bg-transparent!">
             <TabsTrigger value="invoices">الفواتير</TabsTrigger>
             <TabsTrigger value="quotations">عروض الأسعار والمسودات</TabsTrigger>
           </TabsList>
@@ -263,109 +368,59 @@ export default function SalesPage() {
           </Button>
         ) : undefined}
       >
-        <TableShell>
-          <Table>
-            <TableHeader>
-              <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                <TableHead className="w-[180px] whitespace-nowrap">المستند والتاريخ</TableHead>
-                <TableHead>العميل</TableHead>
-                <TableHead className="hidden lg:table-cell">طريقة الدفع</TableHead>
-                <TableHead className="hidden xl:table-cell">بواسطة</TableHead>
-                <TableHead>الإجمالي</TableHead>
-                <TableHead className="hidden sm:table-cell">الحالة</TableHead>
-                <TableHead className="w-12 text-center"><span className="sr-only">إجراءات</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((inv) => {
-                const a = saleActions(inv, can);
-                const owed = Number(inv.net_total) - Number(inv.returns_total ?? 0) - Number(inv.paid_amount ?? 0);
-                return (
+        <ResponsiveList table={
+          <TableShell>
+            <Table>
+              <TableHeader>
+                <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
+                  <TableHead className="w-[180px] whitespace-nowrap">المستند والتاريخ</TableHead>
+                  <TableHead>العميل</TableHead>
+                  <TableHead className="hidden lg:table-cell">طريقة الدفع</TableHead>
+                  <TableHead className="hidden xl:table-cell">بواسطة</TableHead>
+                  <TableHead>الإجمالي</TableHead>
+                  <TableHead>الحالة</TableHead>
+                  <TableHead className="w-12 text-center"><span className="sr-only">إجراءات</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((inv) => (
                   <TableRow key={inv.id} className="cursor-pointer" onClick={() => setDetailId(inv.id)}>
                     <TableCell className="w-[180px] whitespace-nowrap">
                       <div className="flex flex-col gap-0.5">
-                        <span className="num font-mono font-bold text-foreground">{inv.invoice_number}</span>
-                        <span className="num whitespace-nowrap font-mono text-xs text-muted-foreground">{formatDateTime(inv.created_at)}</span>
+                        <span className="num font-bold text-foreground">{inv.invoice_number}</span>
+                        <span className="num whitespace-nowrap text-xs text-muted-foreground">{formatDateTime(inv.created_at)}</span>
                         {inv.source === "website" && (
-                          <span className="text-xs text-primary">من الموقع{inv.order_number && <> · <bdi className="font-mono">{inv.order_number}</bdi></>}</span>
+                          <span className="text-xs text-primary">من الموقع{inv.order_number && <> · <bdi className="num">{inv.order_number}</bdi></>}</span>
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="w-full max-w-0 truncate">{inv.customer_name ?? "عميل نقدي"}</TableCell>
-                    <TableCell className="hidden lg:table-cell">{paymentLabel(inv)}</TableCell>
+                    <TableCell className="w-full max-w-0 truncate">{customer(inv)}</TableCell>
+                    <TableCell className="hidden lg:table-cell">{t(paymentLabel(inv))}</TableCell>
                     <TableCell className="hidden xl:table-cell text-xs text-muted-foreground">{inv.created_by_name || "—"}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-col">
-                        <Money value={Number(inv.net_total)} className="font-medium" />
-                        {inv.is_credit && inv.status === "confirmed" && owed > 0 && (
-                          <span className="text-xs text-warning-ink">متبقي <Money value={owed} currency={false} /></span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell"><StatusBadge status={statusLabel(inv)} /></TableCell>
+                    <TableCell><Money value={Number(inv.net_total)} className="font-medium" /></TableCell>
+                    <TableCell><SaleStatus sale={inv} /></TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8" aria-label={`إجراءات ${inv.invoice_number}`} />}>
-                          <MoreHorizontal />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuGroup>
-                            <DropdownMenuItem onClick={() => setDetailId(inv.id)}>عرض التفاصيل</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => openPrintDoc(`/print/sale/${inv.id}`).catch(onFail)}>
-                              <Printer /> طباعة A4
-                            </DropdownMenuItem>
-                            {hasReceipt(inv) && (
-                              <DropdownMenuItem onClick={() => printReceipt(inv.id)}><Receipt /> طباعة إيصال</DropdownMenuItem>
-                            )}
-                            <DropdownMenuItem onClick={() => downloadPdf(inv)}><Download /> تحميل PDF</DropdownMenuItem>
-                            {a.message && (
-                              <DropdownMenuItem onClick={() => setMessageFor(inv)}><MessageCircle /> ابعتها واتساب</DropdownMenuItem>
-                            )}
-                          </DropdownMenuGroup>
-                          {(a.confirm || a.edit || a.remove) && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuGroup>
-                                {a.confirm && (
-                                  <DropdownMenuItem onClick={() => setConfirming(inv)}>
-                                    <CheckCheck /> {inv.status === "quotation" ? "تحويل لفاتورة" : "تأكيد المسودة"}
-                                  </DropdownMenuItem>
-                                )}
-                                {a.edit && <DropdownMenuItem onClick={() => setEditingId(inv.id)}><FilePenLine /> تعديل</DropdownMenuItem>}
-                                {a.remove && (
-                                  <DropdownMenuItem variant="destructive" onClick={() => setPending({ kind: "delete", sale: inv })}>
-                                    <Trash2 /> حذف
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuGroup>
-                            </>
-                          )}
-                          {(a.returnSale || a.cancel) && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuGroup>
-                                {a.returnSale && (
-                                  <DropdownMenuItem onClick={() => setPending({ kind: "full-return", sale: inv })}>
-                                    <Undo2 /> {Number(inv.returns_total ?? 0) > 0 ? "إرجاع المتبقي" : "مرتجع كامل"}
-                                  </DropdownMenuItem>
-                                )}
-                                {a.cancel && (
-                                  <DropdownMenuItem variant="destructive" onClick={() => setPending({ kind: "cancel", sale: inv })}>
-                                    <XCircle /> إلغاء الفاتورة
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuGroup>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      {rowMenu(inv)}
                     </TableCell>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableShell>
+                ))}
+              </TableBody>
+            </Table>
+          </TableShell>
+        }>
+          {byDay(rows).map(([heading, sales]) => (
+            <ListRows key={heading} label={t("المبيعات")} heading={heading}>
+              {sales.map((inv) => (
+                <ListRow key={inv.id} title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")} onOpen={() => setDetailId(inv.id)}
+                         openLabel={`${inv.customer_name ?? t("عميل نقدي")} · ${inv.invoice_number}`}
+                         amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
+                         details={[<bdi className="num">{inv.invoice_number}</bdi>, formatTime(inv.created_at),
+                                   inv.source === "website" ? t("من الموقع") : !USUAL.has(paymentLabel(inv)) && (en && inv.payment_method === "cod" ? "On delivery" : t(paymentLabel(inv)))]}
+                         aside={<QuietStatus sale={inv} />} />
+              ))}
+            </ListRows>
+          ))}
+        </ResponsiveList>
       </ListState>
 
       {!list.isLoading && !list.isError && rows.length > 0 && (
@@ -413,7 +468,7 @@ export default function SalesPage() {
                 </div>
                 <div className="rounded-lg border p-3">
                   <p className="text-xs text-muted-foreground">الحالة</p>
-                  <StatusBadge status={statusLabel(d)} />
+                  <SaleStatus sale={d} />
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -480,40 +535,6 @@ export default function SalesPage() {
                 </div>
               )}
 
-              {dActions.returnSale && (
-                <div className="rounded-xl border p-3">
-                  <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Undo2 className="size-4" /> مرتجع جزئي</p>
-                  <div className="flex flex-col gap-2">
-                    {(d.items ?? []).map((it, i) => {
-                      const left = D(it.qty).minus(it.returned_qty ?? 0);
-                      return (
-                        <div key={i} className="flex items-center justify-between gap-2 text-sm">
-                          <span className="min-w-0 flex-1 truncate">
-                            {it.product_name}{" "}
-                            <span className="num text-muted-foreground">
-                              (مبيع {fq(it.qty)}{Number(it.returned_qty ?? 0) > 0 ? ` · مرتجع ${fq(it.returned_qty)}` : ""})
-                            </span>
-                          </span>
-                          <input
-                            className="num w-20 rounded-md border bg-transparent p-1.5 text-center disabled:opacity-50"
-                            inputMode="decimal"
-                            placeholder="0"
-                            disabled={left.lte(0)}
-                            value={returnQty[it.product_id] ?? ""}
-                            onChange={(e) => setReturnQty((r) => ({ ...r, [it.product_id]: e.target.value }))}
-                            aria-label={`كمية مرتجع ${it.product_name} (المتبقي ${fq(left)})`}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <Button variant="outline" className="mt-3 w-full" disabled={act.isPending || !returnTyped.length}
-                          onClick={() => fromSheet(() => setPending({ kind: "partial-return", sale: d, items: returnTyped }))}>
-                    تنفيذ المرتجع الجزئي
-                  </Button>
-                </div>
-              )}
-
               <div className="flex flex-wrap gap-2">
                 <Button onClick={() => openPrintDoc(`/print/sale/${d.id}`).catch(onFail)}>
                   <Printer data-icon="inline-start" /> طباعة A4
@@ -551,6 +572,41 @@ export default function SalesPage() {
                   </Button>
                 )}
               </div>
+
+              {dActions.returnSale && (
+                <div className="rounded-xl border p-3">
+                  <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Undo2 className="size-4" /> مرتجع جزئي</p>
+                  <div className="flex flex-col gap-2">
+                    {(d.items ?? []).map((it, i) => {
+                      const left = D(it.qty).minus(it.returned_qty ?? 0);
+                      return (
+                        <div key={i} className="flex items-center justify-between gap-2 text-sm">
+                          <span className="min-w-0 flex-1 truncate">
+                            {it.product_name}{" "}
+                            <span className="num text-muted-foreground">
+                              (مبيع {fq(it.qty)}{Number(it.returned_qty ?? 0) > 0 ? ` · مرتجع ${fq(it.returned_qty)}` : ""})
+                            </span>
+                          </span>
+                          <input
+                            className="num w-20 rounded-md border bg-transparent p-1.5 text-center disabled:opacity-50"
+                            inputMode="decimal"
+                            placeholder="0"
+                            disabled={left.lte(0)}
+                            value={returnQty[it.product_id] ?? ""}
+                            onChange={(e) => setReturnQty((r) => ({ ...r, [it.product_id]: e.target.value }))}
+                            aria-label={`كمية مرتجع ${it.product_name} (المتبقي ${fq(left)})`}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <Button variant="outline" className="mt-3 w-full" disabled={act.isPending || !returnTyped.length}
+                          onClick={() => fromSheet(() => setPending({ kind: "partial-return", sale: d, items: returnTyped }))}>
+                    تنفيذ المرتجع الجزئي
+                  </Button>
+                </div>
+              )}
+
               {fullyReturned(d) && <p className="text-xs text-muted-foreground">أُرجعت الفاتورة بالكامل.</p>}
             </div>
           )}

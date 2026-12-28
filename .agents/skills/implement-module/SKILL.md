@@ -19,7 +19,7 @@ When tasked with implementing a new module (e.g. `HLT-02`, a planned module of a
    - `python manage.py module check` must pass.
 
 3. **Data and rules:**
-   - Models are `TenantScoped`; add the migration (with RLS) to `app/db/migrations.py`; the model declares the same keys and defaults.
+   - Models are `TenantScoped`; add the migration (with RLS) as `migrations/<yyyymmdd>_<nn>_<what>.sql` in the module's folder; the model declares the same keys and defaults.
    - Business logic in `service.py`; routes thin, with `require_perm` and permissions declared in the manifest.
    - Another activity's adaptation goes in that activity's `variants/<module>/`, not here.
    - Demo data in `seed.py` (marked `is_demo`).

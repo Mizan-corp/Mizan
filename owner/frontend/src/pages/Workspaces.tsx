@@ -3,12 +3,12 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowUpLeft, Cloud, Copy, Monitor, Network, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { actions, type DeploymentMode, useAction, useMe, useWorkspaces, type Workspace } from "@app/lib/data";
+import { appUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { DownloadButton } from "@app/DownloadDialog";
 import { staffLoginUrl, useOpenWorkspace } from "@app/lib/open";
 import { ago, date, errorText, LICENCE_STATUS, MODE, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
 import { Badge, Button, ErrorNote, Field, Input, LoadError, Modal, ModalActions, PageHeader, PageSkeleton, Select } from "@app/ui";
-import Tour from "@app/Tour";
 
 export function PlanBadge({ w }: { w: Pick<Workspace, "plan" | "trial_days_left" | "status"> & Partial<Pick<Workspace, "licence" | "paid_until">> }) {
   if (w.status === "suspended") return <Badge tone="bad">موقوفة</Badge>;
@@ -26,11 +26,11 @@ export function PlanBadge({ w }: { w: Pick<Workspace, "plan" | "trial_days_left"
   return <Badge tone={t.tone}>{t.text}</Badge>;
 }
 
-function WorkspaceCard({ w, first, onOpen, opening, planQuery = "" }: { w: Workspace; first: boolean; onOpen: () => void; opening: boolean; planQuery?: string }) {
+function WorkspaceCard({ w, onOpen, opening, planQuery = "" }: { w: Workspace; onOpen: () => void; opening: boolean; planQuery?: string }) {
   const trialEnded = (w.plan === "trial" && (w.trial_days_left ?? 0) < 0) || !!paidState(w.paid_until)?.ended;
   const onPrem = w.deployment_mode !== "cloud_saas";
   return (
-    <article className="flex min-w-0 flex-col rounded-2xl border border-line bg-card shadow-xs" data-tour={first ? "workspace" : undefined}>
+    <article className="flex min-w-0 flex-col rounded-2xl border border-line bg-card shadow-xs">
       <div className="flex items-start justify-between gap-3 p-5 pb-4">
         <div className="min-w-0">
           <h2 className="truncate text-lg font-bold text-ink">{w.name}</h2>
@@ -39,9 +39,7 @@ function WorkspaceCard({ w, first, onOpen, opening, planQuery = "" }: { w: Works
             {onPrem && <span className="text-ink-2"> · {MODE[w.deployment_mode].short}</span>}
           </p>
         </div>
-        <span data-tour={first ? "plan" : undefined}>
-          <PlanBadge w={w} />
-        </span>
+        <span className="mt-0.5 shrink-0"><PlanBadge w={w} /></span>
       </div>
 
       {onPrem ? (
@@ -87,7 +85,7 @@ function WorkspaceCard({ w, first, onOpen, opening, planQuery = "" }: { w: Works
           <span className="shrink-0">دخول الموظفين:</span>
           <span className="code truncate text-ink-2">{staffLoginUrl(w.slug).replace(/^https?:\/\//, "")}</span>
           <button
-            className="shrink-0 rounded p-1 hover:bg-sand hover:text-ink"
+            className="flex shrink-0 items-center justify-center rounded p-1 hover:bg-sand hover:text-ink max-sm:-my-3 max-sm:size-11"
             aria-label="نسخ رابط دخول الموظفين"
             onClick={() => navigator.clipboard.writeText(staffLoginUrl(w.slug!)).then(() => toast.success("تم نسخ الرابط"))}
           >
@@ -98,16 +96,13 @@ function WorkspaceCard({ w, first, onOpen, opening, planQuery = "" }: { w: Works
 
       <div className="mt-auto flex flex-wrap gap-2 p-5 pt-4">
         {onPrem ? (
-          <span data-tour={first ? "open" : undefined} className="flex flex-1">
-            <DownloadButton workspace={w} className="flex-1" />
-          </span>
+          <DownloadButton workspace={w} className="flex-1" />
         ) : (
           <Button
             variant="primary"
             onClick={onOpen}
             busy={opening}
             disabled={w.status === "suspended"}
-            data-tour={first ? "open" : undefined}
             className="flex-1"
           >
             افتح النظام <ArrowUpLeft />
@@ -215,7 +210,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
 export default function Workspaces() {
   const q = useWorkspaces();
   const me = useMe();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [creating, setCreating] = useState(false);
   const { open, opening } = useOpenWorkspace();
   const navigate = useNavigate();
@@ -231,17 +226,16 @@ export default function Workspaces() {
   if (q.isError) return <LoadError error={q.error} retry={() => q.refetch()} />;
   const items = q.data.items;
   const firstName = (me.data?.full_name ?? "").split(" ")[0];
-  const touring = !!me.data && (!me.data.tour_done || params.get("tour") === "1") && items.length > 0;
 
   return (
     <>
       <PageHeader
         title={firstName ? `أهلًا، ${firstName}` : "مساحات العمل"}
         description={
-          items.length === 1 ? "لديك مساحة عمل واحدة." : items.length === 2 ? "لديك مساحتا عمل." : `لديك ${num(items.length)} مساحات عمل.`
+          items.length === 1 ? "هنا اشتراكك وفواتيرك. البيع والمخزون والموظفون داخل النظام." : items.length === 2 ? "لديك مساحتا عمل." : `لديك ${num(items.length)} مساحات عمل.`
         }
         actions={
-          <Button onClick={() => setCreating(true)} data-tour="new">
+          <Button onClick={() => setCreating(true)}>
             <Plus /> مساحة عمل جديدة
           </Button>
         }
@@ -254,9 +248,14 @@ export default function Workspaces() {
       )}
       {items.length ? (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {items.map((w, i) => (
-            <WorkspaceCard key={w.id} w={w} first={i === 0} onOpen={() => open(w)} opening={opening === w.id} planQuery={planQuery} />
+          {items.map((w) => (
+            <WorkspaceCard key={w.id} w={w} onOpen={() => open(w)} opening={opening === w.id} planQuery={planQuery} />
           ))}
+          {items.length === 1 && (
+            <p className="text-[13px] text-mute md:col-span-2">
+              للرجوع إلى هذه اللوحة، سجّل الدخول من <span className="code" dir="ltr">{appUrl("website", "/login").replace(/^https?:\/\//, "")}</span>
+            </p>
+          )}
         </div>
       ) : (
         <div className="rounded-xl border border-dashed border-line bg-card px-6 py-14 text-center">
@@ -269,15 +268,6 @@ export default function Workspaces() {
       )}
 
       <NewWorkspace open={creating} onClose={() => setCreating(false)} />
-      {touring && (
-        <Tour
-          workspace={items[0]}
-          onOpenWorkspace={() => open(items[0])}
-          onDone={() => {
-            if (params.has("tour")) setParams({}, { replace: true });
-          }}
-        />
-      )}
     </>
   );
 }

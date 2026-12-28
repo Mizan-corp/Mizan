@@ -1,9 +1,15 @@
 """Mizan's tracked migrations: the ordered MIGRATIONS list, the foundation SQL and mizan_app's grants.
 
+The entries written here are history and take no new one: a new migration is a file in its owner's own
+folder, `migrations/<yyyymmdd>_<nn>_<what>.sql` (ADR-022 D11, app/framework/migrations.py). Those files are
+added at the end, so MIGRATIONS is the whole list.
+
 Data only (no database driver), so manage.py can read it with the standard library. The one
 executor that applies it is app.db.migrate.
 """
 from pathlib import Path
+
+from app.framework.migrations import module_migrations
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "sql"
 
@@ -6869,3 +6875,6 @@ MIGRATIONS.append(("v192_stocktakes", """
     UPDATE sys_roles SET grants = grants || '["inventory:count"]'::jsonb
      WHERE tenant_id IS NOT NULL AND grants @> '["inventory"]'::jsonb AND NOT grants @> '["inventory:count"]'::jsonb;
 """))
+# The history ends here. A new migration is a file in its owner's folder (see the top of this file); CI refuses
+# a new entry above.
+MIGRATIONS.extend(module_migrations())

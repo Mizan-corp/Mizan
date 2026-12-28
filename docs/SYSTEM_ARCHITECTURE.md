@@ -94,7 +94,7 @@ elsewhere): its home, the developer portal and the developer docs, backed by the
 - `system/erp/frontend/src/`: app shell, ERP features, tenant routing, `activities/<activity>/{modules,variants}/` (each activity's screens), `platform/` and `integrations/`.
 - `website/frontend/src/`: marketing pages, the user docs, and `features/developers/` (the developer platform: home, portal, developer docs; English by default).
 - `sdk/python/`: `mizan-sdk` (`mizan` CLI, `MizanClient` for `/ext/v1`, `verify_webhook`).
-- `owner/frontend/src/`: the owner panel pages and the welcome tour.
+- `owner/frontend/src/`: the owner panel pages.
 - `admin/frontend/src/`: the admin panel pages.
 - `docs/`: System documentation, architecture decision records, and API specs.
 - `.agents/`: Antigravity engineering rules and procedural skills.

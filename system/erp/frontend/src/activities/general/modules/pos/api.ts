@@ -6,10 +6,11 @@ import { REMEMBERED, remembered } from "@app/lib/connection";
 import { type PosSettings, posSettings } from "./lib";
 
 export interface CurrentShift { id: string; started_at: string }
-/** `status`, `returns_total`, `net_total` and `is_credit` are what the sales screen's words for it are made of (sales/lib statusLabel). */
+/** `status` and the fields after it are what the sales screen's words for it are made of (sales/lib statusLabel). */
 export interface SaleRow {
   id: string; invoice_number: string; customer_name: string | null; total: string; created_at: string;
   status: string; returns_total?: string | number | null; net_total: string; is_credit: boolean;
+  paid_amount?: string | number | null; payment_method?: string | null;
 }
 
 export function useCurrentShift(warehouseId: string | null | undefined) {

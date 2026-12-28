@@ -91,6 +91,62 @@ def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
     assert shop["sold"]() == before + 2
 
 
+def test_a_product_with_only_a_wholesale_price_is_not_sold_for_nothing_offline(page: Page, shop):
+    """The till would have kept a retail sale at 0, for the server to refuse after the goods had gone."""
+    barcode = f"62{uuid.uuid4().int % 10**11:011d}"
+    product = shop["api"].post("/products", json={"name": "صنف جملة", "unit": "قطعة", "retail_price": "0", "wholesale_price": "85.00",
+                                                  "barcode": barcode})
+    product.raise_for_status()
+    branch = shop["api"].get("/stock/warehouses").json()[0]["id"]
+    shop["api"].post("/stock/movements", json={"product_id": product.json()["id"], "warehouse_id": branch, "qty": 5,
+                                               "movement_type": "opening_stock", "unit_cost": 60}).raise_for_status()
+    _open_till(page, shop)
+    page.context.set_offline(True)
+    _sell(page, barcode)
+    expect(page.get_by_text("«صنف جملة» لسه من غير سعر").first).to_be_visible()
+    expect(page.get_by_role("dialog", name=SAVED)).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="جملة", exact=True).click()
+    page.keyboard.press("F2")
+    page.get_by_role("button", name="تأكيد الفاتورة").click()
+    expect(page.get_by_role("dialog", name=SAVED)).to_be_visible()
+
+
+def test_an_unpaid_cart_survives_a_reload(page: Page, shop):
+    """A long cart, and the page reloads: it was gone, and everything had to be scanned again."""
+    _open_till(page, shop)
+    quantity = page.get_by_role("textbox", name="كمية")
+    # On a slow line, a code typed before the last one's answer is taken too: the answer wiped it.
+    line = page.context.new_cdp_session(page)
+    speed = {"offline": False, "downloadThroughput": -1, "uploadThroughput": -1}
+    line.send("Network.emulateNetworkConditions", {**speed, "latency": 500})
+    page.get_by_label("بحث أو باركود").focus()
+    for _ in range(3):
+        page.keyboard.type(shop["barcode"], delay=60)
+        page.keyboard.press("Enter")
+    expect(quantity).to_have_value("3")
+    line.send("Network.emulateNetworkConditions", {**speed, "latency": 0})
+    page.reload()
+    expect(quantity).to_have_value("3")
+
+    # A second tab starts empty: the same goods can't be sold twice.
+    other = page.context.new_page()
+    other.goto(workspace_url(shop["slug"], "/pos"))
+    expect(other.get_by_text("المسودة جاهزة للبدء")).to_be_visible()
+    other.wait_for_timeout(1500)
+    expect(other.get_by_role("button", name="حذف الصنف")).to_have_count(0)
+    other.close()
+
+    # Paid, it doesn't come back.
+    page.keyboard.press("F2")
+    page.get_by_role("button", name="تأكيد الفاتورة").click()
+    page.get_by_role("button", name="فاتورة جديدة").click()
+    page.reload()
+    expect(page.get_by_text("المسودة جاهزة للبدء")).to_be_visible()
+    page.wait_for_timeout(1500)
+    expect(page.get_by_role("button", name="حذف الصنف")).to_have_count(0)
+
+
 @pytest.mark.parametrize("arrives", [False, True], ids=["dead-line", "answer-lost"])
 def test_a_page_reloaded_while_paying_loses_nothing(page: Page, shop, arrives: bool):
     """The bug: the sale was kept only once its request had failed. Reloaded before that, it was nowhere,

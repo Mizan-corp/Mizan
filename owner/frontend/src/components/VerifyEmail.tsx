@@ -66,17 +66,17 @@ export function VerifyEmailBanner() {
   if (!o || o.email_verified || !o.email_service) return null;
   const target = o.pending_email ?? o.email;
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-ink-2">
-      <span className="flex items-center gap-2">
-        <MailCheck className="size-4 shrink-0 text-warn" aria-hidden />
-        {target
-          ? <>أكّد بريدك <span className="code" dir="ltr">{target}</span> لتصلك الإيصالات والتذكيرات، ولتستعيد كلمة المرور إن نسيتها.</>
-          : "أضف بريدك الإلكتروني لتصلك الإيصالات والتذكيرات، ولتستعيد كلمة المرور إن نسيتها."}
+    <div className="mb-5 flex flex-col justify-between gap-3 rounded-xl border border-warn/30 sm:flex-row sm:items-center bg-warn-soft px-4 py-3 text-sm text-ink-2">
+      <span className="flex items-start gap-2 sm:items-center">
+        <MailCheck className="size-4 shrink-0 text-warn max-sm:mt-0.5" aria-hidden />
+        <span className="min-w-0">{target
+          ? <>أكّد بريدك <span className="code break-all" dir="ltr">{target}</span> لتصلك الإيصالات والتذكيرات، ولتستعيد كلمة المرور إن نسيتها.</>
+          : "أضف بريدك الإلكتروني لتصلك الإيصالات والتذكيرات، ولتستعيد كلمة المرور إن نسيتها."}</span>
       </span>
       {target ? (
-        <Button size="sm" variant="primary" onClick={() => setOpen(true)}>أكّد الآن</Button>
+        <Button size="sm" onClick={() => setOpen(true)}>أكّد الآن</Button>
       ) : (
-        <Link to="/account"><Button size="sm" variant="primary">أضف بريدك</Button></Link>
+        <Link to="/account"><Button size="sm" className="max-sm:w-full">أضف بريدك</Button></Link>
       )}
       {open && (
         <Modal open onClose={() => setOpen(false)} title="تأكيد بريدك الإلكتروني">

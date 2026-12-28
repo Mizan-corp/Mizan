@@ -42,7 +42,7 @@ import { Kbd } from "@/components/kit/kbd";
 import { ACCESS_KEY, useAccess } from "@app/lib/access";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
-import { type NewSale, newLocalId, NotKept, type QueuedSale } from "@app/lib/offline";
+import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
 import {
   checkDeviceKeeps, checkout as recordAtTill, LOCAL_SHIFT, savePendingShift, sendWaiting, shiftHere, told, useSaleQueue,
 } from "@app/lib/saleSync";
@@ -58,6 +58,7 @@ import { SellingEnded } from "./components/SellingEnded";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { UnfinishedSale } from "./components/UnfinishedSale";
+import { useOpenCart } from "./openCart";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
 import { DrugInfo, PrescriptionPanel, prescriptionNeeds } from "@activities/pharmacy/variants/pos";
 import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
@@ -157,6 +158,7 @@ export default function PosPage() {
   const { toast } = useToast();
   const { t, tf } = useErpText();
   const can = useAuth((s) => s.can);
+  const userId = useAuth((s) => s.user?.id);
   const reachable = useConnection((s) => s.reachable);
   const keys = useHasKeys();
   const saved = useSaleQueue();
@@ -273,6 +275,9 @@ export default function PosPage() {
   async function scanBarcode(typed: string) {
     const { times, code } = splitScan(typed);
     if (!code) return;
+    // Now, not when the answer comes: the next code may be half typed by then.
+    setSearch("");
+    barcodeRef.current?.focus();
     try {
       // A barcode, or (retail) a weighing-scale label with the weight in it.
       const r = await orFromDevice<{ product: Product; qty: string; available: string | null } | null>(
@@ -298,8 +303,6 @@ export default function PosPage() {
       sound.error();
       /* unknown barcode — non-disruptive */
     }
-    setSearch("");
-    barcodeRef.current?.focus();
   }
 
   const [queueOpen, setQueueOpen] = useState(false);
@@ -518,7 +521,11 @@ export default function PosPage() {
   // One id per sale being checked out: kept while the same cart is retried (a lost answer, a
   // double click), new once the cart changes or the sale is done.
   const localIdRef = useRef<string | null>(null);
-  useEffect(() => { localIdRef.current = null; }, [cart, mode, customerId, isCredit, saleDiscount]);
+  const broughtBackAs = useRef<string | null>(null);
+  useEffect(() => {
+    localIdRef.current = broughtBackAs.current;
+    broughtBackAs.current = null;
+  }, [cart, mode, customerId, isCredit, saleDiscount]);
 
   const body = () => {
     if (!localIdRef.current) localIdRef.current = newLocalId();
@@ -537,8 +544,8 @@ export default function PosPage() {
   }
 
   /** What the server would refuse, by the last sync: said now, as the sale can't be asked about. */
-  function refuseHere(catalogue: Awaited<ReturnType<typeof keptCatalogue>>) {
-    const short = refusal(catalogue, cart, saved.mine);
+  function refuseHere(catalogue: Awaited<ReturnType<typeof keptCatalogue>>, payload: ReturnType<typeof body>) {
+    const short = refusal(catalogue, cart, saved.mine, payload);
     if (short) throw new ApiError(400, tf("المخزون غير كافي لـ {name} (المتاح {available} حسب آخر مزامنة)", short));
     const owed = saved.waiting.filter((x) => x.payload.is_credit && x.payload.customer_id === customerId)
       .reduce((sum, x) => sum.plus(D(x.summary?.total)).minus(D(x.summary?.cash)), D(customer?.balance));
@@ -563,7 +570,7 @@ export default function PosPage() {
         total: payment.due.toFixed(2), cash: payment.cash.toFixed(2), customer: customer?.name ?? null,
         lines: cart.map((i) => ({ name: i.product.name, qty: i.qty, unit: i.product.unit })),
       },
-      bill: { cart, mode, discount: saleDiscount, isCredit, customerId, rx } satisfies Bill,
+      bill,
     };
   }
 
@@ -577,7 +584,8 @@ export default function PosPage() {
       const payload = body();
       const catalogue = await keptCatalogue(warehouseId);
       const online = isReachable();
-      if (!online) refuseHere(catalogue);
+      if (!online) refuseHere(catalogue, payload);
+      beingPaid(payload.local_id);
       const done = await recordAtTill(toKeep(payload, catalogue), online, () => api.post<SaleResult>("/sales", payload, { timeoutMs: SALE_TIMEOUT_MS }))
         .catch((e) => {
           if (!(e instanceof NotKept)) throw e;
@@ -624,17 +632,21 @@ export default function PosPage() {
     shownRef.current = null;
   }, [savedSale, saleDone]);
 
-  /** A sale the server refused after its page had gone: back where it was, or with the held bills. */
-  function putBack(sale: QueuedSale) {
-    const bill = sale.bill as Bill;
+  const bill: Bill = { cart, mode, discount: saleDiscount, isCredit, customerId, rx };
+  /** Puts a cart back where it was, or with the held bills if there is another one (`why`). */
+  function putBack(back: Bill, why: string) {
     if (cart.length) {
-      persistHeld([...held, { id: String(Date.now()), cart: bill.cart, discount: bill.discount, mode: bill.mode, at: new Date().toISOString() }]);
-      toast("info", t("السلة فيها أصناف، فوُضعت البيعة المرفوضة في الفواتير المعلقة"));
+      persistHeld([...held, { id: String(Date.now()), cart: back.cart, discount: back.discount, mode: back.mode, at: new Date().toISOString() }]);
+      toast("info", why);
       return;
     }
-    setCart(bill.cart); setMode(bill.mode); setSaleDiscount(bill.discount);
-    setIsCredit(bill.isCredit); setCustomerId(bill.customerId); setRx(bill.rx);
+    setCart(back.cart); setMode(back.mode); setSaleDiscount(back.discount);
+    setIsCredit(back.isCredit); setCustomerId(back.customerId); setRx(back.rx);
   }
+  const beingPaid = useOpenCart(userId, bill, cart.length > 0, ({ bill: open, localId }) => {
+    if (!cart.length) broughtBackAs.current = localId ?? null;
+    putBack(open, t("السلة المفتوحة في نافذة أُغلقت وُضعت في الفواتير المعلقة"));
+  });
 
   const payBlocked = checkout.isPending || rxMissing || payment.blocked;
 
@@ -1687,7 +1699,11 @@ export default function PosPage() {
       <SavedSalesDialog open={queueOpen} onClose={() => setQueueOpen(false)} />
 
       {/* Saved on the device: the server gives the invoice its number later */}
-      <UnfinishedSale sale={unfinished} onBack={putBack} onPrint={printReceipt} />
+      <UnfinishedSale
+        sale={unfinished}
+        onBack={(sale) => putBack(sale.bill as Bill, t("السلة فيها أصناف، فوُضعت البيعة المرفوضة في الفواتير المعلقة"))}
+        onPrint={printReceipt}
+      />
 
       <Modal open={!!savedSale} onClose={() => setSavedSale(null)} title={t("حُفظت الفاتورة على هذا الجهاز")}>
         <div className="space-y-4 py-2 text-center">

@@ -103,7 +103,7 @@ Examples include:
 - Design tokens and theme packs (`system/core/frontend/src/styles.css`, `lib/theme.ts`, `app/themes/`, ADR-010).
 - Shared components (`@/components/ui/*`, modals, data tables).
 - API clients and request wrappers (`src/lib/api.ts`).
-- Database models and migrations (`system/core/backend/app/db/migrations.py`, applied by `python manage.py db migrate`; base models).
+- Database models and migrations (each module's and platform part's own `migrations/*.sql`; `system/core/backend/app/db/migrations.py` is history and takes no new entry; applied by `python manage.py db migrate`; base models).
 - Notification systems and toast providers (`sonner`, alerts).
 - Global layouts and headers.
 

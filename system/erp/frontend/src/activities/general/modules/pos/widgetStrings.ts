@@ -2,6 +2,12 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "حالة الوردية": "Shift",
+  "لا توجد وردية مفتوحة": "No shift is open",
+  "إدارة الوردية ←": "Manage the shift →",
+  "فتح وردية ←": "Open a shift →",
+  "الوردية نشطة": "Open",
+  "الوردية مغلقة": "Closed",
   "أحدث الفواتير والعمليات": "Latest invoices",
   "عرض السجل كاملاً ←": "Show them all →",
   "لا توجد مبيعات مسجلة": "No sales yet",

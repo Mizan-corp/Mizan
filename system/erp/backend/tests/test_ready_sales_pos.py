@@ -199,7 +199,7 @@ async def test_client_flags_dont_sell_below_stock():
     flags = {"allow_negative_stock": True, "is_offline_sync": True, "local_id": str(uuid.uuid4())}
     async with _client() as c:
         r = await c.post("/sales", json=_body(env, qty=6, **flags), headers=env["h"]["cashier"])
-        assert r.status_code == 400 and "المخزون غير كافي" in r.json()["detail"], r.text
+        assert r.status_code == 400 and "المخزون غير كافي" in r.json()["detail"] and "(المتاح 5)" in r.json()["detail"], r.text
         # A manager may (sales:negative_stock); the shortage is in the audit log.
         await c.post("/shifts/open", json={"warehouse_id": str(env["wh"]), "initial_amount": "0"}, headers=env["h"]["manager"])
         m = await c.post("/sales", json=_body(env, qty=6), headers=env["h"]["manager"])

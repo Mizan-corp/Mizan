@@ -6,7 +6,7 @@ import re
 import uuid
 
 import httpx
-from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, owner_sign_in, retry_after, skip_tour, totp_code, workspace_url
+from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, owner_sign_in, retry_after, totp_code, workspace_url
 from playwright.sync_api import Page, expect
 
 
@@ -30,9 +30,8 @@ def test_signup_lands_in_the_owner_panel_and_opens_the_workspace(page: Page, cre
     page.get_by_role("button", name="التالي ←").click()
     page.get_by_role("button", name=re.compile("أنشئ مساحة عملي الآن")).click()
 
-    # The owner panel, signed in, with the welcome tour.
+    # The owner panel, signed in.
     page.wait_for_url(f"{OWNER}/**", timeout=90_000)
-    page.get_by_role("button", name="تخطَّ الجولة").click()
     expect(page.get_by_text(f"سوبرماركت {tag}").first).to_be_visible()
 
     # Opening the workspace hands the session over to the ERP.
@@ -95,7 +94,6 @@ def test_the_website_follows_the_owners_session_and_sign_out_clears_both(page: P
     # Sign in again, sign out in the panel: the website shows "sign in" again.
     owner_sign_in(page, workspace["login"], workspace["password"])
     page.wait_for_url(re.compile(rf"^{re.escape(OWNER)}/?$"), timeout=60_000)
-    skip_tour(page)
     page.locator('[aria-label="تسجيل الخروج"]').first.click()
     page.wait_for_url(re.compile(r"/login"), timeout=60_000)
     page.goto(WEBSITE)

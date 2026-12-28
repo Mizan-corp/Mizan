@@ -27,6 +27,7 @@ describe("a sale found unfinished", () => {
     show(recorded);
     const dialog = screen.getByRole("dialog", { name: "البيعة اتسجّلت" });
     expect(dialog.textContent).toContain("INV-7");
+    expect(dialog.textContent).toContain("45.00 ج.م");
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["فهمت", "طباعة الإيصال"]);
     // Prevented, so the focus stays on the button and Enter still works.
     expect(fireEvent.mouseDown(dialog.parentElement!)).toBe(false);
@@ -44,7 +45,7 @@ describe("a sale found unfinished", () => {
 
   it("not known yet: no button to go on with", () => {
     show(sale({}));
-    expect(screen.getByRole("dialog", { name: "نتأكد من آخر بيعة" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "بنتأكد من آخر بيعة" })).toBeTruthy();
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
@@ -53,7 +54,7 @@ describe("a sale found unfinished", () => {
     try {
       const view = show(sale({}));
       act(() => { vi.advanceTimersByTime(10_000); });
-      expect(screen.getByRole("dialog", { name: "البيعة محفوظة على هذا الجهاز" })).toBeTruthy();
+      expect(screen.getByRole("dialog", { name: "البيعة محفوظة على الجهاز ده" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "فهمت" })).toBeTruthy();
       view.rerender(<UnfinishedSale sale={recorded} onBack={onBack} onPrint={vi.fn()} />);
       expect(screen.getByRole("dialog", { name: "البيعة اتسجّلت" }).textContent).toContain("INV-7");
@@ -65,7 +66,7 @@ describe("a sale found unfinished", () => {
     takeBack.mockResolvedValue(refused);
     show(refused);
     expect(screen.getByRole("status").textContent).toBe("المخزون غير كافي");
-    fireEvent.click(screen.getByRole("button", { name: "رجوع الأصناف إلى السلة" }));
+    fireEvent.click(screen.getByRole("button", { name: "رجّع الأصناف للسلة" }));
     await waitFor(() => expect(onBack).toHaveBeenCalledWith(refused));
   });
 });
