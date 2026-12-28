@@ -116,6 +116,15 @@ def test_a_product_with_no_price_is_asked_about_not_ordered():
     assert '<p class="mz-ask">Ask for the price</p>' in first and 'name="product"' not in first
 
 
+def test_a_sold_out_card_with_no_whatsapp_says_it_once_and_has_no_button():
+    shop = {"blocks": {"n_list01": listing_data(items=[card(P1, "HP ProBook", "1500.00", availability="out_of_stock")])},
+            "product_page": True, "wished": [], "account_href": "/account"}
+    for lang, says in (("ar", "غير متوفر"), ("en", "Out of stock")):
+        bare = doc(page(node("n_list01", "product_listing")), shop, theme={"storefront": {"version": 1}}, lang=lang)
+        first = bare.split('<article class="mz-pc')[1].split("</article>")[0]
+        assert "mz-btn" not in first and first.count(says) == 1
+
+
 def test_a_refused_add_says_the_product_has_no_price():
     assert "من غير سعر" in render._cart_notice({"error": "price"}, "ar")
     assert "no price yet" in render._cart_notice({"error": "price"}, "en")
@@ -160,6 +169,16 @@ def test_the_listing_writes_brands_and_categories_by_their_words_and_drops_empty
     assert 'href="?cat=%D9%84%D8%A7%D8%A8%D8%AA%D9%88%D8%A8%D8%A7%D8%AA&amp;brand=hp&amp;p=2"' in html
     assert 'name="brand" value="hp" checked' in html and 'value="%s"' % BRAND not in html
     assert 'class="mz-chip" href="?brand=hp"' in html and "noindex" in html
+
+
+def test_the_next_page_arrow_points_on_and_the_previous_one_back():
+    data = {**listing_data(), "page": 2, "pages": 3}
+    html = doc(page(node("n_list01", "product_listing")), {"blocks": {"n_list01": data}, "product_page": True})
+    pager = html.split('<nav class="mz-pager-n"')[1].split("</nav>")[0]
+    # Drawn for Arabic (on is left); the stylesheet mirrors both in English.
+    left, right = "m15 18-6-6 6-6", "m9 18 6-6-6-6"
+    assert right in pager.split('rel="prev"')[1].split("</a>")[0] and left in pager.split('rel="next"')[1].split("</a>")[0]
+    assert "[dir=ltr] .mz-pg-step .mz-sf-ic{transform:scaleX(-1)}" in html
 
 
 def test_no_results_echo_the_search_with_a_way_on():
