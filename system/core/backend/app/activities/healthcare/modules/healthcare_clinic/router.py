@@ -23,6 +23,7 @@ from app.activities.general.modules.pos.models import DrawerTransaction, DrawerT
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.audit.service import log as audit_log
+from app.platform.notifications.write import isolated
 from app.platform.permissions.access import can
 from app.activities.healthcare.modules.healthcare_clinic.models import (
     ClinicAccessGrant,
@@ -571,11 +572,12 @@ async def break_glass(
         {"grant_id": grant.id, "patient_id": patient.id, "reason": reason, "expires_at": grant.expires_at.isoformat()},
         f"وصول طارئ إلى الملف الطبي للمريض {patient.full_name} — السبب: {reason}",
     )
+    by, whose = isolated(current_user.full_name), isolated(patient.full_name)
     await access.notify_privacy_officers(
         db, current_user.tenant_id, title=("وصول طارئ إلى ملف طبي", "Emergency access to a medical record"),
-        body=(f"{current_user.full_name} فتح الملف الطبي للمريض {patient.full_name} بالوصول الطارئ. السبب: {reason}",
-              f"{current_user.full_name} opened the medical record of {patient.full_name} with emergency access. "
-              f"Reason: {reason}"),
+        body=(f"{by} فتح الملف الطبي للمريض {whose} بالوصول الطارئ. السبب: {isolated(reason)}",
+              f"{by} opened the medical record of {whose} with emergency access. "
+              f"Reason: {isolated(reason)}"),
         data={"grant_id": grant.id, "patient_id": patient.id},
     )
     await db.commit()

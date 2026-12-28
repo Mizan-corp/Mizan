@@ -8,7 +8,7 @@ notifications.py — In-App Notification Center & Push Alerts Infrastructure.
 import logging
 import os
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -18,9 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
+from app.framework.settings import counted
 from app.platform.notifications.models.device_token import DeviceToken
 from app.platform.notifications.models.notification import Notification, NotificationUserState
-from app.platform.notifications.write import add_notification, claim_alert, count, notify_people
+from app.platform.notifications.write import ALERT_AGAIN_AFTER, add_notification, claim_alert, count, isolated, notify_people
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 
@@ -86,7 +87,7 @@ class CreateInAppNotificationIn(BaseModel):
 # A shared notification (user_id NULL) is the whole workspace's: each user reads it and removes it
 # from their own list in NotificationUserState, so nobody changes it for anyone else. Its own
 # is_read means "read by everyone" from before per-user reads. One's own notification (user_id
-# set) is read and deleted on its row.
+# set) is read on its row; removing it is a state like a shared one's.
 _STATE_JOIN = and_(NotificationUserState.notification_id == Notification.id,
                    NotificationUserState.user_id == bindparam("me"))
 _SHARED = Notification.user_id.is_(None)
@@ -113,7 +114,7 @@ async def _one(db: AsyncSession, user: User, notification_id: uuid.UUID) -> Noti
 
 
 async def _set_state(db: AsyncSession, user: User, notification_id: uuid.UUID, **times) -> None:
-    """Record when `user` read or hid a shared notification (the first time stays)."""
+    """Record when `user` read a shared notification or removed one (the first time stays)."""
     stmt = pg_insert(NotificationUserState).values(
         tenant_id=user.tenant_id, notification_id=notification_id, user_id=user.id, **times)
     table = NotificationUserState.__table__
@@ -216,13 +217,11 @@ async def delete_notification(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Delete one of one's notifications, or remove a shared one from one's own list (the others
-    still see it). Another user's, or one already removed, is a 404."""
+    """Remove a notification from one's own list: a shared one stays in the others'. Another user's, or
+    one already removed, is a 404. The row stays, as what the shop was told: deleted, the next scan would
+    find no alert and write the same one again."""
     n = await _one(db, current_user, notification_id)
-    if n.user_id is None:
-        await _set_state(db, current_user, n.id, hidden_at=datetime.now(UTC))
-    else:
-        await db.delete(n)
+    await _set_state(db, current_user, n.id, hidden_at=datetime.now(UTC))
     await db.commit()
     return {"ok": True, "detail": "تم حذف الإشعار"}
 
@@ -266,9 +265,6 @@ async def create_in_app_notification(
     return {"ok": True, "id": str(notif.id), "detail": "تم إرسال التنبيه"}
 
 
-ALERT_AGAIN_AFTER = timedelta(hours=20)
-
-
 @router.post("/generate-system-alerts")
 async def generate_system_alerts(
     db: AsyncSession = Depends(get_db),
@@ -294,24 +290,28 @@ async def generate_system_alerts(
         reorder_alerts_enabled,
     )
 
-    low_stock_prods = await low_stock_products(db, 3) if await reorder_alerts_enabled(db) else []
+    low_stock_prods = await low_stock_products(db, 50) if await reorder_alerts_enabled(db) else []
 
     if low_stock_prods:
         if await claim_alert(db, current_user.tenant_id, "low_stock", ALERT_AGAIN_AFTER):
             low_count = await count_low_stock(db, samples=False)
-            sample_names = "، ".join([str(p.name) for p in low_stock_prods])
-            sample_en = ", ".join([str(p.name_en or p.name) for p in low_stock_prods])
+            named = low_stock_prods[:3]
+            sample_names = "، ".join([isolated(p.name) for p in named])
+            sample_en = ", ".join([isolated(p.name_en or p.name) for p in named])
+            more = low_count > len(named)
             told += await notify_people(
                 db, "inventory",
                 tenant_id=current_user.tenant_id,
                 type="low_stock",
                 severity="warning",
                 title=("تنبيه: أصناف قاربت على النفاد بالمستودع", "Products running low in stock"),
-                body=(f"يوجد {low_count} منتجات وصلت لحد إعادة الطلب أو نفدت، ومنها: ({sample_names}). يُرجى إصدار أمر شراء.",
-                      f"{count(low_count, 'product')} reached their reorder point or ran out, including: ({sample_en}). "
+                body=(f"{counted(low_count, 'منتج واحد', 'منتجان', 'منتجات', 'منتجًا')} عند حد إعادة الطلب أو أقل"
+                      f"{'، منها' if more else ''}: {sample_names}. يُرجى إصدار أمر شراء.",
+                      f"{count(low_count, 'product')} at or below the reorder point{', including' if more else ''}: {sample_en}. "
                       "Please raise a purchase order."),
                 link="/inventory",
-                data={"count": low_count},
+                # What it counts, also beyond the three it names: a sale doesn't tell of these again (told_items).
+                data={"count": low_count, "items": [str(p.id) for p in low_stock_prods]},
             )
 
     # 2. Storefront pending orders
@@ -332,7 +332,8 @@ async def generate_system_alerts(
                     type="storefront_order",
                     severity="info",
                     title=("طلبات متجر إلكتروني بانتظار التأكيد", "Online shop orders waiting for confirmation"),
-                    body=(f"لديك {pending_orders_count} طلبات واردة من المتجر الإلكتروني بانتظار موافقة التجهيز والشحن.",
+                    body=(f"لديك {counted(pending_orders_count, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا')} من المتجر الإلكتروني "
+                          "بانتظار موافقة التجهيز والشحن.",
                           f"You have {count(pending_orders_count, 'online shop order')} waiting to be approved for "
                           "preparing and shipping."),
                     link="/website/orders" if site else "/storefront",
@@ -363,7 +364,7 @@ async def generate_system_alerts(
         "ok": True,
         "generated_count": generated_count,
         "unread_count": unread_count,
-        "message": f"تم توليد {generated_count} تنبيهات نظام جديدة" if generated_count > 0 else "لا توجد تنبيهات جديدة",
+        "message": counted(generated_count, "تنبيه جديد", "تنبيهان جديدان", "تنبيهات جديدة", "تنبيهًا جديدًا") if generated_count > 0 else "لا توجد تنبيهات جديدة",
     }
 
 

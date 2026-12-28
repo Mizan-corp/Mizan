@@ -11,7 +11,8 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.notifications.write import add_notification, count, notify_people, people
+from app.framework.settings import counted
+from app.platform.notifications.write import add_notification, count, isolated, notify_people, people
 from app.activities.general.modules.inventory.services.stock import count_low_stock
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
@@ -93,8 +94,8 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
             db, "settings",
             tenant_id=tenant.id,
             title=("انتهاء فترة الاشتراك التجريبي", "The free trial has ended"),
-            body=(f"انتهت الفترة التجريبية لـ«{tenant.name}» وأصبحت مساحة العمل للقراءة فقط، والبيانات محفوظة. يشترك صاحب المحل من لوحة المالك.",
-                  f"The free trial of “{tenant.name}” has ended: the workspace is now read-only and the data is kept. "
+            body=(f"انتهت الفترة التجريبية لـ«{isolated(tenant.name)}» وأصبحت مساحة العمل للقراءة فقط، والبيانات محفوظة. يشترك صاحب المحل من لوحة المالك.",
+                  f"The free trial of “{isolated(tenant.name)}” has ended: the workspace is now read-only and the data is kept. "
                   "The owner subscribes from the owner portal."),
             type="billing_alert",
             severity="warning",
@@ -117,8 +118,8 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
             db, "settings",
             tenant_id=tenant.id,
             title=("انتهت فترة الاشتراك المدفوعة", "The paid subscription has ended"),
-            body=(f"انتهت فترة اشتراك «{tenant.name}» وأصبحت مساحة العمل للقراءة فقط، والبيانات محفوظة. يجدّده صاحب المحل من لوحة المالك.",
-                  f"The subscription of “{tenant.name}” has ended: the workspace is now read-only and the data is kept. "
+            body=(f"انتهت فترة اشتراك «{isolated(tenant.name)}» وأصبحت مساحة العمل للقراءة فقط، والبيانات محفوظة. يجدّده صاحب المحل من لوحة المالك.",
+                  f"The subscription of “{isolated(tenant.name)}” has ended: the workspace is now read-only and the data is kept. "
                   "The owner renews it from the owner portal."),
             type="billing_alert",
             severity="error",
@@ -153,17 +154,19 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
         net, returned = Decimal(sales["total_sales"]), Decimal(sales["returns_total"])
         invoices, returns = sales["invoice_count"], sales["returns_count"]
         if invoices or returns:
-            sales_ar = f"صافي المبيعات {net:,.2f} ج.م من {invoices} فاتورة"
-            sales_en = f"net sales of {net:,.2f} EGP from {count(invoices, 'invoice')}"
+            sales_ar = (f"صافي المبيعات {isolated(f'{net:,.2f} ج.م')} من "
+                        + counted(invoices, "فاتورة واحدة", "فاتورتين", "فواتير", "فاتورة"))
+            sales_en = f"net sales of {isolated(f'{net:,.2f} EGP')} from {count(invoices, 'invoice')}"
             if returns:
-                sales_ar += f"، بعد خصم {returns} مرتجع بقيمة {returned:,.2f} ج.م"
-                sales_en += f", after {count(returns, 'return')} worth {returned:,.2f} EGP"
+                sales_ar += (f"، بعد خصم {counted(returns, 'مرتجع واحد', 'مرتجعين', 'مرتجعات', 'مرتجعًا')} "
+                             f"بقيمة {isolated(f'{returned:,.2f} ج.م')}")
+                sales_en += f", after {count(returns, 'return')} worth {isolated(f'{returned:,.2f} EGP')}"
         else:
             sales_ar, sales_en = "لا توجد مبيعات", "no sales"
 
         low = await count_low_stock(db, tenant_id, samples=False)
         if low:
-            low_ar = f"يوجد {low} أصناف وصلت لحد إعادة الطلب أو نفدت وتحتاج تزويد."
+            low_ar = f"عند حد إعادة الطلب أو أقل وتحتاج تزويد: {counted(low, 'صنف واحد', 'صنفان', 'أصناف', 'صنفًا')}."
             low_en = (f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
                       f"and {'needs' if low == 1 else 'need'} restocking.")
         else:

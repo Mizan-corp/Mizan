@@ -79,11 +79,11 @@ function renderBell() {
   return document.querySelector<HTMLButtonElement>('[data-slot="popover-trigger"]')!;
 }
 
-async function openPanel() {
+async function openPanel(shown = ORDER) {
   const bell = renderBell();
-  await waitFor(() => expect(bell.textContent).toContain("2"));
+  await waitFor(() => expect(bell.textContent).toBe(state.data.unread_count > 9 ? "9+" : state.data.unread_count ? String(state.data.unread_count) : ""));
   fireEvent.click(bell);
-  await screen.findByText(ORDER);
+  await screen.findByText(shown);
 }
 
 describe("NotificationCenter accessible names", () => {
@@ -105,7 +105,7 @@ describe("NotificationCenter accessible names", () => {
   );
 
   it.each([
-    ["ar", "حدّد كمقروء: ", "احذف التنبيه: ", "التنبيهات، 2 غير مقروءة", "غير مقروء"],
+    ["ar", "حدّد كمقروء: ", "احذف التنبيه: ", "التنبيهات: تنبيهان غير مقروءين", "غير مقروء"],
     ["en", "Mark as read: ", "Delete notification: ", "Notifications, 2 unread", "Unread"],
   ] as const)("a notification's buttons name it (%s)", async (locale, read, del, bell, unread) => {
     state.locale = locale;
@@ -126,7 +126,7 @@ describe("NotificationCenter accessible names", () => {
   });
 
   it.each([
-    ["ar", 12, "التنبيهات، 12 غير مقروءة"],
+    ["ar", 12, "التنبيهات: 12 تنبيهًا غير مقروء"],
     ["en", 12, "Notifications, 12 unread"],
     ["ar", 0, "التنبيهات"],
     ["en", 0, "Notifications"],
@@ -335,5 +335,41 @@ describe("A notification in both languages", () => {
     const refresh = locale === "en" ? "Check and refresh notifications" : "فحص وتحديث التنبيهات";
     fireEvent.click(screen.getByRole("button", { name: refresh }));
     await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith(said));
+  });
+});
+
+// Numbers in Arabic: «منذ 5 ساعة» and «1 جديد» showed (the tester, 28 Dec).
+describe("the bell's counts and touch sizes", () => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
+  const TIMES = [
+    [1, "منذ دقيقة", "1 min ago"], [2, "منذ دقيقتين", "2 min ago"], [5, "منذ 5 دقائق", "5 min ago"], [11, "منذ 11 دقيقة", "11 min ago"],
+    [60, "منذ ساعة", "1 h ago"], [120, "منذ ساعتين", "2 h ago"], [300, "منذ 5 ساعات", "5 h ago"], [660, "منذ 11 ساعة", "11 h ago"],
+    [1440, "منذ يوم", "1 day ago"], [2880, "منذ يومين", "2 days ago"], [4320, "منذ 3 أيام", "3 days ago"], [17280, "منذ 12 يومًا", "12 days ago"],
+  ] as const;
+
+  it.each(["ar", "en"] as const)("says how long ago in the right form (%s)", async (locale) => {
+    state.locale = locale;
+    state.data = { unread_count: 0, total_count: TIMES.length, items: TIMES.map(([m], i) => item(`t${i}`, `n${i}`, true, { created_at: ago(m) })) };
+    await openPanel("n0");
+    for (const [, ar, en] of TIMES) expect(within(panel()).getAllByText(locale === "ar" ? ar : en)).toHaveLength(1);
+  });
+
+  it.each([[1, "جديد واحد"], [2, "جديدان"], [3, "3 جديدة"], [11, "11 جديدًا"]] as const)(
+    "counts what is new (%i)", async (unread_count, text) => {
+      state.locale = "ar";
+      state.data = { unread_count, total_count: 1, items: [item("n1", ORDER, false)] };
+      await openPanel();
+      // `num` is left to right, for a number alone: on the phrase it read «جديدة 3».
+      expect(within(panel()).getByText(text).classList.contains("num")).toBe(false);
+    });
+
+  it("gives every control of the panel 44 px on a phone, and the number stays on the bell", async () => {
+    state.locale = "ar";
+    withThree();
+    await openPanel();
+    const controls = [...within(panel()).getAllByRole("button"), ...within(panel()).getAllByRole("link")];
+    expect(controls.filter((c) => !/max-lg:(size-11|h-11|min-h-11)/.test(c.className)).map((c) => c.getAttribute("aria-label") ?? c.textContent)).toEqual([]);
+    const badge = [...document.querySelectorAll("span.absolute")].find((s) => s.textContent === "2")!;
+    expect(badge.parentElement!.querySelector("svg")).not.toBeNull(); // placed by the icon, not by the 44 px button
   });
 });

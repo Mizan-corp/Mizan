@@ -470,16 +470,17 @@ async def storefront_checkout(
 
     # Trigger In-App Notification for Merchant ERP
     try:
-        from app.platform.notifications.write import notify_people
+        from app.platform.notifications.write import isolated, notify_people
 
+        number, customer = isolated(order_number), isolated(order.customer_name)
         await notify_people(
             db, "sales",
             tenant_id=tenant.id,
             type="storefront_order",
             severity="info",
-            title=(f"طلب متجر إلكتروني جديد ({order_number})", f"New online shop order ({order_number})"),
-            body=(f"قام العميل «{order.customer_name}» بإرسال طلب جديد بقيمة {total_amount} ج.م بانتظار التجهيز.",
-                  f"{order.customer_name} placed a new order worth {total_amount} EGP, waiting to be prepared."),
+            title=(f"طلب متجر إلكتروني جديد ({number})", f"New online shop order ({number})"),
+            body=(f"قام العميل «{customer}» بإرسال طلب جديد بقيمة {isolated(f'{total_amount} ج.م')} بانتظار التجهيز.",
+                  f"{customer} placed a new order worth {isolated(f'{total_amount} EGP')}, waiting to be prepared."),
             link="/storefront",
             data={
                 "order_number": order_number,
