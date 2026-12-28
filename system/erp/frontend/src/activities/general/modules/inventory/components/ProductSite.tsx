@@ -191,14 +191,16 @@ export function SiteSummary({ state, onOpen }: { state: SiteSwitches; onOpen: ()
   const { counts } = state;
   const notPublic = (state.recorded_schema !== null && state.recorded_schema !== SITE_CONSENT_VERSION) || state.needs_align.length > 0;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 text-sm max-md:gap-x-2 max-md:gap-y-0 max-md:border-0 max-md:bg-transparent max-md:p-0">
       {notPublic && <span role="status" className="basis-full text-xs text-warning-ink">{L("منتجاتك لسه مش ظاهرة كلها للزوار. افتح «إعدادات الموقع» وظبّطها.", "Your products are not fully public yet. Open “Site settings” to fix it.")}</span>}
       <span className="text-muted-foreground">
         <b className="num text-foreground">{counts.on_site}</b> {L(`من ${counts.active} منتج ظاهرين في الموقع`, `of ${counts.active} products are on the site`)}
+        <span className="max-md:hidden">
         {" · "}{state.show_prices ? L("الأسعار ظاهرة", "prices shown") : L("الأسعار مخفية", "prices hidden")}
         {" · "}{state.show_images ? L("الصور ظاهرة", "photos shown") : L("الصور مخفية", "photos hidden")}
+        </span>
       </span>
-      <Button type="button" size="sm" variant="outline" onClick={onOpen}>
+      <Button type="button" size="sm" variant="outline" className="max-md:h-11 max-md:border-0 max-md:bg-transparent max-md:px-0 max-md:text-sm max-md:underline max-md:underline-offset-4 max-md:shadow-none max-md:[&_svg]:hidden" onClick={onOpen}>
         <Settings2 size={15} /> {L("إعدادات الموقع", "Site settings")}
       </Button>
     </div>

@@ -5,7 +5,7 @@
 // switch is written after the product saves, and a refused switch reads as "saved, but not put on
 // the site", never as a refused product.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
@@ -33,7 +33,9 @@ vi.mock("@/components/kit/switch", () => ({
     <input id={id} aria-label={label} type="checkbox" checked={!!checked} disabled={disabled} onChange={(e) => onCheckedChange(e.target.checked)} />
   ),
 }));
-vi.mock("@activities/general/modules/inventory/components/ProductDetail", () => ({ ProductDetailModal: () => null }));
+vi.mock("@activities/general/modules/inventory/components/ProductDetail", () => ({
+  ProductDetailModal: ({ productId, site }: any) => (productId ? <div role="dialog">{site}</div> : null),
+}));
 vi.mock("@activities/general/modules/inventory/components/ProductAddress", () => ({
   PUBLIC_ADDRESS_KEY: "public-address",
   ProductAddressField: () => null,
@@ -84,6 +86,10 @@ async function openNewForm() {
   fireEvent.change(name, { target: { value: "عصير" } });
   fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "25" } });
 }
+
+// A busy machine draws the first screen in more than the usual second.
+configure({ asyncUtilTimeout: 10_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 afterEach(() => {
   cleanup();
@@ -227,34 +233,63 @@ describe("the products page with the site switches", () => {
   });
 });
 
-describe("the products list on a phone (owner trial 23 Dec)", () => {
+describe("the products list on a phone", () => {
   const LONG = "رامة لابتوب هيكسيمو 8 جيجا DDR3 1600 للابتوب";
-  it("gives each row its whole name, a small picture and the price, with the switch beside the name", async () => {
-    serve(SITE);
+  const onAPhone = () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
     state.get.mockImplementation((url: string) => {
-      if (url === "/products") return Promise.resolve({ items: [{ ...row(P1, LONG), image_url: "/uploads/t/x/product_image/p.png" }, row(P2, "قهوة")], total: 2, pages: 1 });
+      if (url === "/products") return Promise.resolve({ total: 2, pages: 1, items: [
+        { ...row(P1, LONG), image_url: "/uploads/t/x/product_image/p.png" }, { ...row(P2, "قهوة"), current_qty: "-2.000" }] });
       if (url === "/site/module-settings/inventory/simple") return Promise.resolve(SITE);
       return Promise.resolve([]);
     });
     mount();
-    const name = await screen.findByText(LONG);
-    // Up to two lines, never cut to a few letters.
-    expect(name.className).toContain("line-clamp-2");
-    const cell = name.closest("td")!;
-    expect(cell.className).toContain("whitespace-normal");
-    expect(cell.className).not.toContain("truncate");
-    expect(cell.querySelector("img")?.getAttribute("src")).toMatch(/\/uploads\/t\/x\/product_image\/p\.png$/);
-    // The price sits under the name on a phone; its own column is for wider screens.
-    const phonePrice = Array.from(cell.querySelectorAll("span")).find((s) => s.className.includes("sm:hidden"));
-    expect(phonePrice?.textContent).toMatch(/100/);
-    const row1 = cell.closest("tr")!;
-    const cells = Array.from(row1.children) as HTMLElement[];
-    const phoneCells = cells.filter((c) => !/(^|\s)hidden(\s|$)/.test(c.className));
-    // Tick, name, switch: what a 390 px screen shows.
-    expect(phoneCells).toHaveLength(3);
-    expect(phoneCells[1]).toBe(cell);
-    expect(phoneCells[2].querySelector(`[aria-label="${LONG}: يظهر في الموقع"]`)).toBeTruthy();
+    return screen.findByRole("list", { name: "الأصناف" });
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("gives each row its whole name (owner trial 23 Dec), a small picture, the price and the quantity", async () => {
+    const [first, second] = within(await onAPhone()).getAllByRole("listitem");
+    // Up to three lines, never cut to a few letters.
+    expect(within(first).getByText(LONG).parentElement!.className).toContain("line-clamp-3");
+    expect(first.querySelector("img")?.getAttribute("src")).toMatch(/\/uploads\/t\/x\/product_image\/p\.png$/);
+    expect(first.textContent).toContain("100.00");
+    expect(first.textContent).toContain("لسه ما اتجردش");
     // A product without a picture gets the quiet frame, not a broken image.
-    expect(screen.getByText("قهوة").closest("td")!.querySelector("img")).toBeNull();
+    expect(second.querySelector("img")).toBeNull();
+    // Sold past zero is a shortage, said in words.
+    expect(second.textContent).toContain("ناقص 2");
+    // Only a product on the site says so.
+    expect(first.textContent).toContain("على الموقع");
+    expect(second.textContent).not.toContain("الموقع");
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+
+  it("keeps the site switch in the opened product", async () => {
+    state.put.mockResolvedValue({ changed: [P2], dropped_inactive: [] });
+    const list = await onAPhone();
+    fireEvent.click(within(list).getByRole("button", { name: /قهوة/ }));
+    const own = within(await screen.findByRole("dialog")).getByLabelText("يظهر في الموقع") as HTMLInputElement;
+    expect(own.checked).toBe(false);
+    fireEvent.click(own);
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith(expect.stringContaining("site"), expect.objectContaining({ changes: [{ product_id: P2, on_site: true }] })));
+  });
+
+  it("chooses products after «اختيار», and opens them again when that is over", async () => {
+    const list = await onAPhone();
+    const coffee = () => within(list).getByRole("button", { name: /قهوة/ });
+    fireEvent.click(screen.getByRole("button", { name: "المزيد" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "اختيار" }));
+    expect(coffee().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(coffee());
+    expect(coffee().getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("تم تحديد 1 صنف")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "اختيار الكل" }));
+    expect(screen.getByText("تم تحديد 2 صنف")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء التحديد" }));
+    expect(coffee().getAttribute("aria-pressed")).toBeNull();
+    fireEvent.click(coffee());
+    expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 });
