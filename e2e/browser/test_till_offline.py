@@ -95,11 +95,16 @@ def test_an_unpaid_cart_survives_a_reload(page: Page, shop):
     """A long cart, and the page reloads: it was gone, and everything had to be scanned again."""
     _open_till(page, shop)
     quantity = page.get_by_role("textbox", name="كمية")
-    box = page.get_by_label("بحث أو باركود")
+    # On a slow line, a code typed before the last one's answer is taken too: the answer wiped it.
+    line = page.context.new_cdp_session(page)
+    speed = {"offline": False, "downloadThroughput": -1, "uploadThroughput": -1}
+    line.send("Network.emulateNetworkConditions", {**speed, "latency": 500})
+    page.get_by_label("بحث أو باركود").focus()
     for _ in range(3):
-        box.fill(shop["barcode"])
-        box.press("Enter")
+        page.keyboard.type(shop["barcode"], delay=60)
+        page.keyboard.press("Enter")
     expect(quantity).to_have_value("3")
+    line.send("Network.emulateNetworkConditions", {**speed, "latency": 0})
     page.reload()
     expect(quantity).to_have_value("3")
 

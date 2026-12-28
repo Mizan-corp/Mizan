@@ -275,6 +275,9 @@ export default function PosPage() {
   async function scanBarcode(typed: string) {
     const { times, code } = splitScan(typed);
     if (!code) return;
+    // Now, not when the answer comes: the next code may be half typed by then.
+    setSearch("");
+    barcodeRef.current?.focus();
     try {
       // A barcode, or (retail) a weighing-scale label with the weight in it.
       const r = await orFromDevice<{ product: Product; qty: string; available: string | null } | null>(
@@ -300,8 +303,6 @@ export default function PosPage() {
       sound.error();
       /* unknown barcode — non-disruptive */
     }
-    setSearch("");
-    barcodeRef.current?.focus();
   }
 
   const [queueOpen, setQueueOpen] = useState(false);
