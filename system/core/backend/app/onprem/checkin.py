@@ -88,10 +88,17 @@ def _remember_update(offer: dict | None) -> None:
         state.update_state(update_available=None)
 
 
+async def renew() -> dict:
+    """Check in, then apply the key's plan, whether the key came just now or was set from the command line."""
+    answer = await check_in_once()
+    await licence.apply_plan()
+    return answer
+
+
 async def run_forever() -> None:
     while True:
         try:
-            await check_in_once()
+            await renew()
         except Exception:  # never let the loop die
             logger.exception("Check-in failed")
         await asyncio.sleep(INTERVAL_SECONDS)

@@ -78,12 +78,18 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
         tenant = await db.get(Tenant, uuid.UUID(ws["id"]))
         if tenant is None:
             raise SystemExit("The database already holds another workspace. Use an empty database.")
+        await bind_tenant(db, tenant.id)
+        admin = await db.scalar(select(User).where(User.tenant_id == tenant.id, User.role == "admin").limit(1))
+        activity = canonical_activity(ws.get("sector") or "") or tenant.sector
         tenant.name = ws["name"]
         tenant.slug = ws.get("slug") or tenant.slug
-        tenant.sector = tenant.business_type = canonical_activity(ws.get("sector") or "") or tenant.sector
         tenant.scale = ws.get("scale") or tenant.scale
-        tenant.palette = ws.get("palette") or tenant.palette
-        tenant.active_modules = canonical_modules(ws.get("modules") or []) or tenant.active_modules
+        # Every update and every restored backup comes through here. What the shop has chosen since it was set up
+        # stays, unless its activity was changed, which reaches it through the key.
+        if admin is None or activity != tenant.sector:
+            tenant.sector = tenant.business_type = activity
+            tenant.palette = ws.get("palette") or tenant.palette
+            tenant.active_modules = canonical_modules(ws.get("modules") or []) or tenant.active_modules
         tenant.plan = payload.get("plan") or tenant.plan
         tenant.limits = payload.get("limits") or tenant.limits
         tenant.deployment_mode = payload["mode"]
@@ -91,9 +97,7 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
         tenant.trial_ends_at = None  # the licence decides, not a trial date
         await db.flush()
 
-        await bind_tenant(db, tenant.id)
         created = False
-        admin = await db.scalar(select(User).where(User.tenant_id == tenant.id, User.role == "admin").limit(1))
         if admin is None:
             admin = User(id=uuid.uuid4(), tenant_id=tenant.id, username=admin_username, full_name=admin_name,
                          role="admin", is_manager=True, password_hash=hash_password(admin_password))
