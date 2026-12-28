@@ -60,6 +60,9 @@ class Shift(TenantScoped, Base):
     # What a sale that arrived after the closing took from the cashier's pay of a month already approved or paid
     # (below zero: the cashier has it to settle). Pay itself isn't touched (recount.py).
     pay_to_settle: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default="0")
+    # Closed by the nightly job, with no count (closing_balance is null), and counted later (uncounted.py).
+    counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    counted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     closed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

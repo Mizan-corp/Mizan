@@ -31,6 +31,7 @@ import { useIssues } from "../hooks/useIssues";
 import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
 import { moneyIssue, readAs } from "../money";
 import "../shiftStrings";
+import { ShiftBadge } from "../components/ShiftCount";
 import {
   CloseShiftModal, HandoverModal, RevenueDeliveryModal, type Shift, ShiftSummaryModal, type ShiftSummary, SummaryView,
 } from "../components/ShiftDialogs";
@@ -426,7 +427,7 @@ export default function ShiftsPage() {
                         {diff == null ? "—" : diff === 0 ? t("مطابق") : `${diff < 0 ? t("عجز") : t("زيادة")} ${money(Math.abs(diff))}`}
                       </td>
                       <td className="p-2">
-                        <Badge tone={s.status === "open" ? "success" : "muted"}>{s.status === "open" ? t("مفتوحة") : t("مغلقة")}</Badge>
+                        <ShiftBadge shift={s} />
                       </td>
                     </tr>
                   );

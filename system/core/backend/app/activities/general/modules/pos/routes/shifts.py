@@ -16,12 +16,13 @@ from app.activities.general.modules.pos.schemas import (
     DrawerTxOut,
     RevenueDeliveryRequest,
     ShiftClose,
+    ShiftCount,
     ShiftOpen,
     ShiftOut,
     ShiftSummary,
     TransferDrawerRequest,
 )
-from app.activities.general.modules.pos import service as shift_service
+from app.activities.general.modules.pos import service as shift_service, uncounted
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
@@ -59,9 +60,8 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
 async def last_drawer_amount(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
     await verify_warehouse_access(db, current_user, warehouse_id)
     result = await db.execute(
-        select(Shift.next_day_drawer)
-        .where(Shift.status == ShiftStatus.closed, Shift.next_day_drawer.isnot(None),
-               Shift.warehouse_id == warehouse_id)
+        select(Shift.next_day_drawer)  # nothing after a shift nobody counted, not what an older one left
+        .where(Shift.status == ShiftStatus.closed, Shift.warehouse_id == warehouse_id)
         .order_by(Shift.closed_at.desc()).limit(1)
     )
     val = result.scalar_one_or_none()
@@ -100,6 +100,13 @@ async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = 
     if shift:
         await verify_warehouse_access(db, current_user, shift.warehouse_id)
     return await shift_service.close_shift(db, shift_id, data.closing_balance, data.next_day_drawer, data.notes, current_user.id)
+
+
+@router.post("/{shift_id}/count", response_model=ShiftOut)
+async def count_shift(shift_id: uuid.UUID, data: ShiftCount, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts", "supervise"))):
+    """The count of a shift that closed without one, entered by a manager."""
+    await verify_warehouse_access(db, current_user, (await _shift(db, shift_id)).warehouse_id)
+    return await uncounted.enter_count(db, shift_id, data.closing_balance, current_user)
 
 
 @router.post("/{shift_id}/close-with-manager")

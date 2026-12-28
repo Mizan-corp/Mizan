@@ -54,9 +54,12 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   again (`recount.py`), the change goes to the ledger, and to the cashier's pay where the closing put the
   difference, unless that month's payroll is approved or paid: then it is left to settle (`pay_to_settle`).
   Whoever closed the shift and the supervisors are told, and its details say what arrived and what the
-  difference was. A shift the nightly job closed was never counted and stays without a difference. A sale made
-  after its shift was closed from another device goes into the cashier's open shift, or waits for one. A shift
-  can be opened without a connection; closing or handing over one waits until this device's sales are sent.
+  difference was. A sale made after its shift was closed from another device goes into the cashier's open shift,
+  or waits for one. A shift can be opened without a connection; closing or handing over one waits until this
+  device's sales are sent.
+- **Nobody counted it:** the nightly job closes a shift open for over 24 hours with its expected cash only: no
+  counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
+  (`uncounted.py`).
 - **Closing from another device:** each sync marks the user's open shift (`till_seen_at`). When its till hasn't
   been heard from for 10 minutes, the closing and hand-over dialogs say since when, on any other device: it may
   hold sales not sent yet. It doesn't stop the closing.

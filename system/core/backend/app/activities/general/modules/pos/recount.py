@@ -6,10 +6,9 @@ counted and showed as a surplus, so the shift's expected cash and difference are
 - so does the cashier's pay, where the closing had put the difference there (with a manager, or a hand-over),
   in the month of the closing. A month whose payroll is approved or paid isn't touched: the amount stays on the
   shift, `pay_to_settle`, for the manager to settle with the cashier;
-- whoever closed the shift and those who supervise shifts are told: what the difference was, what it is, and
+- whoever closed or counted the shift and those who supervise shifts are told: what the difference was, what it is, and
   which invoices. Until one reads it, later invoices of the same shift go into the same notice.
-A shift the nightly job closed (`closed_by` is empty) was never counted: it stays closed at the expected cash,
-with no difference.
+A shift nobody counted (uncounted.py) has no difference to correct: only its expected cash changes.
 """
 from decimal import Decimal
 
@@ -35,8 +34,7 @@ async def recount(db: AsyncSession, sale) -> None:
     expected = (await compute_summary(db, shift.id))["expected_balance"]
     was = Decimal(str(shift.difference or 0))
     shift.expected_balance = expected
-    if shift.closed_by is None:
-        shift.closing_balance = shift.next_day_drawer = expected
+    if shift.closing_balance is None:
         return
     shift.difference = shift.closing_balance - expected
     if shift.difference == was:
@@ -75,7 +73,7 @@ def _words(difference: Decimal) -> tuple[str, str]:
 
 
 async def _tell(db: AsyncSession, shift: Shift, was: Decimal, invoice: str) -> None:
-    who = {shift.closed_by, shift.deposit_received_by, *await people(db, shift.tenant_id, "supervise")} - {None}
+    who = {shift.closed_by, shift.counted_by, shift.deposit_received_by, *await people(db, shift.tenant_id, "supervise")} - {None}
     unread = {n.user_id: n for n in (await db.execute(select(Notification).where(
         Notification.type == NOTICE, Notification.is_read.is_(False), Notification.user_id.in_(who),
         Notification.data_json["shift_id"].astext == str(shift.id)))).scalars()}

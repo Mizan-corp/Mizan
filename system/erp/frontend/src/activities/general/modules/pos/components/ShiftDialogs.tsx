@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { D, dateTime, money, moneyEGP } from "@/lib/format";
-import { Badge, Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { closeDifference, nextDayIssue } from "../lib";
 import { type Issue, moneyIssue, readAs } from "../money";
@@ -14,6 +14,7 @@ import { useIssues } from "../hooks/useIssues";
 import { RED_WHEN_WRONG, Under, wrong } from "./Under";
 import "../shiftStrings";
 import { UnsentNotice, useUnsentSales } from "./SavedSales";
+import { ShiftBadge, ShiftCount } from "./ShiftCount";
 import { TillAway } from "./TillAway";
 
 export interface Shift {
@@ -58,6 +59,9 @@ export interface ShiftSummary {
   expected_balance: string;
   wallet_total: string | null;
   closing_balance: string | null;
+  /** Counted after the closing: when and by whom. */
+  counted_at?: string | null;
+  counted_by_name?: string | null;
   variance: string | null;
   transaction_count: number;
   payment_breakdown: PaymentLine[];
@@ -440,7 +444,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
       {shift && (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Badge tone={shift.status === "open" ? "success" : "muted"}>{t(shift.status === "open" ? "مفتوحة" : "مغلقة")}</Badge>
+            <ShiftBadge shift={shift} />
             {shift.closed_at && <span>{tf("أُغلقت {when}", { when: dateTime(shift.closed_at) })}</span>}
             {shift.notes && <span>· {shift.notes}</span>}
           </div>
@@ -453,7 +457,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
               <SummaryView s={summary.data} />
               {summary.data.closing_balance != null && (
                 <p className="text-sm">
-                  {t("المعدود عند الإغلاق")} <strong className="num">{moneyEGP(summary.data.closing_balance)}</strong>
+                  {t(summary.data.counted_at ? "النقدية المعدودة" : "المعدود عند الإغلاق")} <strong className="num">{moneyEGP(summary.data.closing_balance)}</strong>
                   {summary.data.variance != null && Number(summary.data.variance) !== 0 && (
                     <span className={Number(summary.data.variance) < 0 ? "text-destructive-ink" : "text-warning-ink"}>
                       {" "}· {t(Number(summary.data.variance) < 0 ? "عجز" : "زيادة")} <span className="num">{money(Math.abs(Number(summary.data.variance)))}</span>
@@ -461,7 +465,8 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
                   )}
                 </p>
               )}
-              <LateSales s={summary.data} counted={!!shift.closed_by} />
+              {shift.status === "closed" && <ShiftCount key={shift.id} shift={shift} s={summary.data} onCounted={onClose} />}
+              <LateSales s={summary.data} counted={summary.data.closing_balance != null} />
               {onCloseShift && <Button variant="outline" className="h-11 self-start" onClick={onCloseShift}>{t("عدّ الدرج وإغلاق الوردية")}</Button>}
             </>
           )}
