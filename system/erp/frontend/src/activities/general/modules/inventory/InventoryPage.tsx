@@ -37,7 +37,7 @@ import { Shortage } from "./components/Shortage";
 import { LowStockList } from "./components/LowStockList";
 import { UncountedList } from "./components/UncountedList";
 import "./inventoryStrings";
-import { movementLabel, NO_QUANTITY, stockStatus, type StockStatus, unitCost } from "./lib";
+import { movementLabel, NO_QUANTITY, productsText, stockStatus, type StockStatus, unitCost } from "./lib";
 import { SampleTag } from "@app/components/SampleTag";
 
 interface Product {
@@ -81,7 +81,7 @@ export default function InventoryPage() {
   const [tab, setTab] = useState<"valuation" | "low" | "uncounted" | "movements">("valuation");
   // Opened from the figure at the top: on a phone the list is below all of them.
   const [jump, setJump] = useState(0);
-  const { t, tf } = useErpText();
+  const { t, tf, en } = useErpText();
   const can = useAuth((s) => s.can);
   const { warehouses, branchId, setBranchId } = useBranch();
   const { tenantTo } = useTenantNav();
@@ -155,7 +155,7 @@ export default function InventoryPage() {
       {/* Financial Valuation KPI Cards */}
       <div className="flex flex-col gap-1 md:hidden">
         <ListSummary figures={[{ label: t("قيمة المخزون بالتكلفة"), value: <Money value={costVal} /> }, { label: t("قيمة المخزون بالبيع"), value: <Money value={retailVal} /> }]}
-                     notes={[<>{t("هامش الربح التقديري")} <Money value={expectedProfit} /></>, tf("{n} صنف اتجرد", { n: valuationQuery.data?.product_count ?? 0 })]} />
+                     notes={[<>{t("الربح المتوقع لو اتباع كله")} <Money value={expectedProfit} /></>, productsText(valuationQuery.data?.product_count ?? 0, "counted", en)]} />
         {uncounted > 0 && (
           <span className="relative text-[13px]">
             <RowAction onClick={() => { sound.click(); setTab("uncounted"); setJump((n) => n + 1); }}>{tf("لسه ما اتجردش ومش محسوب في القيمة: {n}", { n: uncounted })}</RowAction>
@@ -180,7 +180,7 @@ export default function InventoryPage() {
         </Card>
 
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">هامش الربح التقديري</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("الربح المتوقع لو اتباع كله")}</p>
           <div className="mt-1 flex items-baseline gap-1.5">
             <p className="num text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
               {moneyEGP(expectedProfit)}
@@ -319,7 +319,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
 }) {
   const { tenantTo } = useTenantNav();
   const { toast } = useToast();
-  const { t, tf, named, lang } = useErpText();
+  const { t, en, named, lang } = useErpText();
   const lowStock = useLowStock(wid);
   const { user, can } = useAuth();
   const isManager = Boolean(
@@ -358,7 +358,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
       }),
     onSuccess: (data) => {
       sound.success();
-      toast("success", `تم تحديث حد إعادة الطلب إلى (${bulkReorderVal}) لـ ${data.updated_count} صنف بنجاح`);
+      toast("success", productsText(data.updated_count, "reorder", en));
       stopPicking();
       productsQuery.refetch();
       lowStock.refetch();
@@ -438,7 +438,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
       {(selectedIds.length > 0 || picking) && isManager && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs shadow-sm max-md:sticky max-md:top-16 max-md:z-20 max-md:border-border max-md:bg-card max-md:text-sm max-md:[&_button]:min-h-11">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-primary">{tf("تم تحديد {n} صنف", { n: selectedIds.length })}</span>
+            <span className="font-bold text-primary">{productsText(selectedIds.length, "selected", en)}</span>
             <button
               type="button"
               onClick={stopPicking}

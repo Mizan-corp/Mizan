@@ -98,7 +98,8 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
         <Button variant="outline" disabled={!ticked.length || save.isPending} onClick={() => setConfirmNone(true)}>
           {ticked.length ? tf("مفيش منهم هنا ({n})", { n: ticked.length }) : t("مفيش منهم هنا")}
         </Button>
-        <Button disabled={!written.length || wrong.length > 0 || save.isPending} onClick={() => save.mutate(false)}>
+        <Button disabled={wrong.length > 0 || save.isPending}
+                onClick={() => (written.length ? save.mutate(false) : toast("error", t("اكتب العدد الموجود قدام صنف واحد على الأقل")))}>
           {written.length ? tf("احفظ الجرد ({n})", { n: written.length }) : t("احفظ الجرد")}
         </Button>
       </div>

@@ -31,7 +31,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useBranch } from "@app/components/AppShell";
 import "@activities/general/modules/inventory/inventoryStrings";
 import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
-import { NO_QUANTITY, imageSrc, parseNumber, subcategoriesOf } from "@activities/general/modules/inventory/lib";
+import { NO_QUANTITY, imageSrc, parseNumber, productsText, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { PickMark } from "@activities/general/modules/inventory/components/PickMark";
@@ -103,7 +103,7 @@ export default function ProductsPage() {
   const [labels, setLabels] = useState(false);
   const [importing, setImporting] = useState(false);
   const { L } = useSiteText();
-  const { locale, t, tf, named, lang } = useErpText();
+  const { locale, t, tf, en, named, lang } = useErpText();
   const layout = useRecordForm("product");
   const vat = useVat();
   const missing = missingRequired(layout.data, extra, locale);
@@ -293,7 +293,7 @@ export default function ProductsPage() {
       <InventoryHeader
         title={t("الأصناف")}
         subtitle={status === "active"
-          ? L(`${total} صنف نشط`, total === 1 ? "1 active product" : `${total} active products`)
+          ? productsText(total, "active", en)
           : L(`${total} صنف موقوف`, total === 1 ? "1 inactive product" : `${total} inactive products`)}
         actions={<>
           <ExcelActions list="products" params={{ search: search || undefined, status, category_id: categoryId || undefined, ids: soldNoCost ? soldNoCost.split(",") : undefined }} onImport={() => setImporting(true)}
@@ -331,7 +331,7 @@ export default function ProductsPage() {
       {ticks && (selected.length > 0 || picking) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs shadow-sm max-md:sticky max-md:top-16 max-md:z-20 max-md:border-border max-md:bg-card max-md:text-sm max-md:[&_button]:min-h-11">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-primary">{L(`تم تحديد ${selected.length} صنف`, `${selected.length} selected`)}</span>
+            <span className="font-bold text-primary">{productsText(selected.length, "selected", en)}</span>
             {picking && !allPicked && (
               <button type="button" onClick={() => setSelected(Array.from(new Set([...selected, ...pageIds])))} className="px-2 underline underline-offset-4 md:hidden">
                 {L("اختيار الكل", "Select all")}
