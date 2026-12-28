@@ -19,12 +19,13 @@ import { openStudio } from "./studioLink";
 import { named } from "./WebsiteOrders";
 import { inLang } from "./websiteStrings";
 
-type CardsPolicy = { products: string[]; show_price: boolean; show_image: boolean };
+type CardsPolicy = { show_price: boolean; show_image: boolean };
 type Named = { id: string; name: string | null; name_en?: string | null };
 type Choices = {
   products: {
-    items: Named[];
-    /** Chosen ones the list above doesn't hold: stopped, deleted, or past its first 200. */
+    /** What a visitor sees, by the same query as the shop's page. */
+    shown: Named[];
+    /** Chosen ones that can't be chosen now: stopped, deleted, or past the first 200. */
     unavailable?: (Named & { reason: "inactive" | "missing" | "unlisted" })[];
   };
 };
@@ -56,13 +57,10 @@ export default function WebsitePublishedProducts({ apiBase }: { apiBase: string 
     refetchOnWindowFocus: true,
   });
   const data = query.data;
-  const known = new Map<string, Named>([...(data?.products.items ?? []), ...(data?.products.unavailable ?? [])].map((p) => [p.id, p]));
-  const gone = new Set((data?.products.unavailable ?? []).filter((p) => p.reason !== "unlisted").map((p) => p.id));
   const label = (p: Named) => named(p.name ?? "", p.name_en, lang);
-  const shown = (data?.policy.products ?? []).filter((id) => !gone.has(id));
-  const names = shown.flatMap((id) => known.get(id)?.name ? [known.get(id)!] : []);
+  const shown = data?.products.shown ?? [];
   const stopped = (data?.products.unavailable ?? []).filter((p) => p.reason === "inactive" && p.name);
-  const visible = all ? names : names.slice(0, FIRST);
+  const visible = all ? shown : shown.slice(0, FIRST);
 
   const status = listStatus(query);
   const choose = "h-11 px-4 md:h-9 md:px-3";
@@ -99,10 +97,10 @@ export default function WebsitePublishedProducts({ apiBase }: { apiBase: string 
       >
         <ul className="website-published-products">
           {visible.map((p) => <li key={p.id} dir="auto">{label(p)}</li>)}
-          {names.length > FIRST && (
+          {shown.length > FIRST && (
             <li className="website-published-more">
               <button type="button" aria-expanded={all} onClick={() => setAll(!all)}>
-                {all ? t("اعرض أقل") : tf("شوف الكل ({n})", { n: names.length })}
+                {all ? t("اعرض أقل") : tf("شوف الكل ({n})", { n: shown.length })}
               </button>
             </li>
           )}

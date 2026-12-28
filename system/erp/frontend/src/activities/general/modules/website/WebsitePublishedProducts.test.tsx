@@ -12,7 +12,6 @@ import WebsitePublishedProducts from "./WebsitePublishedProducts";
 
 const CARDS = {
   value: {
-    products: ["p1", "p2"],
     show_price: true,
     show_image: false,
     show_description: true,
@@ -21,11 +20,10 @@ const CARDS = {
 };
 const CHOICES = {
   products: {
-    items: [
+    shown: [
       { id: "p1", name: "عصير ليمون" },
       { id: "p2", name: "تشيز كيك" },
     ],
-    truncated: false,
   },
 };
 
@@ -65,19 +63,27 @@ describe("WebsitePublishedProducts", () => {
   });
 
   it("names a product that stopped being sold, and never shows an id", async () => {
-    stubFetch({ value: { ...CARDS.value, products: ["p1", "p2", "off", "deleted", "far"] } }, { products: { items: CHOICES.products.items, unavailable: [
-      { id: "off", name: "شاشة قديمة", reason: "inactive" }, { id: "deleted", name: null, reason: "missing" }, { id: "far", name: "ياميش", reason: "unlisted" },
+    stubFetch(CARDS, { products: { ...CHOICES.products, unavailable: [
+      { id: "off", name: "شاشة قديمة", reason: "inactive" }, { id: "deleted", name: null, reason: "missing" },
     ] } });
     mount();
-    expect(await screen.findByText(/^3 منتج/)).toBeTruthy();
-    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["عصير ليمون", "تشيز كيك", "ياميش"]);
+    expect(await screen.findByText(/^2 منتج/)).toBeTruthy();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["عصير ليمون", "تشيز كيك"]);
     expect(screen.getByText(/متوقّفة عن البيع/).textContent).toContain("شاشة قديمة");
     expect(document.body.textContent).not.toMatch(/deleted|off/);
   });
 
+  it("counts what a visitor sees, not a product still in the cards' list after it was hidden", async () => {
+    stubFetch({ value: { ...CARDS.value, products: ["p1", "p2", "hidden"] } },
+      { products: { ...CHOICES.products, items: [...CHOICES.products.shown, { id: "hidden", name: "كيك مخفي" }] } });
+    mount();
+    expect(await screen.findByText(/^2 منتج/)).toBeTruthy();
+    expect(screen.queryByText("كيك مخفي")).toBeNull();
+  });
+
   it("shows the first names of a long list, and all of them when asked", async () => {
     const items = Array.from({ length: 48 }, (_, i) => ({ id: `x${i}`, name: `منتج رقم ${i + 1}` }));
-    stubFetch({ value: { ...CARDS.value, products: items.map((p) => p.id) } }, { products: { items } });
+    stubFetch(CARDS, { products: { shown: items } });
     mount();
     const more = await screen.findByRole("button", { name: "شوف الكل (48)" });
     expect(screen.queryByText("منتج رقم 9")).toBeNull();
@@ -88,7 +94,7 @@ describe("WebsitePublishedProducts", () => {
   });
 
   it("shows the empty state, with the same way to choose, when nothing is on the site", async () => {
-    stubFetch({ value: { products: [], show_price: false, show_image: false } });
+    stubFetch({ value: { show_price: false, show_image: false } }, { products: { shown: [] } });
     mount();
     expect(await screen.findByText("لسه مفيش منتجات على موقعك")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "اختار المنتجات" })).toHaveLength(1);
