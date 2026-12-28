@@ -13,7 +13,13 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.core.pagination import Page
-from app.activities.general.modules.inventory.models.product import Category, Product, ProductBarcode, Subcategory
+from app.activities.general.modules.inventory.models.product import (
+    Category,
+    Product,
+    ProductBarcode,
+    Subcategory,
+    category_photo_owner,
+)
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.schemas.product import (
@@ -152,7 +158,36 @@ async def delete_category(db: AsyncSession, cat_id: uuid.UUID) -> None:
     await db.execute(sqlt(
         "UPDATE products SET category_id = NULL WHERE tenant_id = :tid AND category_id = :id AND is_active = false"
     ), {"tid": bound_tenant_id(), "id": cat_id})
+    from app.framework import files
+
+    await files.remove(db, kind="product_image", owner_id=category_photo_owner(cat_id))
     await db.delete(cat)
+    await db.commit()
+
+
+async def _category(db: AsyncSession, cat_id: uuid.UUID) -> Category:
+    cat = (await db.execute(select(Category).where(Category.id == cat_id))).scalar_one_or_none()
+    if not cat:
+        raise NotFoundError(CATEGORY_NOT_FOUND)
+    return cat
+
+
+async def upload_category_image(db: AsyncSession, cat_id: uuid.UUID, content: bytes, filename: str,
+                                content_type: str) -> Category:
+    """The photo a category shows on the site, in place of one of its products' (storefront/rows.py)."""
+    cat = await _category(db, cat_id)
+    cat.image_url = await _store_photo(db, content, category_photo_owner(cat_id), filename, content_type)
+    await db.commit()
+    await db.refresh(cat)
+    return cat
+
+
+async def remove_category_image(db: AsyncSession, cat_id: uuid.UUID) -> None:
+    from app.framework import files
+
+    cat = await _category(db, cat_id)
+    await files.remove(db, kind="product_image", owner_id=category_photo_owner(cat_id))
+    cat.image_url = None
     await db.commit()
 
 
@@ -851,6 +886,21 @@ ALLOWED_IMAGE_TYPES = set(IMAGE_EXTENSIONS)
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
 
 
+async def _store_photo(db: AsyncSession, content: bytes, owner: str, filename: str, content_type: str) -> str:
+    """Store a product's or a category's photo and the widths the site's pages offer; returns its address."""
+    from app.framework import files
+    from app.platform.site.photos import widths_for_upload
+
+    # The stored address ends in the extension of the file's type, not of its name: the website
+    # card only serves product images whose address ends in an image extension, and phones and
+    # browsers name files as they like ("camera", "photo.jfif").
+    stem = os.path.splitext((filename or "").replace("\\", "/").split("/")[-1])[0] or "img"
+    url = await files.store(db, content, kind="product_image", owner_id=owner,
+                            filename=stem + IMAGE_EXTENSIONS[content_type], content_type=content_type)
+    await widths_for_upload(db, url, content, filename)
+    return url
+
+
 async def upload_product_image(
     db: AsyncSession,
     product_id: uuid.UUID,
@@ -868,17 +918,7 @@ async def upload_product_image(
     if not p:
         raise NotFoundError(PRODUCT_NOT_FOUND)
 
-    from app.framework import files
-
-    # The stored address ends in the extension of the file's type, not of its name: the website
-    # card only serves product images whose address ends in an image extension, and phones and
-    # browsers name files as they like ("camera", "photo.jfif").
-    stem = os.path.splitext((filename or "").replace("\\", "/").split("/")[-1])[0] or "img"
-    p.image_url = await files.store(db, file_content, kind="product_image", owner_id=str(product_id),
-                                    filename=stem + IMAGE_EXTENSIONS[content_type], content_type=content_type)
-    from app.platform.site.photos import widths_for_upload
-
-    await widths_for_upload(db, p.image_url, file_content, filename)  # the widths the site's pages offer
+    p.image_url = await _store_photo(db, file_content, str(product_id), filename, content_type)
     await db.commit()
     return p.image_url
 

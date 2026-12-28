@@ -290,6 +290,12 @@ addErpStrings({
   // Categories
   "حُفظ التعديل": "Changes saved",
   "أُضيف التصنيف": "Category added",
+  "حُفظ التصنيف، لكن صورته لم تتغيّر: {error}": "The category was saved, but its photo did not change: {error}",
+  "صورة التصنيف في الموقع (اختياري)": "The category’s photo on the site (optional)",
+  "تُرفع الصورة مع حفظ التصنيف.": "The photo uploads when the category is saved.",
+  "من غيرها تظهر صورة أحدث صنف له صورة، فإن لم توجد ظهرت أيقونة. JPEG أو PNG أو WebP حتى 5 ميجابايت.":
+    "Without one, the newest product that has a photo lends its own; if none has, an icon shows. JPEG, PNG or WebP up to 5 MB.",
+  "إزالة الصورة": "Remove the photo",
   "أُضيف التصنيف الفرعي": "Subcategory added",
   "حُذف": "Deleted",
   "تُرتَّب الأصناف في تصنيفات فرعية داخل تصنيفات رئيسية؛ يُحذف التصنيف إذا لم يرتبط به صنف نشط":
