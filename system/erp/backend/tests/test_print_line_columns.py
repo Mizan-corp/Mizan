@@ -137,8 +137,8 @@ async def test_each_value_stands_under_its_heading_with_and_without_a_discount()
         assert (reduced["الكمية"], reduced["السعر"], reduced["الخصم"], reduced["الإجمالي"]) == ("3 زجاجة", "30.00", "−15.00", "75.00"), name
 
     plain, reduced = line_of(pages["purchase"], PLAIN), line_of(pages["purchase"], REDUCED)  # orders have no line discount
-    assert (plain["الكمية"], plain["سعر الوحدة"], plain["الإجمالي"]) == ("1.25 كجم", "40.00 ج.م", "50.00 ج.م")
-    assert (reduced["الكمية"], reduced["سعر الوحدة"], reduced["الإجمالي"]) == ("3 زجاجة", "25.00 ج.م", "75.00 ج.م")
+    assert (plain["الكمية"], plain["سعر الشراء"], plain["الإجمالي"]) == ("1.25 كجم", "40.00", "50.00")
+    assert (reduced["الكمية"], reduced["سعر الشراء"], reduced["الإجمالي"]) == ("3 زجاجة", "25.00", "75.00")
     # The shift's sheet also lists the scenario's own sale of 3.
     assert {r["الكمية"] for r in lines(pages["shift"]) if r["اسم الصنف / البيان"].startswith(PLAIN)} >= {"1.25", "3"}
 

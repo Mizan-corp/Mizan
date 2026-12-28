@@ -1,8 +1,9 @@
 # printing
 
 What every printed document shares, and the ones that haven't moved to their module yet (/print/… and
-/print/pdf/…: `router.py` re-exports `routes/`: purchases, shifts, inventory, dispatch, archive).
-A module builds and serves its own documents (sales: `services/invoices.py`, `receipts.py`). The template engine and paper profiles: `engine.py`,
+/print/pdf/…: `router.py` re-exports `routes/`: shifts, inventory, dispatch, archive).
+A module builds and serves its own documents (sales: `services/invoices.py`, `receipts.py`; purchases: `printing.py`).
+The template engine and paper profiles: `engine.py`,
 `config.json`.
 
 ## Opening a document
@@ -18,7 +19,7 @@ Each document needs its permission and a branch the user works in (a manager, `s
 |---|---|---|
 | `/sales/{id}/document` (sales; also `/print/sale/{id}`) | `sales`, `pos` or `accounting:view` | the sale's |
 | `/sales/{id}/receipt` (sales; also `/print/receipt/{id}`) | as the sale's document | the sale's |
-| `/print/purchase/{id}` | `purchases` | the order's |
+| `/purchases/{id}/document` (purchases; also `/print/purchase/{id}`) | `purchases` | the order's |
 | `/print/shift/{id}` | the shift's own cashier, or a manager / `supervise` | the shift's |
 | `/print/dispatch/{doc_number}` | `operations` or `inventory` | a branch the goods left or reached |
 | `/print/handover/{doc_number}` | one of the two cashiers, or a manager / `supervise` | the shift's |
