@@ -138,6 +138,7 @@ describe("Products in English", () => {
     await mount("en");
     fireEvent.click(screen.getAllByRole("button", { name: /New product/ })[0]);
     const dialog = await screen.findByRole("dialog", { name: "New product" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Other details" }));
     await within(dialog).findByText("Basic details");
     await settled();
     expect(within(dialog).getByText("More details")).toBeTruthy();
@@ -188,6 +189,7 @@ describe("Products in English", () => {
     expect(screen.queryByText("Arousa tea")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /صنف جديد/ })[0]);
     const dialog = await screen.findByRole("dialog", { name: "صنف جديد" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "تفاصيل أكتر" }));
     await within(dialog).findByText("البيانات الأساسية");
     expect(within(dialog).getByLabelText(/^سعر التجزئة/)).toBeTruthy();
     expect((within(dialog).getByLabelText("الوحدة") as HTMLInputElement).value).toBe("قطعة");

@@ -70,6 +70,7 @@ describe("the product form's website part", () => {
     state.put.mockResolvedValue([]);
     mount();
     fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "تفاصيل أكتر" }));
     await waitFor(() => expect(document.getElementById("f-product-name")).toBeTruthy());
     fireEvent.change(document.getElementById("f-product-name")!, { target: { value: "لابتوب ديل" } });
     fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "18500" } });
@@ -96,6 +97,7 @@ describe("the product form's website part", () => {
     state.post.mockResolvedValue({ id: NEW });
     mount();
     fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "تفاصيل أكتر" }));
     await waitFor(() => expect(document.getElementById("f-product-opening_qty")).toBeTruthy());
     fireEvent.change(document.getElementById("f-product-name")!, { target: { value: "كابل" } });
     fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "50" } });
@@ -113,6 +115,7 @@ describe("the product form's website part", () => {
     expect(state.post.mock.calls[0][1]).not.toHaveProperty("opening_qty");
 
     fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "تفاصيل أكتر" }));
     await waitFor(() => expect(qty()).toBeTruthy());
     fireEvent.change(document.getElementById("f-product-name")!, { target: { value: "شاحن" } });
     fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "50" } });
@@ -129,6 +132,7 @@ describe("the product form's website part", () => {
       : Promise.resolve({ id: NEW }));
     mount();
     fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "تفاصيل أكتر" }));
     await screen.findByRole("option", { name: "Lenovo" });
     fireEvent.change(document.getElementById("f-product-brand_id")!, { target: { value: "__new__" } });
     fireEvent.change(await screen.findByPlaceholderText("اسم الماركة"), { target: { value: "Dell" } });
@@ -168,6 +172,7 @@ describe("the product's description in two languages (E1-06)", () => {
     state.put.mockResolvedValue([]);
     mount();
     fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "تفاصيل أكتر" }));
     await waitFor(() => expect(document.getElementById("f-product-name")).toBeTruthy());
     fireEvent.change(document.getElementById("f-product-name")!, { target: { value: "لابتوب ديل" } });
     fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "18500" } });

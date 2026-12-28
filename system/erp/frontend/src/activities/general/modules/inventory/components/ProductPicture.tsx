@@ -71,11 +71,11 @@ export function ProductPictureField({ id, current, file, onFile, name }: {
                  if (!why) onFile(f);
                }} />
         <div className="flex flex-wrap gap-2">
-          <Button id={id} type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+          <Button id={id} type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={() => input.current?.click()}>
             <ImagePlus className="size-4" /> {src ? t("تغيير الصورة") : t("رفع صورة")}
           </Button>
           {file && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => { onFile(null); setProblem(null); }}>
+            <Button type="button" variant="ghost" size="sm" className="max-sm:h-11" onClick={() => { onFile(null); setProblem(null); }}>
               <X className="size-4" /> {t("إلغاء الاختيار")}
             </Button>
           )}
