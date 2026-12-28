@@ -133,7 +133,7 @@ function accountState(c: Customer): { word: string; tone: "destructive" | "due" 
 
 export default function CustomersPage() {
   const words = useErpText();
-  const { t, tf, lang } = words;
+  const { t, tf, lang, locale } = words;
   const qc = useQueryClient();
   const { toast } = useToast();
   const can = useAuth((s) => s.can);
@@ -151,7 +151,7 @@ export default function CustomersPage() {
   const [form, setForm] = useState(emptyForm);
   const [extra, setExtra] = useState<ExtraValues>({});
   const layout = useRecordForm("customer");
-  const missing = missingRequired(layout.data, extra);
+  const missing = missingRequired(layout.data, extra, locale);
   const [ledgerFor, setLedgerFor] = useState<Customer | null>(null);
   const [ledgerPage, setLedgerPage] = useState(1);
   const [payFor, setPayFor] = useState<Customer | null>(null);
@@ -229,7 +229,7 @@ export default function CustomersPage() {
     },
     onSuccess: () => {
       sound.success();
-      toast("success", formFor === "new" ? "أُضيف العميل" : "حُفظت بيانات العميل");
+      toast("success", formFor === "new" ? t("أُضيف العميل") : t("حُفظت بيانات العميل"));
       setFormFor(null);
       refreshCustomers();
     },
@@ -262,7 +262,7 @@ export default function CustomersPage() {
     mutationFn: () => api.put(`/customers/${balanceFor!.id}/balance`, { balance: D(newBalance || "0").toFixed(2), note: balanceNote || null }),
     onSuccess: () => {
       sound.success();
-      toast("success", "سُجّلت تسوية الرصيد");
+      toast("success", t("سُجّلت تسوية الرصيد"));
       setBalanceFor(null);
       qc.invalidateQueries({ queryKey: ["customer-ledger"] });
       refreshCustomers();
@@ -274,7 +274,7 @@ export default function CustomersPage() {
     mutationFn: (c: Customer) => api.post(`/customers/${c.id}/${c.is_active ? "deactivate" : "activate"}`),
     onSuccess: (_d, c) => {
       sound.success();
-      toast("success", c.is_active ? "تم إيقاف العميل" : "تمت إعادة تفعيل العميل");
+      toast("success", c.is_active ? t("تم إيقاف العميل") : t("تمت إعادة تفعيل العميل"));
       refreshCustomers();
     },
     onError: (e) => {
@@ -287,7 +287,7 @@ export default function CustomersPage() {
     mutationFn: (c: Customer) => api.del(`/customers/${c.id}`),
     onSuccess: () => {
       sound.success();
-      toast("success", "حُذف العميل");
+      toast("success", t("حُذف العميل"));
       setRemoving(null);
       refreshCustomers();
     },
@@ -396,14 +396,14 @@ export default function CustomersPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="العملاء"
+        title={t("العملاء")}
         actions={can("customers") && (
           <>
             <ExcelActions list="customers" params={{ search, include_inactive: String(showInactive), inactive_with_balance: String(inactiveOwing) }}
                           onImport={() => setImporting(true)} />
             <Button onClick={() => openForm("new")} className="font-semibold">
               <Plus className="size-4" />
-              عميل جديد
+              {t("عميل جديد")}
             </Button>
           </>
         )}
@@ -411,31 +411,31 @@ export default function CustomersPage() {
       <ImportDialog open={importing} onClose={() => setImporting(false)} path="/customers/import" entity="customers"
                     noun={["العملاء", "Customers"]} onImported={refreshCustomers} />
 
-      <ListSummary figures={[{ label: "إجمالي المديونيات", value: s ? <Money value={Number(s.total_due)} /> : "—" }]}
-                   note={s && <>
-                     <Num value={s.debtors} /> عليهم فلوس من <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /> عميل
-                     {s.over_limit > 0 && <> · <Num value={s.over_limit} /> فوق الحد المسموح</>}
-                   </>} />
+      <ListSummary figures={[{ label: t("إجمالي المديونيات"), value: s ? <Money value={Number(s.total_due)} /> : "—" }]}
+                   notes={s && [
+                     <><Num value={s.debtors} /> {t("عليهم فلوس من")} <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /> {t("عميل")}</>,
+                     s.over_limit > 0 && <><Num value={s.over_limit} /> {t("فوق الحد المسموح")}</>,
+                   ]} />
       <div className="hidden gap-4 md:grid md:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="إجمالي المديونيات" hint="مستحقات آجلة لدى العملاء" icon={Wallet}
+        <StatCard label={t("إجمالي المديونيات")} hint={t("مستحقات آجلة لدى العملاء")} icon={Wallet}
                   value={s ? <Money value={Number(s.total_due)} className={D(s.total_due).gt(0) ? "text-destructive-ink" : ""} /> : "—"} />
-        <StatCard label="العملاء المدينون" hint="عليهم أرصدة قائمة للدفع" icon={HandCoins}
+        <StatCard label={t("العملاء المدينون")} hint={t("عليهم أرصدة قائمة للدفع")} icon={HandCoins}
                   value={s ? <>
                     <Num value={s.debtors} />{" "}
-                    <span className="text-xs font-normal text-muted-foreground">من أصل <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /></span>
+                    <span className="text-xs font-normal text-muted-foreground">{t("من أصل")} <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /></span>
                   </> : "—"} />
-        <StatCard label="تجاوز الحد الائتماني" hint="تخطوا سقف الائتمان المسموح" icon={ShieldAlert}
+        <StatCard label={t("تجاوز الحد الائتماني")} hint={t("تخطوا سقف الائتمان المسموح")} icon={ShieldAlert}
                   tone={s?.over_limit ? "warning" : "default"} value={s ? <Num value={s.over_limit} /> : "—"} />
-        <StatCard label="العملاء المسجلون" hint={showInactive ? "مع الموقوفين" : "النشطون فقط"} icon={Users}
+        <StatCard label={t("العملاء المسجلون")} hint={t(showInactive ? "مع الموقوفين" : "النشطون فقط")} icon={Users}
                   value={s ? <Num value={s.total} /> : "—"} />
       </div>
 
       <ListFilters active={showInactive ? 1 : 0}
                    search={<SearchField value={searchInput} onChange={(v) => { setSearchInput(v.slice(0, 128)); setPage(1); }}
-                                        placeholder="اسم العميل أو رقم الهاتف" />}>
+                                        placeholder={t("اسم العميل أو رقم الهاتف")} />}>
         <label className="col-span-2 flex items-center gap-2 text-sm text-muted-foreground max-md:min-h-11 md:h-9">
           <input type="checkbox" className="size-4 max-md:size-5" checked={showInactive} onChange={(e) => { setShowInactive(e.target.checked); setPage(1); }} />
-          إظهار العملاء الموقوفين
+          {t("إظهار العملاء الموقوفين")}
         </label>
       </ListFilters>
       {s && (
@@ -444,18 +444,18 @@ export default function CustomersPage() {
       )}
 
       {list.isLoading ? (
-        <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
+        <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
           {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-lg" />)}
         </div>
       ) : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : customers.length === 0 ? (
-        search || inactiveOwing ? <Empty text="لا يوجد عملاء مطابقون" hint="جرّب البحث بكلمة أخرى" /> : (
-          <Empty text="لسه مفيش عملاء" hint="ضيف أول عميل، أو هات عملاءك كلهم من ملف Excel."
+        search || inactiveOwing ? <Empty text={t("لا يوجد عملاء مطابقون")} hint={t("جرّب البحث بكلمة أخرى")} /> : (
+          <Empty text={t("لسه مفيش عملاء")} hint={t("ضيف أول عميل، أو هات عملاءك كلهم من ملف Excel.")}
             action={can("customers") && (
               <div className="flex flex-wrap justify-center gap-2">
-                <Button onClick={() => openForm("new")}><Plus className="size-4" /> ضيف أول عميل</Button>
-                <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet className="size-4" /> استيراد من Excel</Button>
+                <Button onClick={() => openForm("new")}><Plus className="size-4" /> {t("ضيف أول عميل")}</Button>
+                <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet className="size-4" /> {t("استيراد من Excel")}</Button>
               </div>
             )} />
         )
@@ -465,32 +465,32 @@ export default function CustomersPage() {
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                  <TableHead className="p-3 text-start">العميل</TableHead>
-                  <TableHead className="p-3 text-start">الهاتف</TableHead>
-                  <TableHead className="p-3 text-start">الرصيد القائم</TableHead>
-                  <TableHead className="p-3 text-start">الحد الائتماني</TableHead>
-                  <TableHead className="p-3 text-center">حالة الائتمان</TableHead>
-                  <TableHead className="p-3 text-end">الإجراءات</TableHead>
+                  <TableHead className="p-3 text-start"><span className="block min-w-36">{t("العميل")}</span></TableHead>
+                  <TableHead className="p-3 text-start">{t("الهاتف")}</TableHead>
+                  <TableHead className="p-3 text-start">{t("الرصيد القائم")}</TableHead>
+                  <TableHead className="p-3 text-start">{t("الحد الائتماني")}</TableHead>
+                  <TableHead className="p-3 text-center">{t("حالة الائتمان")}</TableHead>
+                  <TableHead className="p-3 text-end">{t("الإجراءات")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {customers.map((c) => (
                   <TableRow key={c.id} className="border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0">
-                    <TableCell className="p-3 font-semibold text-foreground">
-                      <span className="flex items-center gap-2"><bdi lang={lang(c.name)}>{c.name}</bdi><SampleTag show={c.is_demo} />{stopped(c)}</span>
+                    <TableCell className="w-full max-w-0 p-3 font-semibold text-foreground">
+                      <span className="flex items-center gap-2"><bdi lang={lang(c.name)} title={c.name} className="min-w-0 truncate">{c.name}</bdi><SampleTag show={c.is_demo} />{stopped(c)}</span>
                     </TableCell>
                     <TableCell className="p-3 text-muted-foreground"><Num value={c.phone ?? "—"} /></TableCell>
                     <TableCell className="p-3 font-bold">{balance(c)}</TableCell>
-                    <TableCell className="p-3 text-muted-foreground">{c.credit_limit ? <Money value={Number(c.credit_limit)} /> : "غير محدد"}</TableCell>
+                    <TableCell className="p-3 text-muted-foreground">{c.credit_limit ? <Money value={Number(c.credit_limit)} /> : t("غير محدد")}</TableCell>
                     <TableCell className="p-3 text-center">{state(c)}</TableCell>
                     <TableCell className="p-3 text-end">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground" onClick={() => openLedger(c)}>
-                          <FileText className="size-3.5" /> كشف حساب
+                          <FileText className="size-3.5" /> {t("كشف حساب")}
                         </Button>
                         {canPay(c) && (
                           <Button size="sm" variant={owes(c) ? "default" : "outline"} className="h-8 gap-1.5 px-2.5 text-xs font-semibold" onClick={() => openPay(c)}>
-                            <HandCoins className="size-3.5" /> {owes(c) ? "تحصيل دفعة" : "دفعة مقدمة"}
+                            <HandCoins className="size-3.5" /> {t(owes(c) ? "تحصيل دفعة" : "دفعة مقدمة")}
                           </Button>
                         )}
                         {rowMenu(c)}
@@ -524,7 +524,7 @@ export default function CustomersPage() {
       )}
 
       {/* Create / edit */}
-      <Modal open={!!formFor} onClose={() => setFormFor(null)} title={formFor === "new" ? "إضافة عميل جديد" : "تعديل بيانات العميل"}>
+      <Modal open={!!formFor} onClose={() => setFormFor(null)} title={formFor === "new" ? t("إضافة عميل جديد") : t("تعديل بيانات العميل")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -542,14 +542,14 @@ export default function CustomersPage() {
               name: (
                 <Input id="f-customer-name" autoFocus maxLength={128} value={form.name}
                        onChange={(e) => setForm({ ...form, name: e.target.value })}
-                       placeholder="مثال: شركة النصر للمقاولات أو الأستاذ محمد علي" required />
+                       placeholder={t("مثال: شركة النصر للمقاولات أو الأستاذ محمد علي")} required />
               ),
               phone: (
                 <Input id="f-customer-phone" className="num text-xs" dir="ltr" maxLength={32} placeholder="01012345678" value={form.phone}
                        onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               ),
               credit_limit: (
-                <Input id="f-customer-credit_limit" className="num text-xs" inputMode="decimal" placeholder={formFor === "new" ? "فارغ: الحد الافتراضي للمنشأة" : "فارغ: بلا حد"} value={form.credit_limit}
+                <Input id="f-customer-credit_limit" className="num text-xs" inputMode="decimal" placeholder={formFor === "new" ? t("فارغ: الحد الافتراضي للمنشأة") : t("فارغ: بلا حد")} value={form.credit_limit}
                        onChange={(e) => setForm({ ...form, credit_limit: e.target.value })} />
               ),
               email: (
@@ -563,39 +563,38 @@ export default function CustomersPage() {
               address: <Input id="f-customer-address" maxLength={500} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />,
             }}
           />
-          {missing.length > 0 && <p className="text-xs text-muted-foreground">حقول مطلوبة: {missing.join("، ")}</p>}
+          {missing.length > 0 && <p className="text-xs text-muted-foreground">{tf("حقول مطلوبة: {fields}", { fields: missing.join(t("، ")) })}</p>}
           {formFor === "new" && manageMoney && (
-            <p className="text-[11px] text-muted-foreground">لو عليه رصيد قديم قبل ميزان، يُسجَّل بعد الحفظ من زر «تسوية الرصيد».</p>
+            <p className="text-[11px] text-muted-foreground">{t("لو عليه رصيد قديم قبل ميزان، يُسجَّل بعد الحفظ من زر «تسوية الرصيد».")}</p>
           )}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
           <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || missing.length > 0}>
-            {save.isPending ? <Spinner /> : "حفظ"}
+            {save.isPending ? <Spinner /> : t("حفظ")}
           </Button>
         </form>
       </Modal>
 
       {/* Opening balance or correction */}
-      <Modal open={!!balanceFor} onClose={() => setBalanceFor(null)} title={`تسوية رصيد — ${balanceFor?.name ?? ""}`}>
+      <Modal open={!!balanceFor} onClose={() => setBalanceFor(null)} title={tf("تسوية رصيد — {name}", { name: balanceFor?.name ?? "" })}>
         <form className="flex flex-col gap-4"
               onSubmit={(e) => { e.preventDefault(); if (!setBalance.isPending && newBalance !== "") setBalance.mutate(); }}>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            أدخل الرصيد الصحيح للعميل. يُسجَّل الفرق تسويةً (أو «رصيد قديم قبل ميزان» لعميل بلا حركات) ويظهر في كشف الحساب، ولا يُستبدل الرصيد
-            دون أثر. تخفيض الرصيد إعدام لدين.
+            {t("أدخل الرصيد الصحيح للعميل. يُسجَّل الفرق تسويةً (أو «رصيد قديم قبل ميزان» لعميل بلا حركات) ويظهر في كشف الحساب، ولا يُستبدل الرصيد دون أثر. تخفيض الرصيد إعدام لدين.")}
           </p>
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
-            الرصيد الحالي: <strong><Money value={Number(balanceFor?.balance ?? 0)} /></strong>
+            {t("الرصيد الحالي:")} <strong><Money value={Number(balanceFor?.balance ?? 0)} /></strong>
           </div>
           <div>
-            <label htmlFor="new-balance" className="mb-1.5 block text-xs font-semibold">الرصيد الصحيح (ج.م) *</label>
+            <label htmlFor="new-balance" className="mb-1.5 block text-xs font-semibold">{t("الرصيد الصحيح (ج.م) *")}</label>
             <Input id="new-balance" className="num text-lg font-bold" inputMode="decimal" value={newBalance} onChange={(e) => setNewBalance(e.target.value)} />
           </div>
           <div>
-            <label htmlFor="balance-note" className="mb-1.5 block text-xs font-semibold">السبب</label>
+            <label htmlFor="balance-note" className="mb-1.5 block text-xs font-semibold">{t("السبب")}</label>
             <Input id="balance-note" maxLength={500} value={balanceNote} onChange={(e) => setBalanceNote(e.target.value)} />
           </div>
           {setBalance.isError && <ErrorBox message={(setBalance.error as Error).message} />}
           <Button type="submit" className="w-full h-10 font-bold" disabled={setBalance.isPending || newBalance === ""}>
-            {setBalance.isPending ? <Spinner /> : "تسجيل التسوية"}
+            {setBalance.isPending ? <Spinner /> : t("تسجيل التسوية")}
           </Button>
         </form>
       </Modal>
@@ -744,7 +743,7 @@ export default function CustomersPage() {
       </Modal>
 
       {/* Reverse a receipt into a safe or wallet */}
-      <Modal open={!!reversing} onClose={() => setReversing(null)} title={t("عكس دفعة")}>
+      <Modal open={!!reversing} onClose={() => setReversing(null)} title={words.en ? "Reverse a payment" : "عكس دفعة"}>
         <form className="flex flex-col gap-4"
               onSubmit={(e) => { e.preventDefault(); if (!reverse.isPending && reverseReason.trim().length >= 3) reverse.mutate(); }}>
           <p className="text-xs text-muted-foreground leading-relaxed">
@@ -766,9 +765,9 @@ export default function CustomersPage() {
         open={!!removing}
         onClose={() => setRemoving(null)}
         onConfirm={() => removing && remove.mutate(removing)}
-        title={`حذف ${removing?.name ?? ""}`}
-        message="يُحذف العميل فقط إذا لم تكن له أي حركة. العميل الذي له حركات يُوقف بدلاً من حذفه."
-        confirmLabel="حذف"
+        title={tf("حذف {name}", { name: removing?.name ?? "" })}
+        message={t("يُحذف العميل فقط إذا لم تكن له أي حركة. العميل الذي له حركات يُوقف بدلاً من حذفه.")}
+        confirmLabel={t("حذف")}
       />
     </div>
   );
