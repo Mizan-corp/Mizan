@@ -1,10 +1,10 @@
 {
   "/": {
-    "hash": "66db15298baeca49",
+    "hash": "4cffe8a0cb9a56ec",
     "date": "2026-12-28"
   },
   "/about": {
-    "hash": "1dcdda53ebfef6e1",
+    "hash": "89414724ebbe456f",
     "date": "2026-12-28"
   },
   "/blog": {
@@ -36,11 +36,11 @@
     "date": "2026-12-28"
   },
   "/docs/admin/data-import-export": {
-    "hash": "2c13741616dc1a50",
+    "hash": "b20d4a8301fe41db",
     "date": "2026-12-28"
   },
   "/docs/admin/developer-modules": {
-    "hash": "4b1510c33555cc90",
+    "hash": "f0e3cf6ab10943f6",
     "date": "2026-12-28"
   },
   "/docs/admin/module-config": {
@@ -56,7 +56,7 @@
     "date": "2026-12-28"
   },
   "/docs/admin/users-permissions": {
-    "hash": "7c388457d86676f1",
+    "hash": "ad467ffa705ad775",
     "date": "2026-12-28"
   },
   "/docs/company-settings": {
@@ -104,7 +104,7 @@
     "date": "2026-12-28"
   },
   "/docs/modules/accounting": {
-    "hash": "664dc03cad2a20c8",
+    "hash": "72c26ae9c888e24c",
     "date": "2026-12-28"
   },
   "/docs/modules/hr": {
@@ -136,7 +136,7 @@
     "date": "2026-12-28"
   },
   "/docs/overview": {
-    "hash": "3466e15849792fd3",
+    "hash": "e7cdad11a879dc38",
     "date": "2026-12-28"
   },
   "/docs/search-filters": {
@@ -160,19 +160,19 @@
     "date": "2026-12-28"
   },
   "/docs/users-roles": {
-    "hash": "bdbe2ab8f47ec495",
+    "hash": "a5d328d2dec21ae5",
     "date": "2026-12-28"
   },
   "/docs/workspace-setup": {
-    "hash": "fcc37c14fbe46078",
+    "hash": "f30263e408439f87",
     "date": "2026-12-28"
   },
   "/en": {
-    "hash": "32a6d2946678eeee",
+    "hash": "dc44b1a6a87eb25a",
     "date": "2026-12-28"
   },
   "/en/about": {
-    "hash": "1b0fb997baffc642",
+    "hash": "69c0dd68c22913b2",
     "date": "2026-12-28"
   },
   "/en/contact": {
@@ -188,7 +188,7 @@
     "date": "2026-12-28"
   },
   "/en/features/inventory": {
-    "hash": "3dc87ad429b1c0bc",
+    "hash": "a5d65565a89a0792",
     "date": "2026-12-28"
   },
   "/en/industries": {
@@ -200,7 +200,7 @@
     "date": "2026-12-28"
   },
   "/en/pricing": {
-    "hash": "343e31b606a34076",
+    "hash": "00078c041b5230c1",
     "date": "2026-12-28"
   },
   "/en/privacy": {
@@ -208,7 +208,7 @@
     "date": "2026-12-28"
   },
   "/en/product": {
-    "hash": "a61481709d33f499",
+    "hash": "6ebb0df19fcfc6db",
     "date": "2026-12-28"
   },
   "/en/refund-policy": {
@@ -224,7 +224,7 @@
     "date": "2026-12-28"
   },
   "/features/inventory": {
-    "hash": "1b948b5c840bca1c",
+    "hash": "2125994d1cbe4b57",
     "date": "2026-12-28"
   },
   "/industries": {
@@ -236,7 +236,7 @@
     "date": "2026-12-28"
   },
   "/pricing": {
-    "hash": "a04a6521cd542251",
+    "hash": "8c5041811de82c0b",
     "date": "2026-12-28"
   },
   "/privacy": {
@@ -244,7 +244,7 @@
     "date": "2026-12-28"
   },
   "/product": {
-    "hash": "971a90523cb4b130",
+    "hash": "2e68a3fa4d7a5603",
     "date": "2026-12-28"
   },
   "/refund-policy": {
