@@ -12,6 +12,7 @@
  */
 import Decimal from "decimal.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
@@ -401,6 +402,8 @@ export default function PosPage() {
 
   function editQty(productId: string) {
     setSelectedId(productId);
+    // A discount being typed is kept first: its box is where the quantity goes back to.
+    flushSync(() => (document.activeElement as HTMLElement | null)?.blur());
     document.getElementById(quantityFieldId(productId))?.focus();
   }
 
@@ -1118,12 +1121,12 @@ export default function PosPage() {
                         key={i.product.id}
                         aria-current={selected ? "true" : undefined}
                         onClick={() => setSelectedId(i.product.id)}
-                        className={`group -mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-2 text-xs transition-colors ${selected ? "bg-primary/6 ring-1 ring-primary/25" : ""}`}
+                        className={`group/line -mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-2 text-xs transition-colors ${selected ? "bg-primary/6 ring-1 ring-primary/25" : ""}`}
                       >
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-bold text-foreground">{i.product.name}</p>
                           {pharmacy && <DrugInfo product={i.product} compact />}
-                          <div className="flex items-center gap-2 mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 font-mono text-[11px] text-muted-foreground">
                             {override && pricing === i.product.id ? (
                               <input
                                 autoFocus
@@ -1175,9 +1178,9 @@ export default function PosPage() {
                           </div>
                         </div>
 
-                        {/* Quantity Stepper & Line Total */}
-                        <div className="flex items-center gap-2">
-                          <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5">
+                        {/* Quantity Stepper & Line Total. The stepper makes room for the line's discount box. */}
+                        <div className="flex shrink-0 items-center gap-2">
+                          <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5 group-has-[[data-discount-kind]]/line:hidden">
                             <button
                               type="button"
                               onClick={() => setQty(i.product, stepQty(i.qty, -1))}
