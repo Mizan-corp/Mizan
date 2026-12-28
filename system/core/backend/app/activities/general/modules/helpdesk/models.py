@@ -9,7 +9,7 @@ from app.db.base import Base
 from app.platform.tenancy.context import TenantScoped
 
 class HelpdeskOffering(TenantScoped, Base):
-    # Mirrors the tracked migration contract (migrations/001_offerings.sql) exactly:
+    # Mirrors the tracked migration contract (db/sql/helpdesk_offerings.sql) exactly:
     # create_all boot output must verify-and-adopt against it.
     __tablename__ = "helpdesk_offerings"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
+const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), correctCustomer: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => (p === "repairs:manage" ? state.manage : p === "repairs:price" ? state.price : true) }),
@@ -13,9 +13,11 @@ vi.mock("@/stores/auth", () => ({
 vi.mock("../api", () => ({ createRepairsClient: () => state }));
 
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
-import { setUILang } from "@app/platform/site/studio/uiStrings";
+import { useI18nStore } from "@/i18n";
+import { getUILang } from "@app/platform/site/studio/uiStrings";
 import TicketPage from "./TicketPage";
 
+const EGYPT = { cc: "20", trunk: "0", length: 10, starts: ["10", "11", "12", "15"], wrong: { ar: "اكتب رقم التليفون كامل، زي 01012345678.", en: "Enter the whole phone number, like 01012345678." } };
 const ITEM = {
   id: "t1", tracking_code: "MNT-7K3Q9X2M", customer_name: "Sara Ali", customer_phone: "01001234567", device_label: "Lenovo IdeaPad 3",
   fault: "Broken screen", stage: "waiting_parts", step: 2, step_key: "waiting_parts", public_note: "The screen arrives Sunday", internal_note: "Ordered",
@@ -47,11 +49,12 @@ beforeEach(() => {
   state.messages.mockResolvedValue(MESSAGES);
   state.history.mockResolvedValue({ items: [{ from: "received", to: "waiting_parts", name: "x", name_en: null, public_note: null, internal_note: null, user_name: "Omar", at: ITEM.updated_at }] });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); setUILang("ar"); document.documentElement.lang = "ar"; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
 
 describe("a repair ticket's page", () => {
   it("shows the ticket, its fields, notes and moves, all in English on an English screen", async () => {
-    setUILang("en");
+    useI18nStore.setState({ locale: "en" }); // the Studio was last used in Arabic
+    expect(getUILang()).toBe("ar");
     document.documentElement.lang = "en"; // the ERP sets both from its locale
     open();
     await screen.findByRole("heading", { name: "Lenovo IdeaPad 3" });
@@ -188,7 +191,8 @@ describe("a repair ticket's page", () => {
   });
 
   it("warns that a change drops the approval, and lists the earlier prices, all in English", async () => {
-    setUILang("en");
+    useI18nStore.setState({ locale: "en" }); // the Studio was last used in Arabic
+    expect(getUILang()).toBe("ar");
     document.documentElement.lang = "en";
     const approved = { ...ASKED, state: "approved", answered_via: "site", answered_at: "2026-12-22T09:00:00+00:00" };
     state.get.mockResolvedValue(withPrice(approved, { ...ASKED, id: "p0", amount: "2000.00" }));
@@ -214,5 +218,21 @@ describe("a repair ticket's page", () => {
     open();
     await screen.findByText("1,850 ج.م");
     for (const name of ["العميل وافق", "العميل رفض", "غيّر السعر"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("puts the customer's name and number right, and marks a number nobody can call", async () => {
+    state.get.mockResolvedValue({ ...DETAIL, phone: EGYPT, item: { ...ITEM, customer_phone: "abc" } });
+    state.correctCustomer.mockResolvedValue({ ok: true, item: { ...ITEM, customer_name: "Sara Aly" } });
+    open();
+    await screen.findByText("(مش رقم كامل)");
+    expect(screen.queryByRole("link", { name: "abc" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "صحّح الاسم أو الرقم" }));
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "حفظ" });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: " Sara Aly " } });
+    fireEvent.change(screen.getByLabelText("رقم التليفون"), { target: { value: "010 0123 4567" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(state.correctCustomer).toHaveBeenCalledWith("t1", { customer_name: "Sara Aly", customer_phone: "010 0123 4567" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

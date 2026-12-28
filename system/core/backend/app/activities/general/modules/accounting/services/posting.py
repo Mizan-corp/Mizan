@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.models import Entry, Line
+from app.activities.general.modules.finance.services.periods import is_closed as period_closed
 from app.core.exceptions import BusinessError
 from app.platform.tenancy.clock import today  # noqa: F401  (the posting date of things happening now)
 
@@ -36,12 +37,6 @@ def dr(account_id, amount, **kw) -> PostLine:
 
 def cr(account_id, amount, **kw) -> PostLine:
     return PostLine(account_id, credit=Decimal(str(amount)).quantize(CENT), **kw)
-
-
-async def period_closed(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> bool:
-    return (await db.scalar(text(
-        "SELECT status FROM accounting_periods WHERE tenant_id = :t AND month = :m"
-    ), {"t": tenant_id, "m": on.strftime("%Y-%m")})) == "closed"
 
 
 async def _next_number(db: AsyncSession, tenant_id: uuid.UUID) -> str:

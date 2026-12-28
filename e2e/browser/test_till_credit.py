@@ -89,6 +89,39 @@ def test_switching_to_credit_leaves_nothing_paid(till: Till):
     assert till.owes() == PRICE * 2 - 20 and till.summary() == start + 20 + PRICE
 
 
+def test_credit_is_kept_for_this_cart_and_not_for_the_next(till: Till):
+    page = till.page
+    finish = page.get_by_role("button", name="إتمام الدفع").last
+    till.scan_and_pay()
+    till.credit.click()
+    till.pick_customer()
+    page.keyboard.press("Escape")
+    expect(till.pay).to_be_hidden()
+    finish.click()
+    expect(till.credit).to_be_checked()
+    expect(till.down).to_have_value("")
+    page.keyboard.press("Escape")
+    page.keyboard.press("F2")  # it says «كاش»
+    expect(till.cash).to_be_checked()
+    till.credit.click()
+    page.keyboard.press("Escape")
+    expect(till.pay).to_be_hidden()
+
+    page.keyboard.press("F4")  # held: the next cart is someone else's
+    box = page.get_by_label("بحث أو باركود")
+    box.fill(till.shop["barcode"])
+    box.press("Enter")
+    expect(page.get_by_role("button", name="حذف الصنف")).to_be_visible()
+    finish.click()
+    expect(till.cash).to_be_checked()
+    expect(till.received).to_have_value("45.00")
+    till.done()
+
+    page.keyboard.press("F4")
+    held = page.get_by_role("dialog", name="الفواتير المعلقة")
+    expect(held).to_contain_text("صنف واحد · تجزئة")
+
+
 def test_less_than_the_total_is_never_recorded_as_the_total(till: Till):
     drawer, page = till.summary(), till.page
 

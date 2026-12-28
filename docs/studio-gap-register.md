@@ -822,7 +822,7 @@ ERP wrote a sale movement that took the balance to -1. Nothing in the flow said 
   now returns to the product's canonical `/product/<slug>` address. The notice used to render in
   the cart block, the add block and the checkout form at once; it now renders once, in the block
   that holds the button that was pressed (the add button for `cart_error=stock`, the checkout form
-  for `cart_error=checkout_stock`).
+  for `cart_error=checkout_stock`, since then `checkout_items`).
 - Still open: the refusal names no number. Telling the visitor what is actually available ("المتاح:
   2") needs the balance at render time, which the page does not read today; the copy is generic
   until then.

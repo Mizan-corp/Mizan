@@ -48,8 +48,8 @@ async def test_the_counter_asks_and_the_last_answer_counts_however_the_number_wa
         assert (await c.put(f"{yes}/consent", json={"agreed": True}, headers=h["viewer"])).status_code == 403
         assert (await c.put(f"{yes}/consent", json={"agreed": True}, headers=other["desk"])).status_code == 404
 
-        # Not a whole number: nobody to message, so the ticket is booked and the answer is refused.
-        short = await _book(c, h["desk"], customer_phone="12345", messages_ok=True)
+        # A landline: nobody to message, so the ticket is booked and the answer is refused.
+        short = await _book(c, h["desk"], customer_phone="0227351234", messages_ok=True)
         assert await _said(c, short, h["desk"]) is None
         assert (await c.put(f"{short}/consent", json={"agreed": True}, headers=h["desk"])).status_code == 422
     kept = await _rows("SELECT phone, agreed, record FROM message_consents WHERE tenant_id = :t ORDER BY created_at", t=t)

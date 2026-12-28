@@ -731,13 +731,81 @@ def _checkout_error(error, lang: str) -> tuple[str | None, str]:
         return "address", _DELIVERY_ERRORS["address"][0 if ar else 1]
     if error == "zone":
         return "delivery", _DELIVERY_ERRORS["zone"][0 if ar else 1]
-    if error == "checkout_stock":
-        return None, ("الكمية المطلوبة أكتر من المتاح في المخزن." if ar
-                      else "The requested quantity is more than we have in stock.")
+    if error == "checkout_items":
+        # `_blocked_notice` names them; by the time the page is drawn they may be back.
+        return None, "الطلب ما اتبعتش. راجعه وابعته تاني." if ar else "Your order wasn't sent. Check it and send it again."
+    if error == "empty":
+        return None, ("الطلب ما اتبعتش: السلة فاضية. اختار منتج الأول." if ar
+                      else "Your order wasn't sent: your cart is empty. Choose a product first.")
     if error == "busy":
         return None, ("حاولت كتير ورا بعض. استنى دقيقة وجرّب تاني." if ar
                       else "Too many tries in a row. Wait a minute and try again.")
     return None, ""
+
+
+# What the shop can't sell now, in the cart and on the checkout; only on pages that say it.
+_BLOCKED_CSS = (".mz-cart-line-out .mz-cart-name{opacity:.7}.mz-cart-line:has(.mz-cart-out) .mz-button{margin:0}"
+                # Above the storefront checkout's summary too, which a phone draws before the form.
+                ".mz-checkout-sf>.mz-blocked{grid-column:1/-1;order:-2}"
+                ".mz-cart-out{flex-basis:100%;margin:0;color:#b42318;font-size:14px;line-height:1.5}"
+                ".mz-blocked{display:grid;gap:10px;padding:14px;border-radius:var(--radius,8px);color:#7a271a;"
+                "background:#fef3f2;border:1px solid #fecdca;font-size:15px;line-height:1.55}"
+                ".mz-blocked p{margin:0}.mz-blocked-title{font-weight:700}"
+                ".mz-blocked ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}"
+                ".mz-blocked b{display:block;overflow-wrap:anywhere}"
+                ".mz-blocked-ways{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}"
+                ".mz-blocked-ways .mz-button{margin:0;border:0;min-height:44px;font:inherit;font-weight:650;cursor:pointer}"
+                ".mz-blocked-ways a{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:650;"
+                "text-decoration:underline}")
+_BLOCKED_WHY = {
+    "gone": ("مبقاش معروض في المتجر", "No longer in the shop"),
+    "price": ("من غير سعر دلوقتي", "Has no price right now"),
+    "sold_out": ("خلص من عندنا", "Sold out"),
+    "too_many": ("طلبت {n}، وده أكتر من المتاح", "You asked for {n}, more than we have"),
+}
+_BLOCKED_NAMELESS = ("منتج اتشال من المتجر", "A product removed from the shop")
+
+
+def _says_blocked(cart, checkout) -> bool:
+    return bool(isinstance(checkout, dict) and checkout.get("blocked")) or (
+        isinstance(cart, dict) and bool(cart.get("unavailable") or any(x.get("problem") for x in cart.get("lines") or [])))
+
+
+def _blocked_why(line: dict, ar: bool) -> str:
+    why = _BLOCKED_WHY.get(line.get("problem")) or _BLOCKED_WHY["gone"]
+    return why[0 if ar else 1].replace("{n}", str(line.get("qty") or ""))
+
+
+def _blocked_notice(checkout, refused: bool, lang: str, link_base: str | None, link_lang: str | None, form_id: str) -> str:
+    """What in the cart the shop can't sell now: each product and why, then the ways on: order the rest
+    (a button of the form itself, so what the visitor typed goes with it) and the cart. "" when all of it
+    can be ordered."""
+    lines = checkout.get("blocked") if isinstance(checkout, dict) else None
+    if not lines:
+        return ""
+    ar = lang.split("-")[0] == "ar"
+    if refused:
+        title = "الطلب ما اتبعتش. فيه حاجة في سلتك مش متاحة:" if ar else "Your order wasn't sent. Something in your cart isn't available:"
+    else:
+        title = "فيه حاجة في سلتك مش متاحة دلوقتي:" if ar else "Something in your cart isn't available right now:"
+    items = "".join(f'<li><b dir="auto">{_esc(x.get("name") or _BLOCKED_NAMELESS[0 if ar else 1])}</b>'
+                    f'{_esc(_blocked_why(x, ar))}</li>' for x in lines)
+    ways, rest = "", ""
+    if checkout.get("can_go_on"):
+        one = len(lines) == 1
+        go = (("كمّل الطلب من غيره" if one else "كمّل الطلب من غيرهم") if ar
+              else ("Order without it" if one else "Order without them"))
+        ways = (f'<button class="mz-button mz-button-primary" type="submit" form="{_esc(form_id)}" name="without" formnovalidate '
+                f'value="{_esc(",".join(x["id"] for x in lines))}">{go}</button>')
+    else:
+        if all(x.get("problem") != "too_many" for x in lines):  # that one can be ordered, with less of it
+            rest = f'<p>{"مفيش حاجة تانية في السلة تتطلب." if ar else "There is nothing else in your cart to order."}</p>'
+        ways = f'<a href="{_esc(_site_link("/", link_base, link_lang))}">{"ارجع للمتجر" if ar else "Back to the shop"}</a>'
+    href = checkout.get("cart_href")
+    if isinstance(href, str) and href.startswith("/") and not href.startswith("//"):
+        ways += f'<a href="{_esc(_site_link(href, link_base, link_lang))}">{"افتح السلة" if ar else "Open your cart"}</a>'
+    return (f'<div class="mz-blocked" role="alert"><p class="mz-blocked-title">{title}</p><ul>{items}</ul>{rest}'
+            f'<div class="mz-blocked-ways">{ways}</div></div>')
 
 
 def _phone_notice(lang: str) -> str:
@@ -755,8 +823,8 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     Only a reason code this backend set can produce it - the value never comes
     from the visitor's request, so nothing here is reflected input.
 
-    `code` is which refusal this block answers for: "stock" is an add or a
-    quantity change. One refusal gets one notice: the block that holds the button
+    `code` is which refusal this block answers for: "stock" is an add,
+    "cart_stock" a quantity changed in the cart. One refusal gets one notice: the block that holds the button
     the visitor pressed says it, and the other blocks on the page stay quiet
     instead of repeating it. A refused checkout answers on its own form
     (`_checkout_error`).
@@ -764,6 +832,10 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     if not isinstance(cart, dict):
         return ""
     error = cart.get("error")
+    if error == code == "cart_stock":
+        message = ("الكمية اللي طلبتها أكتر من المتاح، فسيبناها زي ما كانت." if lang == "ar"
+                   else "You asked for more than we have, so the quantity stays as it was.")
+        return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
     if error == "price" and code == "stock":
         message = ("المنتج ده لسه من غير سعر. كلّمنا نقولك سعره." if lang == "ar"
                    else "This product has no price yet. Contact us for it.")
@@ -1554,10 +1626,15 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                       f'{_esc(_label(lang, None, "cart", "checkout_link"))}</span>')
             return '<div class="mz-cart mz-cart-inert">' + "".join(parts) + rows + grand + onward + '</div>'
         lines = cart.get("lines") if isinstance(cart.get("lines"), list) else []
-        # A refused add or checkout comes back as a redirect with a reason code,
-        # never as a silent no-op: the visitor has to know why the button did
-        # nothing. The router sets cart["error"]; nothing else can.
-        if not lines:
+        # What the shop can't sell now stays listed until the visitor takes it out: it is still
+        # in the cart, and the cart's number counts it.
+        out = cart.get("unavailable") if isinstance(cart.get("unavailable"), list) else []
+        # A refused change comes back as a redirect with a reason code, never as a
+        # silent no-op: the visitor has to know why the button did nothing. The
+        # router sets cart["error"]; nothing else can. The add button and the
+        # checkout form say their own.
+        parts.append(_cart_notice(cart, lang, "cart_stock"))
+        if not lines and not out:
             # The empty state is the block's, not the page's: a hand-written "your cart is empty"
             # paragraph beside a live cart block keeps saying it after something is in the cart.
             # Its wording follows the page's language rather than falling back to English.
@@ -1568,6 +1645,16 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # display text, all built by the visitor route; everything is still
         # escaped as plain text here.
         set_action = f"{str(cart.get('set_base') or '').rstrip('/')}?lang={lang}"
+        ar = lang.split("-")[0] == "ar"
+
+        def remove_form_of(line: dict) -> str:
+            return (
+                f'<form class="mz-cart-rmform" method="post" action="{_esc(set_action)}">'
+                f'<input type="hidden" name="product" value="{_esc(line["id"])}">'
+                f'<input type="hidden" name="qty" value="0">'
+                + honeypot
+                + f'<button class="mz-button mz-cart-removebtn" type="submit">{_esc(_label(lang, c.get("remove_label"), "cart", "remove_label"))}</button></form>')
+
         rows = []
         for line in lines:
             qty_form = (
@@ -1577,40 +1664,44 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 + f'<label class="mz-cart-qtylabel">{_esc(_label(lang, c.get("qty_label"), "cart", "qty_label"))}'
                   f'<input class="mz-cart-qty" type="number" name="qty" min="0" max="999" value="{line["qty"]}"></label>'
                   f'<button class="mz-button mz-cart-update" type="submit">{_esc(_label(lang, c.get("update_label"), "cart", "update_label"))}</button></form>')
-            remove_form = (
-                f'<form class="mz-cart-rmform" method="post" action="{_esc(set_action)}">'
-                f'<input type="hidden" name="product" value="{_esc(line["id"])}">'
-                f'<input type="hidden" name="qty" value="0">'
-                + honeypot
-                + f'<button class="mz-button mz-cart-removebtn" type="submit">{_esc(_label(lang, c.get("remove_label"), "cart", "remove_label"))}</button></form>')
             rows.append(
                 f'<div class="mz-cart-line"><span class="mz-cart-name">{_esc(line["name"])}</span>'
                 f'<span class="mz-cart-unit">{_esc(line["unit"])}</span>'
                 + qty_form
                 + f'<span class="mz-cart-total">{_esc(line["total"])}</span>'
-                + remove_form + '</div>')
+                + remove_form_of(line)
+                + (f'<p class="mz-cart-out">{_esc(_blocked_why(line, ar))}</p>' if line.get("problem") else "") + '</div>')
+        for line in out:
+            rows.append(
+                '<div class="mz-cart-line mz-cart-line-out">'
+                f'<span class="mz-cart-name" dir="auto">{_esc(line.get("name") or _BLOCKED_NAMELESS[0 if ar else 1])}</span>'
+                f'<span class="mz-cart-unit">{_esc(_label(lang, c.get("qty_label"), "cart", "qty_label"))}: {line["qty"]}</span>'
+                + remove_form_of(line)
+                + f'<p class="mz-cart-out">{"مش متاح دلوقتي" if ar else "Not available now"} · {_esc(_blocked_why(line, ar))}</p></div>')
         grand = (f'<div class="mz-cart-totalrow"><span>{_esc(_label(lang, c.get("total_label"), "cart", "total_label"))}</span>'
                  f'<span class="mz-cart-grand">{_esc(str(cart.get("total") or ""))}</span></div>')
         if (_PAGE_CTX.get() or {}).get("storefront"):
             # The storefront's cart (ADR-020 P2-D3): photos on the lines and a summary that says
             # what delivery will cost before the checkout asks.
             from app.platform.site import shop_render
-            rows = [row.replace('<div class="mz-cart-line">', '<div class="mz-cart-line">' + shop_render.cart_line_photo(line), 1)
-                    for line, row in zip(lines, rows)]
+            rows = [row.replace('<span class="mz-cart-name"', shop_render.cart_line_photo(line) + '<span class="mz-cart-name"', 1)
+                    for line, row in zip(lines + out, rows)]
             grand = shop_render.cart_summary(cart, lang) + grand
+        if not lines:
+            grand = ""  # nothing to pay for: no total, no delivery, no way on to the checkout
         # A cart with something in it leads on to checkout: the visitor route passes the
         # address of the site's published checkout page (root-relative, chosen by the
         # server, never from the request), and it goes through _site_link like every
         # other internal link so the site prefix and the visitor's ?lang= ride along.
         onward = ""
         checkout_href = cart.get("checkout_href")
-        if isinstance(checkout_href, str) and checkout_href.startswith("/") and not checkout_href.startswith("//"):
+        if lines and isinstance(checkout_href, str) and checkout_href.startswith("/") and not checkout_href.startswith("//"):
             onward = (f'<a class="mz-button mz-button-primary mz-cart-checkout" '
                       f'href="{_esc(_site_link(checkout_href, link_base, link_lang))}">'
                       f'{_esc(_label(lang, None, "cart", "checkout_link"))}</a>')
         if (_PAGE_CTX.get() or {}).get("storefront"):
             return ('<div class="mz-cart mz-cart-sf">' + "".join(parts) + '<div class="mz-cart-lines">' + "".join(rows)
-                    + '</div><aside class="mz-cart-side">' + grand + onward + '</aside></div>')
+                    + '</div>' + (f'<aside class="mz-cart-side">{grand}{onward}</aside>' if lines else "") + '</div>')
         return '<div class="mz-cart">' + "".join(parts) + "".join(rows) + grand + onward + '</div>'
     if ntype == "add_to_cart":
         # Projection-generated product purchase entry (card sections). Live only
@@ -1679,6 +1770,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             draft = {}
         prefill = {**prefill, **{k: v for k, v in draft.items() if k != "delivery"}}
         delivery = checkout.get("delivery") if isinstance(checkout, dict) else None
+        blocked = _blocked_notice(checkout, isinstance(cart, dict) and cart.get("error") == "checkout_items",
+                                  lang, link_base, link_lang, f"mz-co-{node_id}")
+        if blocked and not checkout.get("can_go_on"):
+            # Nothing to order: why and the ways out, no form. What was typed waits in the visitor's browser.
+            return f'<div class="mz-form mz-checkout">{"".join(parts)}{blocked}</div>'
         if bad_field == "delivery" and not isinstance(delivery, dict):
             bad_field = None  # no choices drawn to point at: the summary says it
         if bad_field:
@@ -1690,7 +1786,12 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             lead = "الطلب ما اتبعتش. راجع:" if lang == "ar" else "Your order wasn't sent. Check:"
             parts.append(f'<div class="mz-form-error mz-form-summary" role="alert">{_esc(lead)} '
                          f'<a href="#{_esc(target)}">{_esc(label)}</a></div>')
-        elif bad_text:
+        above = ""
+        if blocked and (_PAGE_CTX.get() or {}).get("storefront"):
+            above = blocked  # over the form and its summary aside
+        elif blocked:
+            parts.append(blocked)
+        elif bad_text and not bad_field:
             parts.append(f'<p class="mz-form-error" role="alert">{_esc(bad_text)}</p>')
         stepped = bool((_PAGE_CTX.get() or {}).get("storefront"))
         updates = checkout.get("updates") if isinstance(checkout, dict) else None
@@ -1740,10 +1841,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             action = f"{str(post_base).rstrip('/')}?lang={lang}"
             honeypot = ('<div class="mz-form-hp" aria-hidden="true"><label>Website'
                         '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
-            form = (f'<form class="mz-form mz-checkout" method="post" action="{_esc(action)}">'
+            form_id = f' id="mz-co-{_esc(node_id)}"' if blocked else ""
+            form = (f'<form class="mz-form mz-checkout"{form_id} method="post" action="{_esc(action)}">'
                     + "".join(parts) + honeypot
                     + f'<button class="mz-button mz-button-primary mz-form-submit" type="submit">{submit}</button></form>')
-            return f'<div class="mz-checkout-sf">{form}{aside}</div>' if stepped else form
+            return f'<div class="mz-checkout-sf">{above}{form}{aside}</div>' if stepped else form
         inert = ('<div class="mz-form mz-form-inert mz-checkout">' + "".join(parts)
                  + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
         return f'<div class="mz-checkout-sf">{inert}{aside}</div>' if stepped else inert
@@ -3437,7 +3539,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")
-                                 + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout else "")
+                                 + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout or isinstance(cart, dict) and cart.get("error") == "cart_stock" else "")
+                                 + (f"<style>{_BLOCKED_CSS}</style>" if _says_blocked(cart, checkout) else "")
                                  + (f"<style>{_ACCOUNT_CODE_CSS}</style>" if isinstance(account, dict) and account.get("code") else "")
                                  + (f"<style>{_ACCOUNT_DELETE_CSS}</style>" if isinstance(account, dict) and account.get("state") == "signed_in" else "")
                                  + (f"<style>{device_css}</style>" if device_css else ""), body=body)

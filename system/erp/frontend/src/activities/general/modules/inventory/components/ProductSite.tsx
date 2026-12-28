@@ -99,7 +99,12 @@ export function ProductSiteSwitch({ id, checked, onChange }: { id: string; check
     <div className="flex items-start justify-between gap-3 rounded-lg border border-line/80 bg-elevated/40 p-3">
       <div className="min-w-0">
         <label htmlFor={id} className="block text-sm font-semibold text-foreground">{L("يظهر في الموقع", "Shows on the site")}</label>
-        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{en ? SITE_WORDING.en : SITE_WORDING.ar}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{L("بيظهر للزبون في موقعك، ولو قفلته يفضل يتباع في الكاشير.", "Customers see it on your site. Turned off, it still sells at the till.")}</p>
+        {/* The whole text the switch records consent under stays one tap away. */}
+        <details className="text-xs leading-relaxed text-muted-foreground">
+          <summary className="flex w-fit cursor-pointer items-center underline underline-offset-4 max-md:min-h-11">{L("تفاصيل", "Details")}</summary>
+          <p className="mt-0.5">{en ? SITE_WORDING.en : SITE_WORDING.ar}</p>
+        </details>
       </div>
       <Switch id={id} checked={checked} onCheckedChange={(v: boolean) => onChange(v)} aria-label={L("يظهر في الموقع", "Shows on the site")} />
     </div>
@@ -191,14 +196,16 @@ export function SiteSummary({ state, onOpen }: { state: SiteSwitches; onOpen: ()
   const { counts } = state;
   const notPublic = (state.recorded_schema !== null && state.recorded_schema !== SITE_CONSENT_VERSION) || state.needs_align.length > 0;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 text-sm max-md:gap-x-2 max-md:gap-y-0 max-md:border-0 max-md:bg-transparent max-md:p-0">
       {notPublic && <span role="status" className="basis-full text-xs text-warning-ink">{L("منتجاتك لسه مش ظاهرة كلها للزوار. افتح «إعدادات الموقع» وظبّطها.", "Your products are not fully public yet. Open “Site settings” to fix it.")}</span>}
       <span className="text-muted-foreground">
         <b className="num text-foreground">{counts.on_site}</b> {L(`من ${counts.active} منتج ظاهرين في الموقع`, `of ${counts.active} products are on the site`)}
+        <span className="max-md:hidden">
         {" · "}{state.show_prices ? L("الأسعار ظاهرة", "prices shown") : L("الأسعار مخفية", "prices hidden")}
         {" · "}{state.show_images ? L("الصور ظاهرة", "photos shown") : L("الصور مخفية", "photos hidden")}
+        </span>
       </span>
-      <Button type="button" size="sm" variant="outline" onClick={onOpen}>
+      <Button type="button" size="sm" variant="outline" className="max-md:h-11 max-md:border-0 max-md:bg-transparent max-md:px-0 max-md:text-sm max-md:underline max-md:underline-offset-4 max-md:shadow-none max-md:[&_svg]:hidden" onClick={onOpen}>
         <Settings2 size={15} /> {L("إعدادات الموقع", "Site settings")}
       </Button>
     </div>

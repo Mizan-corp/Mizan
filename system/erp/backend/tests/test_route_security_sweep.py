@@ -166,6 +166,8 @@ CHECKED_INSIDE = {
     ("GET", "/modules/store/{item_id}/media/{path:path}"): _STORE,
     ("POST", "/modules/store/{item_id}/install"): "community.manage or themes.manage, by the listing's kind",
     ("PUT", "/settings/values"): "each setting by its section's permission; 403 for one that isn't open to them (framework/settings.py)",
+    ("POST", "/settings/preview"): "the section's permission: 403 for one that isn't open to them; saves nothing (framework/settings.py)",
+    ("PUT", "/settings/none"): "the permission of the page it answers for; 403 for one they can't open (framework/settings.py)",
     ("GET", "/print/archive/{doc_id}"): _PRINT.format("archive, in the document's branch (printing guard)"),
     ("GET", "/print/dispatch/{doc_number}"): _PRINT.format("operations or inventory, in the branches (printing guard)"),
     ("GET", "/print/handover/{doc_number}"): _PRINT.format("a party to it, or supervise; in its branch (printing guard)"),

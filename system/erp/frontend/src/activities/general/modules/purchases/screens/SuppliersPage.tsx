@@ -24,6 +24,7 @@ import { sound } from "@/lib/sound";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { useAuth } from "@/stores/auth";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
@@ -232,10 +233,8 @@ export default function SuppliersPage() {
 
         {canManage && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => setImporting(true)} className="gap-2">
-              <FileSpreadsheet className="size-4" />
-              استيراد من Excel
-            </Button>
+            <ExcelActions list="suppliers" onImport={() => setImporting(true)}
+                          params={{ search: search.trim() || undefined, include_inactive: String(showInactive), inactive_with_balance: String(inactiveOwing) }} />
             <Button
               onClick={() => {
                 openForm("new");

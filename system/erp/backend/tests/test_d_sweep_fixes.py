@@ -117,15 +117,20 @@ async def test_the_customer_picker_shows_balances_only_to_who_works_with_custome
     assert picker == [{"id": full[0]["id"], "name": "عميل مدين", "phone": "01000000000", "is_active": True}]
 
 
-async def test_the_receipt_printer_settings_need_the_pos_and_its_test_print_works():
+async def test_the_roll_is_the_counter_s_to_change_and_the_words_on_it_are_not():
     tid = await _workspace()
     cashier, clerk = await _user(tid, "cashier"), await _user(tid, "cashier", ["payroll"])
     async with _client() as c:
-        assert (await c.get("/modules/pos_hardware/config", headers=clerk)).status_code == 403
-        assert (await c.put("/modules/pos_hardware/config", headers=clerk, json={"footer_note": "x"})).status_code == 403
-        assert (await c.put("/modules/pos_hardware/config", headers=cashier, json={"footer_note": "شكرًا"})).status_code == 200
-        r = await c.post("/modules/pos_hardware/test-print", headers=cashier, json={"paper_width": "58mm"})
-        assert r.status_code == 200 and r.json()["paper_width"] == "58mm" and "cashier" in r.json()["html"]
+        paper = "/sales/receipt/paper"
+        assert (await c.get(paper, headers=clerk)).status_code == 403
+        assert (await c.put(paper, headers=clerk, json={"width": "58mm"})).status_code == 403
+        r = await c.get(paper, headers=cashier, params={"width": "58mm"})
+        assert r.status_code == 200 and r.json()["width"] == "58mm" and "cashier" in r.json()["html"]
+        assert (await c.get(paper, headers=cashier)).json()["width"] == "80mm", "looking changes nothing"
+        assert (await c.put(paper, headers=cashier, json={"width": "58mm"})).json() == {"width": "58mm"}
+        assert (await c.get(paper, headers=cashier)).json()["width"] == "58mm"
+        r = await c.put("/settings/values", headers=cashier, json={"values": {"sales.footer_note": "شكرًا"}})
+        assert r.status_code == 403
 
 
 async def test_subscription_message_log_and_wipe_demo_need_a_permission():

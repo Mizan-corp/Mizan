@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { D, dateTime, moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, Empty, ErrorBox, Input } from "@/components/ui";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { useTenantNav } from "@app/lib/tenant";
 import type { POStatus, PurchaseRow } from "./api";
 import { OrderForm } from "./components/OrderForm";
@@ -46,7 +47,10 @@ export default function PurchasesPage() {
       <PurchasesHeader
         title="المشتريات"
         subtitle="أوامر الشراء من المسودة إلى الاستلام (كاملاً أو على دفعات) والمرتجع للمورد"
-        actions={canBuy && <Button onClick={() => setCreating(true)}><Plus className="size-4" /> أمر شراء جديد</Button>}
+        actions={canBuy && <>
+          <ExcelActions list="purchases" params={{ status: status || undefined, search: search || undefined }} />
+          <Button onClick={() => setCreating(true)}><Plus className="size-4" /> أمر شراء جديد</Button>
+        </>}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -32,6 +32,5 @@ class HelpdeskOfferingsNameEnMigration(unittest.TestCase):
     def test_the_tracked_table_contract_carries_the_column_too(self):
         # create_all adopts the ORM table against this contract by exact column match.
         from pathlib import Path
-        sql = (Path(__file__).resolve().parents[1] / "app" / "activities" / "general" /
-               "modules" / "helpdesk" / "migrations" / "001_offerings.sql").read_text()
+        sql = (Path(__file__).resolve().parents[1] / "app" / "db" / "sql" / "helpdesk_offerings.sql").read_text()
         self.assertIn("name_en varchar(256)", sql)

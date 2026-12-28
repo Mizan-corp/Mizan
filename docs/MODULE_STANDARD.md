@@ -37,7 +37,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 |---|---|---|
 | `manifest.json` | The module's contract (fields below). | Checked at startup and in tests. |
 | `README.md` | What the module does, for whom; for planned modules, the SRS requirements. | Keep it current. |
-| `models.py` | Database tables (SQLAlchemy). | Every table belongs to a workspace (TenantScoped: `tenant_id` filtered and stamped, row-level security); table names start with the module id; money is `Numeric`, never float (`system/erp/backend/tests/test_money_columns.py` fails on a new money-named `Float` column); important records are archived, never deleted. |
+| `models.py` | Database tables (SQLAlchemy); a `models/` folder of files works too. Found by itself: there is no list to add it to. | Every table belongs to a workspace (TenantScoped: `tenant_id` filtered and stamped, row-level security); table names start with the module id; money is `Numeric`, never float (`system/erp/backend/tests/test_money_columns.py` fails on a new money-named `Float` column); important records are archived, never deleted. |
 | `schemas.py` | Request and response schemas (Pydantic). | Routes accept and return schemas, never models. |
 | `service.py` | Business logic. | One business operation per function, in one transaction; raises `HTTPException` with an Arabic message; the only place other modules call into. Never touches another module's tables. |
 | `router.py` | API routes, `prefix="/<module_id>"` with `-` for `_`, then the model: `/inventory/products/{id}/archive` (ADR-022 D1); guarded by `require_module`; each with a response model. | Thin: parse, check permission (`require_perm`), call the service. Older modules keep their historical URLs. |
@@ -47,7 +47,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 | `seed.py` | Demo data for a new workspace (`is_demo`, removable). | Called by `app/framework/demo.py` in a fixed order with one shared random generator; activities add a `CATALOG` and/or `seed(db, ctx)` in `app/activities/<id>/seed.py`. |
 | `samples.py` (optional) | `SAMPLES = Samples(tables=(Table("<table>", column="<its id in other tables>"), …))`: the tables `seed.py` writes, and what removing the sample data means for the module beyond deleting rows (`app/framework/samples.py`). | A table with no `is_demo` column is listed by the seeder with `samples.mark(...)`. `test_samples_removal.py` fails when a seeder writes a row nobody marked. |
 | `settings.json`, `settings.py` (optional) | The module's settings, and the code that keeps the ones that aren't in its own store. | See "Settings pages" below. |
-| `migrations/README.md` | The module's own migrations, in order. | Until the per-module runner exists, migrations go in `app/db/migrations.py`. |
+| `migrations/README.md`, `migrations/<yyyymmdd>_<nn>_<what>.sql` | The module's own migrations (`app/framework/migrations.py`). | They change this module's tables only, and never change once merged: `docs/DATABASE_DESIGN.md`. Rows that move to another module: `docs/writing-a-migration.md`. |
 | `templates/README.md` | Print templates, `templates/<category>/<name>.html`. | Rendered by the print engine (`platform/printing/engine.py`); a variant can replace one. |
 | `tests/test_*.py`, `tests/README.md` | The module's backend tests. | CI runs them, with the fixtures of `system/erp/backend/tests/conftest.py`. Never shipped. Older tests are still in `system/erp/backend/tests/`; end to end ones are in `e2e/`. |
 | `variants/<variant>/variant.json` | How the module works for one activity. In the module only `<variant>` = `standard`, its own defaults for every activity. | Business modules only. An activity's variant is **not** in the module: it lives in that activity, `app/activities/<activity>/variants/<module_id>/variant.json` (ADR-010; the scaffold puts it there), with the same fields: screens, fields, uses, terms, settings, permissions, templates, widgets. `"status": "planned"` until built (the module then runs `standard`). `fields`: `{"product": [{"key", "label", "label_en", "type": text\|long_text\|number\|money\|date\|bool\|choice\|multi_choice\|reference\|structured, "required", "options", "searchable", "sensitive", "public", "readonly", "ref", "schema"}]}` on the records in `app/framework/fields.py` `RECORDS` (stored in their `extra` JSON; numbers and money as exact decimal strings; `boolean` and `select` still read as `bool` and `choice`). `sensitive` values show as `••••` in lists and exports without the `privacy` permission and are never `public`; a `searchable` field needs an expression index `ix_<table>_extra_<key>` in a migration (`tests/test_record_fields.py`). Workspaces change and add fields in Settings › Fields (`/settings/fields`, permission `settings`). `uses`: modules the variant relies on (they can't be removed while it runs). `stages`: `{"website_order": [{"id", "name", "name_en", "kind": open\|active\|waiting\|done\|cancelled, "public": rail step 1-9 or null, "notify", "required"}]}`, the steps a record moves through (`app/framework/stages.py`, ERP-GAPS G3): a record's set is declared in its module's `standard` variant and an activity's variant replaces it whole; ids never change; workspaces rename, hide (not `required`) and show or keep stages from customers in Settings › Stages (`/settings/stages`); customers always see a closed stage (`done`, `cancelled`), and one declared `public: null` reads as the step before it. Moves: forward to a later visible stage, back one with a note, cancel while not done or cancelled; each is a `record_stage_events` row. `form_without`: `{"product": ["opening_qty"]}`, built-in form fields that make no sense for the activity (a pharmacy's stock comes in with a batch and an expiry). |
@@ -127,7 +127,7 @@ link (`also_on`), never as a second control.
 |---|---|
 | page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words`; for one that is a screen elsewhere for now: `to` (its address) in place of `view` |
 | section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional` |
-| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now` |
+| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `suggest`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now` |
 | types | `boolean`, `choice`, `text`, `long_text`, `number`, `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
 | group | `id`, `order`, `title`, `folded`: declared by `platform/settings` only |
 
@@ -145,6 +145,13 @@ link (`also_on`), never as a second control.
   `["لازم وردية", "من غير وردية"]` (on, off), anything else as a text with `{value}` in it. What isn't declared as a setting (how many
   people, which branches) comes from the owner's `settings.py`: `async now(db) -> {page id: (ar, en)}`. What a shop has to finish
   before it works well comes from `async checks(db) -> [framework.settings.Check]`: looked up in its data, never ticked by hand.
+  A shop may truly have none of it: a `Check` with `none` offers that answer («مفيش عنوان للمحل»), and the owner's
+  `async none(db, has_none)` remembers it.
+- **A preview** beside a page: the page says so in `preview` (`title`, `open`: the button on a phone, `note` and `source`: the page the rest
+  comes from), and each section that makes something has its own `preview` (`title`, `note`: what isn't real in it). Its owner draws it, in
+  `settings.py`: `async preview(db, section, values, lang, user) -> framework.settings.Preview(html, width, height)`, in millimetres, from
+  the values on the page, saved or not. It saves nothing, and its scripts don't run.
+- **Words to tap** (`suggest`) under an empty text: what we would write for the shop is never there by itself.
 - **Search** is over `words`, labels, help, options and titles, in both languages at once (`src/framework/settings/search.ts`). Ctrl+K finds
   the same things.
 - **A component of its own** (`view`): a name `"<owner>.<what>"` in the `index.ts` of the same owner,
@@ -154,7 +161,7 @@ link (`also_on`), never as a second control.
 - **No pointless repeats:** a panel with one setting shows no heading (the frame leaves it out), and a `view` doesn't open with
   the page's title or intro again.
 
-`GET /settings/pages` answers what one may see, with the values, how each page is set (`now`) and what is to finish (`checks`). `PUT /settings/values` saves `{"values": {"<owner>.<key>": …}}`, all or none; a
+`GET /settings/pages` answers what one may see, with the values, how each page is set (`now`) and what is to finish (`checks`). `POST /settings/preview` draws a section from `{"section": "<page>/<section>", "lang", "values"}`, and `PUT /settings/none` keeps `{"page", "none"}`. `PUT /settings/values` saves `{"values": {"<owner>.<key>": …}}`, all or none; a
 refused value is a 422 with `problems: {"<owner>.<key>": {"ar", "en"}}`. `system/core/backend/tests/test_settings_declarations.py`
 holds every declaration to the rules above.
 

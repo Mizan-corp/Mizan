@@ -72,7 +72,7 @@ import { useDiscountLimit, usePosSettings } from "./api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
 import "./posStrings";
 import {
-  canOverridePrice, type Discount, discountOf, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
+  canOverridePrice, type Discount, discountOf, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
   typedAmount,
 } from "./lib";
 
@@ -295,10 +295,10 @@ export default function PosPage() {
     ).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; });
   }
 
-  const scanBarcode = (typed: string, sure?: boolean, last?: string) => { void scans.scanning(() => addScanned(typed, sure, last)); };
+  const scanBarcode = (typed: string, sure?: boolean, last?: string) => { void scans.scanning((dropped) => addScanned(dropped, typed, sure, last)); };
 
   /** False when it added nothing. */
-  async function addScanned(typed: string, sure = true, last?: string): Promise<boolean> {
+  async function addScanned(dropped: () => boolean, typed: string, sure = true, last?: string): Promise<boolean> {
     const { times, code } = splitScan(typed);
     if (!code) return false;
     const behind = last === code ? undefined : last;
@@ -311,6 +311,7 @@ export default function PosPage() {
     };
     try {
       const r = (await lookUp(code)) ?? (behind ? await lookUp(behind) : null);
+      if (dropped()) return false;
       if (!r) {
         // A name and Enter: not a scan. It goes back, with the products it found.
         if (/[^!-~]|^\D+$/.test(code) && !behind) {
@@ -331,7 +332,7 @@ export default function PosPage() {
         ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
         : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
     } catch (e) {
-      miss({ code: behind ?? code, why: "error", error: (e as Error).message });
+      if (!dropped()) miss({ code: behind ?? code, why: "error", error: (e as Error).message });
     }
     return false;
   }
@@ -374,6 +375,8 @@ export default function PosPage() {
 
   const payment = usePayment({ total, sums, discount: saleDiscount, setDiscount: setSaleDiscount, maxDiscount, cashAllowed: gate.cashAllowed, customerId });
   const { isCredit, setIsCredit, cashInput, setCashInput, split, setSplit, onCredit, settled } = payment;
+  // «آجل» is kept for this cart while its payment window is closed, and never for the next one.
+  useEffect(() => { if (!cart.length) setIsCredit(false); }, [cart.length, setIsCredit]);
 
   function persistHeld(bills: HeldBill[]) {
     setHeld(bills);
@@ -1266,7 +1269,7 @@ export default function PosPage() {
                     المجموع الجزئي (
                     {cart.every((i) => !inFractions(i.product))
                       ? `${cart.reduce((s, i) => s.plus(i.qty), D(0))} قطعة`
-                      : `${cart.length} ${cart.length === 1 ? "صنف" : "أصناف"}`}
+                      : itemCount(cart.length, tf)}
                     )
                   </span>
                   <span className="num font-mono">{money(subtotalBeforeDiscount)} ج.م</span>
@@ -1344,7 +1347,7 @@ export default function PosPage() {
                 <Button
                   className="tactile-btn flex-1 font-bold py-2.5 text-sm shadow-md pointer-coarse:h-12"
                   disabled={!cart.length || !gate.canPay}
-                  onClick={() => scans.after({ credit: false })}
+                  onClick={() => scans.after({ credit: isCredit })}
                 >
                   {scans.waiting && <Spinner />}
                   <span>إتمام الدفع</span>
@@ -1377,7 +1380,7 @@ export default function PosPage() {
           <Button
             className="tactile-btn h-10 pointer-coarse:h-12 px-4 font-bold text-sm shadow-md"
             disabled={!cart.length || !gate.canPay}
-            onClick={() => scans.after({ credit: false })}
+            onClick={() => scans.after({ credit: isCredit })}
           >
             {scans.waiting && <Spinner />}
             <span>إتمام الدفع</span>
@@ -1402,8 +1405,8 @@ export default function PosPage() {
                 </p>
               )}
             </div>
-            <div className="text-end font-mono text-xs text-muted-foreground">
-              <span>{cart.length} {cart.length === 1 ? "صنف" : "أصناف"}</span>
+            <div className="text-end text-xs text-muted-foreground">
+              <span>{itemCount(cart.length, tf)}</span>
             </div>
           </div>
 
@@ -1658,6 +1661,7 @@ export default function PosPage() {
         onClose={() => setConfirmClear(false)}
         onConfirm={() => {
           sound.click();
+          scans.drop();
           setCart([]);
           setSaleDiscount(null);
           setCustomerId("");
@@ -1681,7 +1685,7 @@ export default function PosPage() {
               <div key={b.id} className="precision-surface flex items-center justify-between rounded-xl p-3 text-xs">
                 <div>
                   <p className="font-bold text-foreground">
-                    {b.cart.length} أصناف · {b.mode === "retail" ? "تجزئة" : "جملة"}
+                    {itemCount(b.cart.length, tf)} · {b.mode === "retail" ? "تجزئة" : "جملة"}
                   </p>
                   <p className="num text-[11px] text-muted-foreground mt-0.5 font-mono">
                     {formatTime(new Date(b.at))}

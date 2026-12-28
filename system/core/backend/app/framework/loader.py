@@ -11,6 +11,7 @@ import importlib.util
 import json
 import logging
 import math
+import pkgutil
 import re
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
@@ -180,17 +181,29 @@ def code_in(folder: Path, name: str) -> str | None:
     Python's import system is asked, never the disk: the on-site server ships compiled modules and no .py
     files (installer/server/mizan-server.spec), so looking for one there finds nothing. A folder outside
     app/ is a developer's package: declarations, no code."""
-    if not folder.is_relative_to(APP_DIR):
-        return None
-    dotted = ".".join(("app", *folder.relative_to(APP_DIR).parts, name))
-    try:
-        spec = importlib.util.find_spec(dotted)
-    except ModuleNotFoundError as err:
-        if err.name and f"{dotted}.".startswith(f"{err.name}."):
-            return None  # one of the folders above it holds no code
-        raise
+    dotted, spec = _spec_in(folder, name)
     # A plain folder of that name is found too, as a namespace package: it has nothing to run.
     return dotted if spec and (spec.origin or spec.submodule_search_locations is None) else None
+
+
+def files_in(folder: Path, name: str) -> list[str]:
+    """The dotted names to import for `name`.py in a folder under app/, or for every file of its `name`/."""
+    dotted, spec = _spec_in(folder, name)
+    if spec is None:
+        return []
+    return [dotted, *(m.name for m in pkgutil.iter_modules(spec.submodule_search_locations or (), f"{dotted}."))]
+
+
+def _spec_in(folder: Path, name: str) -> tuple[str, Any]:
+    if not folder.is_relative_to(APP_DIR):
+        return "", None
+    dotted = ".".join(("app", *folder.relative_to(APP_DIR).parts, name))
+    try:
+        return dotted, importlib.util.find_spec(dotted)
+    except ModuleNotFoundError as err:
+        if err.name and f"{dotted}.".startswith(f"{err.name}."):
+            return dotted, None  # one of the folders above it holds no code
+        raise
 
 
 def module_dirs() -> dict[str, Path]:

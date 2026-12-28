@@ -48,7 +48,7 @@ async def get_purchase_suggestions(db: AsyncSession) -> list[dict[str, Any]]:
 # An order's total from its lines: what was received (with its VAT) once received in whole or in
 # part, what was ordered before. A line's received value is kept in net_amount + tax_amount from
 # every receipt; lines received before those columns existed fall back to quantity × cost.
-_TOTAL_SQL = """ROUND(COALESCE((SELECT SUM(CASE WHEN po.status IN ('received', 'partial')
+TOTAL_SQL = """ROUND(COALESCE((SELECT SUM(CASE WHEN po.status IN ('received', 'partial')
                                                  THEN COALESCE(i.net_amount + i.tax_amount, i.qty_received * i.unit_cost)
                                                  ELSE i.qty_ordered * i.unit_cost END)
                                FROM purchase_order_items i WHERE i.po_id = po.id), 0), 2)"""
@@ -103,8 +103,8 @@ def _status(po) -> str:
     return str(po.status).split(".")[-1]
 
 
-async def list_purchases(db: AsyncSession, page: int = 1, page_size: int = 50, status: str | None = None,
-                         supplier_id: uuid.UUID | None = None, search: str | None = None) -> Page:
+def list_filters(status: str | None = None, supplier_id: uuid.UUID | None = None, search: str | None = None) -> tuple[str, dict]:
+    """The WHERE of an orders list (purchase_orders po, suppliers s): the page's and its Excel download's."""
     where, params = ["1=1"], {"tid": bound_tenant_id()}
     if status:
         where.append("po.status = CAST(:status AS po_status_enum)")
@@ -115,16 +115,22 @@ async def list_purchases(db: AsyncSession, page: int = 1, page_size: int = 50, s
     if search:
         where.append("(po.po_number ILIKE :q OR s.name ILIKE :q)")
         params["q"] = f"%{search}%"
+    return " AND ".join(where), params
+
+
+async def list_purchases(db: AsyncSession, page: int = 1, page_size: int = 50, status: str | None = None,
+                         supplier_id: uuid.UUID | None = None, search: str | None = None) -> Page:
+    where, params = list_filters(status, supplier_id, search)
     base_sql = """
         FROM purchase_orders po
         LEFT JOIN suppliers s ON s.id = po.supplier_id
         LEFT JOIN warehouses w ON w.id = po.warehouse_id
         LEFT JOIN users u ON u.id = po.created_by
-        WHERE po.tenant_id = :tid AND """ + " AND ".join(where)
+        WHERE po.tenant_id = :tid AND """ + where
     total = (await db.execute(text("SELECT COUNT(*) " + base_sql), params)).scalar()
     rows = await db.execute(text("""
         SELECT po.*, s.name as supplier_name, w.name as warehouse_name,
-               u.full_name as created_by_name, """ + _TOTAL_SQL + """ AS total
+               u.full_name as created_by_name, """ + TOTAL_SQL + """ AS total
     """ + base_sql + " ORDER BY po.created_at DESC, po.id DESC OFFSET :offset LIMIT :limit"),
         {**params, "offset": (page - 1) * page_size, "limit": page_size},
     )
@@ -138,7 +144,7 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
     with a receipt, returns)."""
     po_row = await db.execute(text("""
         SELECT po.*, s.name as supplier_name, w.name as warehouse_name, u.full_name AS created_by_name,
-               """ + _TOTAL_SQL + """ AS total,
+               """ + TOTAL_SQL + """ AS total,
                ROUND(COALESCE((SELECT SUM(i.qty_ordered * i.unit_cost) FROM purchase_order_items i
                                WHERE i.po_id = po.id), 0), 2) AS ordered_total
         FROM purchase_orders po

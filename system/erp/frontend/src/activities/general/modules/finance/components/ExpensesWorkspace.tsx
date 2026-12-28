@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Pencil, Plus, ReceiptText, Repeat, Trash2, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { api } from "@/lib/api";
 import { D, date as fmtDate } from "@/lib/format";
 import { sound } from "@/lib/sound";
@@ -184,9 +185,12 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
           </p>
         </div>
         {manage && (
-          <Button onClick={() => setEditing({ row: null, form: emptyForm() })} className="gap-1.5 font-bold text-xs h-9 rounded-xl">
-            <Plus className="size-4" /> تسجيل مصروف جديد
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExcelActions list="expenses" params={{ search: filters.search, status: filters.status, from_date: filters.date_from, to_date: filters.date_to }} />
+            <Button onClick={() => setEditing({ row: null, form: emptyForm() })} className="gap-1.5 font-bold text-xs h-9 rounded-xl">
+              <Plus className="size-4" /> تسجيل مصروف جديد
+            </Button>
+          </div>
         )}
       </div>
 

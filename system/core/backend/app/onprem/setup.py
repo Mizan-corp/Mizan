@@ -28,7 +28,8 @@ from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
 from app.platform.auth.security import hash_password
 from app.platform.tenancy.context import bind_tenant, install_tenancy_events
 from app.db.base import AsyncSessionLocal, Base, engine
-from app.db.migrate import MigrationError, apply_migrations, bootstrap, run_foundation
+from app.core.config import settings
+from app.db.migrate import MigrationError, UnknownState, apply_migrations, bootstrap, refuse_unknown_state, run_foundation
 from app.models.registry import load_all_models
 from app.onprem import state
 
@@ -40,9 +41,24 @@ def step(what: str) -> None:
     print(f"step: {what}", flush=True)
 
 
+class DataOfAnotherVersion(MigrationError):
+    """UnknownState as the shop reads it. The updater shows the first 300 characters, and puts the old version back."""
+
+    def __init__(self, found: UnknownState) -> None:
+        self.migration = found.migration
+        RuntimeError.__init__(self, "This shop's data was last changed by a version of Mizan that this one doesn't know. Nothing was "
+                                    f"changed. Contact Mizan support, {settings.EMAIL_REPLY_TO}, and send them this: "
+                                    f"{found.strange[-1][:60]} ({len(found.strange)})")
+
+
 async def build_schema(workspace_id: uuid.UUID, workspace_name: str) -> list[str]:
     """Create or bring up to date the schema. Returns the migrations applied now."""
     load_all_models()
+    async with engine.connect() as conn:  # first: nothing below may touch a database it doesn't know
+        try:
+            await refuse_unknown_state(conn)
+        except UnknownState as e:
+            raise DataOfAnotherVersion(e) from e
     step("tables")
     await bootstrap(engine)  # a new install: the baseline schema and the models' tables
     async with engine.begin() as conn:

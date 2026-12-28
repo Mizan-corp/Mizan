@@ -42,6 +42,12 @@ def _catalog() -> dict:
     return {m.id: m for m in registry.get_all_manifests()}
 
 
+def _comes_with(module_id: str, active: list[str]) -> list[str]:
+    """What turning a module on turns on besides it: what it needs and what those need in turn (sales: pos, finance,
+    contacts…), and what a module already on came to need in an update."""
+    return [mid for mid in with_dependencies([*active, module_id]) if mid not in active and mid != module_id]
+
+
 @router.get("")
 async def list_modules(
     db: AsyncSession = Depends(get_db),
@@ -54,11 +60,16 @@ async def list_modules(
     combined = _catalog()
 
     catalog_list = []
-    from app.framework.composition import base_modules, installable
+    from sqlalchemy import select
+
+    from app.framework.composition import ModuleRetention, base_modules, installable, listed
     from app.framework.hooks import workspace_activity
 
     activity = await workspace_activity(db)
     base = set(base_modules(activity))
+    # Turned off with its data kept: the shop still has it, and may turn it back on.
+    kept = set(await db.scalars(select(ModuleRetention.module_id).where(
+        ModuleRetention.tenant_id == bound_tenant_id(), ModuleRetention.mode == "kept")))
     for m in combined.values():
         if m.system:  # part of the ERP itself: not offered, not removable
             continue
@@ -67,6 +78,8 @@ async def list_modules(
         # ADR-006 D2: what this workspace may add, and what its activity starts with.
         d["installable"], d["not_installable_reason"] = installable(m.id, activity)
         d["in_base"] = m.id in base
+        d["listed"] = d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept)
+        d["comes_with"] = [] if d["is_installed"] else _comes_with(m.id, active_mods)  # said before it's turned on
         catalog_list.append(d)
 
     presets_list = [asdict(p) for p in BUSINESS_PRESETS.values()]
@@ -133,8 +146,11 @@ async def save_module_settings_endpoint(
 
 
 class UninstallRequest(BaseModel):
-    confirm: str
+    confirm: str = ""  # one of DELETE_WORDS, asked for only where data can be deleted
     data: str = "keep"  # keep (hidden 30 days) or delete (now, after an export)
+
+
+DELETE_WORDS = ("delete", "مسح")  # what is typed, on an English or an Arabic screen
 
 
 @router.post("/{module_id}/toggle")
@@ -145,7 +161,7 @@ async def toggle_module(
     _=Depends(require_perm("settings")),
 ):
     """Add a module (with its dependencies) if the workspace's activity allows it. Removing one
-    goes through the uninstall flow (preview, typed `delete`, keep or delete its data)."""
+    goes through the uninstall flow: a preview, then a yes (ADR-006 D2)."""
     from app.framework.composition import installable, restore_on_install
     from app.framework.hooks import workspace_activity
 
@@ -153,14 +169,13 @@ async def toggle_module(
     if module_id not in _catalog():
         raise HTTPException(status_code=404, detail="الوحدة المطلوبة غير موجودة في الدليل")
     if not data.enabled:
-        raise HTTPException(status_code=409, detail="إزالة الوحدة تتم من «إزالة الوحدة» بعد مراجعة ما سيتأثر")
+        raise HTTPException(status_code=409, detail="إيقاف الوحدة بيتم من صفحة الوحدات، بعد ما تراجع اللي هيقف معاها")
     activity = await workspace_activity(db)
     ok, reason = installable(module_id, activity)
     if not ok:
         raise HTTPException(status_code=403, detail=reason)
     active = list(await get_active_modules(db))
-    # What the module needs, and what those need in turn (sales: pos, finance, contacts…).
-    added = [module_id] + [mid for mid in with_dependencies([module_id])[1:] if mid not in active]
+    added = [module_id, *_comes_with(module_id, active)]
     for mid in added:
         ok, reason = installable(mid, activity)
         if not ok:
@@ -192,17 +207,20 @@ async def uninstall_preview(module_id: str, db: AsyncSession = Depends(get_db), 
 @router.post("/{module_id}/uninstall")
 async def uninstall_module(module_id: str, data: UninstallRequest, db: AsyncSession = Depends(get_db),
                            user=Depends(require_perm("settings"))):
-    """Remove a module after the owner typed `delete`: its data kept 30 days or deleted now."""
-    from app.framework.composition import uninstall
+    """Turn a module off, with those that need it. Where some of the data can be deleted, the owner typed the word for it
+    and chose: kept 30 days, or deleted now (ADR-006 D2)."""
+    from app.framework.composition import going_with, keeps_data, uninstall
     from app.platform.audit.service import log as audit_log
     from app.platform.tenancy.models import Tenant
 
-    if data.confirm.strip().lower() != "delete":
-        raise HTTPException(status_code=422, detail="اكتب delete للتأكيد")
+    module_id = canonical_module(module_id)
+    ends = any(not keeps_data(mid) for mid in going_with(module_id, await get_active_modules(db)))
+    if ends and data.confirm.strip().lower() not in DELETE_WORDS:
+        raise HTTPException(status_code=422, detail="اكتب «مسح» للتأكيد")
     if data.data not in ("keep", "delete"):
         raise HTTPException(status_code=422, detail="اختر الاحتفاظ بالبيانات أو حذفها")
     tenant = await db.get(Tenant, user.tenant_id)
-    result = await uninstall(db, tenant, canonical_module(module_id), data.data, user.id)
+    result = await uninstall(db, tenant, module_id, data.data, user.id)
     await audit_log(db, "module", "uninstall", user.id, user.full_name, None,
                     {"removed": result["removed"], "data": data.data}, f"إزالة وحدة {module_id}")
     await db.commit()
@@ -211,14 +229,17 @@ async def uninstall_module(module_id: str, data: UninstallRequest, db: AsyncSess
 
 @router.get("/retention")
 async def retention(db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
-    """Removed modules: data kept until a date (reinstalling restores it), or deleted with an export."""
+    """Removed modules: data kept until a date (reinstalling restores it) or, with no date, for good; or deleted
+    with an export."""
     from sqlalchemy import text as sqltext
+
+    from app.framework.composition import keeps_data
 
     rows = (await db.execute(sqltext("""
         SELECT id, module_id, mode, removed_at, purge_after, export IS NOT NULL AS has_export
         FROM module_retention WHERE tenant_id = :tid AND mode IN ('kept', 'deleted') ORDER BY removed_at DESC
     """), {"tid": bound_tenant_id()})).mappings().all()
-    return [dict(r) for r in rows]
+    return [{**r, "purge_after": None if keeps_data(r["module_id"]) else r["purge_after"]} for r in rows]
 
 
 @router.get("/retention/{retention_id}/export")

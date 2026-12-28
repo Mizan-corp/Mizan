@@ -1,4 +1,5 @@
-"""What a visitor sees when a public form is over its limit (docs/anonymous-rate-limits.md).
+"""What a visitor sees when a public form is over its limit (docs/anonymous-rate-limits.md), and when a
+shop stopped taking orders while they filled in its checkout (`ShopClosed`).
 
 A route raises `TooMany`; `too_many_page` (registered in main.py) answers 429 with Retry-After as an
 ordinary page of the site: its header, footer and language, when to try again and the way back to the
@@ -23,8 +24,9 @@ class TooMany(HTTPException):
     """Over a limit: try again in `wait` seconds. `slug` and `page_path` are the site and the page
     the form was on; without them (a page view) the answer is the fixed page."""
 
-    def __init__(self, slug: str | None, page_path: str | None, wait: float):
+    def __init__(self, slug: str | None, page_path: str | None, wait: float, then=None):
         self.slug, self.page_path, self.wait = slug, page_path, max(1, math.ceil(wait))
+        self.then = then  # what to add to the answer, whichever page it is (the checkout's cookie)
         super().__init__(429, "Too many requests", headers={"Retry-After": str(self.wait)})
 
 
@@ -53,19 +55,21 @@ def wording(wait: int) -> dict[str, tuple[str, str]]:
 _AGAIN = {"en": "Try again", "ar": "جرّب تاني"}
 
 
-def _plain(request: Request, wait: int) -> str:
+def _plain(request: Request, words: dict) -> str:
     """The same words and shape as a fixed page, nothing read: a page view over its limit, which is
     counted before any lookup, and any refusal when the site's own page can't be drawn. It has no
     logo or colours of the shop, which only the database knows."""
     lang = language(request)
     again = f'<a href="">{_AGAIN[lang]}</a>' if request.method == "GET" else ""
-    return plain_page(lang, CLOCK, *wording(wait)[lang], button=again)
+    return plain_page(lang, CLOCK, *words[lang], button=again)
 
 
-async def too_many_page(request: Request, exc: TooMany):
+async def _page(request: Request, exc, words: dict, status: int, *, when_no_site) -> HTMLResponse | JSONResponse:
+    """`words` as a page of the site `exc` names, else as the fixed page. `when_no_site` answers when
+    the site serves no page here at all."""
     accept = request.headers.get("accept", "")
     if "application/json" in accept and "text/html" not in accept:
-        return JSONResponse({"detail": exc.detail}, 429, headers=exc.headers)  # a script, not a visitor
+        return JSONResponse({"detail": exc.detail}, status, headers=exc.headers)  # a script, not a visitor
     from app.db.base import AsyncSessionLocal
 
     from app.platform.site import addresses
@@ -73,16 +77,46 @@ async def too_many_page(request: Request, exc: TooMany):
     from .routers import public_pages as pp
 
     host = pp._public_host(request)
+    fixed = HTMLResponse(_plain(request, words), status, headers={**pp._HEADERS, **(exc.headers or {})})
     try:
         if exc.slug and await pp._page_rate_ok(request, host):
             if pp._workspace_label(host) == exc.slug:
                 # A form posts to its route's own address; the page's links are the shop's clean ones.
                 request.scope[addresses.CLEAN] = f"/{exc.page_path}"
             async with AsyncSessionLocal() as db:
-                return await pp._site_not_found(db, host, exc.slug, request, wording=wording(exc.wait), status=429,
+                return await pp._site_not_found(db, host, exc.slug, request, wording=words, status=status,
                                                 headers=exc.headers, icon="Clock", back_to=(_BACK, exc.page_path))
-    except HTTPException as err:  # no such site here: the answer any address of it gets
-        return JSONResponse({"detail": err.detail}, err.status_code, headers=err.headers)
+    except HTTPException as err:
+        return when_no_site(err) or fixed
     except Exception:
-        logger.warning("could not draw the over-the-limit page in the site's design", exc_info=True)
-    return HTMLResponse(_plain(request, exc.wait), 429, headers={**pp._HEADERS, **exc.headers})
+        logger.warning("could not draw a refusal's page in the site's design", exc_info=True)
+    return fixed
+
+
+def _then(exc, response):
+    return exc.then(response) if exc.then is not None else response
+
+
+async def too_many_page(request: Request, exc: TooMany):
+    # No such site here: the answer any address of it gets.
+    return _then(exc, await _page(request, exc, wording(exc.wait), 429, when_no_site=lambda err: JSONResponse(
+        {"detail": err.detail}, err.status_code, headers=err.headers)))
+
+
+class ShopClosed(HTTPException):
+    """A checkout the shop stopped taking (its site or its checkout page is off) for a visitor who holds
+    a cart there. Anyone else gets the 404 every unknown address gets."""
+
+    def __init__(self, slug: str, page_path: str, then=None):
+        self.slug, self.page_path, self.then = slug, page_path, then
+        super().__init__(503, "The shop is not taking orders now")
+
+
+_CLOSED = {"en": ("The shop isn't taking orders right now",
+                  "Your order wasn't sent. Your cart is saved, and what you wrote stays on this device for half an hour. Try again in a while."),
+           "ar": ("المحل مش بياخد طلبات دلوقتي",
+                  "طلبك ما اتبعتش. سلتك محفوظة، واللي كتبته هيفضل على جهازك نص ساعة. جرّب تاني بعد شوية.")}
+
+
+async def shop_closed_page(request: Request, exc: ShopClosed):
+    return _then(exc, await _page(request, exc, _CLOSED, 503, when_no_site=lambda err: None))

@@ -79,7 +79,7 @@ async def billing_reminders(db: AsyncSession, now: datetime | None = None) -> di
         .where(Tenant.deployment_mode == "cloud_saas", OwnerAccount.email_verified_at.is_not(None), OwnerAccount.is_active)
         .execution_options(populate_existing=True)  # current rows, not what the session already holds
     )).all()
-    sent = 0
+    sent = failed = 0
     for tenant, owner in rows:
         end = ends_at(tenant)
         if end is None:
@@ -98,5 +98,7 @@ async def billing_reminders(db: AsyncSession, now: datetime | None = None) -> di
             if await send_once(db, owner, kind, ref, subject, html, plain):
                 sent += 1
         except Exception as e:
+            failed += 1
             logger.warning("Reminder %s for %s failed: %s", kind, tenant.id, e)
-    return {"message": f"أُرسل {sent} تذكيرًا بالبريد", "items_processed": sent}
+    return {"message": f"أُرسل {sent} تذكيرًا بالبريد" + (f"، وتعذر إرسال {failed}" if failed else ""),
+            "items_processed": sent, "failed": failed}

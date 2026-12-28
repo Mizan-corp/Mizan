@@ -116,6 +116,27 @@ def test_paying_waits_for_the_scans_before_it(page: Page, goods, asked):
     expect(page.get_by_role("dialog", name="الفواتير المعلقة")).to_contain_text("3 أصناف")
 
 
+def test_nothing_lands_in_a_cart_that_was_cleared(page: Page, goods, asked):
+    held: list[Route] = []
+    first, second, _ = goods
+    page.route(f"**/pos/scan/{second}**", lambda route: held.append(route))
+    _scan(page, first)
+    expect(_quantity(page, goods[first])).to_have_value("1")
+    _scan(page, second)
+    page.keyboard.press("F9")
+    page.get_by_role("dialog", name="تفريغ الفاتورة").get_by_role("button", name="تفريغ السلة").click()
+    in_cart = page.get_by_role("button", name="حذف الصنف")
+    expect(in_cart).to_have_count(0)
+    with page.expect_response(lambda r: f"/pos/scan/{second}" in r.url):
+        held.pop().continue_()
+    page.wait_for_timeout(500)
+    expect(in_cart).to_have_count(0)
+    page.get_by_label(BOX).focus()
+    _scan(page, first)
+    expect(_quantity(page, goods[first])).to_have_value("1")
+    expect(in_cart).to_have_count(1)
+
+
 def test_a_code_no_product_has_stays_on_screen_until_it_is_read(page: Page, goods, asked):
     code, name = next(iter(goods.items()))
     unknown = ["6299999000014", "SKU-404"]
@@ -162,3 +183,10 @@ def test_a_code_scanned_in_a_quantity_is_a_product(page: Page, goods, asked):
     _scan(page, "12")
     expect(quantity).to_have_value("12")
     assert asked == [first, second]
+
+    # With the cursor behind the number that is there, too.
+    quantity.focus()
+    page.keyboard.press("End")
+    _scan(page, second)
+    expect(_quantity(page, goods[second])).to_have_value("2")
+    expect(quantity).to_have_value("12")

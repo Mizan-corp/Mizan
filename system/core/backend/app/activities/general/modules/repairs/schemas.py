@@ -21,6 +21,12 @@ class TicketIn(BaseModel):
     messages_ok: bool | None = None
 
 
+class CustomerIn(BaseModel):
+    """The customer's name and number, put right."""
+    customer_name: str = Field(min_length=1, max_length=128)
+    customer_phone: str = Field(min_length=3, max_length=32)
+
+
 class StageMoveIn(BaseModel):
     """The stage to move to, and the two notes: a note left out stays as it is, null clears it."""
     stage: str = Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")
@@ -97,8 +103,24 @@ class TicketOut(BaseModel):
     updated_at: str | None
 
 
+class Words(BaseModel):
+    ar: str
+    en: str
+
+
+class PhoneRule(BaseModel):
+    """The country's phone rule (settings/countries/phone.py), so the screen checks a number while it is typed."""
+    cc: str
+    trunk: str
+    length: int
+    starts: list[str]
+    # What to say about a number nobody can call.
+    wrong: Words
+
+
 class TicketPageOut(BaseModel):
-    """What the screens need to show tickets: the stages, the fields and how a device is named."""
+    """What the screens need to show tickets: the stages, the fields, how a device is named and what a phone is."""
+    phone: PhoneRule
     stages: list[StageOut]
     fields: list[dict[str, Any]]
     label_from: list[str]

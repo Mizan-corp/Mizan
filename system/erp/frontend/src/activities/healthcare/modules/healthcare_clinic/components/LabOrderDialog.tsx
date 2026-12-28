@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Microscope } from "lucide-react";
 import { api } from "@/lib/api";
+import { parseNumber } from "@/lib/format";
 import { useCurrency } from "@app/lib/currency";
 import { Input } from "@/components/kit/input";
 import { useDialogMutation } from "../useClinicActions";
@@ -45,7 +46,7 @@ export default function LabOrderDialog({ patient, onClose }: { patient?: Patient
         test_name: form.test_name,
         category: form.category,
         specimen_barcode: form.specimen_barcode,
-        test_fee: Number(form.test_fee),
+        test_fee: parseNumber(form.test_fee, 2)?.toNumber(),
       }),
       "تم إرسال طلب الفحص إلى المختبر الطبي",
       "تعذر إرسال طلب الفحص إلى الخادم",

@@ -18,6 +18,10 @@ export interface ModuleManifest {
   /** ADR-006 D2: whether this workspace's activity allows adding it, and why not. */
   installable?: boolean;
   not_installable_reason?: string;
+  /** Whether the modules page shows it: the shop has it, or can add it and it is finished. */
+  listed?: boolean;
+  /** The modules turned on along with it: what it needs and this workspace doesn't have on yet. */
+  comes_with?: string[];
   /** Part of what the activity starts with. */
   in_base?: boolean;
 }
