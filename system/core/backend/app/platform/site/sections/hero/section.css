@@ -81,7 +81,7 @@
 .mz-go{color:var(--mz-accent)}
 .mz-go .mz-i{display:block;scale:-1 1}
 [dir=rtl] .mz-go .mz-i{scale:1 1}
-.mz-hero-side{overflow:hidden;border-radius:var(--mz-radius-tile);aspect-ratio:4/3}
+.mz-hero-side{overflow:clip;border-radius:var(--mz-radius-tile);aspect-ratio:4/3}
 .mz-hero-side img{inline-size:100%;block-size:100%;object-fit:cover}
 @media (min-width:1024px){
 .mz-hero--split:not(.mz-hero--alone){grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:3.5rem;align-items:center}

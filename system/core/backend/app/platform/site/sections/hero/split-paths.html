@@ -11,7 +11,7 @@
 {{ hero_title(c, h.title, ids.title) }}
 {{ hero_lead(c) }}
 {%- if c.cards %}
-<ul class="mz-hero-cards mz-hero-cards--{{ c.cards | length }}">
+<ul class="mz-hero-cards mz-hero-cards--{{ c.cards | length }}" data-mz-items>
 {%- for k in c.cards %}{% set dark = k.tone == "dark" %}{% set rows = s.data.get("cards." ~ k.id ~ ".products") or [] %}
 <li class="mz-path{% if dark %} mz-path--dark{% if not on_dark %} mz-surface-ink{% endif %}{% else %} mz-surface-paper{% endif %}{% if media_file(k.photo) %} mz-path--photo{% endif %}">
 {%- if media_file(k.photo) %}<div class="mz-path-photo">{{ image(k.photo, decorative=True, sizes="(min-width:768px) 24vw,1px") }}</div>{% endif %}
