@@ -50,7 +50,7 @@ Mizan is a single platform that serves up to 30 business types through a shared 
 | Migration | A tracked, idempotent SQL change in `system/core/backend/app/db/migrations.py` |
 | `.num` | CSS class applied to every financial figure for tabular lining display |
 | Shift | A cashier work session with opening/closing balance |
-| Demo data | Seeded data with `is_demo = true` — can be wiped via `/platform/wipe-demo` |
+| Demo data | Seeded data marked as samples (`is_demo`, or `sample_records` for other modules) — removable via `/platform/wipe-demo`, except what the owner used |
 | Standalone Desktop | Deployment mode: single executable with embedded database, runs on a single device, no network required |
 | LAN Server | Deployment mode: full system on tenant's own server, accessible over local network |
 | BYOD (Bring Your Own Database) | Deployment mode: frontend hosted anywhere; tenant-owned database (VPS/Neon/Supabase/Firebase) |
@@ -690,7 +690,7 @@ For these modules, acceptance requires the stated workflow, tenant-scoped permis
 | PLAT-01 | Self-serve signup (3-step onboarding) | Must | Sector → company+scale → palette+features → tenant created |
 | PLAT-02 | Demo data seeding on signup | Must | Sector-tailored demo data with `is_demo=true` |
 | PLAT-03 | 14-day free trial | Must | Trial banner shown; plan gating after expiry |
-| PLAT-04 | Demo data self-service wipe | Must | `POST /platform/wipe-demo` deletes all `is_demo=true` rows |
+| PLAT-04 | Demo data self-service wipe | Must | `POST /platform/wipe-demo` removes the sample data in one transaction, exactly as `GET /platform/samples/plan` counted it; what the owner used or changed stays |
 | PLAT-05 | Subscription plans | Must | أساسي 499 ج.م / احترافي 999 ج.م / مؤسسي custom |
 | PLAT-06 | Subscribe request | Must | `POST /platform/subscribe-request`; manual activation |
 | PLAT-07 | Payment provider integration | ⚠️ Must | Fawry + Paymob + InstaPay — **not yet built** |

@@ -39,6 +39,7 @@ import "../salesStrings";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
 import { InvoiceMessageDialog } from "../components/InvoiceMessageDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
+import { SampleTag } from "@app/components/SampleTag";
 
 type View = "invoices" | "quotations";
 type Pending =
@@ -387,7 +388,10 @@ export default function SalesPage() {
                   <TableRow key={inv.id} className="cursor-pointer" onClick={() => setDetailId(inv.id)}>
                     <TableCell className="w-[180px] whitespace-nowrap">
                       <div className="flex flex-col gap-0.5">
-                        <span className="num font-bold text-foreground">{inv.invoice_number}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="num font-bold text-foreground">{inv.invoice_number}</span>
+                          <SampleTag show={inv.is_demo} />
+                        </span>
                         <span className="num whitespace-nowrap text-xs text-muted-foreground">{formatDateTime(inv.created_at)}</span>
                         {inv.source === "website" && (
                           <span className="text-xs text-primary">من الموقع{inv.order_number && <> · <bdi className="num">{inv.order_number}</bdi></>}</span>
@@ -414,7 +418,7 @@ export default function SalesPage() {
                 <ListRow key={inv.id} title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")} onOpen={() => setDetailId(inv.id)}
                          openLabel={`${inv.customer_name ?? t("عميل نقدي")} · ${inv.invoice_number}`}
                          amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
-                         details={[<bdi className="num">{inv.invoice_number}</bdi>, formatTime(inv.created_at),
+                         details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatTime(inv.created_at),
                                    inv.source === "website" ? t("من الموقع") : !USUAL.has(paymentLabel(inv)) && (en && inv.payment_method === "cod" ? "On delivery" : t(paymentLabel(inv)))]}
                          aside={<QuietStatus sale={inv} />} />
               ))}
@@ -437,7 +441,7 @@ export default function SalesPage() {
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg">
           <SheetHeader>
             <SheetTitle className="num">
-              {d?.status === "returned" ? "مرتجع" : d?.status === "quotation" ? "عرض سعر" : d?.status === "draft" ? "مسودة" : "فاتورة"} {d?.invoice_number ?? ""}
+              {d?.status === "returned" ? "مرتجع" : d?.status === "quotation" ? "عرض سعر" : d?.status === "draft" ? "مسودة" : "فاتورة"} {d?.invoice_number ?? ""} <SampleTag show={d?.is_demo} />
             </SheetTitle>
             <SheetDescription>
               {d ? `${d.sale_mode === "wholesale" ? "جملة" : "تجزئة"} · ${dateTime(d.created_at)}` : ""}

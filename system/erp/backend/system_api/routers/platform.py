@@ -1,16 +1,17 @@
-"""Tenant-side platform endpoints: subscription requests, workspace info and demo-data wipe.
+"""Tenant-side platform endpoints: subscription requests, workspace info and removing the sample data.
 Schema migrations are never run over HTTP: releases, local stacks and on-site installs run
 app.db.migrate.
 """
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.tenancy.context import current_tenant_id
 from app.db.base import get_db
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, require_perm
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 
@@ -32,86 +33,79 @@ async def my_tenant(db: AsyncSession = Depends(get_db), current_user: User = Dep
     }
 
 
-@router.post("/wipe-demo")
-async def wipe_demo(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Safely delete seeded demo data for the current tenant while preserving
-    real user-created products, categories, branches, and sales."""
-    from app.platform.permissions.access import can
+class SampleData(BaseModel):
+    any: bool
+    counts: dict[str, int]  # what people meet first, by table
+    records: dict[str, list[str]]  # ids of the samples whose rows carry no is_demo, by table
+    can_remove: bool
 
-    # A permission, not the role's name (#94): a user named "manager" acting with fewer rights passed.
-    if not can(current_user, "settings"):
-        raise HTTPException(status_code=403, detail="مسح البيانات التجريبية يتطلب صلاحية الإعدادات")
 
-    tid = current_tenant_id.get() or current_user.tenant_id
+class SamplePlan(BaseModel):
+    remove: dict[str, int]
+    keep: dict[str, int]
+    notes: dict[str, dict[str, int | str]]  # what a module says about it, by module
+    empty: bool
+    token: str
+    blocked: str | None
+    blocked_en: str | None
+
+
+class SampleRemoval(BaseModel):
+    token: str = Field(max_length=64)  # of the plan the owner was shown
+
+
+class SamplesRemoved(BaseModel):
+    removed: dict[str, int]
+    kept: dict[str, int]
+
+
+def _workspace(user: User):
+    tid = current_tenant_id.get() or user.tenant_id
     if not tid:
         raise HTTPException(status_code=400, detail="لا توجد مساحة عمل مرتبطة")
+    return tid
 
-    from sqlalchemy import text as sqlt
 
-    # 1. Delete demo sales & payments (cascade takes care of sale_items, payments)
-    del_sales = (await db.execute(sqlt("DELETE FROM sales WHERE tenant_id=:tid AND is_demo=TRUE RETURNING id"), {"tid": tid})).fetchall()
+@router.get("/samples", response_model=SampleData)
+async def sample_data(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Whether this workspace still shows sample data, for the bar every screen carries."""
+    from app.framework import samples
+    from app.platform.permissions.access import can
 
-    # 2. Delete demo stock balances
-    del_balances = (await db.execute(sqlt("DELETE FROM stock_balances WHERE tenant_id=:tid AND is_demo=TRUE RETURNING product_id"), {"tid": tid})).fetchall()
+    return {**await samples.summary(db, _workspace(current_user)), "can_remove": can(current_user, "settings")}
 
-    # 3. Delete demo products NOT referenced by any real sales or website orders
-    del_products = (await db.execute(sqlt("""
-        DELETE FROM products
-        WHERE tenant_id=:tid AND is_demo=TRUE
-          AND id NOT IN (SELECT product_id FROM sale_items WHERE tenant_id=:tid)
-          AND NOT EXISTS (SELECT 1 FROM storefront_order_items oi WHERE oi.product_id = products.id)
-        RETURNING id
-    """), {"tid": tid})).fetchall()
 
-    # 4. Delete demo subcategories & categories without remaining products
-    del_subcats = (await db.execute(sqlt("""
-        DELETE FROM subcategories
-        WHERE tenant_id=:tid AND is_demo=TRUE
-          AND id NOT IN (SELECT subcategory_id FROM products WHERE tenant_id=:tid AND subcategory_id IS NOT NULL)
-        RETURNING id
-    """), {"tid": tid})).fetchall()
+@router.get("/samples/plan", response_model=SamplePlan)
+async def sample_removal_plan(db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("settings"))):
+    """What removing the sample data would take out and what it would keep. Changes nothing."""
+    from app.framework import samples
 
-    del_cats = (await db.execute(sqlt("""
-        DELETE FROM categories
-        WHERE tenant_id=:tid AND is_demo=TRUE
-          AND id NOT IN (SELECT category_id FROM subcategories WHERE tenant_id=:tid)
-        RETURNING id
-    """), {"tid": tid})).fetchall()
+    plan = await samples.plan(db, _workspace(current_user))
+    return SamplePlan(remove=plan.counts("remove"), keep=plan.counts("keep"), notes=plan.notes, empty=plan.empty,
+                      token=plan.token, blocked=plan.blocked, blocked_en=plan.blocked_en)
 
-    # 5. Delete demo customers & suppliers not referenced by real transactions
-    del_customers = (await db.execute(sqlt("""
-        DELETE FROM customers
-        WHERE tenant_id=:tid AND is_demo=TRUE
-          AND id NOT IN (SELECT customer_id FROM sales WHERE tenant_id=:tid AND customer_id IS NOT NULL)
-        RETURNING id
-    """), {"tid": tid})).fetchall()
 
-    del_suppliers = (await db.execute(sqlt("""
-        DELETE FROM suppliers
-        WHERE tenant_id=:tid AND is_demo=TRUE
-          AND id NOT IN (SELECT supplier_id FROM purchase_orders WHERE tenant_id=:tid AND supplier_id IS NOT NULL)
-        RETURNING id
-    """), {"tid": tid})).fetchall()
+@router.post("/wipe-demo", response_model=SamplesRemoved)
+async def wipe_demo(data: SampleRemoval, db: AsyncSession = Depends(get_db),
+                    current_user: User = Depends(require_perm("settings"))):
+    """Remove the sample data, all or nothing, keeping whatever the owner used (framework/samples.py).
+    409 when something changed since the plan the owner was shown: it is read again. Running it again
+    finds nothing left to remove."""
+    from app.framework import samples
+    from app.platform.audit.service import log as audit_log
 
-    # 6. Reset demo safes / wallets balance if they exist
-    await db.execute(sqlt("""
-        UPDATE safes SET balance = 0 WHERE tenant_id=:tid AND is_demo=TRUE
-    """), {"tid": tid})
-
+    tid = _workspace(current_user)
+    if not await samples.lock(db, tid):
+        raise HTTPException(status_code=423, detail="المحل شغّال دلوقتي ومقدرناش نمسح. مفيش حاجة اتغيرت، جرّب بعد شوية.")
+    plan = await samples.plan(db, tid)
+    if plan.empty:
+        return {"removed": {}, "kept": {}}
+    if plan.blocked:
+        raise HTTPException(status_code=409, detail=plan.blocked)
+    if plan.token != data.token:
+        raise HTTPException(status_code=409, detail="اتغيرت البيانات بعد ما فتحت النافذة. راجع الأرقام الجديدة وأكّد تاني.")
+    await samples.remove(db, tid, plan, current_user)
+    out = {"removed": plan.counts("remove"), "kept": plan.counts("keep")}
+    await audit_log(db, "workspace", "samples_removed", current_user.id, current_user.full_name, tid, out, "مسح البيانات التجريبية")
     await db.commit()
-    return {
-        "ok": True,
-        "message": "تم مسح البيانات التجريبية بنجاح",
-        "deleted": {
-            "sales": len(del_sales),
-            "stock_balances": len(del_balances),
-            "products": len(del_products),
-            "subcategories": len(del_subcats),
-            "categories": len(del_cats),
-            "customers": len(del_customers),
-            "suppliers": len(del_suppliers),
-        },
-    }
+    return out

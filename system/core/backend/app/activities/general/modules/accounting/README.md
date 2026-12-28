@@ -102,6 +102,7 @@ document's transaction. The modules emit generic events and never import account
 | `payroll.paid` (`pay_payroll_period`) | `payroll` (id: the period) / `pay` | salaries payable per employee (party: employee) | the safe or wallet it was paid from |
 | `hr_advance.paid` (`POST /hr/advances`, kind سلفة) | `hr_advance` / `pay` | employee advances (party: employee) | the safe or wallet |
 | `hr_advance.cancelled` (`POST /hr/advances/{id}/cancel`, an advance) | `hr_advance` / `reverse` | the advance's entry, reversed | |
+| the sample data removed (`samples.py`), once the opening entry is in force | `samples` / `remove` (`opening.follow`) | opening balance equity for the sample stock, cash and customer balances the opening entry took in | inventory, the safe or wallet, receivables (party) |
 | `clinic.invoice_paid` (`POST /clinic/invoices/{id}/pay`) | `clinic_invoice` / `revenue`, once | receivables (the patient's share not yet paid, no party); insurance receivables (the insurer's share) | sales (patient's + insurer's share) |
 | …each payment | `clinic_payment` (id: the `sale_payments` row) / `confirm` | cash: the drawer of the branch of the cashier's open shift; bank, card, wallet…: the default bank | receivables |
 | `safe.deposited` from `close_shift_with_manager` | `safe_movement` / `deposit` | the safe | the shift's branch drawer |

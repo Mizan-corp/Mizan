@@ -51,7 +51,7 @@ GPT model: gpt-6
 - Composite per-tenant uniques replace global ones
 - Tenant deletion cascades through ALL business tables including `users`
 - Never hard-delete financial records (soft-delete or archive with `is_archived = True`)
-- `is_demo BOOLEAN NOT NULL DEFAULT FALSE` on all business tables for clean demo wipe via `POST /platform/wipe-demo`
+- Whatever a seeder writes is marked as a sample when it is written: `is_demo` where the table has it, else `samples.mark` (`app/framework/samples.py`), with the table listed in its module's `samples.py`. `tests/test_samples_removal.py` fails on an unmarked row
 
 ### 5. API Design and Reliability
 - Consistent error shape: `{"detail": "message"}` or `{"detail": [{"loc": ..., "msg": ...}]}`
@@ -119,7 +119,7 @@ GPT model: gpt-6
 
 ### 14. SaaS Subscription and Tenant Lifecycle
 - Plan gating via feature flags stored per tenant (from onboarding wizard)
-- Self-serve demo wipe: `POST /platform/wipe-demo`
+- Self-serve sample data removal: `GET /platform/samples/plan`, then `POST /platform/wipe-demo` with its token; what the owner used stays
 - Trial: 14 days after signup → trial banner → `/pricing`
 - After `POST /platform/signup`: MUST fetch `/auth/me` before `setUser` — signup response lacks `permissions` array
 - Plans: أساسي 499 ج.م / احترافي 999 ج.م / مؤسسي custom

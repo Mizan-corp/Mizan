@@ -4,6 +4,8 @@
 /** GET /safes. The balance comes only with the finance or reports permission. */
 export interface Safe {
   id: string;
+  /** Sample data (backend framework/samples.py). */
+  is_demo?: boolean;
   name: string;
   safe_type: "permanent" | "temporary" | "bank";
   location?: string | null;
@@ -14,6 +16,8 @@ export interface Safe {
 /** GET /wallets. The balance comes only with the finance or reports permission. */
 export interface WalletRow {
   id: string;
+  /** Sample data (backend framework/samples.py). */
+  is_demo?: boolean;
   name: string;
   type: string;
   phone?: string | null;

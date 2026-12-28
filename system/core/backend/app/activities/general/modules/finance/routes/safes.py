@@ -17,7 +17,7 @@ from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/safes", tags=["safes"])
 
-PUBLIC_FIELDS = ("id", "name", "safe_type", "is_active")
+PUBLIC_FIELDS = ("id", "name", "safe_type", "is_active", "is_demo")
 
 
 @router.get("")

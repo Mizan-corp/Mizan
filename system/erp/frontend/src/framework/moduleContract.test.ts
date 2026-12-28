@@ -54,4 +54,18 @@ describe("module contract", () => {
     const missing = active.filter((m) => indexPath(m) && !existsSync(indexPath(m) as string)).map((m) => `${m.id} (${m.kind})`);
     expect(missing).toEqual([]);
   });
+
+  it("every table a module's seeder writes samples in has words in that module's index.ts", () => {
+    const tables = moduleDefinitions.flatMap((m) => {
+      const file = join(BACKEND, m.kind === "platform" ? `platform/${m.id}` : `activities/${m.activity}/modules/${m.id}`, "samples.py");
+      if (!existsSync(file)) return [];
+      return [...readFileSync(file, "utf8").matchAll(/Table\("(\w+)"([^\n]*)/g)]
+        .filter(([, , rest]) => !rest.includes("always_kept=True"))
+        .map(([, table]) => ({ id: `${m.id}: ${table}`, words: m.samples?.counts[table] }));
+    });
+    expect(tables.length).toBeGreaterThan(10);
+    expect(tables.filter((t) => !t.words).map((t) => t.id)).toEqual([]);
+    const ranks = moduleDefinitions.flatMap((m) => Object.values(m.samples?.counts ?? {}).map((w) => w.rank));
+    expect(new Set(ranks).size).toBe(ranks.length);
+  });
 });

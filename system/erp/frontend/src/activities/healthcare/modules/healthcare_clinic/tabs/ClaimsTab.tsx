@@ -4,9 +4,12 @@ import { useClinic } from "../ClinicContext";
 import QueryState from "../components/QueryState";
 import { moneyEGP } from "../format";
 import { CLAIM_STATUS } from "../statusLabels";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 
 
 export default function ClaimsTab() {
+  const isSample = useIsSample("clinic_insurance_claims");
   const c = useClinic();
   return (
     <div className="space-y-4">
@@ -39,7 +42,7 @@ export default function ClaimsTab() {
             {c.data.claims.map((cl) => (
               <tr key={cl.id} className="border-t border-border/40 hover:bg-primary/[0.03] transition-colors">
                 <td className="py-2.5 px-3 num font-bold text-foreground">{cl.claim_ref}</td>
-                <td className="py-2.5 px-3 font-medium text-foreground">{cl.patient_name}</td>
+                <td className="py-2.5 px-3 font-medium text-foreground">{cl.patient_name} <SampleTag show={isSample(cl.id)} /></td>
                 <td className="py-2.5 px-3">{cl.insurance_provider}</td>
                 <td className="py-2.5 px-3 num font-semibold">{moneyEGP(cl.claimed_amount)}</td>
                 <td className="py-2.5 px-3 num font-semibold text-primary">{moneyEGP(cl.approved_amount)}</td>

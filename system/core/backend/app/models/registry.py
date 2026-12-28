@@ -57,6 +57,7 @@ def load_all_models() -> None:
     import app.framework.stages  # workspace_stages, record_stage_events
     import app.framework.layouts  # workspace_layouts
     import app.framework.files  # workspace_files
+    import app.framework.samples  # sample_records
     import app.framework.composition  # module_retention
     import app.framework.storage  # storage_usage
     import app.framework.idempotency  # idempotency_keys

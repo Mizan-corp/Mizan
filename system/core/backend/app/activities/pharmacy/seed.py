@@ -65,6 +65,7 @@ async def seed(db, ctx) -> None:
     from sqlalchemy import text
 
     from app.activities.pharmacy.modules.batches.models import Lot
+    from app.framework import samples
 
     today = ctx.now.date()
     for product in ctx.products:
@@ -73,6 +74,7 @@ async def seed(db, ctx) -> None:
     balances = (await db.execute(text(
         "SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :t AND qty > 0"
     ), {"t": ctx.tenant_id})).all()
+    lots = []
     for i, (product_id, warehouse_id, qty) in enumerate(balances):
         qty = Decimal(qty)
         parts = 1 if qty < 6 else ctx.rng.choice((1, 2, 2, 3))
@@ -87,6 +89,8 @@ async def seed(db, ctx) -> None:
                 expiry = today + timedelta(days=ctx.rng.randint(15, 80))    # expiring soon
             else:
                 expiry = today + timedelta(days=ctx.rng.randint(150, 720))
-            db.add(Lot(tenant_id=ctx.tenant_id, product_id=product_id, warehouse_id=warehouse_id,
-                       batch_number=f"B{expiry:%y%m}-{ctx.rng.randint(100, 999)}{n}", expiry_date=expiry, qty=share))
+            lots.append(Lot(tenant_id=ctx.tenant_id, product_id=product_id, warehouse_id=warehouse_id,
+                            batch_number=f"B{expiry:%y%m}-{ctx.rng.randint(100, 999)}{n}", expiry_date=expiry, qty=share))
+    db.add_all(lots)
     await db.flush()
+    await samples.mark(db, ctx.tenant_id, "batches_lots", [lot.id for lot in lots])

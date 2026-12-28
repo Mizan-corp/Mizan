@@ -9,7 +9,7 @@ data, and rows are flushed before others refer to them.
   4. inventory: opening stock
   5. sales: two weeks of sales
   6. the activity's own seed(), if it has one (healthcare: clinic records)
-Rows are marked is_demo so the owner can remove them.
+Rows are marked is_demo, or listed with samples.mark, so the owner can remove them (framework/samples.py).
 """
 from __future__ import annotations
 
@@ -85,6 +85,7 @@ async def seed_workspace(db: AsyncSession, tenant_id: uuid.UUID, owner_id: uuid.
     from app.activities.general.modules.finance import seed as finance
     from app.activities.general.modules.inventory import seed as inventory
     from app.activities.general.modules.sales import seed as sales
+    from app.framework import samples
 
     activity = canonical_activity(activity)
     branches, *sizes = SCALES.get(scale, SCALES["medium"])
@@ -106,3 +107,4 @@ async def seed_workspace(db: AsyncSession, tenant_id: uuid.UUID, owner_id: uuid.
                 await extra(db, ctx)
         except Exception:  # the workspace is still usable without the extra demo records
             logger.exception("Demo data for activity %s failed", activity)
+    await samples.mark_flagged(db, tenant_id)

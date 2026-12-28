@@ -108,7 +108,7 @@ const START_OPTIONS = [
   { samples: false, label: "ابدأ فاضي", label_en: "Start empty",
     desc: "شاشاتك جاهزة لأصنافك وعملائك الحقيقيين.", desc_en: "Your screens are ready for your real products and customers." },
   { samples: true, label: "جرّب ببيانات تجريبية", label_en: "Try with sample data",
-    desc: "أصناف وعملاء ومبيعات مش حقيقية، عشان تتفرج على النظام.", desc_en: "Products, customers and sales that aren't real, to look around with." },
+    desc: "أصناف وعملاء ومبيعات مش حقيقية، عشان تتفرج على النظام. تمسحها بزرار واحد وقت ما تحب.", desc_en: "Products, customers and sales that aren't real, to look around with. Remove them with one button whenever you like." },
 ] as const;
 
 const STEPS = [

@@ -6,12 +6,15 @@ import { Button } from "@/components/kit/button";
 import { useBranch } from "@app/components/AppShell";
 import { PanelCard } from "@app/framework/widgets";
 import { useTenantNav } from "@app/lib/tenant";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 import { useExpiringBatches } from "./api";
 
 export function ExpiringSoon() {
   const { branchId } = useBranch();
   const expiring = useExpiringBatches(branchId, 90);
   const { tenantTo } = useTenantNav();
+  const isSample = useIsSample("batches_lots");
   const rows = expiring.data ?? [];
   const expired = rows.filter((r) => r.days_left < 0).length;
   return (
@@ -37,7 +40,7 @@ export function ExpiringSoon() {
             {rows.slice(0, 6).map((b) => (
               <li key={b.id} className="flex items-center justify-between gap-3 py-2 text-xs">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold text-foreground">{b.product_name}</p>
+                  <p className="flex items-center gap-1.5 font-bold text-foreground"><span className="truncate">{b.product_name}</span><SampleTag show={isSample(b.id)} /></p>
                   <p className="mt-0.5 text-[10px] text-muted-foreground">
                     تشغيلة <span className="num font-mono" dir="ltr">{b.batch_number}</span> · الكمية <Num value={Number(b.qty)} />
                   </p>

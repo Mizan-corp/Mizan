@@ -10,6 +10,7 @@ import { ConfirmDialog, Empty, ErrorBox, Input, useToast } from "@/components/ui
 import { SearchField, TablePagination } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { qty as fq } from "@/lib/format";
+import { SampleTag } from "@app/components/SampleTag";
 import { useErpText } from "@app/lib/erpStrings";
 import { type CountedLine, type Paged, STOCK_KEYS, type UncountedProduct, saveCount } from "../api";
 import { parseNumber } from "../lib";
@@ -139,6 +140,7 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
                     <TableCell className="w-full max-w-0 whitespace-normal p-3">
                       <span className="line-clamp-2 break-words font-semibold text-foreground" lang={lang(name)}>{name}</span>
                       <span className="mt-0.5 flex flex-wrap gap-x-2 text-[10px] text-muted-foreground">
+                        <SampleTag show={r.is_demo} />
                         {(r.code || r.barcode) && <span className="num" dir="ltr">{r.code || r.barcode}</span>}
                         {(r.code || r.barcode) && Number(r.sold) > 0 && <span className="sm:hidden" aria-hidden>·</span>}
                         {Number(r.sold) > 0 && <span className="sm:hidden">{tf("اتباع {n}", { n: fq(r.sold) })}</span>}

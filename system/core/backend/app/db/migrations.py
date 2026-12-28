@@ -6751,3 +6751,91 @@ MIGRATIONS.append(("v177_product_counting", """
     INSERT INTO stock_movements (id, tenant_id, product_id, warehouse_id, movement_type, qty, unit_cost, unit_price, note)
         SELECT gen_random_uuid(), tenant_id, product_id, warehouse_id, 'opening_stock', qty, cost, 0, 'خرج من غير ما يكون محسوب في الجرد' FROM gone;
 """))
+
+# Sample data that can be removed safely (framework/samples.py). `sample_records` keeps how each sample
+# looked when it was made, so the owner's change to one shows, and lists the samples of modules whose
+# tables have no `is_demo`. Existing workspaces: a sample already changed gets no state (it stays), and
+# what an older seed wrote with no mark at all (clinics) is treated as real: it is never guessed at.
+# A batch of a sample product that no movement ever brought in is that product's sample stock: every
+# batch the owner receives, moves or counts has the movement that did it.
+# The sample customers also owed nothing while the sales screen said they did: the sample credit
+# invoices never reached their balance. What was collected or returned on one since did, so the whole
+# invoice is what was missing.
+MIGRATIONS.append(("v185_sample_records", """
+    CREATE TABLE IF NOT EXISTS sample_records (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+            DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
+        table_name varchar(64) NOT NULL,
+        record_id varchar(36) NOT NULL,
+        state jsonb,
+        CONSTRAINT uq_sample_records_record UNIQUE (tenant_id, table_name, record_id)
+    );
+    ALTER TABLE sample_records ALTER COLUMN id SET DEFAULT gen_random_uuid();
+    ALTER TABLE sample_records ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_sample_records_tenant_id ON sample_records (tenant_id);
+    ALTER TABLE sample_records ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE sample_records FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON sample_records;
+    CREATE POLICY tenant_isolation ON sample_records
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+
+    UPDATE customers c SET balance = COALESCE(c.balance, 0) + d.owed
+    FROM (SELECT s.tenant_id, s.customer_id, SUM(COALESCE(s.net_total, 0)) AS owed
+          FROM sales s
+          WHERE s.is_demo AND s.is_credit AND s.customer_id IS NOT NULL
+            AND (s.status::text = 'confirmed' OR (s.status::text = 'cancelled' AND EXISTS (
+                SELECT 1 FROM stock_movements m WHERE m.tenant_id = s.tenant_id AND m.sale_id = s.id AND m.ref_type = 'sale_cancel')))
+          GROUP BY s.tenant_id, s.customer_id) d
+    WHERE c.is_demo AND c.id = d.customer_id AND c.tenant_id = d.tenant_id;
+
+    INSERT INTO sample_records (tenant_id, table_name, record_id, state)
+    SELECT r.tenant_id, r.t, r.row ->> 'id',
+           CASE WHEN r.edited THEN NULL ELSE r.row - ARRAY['id', 'tenant_id', 'created_at', 'updated_at', 'is_demo', 'balance',
+                                                           'avg_cost', 'qty', 'slug', 'previous_slugs'] END
+    FROM (
+        SELECT p.tenant_id, 'products' AS t, to_jsonb(p) AS row,
+               p.updated_at > p.created_at + interval '1 minute' OR EXISTS (
+                   SELECT 1 FROM audit_log a WHERE a.tenant_id = p.tenant_id AND a.entity_type = 'product' AND a.entity_id = p.id
+                   AND a.action_type <> 'inventory_discrepancy') AS edited
+        FROM products p WHERE p.is_demo
+        UNION ALL
+        SELECT s.tenant_id, 'subcategories', to_jsonb(s), s.name <> c.name OR s.name_en IS NOT NULL
+        FROM subcategories s JOIN categories c ON c.id = s.category_id WHERE s.is_demo
+        UNION ALL
+        SELECT c.tenant_id, 'categories', to_jsonb(c), c.name_en IS NOT NULL OR c.image_url IS NOT NULL
+               OR EXISTS (SELECT 1 FROM subcategories s WHERE s.category_id = c.id AND s.is_demo AND s.name <> c.name)
+        FROM categories c WHERE c.is_demo
+        UNION ALL
+        SELECT c.tenant_id, 'customers', to_jsonb(c), NOT c.name = ANY(ARRAY['محمد عبد الله', 'شركة النهضة للمقاولات', 'ورشة السباك الحديثة',
+                   'أحمد سيد', 'م. كريم فؤاد', 'مؤسسة البناء المتين', 'حسن إبراهيم', 'ورشة الهرم للتكييف', 'سمير رمضان',
+                   'شركة الأمل للتشطيبات', 'مصطفى كامل', 'ورشة النور', 'عمرو زكي', 'مؤسسة الصفوة', 'إبراهيم نجيب', 'شركة الوفاء',
+                   'ياسر عبد العال', 'ورشة المعادي الحديثة', 'خالد شوقي', 'تسنيم للتركيبات'])
+               OR COALESCE(c.phone, '') !~ '^01[12][0-9]{1,8}$' OR COALESCE(c.address, '') <> '' OR COALESCE(c.email, '') <> ''
+               OR COALESCE(c.tax_id, '') <> '' OR c.credit_limit IS NOT NULL OR NOT c.is_active
+               OR COALESCE(c.extra, '{}'::jsonb) <> '{}'::jsonb
+        FROM customers c WHERE c.is_demo
+        UNION ALL
+        SELECT s.tenant_id, 'suppliers', to_jsonb(s), NOT s.name = ANY(ARRAY['شركة الأهرام للتوريدات', 'مصنع الدلتا للبلاستك',
+                   'الوكيل التجاري الصيني', 'مجموعة النيل التجارية', 'مستوردون مصر', 'مصنع الشرق للمواسير', 'الشرق الأوسط للتوريدات',
+                   'بيت الخبرة للتوريدات', 'النور للاستيراد', 'المتحدون للتوريدات', 'توكيل تركي', 'إمبورت كو'])
+               OR COALESCE(s.phone, '') !~ '^02[0-9]{1,7}$' OR COALESCE(s.address, '') <> '' OR COALESCE(s.email, '') <> ''
+               OR COALESCE(s.tax_id, '') <> '' OR COALESCE(s.notes, '') <> '' OR NOT COALESCE(s.is_active, true)
+               OR COALESCE(s.extra, '{}'::jsonb) <> '{}'::jsonb
+        FROM suppliers s WHERE s.is_demo
+        UNION ALL
+        SELECT w.tenant_id, 'warehouses', to_jsonb(w), NOT w.is_active OR NOT w.name = ANY(ARRAY['الفرع الرئيسي', 'فرع المعادي',
+                   'فرع مدينة نصر', 'فرع 6 أكتوبر', 'فرع مدينة نصر الجديدة'])
+        FROM warehouses w WHERE w.is_demo
+        UNION ALL
+        SELECT w.tenant_id, 'payment_wallets', to_jsonb(w), NOT w.is_active OR COALESCE(w.phone, '') <> ''
+               OR NOT w.name = ANY(ARRAY['خزينة الفرع', 'محفظة فودافون كاش', 'محفظة انستاباي'])
+        FROM payment_wallets w WHERE w.is_demo
+        UNION ALL
+        SELECT l.tenant_id, 'batches_lots', to_jsonb(l), l.status <> 'active'
+        FROM batches_lots l JOIN products p ON p.id = l.product_id WHERE p.is_demo
+          AND NOT EXISTS (SELECT 1 FROM batches_lot_movements x WHERE x.lot_id = l.id AND x.qty > 0)
+    ) r
+    ON CONFLICT (tenant_id, table_name, record_id) DO NOTHING;
+"""))

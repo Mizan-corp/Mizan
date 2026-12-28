@@ -186,7 +186,7 @@ async def test_sales_reports_are_net_of_returns_and_limited_to_the_users_branche
             mine = (await c.get("/reports/sales/daily", headers=h)).json()
             assert mine["total_sales"] == "180.00" and mine["invoice_count"] == 2
             trend = (await c.get("/reports/sales/trend", params={"days": 3}, headers=h)).json()
-            assert trend[-1] == {"date": today().isoformat(), "total_sales": "180.00", "invoice_count": 2}
+            assert trend[-1] == {"date": today().isoformat(), "total_sales": "180.00", "invoice_count": 2, "has_samples": False}
         assert (await c.get("/reports/sales/daily", params={"warehouse_id": str(env["warehouse2_id"])},
                             headers=clerk)).status_code == 403
         # The cashier holds pos, not reports: the other reports are closed to them.

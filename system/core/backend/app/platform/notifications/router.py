@@ -298,7 +298,7 @@ async def generate_system_alerts(
 
     if low_stock_prods:
         if await claim_alert(db, current_user.tenant_id, "low_stock", ALERT_AGAIN_AFTER):
-            low_count = await count_low_stock(db)
+            low_count = await count_low_stock(db, samples=False)
             sample_names = "، ".join([str(p.name) for p in low_stock_prods])
             sample_en = ", ".join([str(p.name_en or p.name) for p in low_stock_prods])
             told += await notify_people(

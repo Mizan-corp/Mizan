@@ -14,6 +14,7 @@ import { InventoryHeader } from "../components/InventoryHeader";
 import { groupSubcategories } from "../lib";
 import { useErpText } from "@app/lib/erpStrings";
 import "../inventoryStrings";
+import { SampleTag } from "@app/components/SampleTag";
 
 type Form =
   | { kind: "category"; id?: string; name: string; name_en: string; code: string }
@@ -89,7 +90,7 @@ export default function CategoriesPage() {
             <section key={category.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 className="truncate text-base font-bold" lang={lang(catName)}>{catName}</h2>
+                  <div className="flex items-center gap-2"><h2 className="truncate text-base font-bold" lang={lang(catName)}>{catName}</h2><SampleTag show={category.is_demo} /></div>
                   {!en && category.name_en && <span className="block truncate text-xs text-muted" lang="en" dir="ltr">{category.name_en}</span>}
                   {category.code && <span className="code text-[11px] text-muted" dir="ltr">{category.code}</span>}
                 </div>
@@ -111,8 +112,8 @@ export default function CategoriesPage() {
                   {subcategories.map((s) => { const subName = named(s.name, s.name_en); return (
                     <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                       <span className="min-w-0 truncate"><span lang={lang(subName)}>{subName}</span>
-                        {!en && s.name_en && <span className="ms-2 text-xs text-muted" lang="en" dir="ltr">{s.name_en}</span>}
-                        {s.code && <span className="code ms-2 text-[11px] text-muted" dir="ltr">{s.code}</span>}</span>
+                        {!en && s.name_en && <span className="mx-2 text-xs text-muted" lang="en" dir="ltr">{s.name_en}</span>}
+                        {s.code && <span className="code mx-2 text-[11px] text-muted" dir="ltr">{s.code}</span>}</span>
                       {manage && (
                         <span className="flex shrink-0 gap-1">
                           <Button variant="ghost" size="icon" className="size-7 px-0!" aria-label={tf("تعديل {name}", { name: subName })}

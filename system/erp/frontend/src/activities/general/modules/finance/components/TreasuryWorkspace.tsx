@@ -12,6 +12,7 @@ import { sound } from "@/lib/sound";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { newClientId, SAFE_TYPE_LABEL, type Safe, type WalletRow } from "../api";
+import { SampleTag } from "@app/components/SampleTag";
 
 type Move = { kind: "deposit" | "withdraw"; safe: Safe } | { kind: "transfer"; wallet: WalletRow };
 type SafeForm = { id?: string; name: string; location: string; safe_type: Safe["safe_type"] };
@@ -195,7 +196,7 @@ export function TreasuryWorkspace() {
                   <div key={s.id} className={`rounded-2xl border border-line bg-card p-5 space-y-4 shadow-xs ${s.is_active ? "" : "opacity-60"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 font-bold text-ink">
-                        <Banknote className="size-5 text-amber-500" /> {s.name}
+                        <Banknote className="size-5 text-amber-500" /> {s.name} <SampleTag show={s.is_demo} />
                       </span>
                       <div className="flex items-center gap-1">
                         {!s.is_active && <Badge tone="danger">موقوفة</Badge>}
@@ -253,7 +254,7 @@ export function TreasuryWorkspace() {
                   <div key={w.id} className={`rounded-2xl border border-line bg-card p-5 space-y-4 shadow-xs ${w.is_active ? "" : "opacity-60"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 font-bold text-ink">
-                        <Wallet className="size-5 text-primary" /> {w.name}
+                        <Wallet className="size-5 text-primary" /> {w.name} <SampleTag show={w.is_demo} />
                       </span>
                       <div className="flex items-center gap-1">
                         {!w.is_active && <Badge tone="danger">موقوفة</Badge>}

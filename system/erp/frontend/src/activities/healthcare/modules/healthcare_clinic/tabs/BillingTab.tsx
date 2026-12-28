@@ -7,9 +7,12 @@ import QueryState from "../components/QueryState";
 import { moneyEGP } from "../format";
 import { INVOICE_STATUS } from "../statusLabels";
 import { ClinicInvoiceReceiptModal, type ClinicInvoiceReceiptData } from "@app/platform/marketplace/screens/SpecializedReceiptModals";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 
 
 export default function BillingTab() {
+  const isSample = useIsSample("clinic_invoices");
   const c = useClinic();
   const [printData, setPrintData] = useState<ClinicInvoiceReceiptData | null>(null);
 
@@ -46,7 +49,7 @@ export default function BillingTab() {
             {c.data.invoices.map((inv) => (
               <tr key={inv.id} className="border-t border-border/40 hover:bg-primary/[0.03] transition-colors">
                 <td className="py-2.5 px-3 num font-bold text-foreground">{inv.invoice_ref}</td>
-                <td className="py-2.5 px-3 font-medium text-foreground">{inv.patient_name}</td>
+                <td className="py-2.5 px-3 font-medium text-foreground">{inv.patient_name} <SampleTag show={isSample(inv.id)} /></td>
                 <td className="py-2.5 px-3 num font-semibold">{moneyEGP(inv.total)}</td>
                 <td className="py-2.5 px-3 num text-muted-foreground">{moneyEGP(inv.insurance_amount)}</td>
                 <td className="py-2.5 px-3 num font-semibold text-primary">{moneyEGP(inv.patient_amount)}</td>

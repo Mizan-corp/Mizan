@@ -236,6 +236,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   purchase: "استلام مشتريات", purchase_return: "مرتجع مشتريات", supplier_tx: "حركة مورد", stock_movement: "تسوية مخزون",
   payroll: "رواتب", hr_advance: "سلفة موظف", clinic_invoice: "فاتورة عيادة", clinic_payment: "دفعة عيادة",
   opening: "قيد افتتاحي", year_end: "إقفال سنة مالية", manual: "قيد يومية يدوي",
+  samples: "مسح البيانات التجريبية",
 };
 
 export function sourceLabel(sourceType: string, event?: string): string {
