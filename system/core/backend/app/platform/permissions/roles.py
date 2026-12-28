@@ -41,13 +41,13 @@ def role_name_en(role) -> str | None:
 # Default permissions per role (used when creating new users)
 ROLE_DEFAULT_PERMISSIONS = {
     "admin": [
-        "pos", "sales", "quotations", "inventory", "operations",
+        "pos", "sales", "quotations", "inventory", "operations", "operations:receive",
         "customers", "reports", "archive", "payroll", "users",
         "settings", "admin", "shifts", "finance", "clinic", "clinic:view", "clinic:manage",
         "clinic:doctor", "clinic:nurse", "clinic:dispense", "clinic:lab", "clinic:billing",
     ],
     "manager": [
-        "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "purchases",
+        "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "operations:receive", "purchases",
         "customers", "reports", "reports:finance", "archive", "shifts", "finance", "settings", "payroll",
         "payroll:approve", "payroll:pay", "accounting:view",
         "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock", "sales:discount",
@@ -59,10 +59,10 @@ ROLE_DEFAULT_PERMISSIONS = {
         # Returns at the counter, refunded from the cashier's own open shift; cancelling a sale,
         # other prices and selling below stock are the manager's (SAL-1, SAL-7). Discounts up to the
         # role's maximum, which is none until the shop sets one.
-        "pos", "sales", "quotations", "customers", "shifts", "sales:return", "sales:discount",
+        "pos", "sales", "quotations", "customers", "shifts", "sales:return", "sales:discount", "operations:receive",
     ],
     "storekeeper": [
-        "inventory", "inventory:count", "operations", "purchases", "archive",
+        "inventory", "inventory:count", "operations", "operations:receive", "purchases", "archive",
     ],
     "accountant": [
         "reports", "reports:finance", "finance", "archive", "customers", "inventory", "purchases", "payroll",

@@ -98,7 +98,8 @@ async def fulfil_stock_request(doc_id: uuid.UUID, data: FulfilRequest | None = N
     """صرف طلب معتمد: إذن صرف من مخزن المصدر إلى المخزن الطالب بالكميات المطلوبة أو أقل."""
     data = data or FulfilRequest()
     return await _once(db, f"operations.fulfil:{doc_id}", idempotency_key, data, current_user,
-                       lambda: service.fulfil_request(db, doc_id, current_user, data.items, data.notes))
+                       lambda: service.fulfil_request(db, doc_id, current_user, data.items, data.notes,
+                                                      arrived=data.arrived, carrier=data.carrier))
 
 
 @router.post("/stock-requests/{doc_id}/cancel")

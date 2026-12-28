@@ -1,7 +1,7 @@
 """Inventory: API routes. Each area is in routes/; URLs are unchanged from before ADR-006."""
 from fastapi import APIRouter
 
-from app.activities.general.modules.inventory.routes import catalog, collections, importing, labels, products, stock, stocktakes
+from app.activities.general.modules.inventory.routes import catalog, collections, importing, labels, products, stock, stocktakes, transfers
 
 router = APIRouter()
 # Before products: /products/import/... must not be read as /products/{product_id}/...
@@ -15,3 +15,4 @@ router.include_router(labels.router)
 router.include_router(labels.documents)
 router.include_router(stocktakes.router)
 router.include_router(stocktakes.documents)
+router.include_router(transfers.router)

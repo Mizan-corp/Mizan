@@ -30,7 +30,7 @@ TITLES = {
     "invoice_number": "رقم الفاتورة", "date": "التاريخ", "customer": "العميل", "total": "الإجمالي",
     "discount_amount": "خصم الفاتورة", "net_total": "الصافي", "paid_amount": "المدفوع", "is_credit": "آجل",
     "payment_method": "طريقة الدفع", "cashier": "الكاشير", "status": "الحالة", "warehouse": "الفرع", "qty": "الكمية",
-    "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
+    "on_the_way": "في الطريق لفرع تاني", "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
     "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
     "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
@@ -50,7 +50,7 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
         ws.cell(row=row, column=col, value="نعم" if val else "لا")
     elif isinstance(val, (Decimal, float, int)):
         c = ws.cell(row=row, column=col, value=float(val) if isinstance(val, Decimal) else val)
-        if key == "qty":
+        if key in ("qty", "on_the_way"):
             c.number_format = QTY_FORMAT
         elif not isinstance(val, int):
             c.number_format = MONEY_FORMAT
@@ -221,14 +221,20 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
 async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
                        user: User = Depends(require_perm("inventory"))):
     """Each product in each branch that has counted it, its quantity from the maintained balances
-    (`stock_balances`, not a sum over every movement, REP-14)."""
+    (`stock_balances`, not a sum over every movement, REP-14). While goods are on the way to another branch, also
+    how many of them the branch sent: they are in no branch's quantity."""
     scope = await branch_scope(db, user, warehouse_id)
     params: dict = {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}
     # Empty where no cost is known: a 0 would read as one.
     cost = (", COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS cost_price, "
             "COALESCE(b.qty, 0) * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS stock_value") if can(user, FINANCE) else ""
+    way = """, (SELECT COALESCE(SUM(l.sent - l.arrived - l.back - l.lost), 0) FROM stock_transfer_lines l JOIN stock_transfers t
+                ON t.id = l.transfer_id WHERE l.product_id = p.id AND t.from_warehouse_id = w.id) AS on_the_way"""
+    moving = await db.scalar(text("SELECT 1 FROM stock_transfer_lines WHERE tenant_id = :tid AND sent > arrived + back + lost LIMIT 1"),
+                             {"tid": params["tid"]})
     data = await _sheet(db, f"""
-        SELECT p.name, p.company, w.name AS warehouse, COALESCE(b.qty, 0) AS qty, p.unit, p.retail_price{cost}, p.extra
+        SELECT p.name, p.company, w.name AS warehouse, COALESCE(b.qty, 0) AS qty{way if moving else ""},
+               p.unit, p.retail_price{cost}, p.extra
         FROM products p CROSS JOIN warehouses w
         JOIN warehouse_product_status st ON st.product_id = p.id AND st.warehouse_id = w.id AND st.status = 'tracked'
         LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = w.id

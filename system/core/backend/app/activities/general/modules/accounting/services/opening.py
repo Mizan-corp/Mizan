@@ -150,11 +150,12 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                delta, ref={"kind": "drawer", "id": r.warehouse_id}, warehouse_id=r.warehouse_id,
                                account=_account(chart.by_id[row]) if row else None, operational=_q(r.cash), ledger=ledger))
 
-    # Stock at average cost, per branch, and the products that have stock but no cost.
-    stock = (await db.execute(text("""
+    # Stock at average cost, per branch (what is on the way to another with the branch that sent it), and the
+    # products that have stock but no cost.
+    stock = (await db.execute(text(f"""
         SELECT sb.warehouse_id, w.name AS warehouse, SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)) AS value
-        FROM stock_balances sb JOIN products p ON p.id = sb.product_id LEFT JOIN warehouses w ON w.id = sb.warehouse_id
-        WHERE sb.tenant_id = :t AND p.tenant_id = :t AND sb.qty > 0 GROUP BY sb.warehouse_id, w.name
+        FROM {reports.HELD} sb JOIN products p ON p.id = sb.product_id LEFT JOIN warehouses w ON w.id = sb.warehouse_id
+        WHERE p.tenant_id = :t GROUP BY sb.warehouse_id, w.name
     """), {"t": tenant_id})).all()
     ledger_stock = {r.warehouse_id: _q(r.bal) for r in (await db.execute(text(
         "SELECT warehouse_id, SUM(debit - credit) AS bal FROM acc_lines WHERE tenant_id = :t AND account_id = :a "
@@ -172,9 +173,9 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
         if wh not in seen and ledger:
             lines.append(_item("inventory", "تسوية مخزون الدفاتر", "Ledger stock adjustment", -ledger, account=_account(inventory),
                                warehouse_id=wh, operational=ZERO, ledger=ledger))
-    no_cost = [{"product_id": r.id, "name": r.name, "code": r.code, "qty": float(r.qty)} for r in (await db.execute(text("""
-        SELECT p.id, p.name, p.code, SUM(sb.qty) AS qty FROM stock_balances sb JOIN products p ON p.id = sb.product_id
-        WHERE sb.tenant_id = :t AND p.tenant_id = :t AND sb.qty > 0 AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
+    no_cost = [{"product_id": r.id, "name": r.name, "code": r.code, "qty": float(r.qty)} for r in (await db.execute(text(f"""
+        SELECT p.id, p.name, p.code, SUM(sb.qty) AS qty FROM {reports.HELD} sb JOIN products p ON p.id = sb.product_id
+        WHERE p.tenant_id = :t AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
         GROUP BY p.id, p.name, p.code ORDER BY p.name
     """), {"t": tenant_id})).all()]
 
