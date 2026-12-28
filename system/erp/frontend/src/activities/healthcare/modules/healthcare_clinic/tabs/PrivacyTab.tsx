@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 import { useToast } from "@/components/ui";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
@@ -58,7 +59,6 @@ const STATES: Record<Grant["state"], { label: string; className: string }> = {
 };
 
 const PAGE = 50;
-const when = (iso: string) => new Date(iso).toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
 
 // The privacy officer's view (clinic:privacy, #113): who read which patient's clinical data and how,
 // and the break-glass accesses to review.
@@ -162,8 +162,8 @@ export default function PrivacyTab() {
                     )}
                   </TableCell>
                   <TableCell className="text-center num text-[11px] text-muted-foreground">
-                    {when(g.starts_at)}
-                    <div>حتى {when(g.expires_at)}</div>
+                    {dateTime(g.starts_at)}
+                    <div>حتى {dateTime(g.expires_at)}</div>
                   </TableCell>
                   <TableCell className="text-center">
                     <Badge variant="outline" className={`text-[10px] ${STATES[g.state].className}`}>{STATES[g.state].label}</Badge>
@@ -218,7 +218,7 @@ export default function PrivacyTab() {
             ) : (
               (log.data?.items ?? []).map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="num text-[11px] text-muted-foreground">{when(r.created_at)}</TableCell>
+                  <TableCell className="num text-[11px] text-muted-foreground">{dateTime(r.created_at)}</TableCell>
                   <TableCell className="text-xs font-medium text-foreground">{r.user_name}</TableCell>
                   <TableCell className="text-xs text-foreground">{r.patient_name || (r.patient_id ? "مريض محذوف" : "قائمة")}</TableCell>
                   <TableCell className="text-xs">{RESOURCES[r.resource] || r.resource}</TableCell>

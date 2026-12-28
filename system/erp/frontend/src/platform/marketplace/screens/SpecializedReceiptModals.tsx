@@ -1,7 +1,7 @@
 import { Printer, GraduationCap, UtensilsCrossed, Pill, Stethoscope } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Modal } from "@/components/ui";
-import { moneyEGP } from "@/lib/format";
+import { moneyEGP, date, dateTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { lineTax, rateOf, useVat } from "@app/lib/vat";
 
@@ -35,7 +35,7 @@ export function SchoolTuitionReceiptModal({
     window.print();
   }
 
-  const dateStr = data.created_at || new Date().toLocaleString("ar-EG", { dateStyle: "long", timeStyle: "short" });
+  const dateStr = data.created_at || dateTime(new Date());
 
   return (
     <Modal open={open} onClose={onClose} title="إيصال سداد رسوم دراسية إلكتروني">
@@ -247,7 +247,7 @@ export function RestaurantGuestCheckModal({
             </div>
             <div className="flex justify-between text-muted-foreground">
               <span>الوقت: {data.openedAt || "الآن"}</span>
-              <span>التاريخ: {new Date().toLocaleDateString("ar-EG")}</span>
+              <span>التاريخ: {date(new Date())}</span>
             </div>
           </div>
 
@@ -358,7 +358,7 @@ export function PharmacyPrescriptionReceiptModal({
     window.print();
   }
 
-  const dateStr = data.created_at || new Date().toLocaleString("ar-EG", { dateStyle: "long", timeStyle: "short" });
+  const dateStr = data.created_at || dateTime(new Date());
 
   return (
     <Modal open={open} onClose={onClose} title="إيصال صرف تذكرة دوائية رسمي">
@@ -554,7 +554,7 @@ export function ClinicInvoiceReceiptModal({
     window.print();
   }
 
-  const dateStr = data.created_at || new Date().toLocaleString("ar-EG", { dateStyle: "long", timeStyle: "short" });
+  const dateStr = data.created_at || dateTime(new Date());
 
   return (
     <Modal open={open} onClose={onClose} title="فاتورة كشف وخدمات طبية رسمية">

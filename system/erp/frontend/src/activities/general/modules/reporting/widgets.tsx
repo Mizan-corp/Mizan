@@ -109,7 +109,7 @@ export function SalesTrend() {
   const total = values.reduce((s, v) => s + v, 0);
   return (
     <PanelCard
-      label="منحنى المبيعات والنشاط (١٤ يوماً)"
+      label="منحنى المبيعات والنشاط (14 يوماً)"
       icon={TrendingUp}
       action={
         <span className="text-xs text-muted-foreground font-mono">
@@ -131,8 +131,8 @@ export function SalesTrend() {
         )}
         {/* The line runs oldest to newest from left to right; the labels follow it, not the text direction. */}
         <div dir="ltr" className="mt-2 flex items-center justify-between border-t border-border/40 pt-2 text-[11px] font-mono text-muted-foreground">
-          <span>قبل ١٤ يوماً</span>
-          <span>قبل ٧ أيام</span>
+          <span>قبل 14 يوماً</span>
+          <span>قبل 7 أيام</span>
           <span>اليوم</span>
         </div>
       </div>

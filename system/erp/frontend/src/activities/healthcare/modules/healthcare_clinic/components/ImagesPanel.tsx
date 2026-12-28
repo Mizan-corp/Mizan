@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Download, FileScan, Trash2, Upload, X } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
+import { date } from "@/lib/format";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
@@ -151,7 +152,7 @@ export default function ImagesPanel({ patientId, encounterId, canUpload }: { pat
                   </div>
                   <div className="truncate" title={img.original_name}>{img.notes || img.original_name}</div>
                   <div className="flex items-center justify-between text-muted-foreground">
-                    <span className="num">{new Date(img.created_at).toLocaleDateString("ar-EG")}</span>
+                    <span className="num">{date(img.created_at)}</span>
                     {canUpload && (
                       <button type="button" onClick={() => void remove(img)} className="p-1 rounded hover:bg-muted hover:text-destructive-ink" aria-label={`حذف ${img.original_name}`}>
                         <Trash2 className="size-3" />

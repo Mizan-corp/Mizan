@@ -2,6 +2,10 @@
 // (Settings › Stages), its history, and the words both write the same way. Shared by website orders
 // and repair tickets; the rules are the server's (app/framework/stages.py).
 
+import { writeWhen } from "@/lib/format";
+
+export { writeWhen };
+
 /** Where a record may go from its stage: each visible one the rules allow, and how. */
 export type StageMove = { id: string; how: "forward" | "back" | "cancel" };
 
@@ -38,25 +42,6 @@ export function stageName(stages: readonly Stage[] | undefined, id: string, lang
   const stage = stages?.find((s) => s.id === id);
   if (stage) return (lang === "en" && stage.name_en) || stage.name;
   return fallback[id] ?? id;
-}
-
-/** The one way orders and tickets write when something happened: Latin digits and a 12-hour clock in the
- * screen's language (sf11: the list had 24-hour times, the details AM/PM). "" when unknown. */
-export function writeWhen(iso: string | null | undefined, lang: "ar" | "en", month: "short" | "long", timeZone?: string | null): string {
-  const d = iso ? new Date(iso) : null;
-  if (!d || Number.isNaN(d.getTime())) return "";
-  const en = lang === "en";
-  const write = (zone: string) =>
-    d.toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month, year: "numeric", timeZone: zone })
-    + (en ? ", " : "، ")
-    + d.toLocaleTimeString(en ? "en-US" : "ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: zone });
-  let out: string;
-  try {
-    out = write(timeZone || "Africa/Cairo");
-  } catch {
-    out = write("Africa/Cairo"); // a zone this browser doesn't know
-  }
-  return out.replace(/[\u202f\u00a0]/g, " ");
 }
 
 /** When a record's stage history starts, and when each of its moves happened, in the screen's

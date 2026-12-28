@@ -52,7 +52,7 @@ import {
 } from "@/components/kit/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/kit/sheet";
 import { PageTransition } from "@/components/motion";
-import { dateTime } from "@/lib/format";
+import { dateTime, dayMonth } from "@/lib/format";
 import { CommandPalette, TrialBanner, useHotkeySearch } from "@app/components/shell-parts";
 import { OnPremLicenceBanner } from "@app/components/OnPremLicenceBanner";
 import { useUiStore } from "@/stores/ui";
@@ -131,7 +131,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   // unreadable date would throw in Intl.
   const trialEnd = tenant?.trial_ends_at ? new Date(tenant.trial_ends_at) : null;
   const tenantTrialEnds = trialEnd && !Number.isNaN(trialEnd.getTime())
-    ? new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month: "long" }).format(trialEnd)
+    ? dayMonth(trialEnd)
     : "";
 
   const sectorBadge = tenant?.sector ? SECTOR_BADGES[tenant.sector] : null;

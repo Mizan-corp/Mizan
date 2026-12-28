@@ -14,22 +14,56 @@ const nf3 = new Intl.NumberFormat(LOC, { maximumFractionDigits: 3 });
 export const money = (v: string | number | Decimal | null | undefined): string =>
   nf2.format(Number(D(v).toDecimalPlaces(2).toFixed(2)));
 
-export const moneyEGP = (v: string | number | Decimal | null | undefined): string =>
-  `${money(v)} ${english() ? "EGP" : "ج.م"}`;
+/** The pound beside an amount, in the page's language. */
+export const pound = (): string => (english() ? "EGP" : "ج.م");
+export const moneyEGP = (v: string | number | Decimal | null | undefined): string => `${money(v)} ${pound()}`;
 
 export const qty = (v: string | number | Decimal | null | undefined): string =>
   nf3.format(Number(D(v).toDecimalPlaces(3).toFixed(3)));
 
-const DATE_TIME = { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" } as const;
-const DATE = { dateStyle: "medium", timeZone: "Africa/Cairo" } as const;
-const dtf = { ar: new Intl.DateTimeFormat(LOC, DATE_TIME), en: new Intl.DateTimeFormat(LOC_EN, DATE_TIME) };
-const df = { ar: new Intl.DateTimeFormat(LOC, DATE), en: new Intl.DateTimeFormat(LOC_EN, DATE) };
+const ZONE = "Africa/Cairo";
 
-export const dateTime = (v: string | Date | null | undefined): string =>
-  v ? dtf[english() ? "en" : "ar"].format(new Date(v)) : "—";
+/** When something happened, the one way every screen writes it: Latin digits, the month by name and a
+ * 12-hour clock, in the given language. "" when unknown. */
+export function writeWhen(iso: string | Date | null | undefined, lang: "ar" | "en", month: "short" | "long", timeZone?: string | null): string {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const en = lang === "en";
+  const write = (zone: string) =>
+    d.toLocaleDateString(en ? LOC_EN : LOC, { day: "numeric", month, year: "numeric", timeZone: zone })
+    + (en ? ", " : "، ")
+    + d.toLocaleTimeString(en ? "en-US" : LOC, { hour: "numeric", minute: "2-digit", timeZone: zone });
+  let out: string;
+  try {
+    out = write(timeZone || ZONE);
+  } catch {
+    out = write(ZONE); // a zone this browser doesn't know
+  }
+  return out.replace(/[\u202f\u00a0]/g, " ");
+}
 
-export const date = (v: string | Date | null | undefined): string =>
-  v ? df[english() ? "en" : "ar"].format(new Date(v)) : "—";
+/** A date in the page's language, kept whole: it carries its own direction (an isolate), so a number
+ * cell, which is left to right, can't move an Arabic date's day to the far end. "—" when there is none. */
+function whole(v: string | Date | null | undefined, write: (d: Date, en: boolean) => string): string {
+  const d = v ? new Date(v) : null;
+  if (!d || Number.isNaN(d.getTime())) return "—";
+  const en = english();
+  return `${en ? "\u2066" : "\u2067"}${write(d, en).replace(/[\u202f\u00a0]/g, " ")}\u2069`;
+}
+const day = (d: Date, en: boolean, parts: Intl.DateTimeFormatOptions) => d.toLocaleDateString(en ? LOC_EN : LOC, { ...parts, timeZone: ZONE });
+
+/** «28 ديسمبر 2026، 3:00 ص» · "28 Dec 2026, 3:00 AM" */
+export const dateTime = (v: string | Date | null | undefined): string => whole(v, (d, en) => writeWhen(d, en ? "en" : "ar", "short"));
+/** «28 ديسمبر 2026» · "28 Dec 2026" */
+export const date = (v: string | Date | null | undefined): string => whole(v, (d, en) => day(d, en, { day: "numeric", month: "short", year: "numeric" }));
+/** «28 ديسمبر» · "28 December" */
+export const dayMonth = (v: string | Date | null | undefined): string => whole(v, (d, en) => day(d, en, { day: "numeric", month: "long" }));
+/** «الاثنين، 28 ديسمبر 2026» · "Monday, 28 December 2026" */
+export const longDate = (v: string | Date | null | undefined): string =>
+  whole(v, (d, en) => `${day(d, en, { weekday: "long" })}${en ? ", " : "، "}${day(d, en, { day: "numeric", month: "long", year: "numeric" })}`);
+/** «3:00 ص» · "3:00 AM" */
+export const formatTime = (v: string | Date | null | undefined): string =>
+  whole(v, (d, en) => d.toLocaleTimeString(en ? "en-US" : LOC, { hour: "numeric", minute: "2-digit", timeZone: ZONE }));
 
 /* Prototype-named wrappers used by the ported shadcn views */
 export const formatMoney = (v: number): string => money(v);
@@ -44,6 +78,3 @@ export const formatCurrency = (v: number | string | Decimal | null | undefined, 
 export const formatNumber = (v: number): string => qty(v);
 export const formatDate = (iso: string): string => date(iso);
 export const formatDateTime = (iso: string): string => dateTime(iso);
-export const formatTime = (iso: string): string =>
-  new Intl.DateTimeFormat(english() ? LOC_EN : LOC, { timeStyle: "short", timeZone: "Africa/Cairo" }).format(new Date(iso));
-

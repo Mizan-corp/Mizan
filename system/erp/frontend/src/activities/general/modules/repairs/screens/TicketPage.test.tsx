@@ -47,11 +47,12 @@ beforeEach(() => {
   state.messages.mockResolvedValue(MESSAGES);
   state.history.mockResolvedValue({ items: [{ from: "received", to: "waiting_parts", name: "x", name_en: null, public_note: null, internal_note: null, user_name: "Omar", at: ITEM.updated_at }] });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); setUILang("ar"); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); setUILang("ar"); document.documentElement.lang = "ar"; });
 
 describe("a repair ticket's page", () => {
   it("shows the ticket, its fields, notes and moves, all in English on an English screen", async () => {
     setUILang("en");
+    document.documentElement.lang = "en"; // the ERP sets both from its locale
     open();
     await screen.findByRole("heading", { name: "Lenovo IdeaPad 3" });
     expect(state.get).toHaveBeenCalledWith("t1");
@@ -161,6 +162,7 @@ describe("a repair ticket's page", () => {
 
   it("warns that a change drops the approval, and lists the earlier prices, all in English", async () => {
     setUILang("en");
+    document.documentElement.lang = "en";
     const approved = { ...ASKED, state: "approved", answered_via: "site", answered_at: "2026-12-22T09:00:00+00:00" };
     state.get.mockResolvedValue(withPrice(approved, { ...ASKED, id: "p0", amount: "2000.00" }));
     open();

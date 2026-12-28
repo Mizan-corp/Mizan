@@ -9,8 +9,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDateTime } from "@/lib/format";
 import { useBranch } from "@app/components/AppShell";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
+import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
+import { statusLabel } from "../sales/lib";
+import "../sales/salesStrings";
 import { useCurrentShift, useRecentSales } from "./api";
+import "./widgetStrings";
 
 export function ShiftStatus() {
   const { branchId } = useBranch();
@@ -46,17 +50,18 @@ export function ShiftStatus() {
 }
 
 export function RecentSales() {
+  const { t, lang } = useErpText();
   const recent = useRecentSales(7);
   const keys = useHasKeys();
   const { tenantTo } = useTenantNav();
   const rows = recent.data ?? [];
   return (
     <PanelCard
-      label="أحدث الفواتير والعمليات"
+      label={t("أحدث الفواتير والعمليات")}
       icon={Receipt}
       action={
         <Button variant="ghost" size="sm" nativeButton={false} render={<Link to={tenantTo("/sales")} />} className="text-xs text-muted-foreground hover:text-foreground">
-          عرض السجل كاملاً ←
+          {t("عرض السجل كاملاً ←")}
         </Button>
       }
     >
@@ -64,12 +69,12 @@ export function RecentSales() {
         status={recent.isLoading ? "loading" : recent.isError ? "error" : "ready"}
         isEmpty={rows.length === 0}
         onRetry={() => recent.refetch()}
-        emptyTitle="لا توجد مبيعات مسجلة"
-        emptyDescription="ستظهر هنا العمليات لحظياً بمجرد إتمام أول بيع عبر الكاشير."
+        emptyTitle={t("لا توجد مبيعات مسجلة")}
+        emptyDescription={t("ستظهر هنا العمليات لحظياً بمجرد إتمام أول بيع عبر الكاشير.")}
         emptyAction={
           <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm">
             <ShoppingCart data-icon="inline-start" className="size-3.5" />
-            ابدأ البيع الآن{keys ? " [F2]" : ""}
+            {t("ابدأ البيع الآن")}{keys ? " [F2]" : ""}
           </Button>
         }
       >
@@ -77,20 +82,20 @@ export function RecentSales() {
           <Table>
             <TableHeader>
               <TableRow className="border-b border-border/60 text-[11px]">
-                <TableHead>رقم الفاتورة</TableHead>
-                <TableHead>العميل</TableHead>
-                <TableHead className="text-end">الإجمالي</TableHead>
-                <TableHead>الحالة</TableHead>
-                <TableHead className="hidden w-[170px] whitespace-nowrap sm:table-cell">التوقيت</TableHead>
+                <TableHead>{t("رقم الفاتورة")}</TableHead>
+                <TableHead>{t("العميل")}</TableHead>
+                <TableHead className="text-end">{t("الإجمالي")}</TableHead>
+                <TableHead>{t("الحالة")}</TableHead>
+                <TableHead className="hidden w-[170px] whitespace-nowrap sm:table-cell">{t("التوقيت")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((inv) => (
                 <TableRow key={inv.id} className="text-xs transition-colors hover:bg-secondary/30">
                   <TableCell className="num font-mono font-bold text-foreground">{inv.invoice_number}</TableCell>
-                  <TableCell className="text-muted-foreground">{inv.customer_name ?? "عميل نقدي"}</TableCell>
+                  <TableCell className="text-muted-foreground">{inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}</TableCell>
                   <TableCell className="text-end font-mono font-black text-foreground"><Money value={Number(inv.total)} /></TableCell>
-                  <TableCell><StatusBadge status={inv.status} /></TableCell>
+                  <TableCell><StatusBadge status={statusLabel(inv)} label={t(statusLabel(inv))} /></TableCell>
                   <TableCell className="num hidden w-[170px] whitespace-nowrap font-mono text-[11px] text-muted-foreground sm:table-cell">{formatDateTime(inv.created_at)}</TableCell>
                 </TableRow>
               ))}

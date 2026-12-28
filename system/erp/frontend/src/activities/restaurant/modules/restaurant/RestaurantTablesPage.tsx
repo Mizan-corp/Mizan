@@ -36,7 +36,7 @@ import { Card } from "@/components/kit/card";
 import { ErrorBox, Modal, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { moneyEGP } from "@/lib/format";
+import { moneyEGP, formatTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { RestaurantGuestCheckModal, type DiningTableReceiptData } from "@app/platform/marketplace/screens/SpecializedReceiptModals";
 
@@ -992,7 +992,7 @@ export default function RestaurantTablesPage() {
                       setIsUpdatingTable(true);
                       try {
                         sound.click();
-                        const timeStr = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+                        const timeStr = formatTime(new Date()).replace(/[\u2066-\u2069]/g, ""); // stored: only its words
                         await api.post(`/modules/restaurant/tables/${selectedTable.id}/status`, {
                           status: "occupied",
                           guests: selectedTable.capacity,

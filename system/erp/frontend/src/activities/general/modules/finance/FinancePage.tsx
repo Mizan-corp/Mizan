@@ -132,7 +132,7 @@ export default function FinancePage() {
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
             <div className="flex items-center justify-between text-xs text-muted mb-1">
               <span className="flex items-center gap-1.5 font-medium">
-                <Wallet className="size-4 text-indigo-500" /> أرصدة المحافظ البنكية والإلكترونية
+                <Wallet className="size-4 text-primary" /> أرصدة المحافظ البنكية والإلكترونية
               </span>
               <span className="text-[11px] font-semibold">{wallets.data?.length ?? 0} محافظ</span>
             </div>

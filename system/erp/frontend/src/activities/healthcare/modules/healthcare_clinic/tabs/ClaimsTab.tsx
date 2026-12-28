@@ -3,6 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { useClinic } from "../ClinicContext";
 import QueryState from "../components/QueryState";
 import { moneyEGP } from "../format";
+import { CLAIM_STATUS } from "../statusLabels";
 
 
 export default function ClaimsTab() {
@@ -43,7 +44,7 @@ export default function ClaimsTab() {
                 <td className="py-2.5 px-3 num font-semibold">{moneyEGP(cl.claimed_amount)}</td>
                 <td className="py-2.5 px-3 num font-semibold text-primary">{moneyEGP(cl.approved_amount)}</td>
                 <td className="py-2.5 px-3">
-                  <Badge variant={cl.status === "approved" || cl.status === "paid" ? "success" : cl.status === "rejected" ? "destructive" : "outline"} className="text-[10px]">{cl.status}</Badge>
+                  <Badge variant={cl.status === "approved" || cl.status === "paid" ? "success" : cl.status === "rejected" ? "destructive" : "outline"} className="text-[10px]">{CLAIM_STATUS[cl.status] ?? cl.status}</Badge>
                 </td>
               </tr>
             ))}

@@ -5,6 +5,7 @@ import { FileText, Printer } from "lucide-react";
 import { useClinic } from "../ClinicContext";
 import QueryState from "../components/QueryState";
 import { moneyEGP } from "../format";
+import { INVOICE_STATUS } from "../statusLabels";
 import { ClinicInvoiceReceiptModal, type ClinicInvoiceReceiptData } from "@app/platform/marketplace/screens/SpecializedReceiptModals";
 
 
@@ -51,7 +52,7 @@ export default function BillingTab() {
                 <td className="py-2.5 px-3 num font-semibold text-primary">{moneyEGP(inv.patient_amount)}</td>
                 <td className="py-2.5 px-3 num font-semibold text-emerald-700 dark:text-emerald-400">{moneyEGP(inv.paid_amount)}</td>
                 <td className="py-2.5 px-3">
-                  <Badge variant={inv.status === "paid" ? "success" : "outline"} className="text-[10px]">{inv.status}</Badge>
+                  <Badge variant={inv.status === "paid" ? "success" : "outline"} className="text-[10px]">{INVOICE_STATUS[inv.status] ?? inv.status}</Badge>
                 </td>
                 <td className="py-2.5 px-3">
                   <div className="flex items-center gap-1.5">

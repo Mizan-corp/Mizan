@@ -175,7 +175,7 @@ export function NotificationCenter() {
       return <AlertTriangle aria-hidden="true" className="size-4 text-amber-500" />;
     }
     if (type === "billing_alert") {
-      return <CreditCard aria-hidden="true" className="size-4 text-indigo-500" />;
+      return <CreditCard aria-hidden="true" className="size-4 text-primary" />;
     }
     if (severity === "success") {
       return <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-500" />;
