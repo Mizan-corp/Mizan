@@ -28,14 +28,17 @@ def may_see(t: StockTransfer, mine: set[uuid.UUID] | None) -> bool:
 
 
 async def branches(db: AsyncSession, user) -> list[dict]:
-    """Every open branch: goods may be sent to one the sender doesn't work in. `others_receive` decides the
-    screen's main button: with nobody else there to confirm, one tap sends and receives."""
+    """Every open branch: goods may be sent to one the sender doesn't work in. `others_receive`: someone else who
+    works there may confirm what arrives. With nobody, one tap sends and receives for who works in both, and
+    anyone else is told that only who manages both can receive."""
     mine = await reach(db, user)
     staffed = set((await db.execute(text("""
         SELECT DISTINCT uw.warehouse_id FROM user_warehouses uw JOIN users u ON u.id = uw.user_id
-          LEFT JOIN sys_roles r ON r.id = u.active_role_id
-         WHERE u.tenant_id = :t AND u.is_active AND u.id <> :me AND r.grants @> CAST(:receive AS jsonb)"""),
-        {"t": bound_tenant_id(), "me": user.id, "receive": f'["{RECEIVE}"]'})).scalars())
+          JOIN user_role_assignments a ON a.user_id = u.id AND a.is_active AND (a.valid_from IS NULL OR a.valid_from <= now())
+               AND (a.valid_until IS NULL OR a.valid_until > now())
+          JOIN sys_roles r ON r.id = a.role_id
+         WHERE u.tenant_id = :t AND u.is_active AND u.id <> :me AND jsonb_exists_any(r.grants, CAST(:receive AS text[]))"""),
+        {"t": bound_tenant_id(), "me": user.id, "receive": list(RECEIVE)})).scalars())
     rows = (await db.execute(select(Warehouse.id, Warehouse.name).where(Warehouse.is_active.is_(True)).order_by(Warehouse.name))).all()
     return [{"id": r.id, "name": r.name, "mine": mine is None or r.id in mine, "others_receive": r.id in staffed} for r in rows]
 
@@ -43,7 +46,7 @@ async def branches(db: AsyncSession, user) -> list[dict]:
 def _may(t: StockTransfer, waiting: bool, extra: bool, user, mine: set[uuid.UUID] | None) -> dict:
     here, there = (mine is None or w in mine for w in (t.from_warehouse_id, t.to_warehouse_id))
     moving = waiting and not t.ended
-    return {"receive": moving and there and can(user, RECEIVE), "take_back": moving and here and can(user, SEND),
+    return {"receive": moving and there and can(user, *RECEIVE), "take_back": moving and here and can(user, SEND),
             "decide": (extra or (waiting and t.ended)) and here and there and can(user, DECIDE)}
 
 

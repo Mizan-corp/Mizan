@@ -62,7 +62,7 @@ Documents copy it onto their lines when they are made; changing it never changes
 - **A sale made offline before a count and sent after it** (`apply_movement(happened_at=)`) doesn't lower the
   counted number: `stock.missed_by_count`.
 - **Transfers** (`transfers/`, `/inventory/transfers`): sent (`operations`, from a branch he works in), on the way, then
-  received (`operations:receive`, in the branch they went to), whole or in part. On the way = sent − arrived − back − lost: in
+  received (`operations:receive` or `operations`, in the branch they went to), whole or in part. On the way = sent − arrived − back − lost: in
   no branch's stock and still the company's, so every sum of its stock adds `stock.ON_THE_WAY`, against the branch that sent it.
   What hasn't arrived can be taken back. A difference waits for `operations:approve`: found, never left, or lost, which
   is written off from the sending branch beside who is responsible. Each step sends the `version` it saw (409 when it changed).

@@ -1,6 +1,7 @@
 """Transfers between branches (inventory/transfers): the company's stock is worth the same at every step until
 something is written off, each unit is in one place, and a count is never added to by goods it already had."""
 import asyncio
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
@@ -187,6 +188,25 @@ async def test_who_may_do_what(env):
         await _sql(env, "DELETE FROM user_warehouses WHERE user_id = :u", u=env["users"]["cashier"])
         await _call(c, env, "GET", f"/{t['id']}", "cashier", 404)
         assert (await _call(c, env, "GET", "", "cashier"))["total"] == 0
+
+
+async def test_a_shops_own_roles_receive_when_they_already_move_stock(env):
+    async def grants(who, *held):
+        await _sql(env, "UPDATE sys_roles SET grants = CAST(:g AS jsonb) WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)",
+                   g=json.dumps(held), u=env["users"][who])
+
+    async def confirmed_in_b(c):
+        return next(b for b in await _call(c, env, "GET", "/branches", "storekeeper") if b["id"] == str(env["b"]))["others_receive"]
+
+    async with _client() as c:
+        t = await _send(c, env, {env["product"]: 5})
+        await grants("cashier", "pos")  # only sells: nobody in B may confirm, and the screen can say so
+        assert not await confirmed_in_b(c)
+        await _receive(c, env, t, ok=403)
+        t = await _receive(c, env, t, 2, who="manager", more_coming=True)  # who manages both still can
+        await grants("cashier", "operations")
+        assert await confirmed_in_b(c)
+        assert (await _receive(c, env, t))["status"] == "received"
 
 
 async def test_two_people_at_once_and_a_repeated_request(env):

@@ -32,7 +32,8 @@ from app.platform.audit.service import log
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import bound_tenant_id
 
-SEND, RECEIVE, DECIDE = "operations", "operations:receive", "operations:approve"
+SEND, DECIDE = "operations", "operations:approve"
+RECEIVE = ("operations:receive", SEND)  # whoever moves stock receives it too, so roles a shop made need no change
 ZERO = Decimal("0")
 # The events of a transfer.
 SENT_ALL, MOVED, ARRIVED_ALL, ARRIVED_PART, ARRIVED_SHORT, TOOK_BACK = "sent", "moved", "received", "part", "short", "took_back"

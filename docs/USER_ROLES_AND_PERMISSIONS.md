@@ -162,7 +162,7 @@ and `sales:return` respectively, so they keep what they did; workspaces' own rol
 | Opening stock by hand | `inventory:opening` | | | ✓ | ✓ |
 | Approve a count that changes recorded stock | `inventory:approve_count` | | | ✓ | ✓ |
 | Dispatch and stock requests | `operations` | ✓ | | ✓ | ✓ |
-| Receive goods another branch sent | `operations:receive` (the cashier too) | ✓ | | ✓ | ✓ |
+| Receive goods another branch sent | `operations` or `operations:receive` (the cashier has the second) | ✓ | | ✓ | ✓ |
 | Say what became of goods that didn't arrive, or came extra | `operations:approve` | | | ✓ | ✓ |
 | Cancel a dispatch (the stock goes back to the source) | `operations:cancel` | | | ✓ | ✓ |
 | Approve or reject a stock request (fulfilling an approved one needs `operations` and both warehouses) | `operations:approve` | | | ✓ | ✓ |
@@ -185,8 +185,9 @@ roles holding `inventory` the new `purchases`, and those also holding `settings`
 none got `finance` from it. `operations:cancel` is new (a dispatch couldn't be undone before), and so
 is `operations:approve` (phase C, OPS-4: stock requests couldn't be approved before), so workspaces'
 own roles get them only when their admin grants them. A request's maker may cancel it while it is
-pending with `operations` alone. `operations:receive` is new with transfers that are confirmed where they arrive: the standard
-storekeeper, cashier and manager have it, and a migration gave it to workspaces' own roles holding `operations` or `pos`.
+pending with `operations` alone. `operations:receive` is new with transfers that are confirmed where they arrive.
+`operations` includes it, so it is only for who receives and doesn't send: the standard cashier has it. A role a shop made that
+only sells gets it when its admin grants it.
 
 ## 3. Permissions from the extension platform
 

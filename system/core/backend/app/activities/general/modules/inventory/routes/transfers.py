@@ -8,15 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.schemas.transfer import BranchOut, DecideIn, ReceiveIn, SendIn, TakeBackIn, TransferOut, TransferPage
 from app.activities.general.modules.inventory.transfers import overview, service
 from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND
-from app.core.exceptions import ForbiddenError, NotFoundError
+from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm
 from app.framework import idempotency
 from app.platform.auth.models.user import User
-from app.platform.permissions.access import can
 
 router = APIRouter(prefix="/inventory/transfers", tags=["transfers"])
-sees, sends = require_perm(SEND, RECEIVE, DECIDE), require_perm(SEND)
+sees, sends = require_perm(*RECEIVE, DECIDE), require_perm(SEND)
 Key = Header(None, alias="Idempotency-Key")
 
 
@@ -54,14 +53,12 @@ async def get_transfer(transfer_id: uuid.UUID, db: AsyncSession = Depends(get_db
 
 @router.post("", response_model=TransferOut, status_code=201)
 async def send(data: SendIn, db: AsyncSession = Depends(get_db), user: User = Depends(sends), key: str | None = Key):
-    if data.arrived and not can(user, RECEIVE):
-        raise ForbiddenError("استلام البضاعة محتاج صلاحية الاستلام")
     return await _once(db, "transfers.send", key, data, user, lambda: service.send(db, data, user))
 
 
 @router.post("/{transfer_id}/receive", response_model=TransferOut)
 async def receive(transfer_id: uuid.UUID, data: ReceiveIn, db: AsyncSession = Depends(get_db),
-                  user: User = Depends(require_perm(RECEIVE)), key: str | None = Key):
+                  user: User = Depends(require_perm(*RECEIVE)), key: str | None = Key):
     """409 when it changed since he opened it, or when he must say whether a count had these goods."""
     return await _once(db, f"transfers.receive:{transfer_id}", key, data, user, lambda: service.receive(db, transfer_id, data, user))
 

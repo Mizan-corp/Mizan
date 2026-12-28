@@ -41,13 +41,13 @@ def role_name_en(role) -> str | None:
 # Default permissions per role (used when creating new users)
 ROLE_DEFAULT_PERMISSIONS = {
     "admin": [
-        "pos", "sales", "quotations", "inventory", "operations", "operations:receive",
+        "pos", "sales", "quotations", "inventory", "operations",
         "customers", "reports", "archive", "payroll", "users",
         "settings", "admin", "shifts", "finance", "clinic", "clinic:view", "clinic:manage",
         "clinic:doctor", "clinic:nurse", "clinic:dispense", "clinic:lab", "clinic:billing",
     ],
     "manager": [
-        "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "operations:receive", "purchases",
+        "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "purchases",
         "customers", "reports", "reports:finance", "archive", "shifts", "finance", "settings", "payroll",
         "payroll:approve", "payroll:pay", "accounting:view",
         "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock", "sales:discount",
@@ -62,7 +62,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         "pos", "sales", "quotations", "customers", "shifts", "sales:return", "sales:discount", "operations:receive",
     ],
     "storekeeper": [
-        "inventory", "inventory:count", "operations", "operations:receive", "purchases", "archive",
+        "inventory", "inventory:count", "operations", "purchases", "archive",
     ],
     "accountant": [
         "reports", "reports:finance", "finance", "archive", "customers", "inventory", "purchases", "payroll",
