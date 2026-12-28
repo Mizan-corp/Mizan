@@ -91,6 +91,14 @@ def installable(module_id: str, activity_id: str | None) -> tuple[bool, str]:
     return False, "هذه الوحدة لنشاط آخر وليس لها نسخة تناسب نشاط منشأتك"
 
 
+def listed(module_id: str, activity_id: str | None) -> bool:
+    """Whether the modules page offers it to a shop without it: one it may add, from an activity that is
+    open for sign-up (activity.json `offered`) or its own. What the shop has is listed whatever this says."""
+    home = _manifests().get(module_id, {}).get("activity", "general")
+    return installable(module_id, activity_id)[0] and (
+        activities().get(home, {}).get("offered", True) or module_id in base_modules(activity_id))
+
+
 def dependents(module_id: str, active: list[str]) -> list[str]:
     """Active modules that need this one, directly or through others."""
     manifests = _manifests()

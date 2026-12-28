@@ -46,12 +46,12 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale:
 const start = () => useModulesStore.setState({ catalog: catalog(), activeModules: on, presets: [], families: [] });
 
 describe("what the page lists", () => {
-  it("leaves out what the shop can't have, and the filter with nothing behind it, but never what it runs", () => {
+  it("follows the server's list, and leaves out a filter with nothing behind it", () => {
     const at = (id: string, name: string, category: string, more = {}) => module(id, name, id, { category, ...more });
     useModulesStore.setState({ activeModules: ["healthcare_clinic"], presets: [],
       families: [{ id: "trade", name: "تجارة" }, { id: "food", name: "مطاعم" }, { id: "care", name: "رعاية" }] as never,
-      catalog: [at("inventory", "المخزون", "trade"), at("restaurant", "المطعم", "food", { installable: false }),
-        at("healthcare_clinic", "العيادة", "care", { installable: false, is_installed: true })] as never });
+      catalog: [at("inventory", "المخزون", "trade"), at("restaurant", "المطعم", "food", { listed: false }),
+        at("healthcare_clinic", "العيادة", "care", { listed: true, is_installed: true })] as never });
     h.get.mockImplementation(() => new Promise(() => {}));
     mount();
     expect(screen.getByRole("heading", { name: "المخزون" })).toBeTruthy();

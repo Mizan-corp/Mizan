@@ -111,8 +111,7 @@ export default function ModulesPage() {
     }
   }
 
-  // What this shop can't have stays off the page; one it already runs is always there.
-  const offered = catalog.filter((m) => m.is_installed || m.installable !== false);
+  const offered = catalog.filter((m) => m.listed !== false);
   const filteredCatalog = offered.filter((m) => {
     if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
     if (search.trim()) {
