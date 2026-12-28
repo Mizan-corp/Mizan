@@ -160,8 +160,7 @@ async def reset_stock(db: AsyncSession, warehouse_id: uuid.UUID, user) -> int:
         await db.execute(text("""
             UPDATE products SET stock_status = 'untracked'
             WHERE id = ANY(:ids)
-              AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = products.id)
-              AND NOT EXISTS (SELECT 1 FROM warehouse_product_status s WHERE s.product_id = products.id)
+              AND NOT EXISTS (SELECT 1 FROM warehouse_product_status s WHERE s.product_id = products.id AND s.status = 'tracked')
         """), {"ids": products})
     await audit_log(db, "warehouse", "reset_stock", user.id, user.full_name, warehouse_id,
                     {"movements_deleted": count}, f"تصفير مخزون المخزن ({count} حركة)")

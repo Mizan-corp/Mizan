@@ -91,6 +91,9 @@ async def _shop() -> dict:
     await _sql(env, "INSERT INTO stock_movements (id, tenant_id, product_id, movement_type, qty, unit_cost, unit_price, warehouse_id, created_at)"
                     " SELECT gen_random_uuid(), :t, :p, 'opening_stock', 2, 20000, 20000, w.id, now() FROM warehouses w"
                     " WHERE w.tenant_id = :t LIMIT 1", p=hp.id)
+    await _sql(env, "INSERT INTO stock_balances (product_id, warehouse_id, qty) SELECT :p, id, 2 FROM warehouses WHERE tenant_id = :t", p=hp.id)
+    await _sql(env, "INSERT INTO warehouse_product_status (product_id, warehouse_id, status) SELECT :p, id, 'tracked' FROM warehouses"
+                    " WHERE tenant_id = :t", p=hp.id)
     await _consent(env)
     return env
 

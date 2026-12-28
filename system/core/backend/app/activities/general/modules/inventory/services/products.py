@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.core.pagination import Page
 from app.activities.general.modules.inventory.models.product import Category, Product, ProductBarcode, Subcategory
+from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.schemas.product import (
     CategoryCreate,
@@ -27,6 +28,7 @@ from app.activities.general.modules.inventory.schemas.product import (
     SubcategoryCreate,
     SubcategoryOut,
 )
+from app.activities.general.modules.inventory.services import stock
 from app.platform.audit.service import log as audit_log
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
@@ -239,6 +241,7 @@ async def list_products(
     the active ones, or (`status` inactive / all) the stopped ones too. Costs are null unless the
     user may see them."""
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
+    from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
     from app.dependencies import verify_warehouse_access
     if current_user:
         await verify_warehouse_access(db, current_user, warehouse_id)
@@ -286,25 +289,19 @@ async def list_products(
     product_ids = [p.id for p in products]
     if product_ids:
         # The maintained balances (the sum of the movements, services/stock.apply_movement).
-        bal_q = select(StockBalance.product_id, func.coalesce(func.sum(StockBalance.qty), 0)) \
-            .where(StockBalance.product_id.in_(product_ids))
+        # Only where a branch has counted them: null elsewhere, never zero (services/stock.py).
+        bal_q = select(WarehouseProductStatus.product_id, func.coalesce(func.sum(StockBalance.qty), 0)) \
+            .outerjoin(StockBalance, (StockBalance.product_id == WarehouseProductStatus.product_id)
+                       & (StockBalance.warehouse_id == WarehouseProductStatus.warehouse_id)) \
+            .where(WarehouseProductStatus.product_id.in_(product_ids), WarehouseProductStatus.status == "tracked")
         if warehouse_id:
-            bal_q = bal_q.where(StockBalance.warehouse_id == warehouse_id)
-        bal_rows = (await db.execute(bal_q.group_by(StockBalance.product_id))).all()
-        bal_map = {str(r[0]): Decimal(str(r[1])) for r in bal_rows}
-
-        # Per-warehouse tracking status (only applies in warehouse scope)
-        wh_status: dict[str, str] = {}
-        if warehouse_id:
-            wh_rows = (await db.execute(text(
-                "SELECT product_id, status FROM warehouse_product_status WHERE tenant_id = :tid AND warehouse_id = :wid"
-            ), {"tid": bound_tenant_id(), "wid": warehouse_id})).fetchall()
-            wh_status = {str(r[0]): str(r[1]) for r in wh_rows}
-
+            bal_q = bal_q.where(WarehouseProductStatus.warehouse_id == warehouse_id)
+        bal_rows = (await db.execute(bal_q.group_by(WarehouseProductStatus.product_id))).all()
+        balances = {str(r[0]): Decimal(str(r[1])) for r in bal_rows}
         for po in items_out:
-            po.current_qty = bal_map.get(str(po.id), Decimal("0"))
+            po.current_qty = balances.get(str(po.id))
             if warehouse_id:
-                po.stock_status = wh_status.get(str(po.id), 'untracked')
+                po.stock_status = "tracked" if str(po.id) in balances else "untracked"
 
     return Page(items=items_out, total=total, page=page, size=page_size, pages=pages)
 
@@ -471,8 +468,63 @@ async def _filing_category(db: AsyncSession, subcategory_id: uuid.UUID | None,
     return category_id
 
 
-async def create_product(db: AsyncSession, data: ProductCreate, current_user_id: uuid.UUID) -> ProductOut:
-    payload = data.model_dump()
+async def _all_branches(db: AsyncSession) -> list[uuid.UUID]:
+    return list((await db.execute(select(Warehouse.id))).scalars().all())
+
+
+async def _set_stock_kind(db: AsyncSession, p: Product, payload: dict) -> None:
+    """The changes to what the product is to the stock, taken out of `payload`: a service has none, one the
+    owner won't count claims no quantity, and tracking switched by hand counts it at zero, or nowhere."""
+    kind, tracked, never = payload.pop("kind", None), payload.pop("stock_status", None), payload.pop("never_count", None)
+    if kind is not None and kind != p.kind:
+        if kind == stock.SERVICE:
+            if await db.scalar(text("SELECT 1 FROM stock_balances WHERE tenant_id = :t AND product_id = :p AND qty <> 0 LIMIT 1"),
+                               {"t": bound_tenant_id(), "p": p.id}):
+                raise HTTPException(409, f"«{p.name}» ليه رصيد في المخزن، والخدمة مالهاش مخزون. صفّر رصيده بالجرد الأول.")
+        elif await db.scalar(text("SELECT 1 WHERE EXISTS (SELECT 1 FROM sale_items WHERE tenant_id = :t AND product_id = :p) "
+                                  "OR EXISTS (SELECT 1 FROM storefront_order_items WHERE tenant_id = :t AND product_id = :p)"),
+                             {"t": bound_tenant_id(), "p": p.id}):
+            raise HTTPException(409, f"«{p.name}» اتباعت كخدمة قبل كده. ضيف صنف جديد للبضاعة.")
+        p.kind = kind
+        await db.flush()
+        await stock.forget(db, p.id)
+    if p.kind == stock.SERVICE:
+        p.never_count = False
+        return
+    if never and not p.never_count:
+        await stock.forget(db, p.id)
+        tracked = None
+    if never is not None:
+        p.never_count = never
+        await db.flush()
+    if tracked is not None and tracked != p.stock_status:
+        if tracked == "tracked":
+            await stock.mark_known(db, p.id, await _all_branches(db))
+        else:
+            await stock.forget(db, p.id)
+
+
+async def _open_stock(db: AsyncSession, p: Product, qty: Decimal, warehouse_id: uuid.UUID | None, user: User) -> None:
+    """A new product's first count, given while adding it."""
+    from app.activities.general.modules.inventory.schemas.stock import CountIn
+    from app.activities.general.modules.inventory.services import counting
+    from app.dependencies import require_open_period, verify_warehouse_access
+
+    await require_open_period(db, user)
+    if warehouse_id is None:
+        branches = (await db.execute(select(Warehouse.id).where(Warehouse.is_active).limit(2))).scalars().all()
+        if len(branches) != 1:
+            raise HTTPException(422, "اختار الكمية دي في أنهي فرع." if branches else "ضيف فرع أو مخزن الأول، وبعدين اكتب الكمية.")
+        warehouse_id = branches[0]
+    await verify_warehouse_access(db, user, warehouse_id)
+    await counting.count(db, CountIn(warehouse_id=warehouse_id, items=[{"product_id": p.id, "qty": qty, "unit_cost": p.cost_price}]), user)
+
+
+async def add_product(db: AsyncSession, data: ProductCreate, user: User) -> Product:
+    """A new product, with its first count when a quantity is given. The caller commits."""
+    payload = data.model_dump(exclude={"kind", "stock_status", "never_count", "opening_qty", "opening_warehouse_id"})
+    if data.opening_qty is not None and (data.kind == stock.SERVICE or data.never_count):
+        raise HTTPException(422, "الخدمة مالهاش كمية." if data.kind == stock.SERVICE else "صنف ما بيتعدّش ومكتوب له كمية: اختار واحدة منهم.")
     for key in ("code", "barcode", "name_en", "warranty", "warranty_en", "description", "description_en"):
         if not (payload.get(key) or "").strip():
             payload[key] = None
@@ -483,9 +535,23 @@ async def create_product(db: AsyncSession, data: ProductCreate, current_user_id:
     payload["slug"] = typed_slug(payload.get("slug"))
     if payload["slug"]:
         await ensure_slug_free(db, payload["slug"])
-    p = Product(**payload)
+    p = Product(**payload, kind=data.kind, never_count=data.never_count and data.kind != stock.SERVICE, stock_status="untracked")
     db.add(p)
-    await _commit_or_conflict(db, _barcode_in_use(payload["barcode"]))
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise ConflictError(_barcode_in_use(payload["barcode"])) from None
+    if data.opening_qty is not None:
+        await _open_stock(db, p, data.opening_qty, data.opening_warehouse_id, user)
+    elif data.stock_status == "tracked" and data.kind != stock.SERVICE:
+        await stock.mark_known(db, p.id, await _all_branches(db))
+    return p
+
+
+async def create_product(db: AsyncSession, data: ProductCreate, user: User) -> ProductOut:
+    p = await add_product(db, data, user)
+    await _commit_or_conflict(db, _barcode_in_use(p.barcode))
     await db.refresh(p)
     return p
 
@@ -576,6 +642,7 @@ async def update_product(
                                   payload.get("slug", p.slug), payload.get("name", p.name))
     if previous is not None:
         payload["previous_slugs"] = previous
+    await _set_stock_kind(db, p, payload)
     for k, v in payload.items():
         setattr(p, k, v)
     await audit_log(db, "product", "update", current_user.id, current_user.full_name, product_id, data.model_dump(mode="json", exclude_none=True), "تعديل المنتج")

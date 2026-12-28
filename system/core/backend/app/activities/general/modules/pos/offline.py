@@ -69,10 +69,11 @@ async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
     rows = (await db.execute(text("""
         SELECT p.id, p.name, p.barcode, p.code, p.unit, p.image_url, p.tax_code, p.extra,
                COALESCE(p.retail_price, 0) AS retail_price, COALESCE(p.wholesale_price, 0) AS wholesale_price,
-               p.stock_status <> 'untracked' AS tracked, COALESCE(b.qty, 0) AS current_qty,
+               s.product_id IS NOT NULL AS tracked, COALESCE(b.qty, 0) AS current_qty,
                (SELECT json_agg(c.barcode) FROM product_barcodes c WHERE c.product_id = p.id) AS barcodes
           FROM products p
           LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = :w AND b.tenant_id = p.tenant_id
+          LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
          WHERE p.tenant_id = :t AND p.is_active
          ORDER BY NULLIF(p.code, '') NULLS LAST, p.name"""), {"t": bound_tenant_id(), "w": warehouse_id})).mappings()
     activity = await workspace_activity(db)

@@ -48,7 +48,7 @@ export interface Overview {
     net_capital: MoneyStr;
   };
   branches: { id: string; name: string; invoice_count: number; revenue: MoneyStr; gross_profit: MoneyStr; credit_sales: MoneyStr; cash_sales: MoneyStr }[];
-  stock_per_warehouse: { id: string; name: string; stock_cost_value: MoneyStr; stock_retail_value: MoneyStr; total_units: number }[];
+  stock_per_warehouse: { id: string; name: string; stock_cost_value: MoneyStr; stock_retail_value: MoneyStr; total_units: number; uncounted: number }[];
   low_stock: { name: string; unit: string | null; reorder_point: number; total_qty: number }[];
   customer_debts: { id: string; name: string; phone: string | null; balance_due: MoneyStr }[];
   supplier_debts: { id: string; name: string; phone: string | null; balance: MoneyStr }[];

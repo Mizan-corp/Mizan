@@ -90,7 +90,7 @@ async def create_drug(data: CreateDrugRequest, db: AsyncSession = Depends(get_db
     product = await create_product(db, ProductCreate(
         subcategory_id=sub_id, name=data.trade_name.strip(), code=data.code or None, barcode=data.barcode or None,
         retail_price=data.unit_price, extra={k: v for k, v in extra.items() if v not in ("", None)},
-    ), user.id)
+    ), user)
     return {"id": str(product.id), "trade_name": product.name}
 
 

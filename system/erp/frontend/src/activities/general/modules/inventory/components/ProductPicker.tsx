@@ -41,7 +41,7 @@ export function ProductPicker({ id, onPick, placeholder = "ابحث عن صنف 
                     onClick={() => { onPick(p); setTyped(""); setQ(""); }}>
               <span className="min-w-0 truncate font-semibold">{p.name}</span>
               <span className="num shrink-0 text-xs text-muted" dir="ltr">
-                {p.code ?? p.barcode ?? ""}{showCost && p.cost_price != null ? ` · ${money(p.cost_price)}` : ""}
+                {p.code ?? p.barcode ?? ""}{showCost && Number(p.cost_price) > 0 ? ` · ${money(p.cost_price)}` : ""}
               </span>
             </button>
           ))}

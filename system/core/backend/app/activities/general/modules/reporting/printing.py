@@ -17,18 +17,24 @@ def inventory_html(data: dict) -> str:
                         f'padding:8px 14px;font-size:12px">{h(current)}</td></tr>')
         qty = item["qty"]
         value = item["cost_value"] if with_cost else item["retail_value"]
-        cost_cell = f'<td style="text-align:center">{ar_egp(item["cost_price"])}</td>' if with_cost else ""
+        counted = qty is not None
+        shown = f"{ar_num(qty, 3 if qty % 1 else 0)} {h(item['unit'])}" if counted else "لسه ما اتجردش"
+        # No cost is known: a dash, which isn't zero.
+        costed = not with_cost or float(item["cost_price"]) > 0
+        cost_cell = f'<td style="text-align:center">{ar_egp(item["cost_price"]) if costed else "—"}</td>' if with_cost else ""
         rows.append(f"""<tr>
           <td style="color:#9ca3af;font-size:11px;text-align:center">{idx}</td>
           <td><div class="td-name">{h(item['name'])}</div><div style="font-size:10px;color:#9ca3af">{h(item['subcategory'])}</div></td>
-          <td style="text-align:center">{ar_num(qty, 3 if qty % 1 else 0)} {h(item['unit'])}</td>
+          <td style="text-align:center">{shown}</td>
           {cost_cell}
           <td style="text-align:center">{ar_egp(item['retail_price'])}</td>
-          <td style="text-align:left;{'color:#dc2626' if qty <= 0 else 'color:#1e3a5f'};font-weight:700">{ar_egp(value)}</td>
+          <td style="text-align:left;{'color:#dc2626' if counted and qty <= 0 else 'color:#1e3a5f'};font-weight:700">{'' if not counted else ar_egp(value) if costed else '—'}</td>
         </tr>""")
     summary = data["summary"]
     cost_meta = (f'<div class="meta-cell"><div class="m-lbl">قيمة التكلفة</div><div class="m-val">'
                  f'{ar_egp(summary["total_cost_value"])}</div></div>') if with_cost else ""
+    left_out = (f'<div class="tbl-label">{ar_num(summary["uncounted"], 0)} صنف لسه ما اتجردش في الفرع ده، ومش محسوب في القيمة</div>'
+                if summary["uncounted"] else "")
     cost_head = '<th style="text-align:center;width:100px">سعر التكلفة</th>' if with_cost else ""
     total = summary["total_cost_value"] if with_cost else summary["total_retail_value"]
     title = f"تقرير المخزون — {data['warehouse']}"
@@ -57,6 +63,7 @@ def inventory_html(data: dict) -> str:
       <td style="text-align:left;padding:10px 14px;font-weight:900">{ar_egp(total)}</td>
     </tr></tfoot>
   </table>
+  {left_out}
   <div class="no-print" style="margin-top:16px;text-align:center"><button onclick="window.print()">طباعة</button></div>
 </div>
 <div style="border-top:2px solid #94a3b8;padding:10px 36px;background:#f8fafc;font-size:10px;color:#6b7280">

@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from app.activities.general.modules.inventory.services.stock import check_low_stock_and_notify
+from app.activities.general.modules.inventory.services.stock import check_low_stock_and_notify, mark_known
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.context import bind_tenant
 from tests.test_c_stock_pur import _client, _env, _exec, _rows, cleanup_db_connections  # noqa: F401
@@ -45,6 +45,7 @@ async def test_the_alert_after_a_sale_names_products_in_english_or_as_written():
                 p=env["other"], w=env["a"])
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
+        await mark_known(s, env["other"], [env["a"]])
         await check_low_stock_and_notify(s, env["tenant_id"], [env["product"], env["other"]], env["a"])
     row = (await _rows(env, "SELECT title, title_en, body_en FROM notifications WHERE type = 'low_stock'"))[0]
     assert row.title == "تنبيه: أصناف وصلت لحد إعادة الطلب أو نفدت"

@@ -24,13 +24,16 @@ import { ImportDialog } from "@app/components/import/ImportDialog";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
 import { useErpText } from "@app/lib/erpStrings";
+import { useBranch } from "@app/components/AppShell";
 import "@activities/general/modules/inventory/inventoryStrings";
-import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
-import { imageSrc, subcategoriesOf } from "@activities/general/modules/inventory/lib";
+import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
+import { NO_QUANTITY, imageSrc, parseNumber, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
-import { LeadDaysField, BackorderSwitch, TrackingSwitch, leadDaysBody, leadDaysProblem } from "@activities/general/modules/inventory/components/ProductSwitches";
+import {
+  BackorderSwitch, KindSelect, LeadDaysField, NeverCountSwitch, OpeningQtyField, leadDaysBody, leadDaysProblem, type ProductKind,
+} from "@activities/general/modules/inventory/components/ProductSwitches";
 import {
   BrandField, CatalogSettings, GalleryField, SpecsField, saveProductSpecs, specDraft, uploadExtraImage, useProductSpecs, useSpecs,
   type SpecDraft,
@@ -49,7 +52,7 @@ interface Product extends ProductRow {
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", stock_status: "untracked", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", description_en: "", warranty: "", warranty_en: "", lead_days_min: "", lead_days_max: "", brand_id: "", compare_at_price: "" };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", kind: "stocked" as ProductKind, never_count: false, opening_qty: "", opening_warehouse_id: "", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", description_en: "", warranty: "", warranty_en: "", lead_days_min: "", lead_days_max: "", brand_id: "", compare_at_price: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -90,6 +93,12 @@ export default function ProductsPage() {
   const vat = useVat();
   const missing = missingRequired(layout.data, extra, locale);
   const daysProblem = leadDaysProblem(form.lead_days_min, form.lead_days_max);
+  // A new product's first count, for goods the owner counts. Empty: not counted yet, which isn't zero.
+  const { warehouses, branchId } = useBranch();
+  const openingBranch = form.opening_warehouse_id || branchId || warehouses[0]?.id || "";
+  const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
+  const opening = parseNumber(form.opening_qty);
+  const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
   const cats = useCategories();
   const subs = useSubcategories();
   const subName = new Map((subs.data ?? []).map((s) => [s.id, named(s.name, s.name_en)]));
@@ -115,9 +124,10 @@ export default function ProductsPage() {
   function openEdit(p: Product) {
     setForm({
       name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit, description: p.description ?? "", description_en: p.description_en ?? "",
-      retail_price: p.retail_price, wholesale_price: p.wholesale_price, stock_status: p.stock_status ?? "untracked",
+      retail_price: p.retail_price, wholesale_price: p.wholesale_price, kind: p.kind ?? "stocked", never_count: p.never_count === true,
+      opening_qty: "", opening_warehouse_id: "",
       allow_backorder: p.allow_backorder === true,
-      cost_price: p.cost_price ?? "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
+      cost_price: Number(p.cost_price) > 0 ? p.cost_price! : "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
       brand_id: p.brand_id ?? "", compare_at_price: p.compare_at_price ?? "",
       warranty: p.warranty ?? "", warranty_en: p.warranty_en ?? "",
       lead_days_min: p.lead_days_min == null ? "" : String(p.lead_days_min),
@@ -144,13 +154,14 @@ export default function ProductsPage() {
         // The product's own warranty line on its website page; "" clears it on an edit.
         warranty: form.warranty.trim() || (editing?.id ? "" : null),
         warranty_en: form.warranty_en.trim() || (editing?.id ? "" : null),
-        retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0", stock_status: form.stock_status,
+        retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0", kind: form.kind, never_count: form.never_count,
         allow_backorder: form.allow_backorder,
         category_id: form.category_id || null,
         subcategory_id: form.subcategory_id || null, tax_code: form.tax_code,
         extra: cleanExtra(extra),
       };
       if (form.cost_price !== "") body.cost_price = form.cost_price;
+      if (asksQty && opening) Object.assign(body, { opening_qty: opening.toString(), opening_warehouse_id: openingBranch });
       if (form.brand_id) body.brand_id = form.brand_id;
       else if (editing?.id) body.clear_brand = true;
       if (form.compare_at_price !== "" && Number(form.compare_at_price) > 0) body.compare_at_price = form.compare_at_price;
@@ -201,7 +212,7 @@ export default function ProductsPage() {
       qc.invalidateQueries({ queryKey: ["product", id] });
       setEditing(null);
       setPicture(null);
-      qc.invalidateQueries({ queryKey: ["products"] });
+      for (const k of STOCK_KEYS) qc.invalidateQueries({ queryKey: [k] });
     },
   });
 
@@ -385,7 +396,8 @@ export default function ProductsPage() {
                     (p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—")}</TableCell>
                   <TableCell className="num hidden sm:table-cell text-end font-semibold">{money(p.retail_price)}</TableCell>
                   <TableCell className="num hidden sm:table-cell text-end">{money(p.wholesale_price)}</TableCell>
-                  <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></> : "—"}</TableCell>
+                  <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></>
+                    : <span className="text-xs text-muted-foreground">{t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"])}</span>}</TableCell>
                   <TableCell className="hidden sm:table-cell">
                     <div className="flex flex-wrap items-center gap-1">
                       <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? L("نشط", "Active") : L("موقوف", "Inactive")}</KitBadge>
@@ -418,7 +430,7 @@ export default function ProductsPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!save.isPending && form.name && form.retail_price && !missing.length && !daysProblem) save.mutate();
+            if (!save.isPending && form.name && form.retail_price && !missing.length && !daysProblem && !qtyProblem) save.mutate();
           }}
           className="flex flex-col gap-3"
         >
@@ -453,13 +465,15 @@ export default function ProductsPage() {
                     { code: "exempt", label: "معفى من الضريبة" }]).map((c) => <option key={c.code} value={c.code}>{t(c.label)}</option>)}
                 </Select>
               ),
-              // The stock rules the storefront applies are per product, so both live
-              // here: whether stock is counted at all, and whether this product may
-              // be sold past zero on purpose.
-              stock_status: (
-                <TrackingSwitch id="f-product-stock_status" tracked={form.stock_status}
-                                onChange={(v) => setForm({ ...form, stock_status: v ? "tracked" : "untracked" })} />
+              kind: <KindSelect id="f-product-kind" value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} />,
+              // A service has nothing to count, and only a new product is given its first count here.
+              never_count: form.kind === "service" ? undefined : (
+                <NeverCountSwitch id="f-product-never_count" value={form.never_count} onChange={(v) => setForm({ ...form, never_count: v })} />
               ),
+              opening_qty: asksQty ? (
+                <OpeningQtyField id="f-product-opening_qty" qty={form.opening_qty} warehouseId={openingBranch} warehouses={warehouses}
+                                 onChange={(q, w) => setForm({ ...form, opening_qty: q, opening_warehouse_id: w })} />
+              ) : undefined,
               image: (
                 <div className="flex flex-col gap-3">
                   <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />
@@ -516,7 +530,7 @@ export default function ProductsPage() {
           <Button
             type="submit"
             className="w-full h-10 font-bold"
-            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem}
+            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem || qtyProblem}
           >
             {save.isPending ? <Spinner /> : t("حفظ الصنف")}
           </Button>

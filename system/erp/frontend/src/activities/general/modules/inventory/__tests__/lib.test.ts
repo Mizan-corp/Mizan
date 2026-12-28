@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   componentsCost, groupSubcategories, handMovementIssues, imageSrc, movementLabel, parseNumber, signedQty,
-  subcategoriesOf,
+  subcategoriesOf, unitCost,
 } from "../lib";
+
+describe("unitCost", () => {
+  it("is the average received, or the product's own cost before any receipt, and null when neither is known", () => {
+    expect(unitCost({ avg_cost: "61.5000", cost_price: "90.00" })).toBe(61.5);
+    expect(unitCost({ avg_cost: "0.0000", cost_price: "90.00" })).toBe(90);
+    expect(unitCost({ avg_cost: "0.0000", cost_price: "0.00" })).toBeNull();
+    expect(unitCost({ avg_cost: null, cost_price: null })).toBeNull();
+  });
+});
 
 describe("parseNumber", () => {
   it("reads Latin, Arabic and Persian digits and both decimal points", () => {

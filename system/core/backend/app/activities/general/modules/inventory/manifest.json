@@ -27,6 +27,11 @@
       "id": "inventory:opening",
       "name": "الرصيد الافتتاحي للمخزون",
       "name_en": "Opening stock"
+    },
+    {
+      "id": "inventory:approve_count",
+      "name": "اعتماد جرد بيغيّر رصيد مسجل",
+      "name_en": "Approve counts that change recorded stock"
     }
   ],
   "screens": [
@@ -133,6 +138,11 @@
           "label_en": "Cost"
         },
         {
+          "key": "opening_qty",
+          "label": "عندك كام منه دلوقتي؟",
+          "label_en": "How many do you have now?"
+        },
+        {
           "key": "category_id",
           "label": "التصنيف",
           "label_en": "Category"
@@ -158,9 +168,14 @@
           "label_en": "Product picture"
         },
         {
-          "key": "stock_status",
-          "label": "يتتبع المخزون",
-          "label_en": "Tracks stock"
+          "key": "kind",
+          "label": "منتج ولا خدمة",
+          "label_en": "Product or service"
+        },
+        {
+          "key": "never_count",
+          "label": "ما تعدّوش",
+          "label_en": "Don't count it"
         },
         {
           "key": "allow_backorder",

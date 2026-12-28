@@ -136,8 +136,9 @@ async def test_first_confirm_on_a_shop_without_a_warehouse_makes_one_then_goes_t
         assert r.json()["payment_status"] == "paid"
     moves = await _q(env, "SELECT movement_type::text, qty, warehouse_id FROM stock_movements WHERE ref_id = :o",
                      o=oid)
-    assert [(m[0], Decimal(m[1]), m[2]) for m in moves] == [("sale", Decimal("1"), wid)]
-    assert await _balance(env, "mouse", wid) == Decimal("-1")
+    # Nobody counted it: what left had been there, so it is taken in first and the balance stays at zero.
+    assert sorted((m[0], Decimal(m[1]), m[2]) for m in moves) == [("opening_stock", Decimal("1"), wid), ("sale", Decimal("1"), wid)]
+    assert await _balance(env, "mouse", wid) == Decimal("0")
     audit = await _q(env, "SELECT action_type FROM audit_log WHERE entity_type = 'warehouse' AND entity_id = :w", w=wid)
     assert [a[0] for a in audit] == ["create"]
 
@@ -153,13 +154,13 @@ async def test_cancel_from_any_taken_step_puts_the_goods_back_and_keeps_untracke
             oid = await _order(env, "mouse", qty=2)
             for step in path:
                 assert (await c.post(f"/site/orders/{oid}/status", json={"status": step}, headers=admin)).status_code == 200
-            assert await _balance(env, "mouse", wid) == Decimal("-2"), path
+            assert await _balance(env, "mouse", wid) == Decimal("0"), path  # not counted: never below zero
             r = await c.post(f"/site/orders/{oid}/status", json={"status": "cancelled"}, headers=admin)
             assert r.status_code == 200 and r.json()["status"] == "cancelled", r.text
-            assert await _balance(env, "mouse", wid) == Decimal("0"), path
+            assert await _balance(env, "mouse", wid) == Decimal("2"), path
             # A second cancel is refused (it's cancelled already: ERP-GAPS G3) and restores nothing.
             assert (await c.post(f"/site/orders/{oid}/status", json={"status": "cancelled"}, headers=admin)).status_code == 409
-            assert await _balance(env, "mouse", wid) == Decimal("0"), path
+            assert await _balance(env, "mouse", wid) == Decimal("2"), path
         status = await _q(env, "SELECT stock_status FROM products WHERE id = :p", p=env["mouse"])
         assert status[0][0] == "untracked"
         # The next order of the same product is not refused for stock.
@@ -226,7 +227,7 @@ async def test_with_warehouses_and_no_default_the_owner_picks_one_they_may_use()
         r = await c.post("/site/orders/stock-warehouse", json={"warehouse_id": str(b)}, headers=admin)
         assert r.status_code == 200 and r.json()["warehouse"] == {"id": str(b), "name": "فرع ب"}
         assert (await c.post(f"/site/orders/{oid}/status", json={"status": "confirmed"}, headers=admin)).status_code == 200
-    assert await _balance(env, "mouse", b) == Decimal("-1")
+    assert [m[0] for m in await _q(env, "SELECT warehouse_id FROM stock_movements WHERE ref_id = :o AND movement_type::text = 'sale'", o=oid)] == [b]
 
 
 async def test_cookie_session_writes_need_the_csrf_header_bearer_ones_do_not():

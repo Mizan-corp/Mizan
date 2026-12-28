@@ -61,8 +61,8 @@ def test_balance_bulk_total_breakdown(admin_api, reg, product, wh):
     assert float(t[product["id"]]) == 10
 
     bd = admin_api.ok(admin_api.get(f"/stock/balance/breakdown/{product['id']}"))
-    row = next((x for x in bd if x["warehouse_id"] == wh["id"]), None) if bd and "warehouse_id" in bd[0] else bd[0]
-    assert any(float(x["qty"]) == 10 for x in bd)
+    assert {x["warehouse_name"]: x["qty"] for x in bd}[wh["name"]] == 10
+    assert all(x["qty"] is None for x in bd if x["warehouse_name"] != wh["name"])  # not counted there
 
 
 # ---------------- movements ----------------

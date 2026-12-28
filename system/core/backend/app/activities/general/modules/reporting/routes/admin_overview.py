@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.reporting import service as rs
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK
+from app.activities.general.modules.inventory.services.stock import COUNTED_BALANCES, IN_ALL_BRANCHES, LOW_STOCK, uncounted_products
 from app.activities.general.modules.reporting.scope import FINANCE, company_scope, day_range, today
 from app.db.base import get_db
 from app.dependencies import require_perm
@@ -60,19 +60,22 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
     branches_data = [{**dict(b), **{k: rs.money(b[k]) for k in ("revenue", "delivery", "gross_profit", "credit_sales", "cash_sales")}}
                      for b in branches]
 
-    # 2. Stock per warehouse at the average cost (the ledger's valuation) and at retail.
-    stock = (await db.execute(text("""
+    # 2. Stock per warehouse at the average cost (the ledger's valuation) and at retail: of what each has
+    #    counted, with how many products it hasn't (`uncounted`).
+    uncounted = await uncounted_products(db)
+    stock = (await db.execute(text(f"""
         SELECT w.id, w.name, w.warehouse_type,
                COALESCE(SUM(b.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) AS stock_cost_value,
                COALESCE(SUM(b.qty * COALESCE(p.retail_price, 0)), 0) AS stock_retail_value,
                COALESCE(SUM(b.qty), 0) AS total_units
-        FROM warehouses w LEFT JOIN stock_balances b ON b.warehouse_id = w.id LEFT JOIN products p ON p.id = b.product_id
+        FROM warehouses w LEFT JOIN {COUNTED_BALANCES} b ON b.warehouse_id = w.id LEFT JOIN products p ON p.id = b.product_id
         WHERE w.tenant_id = :tid
         GROUP BY w.id, w.name, w.warehouse_type
         ORDER BY stock_cost_value DESC
     """), {"tid": tid})).mappings().all()
     stock_data = [{**dict(s), "stock_cost_value": rs.money(s["stock_cost_value"]),
-                   "stock_retail_value": rs.money(s["stock_retail_value"]), "total_units": rs.qty(s["total_units"])}
+                   "stock_retail_value": rs.money(s["stock_retail_value"]), "total_units": rs.qty(s["total_units"]),
+                   "uncounted": uncounted.get(s["id"], 0)}
                   for s in stock]
 
     # 3. Low stock items (all warehouses together).
@@ -146,7 +149,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
             "net_capital": rs.money(total_stock_cost + total_cash + total_safes + total_customer_debt - total_supplier_debt),
         },
         "branches": branches_data,
-        "stock_per_warehouse": [s for s in stock_data if D(s["stock_cost_value"]) != 0 or D(str(s["total_units"])) != 0],
+        "stock_per_warehouse": [s for s in stock_data if D(s["stock_cost_value"]) != 0 or D(str(s["total_units"])) != 0 or s["uncounted"]],
         "low_stock": [{**dict(r), "total_qty": rs.qty(r["total_qty"])} for r in low_stock],
         "customer_debts": [{**dict(r), "balance_due": rs.money(r["balance_due"])} for r in customer_debts],
         "supplier_debts": [{**dict(r), "balance": rs.money(r["balance"])} for r in supplier_debts],

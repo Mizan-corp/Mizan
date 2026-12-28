@@ -127,17 +127,19 @@ async def collection_availability(cid: uuid.UUID, warehouse_id: uuid.UUID, db: A
     if not await db.scalar(text("SELECT 1 FROM product_collections WHERE id = :id AND is_active"), {"id": cid}):
         raise NotFoundError(COLLECTION_NOT_FOUND)
     items = await db.execute(text("""
-        SELECT ci.product_id, ci.qty as needed, p.name, p.stock_status,
+        SELECT ci.product_id, ci.qty as needed, p.name,
+               CASE WHEN st.product_id IS NULL THEN 'untracked' ELSE 'tracked' END AS stock_status,
                COALESCE(sb.qty, 0) as available
         FROM collection_items ci
         JOIN products p ON p.id = ci.product_id
         LEFT JOIN stock_balances sb ON sb.product_id = ci.product_id AND sb.warehouse_id = :wid
+        LEFT JOIN warehouse_product_status st ON st.product_id = ci.product_id AND st.warehouse_id = :wid AND st.status = 'tracked'
         WHERE ci.tenant_id = :tid AND ci.collection_id = :cid
     """), {"tid": bound_tenant_id(), "cid": cid, "wid": warehouse_id})
     rows = [dict(r._mapping) for r in items.fetchall()]
     if not rows:
         return {"can_make": 0, "items": []}
-    # How many collections can we make? Untracked products (services) don't limit it.
+    # How many collections can we make? Services and products not counted here don't limit it.
     can_make = None
     for r in rows:
         if r["stock_status"] == "untracked":

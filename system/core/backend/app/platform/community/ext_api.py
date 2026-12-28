@@ -200,11 +200,16 @@ async def products(q: str | None = None, limit: int = Limit, offset: int = Offse
 @ext.get("/stock")
 async def stock(product_id: uuid.UUID | None = None, limit: int = Limit, offset: int = Offset,
                 inst: Installation = Depends(installation), db: AsyncSession = Depends(get_db)):
+    """The known balances. A product a branch hasn't counted has no row there: its quantity isn't known,
+    which isn't zero; a service has none anywhere."""
     inst.need("stock:read")
-    where = "product_id = :p" if product_id else "true"
+    where = "s.status = 'tracked'" + (" AND s.product_id = :p" if product_id else "")
     params = {**_page(limit, offset), "p": product_id}
-    return await _list(db, f"SELECT product_id, warehouse_id AS branch_id, qty, updated_at FROM stock_balances WHERE tenant_id = :tid AND {where} "  # noqa: S608
-                           "ORDER BY updated_at DESC LIMIT :limit OFFSET :offset", f"SELECT count(*) FROM stock_balances WHERE tenant_id = :tid AND {where}", params)  # noqa: S608
+    return await _list(db, "SELECT s.product_id, s.warehouse_id AS branch_id, COALESCE(b.qty, 0) AS qty, "  # noqa: S608
+                           "GREATEST(b.updated_at, s.known_since) AS updated_at FROM warehouse_product_status s "
+                           "LEFT JOIN stock_balances b ON b.product_id = s.product_id AND b.warehouse_id = s.warehouse_id "
+                           f"WHERE s.tenant_id = :tid AND {where} ORDER BY 4 DESC NULLS LAST LIMIT :limit OFFSET :offset",
+                       f"SELECT count(*) FROM warehouse_product_status s WHERE s.tenant_id = :tid AND {where}", params)  # noqa: S608
 
 
 @ext.get("/sales")

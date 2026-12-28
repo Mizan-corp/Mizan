@@ -10,8 +10,8 @@ export interface LowStockRow {
   product_id: string;
   product_name: string;
   name_en: string | null;
-  /** This branch's quantity, and every branch's together. */
-  current_qty: string | number;
+  /** This branch's quantity (null: not counted here), and every counted branch's together. */
+  current_qty: string | number | null;
   total_qty: string | number;
   reorder_point: string | number;
   unit: string;
@@ -60,8 +60,12 @@ export interface ProductRow {
   subcategory_id: string | null;
   image_url?: string | null;
   stock_status?: string;
+  /** A service has no stock at all; `never_count`: the owner chose not to count it. */
+  kind?: "stocked" | "service";
+  never_count?: boolean;
   reorder_level?: number;
-  current_qty?: string;
+  /** null: a service, or not counted yet. Never read as zero. */
+  current_qty?: string | null;
 }
 
 export interface ProductBarcode { id: string; barcode: string; is_primary: boolean; created_at: string }
@@ -82,6 +86,33 @@ export interface MovementRow {
   note: string | null;
   created_by_name?: string | null;
   created_at: string;
+}
+
+/** One product of a branch's count, as POST /inventory/stock/counts answers it. */
+export interface CountedLine {
+  product_id: string;
+  /** needs_approval: not saved, it changes a recorded balance and the user may not approve that. */
+  status: "saved" | "needs_approval" | "already_counted";
+  first: boolean;
+  counted: string;
+  before: string | null;
+  difference: string | null;
+}
+export interface CountBody {
+  warehouse_id: string;
+  items: { product_id: string; qty: string; unit_cost?: string }[];
+  note?: string | null;
+  first_only?: boolean;
+}
+export const saveCount = (body: CountBody) => api.post<{ items: CountedLine[] }>("/inventory/stock/counts", body);
+
+/** Every query a count changes. */
+export const STOCK_KEYS = ["stock", "uncounted", "valuation", "low-stock", "products", "inventory-ledger-products", "inventory-ledger-balances", "movements-ledger"];
+
+export interface UncountedProduct {
+  product_id: string; name: string; name_en: string | null; code: string | null; barcode: string | null; unit: string;
+  /** What the branch sold of it without a count. */
+  sold: string;
 }
 
 export interface CollectionItem {

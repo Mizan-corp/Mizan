@@ -338,8 +338,8 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
               <Table title="الفروع" head={["الفرع", "الفواتير", "صافي المبيعات", "مجمل الربح", "نقدي", "آجل"]}
                      rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />
               <div className="grid gap-4 lg:grid-cols-2">
-                <Table title="المخزون حسب الفرع" head={["الفرع", "بالتكلفة", "بسعر البيع"]}
-                       rows={o.stock_per_warehouse.map((w) => [w.name, moneyIn(w.stock_cost_value, cur), moneyIn(w.stock_retail_value, cur)])} />
+                <Table title="المخزون حسب الفرع" head={["الفرع", "بالتكلفة", "بسعر البيع", "أصناف لسه ما اتجردتش"]}
+                       rows={o.stock_per_warehouse.map((w) => [w.name, moneyIn(w.stock_cost_value, cur), moneyIn(w.stock_retail_value, cur), w.uncounted])} />
                 <Table title="الأدراج المفتوحة" head={["الفرع", "الكاشير", "النقدية المتوقعة"]}
                        rows={o.cash_drawers.map((d) => [d.name, d.cashier ?? "—", moneyIn(d.expected, cur)])} />
                 <Table title="أكبر ديون العملاء" head={["العميل", "الهاتف", "المستحق"]}

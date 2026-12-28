@@ -162,21 +162,15 @@ async def test_out_movement_beyond_the_balance_is_refused_and_never_clamped():
     assert await _movements_sum(env, env["product"], env["a"]) == D("-5")
 
 
-async def test_tracked_product_is_checked_in_a_warehouse_without_a_status_row():
-    """It was treated as untracked in sales wherever it had no warehouse_product_status row."""
+async def test_a_branch_that_never_counted_the_product_sells_it_freely():
+    """Counted in A only: B doesn't know how many it has, so it can't refuse (v177)."""
     env = await _env()
-    from app.activities.general.modules.sales.services.sales import _is_untracked
-
-    async with AsyncSessionLocal() as s:
-        await bind_tenant(s, env["tenant_id"])
-        assert await _is_untracked(s, env["product"], env["b"]) is False
-        assert await _is_untracked(s, env["service"], env["b"]) is True
+    for pid in (env["product"], env["service"]):
+        await _move(env, MovementType.sale, 2, product=pid, warehouse=env["b"])
+        # What left had been there: the balance follows the movements and is never below zero.
+        assert await _balance(env, pid, env["b"]) == D("0") == await _movements_sum(env, pid, env["b"])
     with pytest.raises(HTTPException, match="الرصيد غير كافٍ"):
-        await _move(env, MovementType.sale, 1, warehouse=env["b"])
-    assert await _balance(env, env["product"], env["b"]) == D("0")
-    # An untracked product (a service) is sold without stock; its balance follows the movements.
-    await _move(env, MovementType.sale, 2, product=env["service"], warehouse=env["b"])
-    assert await _balance(env, env["service"], env["b"]) == D("-2")
+        await _move(env, MovementType.sale, 11)
     # A document that decided so (offline sale sync) may still go below zero.
     await _move(env, MovementType.sale, 12, allow_negative=True)
     assert await _balance(env, env["product"], env["a"]) == D("-2") == await _movements_sum(env, env["product"], env["a"])

@@ -6709,3 +6709,45 @@ MIGRATIONS.append(("v190_sales_rounding", """
     SET LOCAL lock_timeout = '3s';
     ALTER TABLE sales ADD COLUMN IF NOT EXISTS rounding_amount numeric(12, 2) NOT NULL DEFAULT 0;
 """))
+
+# What a product is to the stock (stocked, or a service that has none) and whether a branch has counted it. The
+# per-branch row says since when the balance is known and when it was last counted; `never_count` keeps a
+# product the owner won't count off the list of what needs counting. Nothing says which untracked products are
+# services, so all are products not counted yet.
+MIGRATIONS.append(("v177_product_counting", """
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS kind varchar(16) NOT NULL DEFAULT 'stocked',
+        ADD COLUMN IF NOT EXISTS never_count boolean NOT NULL DEFAULT false;
+    ALTER TABLE products DROP CONSTRAINT IF EXISTS ck_products_kind;
+    ALTER TABLE products ADD CONSTRAINT ck_products_kind CHECK (kind IN ('stocked', 'service'));
+    ALTER TABLE warehouse_product_status ADD COLUMN IF NOT EXISTS known_since timestamptz,
+        ADD COLUMN IF NOT EXISTS counted_at timestamptz;
+
+    -- 1. Not counted: tracking switched off, or on only because goods came in after the branch had sold it.
+    CREATE TEMP TABLE v177_first ON COMMIT DROP AS
+        SELECT DISTINCT ON (product_id, warehouse_id) product_id, warehouse_id, movement_type::text AS kind, created_at
+          FROM stock_movements ORDER BY product_id, warehouse_id, created_at, id;
+    UPDATE warehouse_product_status s SET status = 'untracked' FROM products p
+     WHERE p.id = s.product_id AND s.status = 'tracked' AND (p.stock_status = 'untracked' OR (
+           EXISTS (SELECT 1 FROM v177_first f WHERE f.product_id = s.product_id AND f.warehouse_id = s.warehouse_id AND f.kind = 'sale')
+           AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = s.product_id AND m.warehouse_id = s.warehouse_id
+                              AND m.movement_type::text IN ('opening_stock', 'adjustment_in', 'adjustment_out'))));
+    -- 2. A tracked product that first came in by a purchase, or never moved, is known in every branch: zero
+    --    where none arrived.
+    INSERT INTO warehouse_product_status (tenant_id, warehouse_id, product_id, status)
+        SELECT p.tenant_id, w.id, p.id, 'tracked' FROM products p JOIN warehouses w ON w.tenant_id = p.tenant_id
+         WHERE p.stock_status = 'tracked'
+           AND COALESCE((SELECT f.kind FROM v177_first f WHERE f.product_id = p.id ORDER BY f.created_at LIMIT 1), 'purchase') = 'purchase'
+           AND NOT EXISTS (SELECT 1 FROM v177_first f WHERE f.product_id = p.id AND f.warehouse_id = w.id AND f.kind = 'sale')
+        ON CONFLICT (warehouse_id, product_id) DO NOTHING;
+    UPDATE products p SET stock_status = 'untracked' WHERE p.stock_status = 'tracked'
+       AND NOT EXISTS (SELECT 1 FROM warehouse_product_status s WHERE s.product_id = p.id AND s.status = 'tracked');
+    -- 3. Below zero without a count: what left had been there. The balance goes back to zero.
+    WITH gone AS (
+        UPDATE stock_balances b SET qty = 0 FROM stock_balances o JOIN products p ON p.id = o.product_id
+         WHERE b.product_id = o.product_id AND b.warehouse_id = o.warehouse_id AND o.qty < 0
+           AND NOT EXISTS (SELECT 1 FROM warehouse_product_status s WHERE s.product_id = o.product_id
+                              AND s.warehouse_id = o.warehouse_id AND s.status = 'tracked')
+        RETURNING b.tenant_id, b.product_id, b.warehouse_id, -o.qty AS qty, COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS cost)
+    INSERT INTO stock_movements (id, tenant_id, product_id, warehouse_id, movement_type, qty, unit_cost, unit_price, note)
+        SELECT gen_random_uuid(), tenant_id, product_id, warehouse_id, 'opening_stock', qty, cost, 0, 'خرج من غير ما يكون محسوب في الجرد' FROM gone;
+"""))

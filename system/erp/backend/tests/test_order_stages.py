@@ -133,8 +133,8 @@ async def test_orders_move_only_as_the_stages_allow_and_each_move_is_an_event():
         assert (await c.get(f"/site/orders/{oid}/history",
                             headers=_auth(foreign["admin"], foreign["tenant_id"]))).status_code == 404
 
-    # The goods went out once and came back once.
-    moves = await _q(env, "SELECT ref_type FROM stock_movements WHERE ref_id = :o ORDER BY created_at", o=oid)
+    # The goods went out once and came back once. (Nobody counted them, so they are taken in first: opening stock.)
+    moves = await _q(env, "SELECT ref_type FROM stock_movements WHERE ref_id = :o AND movement_type::text <> 'opening_stock' ORDER BY created_at", o=oid)
     assert [m[0] for m in moves] == ["site_order", "site_order_cancel"]
     events = await _q(env, "SELECT count(*) FROM record_stage_events WHERE record_id = :o", o=oid)
     assert events[0][0] == 4

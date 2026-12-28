@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from decimal import Decimal
 
 from fastapi import HTTPException
 
@@ -117,8 +118,7 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
     stock through Inventory's one movement path, at the product's average cost, which is kept
     on the line; cancelling it from any of those steps puts each line back at the cost it left
     at, in the warehouse it left from, and clears that mark, so a re-confirm decrements afresh
-    and a second cancel restores nothing. Putting a line back never makes an untracked product
-    tracked: the goods return to where they were. Placement itself never touches stock, so
+    and a second cancel restores nothing. A service moves nothing and costs nothing. Placement itself never touches stock, so
     anonymous visitors cannot drain it; when a line no longer covers its quantity, Inventory's
     availability check raises and the caller's transaction leaves the order where it was.
     Lines whose product was deleted (product_id NULL) move nothing either way. The caller owns
@@ -126,12 +126,15 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
     from sqlalchemy import select
 
     from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
-    from app.activities.general.modules.inventory.services.stock import apply_movement
+    from app.activities.general.modules.inventory.services.stock import apply_movement, is_service
 
     change = order_stock_change(order, new_status, stages)
     if change == "out":
         for item in order.items:
             if item.product_id is None or item.unit_cost is not None:
+                continue
+            if await is_service(db, item.product_id):
+                item.unit_cost = Decimal("0")
                 continue
             mv, _lots = await apply_movement(
                 db, product_id=item.product_id, warehouse_id=warehouse_id,
@@ -144,6 +147,9 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
     elif change == "back":
         for item in order.items:
             if item.product_id is None or item.unit_cost is None:
+                continue
+            if await is_service(db, item.product_id):
+                item.unit_cost = None
                 continue
             left_from = (await db.execute(
                 select(StockMovement.warehouse_id)
@@ -158,6 +164,6 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
                 movement_type=MovementType.return_in, qty=item.quantity,
                 unit_cost=item.unit_cost, unit_price=item.unit_price,
                 created_by=user_id, ref_id=order.id, ref_type="site_order_cancel",
-                note=f"إلغاء طلب موقع {order.order_number}", mark_tracked=False,
+                note=f"إلغاء طلب موقع {order.order_number}",
             )
             item.unit_cost = None

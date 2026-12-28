@@ -130,6 +130,10 @@ async def test_retail_demo_data_has_weighed_items():
             assert rows and all(u == "كجم" and b is None and plu for u, b, plu in rows)
             assert len({plu for *_, plu in rows}) == len(rows)
             assert (await db.scalar(text("SELECT count(*) FROM products WHERE unit = 'متر'"))) == 0
+            # Every sample balance is one its branch knows, or the shop would open with all of it «لسه ما اتجردش».
+            assert (await db.scalar(text(
+                "SELECT count(*) FROM stock_balances b WHERE NOT EXISTS (SELECT 1 FROM warehouse_product_status s "
+                "WHERE s.product_id = b.product_id AND s.warehouse_id = b.warehouse_id AND s.status = 'tracked')"))) == 0
     finally:
         current_tenant_id.set(None)
         async with AsyncSessionLocal() as db:

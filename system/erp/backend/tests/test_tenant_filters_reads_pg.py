@@ -84,6 +84,8 @@ async def _workspace(n: int) -> SimpleNamespace:
             " VALUES (:move, :product, :wh, 'opening_stock', :b, :b, :a)",
             "INSERT INTO stock_balances (product_id, warehouse_id, qty) VALUES (:product, :wh, :b)"
             " ON CONFLICT (product_id, warehouse_id) DO UPDATE SET qty = excluded.qty",
+            "INSERT INTO warehouse_product_status (product_id, warehouse_id, status) VALUES (:product, :wh, 'tracked')"
+            " ON CONFLICT (warehouse_id, product_id) DO NOTHING",
             "INSERT INTO batches_lots (id, product_id, warehouse_id, batch_number, expiry_date, qty, unit_cost, status)"
             " VALUES (:lot, :product, :wh, 'B-1', :soon, :b, :b, 'active')",
             "INSERT INTO product_collections (id, name, retail_price) VALUES (:coll, 'طقم', :a)",

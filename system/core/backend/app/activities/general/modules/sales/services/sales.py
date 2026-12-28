@@ -13,7 +13,7 @@ from app.activities.general.modules.pos.models import DrawerTransaction, DrawerT
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.framework.events import notify
 from app.framework.hooks import emit
-from app.activities.general.modules.inventory.services.stock import get_balance
+from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.sales.services import checks
 
 
@@ -78,20 +78,21 @@ async def _audit(db, actor, entity_type: str, action: str, entity_id, changes: d
     await audit_log(db, entity_type, action, actor.id, getattr(actor, "full_name", None), entity_id, changes, note)
 
 
-async def _check_stock(db, items, warehouse_id, actor) -> bool:
-    """Each tracked line is in stock in the branch (balance rows locked, in product order), unless
-    the server allows selling below it (SAL-1: never a flag from the client). A shortage that is
+async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
+    """Each line the branch has counted is in stock there (balance rows locked, in product order; a
+    service, a product not counted yet and goods sold before a count that missed them have no number to
+    go below), unless the server allows selling below it (SAL-1: never a flag from the client). A shortage that is
     allowed is recorded in the audit log. Returns whether one was allowed: the stock path
     (inventory's apply_movement, which knows only the workspace setting) is then told so."""
     allowed = None
     for item in sorted(items, key=lambda i: str(i.product_id)):
-        if await _is_untracked(db, item.product_id, warehouse_id):
+        here = await stock.branch_state(db, item.product_id, warehouse_id)
+        if not here.counted or stock.missed_by_count(here, sold_at) is not None:
             continue
-        balance = await get_balance(db, item.product_id, warehouse_id, for_update=True)
+        balance = await stock.get_balance(db, item.product_id, warehouse_id, for_update=True)
         if balance >= item.qty:
             continue
-        name = (await db.execute(text("SELECT name FROM products WHERE id = :id"), {"id": item.product_id})).scalar() \
-            or str(item.product_id)
+        name = here.name
         if allowed is None:
             allowed = await checks.negative_stock_allowed(db, actor)
         if not allowed:
@@ -102,14 +103,6 @@ async def _check_stock(db, items, warehouse_id, actor) -> bool:
         }, f"بيع بأكثر من الرصيد المتاح لـ {name}")
     return bool(allowed)
 
-
-
-async def _is_untracked(db, product_id, warehouse_id=None) -> bool:
-    # Decided by the product (inventory INV-1): a product tracked anywhere is checked in every
-    # warehouse, also where it has no per-warehouse status row yet.
-    from app.activities.general.modules.inventory.services.stock import is_untracked
-
-    return await is_untracked(db, product_id)
 
 _CENT = Decimal("0.01")
 
@@ -586,16 +579,17 @@ def _return_lots(item, qty: Decimal, skip: Decimal = Decimal("0")) -> list[tuple
     return out
 
 
-async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, allow_negative: bool = False) -> list:
+async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, allow_negative: bool = False, sold_at=None) -> list:
     """A sale line leaves stock through the one stock path (apply_movement), at the product's
-    average cost. The batches it came from (if the workspace tracks batches) are kept on the
+    average cost. A service has no stock and costs nothing here. The batches it came from (if the workspace tracks batches) are kept on the
     line's extra values."""
-    from app.activities.general.modules.inventory.services.stock import apply_movement
-
-    mv, lots = await apply_movement(
+    if await stock.is_service(db, item.product_id):
+        item.unit_cost = Decimal("0")
+        return []
+    mv, lots = await stock.apply_movement(
         db, product_id=item.product_id, warehouse_id=warehouse_id, movement_type=MovementType.sale,
         qty=item.qty, unit_price=item.unit_price, created_by=user_id,
-        ref_id=sale_id, ref_type="sale", sale_id=sale_id, allow_negative=allow_negative,
+        ref_id=sale_id, ref_type="sale", sale_id=sale_id, allow_negative=allow_negative, happened_at=sold_at,
     )
     # The cost of the line is the product's average cost now, never what the client sent (D5).
     item.unit_cost = mv.unit_cost
@@ -645,10 +639,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     shift_id = await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=checks.cash_involved(
         payments=payments, is_credit=data.is_credit, paid_amount=data.paid_amount, wallet_id=data.wallet_id,
         payment_method=data.payment_method))
-    allow_neg = await _check_stock(db, sorted_items, data.warehouse_id, actor)
-
     sale = Sale(
-        invoice_number=await _invoice_number(db),
         tenant_id=tid,
         local_id=local_id,
         customer_id=data.customer_id,
@@ -664,6 +655,11 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
         status=SaleStatus.confirmed,
         created_by=cashier_id,
     )
+    # Set here only for a sale made offline and sent later (one made now gets its time when it is saved):
+    # its stock leaves at that time, and a count made in between keeps its number.
+    sold_at = sale.created_at
+    allow_neg = await _check_stock(db, sorted_items, data.warehouse_id, actor, sold_at)
+    sale.invoice_number = await _invoice_number(db)
     if getattr(data, "extra", None):
         from app.framework.fields import clean_extra
         from app.framework.hooks import workspace_activity
@@ -694,7 +690,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     # The activity's sale rules (ADR-006 phase 4): e.g. a pharmacy's prescription checks.
     await emit("pos.before_confirm", db, sale=sale, lines=sale_items)
     for si in sale_items:
-        await _take_stock(db, si, data.warehouse_id, sale.id, cashier_id, allow_negative=allow_neg)
+        await _take_stock(db, si, data.warehouse_id, sale.id, cashier_id, allow_negative=allow_neg, sold_at=sold_at)
     await emit("pos.after_confirm", db, sale=sale, lines=sale_items)
 
     net_total = gross_total - total_discount - Decimal(str(data.discount_amount))
@@ -798,7 +794,6 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
     adds to the sale's returns_total. The delivery fee is refunded only with everything (`wanted` None). Returns (the return document, whether the sale is now fully
     returned)."""
     from app.platform.archive.models import ArchivedDocument, DocType
-    from app.activities.general.modules.inventory.services.stock import apply_movement
 
     if orig.return_of is not None or orig.status != SaleStatus.confirmed:
         raise BusinessError("لا يمكن إرجاع إلا فاتورة مؤكدة")
@@ -908,15 +903,16 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
 
     for n, (oi, qty, before) in enumerate(lines):
         tax, value = taxes[n] if vat_doc else (Decimal("0"), None)
+        service = await stock.is_service(db, oi.product_id)
         db.add(SaleItem(sale_id=ret.id, product_id=oi.product_id, qty=qty, unit_price=oi.unit_price,
-                        unit_cost=oi.unit_cost, discount=(_d(oi.discount) * qty / _d(oi.qty)).quantize(_CENT),
+                        unit_cost=Decimal("0") if service else oi.unit_cost, discount=(_d(oi.discount) * qty / _d(oi.qty)).quantize(_CENT),
                         tax_code=oi.tax_code, tax_rate=_d(oi.tax_rate), tax_amount=tax, net_amount=value))
         # Back into stock at the cost the line left at, into the batches it came from.
-        for part, lot in _return_lots(oi, qty, skip=before):
-            await apply_movement(db, product_id=oi.product_id, warehouse_id=orig.warehouse_id,
-                                 movement_type=MovementType.return_in, qty=part, unit_cost=oi.unit_cost,
-                                 unit_price=oi.unit_price, created_by=user_id, ref_id=ret.id,
-                                 ref_type="return", sale_id=ret.id, lot=lot or None)
+        for part, lot in [] if service else _return_lots(oi, qty, skip=before):
+            await stock.apply_movement(db, product_id=oi.product_id, warehouse_id=orig.warehouse_id,
+                                       movement_type=MovementType.return_in, qty=part, unit_cost=oi.unit_cost,
+                                       unit_price=oi.unit_price, created_by=user_id, ref_id=ret.id,
+                                       ref_type="return", sale_id=ret.id, lot=lot or None)
 
     note = f"مرتجع {ret.invoice_number} من {orig.invoice_number}"
     for (method, wallet_id), amount in refunds.items():
@@ -995,7 +991,6 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
     order's transaction: its goods left with the order and come back with it, not here."""
     from datetime import datetime
 
-    from app.activities.general.modules.inventory.services.stock import apply_movement
 
     sale = (await db.execute(select(Sale).where(Sale.id == sale_id).with_for_update())).scalar_one_or_none()
     if not sale:
@@ -1028,15 +1023,17 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
     # Stock back, at the cost each line left at.
     items = [] if of_order else (await db.execute(select(SaleItem).where(SaleItem.sale_id == sale_id))).scalars().all()
     for item in items:
+        if await stock.is_service(db, item.product_id):
+            continue
         extra = item.extra or {}
         # Back into the batches the line was taken from (pharmacies), else plain stock.
         lots = extra.get("batches") or ([{"batch_number": extra["batch_number"], "expiry_date": extra.get("expiry_date"),
                                           "qty": item.qty}] if extra.get("batch_number") else [None])
         for lot in lots:
-            await apply_movement(db, product_id=item.product_id, warehouse_id=sale.warehouse_id,
-                                 movement_type=MovementType.return_in, qty=lot["qty"] if lot else item.qty,
-                                 unit_cost=item.unit_cost, unit_price=item.unit_price, ref_id=sale_id,
-                                 ref_type="sale_cancel", sale_id=sale_id, created_by=user_id, lot=lot)
+            await stock.apply_movement(db, product_id=item.product_id, warehouse_id=sale.warehouse_id,
+                                       movement_type=MovementType.return_in, qty=lot["qty"] if lot else item.qty,
+                                       unit_cost=item.unit_cost, unit_price=item.unit_price, ref_id=sale_id,
+                                       ref_type="sale_cancel", sale_id=sale_id, created_by=user_id, lot=lot)
 
     # Cash in a drawer: its rows are cancelled, so the shift no longer expects that cash.
     now = datetime.now(UTC)

@@ -357,43 +357,39 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
 # ── inventory print ───────────────────────────────────────────────────────────────────────────
 
 async def inventory_print_report(db: AsyncSession, warehouse_id: uuid.UUID, with_cost: bool) -> dict[str, Any]:
-    """Every active product with its quantity in the branch (from its movements); with `with_cost`,
-    valued at its average cost (its listed cost while it has none), as the ledger values stock."""
-    from app.activities.general.modules.inventory.models.stock import IN_TYPES
-
+    """Every active product that has stock, with its quantity in the branch; with `with_cost`, valued at
+    its average cost (its listed cost while it has none), as the ledger values stock. One the branch hasn't
+    counted has no quantity (`qty` null), is in no total, and `summary.uncounted` says how many there are."""
     wh = (await db.execute(text("SELECT name FROM warehouses WHERE id = :id"), {"id": warehouse_id})).scalar_one()
     rows = (await db.execute(text("""
-        WITH bal AS (
-            SELECT product_id, SUM(CASE WHEN CAST(movement_type AS text) = ANY(:ins) THEN qty ELSE -qty END) AS qty
-            FROM stock_movements WHERE tenant_id = :tid AND warehouse_id = :wh GROUP BY product_id
-        )
         SELECT p.name, p.unit, COALESCE(c.name, 'بدون تصنيف') AS category, COALESCE(sc.name, '') AS subcategory,
-               COALESCE(bal.qty, 0) AS qty, COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS cost,
-               COALESCE(p.retail_price, 0) AS retail
+               CASE WHEN st.product_id IS NOT NULL THEN COALESCE(bal.qty, 0) END AS qty,
+               COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS cost, COALESCE(p.retail_price, 0) AS retail
         FROM products p
         LEFT JOIN subcategories sc ON sc.id = p.subcategory_id
         LEFT JOIN categories c ON c.id = COALESCE(p.category_id, sc.category_id)
-        LEFT JOIN bal ON bal.product_id = p.id
-        WHERE p.tenant_id = :tid AND p.is_active
+        LEFT JOIN warehouse_product_status st ON st.product_id = p.id AND st.warehouse_id = :wh AND st.status = 'tracked'
+        LEFT JOIN stock_balances bal ON bal.product_id = p.id AND bal.warehouse_id = :wh
+        WHERE p.tenant_id = :tid AND p.is_active AND p.kind <> 'service'
         ORDER BY NULLIF(c.code, '') NULLS LAST, c.name NULLS LAST, NULLIF(sc.code, '') NULLS LAST, sc.name,
                  NULLIF(p.code, '') NULLS LAST, p.name
-    """), {"tid": bound_tenant_id(), "wh": warehouse_id, "ins": list(IN_TYPES)})).all()
+    """), {"tid": bound_tenant_id(), "wh": warehouse_id})).all()
     settings = {r.key: r.value for r in (await db.execute(text(
         "SELECT key, value FROM store_settings WHERE tenant_id = :tid"), {"tid": bound_tenant_id()})).all()}
 
     items, total_cost, total_retail = [], ZERO, ZERO
     for r in rows:
-        q = D(r.qty)
+        q = D(r.qty or 0)
         retail_value = q * D(r.retail)
         total_retail += retail_value
-        item = {"category": r.category, "subcategory": r.subcategory, "name": r.name, "unit": r.unit, "qty": qty(q),
+        item = {"category": r.category, "subcategory": r.subcategory, "name": r.name, "unit": r.unit, "qty": None if r.qty is None else qty(q),
                 "retail_price": money(r.retail), "retail_value": money(retail_value)}
         if with_cost:
             cost_value = q * D(r.cost)
             total_cost += cost_value
             item.update(cost_price=money(r.cost), cost_value=money(cost_value))
         items.append(item)
-    summary = {"total_products": len(items), "total_retail_value": money(total_retail)}
+    summary = {"total_products": len(items), "uncounted": sum(1 for r in rows if r.qty is None), "total_retail_value": money(total_retail)}
     if with_cost:
         summary["total_cost_value"] = money(total_cost)
     return {

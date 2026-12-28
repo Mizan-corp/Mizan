@@ -160,6 +160,7 @@ and `sales:return` respectively, so they keep what they did; workspaces' own rol
 |---|---|:-:|:-:|:-:|:-:|
 | Adjustments and damage by hand, transfers, movements, valuation | `inventory` | ✓ | ✓ | ✓ | ✓ |
 | Opening stock by hand | `inventory:opening` | | | ✓ | ✓ |
+| Approve a count that changes recorded stock | `inventory:approve_count` | | | ✓ | ✓ |
 | Dispatch and stock requests | `operations` | ✓ | | ✓ | ✓ |
 | Cancel a dispatch (the stock goes back to the source) | `operations:cancel` | | | ✓ | ✓ |
 | Approve or reject a stock request (fulfilling an approved one needs `operations` and both warehouses) | `operations:approve` | | | ✓ | ✓ |

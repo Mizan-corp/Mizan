@@ -10,7 +10,7 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import type { MovementRow, Paged, ProductDetail as Product } from "../api";
 import { useErpText } from "@app/lib/erpStrings";
-import { imageSrc, movementLabel } from "../lib";
+import { NO_QUANTITY, imageSrc, movementLabel, unitCost } from "../lib";
 import "../inventoryStrings";
 import { LabelsDialog } from "./LabelsDialog";
 import { PRODUCT_IMAGE_TYPES, uploadProductImage } from "./ProductPicture";
@@ -42,6 +42,7 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
     },
     onError: (e) => { setConfirmStop(false); toast("error", (e as Error).message); },
   });
+  const cost = p ? unitCost(p) : null;
   const tabs: [Tab, string][] = [
     ["stock", t("الرصيد بالفروع")], ["barcodes", t("الباركودات")], ["image", t("الصورة")], ["movements", t("سجل الحركة")],
     ...(can("purchases|finance") ? [["prices", t("أسعار الشراء")] as [Tab, string]] : []),
@@ -61,7 +62,7 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
               {p.code && <span className="code" dir="ltr">{p.code}</span>}
               {p.barcode && <span className="num" dir="ltr">{p.barcode}</span>}
               <span>{t("سعر التجزئة")} <span className="num font-bold text-ink">{money(p.retail_price)}</span></span>
-              {p.avg_cost != null && <span>{t("متوسط التكلفة")} <span className="num font-bold text-ink">{money(p.avg_cost)}</span></span>}
+              {p.avg_cost != null && <span>{t("متوسط التكلفة")} <span className="num font-bold text-ink">{cost === null ? "—" : money(cost)}</span></span>}
               {p.is_active ? <Badge tone="success">{t("نشط")}</Badge> : <Badge tone="danger">{t("صنف موقوف")}</Badge>}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -83,7 +84,7 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
               </button>
             ))}
           </div>
-          {tab === "stock" && <StockByBranch productId={p.id} unit={p.unit} />}
+          {tab === "stock" && <StockByBranch product={p} />}
           {tab === "barcodes" && <Barcodes product={p} />}
           {tab === "image" && <Picture product={p} />}
           {tab === "movements" && <Movements productId={p.id} />}
@@ -100,12 +101,15 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
   );
 }
 
-function StockByBranch({ productId, unit }: { productId: string; unit: string }) {
+function StockByBranch({ product }: { product: Product }) {
+  const { id: productId, unit, kind, never_count } = product;
   const { t, lang } = useErpText();
   const rows = useQuery({
     queryKey: ["stock", "breakdown", productId],
-    queryFn: () => api.get<{ warehouse_name: string; warehouse_type: string; qty: string }[]>(`/stock/balance/breakdown/${productId}`),
+    queryFn: () => api.get<{ warehouse_name: string; warehouse_type: string; qty: string | null }[]>(`/stock/balance/breakdown/${productId}`),
+    enabled: kind !== "service",
   });
+  if (kind === "service") return <Empty text={t("خدمة")} hint={t("الخدمة بتتباع من غير مخزون ولا جرد.")} />;
   if (rows.isLoading) return <Skeleton className="h-24 w-full" />;
   if (rows.isError) return <ErrorBox message={(rows.error as Error).message} onRetry={() => rows.refetch()} />;
   if (!rows.data?.length) return <Empty text={t("لا توجد مخازن")} />;
@@ -114,7 +118,9 @@ function StockByBranch({ productId, unit }: { productId: string; unit: string })
       {rows.data.map((r) => (
         <li key={r.warehouse_name} className="flex justify-between px-3 py-2 text-sm">
           <span lang={lang(r.warehouse_name)}>{r.warehouse_name}</span>
-          <span className="num font-bold">{fq(r.qty)} <span className="text-xs font-normal text-muted" lang={lang(unit)}>{unit}</span></span>
+          {r.qty == null
+            ? <span className="text-xs text-muted">{t(NO_QUANTITY[never_count ? "never_count" : "uncounted"])}</span>
+            : <span className="num font-bold">{fq(r.qty)} <span className="text-xs font-normal text-muted" lang={lang(unit)}>{unit}</span></span>}
         </li>
       ))}
     </ul>
@@ -251,7 +257,7 @@ function Movements({ productId }: { productId: string }) {
                       <td className={`num p-2 text-end font-bold ${meta.inbound ? "text-success" : "text-destructive"}`} dir="ltr">
                         {meta.inbound ? "+" : "−"}{fq(m.qty)}
                       </td>
-                      <td className="num p-2 text-end text-xs">{money(m.unit_cost)}</td>
+                      <td className="num p-2 text-end text-xs">{Number(m.unit_cost) > 0 ? money(m.unit_cost) : "—"}</td>
                       <td className="max-w-56 truncate p-2 text-xs text-muted" lang={lang(m.note)}>{m.note || "—"}{m.created_by_name ? ` · ${m.created_by_name}` : ""}</td>
                     </tr>
                   );

@@ -25,7 +25,7 @@ from app.activities.general.modules.inventory.models.product import Category, Pr
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.activities.general.modules.inventory.services.stock import apply_movement
+from app.activities.general.modules.inventory.services.stock import apply_movement, mark_known
 from app.db.base import AsyncSessionLocal
 from app.models.registry import load_all_models
 from app.platform.auth.models.user import User
@@ -446,6 +446,8 @@ async def test_suggestions_read_the_maintained_balances():
         await s.flush()
         s.add_all([StockBalance(tenant_id=t, product_id=stocked.id, warehouse_id=env["a"], qty=D("20")),
                    StockBalance(tenant_id=t, product_id=short.id, warehouse_id=env["a"], qty=D("2"))])
+        for p in (stocked, short):
+            await mark_known(s, p.id, [env["a"]])
         await s.commit()
     async with _client() as c:
         r = await c.get("/purchases/suggestions", headers=env["h"]["storekeeper"])

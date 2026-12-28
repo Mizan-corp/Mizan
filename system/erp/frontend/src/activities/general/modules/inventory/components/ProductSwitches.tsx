@@ -1,22 +1,17 @@
 /**
- * The two per-product switches the storefront's stock rules depend on.
+ * What a product is to the stock, on its form: goods or a service (`kind`), a product the owner won't
+ * count (`never_count`), and one that may be sold past zero (`allow_backorder`, read by the storefront's
+ * stock guard). A new product can also be given its first count here.
  *
- * «يتتبع المخزون» is the product's own `stock_status` column: a tracked product is
- * counted, and the storefront refuses a quantity above its balance. «السماح بالبيع
- * عند نفاد المخزون» is the product's `allow_backorder` column, which the stock
- * guard reads (system/core/backend/.../storefront/stock.py). Neither was reachable
- * from the product form before, which meant a merchant could not turn the guard on
- * or off.
- *
- * Both are columns, not `extra` keys: an extra key only exists where an activity
- * variant or the workspace declares that field, so a shop whose activity declares
- * none could not save the setting at all (the save was refused as an unknown
- * field). A column is there for every shop. A switch that is off sends `false`,
- * not nothing: turning a flag off has to reach the server.
+ * All are columns, not `extra` keys: an extra key only exists where an activity variant or the workspace
+ * declares that field. A switch that is off sends `false`, not nothing: turning it off has to reach the
+ * server.
  */
 import { Switch } from "@/components/kit/switch";
 import type { Locale } from "@/i18n";
 import { erpFormat, erpText, useErpText } from "@app/lib/erpStrings";
+import { Input, Select } from "@/components/ui";
+import { parseNumber } from "../lib";
 import "../inventoryStrings";
 
 function SettingSwitch({ checked, onChange, id }: {
@@ -29,11 +24,57 @@ function SettingSwitch({ checked, onChange, id }: {
   );
 }
 
-/** Stock is counted for this product (the guard only applies to tracked products). */
-export function TrackingSwitch({ tracked, onChange, id }: {
-  tracked: unknown; onChange: (v: boolean) => void; id: string;
+export type ProductKind = "stocked" | "service";
+
+/** Goods on a shelf, or a service (installing, repairing), which has no stock at all. */
+export function KindSelect({ id, value, onChange }: { id: string; value: ProductKind; onChange: (v: ProductKind) => void }) {
+  const { t } = useErpText();
+  return (
+    <div className="flex flex-col gap-1">
+      <Select id={id} value={value} onChange={(e) => onChange(e.target.value as ProductKind)}>
+        <option value="stocked">{t("منتج له مخزون")}</option>
+        <option value="service">{t("خدمة، زي التركيب أو الصيانة")}</option>
+      </Select>
+      {value === "service" && <p className="text-xs text-muted-foreground">{t("الخدمة بتتباع من غير مخزون ولا جرد.")}</p>}
+    </div>
+  );
+}
+
+/** The owner won't count this product: it sells freely and no list asks for its count. */
+export function NeverCountSwitch({ value, onChange, id }: {
+  value: unknown; onChange: (v: boolean) => void; id: string;
 }) {
-  return <SettingSwitch id={id} checked={tracked === "tracked"} onChange={onChange} />;
+  const { t } = useErpText();
+  return (
+    <div className="flex flex-col gap-1">
+      <SettingSwitch id={id} checked={value === true} onChange={onChange} />
+      <p className="text-xs text-muted-foreground">{t("لحاجة ما بتتعدّش زي المسامير: بتتباع عادي ومن غير رصيد.")}</p>
+    </div>
+  );
+}
+
+/** A new product's first count. Empty is not zero: the product sells, and its count is asked for later. */
+export function OpeningQtyField({ id, qty, warehouseId, warehouses, onChange }: {
+  id: string; qty: string; warehouseId: string; warehouses: { id: string; name: string }[]; onChange: (qty: string, warehouseId: string) => void;
+}) {
+  const { t, lang } = useErpText();
+  const wrong = !!qty.trim() && parseNumber(qty) === null;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <Input id={id} className="num min-w-0 flex-1" inputMode="decimal" value={qty} aria-invalid={wrong || undefined}
+               onChange={(e) => onChange(e.target.value, warehouseId)} />
+        {warehouses.length > 1 && (
+          <Select className="w-1/2" value={warehouseId} aria-label={t("في أنهي فرع")} onChange={(e) => onChange(qty, e.target.value)}>
+            {warehouses.map((w) => <option key={w.id} value={w.id} lang={lang(w.name)}>{w.name}</option>)}
+          </Select>
+        )}
+      </div>
+      {wrong
+        ? <p className="text-xs text-destructive" role="alert">{t("اكتب رقم، أو سيبها فاضية.")}</p>
+        : <p className="text-xs text-muted-foreground">{t("سيبها فاضية لو لسه ما عدّيتوش: هيتباع عادي لحد ما تجرده. واكتب 0 لو مفيش منه.")}</p>}
+    </div>
+  );
 }
 
 /** The product may be sold past zero on purpose. */
