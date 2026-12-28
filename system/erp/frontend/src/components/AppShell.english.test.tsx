@@ -105,6 +105,8 @@ describe("the shell in English", () => {
     for (const text of ["Cashier and sales", "Sales invoices and returns", "Shifts and drawer handover", "Website", "Cashier (POS)"]) {
       expect(within(nav).getAllByText(text).length).toBeGreaterThan(0);
     }
+    // A group of one screen is that screen: its name isn't written twice.
+    expect(within(nav).getAllByText("Website")).toHaveLength(1);
     // Two orders and a message wait on the shop: counted on the Website entry, and only there.
     expect(await within(nav).findByText("3 waiting for you")).toBeTruthy();
     expect(within(nav).getByRole("link", { name: /Website/ }).textContent).toContain("3");

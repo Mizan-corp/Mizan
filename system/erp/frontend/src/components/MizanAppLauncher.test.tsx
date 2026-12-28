@@ -31,9 +31,10 @@ it('every app tile names the route it opens, and the Help Desk is one of them', 
 
 it('shows the Help Desk tile and links to /helpdesk when the module is installed', () => {
   render(h(MemoryRouter, null, h(MizanAppLauncher)));
-  fireEvent.click(screen.getByTitle('تطبيقات ميزان (Mizan Apps Launcher)'));
-  const link = screen.getByText('Help Desk').closest('a');
+  fireEvent.click(screen.getByTitle('تطبيقات ميزان'));
+  const link = screen.getByText('مكتب الخدمات والدعم').closest('a');
   expect(link).not.toBeNull();
   expect(link!.getAttribute('href')).toBe('/helpdesk');
-  expect(screen.getByText('مكتب')).toBeTruthy();
+  // In Arabic: no English name under it, and no English in the panel.
+  expect(document.body.textContent).not.toMatch(/[A-Za-z]/);
 });

@@ -9,8 +9,6 @@ import {
   Menu,
   Search,
   Settings,
-  ShieldCheck,
-  Blocks,
   Palette,
   ChevronDown,
   Volume2,
@@ -121,7 +119,7 @@ export function useBranch() {
 
 /* ── 1. Classic Full Sidebar (Tree View) ── */
 function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { can, tenant } = useAuth();
+  const { tenant } = useAuth();
   const { locale, t, tf } = useErpText();
   // The name the owner wrote, in this shell's language, ahead of the tenant record.
   const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
@@ -205,8 +203,9 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
           {groups.map((group) => (
             <div key={group.id} className="flex flex-col gap-1">
-              <p className="px-3 pb-1 text-[11px] font-medium text-sidebar-foreground/50">{menuLabel(group, locale)}</p>
-              <div className="flex flex-col gap-4">
+              {/* A heading over a single screen only says its name twice. */}
+              {group.items.length > 1 && <p className="px-3 pb-1 text-[11px] font-medium text-sidebar-foreground/50">{menuLabel(group, locale)}</p>}
+              <div className="flex flex-col gap-2 lg:gap-4">
               {group.items.map((item) => {
                 const active = isPathActive(item.path);
                 const Icon = iconFor(item.icon);
@@ -217,7 +216,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex h-[35px] items-center gap-3 rounded-[8px] px-3 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+                      "flex h-11 items-center lg:h-[35px] gap-3 rounded-[8px] px-3 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
                       active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
                     )}
                   >
@@ -232,57 +231,9 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </div>
       </nav>
-      {/* Pinned quick access footer for compact displays */}
-      <div className="shrink-0 border-t border-sidebar-border bg-sidebar/95 p-3 backdrop-blur">
-        <div className="mb-2 flex items-center justify-between gap-1">
-          {can("settings") && (
-            <Link
-              to={tenantTo("/modules")}
-              onClick={onNavigate}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-medium transition hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                isPathActive("/modules") ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" : "text-sidebar-foreground/70"
-              )}
-              title={t("سوق الوحدات والأنشطة")}
-            >
-              <Blocks className="size-3" />
-              <span>{t("الوحدات")}</span>
-            </Link>
-          )}
-
-          {can("settings") && (
-            <Link
-              to={tenantTo("/settings")}
-              onClick={onNavigate}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-medium transition hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                isPathActive("/settings") ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" : "text-sidebar-foreground/70"
-              )}
-              title={t("إعدادات المتجر والنظام")}
-            >
-              <Settings className="size-3" />
-              <span>{t("الإعدادات")}</span>
-            </Link>
-          )}
-
-          {can("users") && (
-            <Link
-              to={tenantTo("/users")}
-              onClick={onNavigate}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-medium transition hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                isPathActive("/users") ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" : "text-sidebar-foreground/70"
-              )}
-              title={t("المستخدمون والصلاحيات")}
-            >
-              <ShieldCheck className="size-3" />
-              <span>{t("المستخدمون")}</span>
-            </Link>
-          )}
-        </div>
-
-        {tenant?.plan === "trial" && (
-          <Link to="/pricing" className="mb-2 block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
+      {tenant?.plan === "trial" && (
+        <div className="shrink-0 border-t border-sidebar-border bg-sidebar/95 p-3 backdrop-blur">
+          <Link to="/pricing" className="block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
             <p className="text-xs font-bold text-sidebar-foreground">{t("فعّل خطتك")}</p>
             {tenantTrialEnds && (
               <p className="mt-0.5 text-[10px] leading-4 text-sidebar-foreground/70">
@@ -290,11 +241,8 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
               </p>
             )}
           </Link>
-        )}
-        <p className="px-1 text-[10px] text-sidebar-foreground/50">
-          {tf("ميزان {version} — نظام إدارة التجار", { version: "3.0" })}
-        </p>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
