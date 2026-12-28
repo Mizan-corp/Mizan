@@ -48,3 +48,27 @@ class CustomerAdjustment(TenantScoped, Base):
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CustomerSettlement(TenantScoped, Base):
+    """Part of a payment (or of a balance lowered by hand) that settled an invoice (or an amount put on the
+    account by hand). Rows are only added: a negative one undoes (contacts/settlements.py)."""
+    __tablename__ = "customer_settlements"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(payment_id, from_adjustment_id) = 1", name="ck_customer_settlements_from"),
+        CheckConstraint("num_nonnulls(sale_id, to_adjustment_id) = 1", name="ck_customer_settlements_to"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
+    customer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    payment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("customer_payments.id", ondelete="CASCADE"),
+                                                         nullable=True, index=True)
+    from_adjustment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customer_adjustments.id", ondelete="CASCADE"), nullable=True, index=True)
+    sale_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("sales.id", ondelete="CASCADE"),
+                                                      nullable=True, index=True)
+    to_adjustment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customer_adjustments.id", ondelete="CASCADE"), nullable=True, index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

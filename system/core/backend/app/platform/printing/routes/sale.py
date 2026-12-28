@@ -178,13 +178,14 @@ async def print_sale(sale_id: uuid.UUID,
         if sale.get('is_credit') or sale.get('payment_method') == 'credit':
             net = float(sale.get('net_total', 0))
             paid = float(sale.get('paid_amount', 0))
+            returned = float(sale.get('returns_total') or 0)
             pmt_html = f"""
             <div style="margin-top:8px;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px;background:#f8fafc">
               <div style="font-size:9px;font-weight:700;color:#475569;margin-bottom:4px">ملخص الدفع</div>
               <table style="width:100%;border-collapse:collapse;font-size:10px">
                 <tr><td style="padding:2px 0;color:#555">طريقة الدفع</td><td style="font-weight:700;text-align:left">آجل</td></tr>
                 <tr><td style="padding:2px 0;color:#555">المدفوع</td><td style="font-weight:700;text-align:left;color:#16a34a">{ar_egp(paid)}</td></tr>
-                <tr><td style="padding:2px 0;color:#555">المتبقي</td><td style="font-weight:700;text-align:left;color:#dc2626">{ar_egp(max(0, net - paid))}</td></tr>
+                <tr><td style="padding:2px 0;color:#555">المتبقي</td><td style="font-weight:700;text-align:left;color:#dc2626">{ar_egp(max(0, net - returned - paid))}</td></tr>
               </table>
             </div>"""
 

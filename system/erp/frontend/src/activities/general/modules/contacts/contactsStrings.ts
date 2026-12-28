@@ -1,7 +1,9 @@
-// The customer list's words in English: a row's state, its actions and what they are called.
+// The customer list, a customer's payments and their statement in English (lib/erpStrings: Arabic first,
+// the key). The rest of the Customers screen isn't translated yet.
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  // The list: a row's state, its actions and what they are called
   "العملاء": "Customers",
   "خالص": "Settled",
   "عليه مستحق": "Owes",
@@ -22,4 +24,54 @@ addErpStrings({
   "إيقاف": "Stop",
   "تفعيل": "Activate",
   "حذف": "Delete",
+  // Collecting a payment
+  "تحصيل دفعة — {name}": "Collect payment — {name}",
+  "له رصيد عندك:": "In credit:",
+  "الرصيد المستحق القائم:": "Owes now:",
+  "المبلغ المحصّل ({egp}) *": "Amount taken ({egp}) *",
+  "تسدّد": "Pays for",
+  "الأقدم أولاً": "Oldest first",
+  "{invoice} · متبقي {due} · {date}": "{invoice} · {due} left · {date}",
+  "المبلغ كله لهذه الفاتورة.": "All of it goes to this invoice.",
+  "المتبقي على هذه الفاتورة {due} فقط. لتحصيل أكثر اختر «الأقدم أولاً».": "Only {due} is left on this invoice. To take more, choose “Oldest first”.",
+  "المبلغ يسدّد أقدم ما على العميل أولاً.": "It pays off the customer's oldest debts first.",
+  "يزيد {extra} عن كل ما عليه، ويبقى رصيداً له يُخصم من شرائه الآجل القادم.": "That is {extra} more than the customer owes. It stays as their credit and comes off their next credit purchase.",
+  "لا فواتير مفتوحة عليه. المبلغ يسدّد المسجّل على حسابه.": "No open invoices. It pays off what was put on the account by hand.",
+  "لا شيء عليه الآن. المبلغ كله يبقى رصيداً له يُخصم من شرائه الآجل القادم.": "Nothing is owed now. All of it stays as the customer's credit and comes off their next credit purchase.",
+  "استُلم المبلغ في": "The money went into",
+  "درج ورديتي المفتوحة (نقدي)": "My open shift's drawer (cash)",
+  "بدون وردية مفتوحة اختر الخزنة أو الحساب البنكي أو المحفظة التي استلمت المبلغ.": "With no open shift, choose the safe, bank account or wallet that took the money.",
+  "تأكيد تسجيل الدفعة": "Record the payment",
+  "سُجّلت الدفعة. {settled}": "Payment recorded. {settled}",
+  // What a payment settled
+  "سدّدت {debts}": "Paid off {debts}",
+  "وغيرها ({n})": "and {n} more",
+  "يبقى رصيداً له {left}": "{left} stays as credit",
+  // The statement
+  "كشف حساب العميل — {name}": "Customer statement — {name}",
+  "لا توجد حركات مسجلة": "Nothing on this account yet",
+  "لم تتم حركات بيع آجل أو دفعات لهذا العميل بعد": "This customer has no credit sales or payments yet",
+  "التاريخ والوقت": "Date and time",
+  "العملية": "Entry",
+  "مدين (+)": "Debit (+)",
+  "دائن (−)": "Credit (−)",
+  "الرصيد بعدها": "Balance after",
+  "فاتورة آجلة": "Credit invoice",
+  "مرتجع": "Return",
+  "دفعة": "Payment",
+  "عكس دفعة": "Payment reversed",
+  "رصيد قديم قبل ميزان": "Balance from before Mizan",
+  "تسوية رصيد": "Balance correction",
+  "متبقي عليها {due}": "{due} left on it",
+  "لم يبق عليها شيء": "Nothing left on it",
+  "له {amount}": "{amount} in credit",
+  "الأحدث": "Newer",
+  "الأقدم": "Older",
+  "صفحة {page} من {pages} ({n} حركة)": "Page {page} of {pages} ({n} entries)",
+  // Reversing a payment
+  "يخرج مبلغ {amount} من الخزنة أو المحفظة التي استلمته، ويعود مستحقاً على العميل، ويُعكس قيده. تبقى الدفعة وعكسها في الكشف.":
+    "{amount} goes back out of the safe or wallet that took it, the customer owes it again, and its journal entry is reversed. The payment and its reversal both stay on the statement.",
+  "السبب *": "Reason *",
+  "تأكيد العكس": "Reverse it",
+  "عُكست الدفعة وعاد المبلغ إلى رصيد العميل": "Payment reversed. The customer owes the amount again",
 });
