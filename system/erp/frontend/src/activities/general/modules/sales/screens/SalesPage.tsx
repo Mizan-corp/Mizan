@@ -445,21 +445,21 @@ export default function SalesPage() {
             <div className="p-4"><ErrorBox message={(detail.error as Error).message} onRetry={() => detail.refetch()} /></div>
           ) : d && dActions && (
             <div className="flex flex-col gap-4 p-4">
-              <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-lg border p-3">
+              <div className="grid grid-cols-3 gap-2 max-sm:flex max-sm:flex-wrap">
+                <div className="rounded-lg border p-3 max-sm:flex-auto max-sm:px-2.5">
                   <p className="text-xs text-muted-foreground">{t("الإجمالي")}</p>
-                  <p className="num text-sm font-semibold">{moneyEGP(d.net_total ?? d.total)}</p>
-                  {discountTotal(d).gt(0) && <p className="num text-[11px] text-muted-foreground">{tf("بعد خصم {amount}", { amount: moneyEGP(discountTotal(d)) })}{D(d.rounding_amount).gt(0) && ` ${tf("(منها تقريب {amount})", { amount: moneyEGP(d.rounding_amount ?? 0) })}`}</p>}
+                  <p className="num text-sm font-semibold whitespace-nowrap">{moneyEGP(d.net_total ?? d.total)}</p>
+                  {discountTotal(d).gt(0) && <p className="num w-0 min-w-full text-[11px] text-muted-foreground">{tf("بعد خصم {amount}", { amount: moneyEGP(discountTotal(d)) })}{D(d.rounding_amount).gt(0) && ` ${tf("(منها تقريب {amount})", { amount: moneyEGP(d.rounding_amount ?? 0) })}`}</p>}
                   {Number(d.tax_amount ?? 0) > 0 && (
-                    <p className="num text-[11px] text-muted-foreground">{tf("منها ضريبة {amount}", { amount: moneyEGP(d.tax_amount ?? 0) })}</p>
+                    <p className="num w-0 min-w-full text-[11px] text-muted-foreground">{tf("منها ضريبة {amount}", { amount: moneyEGP(d.tax_amount ?? 0) })}</p>
                   )}
                 </div>
-                <div className="rounded-lg border p-3">
+                <div className="rounded-lg border p-3 max-sm:flex-auto max-sm:px-2.5">
                   <p className="text-xs text-muted-foreground">{t("المدفوع")}</p>
-                  <p className="num text-sm font-semibold">{moneyEGP(d.paid_amount ?? 0)}</p>
-                  {Number(d.remaining ?? 0) > 0 && <p className="num text-[11px] text-warning-ink">{tf("متبقي {amount}", { amount: moneyEGP(d.remaining ?? 0) })}</p>}
+                  <p className="num text-sm font-semibold whitespace-nowrap">{moneyEGP(d.paid_amount ?? 0)}</p>
+                  {Number(d.remaining ?? 0) > 0 && <p className="num w-0 min-w-full text-[11px] text-warning-ink">{tf("متبقي {amount}", { amount: moneyEGP(d.remaining ?? 0) })}</p>}
                 </div>
-                <div className="rounded-lg border p-3">
+                <div className="rounded-lg border p-3 max-sm:flex-auto max-sm:px-2.5">
                   <p className="text-xs text-muted-foreground">{t("الحالة")}</p>
                   <SaleStatus sale={d} />
                 </div>
