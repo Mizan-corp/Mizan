@@ -57,6 +57,8 @@ def test_the_shared_lines_match_mizan_common_conf():
     for line in _directives(STOREFRONT.read_text()):
         if line == "gzip_proxied any;":
             continue  # only the proxied storefront needs it
+        if line.startswith("add_header Permissions-Policy "):
+            continue  # per host in mizan-common.conf: test_permissions_policy.py
         assert line in common, f"drifted from mizan-common.conf: {line}"
 
 
