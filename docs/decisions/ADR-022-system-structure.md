@@ -290,7 +290,8 @@ and a root `tracking.py` are today's names for `print/`, `site/data.py` and `sit
 | Part | What one folder needs |
 |---|---|
 | vitest | Works, tried on the scratch module: one more path in `framework/registry.ts` and one in `vitest.config.ts` |
-| Vite and tsc | The same path in `registry.ts`, and one in `tsconfig.json`. The full type check and build are being tried; the move waits for that result |
+| Vite and tsc | Works, tried on the scratch module: the same path in `registry.ts`, and one in `tsconfig.json`. A planted type error is found; the build gives each of its screens and widgets its own chunk |
+| Tailwind | Doesn't see the module's folder: a class used only there was missing from the built CSS. It needs a `@source` line for the modules' `ui/` folders, and the PR that moves them checks one such class in the build |
 | The code itself | 100 imports that climb out with `../../` become `@app/…` |
 | Python packaging, API image, on-site server | They copy every file of `app/`, so `ui/` must be left out of three places: `pyproject.toml`, `.dockerignore` for the API images, `mizan-server.spec`. Otherwise customers get our screens' source |
 | Web image | Copies the modules' folders too. A change to a module's Python then also rebuilds the web image |
