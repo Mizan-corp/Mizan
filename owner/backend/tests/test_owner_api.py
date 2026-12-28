@@ -330,7 +330,7 @@ async def test_owners_ask_to_change_the_activity():
     """#107: preview, ask, one open request at a time, cancel; only to an activity sign-up offers."""
     from sqlalchemy import text
 
-    from app.catalog.sectors import NOT_OFFERED
+    from app.catalog.sectors import NOT_OFFERED, OFFERED, SECTORS
     from app.framework.composition import base_modules
 
     owner, tenant, _ = await make_owner()
@@ -349,10 +349,11 @@ async def test_owners_ask_to_change_the_activity():
         assert (await c.get(f"{base}/preview", headers=h, params={"to": "pharmacy"})).status_code == 409
         assert (await c.get(f"{base}/preview", headers=h, params={"to": "nonsense"})).status_code == 422
         # Only what sign-up offers (PLAN E1-08): an activity marked "offered": false can't be asked for.
-        r = await c.get(f"{base}/preview", headers=h, params={"to": "restaurant"})
-        assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
-        r = await c.post(base, headers=h, json={"to": "restaurant", "data_mode": "keep"})
-        assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
+        for to in (a for a in SECTORS if a not in OFFERED):
+            r = await c.get(f"{base}/preview", headers=h, params={"to": to})
+            assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED, to
+            r = await c.post(base, headers=h, json={"to": to, "data_mode": "keep"})
+            assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED, to
         assert (await c.get(base, headers=h)).json()["change"] is None
 
         r = await c.post(base, headers=h, json={"to": "retail", "data_mode": "keep", "note": "we sell other things now"})
@@ -372,15 +373,16 @@ async def test_owners_ask_to_change_the_activity():
 async def test_new_workspaces_take_only_offered_activities():
     """PLAN E1-08: the owner portal's pickers list what sign-up offers (`offered`), and a new
     workspace on an activity marked "offered": false is refused."""
-    from app.catalog.sectors import NOT_OFFERED, OFFERED
+    from app.catalog.sectors import NOT_OFFERED, OFFERED, SECTORS
 
     owner, _, _ = await make_owner()
     async with client() as c:
         h = await login(c, owner)
         assert (await c.get("/account/workspaces", headers=h)).json()["offered"] == OFFERED
         assert "retail" in OFFERED and not {"restaurant", "healthcare", "dental", "fashion"} & set(OFFERED)
-        r = await c.post("/account/workspaces", headers=h, json={"name": "Second shop", "sector": "restaurant"})
-        assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
+        for sector in (a for a in SECTORS if a not in OFFERED):
+            r = await c.post("/account/workspaces", headers=h, json={"name": "Second shop", "sector": sector})
+            assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED, sector
         assert len((await c.get("/account/workspaces", headers=h)).json()["items"]) == 1
 
 
