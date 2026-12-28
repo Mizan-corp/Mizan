@@ -483,6 +483,11 @@ _ICON_MARKUP = {
     "Building2": '<path d="M10 12h4M10 8h4M14 21v-3a2 2 0 0 0-4 0v3M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>',
     "MessageCircle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
     "Banknote": '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    "Fan": '<path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412ZM12 12v.01"/>',
+    "KeyRound": '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4zM16.5 7.5h.01"/>',
+    "Keyboard": '<path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+    "Monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    "PlugZap": '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4ZM2 22l3-3M7.5 13.5 10 11M10.5 16.5 13 14M18 3l-4 4h6l-4 4"/>',
 }
 _ICON_MARKUP["Search"] = '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'
 _ICON_MARKUP["Phone"] = '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'
@@ -1494,12 +1499,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             name = str(item.get("name") or "") if isinstance(item, dict) else ""
             if not name:
                 continue
+            # A fixed price isn't "starting from".
+            says = "" if item.get("price_kind") == "fixed" else f"{_esc(str(price_label))}: "
             rows.append('<div class="mz-service">'
                         f'<p class="mz-service-name">{_esc(name)}</p>'
                         + (f'<p class="mz-service-desc">{_esc(str(item["description"]))}</p>'
                            if isinstance(item.get("description"), str) and item["description"] else "")
-                        + (f'<p class="mz-service-price">{_esc(str(price_label))}: '
-                           f'{_esc(str(item["starting_price"]))}</p>'
+                        + (f'<p class="mz-service-price">{says}{_esc(str(item["starting_price"]))}</p>'
                            if isinstance(item.get("starting_price"), str) and item["starting_price"] else "")
                         + '</div>')
         if not rows:

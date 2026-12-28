@@ -178,4 +178,4 @@ class HelpdeskOldApprovalTests(unittest.IsolatedAsyncioTestCase):
         runtime = CollectionRuntime(prov.helpdesk_providers(db))
         items = await runtime.items(SourceContext(A, 'en', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
         self.assertEqual(dict(items[0].values),
-                         {'name': NAME_EN, 'description': None, 'starting_price': None})
+                         {'name': NAME_EN, 'description': None, 'starting_price': None, 'price_kind': None})
