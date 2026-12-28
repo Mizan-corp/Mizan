@@ -12,6 +12,7 @@
  */
 import Decimal from "decimal.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
@@ -55,6 +56,7 @@ import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettings
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
+import { NoProducts } from "./components/NoProducts";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { UnfinishedSale } from "./components/UnfinishedSale";
@@ -401,6 +403,8 @@ export default function PosPage() {
 
   function editQty(productId: string) {
     setSelectedId(productId);
+    // A discount being typed is kept first: its box is where the quantity goes back to.
+    flushSync(() => (document.activeElement as HTMLElement | null)?.blur());
     document.getElementById(quantityFieldId(productId))?.focus();
   }
 
@@ -907,7 +911,7 @@ export default function PosPage() {
       {!ended && <ConnectionNotice syncedAt={kept.data?.at} />}
 
       {/* Main split grid: Catalog & Fast Scanner on Left / Mechanical Receipt on Right */}
-      {ended && <SellingEnded />}
+      {ended && <SellingEnded canClose={can("shifts") && !!shift.data && shift.data.id !== LOCAL_SHIFT} />}
       <div className={ended ? "hidden" : "pos-layout-grid"}>
         {/* ── Catalog & Barcode Engine ── (columns follow this column's width, not the window's: #59) */}
         <div className="@container min-w-0 space-y-3">
@@ -973,11 +977,7 @@ export default function PosPage() {
           ) : products.isError ? (
             <ErrorBox message={(products.error as Error).message} onRetry={() => products.refetch()} />
           ) : !products.data!.items.length ? (
-            <div className="precision-surface rounded-xl p-12 text-center text-muted-foreground">
-              <Package size={40} className="mx-auto mb-2 text-muted-foreground/40" />
-              <p className="font-semibold text-foreground">لا توجد منتجات مطابقة للبحث</p>
-              <p className="text-xs text-muted-foreground mt-1">تأكد من رقم الباركود أو ابحث باسم المنتج</p>
-            </div>
+            <NoProducts searched={!!search} />
           ) : (
             <Stagger className="grid grid-cols-2 gap-2.5 @sm:grid-cols-3 @xl:grid-cols-4" key={search}>
               {products.data!.items.map((p) => {
@@ -1118,12 +1118,12 @@ export default function PosPage() {
                         key={i.product.id}
                         aria-current={selected ? "true" : undefined}
                         onClick={() => setSelectedId(i.product.id)}
-                        className={`group -mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-2 text-xs transition-colors ${selected ? "bg-primary/6 ring-1 ring-primary/25" : ""}`}
+                        className={`group/line -mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-2 text-xs transition-colors ${selected ? "bg-primary/6 ring-1 ring-primary/25" : ""}`}
                       >
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-bold text-foreground">{i.product.name}</p>
                           {pharmacy && <DrugInfo product={i.product} compact />}
-                          <div className="flex items-center gap-2 mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 font-mono text-[11px] text-muted-foreground">
                             {override && pricing === i.product.id ? (
                               <input
                                 autoFocus
@@ -1175,9 +1175,9 @@ export default function PosPage() {
                           </div>
                         </div>
 
-                        {/* Quantity Stepper & Line Total */}
-                        <div className="flex items-center gap-2">
-                          <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5">
+                        {/* Quantity Stepper & Line Total. The stepper makes room for the line's discount box. */}
+                        <div className="flex shrink-0 items-center gap-2">
+                          <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5 group-has-[[data-discount-kind]]/line:hidden">
                             <button
                               type="button"
                               onClick={() => setQty(i.product, stepQty(i.qty, -1))}

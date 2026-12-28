@@ -12,6 +12,8 @@ export interface SaleItemRow {
 
 export interface SaleRow {
   id: string;
+  /** Sample data (backend framework/samples.py). */
+  is_demo?: boolean;
   invoice_number: string;
   total: string;
   net_total: string;

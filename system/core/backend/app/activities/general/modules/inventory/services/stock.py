@@ -82,7 +82,7 @@ COUNTED_BALANCES = """(SELECT sb.* FROM stock_balances sb JOIN warehouse_product
 # Goods that were sent and haven't arrived are in no branch's balance and still the company's: whatever
 # values its stock, or works out an average cost, adds them. Where a branch is named, it is the one that sent
 # them, as the ledger posts nothing for a transfer. Binds `:tid`.
-ON_THE_WAY = """(SELECT l.product_id, x.from_warehouse_id AS warehouse_id, x.to_warehouse_id, l.sent - l.arrived - l.back - l.lost AS qty
+ON_THE_WAY = """(SELECT l.id AS line_id, l.product_id, x.from_warehouse_id AS warehouse_id, x.to_warehouse_id, l.sent - l.arrived - l.back - l.lost AS qty
                FROM stock_transfer_lines l JOIN stock_transfers x ON x.id = l.transfer_id
               WHERE l.tenant_id = :tid AND x.tenant_id = :tid AND l.sent > l.arrived + l.back + l.lost)"""
 
@@ -515,6 +515,41 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
     return avg
 
 
+async def settle_own_stock(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, qty: Decimal, *,
+                           note: str, user_id: uuid.UUID) -> None:
+    """Leave a product with `qty` in a branch once its sample stock goes (inventory/samples.py). The
+    balance is the sum of the movements again: what they don't account for is one adjustment, with no
+    cost, so it moves no average."""
+    p = {"tid": bound_tenant_id(), "pid": product_id, "wid": warehouse_id}
+    moved = Decimal(str(await db.scalar(text(
+        "SELECT COALESCE(SUM(CASE WHEN movement_type::text = ANY(:ins) THEN qty ELSE -qty END), 0) FROM stock_movements "
+        "WHERE tenant_id = :tid AND product_id = :pid AND warehouse_id = :wid"), {**p, "ins": list(IN_TYPES)})))
+    if qty != moved:
+        db.add(StockMovement(product_id=product_id, warehouse_id=warehouse_id, qty=abs(qty - moved), note=note, created_by=user_id,
+                             movement_type=MovementType.adjustment_in if qty > moved else MovementType.adjustment_out))
+        await db.flush()
+    await db.execute(text("""
+        INSERT INTO stock_balances (product_id, warehouse_id, qty, updated_at) VALUES (:pid, :wid, :q, now())
+        ON CONFLICT (product_id, warehouse_id) DO UPDATE SET qty = :q, updated_at = now()"""), {**p, "q": qty})
+
+
+async def forget_unfounded(db: AsyncSession, product_ids) -> None:
+    """Which branches still know these products' balance, by what happened there and the rules of `_arrived`:
+    a count, stock entered by hand, or goods that arrived where the product never moved before."""
+    p = {"t": bound_tenant_id(), "ids": list(product_ids), "taken_in": UNCOUNTED_NOTE}
+    first = "SELECT m.movement_type::text FROM stock_movements m WHERE m.tenant_id = :t AND m.product_id = s.product_id"
+    await db.execute(text(f"""
+        UPDATE warehouse_product_status s SET status = 'untracked', known_since = NULL
+         WHERE s.tenant_id = :t AND s.product_id = ANY(:ids) AND s.status = 'tracked' AND s.counted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.tenant_id = :t AND m.product_id = s.product_id AND m.warehouse_id = s.warehouse_id
+                              AND m.movement_type::text IN ('opening_stock', 'adjustment_in', 'adjustment_out') AND m.note IS DISTINCT FROM :taken_in)
+           AND COALESCE(({first} AND m.warehouse_id = s.warehouse_id ORDER BY m.created_at, m.id LIMIT 1),
+                        ({first} ORDER BY m.created_at, m.id LIMIT 1), '') NOT IN ('purchase', 'transfer_in')"""), p)  # noqa: S608
+    await db.execute(text("""
+        UPDATE products p SET stock_status = 'untracked' WHERE p.tenant_id = :t AND p.id = ANY(:ids) AND p.stock_status = 'tracked'
+           AND NOT EXISTS (SELECT 1 FROM warehouse_product_status s WHERE s.product_id = p.id AND s.status = 'tracked')"""), p)
+
+
 async def get_valuation(db: AsyncSession, warehouse_id: uuid.UUID):
     """The branch's stock at cost and at retail, from the maintained balances of the products it counted."""
     result = await db.execute(
@@ -573,16 +608,19 @@ IN_ALL_BRANCHES = f"""LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM (SELECT
                ON b.product_id = p.id"""
 
 
-async def count_low_stock(db: AsyncSession, tenant_id: uuid.UUID | None = None) -> int:
+async def count_low_stock(db: AsyncSession, tenant_id: uuid.UUID | None = None, *, samples: bool = True) -> int:
     """How many of the workspace's products are low: of the bound workspace, or of `tenant_id` for a
-    caller with none bound (the nightly digest, #517)."""
-    return await db.scalar(text(f"SELECT COUNT(*) FROM products p {IN_ALL_BRANCHES} WHERE p.tenant_id = :tid AND {LOW_STOCK}"),
-                           {"tid": tenant_id or bound_tenant_id()}) or 0
+    caller with none bound (the nightly digest, #517). `samples`: count the sample products too, as the
+    screens that show them do."""
+    return await db.scalar(text(f"SELECT COUNT(*) FROM products p {IN_ALL_BRANCHES} WHERE p.tenant_id = :tid AND {LOW_STOCK}"
+                                " AND (:samples OR NOT p.is_demo)"),
+                           {"tid": tenant_id or bound_tenant_id(), "samples": samples}) or 0
 
 
 async def low_stock_products(db: AsyncSession, limit: int = 50, among: list[uuid.UUID] | None = None) -> list:
-    """The products that are low, the least stock first: (id, name, name_en, unit, qty, reorder_point),
-    `qty` in all branches. `among`: only these products (the ones just sold)."""
+    """The products an alert names as low, the least stock first: (id, name, name_en, unit, qty,
+    reorder_point), `qty` in all branches. Never the sample ones: they aren't goods to order.
+    `among`: only these products (the ones just sold)."""
     params: dict = {"tid": bound_tenant_id(), "lim": limit}
     only = ""
     if among is not None:
@@ -590,7 +628,7 @@ async def low_stock_products(db: AsyncSession, limit: int = 50, among: list[uuid
     return (await db.execute(text(f"""
         SELECT p.id, p.name, p.name_en, p.unit, COALESCE(b.qty, 0) AS qty, COALESCE(p.reorder_point, 0) AS reorder_point
         FROM products p {IN_ALL_BRANCHES}
-        WHERE p.tenant_id = :tid AND {LOW_STOCK}{only}
+        WHERE p.tenant_id = :tid AND NOT p.is_demo AND {LOW_STOCK}{only}
         ORDER BY COALESCE(b.qty, 0), p.name
         LIMIT :lim
     """), params)).all()
@@ -601,7 +639,7 @@ async def branch_low_stock(db: AsyncSession, warehouse_id: uuid.UUID) -> list:
     here while other branches have them and that aren't low ("out_here": a transfer, not an order). Each with
     this branch's quantity (`here`, null where it hasn't counted the product) and all branches' (`qty`)."""
     return (await db.execute(text(f"""
-        SELECT p.id, p.name, p.name_en, p.unit, CASE WHEN s.product_id IS NOT NULL THEN COALESCE(h.qty, 0) END AS here, COALESCE(b.qty, 0) AS qty,
+        SELECT p.id, p.name, p.name_en, p.is_demo, p.unit, CASE WHEN s.product_id IS NOT NULL THEN COALESCE(h.qty, 0) END AS here, COALESCE(b.qty, 0) AS qty,
                COALESCE(p.reorder_point, 0) AS reorder_point, CASE WHEN {LOW_STOCK} THEN 'low' ELSE 'out_here' END AS state
         FROM products p {IN_ALL_BRANCHES}
         LEFT JOIN stock_balances h ON h.product_id = p.id AND h.warehouse_id = :w AND h.tenant_id = :tid

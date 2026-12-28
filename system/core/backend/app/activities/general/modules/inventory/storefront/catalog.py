@@ -302,6 +302,12 @@ def _matches(r, q: str) -> bool:
     return needle in (r.name or "").casefold() or needle in (r.name_en or "").casefold()
 
 
+async def shown_products(db, context) -> list:
+    """Every product a visitor can reach, in the shop's order: what its page lists before any filter."""
+    c = await consent(db, context)
+    return _sort(await _rows(db, context, c), "new", c) if c else []
+
+
 async def read_listing(db, context, query: ListingQuery, per_page: int = 12, scope_category: str | None = None) -> dict:
     """One page of the catalogue for the listing block, with its facets:
     {items, total, page, pages, facets: {brands, categories, price}, applied}. `scope_category`: the

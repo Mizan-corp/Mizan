@@ -138,9 +138,9 @@ def _now() -> datetime.datetime:
 
 async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
     """Tells every active workspace's people who may see its reports (`reports`) their day: net sales by
-    the reports' rule, and how many products are low (inventory/services/stock.LOW_STOCK). The nightly timer
-    fires at midnight in Cairo (01:00 in summer), when the shop's new day has no sales yet, so the day is the
-    one six hours ago: the day that just ended."""
+    the reports' rule, and how many products are low (inventory/services/stock.LOW_STOCK), the sample data
+    left out. The nightly timer fires at midnight in Cairo (01:00 in summer), when the shop's new day has no
+    sales yet, so the day is the one six hours ago: the day that just ended."""
     from app.activities.general.modules.reporting.service import workspace_day_sales
     from app.platform.billing.services.invoice_notice import PLANS_PAGE, RUNS, invoice_limit_state
     from app.platform.tenancy.clock import local_date
@@ -161,7 +161,7 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
         else:
             sales_ar, sales_en = "لا توجد مبيعات", "no sales"
 
-        low = await count_low_stock(db, tenant_id)
+        low = await count_low_stock(db, tenant_id, samples=False)
         if low:
             low_ar = f"يوجد {low} أصناف وصلت لحد إعادة الطلب أو نفدت وتحتاج تزويد."
             low_en = (f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
@@ -358,6 +358,9 @@ JOB_REGISTRY = {
 }
 
 
+FAILED = "المهمة ما اكتملتش. السبب متسجل عندنا."
+
+
 async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None) -> dict[str, Any]:
     """Execute a single registered automation worker task by key."""
     if job_name not in JOB_REGISTRY:
@@ -411,14 +414,14 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
         job_log.end_time = datetime.datetime.now(datetime.timezone.utc)
         job_log.duration_ms = duration_ms
         job_log.error_details = str(exc)
-        job_log.message = f"فشلت المهمة: {exc}"
+        job_log.message = FAILED
         await db.commit()
         return {
             "status": "failed",
             "job_name": job_name,
             "title": job_def["title"],
             "duration_ms": duration_ms,
-            "error": str(exc),
+            "error": type(exc).__name__,  # its text is in the log above, not in an answer
         }
 
 

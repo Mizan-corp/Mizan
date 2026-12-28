@@ -24,11 +24,11 @@ TYPES = {*SHOWN_TYPES, "link"}
 # Every key a declaration may hold: one the frame doesn't know would be ignored without a word.
 KEYS = {
     "group": {"id", "order", "folded", "title", "title_en"},
-    "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "permission", "words", "only"},
+    "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "to", "permission", "words", "only"},
     "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
                 "optional", "only", "settings"},
     "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
-                "options", "min", "max", "unit", "unit_en", "placeholder", "ltr", "to", "also_on"},
+                "options", "min", "max", "unit", "unit_en", "placeholder", "ltr", "to", "also_on", "now", "now_en"},
     "option": {"value", "label", "label_en", "help", "help_en"},
 }
 TEXTS = ("title", "intro", "note", "label", "help", "unit")
@@ -99,10 +99,26 @@ def test_every_text_is_in_both_languages():
     assert missing == []
 
 
+def test_how_it_is_set_now_is_said_in_both_languages():
+    # A switch says itself on and off; anything else puts its value in a text.
+    wrong = []
+    for o, _, s in SETTINGS:
+        if "now" not in s and "now_en" not in s:
+            continue
+        ar, en = s.get("now"), s.get("now_en")
+        if s["type"] not in STORED_TYPES or type(ar) is not type(en):
+            wrong.append(f"{_name(o, s)}: now")
+        elif s["type"] == "boolean":
+            wrong += [f"{_name(o, s)}: now is [when on, when off]"] if not (isinstance(ar, list) and len(ar) == len(en) == 2 and all(ARABIC.search(a) for a in ar) and not any(ARABIC.search(e) for e in en)) else []
+        elif "{value}" not in ar or "{value}" not in en or ARABIC.search(en):
+            wrong.append(f"{_name(o, s)}: now has no {{value}}, or its English is Arabic")
+    assert wrong == []
+
+
 def test_everything_can_be_searched_for_in_both_languages():
     # What a view or a note holds is not declared, so its page or section carries the words.
     find = [(_name(o, s), s) for o, _, s in SETTINGS]
-    find += [(f"page {p['id']}", p) for _, p in PAGES if p.get("view")]
+    find += [(f"page {p['id']}", p) for _, p in PAGES if p.get("view") or p.get("to")]
     find += [(f"section {s['page']}/{s['id']}", s) for _, s in SECTIONS if s.get("view") or s.get("note")]
     wrong = [name for name, e in find if not ARABIC.search(e.get("words", "")) or not LATIN.search(e.get("words", ""))]
     assert wrong == []
@@ -223,7 +239,7 @@ def test_every_name_used_exists():
     wrong = [f"page {p['id']}: group {p.get('group')}" for _, p in PAGES if p.get("group") not in groups]
     wrong += [f"{_name(o, s)}: also_on {at}" for o, _, s in SETTINGS for at in s.get("also_on", []) if at not in panels]
     gated = [(f"section {s['page']}/{s['id']}", s, True) for _, s in SECTIONS]
-    gated += [(f"page {p['id']}", p, bool(p.get("view"))) for _, p in PAGES]
+    gated += [(f"page {p['id']}", p, bool(p.get("view") or p.get("to"))) for _, p in PAGES]
     gated += [(_name(o, s), s, False) for o, _, s in SETTINGS]
     for where, entry, required in gated:
         # null opens it to everyone who is signed in, on purpose; a missing permission is a slip.
@@ -233,6 +249,24 @@ def test_every_name_used_exists():
     icons = (FRONT / "lib/nav.ts").read_text(encoding="utf-8")
     wrong += [f"page {p['id']}: icon {p.get('icon')} isn't in lib/nav.ts" for _, p in PAGES if not re.search(rf"\b{p.get('icon')}\b", icons)]
     assert wrong == []
+
+
+def test_every_screen_led_to_exists():
+    table = json.loads((FRONT / "framework/routeTable.baseline.json").read_text(encoding="utf-8"))
+    screens = {f"/{r['path'].strip('/')}" for r in table}
+    led = [(f"page {p['id']}", p["to"]) for _, p in PAGES if p.get("to")] + [(_name(o, s), s["to"]) for o, _, s in SETTINGS if s.get("to")]
+    assert [f"{where}: {to}" for where, to in led if to not in screens] == []
+    # A page is a screen of its owner's, one elsewhere, or sections: never two of them.
+    assert [p["id"] for _, p in PAGES if p.get("to") and (p.get("view") or any(s["page"] == p["id"] for _, s in SECTIONS))] == []
+
+
+def test_the_answer_says_every_key():
+    # The routes name their fields: a key left out there would never reach the app.
+    from app.platform.settings.pages_router import GroupOut, OptionOut, PageOut, SectionOut, SettingOut
+
+    for what, model in (("group", GroupOut), ("page", PageOut), ("section", SectionOut), ("setting", SettingOut), ("option", OptionOut)):
+        more = {"name"} if what == "setting" else set()
+        assert set(model.model_fields) == KEYS[what] - set(frame.NOT_SENT) | more, what
 
 
 def test_every_view_exists_and_is_used():

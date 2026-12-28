@@ -9,7 +9,7 @@ import { writeWhen, type Stage } from "@app/framework/stages";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import type { PriceAnswer, RepairsClient, Ticket, TicketPrice } from "../api";
-import { isClosed, PRICE_STATE, priceText, typedAmount } from "../ticketView";
+import { isClosed, PRICE_STATE, priceText, type Step, typedAmount } from "../ticketView";
 
 const VIA: Record<NonNullable<TicketPrice["answered_via"]>, string> = {
   counter: "في المحل",
@@ -19,8 +19,8 @@ const VIA: Record<NonNullable<TicketPrice["answered_via"]>, string> = {
 
 /** The repair's one total price and the customer's answer to it. An answer is for the exact price on the
  * screen: a changed one asks the customer again, and the ones before it stay listed. */
-export default function TicketPriceCard({ ticket, prices, stages, api, onChanged }: {
-  ticket: Ticket; prices: TicketPrice[]; stages: Stage[]; api: RepairsClient; onChanged: () => void;
+export default function TicketPriceCard({ ticket, prices, stages, next, api, onChanged }: {
+  ticket: Ticket; prices: TicketPrice[]; stages: Stage[]; next: Step | null; api: RepairsClient; onChanged: () => void;
 }) {
   const can = useAuth((s) => s.can);
   const lang = useUILang();
@@ -50,13 +50,13 @@ export default function TicketPriceCard({ ticket, prices, stages, api, onChanged
       {open && (
         <div className="flex flex-wrap gap-2">
           {price && can("repairs:manage") && price.state !== "approved" && (
-            <Button type="button" size="sm" onClick={() => setAnswer("approved")}>{t("العميل وافق")}</Button>
+            <Button type="button" size="sm" variant={next === "answer" ? "default" : "outline"} onClick={() => setAnswer("approved")}>{t("العميل وافق")}</Button>
           )}
           {price && can("repairs:manage") && price.state !== "declined" && (
             <Button type="button" size="sm" variant="outline" onClick={() => setAnswer("declined")}>{t("العميل رفض")}</Button>
           )}
           {can("repairs:price") && (
-            <Button type="button" size="sm" variant={price ? "outline" : "default"} onClick={() => setPricing(true)}>
+            <Button type="button" size="sm" variant={next === "price" ? "default" : "outline"} onClick={() => setPricing(true)}>
               {t(price ? "غيّر السعر" : "حدد السعر")}
             </Button>
           )}

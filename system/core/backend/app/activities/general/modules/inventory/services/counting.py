@@ -107,7 +107,7 @@ async def uncounted(db: AsyncSession, warehouse_id: uuid.UUID, *, search: str = 
     and those the owner won't count; first the ones it sold most."""
     params = {"t": bound_tenant_id(), "w": warehouse_id, "like": f"%{search.strip()}%", "n": page_size, "skip": (page - 1) * page_size}
     rows = (await db.execute(text(f"""
-        SELECT p.id AS product_id, p.name, p.name_en, p.code, p.barcode, p.unit, COALESCE(m.sold, 0) AS sold, COUNT(*) OVER () AS total
+        SELECT p.id AS product_id, p.name, p.name_en, p.is_demo, p.code, p.barcode, p.unit, COALESCE(m.sold, 0) AS sold, COUNT(*) OVER () AS total
           FROM products p
           LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
           LEFT JOIN (SELECT product_id, SUM(CASE WHEN movement_type::text = 'sale' THEN qty ELSE -qty END) AS sold

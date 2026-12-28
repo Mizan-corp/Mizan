@@ -15,6 +15,8 @@ import { dateTime, money } from "@/lib/format";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useTenantNav } from "@app/lib/tenant";
 import { useAuth } from "@/stores/auth";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 
 interface Summary {
   drugs: number; prescription_only: number; controlled: number;
@@ -265,6 +267,7 @@ function Formulary() {
  * screen. The batch receipt that used to be here did neither. */
 function Batches() {
   const qc = useQueryClient();
+  const isSample = useIsSample("batches_lots");
   const { tenantTo } = useTenantNav();
   const { can } = useAuth();
   const [show, setShow] = useState<"all" | "attention">("attention");
@@ -311,7 +314,7 @@ function Batches() {
             <tbody>
               {rows.map((l) => (
                 <tr key={l.id} className="border-b border-line/60 last:border-0">
-                  <td className="p-3 font-bold">{l.trade_name}</td>
+                  <td className="p-3 font-bold">{l.trade_name} <SampleTag show={isSample(l.id)} /></td>
                   <td className="num p-3" dir="ltr">{l.batch_number}</td>
                   <td className="p-3"><ExpiryCell date={l.expiry_date} days={l.days_left} /></td>
                   <td className="num p-3">{Number(l.quantity_on_hand)}</td>

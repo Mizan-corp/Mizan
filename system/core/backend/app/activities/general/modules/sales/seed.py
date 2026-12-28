@@ -37,6 +37,8 @@ async def seed(db, ctx) -> None:
         sale.paid_amount = Decimal("0") if is_credit else total
         if not is_credit:
             payments.append(SalePayment(id=ctx.new_id(), sale_id=sale.id, method="cash", amount=total, created_at=ts, is_demo=True))
+        elif sale.status == SaleStatus.confirmed:
+            cust.balance = (cust.balance or Decimal("0")) + total  # owed on the sales screen, so on the customers screen too
         sales.append(sale)
     db.add_all(sales)
     db.add_all(payments)

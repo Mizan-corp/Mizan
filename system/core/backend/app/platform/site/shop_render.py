@@ -260,7 +260,8 @@ def _heart(p: dict, lang: str) -> str:
 
 def _add_control(p: dict, lang: str, *, big: bool = False, form_id: str | None = None, qty: bool = False) -> str:
     """The add button: a form posting to the cart, an inert button off the public site, or for a
-    product out of stock or with no price, a WhatsApp question when the shop has WhatsApp."""
+    product out of stock or with no price, a WhatsApp question when the shop has WhatsApp. With no
+    WhatsApp a sold-out card has no button: the line under its price already says so."""
     ctx = _ctx()
     name = p.get("name") or ""
     if p.get("availability") == "out_of_stock":
@@ -269,6 +270,8 @@ def _add_control(p: dict, lang: str, *, big: bool = False, form_id: str | None =
             label = _t(lang, "ask_back_label") if big else _t(lang, "ask")
             return (f'<a class="mz-btn mz-btn-line" href="{R._esc(wa)}" aria-label="{R._esc(_t(lang, "ask_back_label"))}">'
                     f'{_g("whatsapp")}<span>{R._esc(label)}</span></a>')
+        if not big:
+            return ""
         return (f'<button class="mz-btn mz-btn-line" type="button" disabled>'
                 f'<span>{R._esc(_t(lang, "unavailable"))}</span></button>')
     if p.get("ask_price"):
@@ -472,7 +475,7 @@ def _pager(data: dict, lang: str) -> str:
     out, last = [], 0
     if page > 1:
         out.append(f'<a class="mz-pg-step" href="{R._esc(_qs(items, page - 1))}" rel="prev" '
-                   f'aria-label="{R._esc(_t(lang, "prev"))}">{_g("chev_end")}</a>')
+                   f'aria-label="{R._esc(_t(lang, "prev"))}">{_g("chev_start")}</a>')
     for n in shown:
         if n - last > 1:
             out.append('<span class="mz-pg-gap">…</span>')
@@ -481,7 +484,7 @@ def _pager(data: dict, lang: str) -> str:
         last = n
     if page < pages:
         out.append(f'<a class="mz-pg-step" href="{R._esc(_qs(items, page + 1))}" rel="next" '
-                   f'aria-label="{R._esc(_t(lang, "next"))}">{_g("chev_start")}</a>')
+                   f'aria-label="{R._esc(_t(lang, "next"))}">{_g("chev_end")}</a>')
     return f'<nav class="mz-pager-n" aria-label="{R._esc(_t(lang, "pages"))}">{"".join(out)}</nav>'
 
 

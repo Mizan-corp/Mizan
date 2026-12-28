@@ -51,7 +51,7 @@ import { useTranslation } from "@/i18n";
 import { MizanLogo } from "@/components/MizanLogo";
 import { Link } from "@app/seo/LocaleLink";
 import { localizeHref } from "@app/seo/paths";
-import { startingSector } from "./sectorCards";
+import { sectorMatches, startingSector } from "./sectorCards";
 
 interface OwnerDraft {
   full_name: string;
@@ -108,7 +108,7 @@ const START_OPTIONS = [
   { samples: false, label: "ابدأ فاضي", label_en: "Start empty",
     desc: "شاشاتك جاهزة لأصنافك وعملائك الحقيقيين.", desc_en: "Your screens are ready for your real products and customers." },
   { samples: true, label: "جرّب ببيانات تجريبية", label_en: "Try with sample data",
-    desc: "أصناف وعملاء ومبيعات مش حقيقية، عشان تتفرج على النظام.", desc_en: "Products, customers and sales that aren't real, to look around with." },
+    desc: "أصناف وعملاء ومبيعات مش حقيقية، عشان تتفرج على النظام. تمسحها بزرار واحد وقت ما تحب.", desc_en: "Products, customers and sales that aren't real, to look around with. Remove them with one button whenever you like." },
 ] as const;
 
 const STEPS = [
@@ -170,11 +170,12 @@ export default function OnboardingWizard() {
 
   const { locale } = useTranslation();
   const L = (ar: string, english: string) => (locale === "en" ? english : ar);
-  const initialSector = startingSector(searchParams.get("sector"), undefined);
   const [step, setStep] = useState(0);
-  const [sector, setSector] = useState(initialSector);
-  const sectorRef = useRef(sector);
-  sectorRef.current = sector;
+  const named = searchParams.get("sector");
+  // Empty until the server says which activities are on offer.
+  const [sector, setSector] = useState("");
+  const [listFailed, setListFailed] = useState(false);
+  const [listTry, setListTry] = useState(0);
   const [sectorCategory, setSectorCategory] = useState<string>("all");
   const [sectorSearch, setSectorSearch] = useState<string>("");
   const [company, setCompany] = useState("");
@@ -194,10 +195,10 @@ export default function OnboardingWizard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Enriched sectors list: only the activities sign-up offers, once the API says which.
+  // Enriched sectors list: only the activities the server says sign-up offers, none before it answers.
   const offered = branding?.offered;
   const enrichedSectors: SectorMeta[] = useMemo(() => {
-    return SECTOR_OPTIONS.filter((s) => !offered || offered.includes(s.value)).map((s) => {
+    return SECTOR_OPTIONS.filter((s) => offered?.includes(s.value)).map((s) => {
       const meta = SECTOR_META_MAP[s.value] || { category: "commerce", icon: Store };
       return {
         ...s,
@@ -217,14 +218,7 @@ export default function OnboardingWizard() {
   const filteredSectors = useMemo(() => {
     return enrichedSectors.filter((s) => {
       const matchesCategory = sectorCategory === "all" || s.category === sectorCategory;
-      const q = sectorSearch.trim().toLowerCase();
-      const matchesSearch =
-        !q ||
-        s.label.toLowerCase().includes(q) ||
-        s.desc.toLowerCase().includes(q) ||
-        [s.label_en, s.tagline, s.tagline_en].some((text) => text?.toLowerCase().includes(q)) ||
-        s.value.toLowerCase().includes(q) ||
-        (s.badge && s.badge.toLowerCase().includes(q));
+      const matchesSearch = sectorMatches(s.value, [s.label, s.desc, s.label_en, s.tagline, s.tagline_en, s.badge], sectorSearch.trim());
       return matchesCategory && matchesSearch;
     });
   }, [enrichedSectors, sectorCategory, sectorSearch]);
@@ -232,16 +226,17 @@ export default function OnboardingWizard() {
   // Real theme packs + this sector's recommendations; the static grid is the fallback.
   useEffect(() => {
     let live = true;
+    setListFailed(false);
     api.get<BrandingOptions>("/platform/branding")
       .then((b) => {
         if (!live) return;
-        setBranding(b);
-        // The activity on screen may be one sign-up doesn't offer (?sector=…, or picked before this
-        // answer): the picker goes back to its normal start, never to an empty selection.
-        const next = startingSector(sectorRef.current, b.offered);
-        if (next !== sectorRef.current) {
-          setSector(next);
+        const first = startingSector(named, b.offered ?? []);
+        if (!first) {
+          setListFailed(true);
+          return;
         }
+        setBranding(b);
+        setSector(first);
         // A new workspace starts on the platform's own theme: the approved identity, visible
         // without choosing anything. The activity's recommendations stay in the picker as
         // suggestions; picking one is the user's call, not the default.
@@ -257,12 +252,12 @@ export default function OnboardingWizard() {
           applyTheme({ ...pack, fonts: { ...pack.fonts, body, display, files } });
         }
       })
-      .catch(() => undefined);
+      .catch(() => live && setListFailed(true));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [listTry]);
 
   // Load each advertised family once, so option chips and catalog cards preview the
   // real face. Font files live on the API (same base lib/theme and lib/api use).
@@ -624,7 +619,21 @@ export default function OnboardingWizard() {
 
               {/* Sectors Grid with Controlled Scroll */}
               <div className="max-h-[50vh] sm:max-h-[52vh] overflow-y-auto pe-1 space-y-2 focus:outline-hidden">
-                {filteredSectors.length === 0 ? (
+                {!offered ? (
+                  <div className="py-12 text-center text-muted-foreground border border-dashed border-line rounded-xl" role={listFailed ? "alert" : "status"}>
+                    <p className="text-sm font-semibold">
+                      {listFailed ? L("الأنشطة ما اتحملتش", "The activities didn't load") : L("بنجيب الأنشطة…", "Loading the activities…")}
+                    </p>
+                    {listFailed && (
+                      <>
+                        <p className="text-xs mt-1">{L("اتأكد من النت وجرّب تاني.", "Check your connection and try again.")}</p>
+                        <Button variant="outline" onClick={() => setListTry((n) => n + 1)} className="mt-3 min-h-11 text-xs font-bold px-6">
+                          {L("جرّب تاني", "Try again")}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                ) : filteredSectors.length === 0 ? (
                   <div className="py-12 text-center text-muted-foreground border border-dashed border-line rounded-xl">
                     <p className="text-sm font-semibold">{L("لا يوجد قطاع مطابق لبحثك:", "No activity matches your search:")} &quot;{sectorSearch}&quot;</p>
                     <p className="text-xs text-muted-foreground mt-1">
@@ -1221,7 +1230,7 @@ export default function OnboardingWizard() {
             {step < 3 ? (
               <Button
                 onClick={() => setStep((s) => s + 1)}
-                disabled={step === 1 && !company.trim()}
+                disabled={step === 0 ? !sector : step === 1 && !company.trim()}
                 className="font-bold text-xs px-6"
               >
                 {L("التالي ←", "Next →")}

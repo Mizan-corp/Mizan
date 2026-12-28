@@ -14,6 +14,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { statusLabel } from "../sales/lib";
 import "../sales/salesStrings";
 import { useCurrentShift, useRecentSales } from "./api";
+import { SampleTag } from "@app/components/SampleTag";
 import "./widgetStrings";
 
 export function ShiftStatus() {
@@ -27,9 +28,9 @@ export function ShiftStatus() {
       icon={Clock}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
-          <span className="truncate font-mono">{shift.data ? formatDateTime(shift.data.started_at) : t("لا توجد وردية مفتوحة")}</span>
+          <span className="truncate font-mono">{shift.data ? formatDateTime(shift.data.started_at) : shift.isError ? t("تعذر معرفة حالتها الآن") : t("لا توجد وردية مفتوحة")}</span>
           <Link to={tenantTo("/shifts")} className="shrink-0 font-bold text-primary hover:underline max-sm:-my-3 max-sm:py-3.5">
-            {t(shift.data ? "إدارة الوردية ←" : "فتح وردية ←")}
+            {shift.data || shift.isError ? t("إدارة الوردية ←") : t("فتح وردية ←")}
           </Link>
         </div>
       }
@@ -40,6 +41,10 @@ export function ShiftStatus() {
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
           <span className="size-2 animate-pulse rounded-full bg-emerald-500" />
           {t("الوردية نشطة")}
+        </span>
+      ) : shift.isError ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-bold text-muted-foreground">
+          {t("غير معروفة")}
         </span>
       ) : (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-bold text-muted-foreground">
@@ -94,7 +99,11 @@ export function RecentSales() {
               {rows.map((inv) => (
                 <TableRow key={inv.id} className="text-xs transition-colors hover:bg-secondary/30">
                   <TableCell className="num font-mono font-bold text-foreground">{inv.invoice_number}</TableCell>
-                  <TableCell className="text-muted-foreground">{inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    <span className="flex flex-col items-start gap-0.5">
+                      {inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}<SampleTag show={inv.is_demo} />
+                    </span>
+                  </TableCell>
                   <TableCell className="text-end font-mono font-black text-foreground"><Money value={Number(inv.total)} /></TableCell>
                   <TableCell><StatusBadge status={statusLabel(inv)} label={t(statusLabel(inv))} /></TableCell>
                   <TableCell className="num hidden w-[170px] whitespace-nowrap font-mono text-[11px] text-muted-foreground sm:table-cell">{formatDateTime(inv.created_at)}</TableCell>

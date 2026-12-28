@@ -12,6 +12,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { useErpText } from "@app/lib/erpStrings";
 import { useLowStock } from "./api";
 import "./inventoryStrings";
+import { SampleTag } from "@app/components/SampleTag";
 
 export function LowStockCount() {
   const { branchId } = useBranch();
@@ -22,6 +23,7 @@ export function LowStockCount() {
   return (
     <KpiCard
       label={t("الأصناف تحت حد الطلب")}
+      sample={low.data?.some((r) => r.state === "low" && r.is_demo)}
       icon={AlertTriangle}
       tone={count > 0 ? "warn" : "default"}
       footer={low.data && (
@@ -80,7 +82,7 @@ export function LowStock() {
             {rows.slice(0, 6).map((p) => { const name = named(p.product_name, p.name_en); return (
               <li key={p.product_id} className="flex items-center justify-between gap-3 py-2 text-xs">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold text-foreground" lang={lang(name)}>{name}</p>
+                  <p className="flex items-center gap-1.5 font-bold text-foreground"><span className="truncate" lang={lang(name)}>{name}</span><SampleTag show={p.is_demo} /></p>
                   <p className="mt-0.5 text-[10px] text-muted-foreground">{tf("وحدة القياس: {unit}", { unit: p.unit })}</p>
                 </div>
                 <div className="text-end">

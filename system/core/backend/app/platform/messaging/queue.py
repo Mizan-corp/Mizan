@@ -127,13 +127,13 @@ def _apply(row: CustomerMessage, outcome: providers.Outcome) -> None:
         row.sent_at = datetime.now(UTC)
 
 
-async def waiting(db: AsyncSession, allowed: list[Messages]) -> list[dict]:
-    """What waits for one tap about the records of `allowed`, the oldest first. Each is checked against its record as it
+async def waiting(db: AsyncSession, allowed: list[Messages], record_id: uuid.UUID | None = None) -> list[dict]:
+    """What waits for one tap about the records of `allowed` (or about one), the oldest first. Each is checked against its record as it
     is now: one that expired, is no longer true, or whose customer has since said no, is left out."""
     M = CustomerMessage
     rows = (await db.execute(select(M).where(
         M.tenant_id == bound_tenant_id(), M.status == "waiting", M.expires_at > datetime.now(UTC),
-        M.record.in_([s.record for s in allowed])).order_by(M.created_at, M.id).limit(SHOWN))).scalars().all()
+        M.record.in_([s.record for s in allowed]), *([M.record_id == record_id] if record_id else [])).order_by(M.created_at, M.id).limit(SHOWN))).scalars().all()
     if not rows:
         return []
     country, found = await countries.workspace_country(db), []

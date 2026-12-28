@@ -12,7 +12,9 @@ export interface InvoiceQuota { used: number; max: number; notice?: "near" | "re
 export function InvoiceLimitNotice({ quota, lang, action }: { quota: InvoiceQuota; lang: Lang; action: ReactNode }) {
   if (!quota.notice) return null;
   const used = formatNumber(quota.used), max = formatNumber(quota.max);
-  const title = quota.notice === "reached"
+  const title = quota.used > quota.max
+    ? { ar: `تجاوزت حد فواتير الباقة: ${used} من ${max} هذا الشهر`, en: `Past your plan's invoices for this month: ${used} of ${max}` }
+    : quota.notice === "reached"
     ? { ar: `وصلت إلى حد فواتير الباقة: ${used} من ${max} هذا الشهر`, en: `Your plan's invoices for this month are used up: ${used} of ${max}` }
     : { ar: `اقتربت من حد فواتير الباقة: ${used} من ${max} هذا الشهر`, en: `Close to your plan's invoices for this month: ${used} of ${max}` };
   return (

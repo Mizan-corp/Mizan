@@ -16,6 +16,7 @@ export interface LowStockRow {
   reorder_point: string | number;
   unit: string;
   state: "low" | "out_here";
+  is_demo?: boolean;
 }
 
 export function useLowStock(warehouseId: string | null | undefined) {
@@ -27,11 +28,13 @@ export function useLowStock(warehouseId: string | null | undefined) {
 }
 
 /** name_en is the English site's name (E1-06); none shows the Arabic there. */
-export interface Category { id: string; name: string; name_en?: string | null; code: string | null }
-export interface Subcategory { id: string; name: string; name_en?: string | null; code: string | null; category_id: string }
+export interface Category { id: string; is_demo?: boolean; name: string; name_en?: string | null; code: string | null }
+export interface Subcategory { id: string; is_demo?: boolean; name: string; name_en?: string | null; code: string | null; category_id: string }
 
 export interface WarehouseRow {
   id: string;
+  /** Sample data (backend framework/samples.py). */
+  is_demo?: boolean;
   code: string;
   name: string;
   warehouse_type: "warehouse" | "showroom" | string;
@@ -40,6 +43,8 @@ export interface WarehouseRow {
 
 export interface ProductRow {
   id: string;
+  /** Sample data (backend framework/samples.py). */
+  is_demo?: boolean;
   name: string;
   /** The English name (E1-06); English screens show it, the Arabic one where there is none. */
   name_en?: string | null;
@@ -110,7 +115,7 @@ export const saveCount = (body: CountBody) => api.post<{ items: CountedLine[] }>
 export const STOCK_KEYS = ["stock", "uncounted", "valuation", "low-stock", "products", "inventory-ledger-products", "inventory-ledger-balances", "movements-ledger"];
 
 export interface UncountedProduct {
-  product_id: string; name: string; name_en: string | null; code: string | null; barcode: string | null; unit: string;
+  product_id: string; name: string; name_en: string | null; is_demo: boolean; code: string | null; barcode: string | null; unit: string;
   /** What the branch sold of it without a count. */
   sold: string;
 }

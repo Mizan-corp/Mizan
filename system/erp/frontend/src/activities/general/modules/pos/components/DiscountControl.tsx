@@ -72,7 +72,15 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
     );
   }
   return (
-    <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+    <span
+      className="inline-flex items-center gap-1"
+      onClick={(e) => e.stopPropagation()}
+      onBlur={(e) => {
+        if (closing.current || e.currentTarget.contains(e.relatedTarget)) return;
+        keep();
+        close(false);
+      }}
+    >
       <input
         autoFocus
         data-cart-number="true"
@@ -83,11 +91,6 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
         className="num h-7 w-16 rounded border border-primary bg-background text-center text-xs font-bold text-foreground outline-none pointer-coarse:h-11"
         onFocus={(e) => e.target.select()}
         onChange={(e) => setDraft({ kind: /[%٪]/.test(e.target.value) ? "percent" : draft.kind, text: e.target.value.replace(/[%٪]/g, "") })}
-        onBlur={(e) => {
-          if (closing.current || e.relatedTarget?.closest("[data-discount-kind]")) return;
-          keep();
-          close(false);
-        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();

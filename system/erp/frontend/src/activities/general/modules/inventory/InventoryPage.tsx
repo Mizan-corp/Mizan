@@ -32,9 +32,12 @@ import { LowStockList } from "./components/LowStockList";
 import { UncountedList } from "./components/UncountedList";
 import "./inventoryStrings";
 import { NO_QUANTITY, stockStatus, type StockStatus, unitCost } from "./lib";
+import { SampleTag } from "@app/components/SampleTag";
 
 interface Product {
   id: string;
+  /** Sample data (backend framework/samples.py). */
+  is_demo?: boolean;
   name: string;
   code: string | null;
   slug: string | null;
@@ -571,7 +574,7 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
                     {/* Product Name & SKU */}
                     <TableCell className="p-3">
                       <div className="flex flex-col">
-                        <span className="font-semibold text-foreground">{r.name}</span>
+                        <span className="flex items-center gap-1.5 font-semibold text-foreground">{r.name}<SampleTag show={r.is_demo} /></span>
                         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
                           {r.code && (
                             <span className="num font-mono bg-muted/60 px-1 py-0.5 rounded">

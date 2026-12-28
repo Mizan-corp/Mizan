@@ -6,9 +6,9 @@ import type { Uncosted } from "@app/components/UncostedNotice";
 
 export type MoneyStr = string;
 
-export interface DailySales { date: string; total_sales: MoneyStr; total_items: number | string; invoice_count: number }
-export interface MonthlySales { total_sales?: MoneyStr; invoice_count?: number }
-export interface TrendDay { date: string; total_sales: MoneyStr; invoice_count: number }
+export interface DailySales { date: string; total_sales: MoneyStr; total_items: number | string; invoice_count: number; has_samples?: boolean }
+export interface MonthlySales { total_sales?: MoneyStr; invoice_count?: number; has_samples?: boolean }
+export interface TrendDay { date: string; total_sales: MoneyStr; invoice_count: number; has_samples?: boolean }
 
 export interface ProfitReport {
   from_date: string; to_date: string; source: "ledger" | "operations"; ledger_start: string | null;

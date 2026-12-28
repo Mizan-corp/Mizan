@@ -9,6 +9,7 @@ import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Sp
 import type { WarehouseRow } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { WAREHOUSE_TYPE_LABEL } from "../lib";
+import { SampleTag } from "@app/components/SampleTag";
 
 type Form = { id?: string; code: string; name: string; warehouse_type: string };
 
@@ -66,7 +67,7 @@ export default function WarehousesPage() {
               {list.data.map((w) => (
                 <tr key={w.id} className={`border-b border-line/60 last:border-0 ${w.is_active === false ? "opacity-60" : ""}`}>
                   <td className="code p-3 text-xs" dir="ltr">{w.code}</td>
-                  <td className="p-3 font-semibold">{w.name}</td>
+                  <td className="p-3 font-semibold"><span className="flex items-center gap-2">{w.name}<SampleTag show={w.is_demo} /></span></td>
                   <td className="p-3 text-xs">{WAREHOUSE_TYPE_LABEL[w.warehouse_type] ?? w.warehouse_type}</td>
                   <td className="p-3">{w.is_active === false ? <Badge tone="danger">موقوف</Badge> : <Badge tone="success">نشط</Badge>}</td>
                   <td className="p-3">

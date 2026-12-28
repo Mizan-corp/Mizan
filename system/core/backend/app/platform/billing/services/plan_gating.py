@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Dict
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog.plans import UNLIMITED_FROM
@@ -90,13 +90,21 @@ async def check_user_creation_limit(db: AsyncSession, tenant_id: uuid.UUID) -> N
         )
 
 
+def counted_branch():
+    """The branches a plan's limit counts: active, and the shop's own. A sample branch (is_demo) isn't,
+    until the shop works in it: then it stays when the samples go (framework/samples.py)."""
+    worked_in = [text(f"EXISTS (SELECT 1 FROM {t} x WHERE x.warehouse_id = warehouses.id{own})")
+                 for t, own in (("sales", " AND NOT x.is_demo"), ("stock_movements", ""), ("shifts", ""))]
+    return and_(Warehouse.is_active.is_(True), or_(Warehouse.is_demo.is_(False), *worked_in))
+
+
 async def check_branch_creation_limit(db: AsyncSession, tenant_id: uuid.UUID) -> None:
     """Check if tenant has reached the warehouse/branch limit for their plan."""
     tenant = await check_tenant_active_and_writable(db, tenant_id)
     limits = get_plan_limits(tenant.plan)
     max_branches = limits["max_branches"]
 
-    stmt = select(func.count(Warehouse.id)).where(Warehouse.tenant_id == tenant_id, Warehouse.is_active == True)
+    stmt = select(func.count(Warehouse.id)).where(Warehouse.tenant_id == tenant_id, counted_branch())
     branches_count = (await db.execute(stmt)).scalar() or 0
 
     if branches_count >= max_branches:
@@ -171,7 +179,7 @@ async def get_tenant_limits_and_usage(db: AsyncSession, tenant_id: uuid.UUID) ->
     # 2. Branches / Warehouses
     branches_count = (
         await db.execute(
-            select(func.count(Warehouse.id)).where(Warehouse.tenant_id == tenant_id, Warehouse.is_active == True)
+            select(func.count(Warehouse.id)).where(Warehouse.tenant_id == tenant_id, counted_branch())
         )
     ).scalar() or 0
 
@@ -181,7 +189,7 @@ async def get_tenant_limits_and_usage(db: AsyncSession, tenant_id: uuid.UUID) ->
     # 4. Products Count (indicative of storage)
     products_count = (
         await db.execute(
-            select(func.count(Product.id)).where(Product.tenant_id == tenant_id)
+            select(func.count(Product.id)).where(Product.tenant_id == tenant_id, Product.is_demo.is_(False))
         )
     ).scalar() or 0
 

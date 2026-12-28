@@ -230,3 +230,34 @@ async def create(db: AsyncSession, tenant_id: uuid.UUID, on: date, user_id: uuid
     await acc_settings.update(db, tenant_id, start_date=on)
     return {**out, "entry": None if entry is None else {"id": entry.id, "number": entry.number, "date": entry.date},
             "settings": await acc_settings.get(db, tenant_id)}
+
+
+
+def _amounts(lines: list[dict]) -> dict[tuple, tuple[Decimal, dict]]:
+    """Each line by what it is about: its amount (debit less credit) and the line."""
+    return {(i["section"], str(i["ref"] and i["ref"]["id"]), str(i["party_id"]), str(i["warehouse_id"])):
+            (_q(i["debit"]) - _q(i["credit"]), i) for i in lines if i["section"] != "equity"}
+
+
+async def follow(db: AsyncSession, tenant_id: uuid.UUID, apart: list[dict], memo: str, user_id: uuid.UUID | None):
+    """Balances this opening entry holds were taken off the screens with no document of their own (the
+    sample data, framework/samples.py): one entry takes them out of the ledger, against opening balance
+    equity. `apart`: lines of a `plan()` from before that, which differed for reasons of their own;
+    those stay as far apart as they were."""
+    old, new = _amounts(apart), _amounts((await plan(db, tenant_id, posting.today()))["lines"])
+    lines, total = [], ZERO
+    for key in {**old, **new}:
+        amount = new.get(key, (ZERO, None))[0] - old.get(key, (ZERO, None))[0]
+        if not amount:
+            continue
+        i = (new.get(key) or old[key])[1]
+        account_id = i["account"]["id"] if i["account"] else await chart_service.money_account(
+            db, tenant_id, i["ref"]["kind"], i["ref"]["id"])
+        lines.append((dr if amount > 0 else cr)(account_id, abs(amount), party_type=i["party_type"], party_id=i["party_id"],
+                                                warehouse_id=i["warehouse_id"]))
+        total += amount
+    if total:
+        equity = await chart_service.account_by_role(db, tenant_id, "opening_equity")
+        lines.append((cr if total > 0 else dr)(equity.id, abs(total)))
+    _, source_id = await posting.active_source(db, tenant_id, "samples", "removed", "remove")
+    return await posting.post(db, tenant_id, "samples", source_id, "remove", posting.today(), lines, memo=memo, user_id=user_id)

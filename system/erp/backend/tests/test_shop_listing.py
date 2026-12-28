@@ -195,6 +195,29 @@ async def test_the_listing_filters_counts_sorts_and_pages():
     assert (out["page"], out["pages"]) == (1, 1)
 
 
+async def test_the_website_page_counts_what_a_visitor_can_see():
+    """A product taken off the site, or stopped, may still be in the cards' own list."""
+    env = await _shop()
+    await _sql(env, """UPDATE sys_roles SET grants = grants || '["site.design"]'::jsonb WHERE tenant_id = :t""")
+
+    async def same(*gone):
+        listed = await _read(env, catalog.read_listing, _q())
+        async with _client() as c:
+            r = await c.get("/site/module-settings/inventory/choices", headers=env["h"])
+        assert r.status_code == 200, r.text
+        shown = r.json()["products"]["shown"]
+        assert [p["id"] for p in shown] == [i["id"] for i in listed["items"]] and len(shown) == listed["total"]
+        assert {p["id"] for p in shown} == {str(p) for p in env["products"] if p not in gone}
+
+    await same()
+    left = [str(p) for p in env["products"] if p != env["dell"]]
+    await _sql(env, "UPDATE store_settings SET value = :v WHERE tenant_id = :t AND key = :k", k=provider.SETTING_KEY, v=json.dumps(
+        {"schema": provider.SCHEMA, "products": left, "categories": [str(env["laptops"]), str(env["screens"])]}))
+    await same(env["dell"])
+    await _sql(env, "UPDATE products SET is_active = false WHERE tenant_id = :t AND id = :p", p=env["lg"])
+    await same(env["dell"], env["lg"])
+
+
 async def test_v4_consent_shows_the_products_as_before_and_prices_off_hides_price_filters():
     env = await _shop()
     await _consent(env, schema=cards.SCHEMA_V4)

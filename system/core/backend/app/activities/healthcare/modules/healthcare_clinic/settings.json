@@ -48,7 +48,9 @@
           "words": "مريض ملف طبي دكتور ممرض خصوصية patient record privacy doctor nurse",
           "read_by": [
             "core/backend/app/activities/healthcare/modules/healthcare_clinic/service.py"
-          ]
+          ],
+          "now": "{value}",
+          "now_en": "{value}"
         }
       ]
     }

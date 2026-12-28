@@ -43,7 +43,7 @@ async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Dep
     assigned = set() if everywhere else set((await db.execute(
         select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == current_user.id))).scalars().all())
     return [{"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active,
-             "mine": everywhere or w.id in assigned}
+             "is_demo": w.is_demo, "mine": everywhere or w.id in assigned}
             for w in result.scalars().all()]
 
 
@@ -292,7 +292,7 @@ async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     this branch's quantity (`current_qty`, null where it hasn't counted the product) and the total."""
     await verify_warehouse_access(db, current_user, warehouse_id)
     return [{"product_id": str(r.id), "product_name": r.name, "name_en": r.name_en, "current_qty": r.here, "total_qty": r.qty,
-             "reorder_point": r.reorder_point, "unit": r.unit, "state": r.state}
+             "reorder_point": r.reorder_point, "unit": r.unit, "state": r.state, "is_demo": r.is_demo}
             for r in await stock_service.branch_low_stock(db, warehouse_id)]
 
 

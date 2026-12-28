@@ -1,8 +1,11 @@
 """Healthcare clinic: demo patients, appointments, records, beds, invoices and claims for a new
-clinic workspace (also offered by POST /clinic/seed). Does nothing if the clinic has patients."""
+clinic workspace (also offered by POST /clinic/seed). Does nothing if the clinic has patients. The
+caller commits."""
+import uuid
 from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.framework import samples
 from app.activities.healthcare.modules.healthcare_clinic.models import ClinicAppointment, ClinicInpatientBed, ClinicInsuranceClaim, ClinicInvoice, ClinicPatient
 
 
@@ -208,5 +211,8 @@ async def seed_clinic_records(db: AsyncSession, tenant_id: str) -> bool:
     )
     db.add(clm1)
 
-    await db.commit()
+    await db.flush()
+    for table, rows in (("clinic_patients", [p1, p2, p3, p4]), ("clinic_appointments", [a1, a2, a3]),
+                        ("clinic_inpatient_beds", [b1, b2, b3]), ("clinic_invoices", [inv1]), ("clinic_insurance_claims", [clm1])):
+        await samples.mark(db, uuid.UUID(str(tenant_id)), table, [r.id for r in rows])
     return True

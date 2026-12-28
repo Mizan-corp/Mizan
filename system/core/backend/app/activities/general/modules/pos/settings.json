@@ -32,6 +32,14 @@
           "words": "وردية شيفت درج فتح اغلاق shift drawer open",
           "read_by": [
             "core/backend/app/activities/general/modules/sales/services/checks.py"
+          ],
+          "now": [
+            "لازم وردية",
+            "من غير وردية"
+          ],
+          "now_en": [
+            "Shift needed",
+            "No shift needed"
           ]
         },
         {
@@ -152,7 +160,37 @@
           "words": "طابعة طباعة تلقائي اوتوماتيك لوحده auto print printer automatic",
           "read_by": [
             "erp/frontend/src/activities/general/modules/pos/lib.ts"
+          ],
+          "now": [
+            "بيفتح للطباعة لوحده",
+            "بيتطبع عند الطلب"
+          ],
+          "now_en": [
+            "Opens to print by itself",
+            "Printed when asked"
           ]
+        }
+      ]
+    },
+    {
+      "page": "receipts",
+      "id": "sale",
+      "order": 20,
+      "permission": "settings",
+      "title": "الكلام على إيصال البيع",
+      "title_en": "Words on the sales receipt",
+      "settings": [
+        {
+          "key": "receipt_words",
+          "type": "link",
+          "to": "/pos",
+          "order": 10,
+          "permission": "pos",
+          "label": "الكلام فوق إيصال البيع وتحته",
+          "label_en": "Lines above and below the sales receipt",
+          "help": "من شاشة الكاشير: «الطابعة والورق» أو F10.",
+          "help_en": "In the till: “Printer and paper”, or F10.",
+          "words": "كلام الايصال سطر فوق تحت ترحيب سياسة استرجاع استبدال ريسيت receipt header footer text message returns policy"
         }
       ]
     }

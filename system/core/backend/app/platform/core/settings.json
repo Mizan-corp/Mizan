@@ -1,0 +1,17 @@
+{
+  "pages": [
+    {
+      "id": "staff",
+      "group": "team",
+      "order": 10,
+      "icon": "Users",
+      "permission": "users",
+      "to": "/users",
+      "title": "الموظفين والصلاحيات",
+      "title_en": "Staff and permissions",
+      "intro": "مين بيشتغل عندك، ودور كل واحد ومسموح له بإيه.",
+      "intro_en": "Who works for you, each one's role and what they may do.",
+      "words": "موظف موظفين مستخدم مستخدمين كاشير دور صلاحية صلاحيات باسورد كلمة السر staff users employees roles permissions password cashier"
+    }
+  ]
+}

@@ -46,6 +46,7 @@ async def seed(db, ctx) -> None:
     from app.activities.general.modules.helpdesk.models import HelpdeskOffering
     from app.activities.healthcare.modules.healthcare_clinic import scheduling
     from app.activities.healthcare.modules.healthcare_clinic.models import ClinicAppointment, ClinicDepartment, ClinicPatient
+    from app.framework import samples
 
     for product in ctx.products:
         product.unit = "عدد"
@@ -67,13 +68,17 @@ async def seed(db, ctx) -> None:
     db.add_all(patients)
     await db.flush()
     today = date.today().isoformat()
-    db.add_all([ClinicAppointment(tenant_id=tenant_id, appointment_ref=f"APT-{i:04d}", patient_id=patients[p].id,
+    appointments = [ClinicAppointment(tenant_id=tenant_id, appointment_ref=f"APT-{i:04d}", patient_id=patients[p].id,
                                   patient_name=patients[p].full_name, doctor_name="د. ريم فؤاد",
                                   department=dent.name if dent else "الأسنان", department_id=dent.id if dent else None,
                                   appointment_date=today, time_slot=at, queue_number=i, status=status,
                                   consultation_fee=300.0, chief_complaint=complaint, created_by="بيانات تجريبية")
-                for i, (p, at, status, complaint) in enumerate(APPOINTMENTS, start=1)])
-    db.add_all([HelpdeskOffering(tenant_id=ctx.tenant_id, name=name, name_en=name_en, description=TREATMENT_NOTE[0],
+                for i, (p, at, status, complaint) in enumerate(APPOINTMENTS, start=1)]
+    treatments = [HelpdeskOffering(tenant_id=ctx.tenant_id, name=name, name_en=name_en, description=TREATMENT_NOTE[0],
                                  description_en=TREATMENT_NOTE[1], starting_amount=Decimal(price), currency="EGP")
-                for name, name_en, price in TREATMENTS])
+                for name, name_en, price in TREATMENTS]
+    db.add_all([*appointments, *treatments])
     await db.flush()
+    for table, rows in (("clinic_departments", departments), ("clinic_patients", patients), ("clinic_appointments", appointments),
+                        ("helpdesk_offerings", treatments)):
+        await samples.mark(db, ctx.tenant_id, table, [r.id for r in rows])

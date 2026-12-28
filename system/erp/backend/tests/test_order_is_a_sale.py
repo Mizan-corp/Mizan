@@ -147,7 +147,8 @@ async def test_clearing_the_sample_data_keeps_a_sample_product_someone_ordered()
     await _sql(env, "UPDATE products SET is_demo = true WHERE tenant_id = :t", t=env["tenant_id"])
     await _sql(env, "DELETE FROM stock_movements WHERE tenant_id = :t", t=env["tenant_id"])
     await _sql(env, "DELETE FROM stock_balances WHERE tenant_id = :t", t=env["tenant_id"])
-    await _call(env, "POST", "/platform/wipe-demo")
+    plan = await _call(env, "GET", "/platform/samples/plan")
+    await _call(env, "POST", "/platform/wipe-demo", json={"token": plan["token"]})
     left = await _sql(env, "SELECT count(*) AS n FROM storefront_order_items WHERE order_id = :o AND product_id IS NOT NULL", o=oid)
     assert left[0]["n"] == 2
 

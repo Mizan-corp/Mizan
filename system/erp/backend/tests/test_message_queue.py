@@ -64,6 +64,28 @@ async def test_each_price_is_a_message_of_its_own_and_an_answer_ends_it(shops): 
         assert [s for _, s, _ in await _queued(t)] == ["skipped", "skipped"]
 
 
+async def test_a_ticket_says_whether_its_message_still_waits(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs"], desk=[*DESK, "repairs:price"])
+    async with _client() as c:
+        async def waits(ticket: str) -> bool:
+            return (await c.get(ticket, headers=h["desk"])).json()["message_waiting"]
+
+        other, ticket = await _book(c, h["desk"]), await _book(c, h["desk"])
+        assert not await waits(ticket)
+        price = (await c.post(f"{ticket}/price", json={"amount": "1850"}, headers=h["desk"])).json()["item"]["price"]
+        assert (await waits(ticket), await waits(other)) == (True, False)
+        await _opened(c, ticket, "repair.general", h["desk"])
+        assert await waits(ticket), "another message was sent, not the one that waits"
+        await _opened(c, ticket, "repair.price", h["desk"])
+        assert not await waits(ticket)
+        await _move(c, ticket, "ready", h["desk"])
+        assert not await waits(ticket), "the price is still unanswered, and they were asked once"
+        await c.post(f"{ticket}/price-answer", json={"price_id": price["id"], "answer": "approved", "via": "phone"}, headers=h["desk"])
+        assert await waits(ticket), "now they can be told it is ready"
+        await c.put(f"{ticket}/consent", json={"agreed": False}, headers=h["desk"])
+        assert not await waits(ticket), "they asked not to be messaged"
+
+
 async def test_who_said_no_and_who_has_no_whole_number_are_left_alone(shops):  # noqa: F811
     t, h = await shops(["core", "repairs"], desk=DESK)
     async with _client() as c:

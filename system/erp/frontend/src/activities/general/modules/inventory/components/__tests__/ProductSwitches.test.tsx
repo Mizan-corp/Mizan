@@ -41,7 +41,7 @@ describe("what a product is to the stock", () => {
     const onChange = vi.fn();
     const one = [{ id: "a", name: "الفرع" }], two = [...one, { id: "b", name: "المخزن" }];
     const { rerender } = render(<OpeningQtyField id="q" qty="" warehouseId="a" warehouses={one} onChange={onChange} />);
-    expect(screen.getByText(/سيبها فاضية لو لسه ما عدّيتوش/)).toBeTruthy();
+    expect(screen.getByText(/مش عارف العدد؟ سيبها فاضية وعدّه بعدين/)).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "٥" } });
     expect(onChange).toHaveBeenLastCalledWith("٥", "a");

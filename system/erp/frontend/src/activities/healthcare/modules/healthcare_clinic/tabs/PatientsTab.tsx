@@ -19,8 +19,11 @@ import BreakGlassDialog from "../components/BreakGlassDialog";
 import CareTeamDialog from "../components/CareTeamDialog";
 
 import type { PatientRef } from "../types";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 
 export default function PatientsTab() {
+  const isSample = useIsSample("clinic_patients");
   const c = useClinic();
   const {
     data, paging, search, openDialog,
@@ -74,6 +77,7 @@ export default function PatientsTab() {
               <TableCell>
                 <div className="font-bold text-foreground text-xs flex items-center gap-1.5">
                   {pat.full_name}
+                  <SampleTag show={isSample(pat.id)} />
                   {!pat.clinical_access && (
                     <span title="الملف الطبي مقيد: لست ضمن فريق رعاية المريض" aria-label="الملف الطبي مقيد">
                       <Lock className="size-3 text-muted-foreground" />

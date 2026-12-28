@@ -145,6 +145,7 @@ class SaleItemOut(BaseModel):
 
 class SaleOut(BaseModel):
     id: uuid.UUID
+    is_demo: bool = False  # sample data (framework/samples.py)
     invoice_number: str
     customer_id: uuid.UUID | None
     customer_name: str | None = None

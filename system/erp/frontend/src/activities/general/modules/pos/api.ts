@@ -3,22 +3,24 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { REMEMBERED, remembered } from "@app/lib/connection";
+import { shiftHere } from "@app/lib/saleSync";
 import { type PosSettings, posSettings } from "./lib";
 
-export interface CurrentShift { id: string; started_at: string }
 /** `status` and the fields after it are what the sales screen's words for it are made of (sales/lib statusLabel). */
 export interface SaleRow {
-  id: string; invoice_number: string; customer_name: string | null; total: string; created_at: string;
+  id: string; is_demo?: boolean; invoice_number: string; customer_name: string | null; total: string; created_at: string;
   status: string; returns_total?: string | number | null; net_total: string; is_credit: boolean;
   paid_amount?: string | number | null; payment_method?: string | null;
 }
 
+/** The user's open shift in a branch, or null. Without a connection: the last one this device knows of, or an error. */
 export function useCurrentShift(warehouseId: string | null | undefined) {
   return useQuery({
     queryKey: ["shift", "dash", warehouseId],
-    queryFn: () => api.get<CurrentShift | null>("/shifts/current", { warehouse_id: warehouseId! }),
+    queryFn: () => shiftHere(warehouseId!),
     enabled: !!warehouseId,
     retry: false,
+    ...REMEMBERED,
   });
 }
 

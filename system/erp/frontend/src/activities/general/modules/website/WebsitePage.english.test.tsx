@@ -72,7 +72,8 @@ const ROUTES: Record<string, unknown> = {
   "/site/module-settings/inventory": { value: { products: ["p1"], categories: [] }, edit_token: "t2" },
   // Products and categories carry their English names (#510); a subcategory's reads "Parent › Child".
   "/site/module-settings/inventory/choices": {
-    products: { items: [{ id: "p1", name: MOUSE.ar, name_en: MOUSE.en, price: "265.00", image_url: null, stock_status: null }], truncated: false },
+    products: { items: [{ id: "p1", name: MOUSE.ar, name_en: MOUSE.en, price: "265.00", image_url: null, stock_status: null }], truncated: false,
+      shown: [{ id: "p1", name: MOUSE.ar, name_en: MOUSE.en }] },
     categories: { items: [{ id: "k1", name: "إكسسوارات", name_en: "Accessories" },
       { id: "k2", name: "إكسسوارات › ماوس", name_en: "Accessories › Mice", parent_id: "k1" }], truncated: false },
   },

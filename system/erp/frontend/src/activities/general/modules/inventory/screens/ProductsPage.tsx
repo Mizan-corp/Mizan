@@ -44,6 +44,7 @@ import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/mod
 import {
   ProductSiteSwitch, RowSiteSwitch, SITE_SWITCHES_KEY, SiteDisplayPanel, SiteSummary, putSiteDisplay, putSiteProducts, useSiteSwitches, useSiteText,
 } from "@activities/general/modules/inventory/components/ProductSite";
+import { SampleTag } from "@app/components/SampleTag";
 
 interface Product extends ProductRow {
   size?: string | null; name_en?: string | null; description?: string | null; description_en?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
@@ -64,7 +65,7 @@ export default function ProductsPage() {
   const [page, setPage] = useState(1);
   // The profit notice opens the list on the products it says were sold without a cost.
   const [params, setParams] = useSearchParams();
-  const noCost = params.get("no_cost") || "";
+  const soldNoCost = params.get("no_cost") || "";
   const showAll = () => { setParams((p) => { p.delete("no_cost"); return p; }, { replace: true }); setPage(1); };
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -104,15 +105,17 @@ export default function ProductsPage() {
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
   const opening = parseNumber(form.opening_qty);
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
+  const noCost = asksQty && !!opening?.gt(0) && !parseNumber(form.cost_price)?.gt(0);
+  const noQuantity = (p: Product) => t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"]);
   const cats = useCategories();
   const subs = useSubcategories();
   const subName = new Map((subs.data ?? []).map((s) => [s.id, named(s.name, s.name_en)]));
   const catName = new Map((cats.data ?? []).map((c) => [c.id, named(c.name, c.name_en)]));
 
   const list = useQuery({
-    queryKey: ["products", search, status, categoryId, page, noCost],
+    queryKey: ["products", search, status, categoryId, page, soldNoCost],
     queryFn: () => api.get<{ items: Product[]; total: number; pages: number }>(
-      `/products${noCost && `?${noCost.split(",").map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`}`,
+      `/products${soldNoCost && `?${soldNoCost.split(",").map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`}`,
       { search: search || undefined, status, category_id: categoryId || undefined, page, page_size: PAGE },
     ),
   });
@@ -263,7 +266,7 @@ export default function ProductsPage() {
 
   const totalPages = list.data?.pages ?? 1;
   const total = list.data?.total ?? 0;
-  const filtered = !!search || !!categoryId || !!noCost;
+  const filtered = !!search || !!categoryId || !!soldNoCost;
 
   return (
     <div className="flex flex-col gap-6">
@@ -275,7 +278,7 @@ export default function ProductsPage() {
         actions={<>
           <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet size={16} /> {L("استيراد من Excel", "Import from Excel")}</Button>
           <Button variant="outline" onClick={() => setCatalog(true)}><Tags size={16} /> {L("الماركات والمواصفات", "Brands and specs")}</Button>
-          <Button onClick={openNew}><Plus size={16} /> {t("صنف جديد")}</Button>
+          <Button className="max-sm:order-first" onClick={openNew}><Plus size={16} /> {t("صنف جديد")}</Button>
         </>}
       />
       <ImportDialog open={importing} onClose={() => setImporting(false)} path="/products/import" entity="products"
@@ -326,7 +329,7 @@ export default function ProductsPage() {
         </div>
       )}
 
-      {noCost && (
+      {soldNoCost && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-2.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
           <span>{L("الأصناف دي اتباعت من غير تكلفة. افتح الصنف واكتب تكلفته.", "These products were sold with no cost written. Open each one and write its cost.")}</span>
           <button type="button" className="font-semibold text-primary underline" onClick={showAll}>{L("اعرض كل الأصناف", "Show all products")}</button>
@@ -401,7 +404,11 @@ export default function ProductsPage() {
                       <ProductThumb src={imageSrc(p.image_url, apiUrl)} />
                       <div className="min-w-0 flex-1">
                         <span className="line-clamp-2 break-words leading-snug" title={name} lang={lang(name)}>{name}</span>
-                        <span className="num mt-0.5 block text-xs text-muted-foreground sm:hidden">{money(p.retail_price)}</span>
+                        <SampleTag show={p.is_demo} className="mt-0.5" />
+                        <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground lg:hidden">
+                          <span className="num sm:hidden">{money(p.retail_price)}</span>
+                          {p.current_qty == null && <span>{noQuantity(p)}</span>}
+                        </span>
                       </div>
                     </div>
                   </TableCell>
@@ -410,7 +417,7 @@ export default function ProductsPage() {
                   <TableCell className="num hidden sm:table-cell text-end font-semibold">{money(p.retail_price)}</TableCell>
                   <TableCell className="num hidden sm:table-cell text-end">{money(p.wholesale_price)}</TableCell>
                   <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></>
-                    : <span className="text-xs text-muted-foreground">{t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"])}</span>}</TableCell>
+                    : <span className="text-xs text-muted-foreground">{noQuantity(p)}</span>}</TableCell>
                   <TableCell className="hidden sm:table-cell">
                     <div className="flex flex-wrap items-center gap-1">
                       <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? L("نشط", "Active") : L("موقوف", "Inactive")}</KitBadge>
@@ -450,7 +457,19 @@ export default function ProductsPage() {
           <RecordFormFields
             record="product"
             required={["name", "retail_price"]}
-            wide={["image", "slug", "specs", "gallery", "description"]}
+            // The quantity's branch sits beside it, and its name needs the room.
+            wide={["image", "slug", "specs", "gallery", "description", ...(warehouses.length > 1 ? ["opening_qty", "barcode"] : [])]}
+            first={["name", "retail_price", "cost_price", "opening_qty", "barcode", "image"]}
+            detailsOpen={!!editing?.id}
+            more={<>
+              {siteState && <ProductSiteSwitch id="f-product-on_site" checked={onSite} onChange={setOnSite} />}
+              {!cats.isLoading && !cats.data?.length && (
+                <p className="text-xs text-muted-foreground">{t("لا توجد تصنيفات بعد: يُحفظ الصنف بلا تصنيف، ويمكن إنشاء التصنيفات من «التصنيفات».")}</p>
+              )}
+              {!!form.category_id && !subcategoriesOf(subs.data ?? [], form.category_id).length && (
+                <p className="text-xs text-muted-foreground">{t("هذا التصنيف بلا تصنيفات فرعية — يُحفظ الصنف تحته مباشرة، ويمكن إضافة تصنيف فرعي من «التصنيفات».")}</p>
+              )}
+            </>}
             extra={extra}
             onExtra={setExtra}
             builtin={{
@@ -471,7 +490,12 @@ export default function ProductsPage() {
               warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
               retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,
               wholesale_price: <Input id="f-product-wholesale_price" className="num" inputMode="decimal" value={form.wholesale_price} onChange={(e) => setForm({ ...form, wholesale_price: e.target.value })} />,
-              cost_price: <Input id="f-product-cost_price" className="num" inputMode="decimal" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />,
+              cost_price: (
+                <div className="flex flex-col gap-1">
+                  <Input id="f-product-cost_price" className="num" inputMode="decimal" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />
+                  {noCost && <p className="text-xs text-muted-foreground">{t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.")}</p>}
+                </div>
+              ),
               tax_code: (
                 <Select id="f-product-tax_code" value={form.tax_code} onChange={(e) => setForm({ ...form, tax_code: e.target.value as TaxCode })}>
                   {(vat.data?.codes ?? [{ code: "standard", label: "خاضع للضريبة (14%)" }, { code: "zero", label: "خاضع بنسبة صفر" },
@@ -487,17 +511,13 @@ export default function ProductsPage() {
                 <OpeningQtyField id="f-product-opening_qty" qty={form.opening_qty} warehouseId={openingBranch} warehouses={warehouses}
                                  onChange={(q, w) => setForm({ ...form, opening_qty: q, opening_warehouse_id: w })} />
               ) : undefined,
-              image: (
-                <div className="flex flex-col gap-3">
-                  <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />
-                  {siteState && <ProductSiteSwitch id="f-product-on_site" checked={onSite} onChange={setOnSite} />}
-                </div>
-              ),
-              allow_backorder: (
+              image: <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />,
+              // A service never runs out: it isn't sold out of stock, and doesn't wait for any.
+              allow_backorder: form.kind === "service" ? undefined : (
                 <BackorderSwitch id="f-product-allow_backorder" value={form.allow_backorder}
                                  onChange={(v) => setForm({ ...form, allow_backorder: v })} />
               ),
-              lead_days: (
+              lead_days: form.kind === "service" ? undefined : (
                 <LeadDaysField id="f-product-lead_days" min={form.lead_days_min} max={form.lead_days_max}
                                     onChange={(lo, hi) => setForm({ ...form, lead_days_min: lo, lead_days_max: hi })} />
               ),
@@ -532,17 +552,11 @@ export default function ProductsPage() {
               ),
             }}
           />
-          {!cats.isLoading && !cats.data?.length && (
-            <p className="text-xs text-muted-foreground">{t("لا توجد تصنيفات بعد: يُحفظ الصنف بلا تصنيف، ويمكن إنشاء التصنيفات من «التصنيفات».")}</p>
-          )}
-          {!!form.category_id && !subcategoriesOf(subs.data ?? [], form.category_id).length && (
-            <p className="text-xs text-muted-foreground">{t("هذا التصنيف بلا تصنيفات فرعية — يُحفظ الصنف تحته مباشرة، ويمكن إضافة تصنيف فرعي من «التصنيفات».")}</p>
-          )}
           {missing.length > 0 && <p className="text-xs text-muted-foreground">{tf("حقول مطلوبة: {fields}", { fields: missing.join(t("، ")) })}</p>}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
           <Button
             type="submit"
-            className="w-full h-10 font-bold"
+            className="h-11 w-full font-bold"
             disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem || qtyProblem}
           >
             {save.isPending ? <Spinner /> : t("حفظ الصنف")}

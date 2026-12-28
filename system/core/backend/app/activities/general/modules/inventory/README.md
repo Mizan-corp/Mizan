@@ -47,6 +47,8 @@ Documents copy it onto their lines when they are made; changing it never changes
     zero in the others. A return says nothing.
   - Selling more than is recorded where it isn't counted: the rest goes in first as opening stock at the
     same cost, so the balance is never below zero and the first count is never short by what was sold.
+  - Sample products come counted. Removing the sample data (`samples.py`) keeps what the owner counted, to
+    the unit, and takes the mark off the branches where nothing of his says the balance (`forget_unfounded`).
 - **Counting** (`GET /inventory/stock/uncounted?warehouse_id=`, `POST /inventory/stock/counts`): anyone with
   `inventory`. The first count is opening stock at cost, never a gain; a later one is an adjustment. A line
   that changes a number the books hold (a later count that differs, or a first one below what is recorded)

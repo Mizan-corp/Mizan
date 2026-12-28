@@ -1,21 +1,17 @@
-import { ArrowLeft, ArrowRight, ChevronDown, Search } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { ArrowLeft, ArrowRight, ChevronDown, CircleAlert, ExternalLink, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/kit/button";
 import { iconFor } from "@app/lib/nav";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useDeclared, useSettings } from "./data";
-
-/** The pages by group, as both lists show them: the side one and the first page. */
-export function useGroups() {
-  const { data } = useSettings();
-  return (data?.groups ?? []).map((group) => ({ group, pages: data!.pages.filter((p) => p.group === group.id) }));
-}
+import { FindBox } from "./FindBox";
+import { addressOf } from "./search";
 
 /** On a phone, a page's own bar: back to the list, the page's name, search. */
-export function SettingsBar({ onSearch }: { onSearch: () => void }) {
+export function SettingsBar() {
   const { t, en } = useErpText();
   const tx = useDeclared();
   const { tenantTo, isPathActive } = useTenantNav();
@@ -29,18 +25,28 @@ export function SettingsBar({ onSearch }: { onSearch: () => void }) {
       </Link>
       {/* The page's heading, further down, is what a screen reader hears. */}
       <span aria-hidden className="min-w-0 flex-1 truncate font-semibold">{page ? tx(page, "title") : t("الإعدادات")}</span>
-      <Button variant="ghost" size="icon" className="size-11 text-primary" onClick={onSearch} aria-label={t("بحث شامل")}><Search className="size-5" aria-hidden /></Button>
+      <Button variant="ghost" size="icon" className="size-11 text-primary" nativeButton={false} render={<Link to={tenantTo("/settings?q=")} aria-label={t("دوّر في الإعدادات")} />}><Search className="size-5" aria-hidden /></Button>
     </header>
   );
 }
 
-/** The settings' list, where the work's menu was. `back`: the screen of the work one came from. */
-export function SettingsNav({ back, shop }: { back: string; shop: string }) {
+/** The settings' list, where the work's menu was. `back`: the screen of the work one came from. `find`: with
+ * a search box, on every page but the first, which has its own. */
+export function SettingsNav({ back, shop, find }: { back: string; shop: string; find?: boolean }) {
   const { t, en } = useErpText();
   const tx = useDeclared();
   const { tenantTo, isPathActive } = useTenantNav();
   const settings = useSettings();
-  const groups = useGroups();
+  const pagesIn = (group: string) => settings.data!.pages.filter((p) => p.group === group);
+  const navigate = useNavigate();
+  const [text, setText] = useState("");
+  // The first page shows what is found, and takes over the typing.
+  const search = (next: string) => {
+    setText(next);
+    // One step back for the whole word: only its first letter leaves the page.
+    if (next.trim()) navigate(tenantTo(`/settings?q=${encodeURIComponent(next)}`), { replace: window.location.pathname.endsWith("/settings") });
+  };
+  useEffect(() => { if (!find) setText(""); }, [find]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const Back = en ? ArrowLeft : ArrowRight;
   const item = "flex min-h-[35px] items-center gap-3 rounded-[8px] px-3 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring";
@@ -57,6 +63,7 @@ export function SettingsNav({ back, shop }: { back: string; shop: string }) {
           <span className="block truncate text-[13px] text-sidebar-foreground/70">{shop}</span>
         </Link>
       </div>
+      {find && <div className="shrink-0 px-3 pt-3"><FindBox value={text} onChange={search} /></div>}
       <nav aria-label={t("الإعدادات")} className="flex-1 overflow-y-auto px-3 py-4">
         {settings.isPending && (
           <div className="grid gap-2 px-3" role="status" aria-label={t("جاري التحميل")}>
@@ -64,7 +71,8 @@ export function SettingsNav({ back, shop }: { back: string; shop: string }) {
           </div>
         )}
         <ul className="grid grid-cols-1 gap-4">
-          {groups.map(({ group, pages }) => {
+          {settings.data?.groups.map((group) => {
+            const pages = pagesIn(group.id);
             const shown = !group.folded || (open[group.id] ?? pages.some((p) => isPathActive(`/settings/${p.id}`)));
             const name = "px-3 text-[13px] font-medium text-sidebar-foreground/70";
             return (
@@ -82,10 +90,14 @@ export function SettingsNav({ back, shop }: { back: string; shop: string }) {
                       const Icon = iconFor(page.icon);
                       return (
                         <li key={page.id}>
-                          <Link to={tenantTo(`/settings/${page.id}`)} aria-current={here ? "page" : undefined}
+                          <Link to={tenantTo(addressOf(page))} aria-current={here ? "page" : undefined}
                             className={cn(item, here && "bg-sidebar-accent font-medium text-sidebar-accent-foreground")}>
                             <Icon className={cn("size-4 shrink-0", here && "text-sidebar-primary")} aria-hidden />
                             <span className="truncate">{tx(page, "title")}</span>
+                            <span className="-ms-2 flex shrink-0 grow items-center justify-end gap-1 empty:hidden">
+                              {settings.data!.checks.some((c) => c.page === page.id && !c.done) && <CircleAlert className="size-4 text-warning-ink" role="img" aria-label={t("ناقص حاجة")} />}
+                              {page.to && <ExternalLink className="size-3.5 opacity-60" aria-hidden />}
+                            </span>
                           </Link>
                         </li>
                       );

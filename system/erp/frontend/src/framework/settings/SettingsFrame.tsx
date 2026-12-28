@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Lock } from "lucide-react";
+import { ChevronDown, CircleHelp, Lock } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/kit/alert-dialog";
@@ -9,13 +9,12 @@ import { Button } from "@/components/kit/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/kit/empty";
 import { Skeleton } from "@/components/kit/skeleton";
 import { ErrorBox } from "@/components/ui";
-import { iconFor } from "@app/lib/nav";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { toValue, useDeclared, useSettings, useSettingsKey, useShown, viewNamed } from "./data";
 import { useLeaving } from "./leaving";
 import { GoRow, SettingRow } from "./SettingRow";
-import { useGroups } from "./SettingsNav";
+import { SettingsHome } from "./SettingsHome";
 import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingValue } from "./types";
 
 type Values = Record<string, SettingValue>;
@@ -31,7 +30,13 @@ export default function SettingsFrame() {
   const [id, ...rest] = (useParams()["*"] ?? "").split("/").filter(Boolean);
 
   if (settings.isPending) {
-    return (
+    return !id ? (
+      <div className="max-w-[60rem]" role="status" aria-label={t("جاري التحميل")}>
+        <h1 className="mb-5 text-2xl font-semibold">{t("إعدادات المحل")}</h1>
+        <Skeleton className="h-13 w-full rounded-lg" />
+        <div className="mt-8 grid gap-x-10 gap-y-5 lg:grid-cols-2">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-28 w-full rounded-lg" />)}</div>
+      </div>
+    ) : (
       <div className={cn(LINE, "space-y-5")} role="status" aria-label={t("جاري التحميل")}>
         <h1 className="sr-only">{t("الإعدادات")}</h1>
         <Skeleton className="h-9 w-48 max-lg:hidden" /><Skeleton className="h-5 w-72 max-w-full" /><Skeleton className="h-52 w-full rounded-lg" /><Skeleton className="h-36 w-full rounded-lg" />
@@ -41,7 +46,7 @@ export default function SettingsFrame() {
   if (settings.isError) return <div className={LINE}><h1 className="sr-only">{t("الإعدادات")}</h1><ErrorBox message={t("الإعدادات ماتحمّلتش.")} onRetry={() => settings.refetch()} /></div>;
   const { pages } = settings.data;
   if (!pages.length) return <Nothing icon={<Lock />} title={t("مفيش إعدادات تخص دورك")} text={t("اللي بيغيّر إعدادات المحل هو صاحبه أو مدير معاه الصلاحية.")} />;
-  if (!id) return <Home />;
+  if (!id) return <SettingsHome answer={settings.data} />;
   const page = pages.find((p) => p.id === id);
   if (!page) {
     return (
@@ -50,6 +55,7 @@ export default function SettingsFrame() {
       </Nothing>
     );
   }
+  if (page.to) return <Navigate to={tenantTo(page.to)} replace />;
   return <Page key={page.id} page={page} answer={settings.data} path={rest.join("/")} />;
 }
 
@@ -59,42 +65,6 @@ function Nothing({ icon, title, text, children }: { icon: React.ReactNode; title
       <EmptyHeader><EmptyMedia variant="icon">{icon}</EmptyMedia><EmptyTitle><h1>{title}</h1></EmptyTitle><EmptyDescription>{text}</EmptyDescription></EmptyHeader>
       {children && <EmptyContent>{children}</EmptyContent>}
     </Empty>
-  );
-}
-
-/** Every page with what it is for: the first page, and the whole list on a phone. */
-function Home() {
-  const { t, en } = useErpText();
-  const tx = useDeclared();
-  const { tenantTo } = useTenantNav();
-  const groups = useGroups();
-  const Go = en ? ChevronRight : ChevronLeft;
-  return (
-    <div className={cn(LINE, "space-y-6")}>
-      <h1 className="text-2xl font-semibold">{t("إعدادات المحل")}</h1>
-      {groups.map(({ group, pages }) => (
-        <section key={group.id} aria-labelledby={`group-${group.id}`}>
-          <h2 id={`group-${group.id}`} className="mb-2 text-sm font-medium text-muted-foreground">{tx(group, "title")}</h2>
-          <ul className={PANEL}>
-            {pages.map((page) => {
-              const Icon = iconFor(page.icon);
-              return (
-                <li key={page.id} className="border-t border-border first:border-t-0">
-                  <Link to={tenantTo(`/settings/${page.id}`)} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5">
-                    <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium">{tx(page, "title")}</span>
-                      <span className="block text-[13px] leading-relaxed text-muted-foreground">{tx(page, "intro")}</span>
-                    </span>
-                    <Go className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
   );
 }
 
@@ -133,8 +103,8 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
       qc.setQueryData<SettingsAnswer>(key, (old) => old && { ...old, values });
       setDraft({});
       setProblems({});
-      // Any screen may read what was changed, and this one can't know which.
-      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== key[0] });
+      // Any screen may read what was changed, and this one can't know which; the first page's lines too.
+      void qc.invalidateQueries();
     },
     onError: (e) => {
       leaving.stay();
@@ -204,7 +174,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
         </header>
         {page.view && view(page.view)}
         {sections.map((section) => (
-          <Section key={section.id} section={section} answer={answer} view={section.view && view(section.view)} open={section.settings.some((s) => s.name === at || problems[s.name])}
+          <Section key={section.id} section={section} answer={answer} view={section.view && view(section.view)} open={at === `${page.id}/${section.id}` || section.settings.some((s) => s.name === at || problems[s.name])}
             row={(s) => <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name} />} />
         ))}
       </div>
@@ -244,7 +214,7 @@ function goTo(row: HTMLElement | null | undefined) {
 }
 
 function field(root: HTMLElement | null, name: string) {
-  return root?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(name)}"]`);
+  return root?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(name)}"], [data-section="${CSS.escape(name)}"]`);
 }
 
 function Section({ section, answer, view, row, open }: {
@@ -281,7 +251,7 @@ function Section({ section, answer, view, row, open }: {
 
   if (section.advanced) {
     return (
-      <section aria-labelledby={id} className={cn(PANEL, !view && LINE)}>
+      <section data-section={here} aria-labelledby={id} className={cn(PANEL, !view && LINE)}>
         <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}
           className="flex min-h-14 w-full items-center justify-between gap-4 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5">
           <span id={id} className="shrink-0 text-base font-semibold">{name}</span>
@@ -295,7 +265,7 @@ function Section({ section, answer, view, row, open }: {
     );
   }
   return (
-    <section aria-labelledby={title ? id : undefined} className="space-y-3">
+    <section data-section={here} aria-labelledby={title ? id : undefined} className="space-y-3">
       {rows ? <div className={cn(PANEL, LINE)}>{title && <div className="border-b border-border px-4 pt-3.5 pb-2.5 sm:px-5">{title}</div>}<div>{rows}</div></div> : title}
       {view}
     </section>

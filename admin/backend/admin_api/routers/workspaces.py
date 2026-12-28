@@ -101,7 +101,7 @@ async def list_workspaces(
         tid: (count, float(volume or 0), last)
         for tid, count, volume, last in (await db.execute(
             select(Sale.tenant_id, func.count(Sale.id), func.sum(Sale.net_total), func.max(Sale.created_at))
-            .group_by(Sale.tenant_id)
+            .where(Sale.is_demo.is_(False)).group_by(Sale.tenant_id)
         )).all()
     }
     items = []
@@ -129,9 +129,11 @@ async def get_workspace(
     t = await get_tenant(db, tenant_id)
     users = (await db.execute(select(User).where(User.tenant_id == t.id).order_by(User.created_at))).scalars().all()
     branches = (await db.execute(select(Warehouse).where(Warehouse.tenant_id == t.id).order_by(Warehouse.created_at))).scalars().all()
-    products = await db.scalar(select(func.count(Product.id)).where(Product.tenant_id == t.id)) or 0
+    # The shop's own, without its sample data.
+    products = await db.scalar(select(func.count(Product.id)).where(Product.tenant_id == t.id, Product.is_demo.is_(False))) or 0
     sales_count, sales_volume, last_sale = (await db.execute(
-        select(func.count(Sale.id), func.coalesce(func.sum(Sale.net_total), 0), func.max(Sale.created_at)).where(Sale.tenant_id == t.id)
+        select(func.count(Sale.id), func.coalesce(func.sum(Sale.net_total), 0), func.max(Sale.created_at))
+        .where(Sale.tenant_id == t.id, Sale.is_demo.is_(False))
     )).one()
     invoices = (await db.execute(
         select(BillingInvoice).where(BillingInvoice.tenant_id == t.id).order_by(BillingInvoice.created_at.desc()).limit(20)

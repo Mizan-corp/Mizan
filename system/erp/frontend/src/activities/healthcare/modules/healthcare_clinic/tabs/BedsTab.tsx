@@ -6,9 +6,12 @@ import { sound } from "@/lib/sound";
 import { useClinic } from "../ClinicContext";
 import QueryState from "../components/QueryState";
 import { moneyEGP } from "../format";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 
 
 export default function BedsTab() {
+  const isSample = useIsSample("clinic_inpatient_beds");
   const c = useClinic();
   const { data: { beds }, actions, openDialog, perms } = c;
   return (
@@ -51,7 +54,7 @@ export default function BedsTab() {
             }`}
           >
             <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <span className="num font-bold text-sm text-foreground">{b.bed_code}</span>
+              <span className="flex items-center gap-1.5"><span className="num font-bold text-sm text-foreground">{b.bed_code}</span><SampleTag show={isSample(b.id)} /></span>
               <Badge
                 variant="outline"
                 className={

@@ -49,8 +49,11 @@ def b64(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
-KEY = Ed25519PrivateKey.generate()
-PUBLIC = b64(KEY.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+PUBLIC = ""
+while not PUBLIC.startswith("-"):  # one key in 64 does, and was once taken for an option: test with one every time
+    KEY = Ed25519PrivateKey.generate()
+    PUBLIC = b64(KEY.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+TEST_ARGS = ["--app-env", "development", "--cloud-url", "http://127.0.0.1:9", f"--licence-public-key={PUBLIC}"]
 
 
 def licence(mode: str) -> str:
@@ -332,7 +335,7 @@ def check_failed_update(tmp: Path) -> None:
         raise SystemExit(f"failed update: {base} doesn't answer or sign in\n{logs()}")
 
     r = subprocess.run([str(setup), "install", "--licence", licence("desktop"), "--port", "47900", "--admin-username", "owner",
-                        "--app-env", "development", "--cloud-url", "http://127.0.0.1:9", "--licence-public-key", PUBLIC],
+                        *TEST_ARGS],
                        env=env, text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=1200)
     print(r.stdout[-1500:], r.stderr[-1500:], sep="\n")
     if r.returncode != 0:
@@ -391,8 +394,6 @@ def main() -> int:
     if "--service" in sys.argv[1:]:
         check_failed_update(tmp)
         return 0
-    common = ["--admin-username", "owner", "--no-service", "--app-env", "development",
-              "--cloud-url", "http://127.0.0.1:9", "--licence-public-key", PUBLIC]
 
     server = BUILD / "payload" / "server" / f"mizan-server{EXE}"
     check_contents(server)
@@ -400,7 +401,8 @@ def main() -> int:
     # 1. Single device, from the payload folder.
     home = tmp / "desktop"
     env = {**os.environ, "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
-    check("single device", [str(server), "install", "--licence", licence("desktop"), "--port", "47900", *common],
+    check("single device", [str(server), "install", "--licence", licence("desktop"), "--port", "47900", "--admin-username", "owner",
+                            "--no-service", *TEST_ARGS],
           env, "http://127.0.0.1:47900", home, server, lan=False)
 
     # 2. LAN, from the one-file Mizan Setup.
@@ -412,7 +414,7 @@ def main() -> int:
     # The job the setup window runs, as it hands it to its elevated copy on Windows.
     options, progress = tmp / "options.json", tmp / "progress.jsonl"
     options.write_text(json.dumps({"licence": licence("lan"), "admin_password": PASSWORD, "admin_username": "owner",
-                                   "install_dir": str(install_dir), "port": 8543, "demo": False, "extra_args": common[2:]}), encoding="utf-8")
+                                   "install_dir": str(install_dir), "port": 8543, "demo": False, "extra_args": ["--no-service", *TEST_ARGS]}), encoding="utf-8")
     progress.touch()
     check("LAN (MizanSetup)", [str(setup), "--elevated-install", str(options), str(progress)],
           env, "https://127.0.0.1:8543", home, install_dir / "server" / f"mizan-server{EXE}", lan=True)

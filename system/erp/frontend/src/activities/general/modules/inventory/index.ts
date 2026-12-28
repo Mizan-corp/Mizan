@@ -1,5 +1,6 @@
 import { lazy } from "react";
 import type { ModuleDefinition } from "@app/framework/types";
+import { samples } from "./samples";
 
 const APPROVE = "inventory:approve_count", COUNT = `inventory:count|${APPROVE}`; // stocktaking
 
@@ -28,6 +29,7 @@ const definition: ModuleDefinition = {
     { path: "inventory/collections", perm: "inventory", component: lazy(() => import("./screens/CollectionsPage")) },
     { path: "inventory/warehouses", perm: "settings", component: lazy(() => import("./screens/WarehousesPage")) },
   ],
+  samples,
 };
 
 export default definition;

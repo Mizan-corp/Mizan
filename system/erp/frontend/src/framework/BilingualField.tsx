@@ -122,7 +122,7 @@ function RichTextInput({ id, lang, dir, value, onValue, disabled, ...rest }: {
       <div className="flex gap-0.5 border-b border-input px-1 py-0.5" role="toolbar" aria-label={tf("{name}: تنسيق", { name: rest["aria-label"] })}>
         {TOOLS.map(({ command, label, Icon }) => (
           <button key={command} type="button" aria-label={t(label)} title={t(label)} disabled={disabled}
-                  className="inline-flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="inline-flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground max-sm:size-11"
                   onMouseDown={(e) => e.preventDefault()} onClick={() => run(command)}>
             <Icon className="size-4" />
           </button>

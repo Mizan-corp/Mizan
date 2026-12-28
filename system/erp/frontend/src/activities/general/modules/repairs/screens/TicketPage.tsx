@@ -18,7 +18,7 @@ import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, ticketStageName, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, nextStep, ticketStageName, updatedLabel } from "../ticketView";
 import "../repairs.css";
 import "../repairsStrings";
 
@@ -35,7 +35,8 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
 
 export default function TicketPage() {
   const { ticketId = "" } = useParams<{ ticketId: string }>();
-  const manage = useAuth((s) => s.can)("repairs:manage");
+  const can = useAuth((s) => s.can);
+  const manage = can("repairs:manage");
   const { tenantTo } = useTenantNav();
   const lang = useUILang();
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
@@ -55,9 +56,14 @@ export default function TicketPage() {
   }, [api, ticketId]);
   useEffect(() => { void load(); }, [load]);
 
-  const saved = (ticket: Ticket) => setDetail((d) => (d ? { ...d, item: ticket } : d));
+  const saved = (ticket: Ticket) => {
+    setDetail((d) => (d ? { ...d, item: ticket } : d));
+    // Its new stage may have a message waiting.
+    void api.get(ticketId).then(setDetail).catch(() => {});
+  };
   const ticket = detail?.item;
   const stages = detail?.stages ?? [];
+  const next = ticket ? nextStep(ticket, stages, !!detail?.message_waiting, can) : null;
   return (
     <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 p-4 sm:p-6">
       <Link to={tenantTo("/repairs")} className="inline-flex items-center gap-1 self-start text-sm text-primary hover:underline">
@@ -74,7 +80,7 @@ export default function TicketPage() {
           <>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex flex-col gap-1">
-                <h1 className="text-lg font-semibold" dir="auto">{ticket.device_label}</h1>
+                <h1 className="text-lg font-semibold"><bdi>{ticket.device_label}</bdi></h1>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span dir="ltr">{ticket.tracking_code}</span>
                   <Badge variant={badgeVariant(stages, currentKey(ticket))}>{ticketStageName(stages, currentKey(ticket), lang)}</Badge>
@@ -82,7 +88,7 @@ export default function TicketPage() {
               </div>
               {manage && canChange(ticket) && (
                 <div className="flex items-center gap-2">
-                  <Button type="button" size="sm" onClick={() => setDialog("stage")}>{t("تغيير المرحلة")}</Button>
+                  <Button type="button" size="sm" variant={next === "stage" ? "default" : "outline"} onClick={() => setDialog("stage")}>{t("تغيير المرحلة")}</Button>
                   {canCancel(ticket) && (
                     <Button type="button" size="sm" variant="outline" onClick={() => setDialog("cancel")}>{t("إلغاء التذكرة")}</Button>
                   )}
@@ -92,11 +98,11 @@ export default function TicketPage() {
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr]">
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
-                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} stages={stages} api={api} onChanged={() => void load(true)} />
+                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
               </Card>
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("للعميل")}</h2>
-                <ForCustomer ticket={ticket} api={api} />
+                <ForCustomer ticket={ticket} api={api} quiet={next !== "message"} onSent={() => setDetail((d) => d && { ...d, message_waiting: false })} />
               </Card>
               <Card className="p-4 lg:col-start-2 lg:row-start-1 lg:row-span-3">
                 <dl className="m-0 grid gap-3 sm:grid-cols-2">

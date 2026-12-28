@@ -45,15 +45,21 @@ def saved_at(sale) -> datetime | None:
     return max(datetime.now(UTC) - timedelta(seconds=ago), *synced)
 
 
-def offered_price(item, wholesale_mode: bool) -> Decimal | None:
-    """The price this workspace's server gave the till for the line's product, or None: no offer, one
-    it never gave, or one older than OFFER_DAYS."""
+def given_price(item, wholesale_mode: bool) -> Decimal | None:
+    """The price this workspace's server gave the till for the line's product, however long ago, or None: no
+    offer, or one it never gave."""
     offer = _given(item)
     if offer is None:
         return None
-    if datetime.now(UTC) - datetime.fromisoformat(offer.at) > timedelta(days=OFFER_DAYS):
-        return None
     return offer.wholesale if wholesale_mode and offer.wholesale > 0 else offer.retail
+
+
+def offered_price(item, wholesale_mode: bool) -> Decimal | None:
+    """`given_price` while the till may still sell at it: for OFFER_DAYS."""
+    price = given_price(item, wholesale_mode)
+    if price is None or datetime.now(UTC) - datetime.fromisoformat(item.offer.at) > timedelta(days=OFFER_DAYS):
+        return None
+    return price
 
 
 async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:

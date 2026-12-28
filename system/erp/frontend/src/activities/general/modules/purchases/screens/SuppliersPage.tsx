@@ -26,11 +26,14 @@ import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { useAuth } from "@/stores/auth";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
+import { SampleTag } from "@app/components/SampleTag";
 
 type SupplierType = "supplier" | "manufacturer" | "distributor" | "service";
 
 interface Supplier {
   id: string;
+  /** Sample data (backend framework/samples.py). */
+  is_demo?: boolean;
   name: string;
   phone: string | null;
   email?: string | null;
@@ -370,6 +373,7 @@ export default function SuppliersPage() {
                       <TableCell className="p-3 font-semibold text-foreground">
                         <span className="flex items-center gap-2">
                           {s.name}
+                          <SampleTag show={s.is_demo} />
                           {!s.is_active && (
                             <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">موقوف</Badge>
                           )}

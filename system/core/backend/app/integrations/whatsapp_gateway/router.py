@@ -44,8 +44,9 @@ async def get_status(
     db: AsyncSession = Depends(get_db),
     tenant_id: str = Depends(get_current_tenant_id),
     _mod: bool = Depends(require_module("whatsapp_gateway")),
+    _user: Any = Depends(require_perm("sales", "pos", "settings")),
 ):
-    """Return configuration/health status for the WhatsApp integration."""
+    """Whether WhatsApp is set up and how many messages wait, went and failed: for who reads the messages."""
     result = await db.execute(
         select(WhatsAppMessageLog).where(WhatsAppMessageLog.tenant_id == tenant_id)
     )
@@ -117,7 +118,6 @@ async def list_messages(
             "template_name": r.template_name,
             "status": r.status,
             "provider_message_id": r.provider_message_id,
-            "error_detail": r.error_detail,
             "created_at": r.created_at.isoformat() if r.created_at else None,
         }
         for r in rows

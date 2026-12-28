@@ -39,6 +39,7 @@ export function SalesToday() {
   return (
     <KpiCard
       label={t("إجمالي إيراد اليوم")}
+      sample={daily.data?.has_samples}
       icon={Receipt}
       footer={
         <>
@@ -68,6 +69,7 @@ export function SalesMonth() {
   return (
     <KpiCard
       label={t("مبيعات الشهر الحالي")}
+      sample={monthly.data?.has_samples}
       icon={CalendarRange}
       footer={<span><Num value={monthly.data?.invoice_count ?? 0} /> {en && monthly.data?.invoice_count === 1 ? "sale this month" : t("عملية بيع مسجلة هذا الشهر")}</span>}
     >
@@ -113,6 +115,7 @@ export function SalesTrend() {
   return (
     <PanelCard
       label={t("منحنى المبيعات والنشاط (14 يوماً)")}
+      sample={trend.data?.some((d) => d.has_samples)}
       icon={TrendingUp}
       action={
         <span className="text-xs text-muted-foreground font-mono">

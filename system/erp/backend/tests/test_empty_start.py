@@ -38,11 +38,11 @@ async def made():
     await engine.dispose()
 
 
-async def _new(made, **kw):
+async def _new(made, sector="retail", **kw):
     current_tenant_id.set(None)
     async with AsyncSessionLocal() as db:
         tenant, admin = await create_workspace(
-            db, name=f"New {uuid.uuid4().hex[:6]}", sector="retail", admin_username=f"new_{uuid.uuid4().hex[:8]}",
+            db, name=f"New {uuid.uuid4().hex[:6]}", sector=sector, admin_username=f"new_{uuid.uuid4().hex[:8]}",
             admin_full_name="صاحب المحل", admin_password_hash=hash_password("Pass12345!"), **{"scale": "small", **kw})
         await db.commit()
     made.append(tenant.id)
@@ -91,3 +91,13 @@ async def test_sample_branches_stay_inside_the_plan(made, plan, scale, branches)
     # The main branch is the shop's own: removing the samples must leave somewhere to sell from.
     assert rows[0] == ("الفرع الرئيسي", False) and all(r.is_demo for r in rows[1:])
     assert (await _rows(tid, "SELECT count(*) FROM sales WHERE tenant_id = :t AND is_demo"))[0][0] > 0
+
+
+async def test_a_pharmacys_form_has_no_bare_quantity(made):
+    """Its stock comes in with a batch and an expiry, so the form doesn't ask for a number the server would refuse."""
+    for sector, asked in (("retail", True), ("pharmacy", False)):
+        _, h = await _new(made, sector=sector)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            form = (await c.get("/settings/forms/product", headers=h)).json()
+        keys = {f["key"] for s in form["sections"] for f in s["fields"]} | {f["key"] for f in form["hidden"]}
+        assert ("opening_qty" in keys) is asked and "cost_price" in keys

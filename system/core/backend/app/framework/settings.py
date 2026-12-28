@@ -8,6 +8,10 @@ the owner's own folder. This file collects what is declared and names none of it
                             one too, shown beside it
                             async save(db, changes, user), those of them that changed, already the
                             right type; it doesn't commit, and raises Refused for one it won't take
+  and for the first page (home), either of
+                            async now(db) -> {page id: (Arabic, English)}, how a page is set when its
+                            settings aren't declared here; what is declared says so itself ("now")
+                            async checks(db) -> [Check], what a shop has to finish before it works well
 
 A setting's full name is `<owner>.<key>`. An owner that is a module is there only while the module is
 on: its pages, sections and settings are then absent from the answer, so the app has nothing to show,
@@ -17,7 +21,7 @@ from __future__ import annotations
 
 import importlib
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
 from types import ModuleType
@@ -38,7 +42,7 @@ from app.framework.loader import (
 from app.framework.screens import allowed, installed
 
 ORDER = 100  # where something that states no order goes: after what does
-NOT_SENT = ("read_by", "permission", "only")  # the declaration's own, of no use to the app
+NOT_SENT = ("read_by", "permission", "only", "optional", "now", "now_en")  # the declaration's own, of no use to the app
 SHOWN_TYPES = (*STORED_TYPES, "fact")  # they have a value; a "link" opens another screen
 
 
@@ -48,6 +52,24 @@ class Refused(ValueError):
     def __init__(self, problems: dict[str, tuple[str, str]]):
         super().__init__("; ".join(ar for ar, _ in problems.values()))
         self.problems = problems
+
+
+@dataclass(frozen=True)
+class Check:
+    """Something a shop has to finish, looked up in its data and never ticked by hand."""
+    page: str
+    done: bool
+    name: str  # what it is called once it's done
+    name_en: str
+    title: str = ""  # what to do, while it isn't
+    title_en: str = ""
+    help: str = ""  # and what goes wrong until then
+    help_en: str = ""
+
+
+def counted(n: int, one: str, two: str, few: str, many: str) -> str:
+    """`n` of something in Arabic: خانة واحدة، خانتين، 3 خانات، 11 خانة."""
+    return one if n == 1 else two if n == 2 else f"{n} {few if n <= 10 else many}"
 
 
 @dataclass(frozen=True)
@@ -105,7 +127,7 @@ def layout(active: list[str], granted: frozenset) -> dict:
             panel.update({**(_sent(section) if "order" in section or "order" not in panel else {}), "settings": rows})
     with_sections = {page for page, _ in panels}
     shown = [_sent(p) for p in pages.values()
-             if p["id"] in with_sections or (p.get("view") and allowed(p["permission"], granted))]
+             if p["id"] in with_sections or ((p.get("view") or p.get("to")) and allowed(p["permission"], granted))]
     used = {p.get("group") for p in shown}
     groups = [_sent(g) for o in present for g in o.declared.get("groups", []) if g["id"] in used]
 
@@ -117,8 +139,13 @@ def layout(active: list[str], granted: frozenset) -> dict:
 
 async def _values(db: AsyncSession, owner: Owner) -> dict[str, Any]:
     values = (await registry.get_settings(db, owner.id))["values"] if owner.module else {}
-    code = owner.code()
-    return {**values, **await code.values(db)} if code else values
+    return {**values, **await _kept_there(db, owner)}
+
+
+async def _kept_there(db: AsyncSession, owner: Owner) -> dict[str, Any]:
+    """The values its own settings.py keeps."""
+    kept = getattr(owner.code(), "values", None)
+    return await kept(db) if kept else {}
 
 
 def _by_owner(names) -> dict[str, dict[str, str]]:
@@ -147,6 +174,46 @@ async def pages(db: AsyncSession, user) -> dict:
                 elif shown[name]["type"] == "fact":
                     values[name] = shown[name]["default"]
     return {**out, "values": values}
+
+
+def _said(setting: dict, value: Any) -> tuple[str, str]:
+    """A value in the words of its `now`: [when on, when off], or a text with {value} in it."""
+    now, now_en = setting["now"], setting["now_en"]
+    if setting["type"] == "boolean":
+        return now[0 if value else 1], now_en[0 if value else 1]
+    shown = next((o for o in setting.get("options", []) if o["value"] == value), None) or {"label": value, "label_en": value}
+    return now.replace("{value}", str(shown["label"])), now_en.replace("{value}", str(shown["label_en"]))
+
+
+async def home(db: AsyncSession, seen: dict) -> dict:
+    """For the first page, from what `pages` answered: how each page is set now, in one line, and what
+    the shop still has to finish."""
+    from app.framework.activation import get_active_modules
+
+    if not seen["pages"]:
+        return {"now": {}, "checks": []}
+    active = await get_active_modules(db)
+    lines: dict[str, list[tuple[str, str]]] = {}
+    checks: list[Check] = []
+    said = {f"{o.id}.{s['key']}": s for o in owners() for panel in o.declared.get("sections", [])
+            for s in panel.get("settings", []) if "now" in s}
+    for owner in owners():
+        if not (code := owner.code()) or not (owner.always or installed(owner.id, active)):
+            continue
+        if hasattr(code, "now"):
+            for page, line in (await code.now(db)).items():
+                lines.setdefault(page, []).append(line)
+        if hasattr(code, "checks"):
+            checks += await code.checks(db)
+    for panel in seen["sections"]:
+        for s in panel["settings"]:
+            if s["name"] in said:
+                lines.setdefault(panel["page"], []).append(_said(said[s["name"]], seen["values"][s["name"]]))
+    group = {g["id"]: g["order"] for g in seen["groups"]}
+    place = {p["id"]: (group[p["group"]], p["order"]) for p in seen["pages"]}
+    return {"now": {page: {"ar": " · ".join(ar for ar, _ in line if ar), "en": " · ".join(en for _, en in line if en)}
+                    for page, line in lines.items() if page in place},
+            "checks": [asdict(c) for c in sorted((c for c in checks if c.page in place), key=lambda c: place[c.page])]}
 
 
 def problem(setting: dict, value: Any) -> tuple[str, str] | None:
@@ -194,7 +261,7 @@ async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any
             continue
         mine = {key: changes[name] for key, name in keys.items()}
         code = owner.code()
-        kept_there = set(await code.values(db)) if code else set()
+        kept_there = set(await _kept_there(db, owner))
         if there := {k: open_to_them[keys[k]].get("default") if v is None else v for k, v in mine.items() if k in kept_there}:
             try:
                 await code.save(db, there, user)

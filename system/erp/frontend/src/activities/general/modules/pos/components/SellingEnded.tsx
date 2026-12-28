@@ -1,12 +1,14 @@
 import { Lock } from "lucide-react";
+import { Button } from "@/components/kit/button";
 import { Card } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { useSaleQueue } from "@app/lib/saleSync";
+import { TenantLink } from "@app/lib/tenant";
 import "../posStrings";
 
 /** In place of the products and the cart: known before a sale is started, not when the customer pays. Why, and what
- * to do, is in the banner above it. */
-export function SellingEnded() {
+ * to do, is in the banner above it. `canClose`: the user has a shift open, which is still counted and closed. */
+export function SellingEnded({ canClose = false }: { canClose?: boolean }) {
   const { t, tf } = useErpText();
   const saved = useSaleQueue().mine.length;
   return (
@@ -20,6 +22,9 @@ export function SellingEnded() {
         <p className="text-sm leading-7 text-muted-foreground">
           {tf("على هذا الجهاز فواتير محفوظة لم تُرسل ({n}). لا تُحذف، وما بيع منها قبل الانتهاء يُرسل وحده.", { n: saved })}
         </p>
+      )}
+      {canClose && (
+        <Button nativeButton={false} render={<TenantLink to="/shifts" />} className="h-11 font-bold max-sm:w-full">{t("اقفل الوردية")}</Button>
       )}
     </Card>
   );

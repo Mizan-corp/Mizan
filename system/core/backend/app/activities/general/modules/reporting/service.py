@@ -93,8 +93,9 @@ async def _lines_cte(db: AsyncSession, scope: Scope, params: dict) -> str:
 # ── sales ─────────────────────────────────────────────────────────────────────────────────────
 
 async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope: Scope,
-                        tenant_id: uuid.UUID | None = None) -> dict:
-    """Of the bound workspace, or of `tenant_id` for a caller with none bound (the nightly digest)."""
+                        tenant_id: uuid.UUID | None = None, samples: bool = True) -> dict:
+    """Of the bound workspace, or of `tenant_id` for a caller with none bound (the nightly digest).
+    `samples`: count the sample sales too, as the screens that show them do."""
     v = await _vat_sql(db)
     params: dict = {"tid": tenant_id or bound_tenant_id(), "start": start, "end": end}
     row = (await db.execute(text(f"""
@@ -105,22 +106,25 @@ async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope:
                COALESCE(SUM({SIGN} * {v['delivery']}), 0) AS delivery,
                COALESCE(SUM({SIGN} * {v['doc']}) FILTER (WHERE s.source = 'website'), 0) AS website,
                COUNT(*) FILTER (WHERE s.status = 'confirmed' AND s.source = 'website') AS website_invoices,
-               COALESCE(SUM({SIGN} * {v['doc_tax']}), 0) AS tax
+               COALESCE(SUM({SIGN} * {v['doc_tax']}), 0) AS tax, COALESCE(bool_or(s.is_demo), false) AS has_samples
         FROM sales s
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
-    """), params)).one()
+          AND (:samples OR NOT s.is_demo)
+    """), {**params, "samples": samples})).one()
     # total = goods + delivery; the website's part is of both.
     return {"total_sales": money(row.sales - row.returned), "gross_sales": money(row.sales),
             "goods_sales": money(row.sales - row.returned - row.delivery), "delivery_sales": money(row.delivery),
             "website_sales": money(row.website), "website_invoice_count": row.website_invoices,
             "returns_total": money(row.returned), "tax_total": money(row.tax),
-            "invoice_count": row.invoices, "returns_count": row.returns, "warehouse_ids": scope.out()}
+            "invoice_count": row.invoices, "returns_count": row.returns, "has_samples": row.has_samples,
+            "warehouse_ids": scope.out()}
 
 
 async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date) -> dict:
     """A workspace's sales of a day over every branch, by the rule of the daily report and the home's
-    card. It names the workspace itself: the nightly digest runs with none bound (#517)."""
-    return await _sales_totals(db, *day_range(day, day), Scope(None), tenant_id)
+    card, without its sample sales. It names the workspace itself: the nightly digest runs with none
+    bound (#517)."""
+    return await _sales_totals(db, *day_range(day, day), Scope(None), tenant_id, samples=False)
 
 
 # What was taken off a document, its lines' discounts and its own, as given at the counter (with VAT where
@@ -157,17 +161,17 @@ async def sales_trend(db: AsyncSession, days: int, scope: Scope) -> list[dict]:
     params: dict = {"tid": bound_tenant_id(), "start": day_start(first), "end": day_start(last + timedelta(days=1))}
     rows = (await db.execute(text(f"""
         SELECT {LOCAL_DAY} AS day, COALESCE(SUM({SIGN} * {v['doc']}), 0) AS total,
-               COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices
+               COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices, bool_or(s.is_demo) AS has_samples
         FROM sales s
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
         GROUP BY 1
     """), params)).all()
-    by_day = {r.day: (r.total, r.invoices) for r in rows}
+    by_day = {r.day: (r.total, r.invoices, r.has_samples) for r in rows}
     out = []
     for i in range(days):
         d = first + timedelta(days=i)
-        total, count = by_day.get(d, (ZERO, 0))
-        out.append({"date": d.isoformat(), "total_sales": money(total), "invoice_count": count})
+        total, count, has_samples = by_day.get(d, (ZERO, 0, False))
+        out.append({"date": d.isoformat(), "total_sales": money(total), "invoice_count": count, "has_samples": has_samples})
     return out
 
 

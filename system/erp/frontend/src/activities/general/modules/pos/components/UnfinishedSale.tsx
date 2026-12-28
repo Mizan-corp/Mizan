@@ -24,7 +24,7 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
   onBack: (sale: QueuedSale) => void;
   onPrint: (saleId: string) => void;
 }) {
-  const { t } = useErpText();
+  const { t, named } = useErpText();
   const userId = useAuth((s) => s.user?.id);
   const reachable = useConnection((s) => s.reachable);
   const [asked, setAsked] = useState<string | null>(null);
@@ -74,7 +74,7 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
           <p role="status" className="text-base leading-7">
             {checking ? t("ما تسجّلهاش تاني لحد ما رقمها يظهر.")
               : sale.status === "recorded" ? <>{t("رقمها")} <strong className="num whitespace-nowrap">{sale.recorded?.invoice_number}</strong>{t("، ما تسجّلهاش تاني.")}</>
-                : sale.status === "failed" ? sale.error
+                : sale.status === "failed" ? named(sale.error ?? "", sale.error_en)
                   : sale.needs_renewal ? t("هتتبعت بعد تجديد الاشتراك، ما تسجّلهاش تاني.")
                   : sale.needs_shift ? t("هتتبعت لما تفتح وردية، ما تسجّلهاش تاني.")
                     : t("لسه ما اتبعتتش وهتتبعت لوحدها، ما تسجّلهاش تاني.")}

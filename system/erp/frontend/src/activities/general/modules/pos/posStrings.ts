@@ -5,6 +5,13 @@ import { addErpStrings } from "@app/lib/erpStrings";
 addErpStrings({
   "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.":
     "“{name}” has no price yet, so it can’t be sold. Ask your manager to set one; it sells once the connection is back.",
+  // Nothing in the list
+  "لا توجد منتجات مطابقة للبحث": "No product matches the search",
+  "تأكد من رقم الباركود أو ابحث باسم المنتج": "Check the barcode, or search by name",
+  "لا توجد أصناف للبيع بعد": "Nothing to sell yet",
+  "أضف أول صنف بسعره، وسيظهر هنا.": "Add your first product with its price and it shows here.",
+  "اطلب من المدير إضافة الأصناف، وستظهر هنا.": "Ask the manager to add products, and they show here.",
+  "إضافة الأصناف": "Add products",
   "نقطة البيع": "Point of sale",
   "وردية نشطة": "Shift open",
   "وردية مغلقة — فتح الآن": "No open shift. Open one",
@@ -108,6 +115,7 @@ addErpStrings({
   // The trial or the plan ended
   "البيع متوقف": "Selling has stopped",
   "يفتح لوحده هنا بعد التجديد.": "It opens here by itself after the renewal.",
+  "اقفل الوردية": "Close the shift",
   "على هذا الجهاز فواتير محفوظة لم تُرسل ({n}). لا تُحذف، وما بيع منها قبل الانتهاء يُرسل وحده.":
     "Invoices on this device aren’t sent yet ({n}). They are kept, and those sold before the end are sent by themselves.",
   "على هذا الجهاز فواتير تُرسل بعد تجديد الاشتراك ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
