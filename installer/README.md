@@ -27,8 +27,9 @@ User-facing guide: the website's docs, [running on site](https://allmizan.live/d
 | Certificate | — | the install's own authority; tills install `mizan-ca.crt` once from the sign-in page («ثبّت شهادة الأمان», served at `/api/onprem/ca.crt`) |
 
 Both: a private PostgreSQL 16 on `127.0.0.1` with its own cluster, a background service
-(Windows service via WinSW, or systemd), a backup every day (newest 14 kept), and a
-licence check-in when online.
+(Windows service via WinSW, or systemd), a backup every day (newest 14 kept), a
+licence check-in when online, and the scheduled jobs production's timers run (nightly at
+midnight in the shop's time zone, or once when the computer is next on: `app/onprem/jobs.py`).
 
 ```
 <program>  C:\Program Files\Mizan · /opt/mizan (root) · ~/.local/opt/mizan
