@@ -20,6 +20,7 @@ from app.platform.licensing import keys as licensing
 from app.core.config import settings
 from app.dependencies import get_current_user
 from app.platform.auth.models.user import User
+from app.platform.permissions.access import can
 from app.onprem import checkin, licence, state
 
 READ_ONLY_DETAIL = {
@@ -73,7 +74,7 @@ async def ca_certificate():
 
 
 def _require_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role != "admin":
+    if not can(user, "admin"):
         raise HTTPException(status_code=403, detail="فقط مدير النظام يستطيع تغيير الترخيص")
     return user
 

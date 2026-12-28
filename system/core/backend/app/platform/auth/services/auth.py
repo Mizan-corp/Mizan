@@ -62,15 +62,17 @@ def issue_token(user: User, key: str | None = None) -> dict:
             "tenant_id": str(user.tenant_id) if user.tenant_id else None}
 
 
-async def create_user(db: AsyncSession, data) -> User:
+async def create_user(db: AsyncSession, data, by: User) -> User:
     from fastapi import HTTPException
     from sqlalchemy.exc import IntegrityError
 
     from app.platform.auth.services.branches import assign_only_branch, set_branches
-    from app.platform.permissions.roles import ROLE_DEFAULT_PERMISSIONS
+    from app.platform.permissions import rights
+    from app.platform.permissions.roles import ROLE_DEFAULT_PERMISSIONS, standard_permissions
     from app.platform.tenancy.context import current_tenant_id, primary_tenant_id
     if len(data.password) < 8:
         raise HTTPException(status_code=400, detail="كلمة المرور يجب أن تكون 8 أحرف على الأقل")
+    rights.may_give(by, standard_permissions(data.role), role_name=data.role)
     tid = current_tenant_id.get() or await primary_tenant_id(db)
     user = User(
         username=data.username,
@@ -98,9 +100,7 @@ async def create_user(db: AsyncSession, data) -> User:
         raise
     await db.refresh(user)
     # Access comes from roles (ADR-006 phase 3): the standard role for their role name.
-    from app.platform.permissions.access import set_access
-
-    await set_access(db, user, data.role)
+    await rights.give_access(db, by, user, data.role)
     await db.commit()
     await db.refresh(user)
     return user
