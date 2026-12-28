@@ -151,14 +151,3 @@ def owner_sign_in(page: Page, login: str, password: str) -> None:
     page.get_by_label("اسم المستخدم").fill(login)
     page.get_by_label("كلمة المرور", exact=True).fill(password)
     page.get_by_role("button", name="دخول", exact=True).click()
-
-
-def skip_tour(page: Page) -> None:
-    """New owners get a welcome tour over the panel; skip it if it's showing."""
-    button = page.get_by_role("button", name="تخطَّ الجولة")
-    try:
-        button.wait_for(state="visible", timeout=5000)
-    except Exception:
-        return
-    button.click()
-    button.wait_for(state="hidden")

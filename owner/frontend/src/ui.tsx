@@ -21,7 +21,7 @@ type Size = "sm" | "md" | "lg";
 export const buttonClass = (variant: Variant = "secondary", size: Size = "md") =>
   cn(
     "inline-flex select-none items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
-    size === "sm" ? "h-8 px-3 text-[13px]" : size === "lg" ? "h-11 px-5 text-[15px]" : "h-10 px-4 text-sm",
+    size === "sm" ? "h-8 px-3 text-[13px] max-sm:h-11" : size === "lg" ? "h-11 px-5 text-[15px]" : "h-10 px-4 text-sm max-sm:h-11",
     BUTTON[variant],
   );
 

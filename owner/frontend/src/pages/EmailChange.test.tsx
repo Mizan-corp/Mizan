@@ -33,7 +33,7 @@ import EmailUndo, { undoToken } from "./EmailUndo";
 
 const base: Owner = {
   id: "o1", login: "mona", full_name: "منى", email: "mona@old.example", email_verified: true, pending_email: null,
-  email_service: true, phone: null, tour_done: true, created_at: null,
+  email_service: true, phone: null, created_at: null,
 };
 
 afterEach(() => {

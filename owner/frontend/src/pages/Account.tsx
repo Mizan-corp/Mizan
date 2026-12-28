@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { actions, type Owner, useAction, useMe } from "@app/lib/data";
 import { date, errorText } from "@app/lib/format";
@@ -134,14 +133,12 @@ function Password() {
 
 export default function Account() {
   const me = useMe();
-  const navigate = useNavigate();
   if (!me.data) return <PageSkeleton />;
   return (
     <>
       <PageHeader
         title="حسابي"
         description={me.data.created_at ? `حساب مالك منذ ${date(me.data.created_at)}` : undefined}
-        actions={<Button onClick={() => navigate("/?tour=1")}>أعد الجولة التعريفية</Button>}
       />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Profile me={me.data} />

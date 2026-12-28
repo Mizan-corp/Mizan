@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Call = { url: string; method: string; headers: Record<string, string>; body?: unknown; credentials?: string };
-const OWNER = { id: "o1", login: "salma", full_name: "سلمى", email: null, tour_done: true };
+const OWNER = { id: "o1", login: "salma", full_name: "سلمى", email: null };
 let calls: Call[];
 let signedIn: boolean;
 let root: Root | null = null;
@@ -122,8 +122,8 @@ describe("the owner's session", () => {
     await until(() => calls.some((c) => c.url === "/api/account/workspaces"), "the panel's home");
     expect(replace).not.toHaveBeenCalled();
     const { actions } = await import("@app/lib/data");
-    await actions.tourDone();
-    expect(calls.at(-1)).toMatchObject({ url: "/api/account/tour-done", method: "POST", headers: { "X-CSRF-Token": "csrf-1" } });
+    await actions.sendEmailCode();
+    expect(calls.at(-1)).toMatchObject({ url: "/api/account/email/send-code", method: "POST", headers: { "X-CSRF-Token": "csrf-1" } });
   });
 
   it("without a session it goes to the sign-in page, and comes back to the page asked for", async () => {
@@ -139,7 +139,7 @@ describe("the owner's session", () => {
     await until(() => calls.some((c) => c.url === "/api/account/workspaces"), "the panel's home");
     signedIn = false;
     const { actions } = await import("@app/lib/data");
-    await act(async () => { await actions.tourDone().catch(() => undefined); });
+    await act(async () => { await actions.sendEmailCode().catch(() => undefined); });
     await until(() => replace.mock.calls.length > 0, "the sign-in page");
     expect(document.cookie).not.toContain("mizan_owner_here=1");
   });
