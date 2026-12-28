@@ -1,0 +1,69 @@
+"""The till's receipt of a sale, its return or a quotation, on the workspace's roll, from the shared parts of
+a receipt (platform/printing/receipt.py), in Arabic or English."""
+from __future__ import annotations
+
+import uuid
+from decimal import Decimal
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.activities.general.modules.sales.services import papers
+from app.activities.general.modules.sales.services.papers import Paper, way
+from app.platform.printing import receipt as roll_parts
+from app.platform.printing.roll import DEFAULT_WIDTH, WIDTHS, receipt_words, roll_width, said_in
+from app.platform.printing.sheet import Html, Line, Shop, code, h, shop_on_paper
+from app.platform.settings.vat import line_tax, vat_settings
+from app.platform.tenancy import clock
+
+
+def page(p: Paper, shop: Shop, notes: tuple[str | None, str | None], width: str, *, dialog: bool = True) -> str:
+    """`notes`: what the shop's receipts say above and below."""
+    w = p.w
+    title = w["receipt" if p.kind == "invoice" else p.kind]
+    under = (Html(" · ".join(x for x in (roll_parts.moment(p.at, p.lang), f"<bdi>{h(p.seller)}</bdi>" if p.seller else "") if x)), p.branch,
+             f"{w['customer']}: {p.customer}" if p.customer and not p.owed else "",
+             Html(f"{h(w['original'])} {code(p.original)}") if p.original else "")
+
+    above = [(w["less"], -(p.line_less + p.less)), (w["rounding"], -p.rounding), (w["delivery"], p.delivery)]
+    above = [(name, value) for name, value in above if value]
+    if above:
+        above.insert(0, (w["gross"] if p.line_less or p.less else w["subtotal"], p.before))
+    if p.tax is not None:
+        above += [(w["net"], p.total - p.tax), (w["rate"].format(rate=p.rate) if p.rate else w["vat"], p.tax)]
+
+    label, words = w["total"], notes[1]
+    after = [(way(w["how"], m, wallet), value) for m, value, wallet in p.ways]
+    if p.kind == "return":
+        words = ""
+        after = [(way(w["refunded"], m, wallet), value) for m, value, wallet in p.ways]
+        label, after = (after[0][0], []) if len(after) == 1 else (w["refund"], after)
+    elif p.kind == "quotation":
+        confirm = papers.quotation_words(p, shop)
+        words = Html(f"<b>{h(confirm[0])}</b>\n{confirm[1]}") if confirm else ""
+    owed = w["owed_by"].format(customer=p.customer) if p.customer else w["owed"]
+    after += [(name, value, *last) for name, value, *last in ((w["paid_later"], p.later), (w["returned"], -p.back), (owed, p.owed, True)) if value]
+
+    return roll_parts.page(
+        shop, title, p.number, roll_parts.heading(shop, notes[0], tax_number=p.tax is not None),
+        roll_parts.about(title, p.number, under, w[p.void] if p.void else ""),
+        roll_parts.items(p.lines, p.lang), roll_parts.sums(shop, above, label, p.total, after),
+        roll_parts.foot(words, p.number, width), width=width, dialog=dialog)
+
+
+async def receipt(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> str:
+    p = await papers.read(db, sale_id, lang)
+    return page(p, await shop_on_paper(db, p.lang, black=True), await receipt_words(db, p.lang), await roll_width(db))
+
+
+async def sample(db: AsyncSession, *, width: str, lang: str, notes: tuple[str | None, str | None], cashier: str) -> str:
+    """The printer settings' preview and test print: this shop's own receipt, saved or not, with two made-up lines."""
+    ar, vat = lang != "en", await vat_settings(db)
+    lines = [Line(name="أرز مصري" if ar else "Egyptian rice", qty="1.25", unit="كجم" if ar else "kg", price="38"),
+             Line(name="زيت عباد الشمس 800 مل" if ar else "Sunflower oil 800 ml", qty="3", price="90.20", less="15")]
+    tax = line_tax("303.10", "standard", vat.registered, vat.prices_include_vat)
+    total = Decimal(str(tax.gross))
+    p = Paper(lang="ar" if ar else "en", kind="tax_invoice" if vat.registered else "invoice", number="INV-000000", at=clock.now(), seller=cashier,
+              void="sample", lines=lines, before=Decimal("318.10"), line_less=Decimal("15"), total=total,
+              tax=Decimal(str(tax.tax)) if vat.registered else None, ways=[("cash", total, None)])
+    return page(p, await shop_on_paper(db, p.lang, black=True), tuple(said_in(p.lang, n) for n in notes),
+                width if width in WIDTHS else DEFAULT_WIDTH, dialog=False)

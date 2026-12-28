@@ -1,6 +1,6 @@
 """Printing on a receipt roll: the one width the workspace's receipts have (the till's printer settings,
-integrations/pos_hardware), and a page that fits it. The till's receipt (routes/receipt.py) and the
-modules' own receipts (a repair's intake receipt) print through here.
+integrations/pos_hardware), and a page that fits it. Every module's receipts
+(a sale's, a repair's) print through here; the parts they are made of are in receipt.py.
 
 A roll is cut after the page, so the page must be as long as the receipt. CSS has no word for that
 ("80mm auto" is not a size, and browsers then print on A4), so the page measures itself once it is
@@ -8,7 +8,7 @@ laid out, sets its own size and opens the print dialog.
 """
 from __future__ import annotations
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import Base
@@ -37,7 +37,8 @@ _FIT = """
 
 
 def _script(steps: str) -> str:
-    return f'<script>\naddEventListener("load", function () {{{steps}\n}});\n</script>'
+    """Once the page has its pictures and its fonts: both change how long it is."""
+    return f'<script>\naddEventListener("load", function () {{ document.fonts.ready.then(function () {{{steps}\n}}); }});\n</script>'
 
 
 def roll_page(width: str, *, autoprint: bool = True) -> str:
@@ -78,7 +79,12 @@ async def receipt_words(db: AsyncSession, lang: str = "ar") -> tuple[str | None,
     row = (await db.execute(select(t.c.header_note, t.c.footer_note, (t.c.updated_at > t.c.created_at).label("saved"))
                             .where(t.c.tenant_id == bound_tenant_id()).order_by(t.c.is_default.desc()).limit(1))).first()
     above, below, saved = row or (HEADER_NOTE, None, False)
-    return said_in(lang, above), said_in(lang, below if saved or below != FOOTER_NOTE else None)
+    return said_in(lang, above), said_in(lang, own_note(below, saved))
+
+
+def own_note(note: str | None, saved: bool) -> str | None:
+    """The line below a receipt, unless it is the one we started the settings with and the shop never saved."""
+    return note if saved or note != FOOTER_NOTE else None
 
 
 async def set_roll_width(db: AsyncSession, width: str) -> None:
@@ -87,6 +93,9 @@ async def set_roll_width(db: AsyncSession, width: str) -> None:
         return
     t = _profiles()
     own = select(t.c.id).where(t.c.tenant_id == bound_tenant_id()).order_by(t.c.is_default.desc()).limit(1)
-    changed = await db.execute(update(t).where(t.c.id == own.scalar_subquery()).values(paper_width=width, updated_at=func.now()))
+    changed = await db.execute(update(t).where(t.c.id == own.scalar_subquery()).values(
+        paper_width=width, updated_at=func.now(),
+        # A new width saves nobody's words on returns: ours, never saved, go.
+        footer_note=case((and_(t.c.footer_note == FOOTER_NOTE, t.c.updated_at <= t.c.created_at), None), else_=t.c.footer_note)))
     if not changed.rowcount:
         await db.execute(t.insert().values(tenant_id=bound_tenant_id(), paper_width=width))

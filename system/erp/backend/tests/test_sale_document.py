@@ -164,17 +164,37 @@ async def test_vat_a_cancelled_invoice_and_a_quotation_say_so():
 
 @database
 async def test_our_words_on_returns_print_only_once_the_shop_saved_them():
+    from app.platform.printing.roll import FOOTER_NOTE, set_roll_width
+
     env = await _till()
-    ours, config = "ترد وتستبدل", "/modules/pos_hardware/config"
-    boss = {"Authorization": f"Bearer {_token(env['users']['manager'], env['tenant_id'])}"}
-    assert ours not in await _read(env, env["sale"]), "no settings yet"
+    t, config, legacy = env["tenant_id"], "/modules/pos_hardware/config", "UPDATE pos_hardware_profiles SET footer_note = :n, updated_at = created_at WHERE tenant_id = :t"
+    boss = {"Authorization": f"Bearer {_token(env['users']['manager'], t)}"}
+
+    async def papers() -> str:
+        async with _client() as c:
+            receipt = await c.get(f"/sales/{env['sale']}/receipt", params={"token": env["print"]})
+        return await _read(env, env["sale"]) + words(receipt.text)
+
+    assert "ترد وتستبدل" not in await papers(), "no settings yet"
     async with _client() as c:
-        starts = (await c.get(config, headers=boss)).json()
-        assert ours not in await _read(env, env["sale"]), "the settings were only opened"
-        assert (await c.put(config, headers=boss, json={"footer_note": starts["footer_note"]})).status_code == 200
-        assert ours in await _read(env, env["sale"]) and "Goods can be returned" in await _read(env, env["sale"], "en")
+        assert (await c.get(config, headers=boss)).json()["footer_note"] is None, "new settings start without them"
+        # Settings that were only opened, from when they started with our words.
+        await _sql(env, legacy, n=FOOTER_NOTE, t=t)
+        opened = (await c.get(config, headers=boss)).json()
+        assert opened["footer_note"] is None and opened["footer_suggestion"] == FOOTER_NOTE and "ترد وتستبدل" not in await papers()
+        current_tenant_id.set(t)
+        async with AsyncSessionLocal() as s:
+            await set_roll_width(s, "58mm")
+            await s.commit()
+        assert (await c.get(config, headers=boss)).json()["paper_width"] == "58mm"
+        assert "ترد وتستبدل" not in await papers(), "a new width saves nobody's words"
+        assert (await c.put(config, headers=boss, json={**opened, "paper_width": "80mm"})).status_code == 200
+        assert "ترد وتستبدل" not in await papers(), "the form saved for its width only"
+        assert (await c.put(config, headers=boss, json={**opened, "footer_note": opened["footer_suggestion"]})).status_code == 200
+        said = await papers()
+        assert said.count("ترد وتستبدل") == 2 and "Goods can be returned" in await _read(env, env["sale"], "en")
         await c.put(config, headers=boss, json={"footer_note": "الاستبدال خلال أسبوع"})
-        assert "الاستبدال خلال أسبوع" in await _read(env, env["sale"])
+        assert (await papers()).count("الاستبدال خلال أسبوع") == 2
 
 
 @database
@@ -230,11 +250,13 @@ async def test_the_uploaded_logo_is_inside_the_page_so_the_pdf_has_it():
         await s.commit()
     async with AsyncSessionLocal() as s:
         shop = await sheet.shop_on_paper(s, "ar")
+        black = (await sheet.shop_on_paper(s, "ar", black=True)).logo.partition(",")[2]
         assert await sheet._logo(s, "https://x/y.png") == "https://x/y.png", "an address nobody uploaded is never read"
         await files.backend().delete([url], db=s)
         await s.commit()
     kind, _, data = shop.logo.partition(",")
     assert kind == "data:image/png;base64" and Image.open(BytesIO(base64.b64decode(data))).size == (600, 180)
+    assert Image.open(BytesIO(base64.b64decode(black))).mode == "L", "a receipt printer has no colours"
     async with AsyncSessionLocal() as s:
         assert (await sheet.shop_on_paper(s, "ar")).logo == url, "a lost file stops no document"
 

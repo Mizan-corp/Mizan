@@ -26,7 +26,7 @@ class PosHardwareProfile(TenantScoped, Base):
     cash_drawer_pulse: Mapped[bool] = mapped_column(Boolean, default=True)
     show_tax_qr: Mapped[bool] = mapped_column(Boolean, default=True)
     header_note: Mapped[str | None] = mapped_column(Text, nullable=True, default="أهلاً وسهلاً بكم — نسعد بخدمتكم دائماً")
-    footer_note: Mapped[str | None] = mapped_column(Text, nullable=True, default="البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة")
+    footer_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_default: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

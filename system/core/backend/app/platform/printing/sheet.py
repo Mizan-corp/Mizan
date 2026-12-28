@@ -194,19 +194,22 @@ class Shop:
 LOGO_PX = (740, 180)  # its largest place on the sheet, 62 × 15 mm, at the 300 dots an inch of a printer
 
 
-def _printed(data: bytes) -> str:
-    """An image as a data: address, no larger than it prints."""
-    from PIL import Image
+def _printed(data: bytes, black: bool) -> str:
+    """An image as a data: address, no larger than it prints. `black`: for a head that prints black or
+    nothing, on white and as dark as it gets."""
+    from PIL import Image, ImageOps
 
     out = BytesIO()
     with Image.open(BytesIO(data)) as img:
         img = img.convert("RGBA")
         img.thumbnail(LOGO_PX)
+        if black:
+            img = ImageOps.autocontrast(Image.alpha_composite(Image.new("RGBA", img.size, "white"), img).convert("L"))
         img.save(out, "PNG", optimize=True)
     return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
 
 
-async def _logo(db: AsyncSession, url) -> str:
+async def _logo(db: AsyncSession, url, black: bool = False) -> str:
     """The logo the shop uploaded, inside the page itself: a PDF reads no address of the shop's files.
     Any other is only an https address or one of the app's own paths: no file:, data: or javascript:."""
     from app.framework import files
@@ -217,13 +220,14 @@ async def _logo(db: AsyncSession, url) -> str:
     if await db.scalar(select(files.WorkspaceFile.id).where(files.WorkspaceFile.url == url, files.WorkspaceFile.kind == "logo").limit(1)):
         try:
             if data := await files.read_public(db, url):
-                return await asyncio.to_thread(_printed, data)
+                return await asyncio.to_thread(_printed, data, black)
         except Exception:  # a logo that can't be read never stops a document
             logger.warning("could not read the logo for a document", exc_info=True)
     return url
 
 
-async def shop_on_paper(db: AsyncSession, lang: str) -> Shop:
+async def shop_on_paper(db: AsyncSession, lang: str, *, black: bool = False) -> Shop:
+    """The shop from its settings. `black`: for a receipt printer, which has no colours."""
     from app.platform.printing.routes import get_settings
     from app.platform.tenancy.context import bound_tenant_id
     from app.platform.tenancy.models import Tenant
@@ -237,11 +241,11 @@ async def shop_on_paper(db: AsyncSession, lang: str) -> Shop:
         color = await print_color(db, tenant)
     contacts = s.get("contact_phones") if isinstance(s.get("contact_phones"), list) else []
     return Shop(
-        lang=lang, name=str(s.get(f"company_name_{lang}") or s.get("store_name") or "").strip(), logo=await _logo(db, s.get("logo_url")),
+        lang=lang, name=str(s.get(f"company_name_{lang}") or s.get("store_name") or "").strip(), logo=await _logo(db, s.get("logo_url"), black),
         phone=str(s.get("store_phone") or ""), address=str((lang == "en" and profile.get("address_en")) or s.get("store_address") or ""),
         contacts=tuple((str(c.get("name") or ""), str(c["phone"])) for c in contacts if isinstance(c, dict) and c.get("phone")),
         tax_number=format_tax_number(s.get("tax_number")) if s.get("tax_number") else "", currency=s.get("currency") or None,
-        color=on_paper(color))
+        color=INK if black else on_paper(color))
 
 
 # ── The parts ─────────────────────────────────────────────────────────────────
@@ -296,13 +300,17 @@ def lines(items: list[Line], lang: str, *, price: str = "") -> Html:
     return Html(f'<table class="lines"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>')
 
 
+def currency(shop: Shop) -> str:
+    """«ج.م», beside a total."""
+    return money.format(0, shop.lang, shop.currency).partition(" ")[2]
+
+
 def sums(shop: Shop, rows, label: str, total, after=(), notes: str = "") -> Html:
     """The total in words, and the rows that make it: (label, amount) before it and after it, the last
     ones (label, amount, True) for what is still owed."""
     said = in_words(total, shop.lang, shop.currency)
-    currency = money.format(0, shop.lang, shop.currency).partition(" ")[2]
     table = [f"<tr><td>{h(name)}</td><td>{amount(value)}</td></tr>" for name, value in rows]
-    table.append(f'<tr class="grand"><td>{h(label)}</td><td>{amount(total)} <small>{h(currency)}</small></td></tr>')
+    table.append(f'<tr class="grand"><td>{h(label)}</td><td>{amount(total)} <small>{h(currency(shop))}</small></td></tr>')
     table += [f'<tr class="{"owed" if rest else "paid"}"><td>{h(name)}</td><td>{amount(value)}</td></tr>' for name, value, *rest in after]
     return Html(f'<section class="sum"><div class="words"><p>{h(said)}</p>'
                 + (f"<p>{h(WORDS[shop.lang]['notes'])}: {h(notes)}</p>" if notes else "") + f'</div><table>{"".join(table)}</table></section>')

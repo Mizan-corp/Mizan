@@ -1,4 +1,4 @@
-"""The till's receipt (/print/receipt): the roll's width from the printer settings, a sale and its return,
+"""The till's receipt (/sales/{id}/receipt): the roll's width from the printer settings, a sale and its return,
 in Arabic and English. The page a browser really prints is measured in e2e/browser/test_receipt.py."""
 import os
 import re
@@ -70,7 +70,7 @@ async def test_the_page_is_as_wide_as_the_roll_in_the_printer_settings():
     env = await _till()
     async with _client() as c:
         async def page(doc: str) -> str:
-            r = await c.get(f"/print/receipt/{env[doc]}", params={"token": env["print"]})
+            r = await c.get(f"/sales/{env[doc]}/receipt", params={"token": env["print"]})
             assert r.status_code == 200, r.text[:300]
             return r.text
 
@@ -80,8 +80,8 @@ async def test_the_page_is_as_wide_as_the_roll_in_the_printer_settings():
             for doc in ("sale", "return"):
                 html = await page(doc)
                 assert re.findall(r"size:(\d+)mm", html) == [str(mm), str(mm)], (width, doc)  # before and after it measures itself
-                assert f"body {{ width: {printed}mm" in html  # what the print head reaches
-                assert "A4" not in html and "window.print()" in html
+                assert f"body{{width:{printed}mm" in html  # what the print head reaches
+                assert "size:A4" not in html and "window.print()" in html
         assert (await c.put("/modules/pos_hardware/config", headers=env["headers"], json={"paper_width": "A4"})).status_code == 422
 
 
@@ -89,28 +89,25 @@ async def test_a_sale_and_its_return_in_arabic_and_english():
     env = await _till()
     async with _client() as c:
         async def read(doc: str, lang: str) -> str:
-            r = await c.get(f"/print/receipt/{env[doc]}", params={"token": env["print"], "lang": lang})
+            r = await c.get(f"/sales/{env[doc]}/receipt", params={"token": env["print"], "lang": lang})
             assert r.status_code == 200 and f'lang="{lang}" dir="{"rtl" if lang == "ar" else "ltr"}"' in r.text
             assert "زيت &lt;b&gt;{{ grand_total }}&lt;/b&gt;" in r.text, "a product's name is text"
             return words(r.text)
 
         ar, en = await read("sale", "ar"), await read("sale", "en")
         ret_ar, ret_en = await read("return", "ar"), await read("return", "en")
-    for said in ("محل النور", "هاتف: 01000000000", "إيصال بيع", "الرقم INV-7", "التاريخ 28/12/2026 12:34 ص", "الكاشير منى",
-                 "أرز 1.25 كجم 40.00 50.00", "3 30.00 75.00 خصم -15.00", "المجموع 125.00", "خصم الفاتورة -5.00",
-                 "الإجمالي 120 ج.م", "نقدي 100.00", "محفظة (محفظة الدرج) 20.00"):
+    for said in ("محل النور 01000000000", "فاتورة INV-7 28/12/2026، 12:34 ص · منى", "أرز 1.25 كجم × 40.00 50.00", "3 × 30.00 · خصم 15.00 75.00",
+                 "قبل الخصم 140.00 الخصم −20.00 الإجمالي 120.00 ج.م كاش 100.00", "محفظة الدرج 20.00"):
         assert said in ar, said
-    for said in ("Al Nour", "Phone: 01000000000", "Sales receipt", "No. INV-7", "Date 28/12/2026 12:34 AM", "Cashier منى",
-                 "Rice 1.25 كجم 40.00 50.00", "3 30.00 75.00 Discount -15.00", "Subtotal 125.00", "Invoice discount -5.00",
-                 "Total 120 EGP", "Cash 100.00", "Wallet (محفظة الدرج) 20.00"):
+    for said in ("Al Nour 01000000000", "Receipt INV-7 28/12/2026, 12:34 AM · منى", "Rice 1.25 كجم × 40.00 50.00", "3 × 30.00 · less 15.00 75.00",
+                 "Before discount 140.00 Discount −20.00 Total 120.00 EGP Cash 100.00", "محفظة الدرج 20.00"):
         assert said in en, said
-    for said in ("إيصال مرتجع", "الرقم RET-7", "الفاتورة الأصلية INV-7", "28/12/2026 10:05 ص", "أرز 1.25 كجم 40.00 50.00",
-                 "إجمالي المرتجع 120 ج.م", "رُدّ نقدًا 100.00", "رُدّ إلى المحفظة (محفظة الدرج) 20.00"):
+    for said in ("مرتجع RET-7 28/12/2026، 10:05 ص", "من فاتورة INV-7", "أرز 1.25 كجم × 40.00 50.00", "إجمالي المرتجع 120.00 ج.م", "اترد كاش 100.00",
+                 "اترد على محفظة الدرج 20.00"):
         assert said in ret_ar, said
-    for said in ("Return receipt", "Original invoice INV-7", "Refund total 120 EGP", "Refunded in cash 100.00",
-                 "Refunded to the wallet (محفظة الدرج) 20.00"):
+    for said in ("Return RET-7", "From invoice INV-7", "Refund total 120.00 EGP", "Refunded in cash 100.00", "Refunded to محفظة الدرج 20.00"):
         assert said in ret_en, said
-    assert "ترد وتستبدل" not in ar and "Goods can be returned" not in en, "words the shop never saved"
+    assert "ترد وتستبدل" not in ar + ret_ar and "Goods can be returned" not in en, "words the shop never saved"
     # Mizan's receipt isn't registered with the tax authority: no code that looks as if it were.
     assert "QR" not in ar + en and "ضريب" not in ar and "VAT" not in en
 
@@ -129,9 +126,8 @@ async def test_piastres_let_go_have_a_line_of_their_own():
             return words(r.text)
 
         ar, en, page = await read("receipt", lang="ar"), await read("receipt", lang="en"), await read("sale")
-    for said in ("المجموع 50.00", "خصم الفاتورة -5.00", "خصم تقريب -0.75", "الإجمالي 44.25 ج.م", "نقدي 44.25"):
-        assert said in ar, said
-    assert "Invoice discount -5.00 Rounded off -0.75" in en
+    assert "قبل الخصم 50.00 الخصم −5.00 خصم تقريب −0.75 الإجمالي 44.25 ج.م" in ar and "كاش 44.25" in ar
+    assert "Before discount 50.00 Discount −5.00 Rounded off −0.75 Total 44.25 EGP" in en
     assert "خصم على الفاتورة −5.00 خصم تقريب −0.75" in page and "44.25" in page
 
 
@@ -139,19 +135,26 @@ async def test_vat_credit_and_a_cancelled_sale_say_so():
     env = await _till()
     await _sql(env, "UPDATE sale_items SET tax_code = 'standard', tax_rate = 14, tax_amount = 7 WHERE tenant_id = :t AND sale_id = :id",
                t=env["tenant_id"], id=env["sale"])
-    await _sql(env, "UPDATE sales SET tax_amount = 14, status = 'cancelled' WHERE id = :id", id=env["sale"])
+    await _sql(env, "UPDATE sales SET tax_amount = 14, paid_amount = 100, returns_total = 0 WHERE id = :id", id=env["sale"])
     await _sql(env, "UPDATE sale_payments SET method = 'credit', wallet_id = NULL WHERE tenant_id = :t AND sale_id = :id AND method = 'wallet'",
                t=env["tenant_id"], id=env["sale"])
     await _sql(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (:id, :t, 'tax_number', '123456789')", id=uuid.uuid4(), t=env["tenant_id"])
     async with _client() as c:
-        page = words((await c.get(f"/print/receipt/{env['sale']}", params={"token": env["print"], "lang": "en"})).text)
-    for said in ("Tax invoice CANCELLED", "Tax registration no.: 123-456-789", "Before VAT 106.00", "VAT 14.00", "Total 120 EGP", "On account 20.00"):
-        assert said in page, said
+        async def read() -> str:
+            return words((await c.get(f"/sales/{env['sale']}/receipt", params={"token": env["print"], "lang": "en"})).text)
+
+        page = await read()
+        for said in ("Tax invoice INV-7", "Tax registration no. 123-456-789", "Before VAT 106.00 VAT 14% 14.00 Total 120.00 EGP Cash 100.00 Still owed 20.00"):
+            assert said in page, said
+        await _sql(env, "UPDATE sales SET status = 'cancelled' WHERE id = :id", id=env["sale"])
+        page = await read()
+        assert "CANCELLED" in page and "Cash" not in page and "owed" not in page
+        assert (await c.get(f"/print/receipt/{env['sale']}", params={"token": env["print"], "lang": "en"})).status_code == 200, "its old address"
 
 
 async def test_a_receipt_needs_the_sales_permission_and_its_branch():
     env, other = await _till(), await _scenario()
-    path = f"/print/receipt/{env['sale']}"
+    path = f"/sales/{env['sale']}/receipt"
     async with _client() as c:
         cashier = _token(env["users"]["cashier"], env["tenant_id"], scope="print")  # works in the other branch
         stranger = _token(other["users"]["manager"], other["tenant_id"], scope="print")
@@ -170,5 +173,20 @@ async def test_the_settings_preview_is_the_receipt_before_it_is_saved():
         saved = (await c.get("/modules/pos_hardware/config", headers=env["headers"])).json()
     html, said = r.json()["html"], words(r.json()["html"])
     assert "size:58mm" in html and "<script" not in html, "the settings screen sizes and prints it"
-    assert "SAMPLE, not a receipt" in said and "Al Nour Phone" in said and "Open till 11 &lt;PM&gt;" in html
+    assert "SAMPLE, not a receipt" in said and "Al Nour 01000000000" in said and "Open till 11 &lt;PM&gt;" in html
     assert saved["paper_width"] == "80mm", "a preview saves nothing"
+
+
+async def test_a_quotation_says_how_to_confirm_it_and_the_bars_fit_the_roll():
+    from app.platform.printing import receipt, sheet
+
+    env = await _till()
+    await _sql(env, "UPDATE sales SET status = 'quotation' WHERE id = :id", id=env["sale"])
+    async with _client() as c:
+        page = words((await c.get(f"/sales/{env['sale']}/receipt", params={"token": env["print"]})).text)
+    assert "عرض سعر INV-7" in page and "كلمنا على 01000000000 وقول رقم العرض" in page and "كاش" not in page
+    # 145 modules: three dots of the head each on 80 mm, two on 58; a number too long for the roll prints without bars.
+    assert "width:54.375mm" in receipt.foot("", "INV-000214", "80mm") and "width:36.25mm" in receipt.foot("", "INV-000214", "58mm")
+    assert "<svg" not in receipt.foot("", "INV-2026-BRANCH-000214", "58mm")
+    one = receipt.items([sheet.Line(name="ماوس <b>", qty=1, price=245)], "ar")
+    assert words("<body" + one) == "ماوس &lt;b&gt; 245.00", "one piece at its own price is one line"

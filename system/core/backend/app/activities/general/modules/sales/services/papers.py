@@ -1,0 +1,208 @@
+"""What a sale's papers say, read once: the A4 document (invoices.py) and the till's receipt (receipts.py) lay
+out the same figures in the same words, so the two can't disagree.
+
+Everything is what was stored with the sale: VAT and what is owed are never worked out again."""
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import NotFoundError
+from app.platform.printing import sheet
+from app.platform.printing.sheet import Html, Line, dec, h
+from app.platform.tenancy.context import bound_tenant_id
+
+WORDS = {
+    "ar": {
+        "invoice": "فاتورة", "tax_invoice": "فاتورة ضريبية", "quotation": "عرض سعر", "return": "مرتجع",
+        "cancelled": "ملغاة", "draft": "مسودة", "to": "إلى", "for": "مقدم إلى", "from": "من", "walk_in": "عميل نقدي",
+        "payment": "الدفع", "paid_in_full": "مدفوعة بالكامل", "still": "باقي", "original": "من فاتورة",
+        "subtotal": "المجموع", "line_discounts": "خصم على الأصناف", "discount": "خصم على الفاتورة", "rounding": "خصم تقريب",
+        "delivery": "التوصيل", "net": "الإجمالي قبل الضريبة", "vat": "ضريبة القيمة المضافة", "total": "الإجمالي",
+        "paid_later": "اتدفع بعد كده", "returned": "مرتجع", "owed": "الباقي", "refund": "إجمالي المرتجع",
+        "confirm": "عشان تأكد الطلب", "call": "كلمنا على {phone} وقول رقم العرض.",
+        "money_back": "استلمت المبلغ", "sign": "توقيع العميل", "yes": "نعم", "exempt": "معفى من الضريبة", "rate": "ضريبة {rate}",
+        "paid": {"cash": "مدفوع كاش", "wallet": "مدفوع على محفظة", "into": "مدفوع على {wallet}", "bank": "مدفوع بتحويل بنكي", "cheque": "مدفوع بشيك",
+                 "cod": "الدفع عند الاستلام"},
+        "how": {"cash": "كاش", "wallet": "محفظة", "into": "{wallet}", "bank": "تحويل بنكي", "cheque": "شيك", "cod": "عند الاستلام"},
+        "owed_by": "باقي على {customer}", "customer": "العميل", "receipt": "فاتورة", "sample": "نموذج، مش إيصال", "gross": "قبل الخصم", "less": "الخصم",
+        "refunded": {"cash": "اترد كاش", "wallet": "اترد على المحفظة", "into": "اترد على {wallet}", "credit": "اتخصم من حساب العميل", "bank": "اترد بتحويل بنكي",
+                     "cheque": "اترد بشيك", "cod": "اتخصم من المطلوب عند الاستلام"},
+    },
+    "en": {
+        "invoice": "Invoice", "tax_invoice": "Tax invoice", "quotation": "Quotation", "return": "Return",
+        "cancelled": "CANCELLED", "draft": "DRAFT", "to": "To", "for": "For", "from": "From", "walk_in": "Walk-in customer",
+        "payment": "Payment", "paid_in_full": "Paid in full", "still": "Still owed", "original": "From invoice",
+        "subtotal": "Subtotal", "line_discounts": "Line discounts", "discount": "Invoice discount", "rounding": "Rounded off",
+        "delivery": "Delivery", "net": "Before VAT", "vat": "VAT", "total": "Total",
+        "paid_later": "Paid later", "returned": "Returned", "owed": "Still owed", "refund": "Refund total",
+        "confirm": "To confirm", "call": "Call {phone} with the quotation number.",
+        "money_back": "Refund received", "sign": "Customer’s signature", "yes": "Yes", "exempt": "VAT exempt", "rate": "VAT {rate}",
+        "paid": {"cash": "Paid in cash", "wallet": "Paid to a wallet", "into": "Paid to {wallet}", "bank": "Paid by bank transfer", "cheque": "Paid by cheque",
+                 "cod": "Payment on delivery"},
+        "how": {"cash": "Cash", "wallet": "Wallet", "into": "{wallet}", "bank": "Bank transfer", "cheque": "Cheque", "cod": "On delivery"},
+        "owed_by": "Owed by {customer}", "customer": "Customer", "receipt": "Receipt", "sample": "SAMPLE, not a receipt", "gross": "Before discount", "less": "Discount",
+        "refunded": {"cash": "Refunded in cash", "wallet": "Refunded to the wallet", "into": "Refunded to {wallet}", "credit": "Taken off the account",
+                     "bank": "Refunded by bank transfer", "cheque": "Refunded by cheque", "cod": "Taken off what is due on delivery"},
+    },
+}
+NONE = Decimal("0")
+
+
+@dataclass(frozen=True)
+class Paper:
+    """A sale as its papers tell it, in one language."""
+    lang: str
+    kind: str                    # invoice, tax_invoice, quotation or return: a word of WORDS
+    number: str
+    at: object
+    seller: str = ""
+    branch: str = ""
+    void: str = ""               # why it doesn't count: cancelled, draft, sample
+    customer: str = ""
+    phone: str = ""
+    address: str = ""
+    details: Html = Html("")     # the fields the workspace added to a sale
+    notes: str = ""
+    original: str = ""           # the invoice a return is of
+    lines: list[Line] = field(default_factory=list)
+    before: Decimal = NONE       # the lines at their full price
+    line_less: Decimal = NONE    # taken off the lines
+    less: Decimal = NONE         # taken off the invoice, its rounding apart
+    rounding: Decimal = NONE
+    delivery: Decimal = NONE
+    total: Decimal = NONE
+    tax: Decimal | None = None   # None when it was sold without VAT
+    rate: str = ""               # «14%» when the whole sale has one
+    ways: list[tuple] = field(default_factory=list)  # (method, amount, wallet): as it was paid at the time, or given back
+    later: Decimal = NONE        # paid since
+    back: Decimal = NONE         # returned since
+    owed: Decimal = NONE
+
+    @property
+    def w(self) -> dict:
+        return WORDS[self.lang]
+
+
+async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict], list[tuple]]:
+    """The sale, its lines and its payments [(method, amount, wallet)]."""
+    ids = {"tid": bound_tenant_id(), "id": sale_id}
+    sale = (await db.execute(text("""
+        SELECT sa.*, COALESCE(c.name, so.customer_name) AS customer_name, COALESCE(c.phone, so.customer_phone) AS customer_phone,
+               COALESCE(c.address, so.delivery_address) AS customer_address, w.name AS branch,
+               COALESCE(cashier.full_name, u.full_name) AS seller, o.invoice_number AS original
+        FROM sales sa
+        LEFT JOIN sales o ON o.id = sa.return_of
+        LEFT JOIN customers c ON c.id = sa.customer_id
+        LEFT JOIN storefront_orders so ON so.id = COALESCE(sa.order_id, o.order_id)
+        LEFT JOIN warehouses w ON w.id = sa.warehouse_id
+        LEFT JOIN users u ON u.id = sa.created_by
+        LEFT JOIN users cashier ON cashier.id = sa.cashier_id
+        WHERE sa.tenant_id = :tid AND sa.id = :id"""), ids)).mappings().first()
+    if not sale:
+        raise NotFoundError("الفاتورة غير موجودة")
+    items = (await db.execute(text("""
+        SELECT si.*, p.name, p.name_en, p.unit FROM sale_items si JOIN products p ON p.id = si.product_id
+        WHERE si.tenant_id = :tid AND si.sale_id = :id ORDER BY si.id"""), ids)).mappings().all()
+    paid = (await db.execute(text("""
+        SELECT p.method, SUM(p.amount) AS amount, w.name AS wallet
+        FROM sale_payments p LEFT JOIN payment_wallets w ON w.id = p.wallet_id
+        WHERE p.tenant_id = :tid AND p.sale_id = :id AND p.amount > 0 GROUP BY p.method, w.name ORDER BY p.method"""), ids)).all()
+    return dict(sale), [dict(i) for i in items], [(p.method, dec(p.amount), p.wallet) for p in paid]
+
+
+async def _fields(db: AsyncSession, lang: str) -> tuple[list[dict], list[dict]]:
+    """The workspace's fields of a sale's line and of a sale (ADR-006 phase 4), named in `lang`."""
+    from app.framework.fields import fields_for
+    from app.framework.hooks import workspace_activity
+
+    activity = await workspace_activity(db)
+
+    def named(fields) -> list[dict]:
+        return [{**f, "label": (lang == "en" and f.get("label_en")) or f.get("label") or f["key"]} for f in fields]
+
+    return named(await fields_for(db, "sale_line", activity)), named(await fields_for(db, "sale", activity))
+
+
+def _extra(values, fields: list[dict], lang: str) -> Html:
+    """«تشغيلة: B1 · صلاحية: 30 يوليو 2027»: a record's own fields that were filled in."""
+    values = json.loads(values or "{}") if isinstance(values, str) else values or {}
+    said = []
+    for f in fields:
+        value = values.get(f["key"])
+        if value not in (None, "", False):
+            shown = WORDS[lang]["yes"] if value is True else sheet.day(value, lang) if f.get("type") == "date" else value
+            said.append(f"{h(f['label'])}: <bdi>{h(shown)}</bdi>")
+    return Html(" · ".join(said))
+
+
+def _rate(item: dict, w: dict) -> str:
+    if item["tax_code"] == "exempt":
+        return w["exempt"]
+    return w["rate"].format(rate=f"{dec(item['tax_rate']).normalize():f}%")
+
+
+def _original(sale: dict) -> str:
+    """The number of the invoice a return is of. Before returns were documents of their own (ADR-014 D4)
+    it was in the notes, or the invoice itself was marked returned."""
+    said = str(sale.get("notes") or "").partition("مرتجع جزئي من")[2].split(",")[0].strip()
+    return sale["original"] or said or sale["invoice_number"]
+
+
+def way(words: dict, method: str, wallet: str | None) -> str:
+    """How money moved: by the wallet's own name, when it has one."""
+    return words["into"].format(wallet=wallet) if wallet else words.get(method, method)
+
+
+def _notes(sale: dict) -> str:
+    """What someone wrote on it. The line every return is given names its invoice, which stands at the top."""
+    return re.sub(r"^مرتجع (كامل|جزئي) من \S+[\s,،]*", "", sale["notes"] or "") if sale["status"] == "returned" else sale["notes"] or ""
+
+
+async def read(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> Paper:
+    lang = "en" if lang == "en" else "ar"
+    w = WORDS[lang]
+    sale, items, payments = await _read(db, sale_id)
+    line_fields, sale_fields = await _fields(db, lang)
+    status, returned = sale["status"], sale["status"] == "returned"
+    taxed = any(i["tax_code"] for i in items)
+    rates = {_rate(i, w) for i in items if i["tax_code"]}
+    each = len(rates) > 1 or not dec(sale["tax_amount"])  # one rate stands beside the VAT itself; others, on their lines
+    lines = [Line(name=(lang == "en" and i["name_en"]) or i["name"], qty=i["qty"], price=i["unit_price"], unit=i["unit"], less=i["discount"],
+                  note=Html(" · ".join(x for x in (_extra(i["extra"], line_fields, lang), h(_rate(i, w)) if each and i["tax_code"] else "") if x)))
+             for i in items]
+    total = dec(sale["net_total"])
+    before, off = sum((dec(i.qty) * dec(i.price) for i in lines), NONE), sum((dec(i.less) for i in lines), NONE)
+    if returned and not sale["return_of"]:
+        total = before - off  # an invoice marked returned: its net total is what was left of it
+    rounding = dec(sale.get("rounding_amount"))
+    ways, later, back, owed = payments if returned else [], NONE, NONE, NONE
+    if status == "confirmed":
+        ways = [p for p in payments if p[0] != "credit"]
+        paid, back = dec(sale["paid_amount"]), dec(sale["returns_total"])
+        if sale["is_credit"] or len(ways) < len(payments):
+            owed = max(NONE, total - back - paid)
+        if payments:
+            later = max(NONE, paid - sum((value for _, value, _ in ways), NONE))
+        elif not sale["is_credit"]:
+            ways = [(sale["payment_method"] or "cash", total, None)]  # from before the payment lines were kept
+    return Paper(
+        lang=lang, kind={"quotation": "quotation", "returned": "return"}.get(status) or ("tax_invoice" if taxed else "invoice"),
+        number=sale["invoice_number"], at=sale["created_at"], seller=sale["seller"] or "", branch=sale["branch"] or "",
+        void=status if status in ("cancelled", "draft") else "", customer=sale["customer_name"] or "", phone=sale["customer_phone"] or "",
+        address=sale["customer_address"] or "", details=_extra(sale["extra"], sale_fields, lang), notes=_notes(sale),
+        original=_original(sale) if returned else "", lines=lines, before=before, line_less=off, less=dec(sale["discount_amount"]) - rounding,
+        rounding=rounding, delivery=dec(sale["delivery_fee"]), total=total, tax=dec(sale["tax_amount"]) if taxed else None,
+        rate="" if each or not taxed else next(iter(rates)).rpartition(" ")[2],
+        ways=ways, later=later, back=back, owed=owed)
+
+
+def quotation_words(paper: Paper, shop: sheet.Shop) -> tuple[str, Html] | None:
+    """How to say yes to a quotation: (the heading, the words). None for a shop without a phone."""
+    return (paper.w["confirm"], Html(h(paper.w["call"]).format(phone=sheet.code(shop.phone)))) if shop.phone else None
