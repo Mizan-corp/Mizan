@@ -51,17 +51,22 @@ class CreateDrugRequest(BaseModel):
 
 
 @router.get("/summary")
-async def summary(db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory", "pos"))):
-    row = (await db.execute(text("""
+async def summary(db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
+    """The page's counts; batches and prescriptions of the branches its lists show the user."""
+    params = {"tid": bound_tenant_id()}
+    scope = await readable(db, user)
+    lots, sold = scope.sql("warehouse_id", params), scope.sql("s.warehouse_id", params)
+    row = (await db.execute(text(f"""
         SELECT
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND extra ? 'scientific_name') AS drugs,
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND (extra->>'requires_prescription')::boolean) AS prescription_only,
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND (extra->>'is_controlled')::boolean) AS controlled,
-          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date < CURRENT_DATE) AS expired_batches,
+          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date < CURRENT_DATE{lots}) AS expired_batches,
           (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date >= CURRENT_DATE
-                AND expiry_date <= CURRENT_DATE + 90) AS expiring_batches,
-          (SELECT count(*) FROM pharmacy_prescriptions WHERE tenant_id = :tid AND dispensed_at >= CURRENT_DATE) AS prescriptions_today
-    """), {"tid": bound_tenant_id()})).mappings().one()
+                AND expiry_date <= CURRENT_DATE + 90{lots}) AS expiring_batches,
+          (SELECT count(*) FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
+                WHERE rx.tenant_id = :tid AND rx.dispensed_at >= CURRENT_DATE AND (rx.sale_id IS NULL OR (true{sold}))) AS prescriptions_today
+    """), params)).mappings().one()
     return dict(row)
 
 

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, Printer , FileDown } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
+import { BranchNote } from "@app/components/BranchNote";
 import { printDocument } from "@app/lib/documents";
 import { dateTime } from "@/lib/format";
 import {Card, Empty, ErrorBox, Input, Select} from "@/components/ui";
@@ -36,7 +37,10 @@ export default function ArchivePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">الأرشيف</h1>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">الأرشيف</h1>
+        <BranchNote />
+      </div>
       <Card className="flex flex-wrap gap-3 p-3">
         <Select className="w-auto" value={docType} onChange={(e) => setDocType(e.target.value)}>
           {TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}

@@ -1,0 +1,195 @@
+"""Every address that reaches a branch's records keeps to the branches its user reads or works in.
+
+The rule is app/platform/permissions/branches.py. This follows each route through the functions it names
+(the source, nothing runs) to the SQL and models they read: a route that reaches a table with a
+`warehouse_id` and never the rule fails here. One that is right without it goes in OPEN with the reason.
+A table with a `warehouse_id` is watched from the day its model is written; COMPANY has the ones anyone may read.
+
+It can't see a rule asked about the wrong record: test_branch_limits.py asks each address as a user of
+another branch.
+"""
+import ast
+import re
+from functools import cached_property
+from pathlib import Path
+
+import main  # noqa: F401  (loads every model)
+from app.db.base import Base
+
+BACKEND = Path(__file__).resolve().parents[4] / "system" / "core" / "backend"
+RULE = {"readable", "must_read", "must_change", "verify_warehouse_access"}
+METHODS = {"get", "post", "put", "patch", "delete"}
+
+# Tables with a branch that any branch may read, and why.
+COMPANY = {
+    "stock_balances": "what each branch has is no secret: a transfer or a sale from another branch starts there",
+    "warehouse_product_status": "the same: which branch sells a product",
+    "user_warehouses": "who works where; written by whoever may (platform/permissions/rights.py)",
+}
+# Records that reach their branch through another row.
+THROUGH = {"archived_documents"}
+
+FINANCE = "`finance` keeps the whole company's expenses, whichever branch they are for"
+BOOKS = "the company's books, not one entry: which months and years have entries, are open or closed"
+CUSTOMERS = "a customer is the company's: every branch reads what they owe and takes their payment"
+PAYROLL = "payroll is the company's: its expense names no branch"
+WEBSITE = "website orders name no branch; stock leaves the one the user works in (_stock_warehouse_id)"
+COUNT = "how many invoices the company's plan has left this month: a number"
+# "file:function" -> why it is right without the rule.
+OPEN = {
+    "accounting/router.py:get_settings": BOOKS,
+    "accounting/router.py:update_settings": BOOKS,
+    "accounting/router.py:list_periods": BOOKS,
+    "accounting/router.py:post_opening": BOOKS,
+    "accounting/router.py:year_end": BOOKS,
+    "accounting/router.py:year_end_reverse": BOOKS,
+    "finance/routes/periods.py:list_periods": BOOKS,
+    "finance/routes/periods.py:reopen_period": BOOKS,
+    "contacts/routes/parties.py:customer_ledger": CUSTOMERS,
+    "contacts/routes/parties.py:customer_open_invoices": CUSTOMERS,
+    "contacts/routes/parties.py:add_payment": CUSTOMERS,
+    "contacts/routes/parties.py:set_customer_balance": CUSTOMERS,
+    "contacts/routes/parties.py:delete_customer": "only whether the customer has invoices",
+    "finance/routes/expenses.py:list_vendors": FINANCE,
+    "finance/routes/expenses.py:cancel_expense": FINANCE,
+    "finance/routes/expenses.py:delete_expense": FINANCE,
+    "finance/routes/finance.py:delete_category": FINANCE,
+    "hr/routes/hr.py:approve_payroll_period": PAYROLL,
+    "hr/routes/hr.py:pay_payroll_period": PAYROLL,
+    "hr/routes/hr.py:reopen_payroll_period": PAYROLL,
+    "inventory/routes/products.py:update_product": "a product and its cost are the company's: a first cost reaches its movements",
+    "inventory/routes/stock.py:update_warehouse": "a branch is stopped by `settings`, and not while a drawer is open in it",
+    "purchases/routes/suppliers.py:delete_supplier": "only whether the supplier has orders",
+    "sales/routes/sales.py:update_sale_item_qty": "always refused",
+    "sales/routes/sales.py:delete_sale_item": "always refused",
+    "healthcare_clinic/router.py:pay_invoice": "the clinic's invoices name no branch; the money goes into the user's own drawer",
+    "healthcare_clinic/router.py:dispense_prescription": "the clinic's prescriptions name no branch",
+    "community/ext_api.py:sales": "an installed app, with a key of its own and the permissions the owner gave it: no user",
+    "billing/router.py:get_my_subscription": COUNT,
+    "notifications/router.py:generate_system_alerts": COUNT,
+    "site/orders.py:update_order_status": WEBSITE,
+}
+
+
+def _tables() -> set[str]:
+    named = {t.name for t in Base.metadata.tables.values() if "warehouse_id" in t.c}
+    assert COMPANY.keys() <= named, "a table in COMPANY no longer has a branch"
+    return (named - COMPANY.keys()) | THROUGH
+
+
+class Source:
+    """The functions of the backend, what each names and which tables it reads."""
+
+    def __init__(self, files: dict[str, str], tables: set[str]):
+        self.sql = re.compile(rf"\b(?:FROM|JOIN|UPDATE|INTO)\s+(?:ONLY\s+)?(?:public\.)?({'|'.join(sorted(tables))})\b", re.I)
+        self.packages = {n.removesuffix(".__init__") for n in files if n.endswith(".__init__")}
+        self.trees = {n.removesuffix(".__init__"): ast.parse(text) for n, text in files.items()}
+        self.models, self.functions = {}, {}
+        for module, tree in self.trees.items():
+            for x in tree.body:
+                if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self.functions[module, x.name] = x
+                elif isinstance(x, ast.ClassDef):
+                    for y in x.body:
+                        if isinstance(y, ast.Assign) and ast.unparse(y.targets[0]) == "__tablename__" and ast.literal_eval(y.value) in tables:
+                            self.models[module, x.name] = ast.literal_eval(y.value)
+
+    @cached_property
+    def imports(self) -> dict[str, dict[str, tuple[str, str | None]]]:
+        out = {}
+        for module, tree in self.trees.items():
+            names = out[module] = {}
+            for x in ast.walk(tree):
+                if isinstance(x, ast.ImportFrom):
+                    parts = module.split(".")
+                    above = parts[:len(parts) - x.level + (module in self.packages)] if x.level else []
+                    source = ".".join([*above, *([x.module] if x.module else [])])
+                    names.update({a.asname or a.name: (source, a.name) for a in x.names})
+                elif isinstance(x, ast.Import):
+                    names.update({a.asname: (a.name, None) for a in x.names if a.asname})
+        return out
+
+    def named(self, module: str, name: str) -> tuple[str, str | None] | None:
+        """(module, name) of what `name` is in `module`; (module, None) for a module."""
+        for _ in range(6):
+            if (module, name) in self.functions or (module, name) in self.models:
+                return module, name
+            source, inner = self.imports.get(module, {}).get(name, (None, None))
+            if source is None:
+                return None
+            if inner is None or f"{source}.{inner}" in self.trees:
+                return (f"{source}.{inner}" if inner else source), None
+            module, name = source, inner
+        return None
+
+    def _read(self, key: tuple[str, str]) -> tuple[set, set, bool]:
+        """(the functions it names, the tables it reads, whether it asks the rule)."""
+        module, function = key[0], self.functions[key]
+        doc, names, tables = ast.get_docstring(function, clean=False), set(), set()
+        for x in ast.walk(function):
+            found = None
+            if isinstance(x, ast.Constant) and isinstance(x.value, str) and x.value != doc:
+                tables |= {t.lower() for t in self.sql.findall(x.value)}
+            elif isinstance(x, ast.Name):
+                found = self.named(module, x.id)
+            elif isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name):
+                holder = self.named(module, x.value.id)
+                found = self.named(holder[0], x.attr) if holder and holder[1] is None else None
+            if found in self.models:
+                tables.add(self.models[found])
+            elif found in self.functions and found != key:
+                names.add(found)
+        return names, tables, any(name in RULE for _, name in names)
+
+    def unlimited(self) -> dict[str, str]:
+        """The routes that reach a branch's records and never the rule: {"file:function": where}."""
+        read, out = {}, {}
+        for route, function in self.functions.items():
+            if not any(isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.func.attr in METHODS for d in function.decorator_list):
+                continue
+            seen, todo, tables, limited = {route}, [route], {}, False
+            while todo:
+                key = todo.pop()
+                if key not in read:
+                    read[key] = self._read(key)
+                names, found, asks = read[key]
+                limited |= asks
+                tables |= {t: key[1] for t in found}
+                todo += names - seen
+                seen |= names
+            if tables and not limited:
+                out[f"{route[0]}:{route[1]}"] = ", ".join(f"{t} in {f}" for t, f in sorted(tables.items()))
+        return out
+
+
+def _backend() -> dict[str, str]:
+    return {".".join(p.relative_to(BACKEND).with_suffix("").parts): p.read_text(encoding="utf-8") for p in sorted(BACKEND.glob("app/**/*.py"))}
+
+
+def test_every_address_that_reaches_a_branchs_records_asks_the_rule():
+    found = Source(_backend(), _tables()).unlimited()
+    open_ = {place.replace(".py", "").replace("/", "."): place for place in OPEN}
+    new = {k: v for k, v in found.items() if not any(f".{k}".endswith(f".{o}") for o in open_)}
+    assert not new, ("these reach a branch's records without readable(), must_read() or must_change() "
+                     "(platform/permissions/branches.py), so a user of another branch reads or changes them:\n"
+                     + "\n".join(f"  {k}: {v}" for k, v in new.items()))
+    gone = [place for o, place in open_.items() if not any(f".{k}".endswith(f".{o}") for k in found)]
+    assert not gone, f"no longer needed in OPEN: {gone}"
+
+
+def test_it_follows_a_route_to_what_it_reads():
+    files = {
+        "app.rule": "async def readable(): ...",
+        "app.models": "class Sale:\n    __tablename__ = 'sales'",
+        "app.service": "from app.models import Sale\nasync def total(db):\n    return select(Sale.total)\n"
+                       "async def lines(db):\n    '''The lines FROM sales.'''\n    return text('SELECT 1 FROM sale_items')",
+        "app.pages.__init__": "from app.rule import readable\nasync def guard():\n    await readable()",
+        "app.pages.one": "from . import guard\nfrom app import service as s\nfrom app.service import total as t\n"
+                         "@router.get('/a')\nasync def model(): return await t(db)\n"
+                         "@router.get('/b')\nasync def module(): return await s.total(db)\n"
+                         "@router.get('/c')\nasync def sql():\n    x = 1\n    return text(f'UPDATE sales SET a = {x}')\n"
+                         "@router.get('/d')\nasync def limited():\n    await guard()\n    return await t(db)\n"
+                         "@router.get('/e')\nasync def other(): return await s.lines(db)\n"
+                         "async def helper(): return await t(db)",
+    }
+    assert sorted(Source(files, {"sales"}).unlimited()) == ["app.pages.one:model", "app.pages.one:module", "app.pages.one:sql"]

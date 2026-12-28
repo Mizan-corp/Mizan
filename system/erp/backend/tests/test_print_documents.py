@@ -255,18 +255,18 @@ async def test_each_document_needs_its_permission_and_branch():
         for name, (path, _) in routes.items():
             assert await status(path, "nobody") == 403, name
         # The cashier prints their branch's sales, not someone else's shift, purchases, the archive,
-        # dispatch orders, the stock sheet or another branch's sale; the shift's own cashier prints it.
+        # dispatch orders or the stock sheet; the shift's own cashier prints it. Another branch's sale isn't there for them.
         assert await status(routes["sale"][0], "cashier") == 200
         assert await status(routes["shift"][0], "cashier") == 403
         assert await status(routes["shift"][0], "owner") == 200
-        assert await status(f"/sale/{env['sale2']}", "cashier") == 403
+        assert await status(f"/sale/{env['sale2']}", "cashier") == 404
         for name in ("purchase", "archive", "dispatch", "inventory"):
             assert await status(routes[name][0], "cashier") == 403, name
         # The clerk (reports, branch 1): the stock sheet of their branch, not the other one's; not
         # someone else's shift or hand-over.
         assert await status(routes["inventory"][0], "clerk") == 200
         assert await status(f"/inventory/{env['warehouse2_id']}", "clerk") == 403
-        assert await status(f"/shift/{env['shift2_id']}", "cashier") == 403
+        assert await status(f"/shift/{env['shift2_id']}", "cashier") == 404
         assert await status(routes["handover"][0], "clerk") == 403
         assert await status(routes["handover"][0], "cashier") == 403
         assert await status(routes["handover"][0], "owner") == 200  # a party to it

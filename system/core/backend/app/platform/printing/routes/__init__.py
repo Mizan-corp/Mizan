@@ -5,7 +5,6 @@ checks the permission of its document and the branch it belongs to (`guard`), an
 comes from the workspace (store, customer, supplier, product, user and branch names, notes, document
 numbers) is escaped with `h()`. Errors reach the tab as an Arabic page (`PrintRoute`)."""
 import html
-import uuid
 from datetime import datetime
 from typing import Annotated
 

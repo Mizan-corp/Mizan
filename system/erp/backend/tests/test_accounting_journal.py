@@ -82,8 +82,8 @@ async def test_a_draft_is_saved_edited_and_deleted_and_lists_what_stops_it():
         assert d["balanced"] is False and d["difference"] == 40.0
         assert any("غير متوازن" in p for p in d["problems"])
         r = await c.put(f"/accounting/drafts/{d['id']}", headers=h["accountant"], json={
-            "date": TODAY.isoformat(), "memo": "تسوية", "lines": [_line(capital, debit=60), _line(misc, credit=60)]})
-        assert r.status_code == 200 and r.json()["balanced"] and r.json()["problems"] == []
+            "date": TODAY.isoformat(), "memo": "تسوية رأس المال", "lines": [_line(capital, debit=60), _line(misc, credit=60)]})
+        assert r.status_code == 200 and r.json()["balanced"] and r.json()["problems"] == [] and r.json()["memo"] == "تسوية رأس المال"
         listed = (await c.get("/accounting/drafts", headers=h["accountant"])).json()
         assert [i["id"] for i in listed["items"]] == [d["id"]] and listed["items"][0]["balanced"]
         # Both sides on one line is refused outright; an unknown account too.
