@@ -135,6 +135,7 @@ def test_only_a_change_of_activity_goes_to_everyone():
 def test_the_helper_writes_both_languages():
     import uuid
 
+    from app.framework.settings import counted
     from app.platform.notifications.write import add_notification, count
 
     class Session:
@@ -151,6 +152,8 @@ def test_the_helper_writes_both_languages():
     sent = add_notification(db, tenant_id=tid, title=("عنوان", None), body=("نص", ""))
     assert sent.title_en is None and sent.body_en is None  # sent by hand without English: shown as written
     assert (count(1, "product"), count(3, "product"), count(2, "day")) == ("1 product", "3 products", "2 days")
+    assert [counted(n, "منتج واحد", "منتجان", "منتجات", "منتجًا") for n in (1, 2, 3, 10, 11, 100, 103)] == [
+        "منتج واحد", "منتجان", "3 منتجات", "10 منتجات", "11 منتجًا", "100 منتجًا", "103 منتجات"]
 
 
 def test_notifications_have_nullable_english_columns_from_v170():

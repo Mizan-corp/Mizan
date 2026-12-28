@@ -34,7 +34,8 @@ async def test_the_system_scan_writes_low_stock_in_both_languages():
     assert low["title"] == "تنبيه: أصناف قاربت على النفاد بالمستودع"
     assert low["title_en"] == "Products running low in stock"
     assert "صنف مخزن" in low["body"]
-    assert low["body_en"] == "1 product reached their reorder point or ran out, including: (Stocked item). Please raise a purchase order."
+    assert low["body"].startswith("منتج واحد عند حد إعادة الطلب أو أقل: ")
+    assert low["body_en"] == "1 product at or below the reorder point: \u2068Stocked item\u2069. Please raise a purchase order."
 
 
 async def test_the_alert_after_a_sale_names_products_in_english_or_as_written():
@@ -50,8 +51,8 @@ async def test_the_alert_after_a_sale_names_products_in_english_or_as_written():
     row = (await _rows(env, "SELECT title, title_en, body_en FROM notifications WHERE type = 'low_stock'"))[0]
     assert row.title == "تنبيه: أصناف وصلت لحد إعادة الطلب أو نفدت"
     assert row.title_en == "Products at their reorder point or out of stock"
-    assert row.body_en.startswith("2 products reached their reorder point or ran out: ")
-    assert "Stocked item (in stock: 30)" in row.body_en and "صنف آخر (in stock: 3)" in row.body_en
+    assert row.body_en.startswith("2 products at or below the reorder point: ")
+    assert "\u2068Stocked item\u2069 (in stock: 30)" in row.body_en and "\u2068صنف آخر\u2069 (in stock: 3)" in row.body_en
     assert row.body_en.endswith(". Check the stock and order more.")
 
 

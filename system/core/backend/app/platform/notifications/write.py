@@ -12,6 +12,7 @@ about (tests/test_notification_recipients.py in the ERP).
 """
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import timedelta
 
@@ -21,6 +22,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.notifications.models.notification import Notification
 
 Words = tuple[str, str | None]
+# How long the workspace isn't told the same thing again.
+ALERT_AGAIN_AFTER = timedelta(hours=20)
+_DIRECTION_MARKS = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 
 def add_notification(db: AsyncSession, *, tenant_id: uuid.UUID, title: Words, body: Words, type: str = "system",
@@ -75,6 +79,21 @@ async def claim_alert(db: AsyncSession, tenant_id: uuid.UUID, type: str, within:
     return not await sent()
 
 
+async def told_items(db: AsyncSession, tenant_id: uuid.UUID, type: str) -> set[str]:
+    """The ids the workspace's alerts of this type were about (`data["items"]`) in the last ALERT_AGAIN_AFTER."""
+    return set((await db.execute(text("""
+        SELECT DISTINCT jsonb_array_elements_text(data_json->'items') FROM notifications
+        WHERE tenant_id = :t AND type = :k AND created_at >= now() - CAST(:w AS interval) AND jsonb_typeof(data_json->'items') = 'array'
+    """), {"t": tenant_id, "k": type, "w": ALERT_AGAIN_AFTER})).scalars())
+
+
 def count(n: int, one: str, many: str | None = None) -> str:
-    """"1 product", "3 products": a count in an English notification."""
+    """"1 product", "3 products": a count in an English notification. In an Arabic one: framework/settings.counted."""
     return f"{n} {one if n == 1 else many or one + 's'}"
+
+
+def isolated(value) -> str:
+    """A name, an amount, a code or someone's own words inside a sentence, kept whole in its own direction
+    (a bidi isolate). Without it an Arabic name in an English sentence pulls the amount after it to its
+    other side: «From 377 ,أحمد EGP». Marks of direction the value brings are dropped: they'd reach outside it."""
+    return f"\u2068{_DIRECTION_MARKS.sub('', str(value))}\u2069"

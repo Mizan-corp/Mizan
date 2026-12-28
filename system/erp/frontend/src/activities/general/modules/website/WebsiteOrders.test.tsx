@@ -137,7 +137,7 @@ describe("WebsiteOrders", () => {
     expect(screen.getAllByText("265 ج.م").length).toBeGreaterThan(0);
     expect(screen.getAllByText("315 ج.م").length).toBeGreaterThan(0);
     expect(screen.getAllByText("315.50 ج.م").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("توصيل لـ «داخل السويس»: 50 ج.م").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("توصيل لـ «\u2068داخل السويس\u2069»: \u206850 ج.م\u2069").length).toBeGreaterThan(0);
     // Every amount in Latin digits (the dates' digits are E1-06b's).
     const amounts = screen.getAllByText(/ج\.م/).map((el) => el.textContent ?? "");
     expect(amounts.length).toBeGreaterThan(0);
@@ -487,11 +487,11 @@ describe("WebsiteOrders", () => {
     setUILang("en");
     try {
       renderWithQuery(<WebsiteOrders apiBase="/api" />);
-      expect((await screen.findAllByText("Delivery to “Inside Suez”: 50 EGP")).length).toBeGreaterThan(0);
+      expect((await screen.findAllByText("Delivery to “\u2068Inside Suez\u2069”: \u206850 EGP\u2069")).length).toBeGreaterThan(0);
       const details = await open();
       expect(within(details).getByText("Logitech B100 wired mouse × 1")).toBeTruthy();
       expect(within(details).getByText("كابل شاحن × 2")).toBeTruthy();
-      expect(within(details).getByText("Delivery to “Inside Suez”: 50 EGP")).toBeTruthy();
+      expect(within(details).getByText("Delivery to “\u2068Inside Suez\u2069”: \u206850 EGP\u2069")).toBeTruthy();
       expect(details.textContent).not.toContain("ماوس لوجيتك");
       expect(document.body.textContent).not.toContain("داخل السويس");
     } finally {
@@ -500,7 +500,7 @@ describe("WebsiteOrders", () => {
     cleanup();
 
     renderWithQuery(<WebsiteOrders apiBase="/api" />);
-    expect((await screen.findAllByText("توصيل لـ «داخل السويس»: 50 ج.م")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("توصيل لـ «\u2068داخل السويس\u2069»: \u206850 ج.م\u2069")).length).toBeGreaterThan(0);
     const details = await open();
     expect(within(details).getByText("ماوس لوجيتك B100 سلك × 1")).toBeTruthy();
     expect(details.textContent).not.toContain("Logitech");

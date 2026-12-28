@@ -82,8 +82,9 @@ export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | 
   if (o.delivery_type === "pickup") return t("استلام من المحل");
   if (!o.zone_name) return t("التوصيل: اتفق عليه مع العميل");
   return tf("توصيل لـ «{zone}»: {fee}", {
-    zone: named(o.zone_name, o.zone_name_en),
-    fee: Number(o.delivery_fee) > 0 ? money(o.delivery_fee) : t("مجاني"),
+    // Isolated: an Arabic area in the English line pulled the fee to its other side.
+    zone: `\u2068${named(o.zone_name, o.zone_name_en)}\u2069`,
+    fee: `\u2068${Number(o.delivery_fee) > 0 ? money(o.delivery_fee) : t("مجاني")}\u2069`,
   });
 }
 
