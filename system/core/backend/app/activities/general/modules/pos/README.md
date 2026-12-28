@@ -85,6 +85,8 @@ of `discounts_total`.
 safe with a manager's password, handing the drawer to a colleague, closing alone or with a manager
 (who receives what isn't left for the next shift), the report, and the branch's history (paged,
 with each shift's summary for its cashier and supervisors).
+- A colleague's open shift is closed by who supervises shifts, from the shift's own dialog or straight from
+  stopping their access on the users screen: always `close-with-manager`, with that manager's password.
 - `GET /shifts/{id}/people` (the shift's cashier, managers and `supervise` holders, in reach):
   `approvers` (who can approve at the counter, `can_approve`) and `receivers` (who can take the drawer
   over: the rules of `transfer`, without an open shift in the branch).

@@ -85,13 +85,13 @@ async def test_every_screen_counts_the_same_products_as_low():
         assert (await c.post("/notifications/generate-system-alerts", headers=env["h"]["manager"])).status_code == 200
     scan = (await _rows(env, "SELECT body, body_en, data_json FROM notifications WHERE type = 'low_stock'"))[0]
     assert scan.data_json["count"] == len(LOW)
-    assert scan.body_en.startswith("3 products reached their reorder point or ran out, including: (")
+    assert scan.body_en.startswith("3 products at or below the reorder point: ")
 
     current_tenant_id.set(None)
     async with AsyncSessionLocal() as s:
         assert (await run_job("generate_daily_metrics_digest", s))["status"] == "success"
     digest = (await _rows(env, "SELECT body, body_en FROM notifications WHERE type = 'system' ORDER BY created_at DESC LIMIT 1"))[0]
-    assert "يوجد 3 أصناف وصلت لحد إعادة الطلب أو نفدت وتحتاج تزويد." in digest.body
+    assert "عند حد إعادة الطلب أو أقل وتحتاج تزويد: 3 أصناف." in digest.body
     assert digest.body_en.endswith("3 items reached their reorder point or ran out and need restocking.")
 
 
@@ -126,8 +126,8 @@ async def test_the_alert_after_a_sale_follows_the_same_rule():
     assert await alert("فوق الحد", "من غير حد ومتوفر", "خلص في الفرع", "خدمة") == []
     note = (await alert("فوق الحد", "عند الحد", "من غير حد ونفد"))[0]
     assert set(note.data_json["items"]) == {str(ids["عند الحد"]), str(ids["من غير حد ونفد"])}
-    assert "عند الحد (رصيد: 10)" in note.body  # what all branches have, not this one's 6
-    assert note.body_en.startswith("2 products reached their reorder point or ran out: ")
+    assert "\u2068عند الحد\u2069 (رصيد: 10)" in note.body  # what all branches have, not this one's 6
+    assert note.body_en.startswith("2 products at or below the reorder point: ")
 
 
 async def test_the_scan_counts_beyond_what_it_lists():
@@ -140,8 +140,10 @@ async def test_the_scan_counts_beyond_what_it_lists():
         await s.commit()
     async with _client() as c:
         await c.post("/notifications/generate-system-alerts", headers=env["h"]["manager"])
-    note = (await _rows(env, "SELECT data_json FROM notifications WHERE type = 'low_stock'"))[0]
+    note = (await _rows(env, "SELECT data_json, body, body_en FROM notifications WHERE type = 'low_stock'"))[0]
     assert note.data_json["count"] == 60  # it said 50, the length of the list it read
+    assert note.body.startswith("60 منتجًا عند حد إعادة الطلب أو أقل، منها: ")
+    assert note.body_en.startswith("60 products at or below the reorder point, including: ")
 
 
 async def test_a_storekeeper_still_sees_only_their_branch():

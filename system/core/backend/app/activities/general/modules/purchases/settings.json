@@ -20,6 +20,30 @@
           ]
         }
       ]
+    },
+    {
+      "page": "receipts",
+      "id": "purchase_order",
+      "order": 40,
+      "permission": "settings",
+      "title": "أمر الشراء",
+      "title_en": "Purchase order",
+      "settings": [
+        {
+          "key": "supplier_note",
+          "type": "long_text",
+          "order": 10,
+          "default": "",
+          "label": "ملاحظات للمورد",
+          "label_en": "Notes for the supplier",
+          "help": "بتتطبع تحت كل أمر شراء زي ما تكتبها. لو سبتها فاضية، مش هيتطبع حاجة مكانها.",
+          "help_en": "Printed under every purchase order as you write them. Left empty, nothing prints in their place.",
+          "words": "مورد امر شراء شروط ملاحظات تسليم طباعة supplier purchase order terms notes print",
+          "read_by": [
+            "core/backend/app/activities/general/modules/purchases/printing.py"
+          ]
+        }
+      ]
     }
   ]
 }

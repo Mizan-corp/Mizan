@@ -39,6 +39,7 @@ import {
   BrandField, CatalogSettings, GalleryField, SpecsField, saveProductSpecs, specDraft, uploadExtraImage, useProductSpecs, useSpecs,
   type SpecDraft,
 } from "@activities/general/modules/inventory/components/ProductCatalog";
+import { PriceBox } from "@activities/general/modules/inventory/components/PriceBox";
 import { ProductPictureField, uploadProductImage } from "@activities/general/modules/inventory/components/ProductPicture";
 import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/modules/inventory/components/ProductAddress";
 import {
@@ -105,10 +106,14 @@ export default function ProductsPage() {
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
   const opening = parseNumber(form.opening_qty);
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
+  // What is typed in the prices: Arabic or English digits. A price that can't be read stops the save.
+  const price = (raw: string) => parseNumber(raw, 2);
+  const badPrices = ([["retail_price", "سعر التجزئة"], ["wholesale_price", "سعر الجملة"], ["cost_price", "التكلفة"], ["compare_at_price", "السعر قبل الخصم"]] as const)
+    .filter(([k]) => form[k].trim() && !price(form[k]));
   // 0 is stored as "no price yet", and the sale refuses it (sales/services/checks.py).
-  const noPrice = !!parseNumber(form.retail_price)?.isZero();
-  const wholesaleOnly = noPrice && !!parseNumber(form.wholesale_price)?.gt(0);
-  const noCost = asksQty && !!opening?.gt(0) && !parseNumber(form.cost_price)?.gt(0);
+  const noPrice = !!price(form.retail_price)?.isZero();
+  const wholesaleOnly = noPrice && !!price(form.wholesale_price)?.gt(0);
+  const noCost = asksQty && !!opening?.gt(0) && !price(form.cost_price)?.gt(0);
   const noQuantity = (p: Product) => t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"]);
   const cats = useCategories();
   const subs = useSubcategories();
@@ -166,17 +171,18 @@ export default function ProductsPage() {
         // The product's own warranty line on its website page; "" clears it on an edit.
         warranty: form.warranty.trim() || (editing?.id ? "" : null),
         warranty_en: form.warranty_en.trim() || (editing?.id ? "" : null),
-        retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0", kind: form.kind, never_count: form.never_count,
+        retail_price: price(form.retail_price)?.toString(), wholesale_price: price(form.wholesale_price)?.toString() ?? "0", kind: form.kind, never_count: form.never_count,
         allow_backorder: form.allow_backorder,
         category_id: form.category_id || null,
         subcategory_id: form.subcategory_id || null, tax_code: form.tax_code,
         extra: cleanExtra(extra),
       };
-      if (form.cost_price !== "") body.cost_price = form.cost_price;
+      const cost = price(form.cost_price), before = price(form.compare_at_price);
+      if (cost) body.cost_price = cost.toString();
       if (asksQty && opening) Object.assign(body, { opening_qty: opening.toString(), opening_warehouse_id: openingBranch });
       if (form.brand_id) body.brand_id = form.brand_id;
       else if (editing?.id) body.clear_brand = true;
-      if (form.compare_at_price !== "" && Number(form.compare_at_price) > 0) body.compare_at_price = form.compare_at_price;
+      if (before?.gt(0)) body.compare_at_price = before.toString();
       else if (editing?.id) body.clear_compare_at = true;
       Object.assign(body, leadDaysBody(form.lead_days_min, form.lead_days_max, !!editing?.id));
       // The pair is always sent whole: clearing one clears the other, so a product can never keep a
@@ -453,7 +459,7 @@ export default function ProductsPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!save.isPending && form.name && form.retail_price && !missing.length && !daysProblem && !qtyProblem) save.mutate();
+            if (!save.isPending && form.name && form.retail_price && !missing.length && !daysProblem && !qtyProblem && !badPrices.length) save.mutate();
           }}
           className="flex flex-col gap-3"
         >
@@ -492,21 +498,12 @@ export default function ProductsPage() {
               warranty: <Input id="f-product-warranty" maxLength={160} placeholder={t("مثلاً: ضمان سنتين من الوكيل")} value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
               warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
               retail_price: (
-                <div className="flex flex-col gap-1">
-                  <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />
-                  {noPrice && (
-                    <p role="status" className="text-xs text-muted-foreground">
-                      {wholesaleOnly ? t("هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.") : t("مش هيتباع لحد ما تكتب له سعر.")}
-                    </p>
-                  )}
-                </div>
+                <PriceBox id="f-product-retail_price" value={form.retail_price} onChange={(v) => setForm({ ...form, retail_price: v })} note={!noPrice ? null
+                  : wholesaleOnly ? t("هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.") : t("مش هيتباع لحد ما تكتب له سعر.")} />
               ),
-              wholesale_price: <Input id="f-product-wholesale_price" className="num" inputMode="decimal" value={form.wholesale_price} onChange={(e) => setForm({ ...form, wholesale_price: e.target.value })} />,
+              wholesale_price: <PriceBox id="f-product-wholesale_price" value={form.wholesale_price} onChange={(v) => setForm({ ...form, wholesale_price: v })} />,
               cost_price: (
-                <div className="flex flex-col gap-1">
-                  <Input id="f-product-cost_price" className="num" inputMode="decimal" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />
-                  {noCost && <p className="text-xs text-muted-foreground">{t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.")}</p>}
-                </div>
+                <PriceBox id="f-product-cost_price" value={form.cost_price} onChange={(v) => setForm({ ...form, cost_price: v })} note={noCost ? t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.") : null} />
               ),
               tax_code: (
                 <Select id="f-product-tax_code" value={form.tax_code} onChange={(e) => setForm({ ...form, tax_code: e.target.value as TaxCode })}>
@@ -534,10 +531,7 @@ export default function ProductsPage() {
                                     onChange={(lo, hi) => setForm({ ...form, lead_days_min: lo, lead_days_max: hi })} />
               ),
               brand_id: <BrandField id="f-product-brand_id" value={form.brand_id} onChange={(v) => setForm({ ...form, brand_id: v })} />,
-              compare_at_price: (
-                <Input id="f-product-compare_at_price" className="num" inputMode="decimal" value={form.compare_at_price}
-                       placeholder={t("سعرك قبل الخصم")} onChange={(e) => setForm({ ...form, compare_at_price: e.target.value })} />
-              ),
+              compare_at_price: <PriceBox id="f-product-compare_at_price" value={form.compare_at_price} onChange={(v) => setForm({ ...form, compare_at_price: v })} placeholder={t("سعرك قبل الخصم")} />,
               specs: <SpecsField specs={specs.data ?? []} draft={specsDraft} onChange={setSpecsDraft} onManage={() => setCatalog(true)} />,
               gallery: <GalleryField productId={editing?.id} pending={gallery} onPending={setGallery} />,
               // The category is the filing, the subcategory refines it. Both lists are real: a
@@ -564,12 +558,13 @@ export default function ProductsPage() {
               ),
             }}
           />
+          {badPrices.length > 0 && <p className="text-xs text-destructive-ink">{tf("راجع الأرقام في: {fields}", { fields: badPrices.map(([, label]) => t(label)).join(t("، ")) })}</p>}
           {missing.length > 0 && <p className="text-xs text-muted-foreground">{tf("حقول مطلوبة: {fields}", { fields: missing.join(t("، ")) })}</p>}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
           <Button
             type="submit"
             className="h-11 w-full font-bold"
-            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem || qtyProblem}
+            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem || qtyProblem || badPrices.length > 0}
           >
             {save.isPending ? <Spinner /> : t("حفظ الصنف")}
           </Button>

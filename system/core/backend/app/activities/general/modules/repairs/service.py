@@ -17,7 +17,7 @@ from app.framework import stages as S
 from app.framework import variants
 from app.framework.hooks import workspace_activity
 from app.platform.messaging import consent, queue
-from app.platform.notifications.write import notify_people
+from app.platform.notifications.write import isolated, notify_people
 from app.platform.settings import countries
 from app.platform.settings.countries import money
 from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
@@ -302,15 +302,16 @@ async def answer_from_site(db: AsyncSession, price_id: uuid.UUID, answer: str) -
     _answered(price, answer, "site")
     await _priced(db, ticket, stages, answer, None)
     await queue.offer(db, RECORD, ticket)
-    amount, code = (money.format(price.amount, lang, price.currency) for lang in ("ar", "en")), ticket.tracking_code
+    amount, code = (isolated(money.format(price.amount, lang, price.currency)) for lang in ("ar", "en")), isolated(ticket.tracking_code)
     ar, en = amount
+    customer, device = isolated(ticket.customer_name), isolated(ticket.device_label)
     said = answer == "approved"
     await notify_people(
         db, "repairs:view", "repairs:manage", tenant_id=ticket.tenant_id, type="repair_price", severity="info" if said else "warning",
         title=(f"العميل {'وافق على' if said else 'رفض'} سعر الصيانة ({code})",
                f"The customer {'approved' if said else 'declined'} the repair price ({code})"),
-        body=(f"{ticket.customer_name}: {ar} لـ {ticket.device_label}، من صفحة التتبع.",
-              f"{ticket.customer_name}: {en} for {ticket.device_label}, on the tracking page."),
+        body=(f"{customer}: {ar} لـ {device}، من صفحة التتبع.",
+              f"{customer}: {en} for {device}, on the tracking page."),
         link=f"/repairs/tickets/{ticket.id}", data={"ticket_id": str(ticket.id), "price_id": str(price.id), "answer": answer})
     return ticket.id, True
 

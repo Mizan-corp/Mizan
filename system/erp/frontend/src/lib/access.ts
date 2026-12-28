@@ -8,6 +8,8 @@ import { isReachable, REMEMBERED, remembered, useConnection } from "./connection
 export interface Access {
   trial: boolean;
   ends_at: string | null;
+  /** The server's count, rounded up: 1 is the last day. Missing in an answer remembered from before it was sent. */
+  days_left?: number | null;
   /** Read-only now, and why: the trial ended, the paid period did, or an on-site licence isn't valid. */
   ended: "trial" | "paid" | "licence" | null;
   /** The next step (paying) is this user's; the others ask the owner. */
@@ -18,16 +20,11 @@ export const readAccess = () => remembered<Access>("/billing/access");
 export const ACCESS_KEY = ["billing", "access"] as const;
 
 const MINUTE = 60_000;
-const day = (at: number) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(at));
-
-/** Days on Cairo's calendar until `end`: 0 is today, 1 tomorrow. As the owner's emails count them. */
-export const daysUntil = (end: string, now = Date.now()) => Math.round((day(Date.parse(end)) - day(now)) / 86_400_000);
-
 const WARN_DAYS = 7;
 
 /** Whether the banner is up: it has ended, or whoever pays has a week left. */
 export const noticeDue = (a: Access) =>
-  a.ended ? a.ended !== "licence" : a.pays && !!a.ends_at && daysUntil(a.ends_at) <= WARN_DAYS;
+  a.ended ? a.ended !== "licence" : a.pays && !!a.ends_at && a.days_left != null && a.days_left <= WARN_DAYS;
 
 /** The server's word while it answers. Without a connection its last answer, and the end date it gave. */
 export function endedNow(a: Access, reachable: boolean, now = Date.now()): Access["ended"] {

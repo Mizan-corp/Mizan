@@ -89,6 +89,7 @@ export default function PricingPage({
 
   // Live Subscription Status (if logged in)
   const [subInfo, setSubInfo] = useState<SubscriptionInfo | null>(null);
+  const trialDays = subInfo?.trial_remaining_days ?? 0; // the server's count: 1 is the last day
 
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
@@ -257,7 +258,7 @@ export default function PricingPage({
           {/* Active Tenant Workspace Quota Status */}
           {tenant && subInfo && (
             <div className="mx-auto mt-6 max-w-2xl rounded-2xl border border-primary/30 bg-card p-4 text-start shadow-xs">
-              <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
                 <div className="flex items-center gap-2">
                   <span className="size-2 rounded-full bg-emerald-600 animate-pulse" />
                   <span className="text-xs font-semibold text-foreground">
@@ -268,9 +269,11 @@ export default function PricingPage({
                     {tenant.plan.toUpperCase()}
                   </Badge>
                 </div>
-                {subInfo.is_trial && (
-                  <span className="text-xs font-medium text-amber-700 font-mono">
-                    {isAr ? `${subInfo.trial_remaining_days} يوم متبقي بالتجربة` : `${subInfo.trial_remaining_days} days trial left`}
+                {subInfo.is_trial && trialDays > 0 && (
+                  <span className="text-xs font-medium text-amber-700">
+                    {trialDays === 1 ? (isAr ? "آخر يوم في التجربة" : "Last day of the trial")
+                      : isAr ? `متبقٍ ${trialDays === 2 ? "يومان" : `${trialDays} ${trialDays <= 10 ? "أيام" : "يومًا"}`} من التجربة`
+                      : `${trialDays} days left in the trial`}
                   </span>
                 )}
               </div>

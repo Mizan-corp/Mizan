@@ -206,7 +206,7 @@ async def test_vat_a_cancelled_invoice_and_a_quotation_say_so():
     await _sql(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key = 'store_phone'", t=env["tenant_id"])
     assert "عشان تأكد" not in await _read(env, sale), "no phone to call"
     await _sql(env, "UPDATE sales SET status = 'draft' WHERE id = :id", id=sale)
-    assert "INV-7 28 ديسمبر" in (page := await _read(env, sale)) and "مسودة" in page and "DRAFT" in await _read(env, sale, "en")
+    assert "INV-7 مسودة 28 ديسمبر" in await _read(env, sale) and "INV-7 DRAFT" in await _read(env, sale, "en")
 
 
 @database

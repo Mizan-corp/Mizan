@@ -26,6 +26,14 @@ core, inventory
 - Reads of orders, their totals and costs, returns, price history, supplier prices, suggestions and a
   supplier's ledger need `purchases` or `finance` (PUR-5); a cashier reads none of them.
 
+## The printed order (`printing.py`)
+`/purchases/{id}/document` (and `/document/pdf`; once `/print/purchase/{id}`, which still answers) is the order for
+the supplier, in Arabic or English, from the shared parts of a sheet (`platform/printing/README.md`): what was
+ordered at what cost, with each product's code. Once some of it arrived it says how much, its value and what was
+paid. A cancelled order says so beside its number (a draft doesn't: no state says an
+order was sent, so the supplier's own copy is a draft), and the notes for the supplier are what the shop wrote in
+the setting `supplier_note`, or nothing. The supplier's own invoice stays on the order's screen, where it was uploaded.
+
 ## Supplier ledger (PUR-5)
 `GET /suppliers/{id}/ledger?page&page_size&newest_first` → `{supplier, items, total, page,
 page_size, pages}`: the supplier's movements (invoices and charges as debits, payments and returns as

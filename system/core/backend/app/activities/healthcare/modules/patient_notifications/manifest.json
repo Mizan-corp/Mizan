@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-23",
-  "nav_items": [
-    {
-      "label": "الإشعارات والتنبيهات الطبية",
-      "path": "/clinic/notifications",
-      "icon": "Bell"
-    }
-  ],
   "settings_schema": [
     {
       "key": "notifications_auto_notify",

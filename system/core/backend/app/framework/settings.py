@@ -68,8 +68,8 @@ class Check:
 
 
 def counted(n: int, one: str, two: str, few: str, many: str) -> str:
-    """`n` of something in Arabic: خانة واحدة، خانتين، 3 خانات، 11 خانة."""
-    return one if n == 1 else two if n == 2 else f"{n} {few if n <= 10 else many}"
+    """`n` of something in Arabic: خانة واحدة، خانتين، 3 خانات، 11 خانة، 103 خانات. The screens': lib/countForm.ts."""
+    return one if n == 1 else two if n == 2 else f"{n} {few if 3 <= n % 100 <= 10 else many}"
 
 
 @dataclass(frozen=True)

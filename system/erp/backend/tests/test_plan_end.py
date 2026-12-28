@@ -9,7 +9,7 @@ import pytest
 
 from app.activities.general.modules.pos import offline
 from app.platform.billing.services import plan_gating
-from app.platform.billing.services.end_notice import warn_step, when_ar
+from app.platform.billing.services.end_notice import warn_step, within_ar
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_ready_sales_pos import PASSWORD, _client, _env, _sql
@@ -44,7 +44,7 @@ async def test_everyone_signed_in_learns_when_it_ends_and_that_it_has():
             return r.json()
 
         await _sql(env, "UPDATE tenants SET plan = 'pro', paid_until = NULL WHERE id = :t", t=env["tid"])
-        assert await access() == {"trial": False, "ends_at": None, "ended": None, "pays": False}
+        assert await access() == {"trial": False, "ends_at": None, "days_left": None, "ended": None, "pays": False}
         for plan, why in (("pro", "paid"), ("trial", "trial")):
             await _ends(env, -timedelta(days=2), plan)
             now = await access()
@@ -185,7 +185,38 @@ def test_the_steps_are_calendar_days_in_cairo():
     at = lambda days, hours=0: now + timedelta(days=days, hours=hours)  # noqa: E731
     assert [warn_step(at(d), now) for d in (9, 8, 7, 5, 4, 3, 2, 1)] == [None, None, 7, 7, 7, 3, 3, 1]
     assert warn_step(at(0, 1), now) == 1 and warn_step(at(0, -1), now) is None and warn_step(None, now) is None
-    assert [when_ar(d) for d in (0, 1, 2, 3, 7, 11)] == ["اليوم", "غدًا", "بعد يومين", "بعد 3 أيام", "بعد 7 أيام", "بعد 11 يومًا"]
+    assert [within_ar(d) for d in (2, 3, 7, 11)] == ["خلال يومين", "خلال 3 أيام", "خلال 7 أيام", "خلال 11 يومًا"]
+
+
+def test_days_left_is_rounded_up_and_never_0_before_the_end():
+    end = datetime(2027, 1, 9, 0, 30, tzinfo=clock.TZ)  # half past midnight in Cairo: 22:30 UTC the day before
+    left = lambda **before: clock.days_left(end, end - timedelta(**before))  # noqa: E731
+    assert {left(seconds=s) for s in range(1, HOUR + 1)} == {1}  # the last hour, on both sides of midnight
+    assert [left(hours=h) for h in (24, 24.1, 36, 48, 49)] == [1, 2, 2, 2, 3]
+    assert left(days=14) == left(days=13, hours=23) == 14        # a new trial, and an hour into it
+    assert [left(hours=-h) for h in (0, 1, 23, 24, 49)] == [0, 0, 0, -1, -2]  # passed
+    assert clock.days_left(datetime(2027, 1, 8, 22, 30), end - timedelta(minutes=5)) == 1  # as the database gives it
+
+
+@pytest.mark.parametrize("plan, ar, en", [("trial", "آخر يوم في التجربة", "Last day of the trial"),
+                                          ("pro", "آخر يوم في الاشتراك", "Last day of the subscription")])
+async def test_the_last_hour_is_the_last_day_on_every_screen_the_bell_and_the_email(plan, ar, en, monkeypatch):
+    from app.platform.notifications.emails import reminder_email
+
+    end = clock.day_start(clock.today() + timedelta(days=1)) + timedelta(minutes=30)
+    env = await _env()
+    await _ends(env, datetime.now(UTC) - end, plan)
+    monkeypatch.setattr(clock, "now", lambda: end - timedelta(minutes=45))  # 23:45 in Cairo, the date before
+    async with _client() as c:
+        h = env["h"]["manager"]
+        assert (await c.get("/billing/access", headers=h)).json()["days_left"] == 1
+        plans_page = (await c.get("/billing/subscription", headers=h)).json()
+        assert plans_page["trial_remaining_days" if plan == "trial" else "days_left_paid"] == 1
+        assert (await c.post("/notifications/generate-system-alerts", headers=h)).status_code == 200
+        [bell] = [n for n in (await c.get("/notifications", headers=h)).json()["items"] if "ends" in (n["data"] or {})]
+        assert (bell["title"], bell["title_en"]) == (ar, en)
+    subject, html, _ = reminder_email("trial_ending" if plan == "trial" else "paid_ending", "منى", "محل النور", clock.days_left(end), "https://x")
+    assert subject == f"{ar}: محل النور" and ar in html
 
 
 async def test_the_bell_tells_those_who_run_it_at_7_3_and_1_days_and_not_the_cashier():

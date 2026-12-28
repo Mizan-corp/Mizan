@@ -163,8 +163,7 @@ async def get_tenant_limits_and_usage(db: AsyncSession, tenant_id: uuid.UUID) ->
     days_left_in_trial = 0
 
     if tenant.plan == "trial" and tenant.trial_ends_at:
-        delta = (_aware(tenant.trial_ends_at) - now).total_seconds() / 86400
-        days_left_in_trial = max(0, int(delta))
+        days_left_in_trial = max(0, clock.days_left(tenant.trial_ends_at))
     read_only_reason = lapse(tenant, now)
     is_read_only = read_only_reason is not None
     paid_until = _aware(tenant.paid_until)
@@ -205,7 +204,7 @@ async def get_tenant_limits_and_usage(db: AsyncSession, tenant_id: uuid.UUID) ->
         "is_writable": not is_read_only,
         "read_only_reason": read_only_reason,
         "paid_until": paid_until.isoformat() if paid_until else None,
-        "days_left_paid": max(0, int((paid_until - now).total_seconds() / 86400)) if paid_until else None,
+        "days_left_paid": max(0, clock.days_left(paid_until)) if paid_until else None,
         "is_trial": tenant.plan == "trial",
         "trial_ends_at": tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None,
         "days_left_in_trial": days_left_in_trial,

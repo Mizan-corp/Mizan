@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
-from app.platform.notifications.write import add_notification, people
+from app.platform.notifications.write import add_notification, isolated, people
 from app.platform.settings import countries
 from app.platform.settings.countries import money
 from app.platform.site.form_posts import message_text
@@ -65,17 +65,18 @@ def sender_of(submission) -> str:
 def words(kind: str, record, country: str | None) -> tuple[tuple[str, str], tuple[str, str]]:
     """The notification's title and body, each as (Arabic, English)."""
     if kind == "order":
-        name = one_line(record.customer_name, 80)
-        total = {lang: money.format(money.exact(record.total_amount), lang, country=country) for lang in ("ar", "en")}
-        return ((f"طلب جديد من الموقع ({record.order_number})", f"New website order ({record.order_number})"),
+        name, number = isolated(one_line(record.customer_name, 80)), isolated(record.order_number)
+        total = {lang: isolated(money.format(money.exact(record.total_amount), lang, country=country)) for lang in ("ar", "en")}
+        return ((f"طلب جديد من الموقع ({number})", f"New website order ({number})"),
                 (f"من {name}، بإجمالي {total['ar']}. افتحه وأكّده مع العميل.",
                  f"From {name}, {total['en']} in total. Open it and confirm it with the customer."))
     if kind == "message":
-        name, said = sender_of(record), {lang: one_line(message_text(record.payload, lang)) for lang in ("ar", "en")}
+        name = isolated(sender_of(record)) if sender_of(record) else ""
+        said = {lang: isolated(one_line(message_text(record.payload, lang))) for lang in ("ar", "en")}
         return (("رسالة جديدة من الموقع", "New message from the website"),
                 (f"من {name or 'زائر'}: {said['ar']}", f"From {name or 'a visitor'}: {said['en']}"))
-    name, service = one_line(record.name, 80), one_line(record.service_name, 80)
-    return ((f"طلب خدمة جديد من الموقع ({record.reference})", f"New service request from the website ({record.reference})"),
+    name, service, number = isolated(one_line(record.name, 80)), isolated(one_line(record.service_name, 80)), isolated(record.reference)
+    return ((f"طلب خدمة جديد من الموقع ({number})", f"New service request from the website ({number})"),
             (f"من {name}: {service}. راجعه ورد عليه.", f"From {name}: {service}. Review it and get back to them."))
 
 

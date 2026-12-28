@@ -5,11 +5,12 @@
  * Outcome: فتح وردية، تسجيل حركات الدرج، توريد الإيرادات، تسليم العهدة، إغلاق الوردية بعد مراجعة الملخص
  * Primary information: حالة الوردية، النقدية المتوقعة في الدرج، حركات الدرج، سجل الورديات
  * Permissions: الشاشة لـ shifts؛ إلغاء حركة الدرج لمن يعتمد في الكاشير (supervise، أو مدير يملك shifts)؛
- *   اعتماد الإغلاق والتوريد بكلمة مرور مدير؛ ملخص وردية زميل للمشرف وحده.
+ *   اعتماد الإغلاق والتوريد بكلمة مرور مدير؛ ملخص وردية زميل وإغلاقها للمشرف وحده.
  * Required states: loading, error (retry), no open shift (open form), open shift, empty history
  */
 import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeftRight, Banknote, Clock, CloudOff, LockKeyhole, Printer, ShoppingCart, Undo2, Unlock } from "lucide-react";
 import { Button as KitButton } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -62,6 +63,17 @@ export default function ShiftsPage() {
   const [delivering, setDelivering] = useState(false);
   const [handing, setHanding] = useState(false);
   const [viewing, setViewing] = useState<Shift | null>(null);
+  // A colleague's open shift that a manager closes: from the table, or straight from stopping their access.
+  const here = useLocation();
+  const nav = useNavigate();
+  const asked = (here.state as { closeShift?: Shift } | null)?.closeShift;
+  const [colleague, setColleague] = useState<Shift | null>(supervisor && asked ? asked : null);
+  useEffect(() => { if (asked) nav(here.pathname, { replace: true, state: null }); }, [asked, here.pathname, nav]); // once, not on a reload
+  const theirs = useQuery({
+    queryKey: ["shift-summary", colleague?.id],
+    queryFn: () => api.get<ShiftSummary>(`/shifts/${colleague!.id}/summary`),
+    enabled: !!colleague,
+  });
   const [historyPage, setHistoryPage] = useState(0);
 
   const wid = branchId ?? "";
@@ -430,7 +442,10 @@ export default function ShiftsPage() {
       <CloseShiftModal shift={closing ? shift : null} summary={summary.data} onClose={() => setClosing(false)} />
       <RevenueDeliveryModal shift={delivering ? shift : null} expected={expected} onClose={() => setDelivering(false)} />
       <HandoverModal shift={handing ? shift : null} expected={expected} onClose={() => setHanding(false)} />
-      <ShiftSummaryModal shift={viewing} onClose={() => setViewing(null)} />
+      <CloseShiftModal shift={colleague} summary={theirs.data} managerId={user?.id} onClose={() => setColleague(null)} />
+      <ShiftSummaryModal shift={viewing} onClose={() => setViewing(null)}
+        onCloseShift={viewing?.status === "open" && viewing.cashier_id !== user?.id && supervisor
+          ? () => { setColleague(viewing); setViewing(null); } : undefined} />
     </div>
   );
 }

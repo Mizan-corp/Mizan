@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from admin_api.common import days_until, iso, tenant_names
+from admin_api.common import iso, tenant_names
 from admin_api.routers.activity import recent_activity
 from app.db.base import get_db
 from app.platform.auth.admin_session import require_admin
 from app.platform.billing.models import BillingInvoice
+from app.platform.tenancy import clock
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.staff import PlatformStaff
 from app.platform.auth.models.user import User
@@ -53,7 +54,7 @@ async def overview(db: AsyncSession = Depends(get_db), _: PlatformStaff = Depend
     expired = (await db.execute(select(Tenant).where(on_trial, Tenant.trial_ends_at < now)
                                 .order_by(Tenant.trial_ends_at))).scalars().all()
     attention += [{"kind": "trial_expired", "tenant_id": str(t.id), "tenant_name": t.name,
-                   "days": -days_until(t.trial_ends_at), "at": iso(t.trial_ends_at)} for t in expired]
+                   "days": -clock.days_left(t.trial_ends_at), "at": iso(t.trial_ends_at)} for t in expired]
 
     # Open Paymob checkouts settle themselves; only manual invoices need a person.
     pending = (await db.execute(select(BillingInvoice).where(BillingInvoice.status == "pending", BillingInvoice.payment_method != "paymob")
@@ -87,19 +88,19 @@ async def overview(db: AsyncSession = Depends(get_db), _: PlatformStaff = Depend
                                                     Tenant.trial_ends_at < now + timedelta(days=7))
                                .order_by(Tenant.trial_ends_at))).scalars().all()
     attention += [{"kind": "trial_ending", "tenant_id": str(t.id), "tenant_name": t.name,
-                   "days": days_until(t.trial_ends_at), "at": iso(t.trial_ends_at)} for t in ending]
+                   "days": clock.days_left(t.trial_ends_at), "at": iso(t.trial_ends_at)} for t in ending]
 
     # Paid periods (#66): read-only since they ended, or ending within a week.
     paid = Tenant.plan.in_(PAID_PLANS) & (Tenant.status != "suspended") & Tenant.paid_until.is_not(None)
     lapsed = (await db.execute(select(Tenant).where(paid, Tenant.paid_until < now)
                                .order_by(Tenant.paid_until))).scalars().all()
     attention += [{"kind": "paid_ended", "tenant_id": str(t.id), "tenant_name": t.name,
-                   "days": -days_until(t.paid_until), "at": iso(t.paid_until)} for t in lapsed]
+                   "days": -clock.days_left(t.paid_until), "at": iso(t.paid_until)} for t in lapsed]
     renewing = (await db.execute(select(Tenant).where(paid, Tenant.paid_until >= now,
                                                       Tenant.paid_until < now + timedelta(days=7))
                                  .order_by(Tenant.paid_until))).scalars().all()
     attention += [{"kind": "paid_ending", "tenant_id": str(t.id), "tenant_name": t.name,
-                   "days": days_until(t.paid_until), "at": iso(t.paid_until)} for t in renewing]
+                   "days": clock.days_left(t.paid_until), "at": iso(t.paid_until)} for t in renewing]
 
     newest = (await db.execute(select(Tenant).order_by(Tenant.created_at.desc()).limit(5))).scalars().all()
 

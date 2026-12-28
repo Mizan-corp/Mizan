@@ -26,7 +26,7 @@ export type ClinicDialog =
 // and the dialog opener; each tab under tabs/ reads them with useClinic().
 export interface ClinicContextValue {
   perms: ClinicPerms;
-  /** Inpatient wards: beds and the hospital suite (false for a dental clinic). */
+  /** Inpatient wards and beds (false for a dental clinic). */
   wards: boolean;
   data: ClinicData;
   actions: ClinicActions;

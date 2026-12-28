@@ -112,7 +112,7 @@ async def test_approving_converts_the_workspace():
         assert note.title == "تغيّر نشاط المنشأة"
         # In English too, with the activity's English name (E1-06b, v170).
         assert note.title_en == "Your business activity changed"
-        assert note.body_en == "The workspace's activity is now “Restaurant”. Menus and screens follow the new activity."
+        assert note.body_en == "The workspace's activity is now “\u2068Restaurant\u2069”. Menus and screens follow the new activity."
 
 
 async def test_rejecting_needs_a_reason_and_one_open_request_at_a_time():

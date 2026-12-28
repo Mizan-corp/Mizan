@@ -6,15 +6,15 @@ import { useClinic } from "../ClinicContext";
 import QueryState from "../components/QueryState";
 import { moneyEGP } from "../format";
 import { INVOICE_STATUS } from "../statusLabels";
-import { ClinicInvoiceReceiptModal, type ClinicInvoiceReceiptData } from "@app/platform/marketplace/screens/SpecializedReceiptModals";
 import { SampleTag } from "@app/components/SampleTag";
 import { useIsSample } from "@app/lib/samples";
-
+import InvoicePrintModal from "../components/InvoicePrintModal";
+import type { Invoice } from "../types";
 
 export default function BillingTab() {
   const isSample = useIsSample("clinic_invoices");
   const c = useClinic();
-  const [printData, setPrintData] = useState<ClinicInvoiceReceiptData | null>(null);
+  const [printed, setPrinted] = useState<Invoice | null>(null);
 
   return (
     <div className="space-y-4">
@@ -67,25 +67,7 @@ export default function BillingTab() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        setPrintData({
-                          invoice_no: inv.invoice_ref || `INV-${String(inv.id).slice(0, 8)}`,
-                          patient_name: inv.patient_name || "مريض عام",
-                          doctor_name: "د. استشاري العيادة",
-                          copay_percentage: inv.insurance_amount > 0 && inv.total > 0 ? Math.round((inv.patient_amount / inv.total) * 100) : 100,
-                          items: [
-                            {
-                              description: "كشف واستشارة طبية سريرية",
-                              qty: 1,
-                              unit_price: Number(inv.total),
-                              total: Number(inv.total),
-                            },
-                          ],
-                          total_amount: Number(inv.total),
-                          insurance_covered: Number(inv.insurance_amount || 0),
-                          patient_paid: Number(inv.paid_amount || inv.patient_amount || 0),
-                        });
-                      }}
+                      onClick={() => setPrinted(inv)}
                       className="text-xs h-7 gap-1 font-semibold"
                     >
                       <Printer className="size-3" />
@@ -107,11 +89,7 @@ export default function BillingTab() {
       </div>
       </QueryState>
 
-      <ClinicInvoiceReceiptModal
-        open={!!printData}
-        onClose={() => setPrintData(null)}
-        data={printData}
-      />
+      {printed && <InvoicePrintModal invoice={printed} onClose={() => setPrinted(null)} />}
     </div>
   );
 }

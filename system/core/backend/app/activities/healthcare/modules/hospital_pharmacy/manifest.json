@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-12",
-  "nav_items": [
-    {
-      "label": "الصيدلية الدوائية وصرف الروشتات",
-      "path": "/clinic/pharmacy",
-      "icon": "Pill"
-    }
-  ],
   "settings_schema": [
     {
       "key": "pharmacy_auto_notify",

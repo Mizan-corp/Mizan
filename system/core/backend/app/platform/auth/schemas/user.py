@@ -55,6 +55,11 @@ class PasswordReset(BaseModel):
     password: str = Field(..., min_length=8, validation_alias=AliasChoices("password", "new_password"))
 
 
+class UserAccess(BaseModel):
+    """Whether they can sign in."""
+    active: bool
+
+
 class UserOut(BaseModel):
     id: uuid.UUID
     username: str

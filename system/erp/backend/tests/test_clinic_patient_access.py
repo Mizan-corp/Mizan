@@ -87,7 +87,7 @@ def _encounter(pid: str) -> dict:
 
 def _rx(pid: str) -> dict:
     return {"patient_id": pid, "patient_name": "x", "doctor_name": "د. أحمد الفريق", "issue_date": "2026-11-14",
-            "medication_name": "Paracetamol", "dosage": "500mg", "frequency": "مرتين"}
+            "medication_name": "Paracetamol", "dosage": "500mg", "frequency": "مرتين", "duration_days": 7}
 
 
 async def _medicine(env, name: str = "Paracetamol", price: str = "30") -> None:
@@ -98,7 +98,7 @@ async def _medicine(env, name: str = "Paracetamol", price: str = "30") -> None:
 
 def _lab(pid: str) -> dict:
     return {"patient_id": pid, "patient_name": "x", "doctor_name": "د. أحمد الفريق", "test_name": "CBC",
-            "category": "دم", "specimen_barcode": "S-1"}
+            "category": "دم", "specimen_barcode": "S-1", "test_fee": 150}
 
 
 async def _book(c, env, pid: str, doctor_key: str):
@@ -117,7 +117,7 @@ def _next_slot() -> str:
 async def _book_as(c, env, pid: str, doctor_key: str, actor: str):
     return await c.post("/clinic/appointments", headers=env["h"][actor], json={
         "patient_id": pid, "doctor_user_id": str(env["users"][doctor_key].id), "department": "باطنة",
-        "appointment_date": "2026-11-14", "time_slot": _next_slot(),
+        "appointment_date": "2026-11-14", "time_slot": _next_slot(), "consultation_fee": 250,
     })
 
 
@@ -148,7 +148,7 @@ async def test_care_team_decides_and_booking_grants_access():
         assert str(env["users"]["reception"].id) not in ids
         bad = await c.post("/clinic/appointments", headers=h["reception"], json={
             "patient_id": p1, "doctor_user_id": str(env["users"]["reception"].id), "department": "باطنة",
-            "appointment_date": "2026-11-14", "time_slot": "10:00 AM"})
+            "appointment_date": "2026-11-14", "time_slot": "10:00 AM", "consultation_fee": 250})
         assert bad.status_code == 400
 
         # Booking with the doctor puts them on the care team.
@@ -335,7 +335,7 @@ async def test_backfill_links_records_by_doctor_name():
         p1 = await _patient(c, env, "مريض قديم")
         r = await c.post("/clinic/appointments", headers=env["h"]["reception"], json={
             "patient_id": p1, "doctor_name": "د. أحمد الفريق", "department": "باطنة",
-            "appointment_date": "2026-11-14", "time_slot": "10:00 AM"})
+            "appointment_date": "2026-11-14", "time_slot": "10:00 AM", "consultation_fee": 250})
         assert r.status_code == 200 and r.json()["doctor_user_id"] is None
         assert (await c.get("/clinic/encounters", params={"patient_id": p1}, headers=env["h"]["doc_a"])).status_code == 403
 

@@ -44,14 +44,14 @@ async def branches_of_users(db: AsyncSession) -> dict[uuid.UUID, dict]:
                (u.is_manager OR EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
                                          WHERE a.user_id = u.id AND a.is_active
                                            AND jsonb_exists(r.grants, 'supervise'))) AS all_branches,
-               (NOT COALESCE(u.is_manager, false) AND {_WITHOUT_BRANCH}
+               (u.is_active AND NOT COALESCE(u.is_manager, false) AND {_WITHOUT_BRANCH}
                 AND EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
                              WHERE a.user_id = u.id AND a.is_active AND jsonb_exists_any(r.grants, :work)
                                AND NOT jsonb_exists(r.grants, 'supervise'))) AS needs_branch,
                COALESCE((SELECT json_agg(json_build_object('id', w.id, 'name', w.name) ORDER BY w.code, w.name)
                            FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
                           WHERE uw.user_id = u.id AND w.tenant_id = u.tenant_id AND w.is_active), '[]'::json) AS branches
-          FROM users u WHERE u.tenant_id = :t AND u.is_active"""),
+          FROM users u WHERE u.tenant_id = :t"""),
         {"t": bound_tenant_id(), "work": list(BRANCH_PERMISSIONS)})).mappings().all()
     return {r["id"]: {"branches": r["branches"], "all_branches": bool(r["all_branches"]),
                       "needs_branch": bool(r["needs_branch"])} for r in rows}

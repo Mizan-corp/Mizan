@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-18",
-  "nav_items": [
-    {
-      "label": "المحاسبة الطبية ومراكز التكلفة",
-      "path": "/clinic/accounting",
-      "icon": "Calculator"
-    }
-  ],
   "settings_schema": [
     {
       "key": "accounting_auto_notify",

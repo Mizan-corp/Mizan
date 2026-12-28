@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
+import { useAuth } from "@/stores/auth";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { DiscountLimitsDialog } from "./DiscountLimitsDialog";
+import { StopAccessDialog } from "./StopAccess";
 import { NewUserBranches, useBranches, UserBranchesDialog, type UserBranchInfo, worksInBranch } from "./UserBranches";
 import "./usersStrings";
 
@@ -42,10 +44,11 @@ export default function UsersPage() {
   const [roleIds, setRoleIds] = useState<string[]>([]);
   const [activeRoleId, setActiveRoleId] = useState<string | null>(null);
   const [positionId, setPositionId] = useState<string>("");
+  const [stopFor, setStopFor] = useState<UserRow | null>(null);
   const [pwFor, setPwFor] = useState<UserRow | null>(null);
   const [newPw, setNewPw] = useState("");
 
-  const list = useQuery({ queryKey: ["users"], queryFn: () => api.get<UserRow[]>("/users") });
+  const list = useQuery({ queryKey: ["users"], queryFn: () => api.get<UserRow[]>("/users", { include_stopped: "true" }) });
   // Permissions are declared by modules; roles are the platform's standard ones plus the workspace's own.
   const catalogue = useQuery({ queryKey: ["authz", "permissions"], queryFn: () => api.get<PermDef[]>("/authz/access/permissions") });
   const roles = useQuery({ queryKey: ["authz", "roles"], queryFn: () => api.get<RoleDef[]>("/authz/access/roles") });
@@ -92,6 +95,11 @@ export default function UsersPage() {
   const resetPw = useMutation({
     mutationFn: () => api.post(`/users/${pwFor!.id}/reset-password`, { new_password: newPw }),
     onSuccess: () => { setPwFor(null); setNewPw(""); },
+  });
+
+  const letBackIn = useMutation({
+    mutationFn: (u: UserRow) => api.put(`/users/${u.id}/access`, { active: true }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
   function openPerms(u: UserRow) {
@@ -147,6 +155,8 @@ export default function UsersPage() {
           : "—"}
       </span>
     );
+  const me = useAuth((s) => s.user?.id);
+  const sells = (u: UserRow) => (u.roles ?? []).some((r) => roles.data?.find((x) => x.id === r.id)?.grants.includes("pos"));
   const stuck = (list.data ?? []).filter((u) => u.needs_branch);
 
   return (
@@ -168,6 +178,8 @@ export default function UsersPage() {
         </p>
       )}
 
+      {letBackIn.isError && <ErrorBox message={(letBackIn.error as Error).message} />}
+
       {list.isLoading ? (
         <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
             <Skeleton className="h-10 w-full" />
@@ -180,40 +192,45 @@ export default function UsersPage() {
       ) : (
         <div className="overflow-x-auto">
           {/* Up to a small laptop each user is a card (the row is a grid), with every button in view; from
-              xl up, a table. */}
-          <table className="block w-full text-sm xl:table">
-            <thead className="hidden xl:table-header-group">
+              1400px up, a table. */}
+          <table className="block w-full text-sm min-[1400px]:table">
+            <thead className="hidden min-[1400px]:table-header-group">
               <tr className="border-b border-line text-xs text-muted">
                 <th className="p-3 text-start">{t("اسم المستخدم")}</th>
                 <th className="p-3 text-start">{t("الاسم")}</th>
-                <th className="hidden p-3 text-start xl:table-cell">{t("المسمى الوظيفي")}</th>
-                <th className="hidden p-3 text-start xl:table-cell">{t("الدور الحالي")}</th>
-                <th className="hidden p-3 text-start xl:table-cell">{t("الأدوار المسندة")}</th>
-                <th className="hidden p-3 text-start xl:table-cell">{t("الفروع")}</th>
+                <th className="hidden p-3 text-start 2xl:table-cell">{t("المسمى الوظيفي")}</th>
+                <th className="hidden p-3 text-start min-[1400px]:table-cell">{t("الدور الحالي")}</th>
+                <th className="hidden p-3 text-start 2xl:table-cell">{t("الأدوار المسندة")}</th>
+                <th className="hidden p-3 text-start min-[1400px]:table-cell">{t("الفروع")}</th>
                 <th className="p-3 text-start">{t("الحالة")}</th>
                 <th className="p-3 text-start"></th>
               </tr>
             </thead>
-            <tbody className="block xl:table-row-group">
+            <tbody className="block min-[1400px]:table-row-group">
               {list.data.map((u) => (
-                <tr key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-line/60 px-1 py-3 last:border-0 hover:bg-elevated xl:table-row xl:p-0">
-                  <td className="col-start-1 truncate font-bold xl:p-3"><bdi dir="ltr">{u.username}</bdi></td>
-                  <td className="col-start-1 truncate xl:w-full xl:max-w-0 xl:p-3">{u.full_name}</td>
-                  <td className="hidden p-3 text-muted xl:table-cell">{u.position_name ? shown(named(u.position_name, u.position_name_en)) : "—"}</td>
-                  <td className="col-start-1 xl:p-3">
+                <tr key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-line/60 px-1 py-3 last:border-0 hover:bg-elevated min-[1400px]:table-row min-[1400px]:p-0">
+                  <td className="col-start-1 truncate font-bold min-[1400px]:p-3"><bdi dir="ltr">{u.username}</bdi></td>
+                  <td className="col-start-1 truncate min-[1400px]:w-full min-[1400px]:max-w-0 min-[1400px]:p-3">{u.full_name}</td>
+                  <td className="hidden p-3 text-muted 2xl:table-cell">{u.position_name ? shown(named(u.position_name, u.position_name_en)) : "—"}</td>
+                  <td className="col-start-1 min-[1400px]:p-3">
                     <Badge tone="brand">{shown(u.acting_role_name ? named(u.acting_role_name, u.acting_role_name_en) : roleLabel(u.role))}</Badge>
                   </td>
-                  <td className="hidden p-3 text-muted xl:table-cell">
+                  <td className="hidden p-3 text-muted 2xl:table-cell">
                     <span className="line-clamp-1">
                       {u.roles?.length
                         ? u.roles.map((r, i) => <Fragment key={r.id}>{i > 0 && t("، ")}{shown(named(r.name, r.name_en))}</Fragment>)
                         : "—"}
                     </span>
                   </td>
-                  <td className="col-start-1 xl:min-w-36 xl:p-3">{branchCell(u)}</td>
-                  <td className="col-start-2 row-start-1 xl:p-3"><Badge tone={u.is_active ? "success" : "muted"}>{u.is_active ? t("نشط") : t("موقوف")}</Badge></td>
-                  <td className="col-span-2 pt-1 xl:p-3">
-                    <div className="flex flex-wrap gap-1 xl:flex-nowrap">
+                  <td className="col-start-1 min-[1400px]:min-w-36 min-[1400px]:p-3">{branchCell(u)}</td>
+                  <td className="col-start-2 row-start-1 min-[1400px]:p-3"><Badge tone={u.is_active ? "success" : "muted"}>{u.is_active ? t("نشط") : t("موقوف")}</Badge></td>
+                  <td className="col-span-2 pt-1 min-[1400px]:p-3">
+                    {!u.is_active ? (
+                      <Button variant="outline" disabled={letBackIn.isPending} onClick={() => letBackIn.mutate(u)}>
+                        {letBackIn.isPending && letBackIn.variables?.id === u.id ? <Spinner /> : t("رجّع دخوله")}
+                      </Button>
+                    ) : (
+                    <div className="flex flex-wrap gap-1 min-[1400px]:flex-nowrap">
                       <Button variant="outline" onClick={() => openRoles(u)}>{t("الأدوار")}</Button>
                       <Button variant="outline" onClick={() => openPerms(u)}>{t("الصلاحيات")}</Button>
                       <Button variant="outline" onClick={() => setBranchesFor(u)}>{t("الفروع")}</Button>
@@ -234,7 +251,11 @@ export default function UsersPage() {
                           <KeyRound size={16} />
                         </button>
                       )}
+                      {!u.owner_account_id && u.id !== me && (
+                        <Button variant="outline" className="whitespace-nowrap" onClick={() => setStopFor(u)}>{t("وقّف دخوله")}</Button>
+                      )}
                     </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -381,6 +402,8 @@ export default function UsersPage() {
       </Modal>
 
       {limits && <DiscountLimitsDialog onClose={() => setLimits(false)} />}
+
+      {stopFor && <StopAccessDialog user={stopFor} sells={sells(stopFor)} onClose={() => setStopFor(null)} />}
 
       {branchesFor && <UserBranchesDialog user={branchesFor} onClose={() => setBranchesFor(null)} />}
 

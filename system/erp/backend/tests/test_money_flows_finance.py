@@ -349,6 +349,9 @@ async def test_advances_are_paid_out_and_bonuses_are_not_deducted(ws):
         assert await _safe_balance(db, ws["safe_id"]) == Decimal("900")  # only the advance moved cash
 
         assert await payroll.load_hr_records_for_month(db, emp, "2026-08") == {"advance": 100.0, "deduction": 30.0, "bonus": 50.0}
+        # A shop that records attendance, in a month with none.
+        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', 'True') ON CONFLICT DO NOTHING"))
+        await db.commit()
         await payroll.calculate_payroll_month(db, "2026-08", str(user.id), employee_id=emp)
         entry = (await db.execute(text(
             "SELECT advances, deductions, bonuses FROM hr_payroll_entries WHERE employee_id=:e"), {"e": emp})).one()

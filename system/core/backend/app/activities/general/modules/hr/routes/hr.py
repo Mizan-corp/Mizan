@@ -29,9 +29,11 @@ from app.activities.general.modules.hr.schemas import (
 )
 from app.activities.general.modules.hr.services import advances as advances_service
 from app.activities.general.modules.hr.services import employees as employees_service
+from app.activities.general.modules.hr.services import full_salary
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payslips
+from app.activities.general.modules.hr.services.audit import audit, changes
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/hr", tags=["hr"])
@@ -142,13 +144,19 @@ async def get_hr_settings(db: AsyncSession = Depends(get_db), _=Depends(require_
 
 
 @router.put("/settings")
-async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
+async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db),
+                             current_user: User = Depends(require_perm(PAYROLL))):
+    before = await payroll_service.hr_settings(db)
     for k, v in data.settings.model_dump(exclude_none=True).items():
         # Flags are stored as the engine reads them ("True"/"False").
         await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
                          {'k': k, 'v': str(v)})
+    after = await payroll_service.hr_settings(db)
+    changed = changes(before, after)
+    if changed:  # they change everyone's pay
+        await audit(db, "update", "payroll_settings", None, current_user.id, "تعديل إعدادات الرواتب", changed)
     await db.commit()
-    return await payroll_service.hr_settings(db)
+    return after
 
 
 # ── Employees ─────────────────────────────────────────────────────────────
@@ -254,7 +262,8 @@ async def list_payroll(month: OptionalMonth = None, db: AsyncSession = Depends(g
         q += " AND p.month=:month"
         params['month'] = month
     q += " ORDER BY e.name"
-    return _rows(await db.execute(text(q), params))
+    rows = _rows(await db.execute(text(q), params))
+    return [{**r, "without_attendance": full_salary.worked(r["daily_breakdown"])} for r in rows]
 
 
 @router.post("/payroll/calculate")
@@ -274,8 +283,13 @@ async def calculate_payroll(
 
 @router.get("/payroll/period")
 async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
-    """The month's period (read only: a month nobody calculated yet is a draft without an id)."""
-    return await payroll_service.get_period(db, month)
+    """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
+    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it."""
+    start, end = payroll_service.month_range(month)
+    recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
+                               {"tid": bound_tenant_id(), "s": start, "e": end})
+    return {**await payroll_service.get_period(db, month), "attendance_days": recorded,
+            "basis": await payroll_service.pay_basis(db, await payroll_service.load_hr_settings(db))}
 
 
 @router.post("/payroll/period/submit")

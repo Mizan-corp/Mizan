@@ -9,19 +9,24 @@ import { renderWithQuery } from "@app/testing/renderWithQuery";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get, post } }));
 
+import { useAuth, type User } from "@/stores/auth";
 import { ClinicProvider, type ClinicContextValue } from "./ClinicContext";
 import EncounterDialog from "./components/EncounterDialog";
 import EMRTab from "./tabs/EMRTab";
 import type { Encounter } from "./types";
 import { VITALS, pressureText, readVital, vitalText } from "./vitals";
 
+const DOCTOR = { id: "d1", username: "sara", full_name: "د. سارة", role: "doctor", permissions: ["clinic:doctor"] } as unknown as User;
 const PATIENT = { id: "p1", full_name: "منى السيد" };
 const NONE = { bp_systolic: null, bp_diastolic: null, heart_rate: null, temperature: null, spo2: null, blood_glucose: null };
 const save = () => fireEvent.click(screen.getByText("حفظ الكشف الطبي"));
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
+const doctors = () => screen.findByText("د. سارة", undefined, { timeout: 4000 });
+
 const open = () => {
-  get.mockResolvedValue({ items: [], total: 0 });
+  useAuth.setState({ user: DOCTOR });
+  get.mockImplementation(async (url: string) => (url === "/clinic/clinicians" ? [{ id: "d1", full_name: "د. سارة", role: null, is_doctor: true }] : { items: [], total: 0 }));
   post.mockResolvedValue({});
   renderWithQuery(<EncounterDialog patient={PATIENT} onClose={() => undefined} />);
 };
@@ -35,6 +40,7 @@ afterEach(() => {
 describe("a clinic visit's vital signs", () => {
   it("are sent empty when nobody measured them, with no diagnosis or clinic made up", async () => {
     open();
+    await doctors();
     save();
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][1]).toMatchObject({ ...NONE, department: "", icd10_code: "", icd10_description: "" });
@@ -45,13 +51,15 @@ describe("a clinic visit's vital signs", () => {
     type(/^ضغط الدم/, "١٣٥");
     type(/^الانبساطي/, "85");
     type(/^الحرارة/, "٣٨٫٥");
+    await doctors();
     save();
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][1]).toMatchObject({ ...NONE, bp_systolic: 135, bp_diastolic: 85, temperature: 38.5 });
   });
 
-  it("are asked again, not replaced, when they can't be a reading", () => {
+  it("are asked again, not replaced, when they can't be a reading", async () => {
     open();
+    await doctors();
     type(/^النبض/, "7o");
     save();
     expect(post).not.toHaveBeenCalled();

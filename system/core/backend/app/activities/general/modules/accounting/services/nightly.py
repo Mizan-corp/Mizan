@@ -16,7 +16,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.services import reports
-from app.platform.notifications.write import count, notify_people
+from app.framework.settings import counted
+from app.platform.notifications.write import count, isolated, notify_people
 
 logger = logging.getLogger("mizan.accounting")
 NOTIFICATION_TYPE = "accounting_reconciliation"
@@ -24,16 +25,16 @@ LINK = "/accounting/reports?tab=reconciliation"
 
 
 def _summary(rec: dict) -> str:
-    parts = [f"{i['label']}: فرق {i['difference']:,.2f}" for i in rec["differences"][:4]]
+    parts = [f"{i['label']}: فرق {isolated(f'{i["difference"]:,.2f}')}" for i in rec["differences"][:4]]
     if len(rec["differences"]) > 4:
-        parts.append(f"و{len(rec['differences']) - 4} بنود أخرى")
+        parts.append("و" + counted(len(rec["differences"]) - 4, "بند آخر", "بندان آخران", "بنود أخرى", "بندًا آخر"))
     if rec["parties"]:
-        parts.append(f"{len(rec['parties'])} عميل/مورد يختلف رصيده عن الدفاتر")
+        parts.append(f"عملاء وموردون تختلف أرصدتهم عن الدفاتر: {len(rec['parties'])}")
     return "؛ ".join(parts)
 
 
 def _summary_en(rec: dict) -> str:
-    parts = [f"{i['label_en']}: difference {i['difference']:,.2f}" for i in rec["differences"][:4]]
+    parts = [f"{i['label_en']}: difference {isolated(f'{i["difference"]:,.2f}')}" for i in rec["differences"][:4]]
     if len(rec["differences"]) > 4:
         parts.append(f"and {count(len(rec['differences']) - 4, 'more item')}")
     if rec["parties"]:
