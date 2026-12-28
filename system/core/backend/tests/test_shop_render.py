@@ -13,6 +13,7 @@
 """
 import re
 import uuid
+from html import unescape
 from pathlib import Path
 
 from app.activities.general.modules.inventory.storefront.catalog import ListingQuery
@@ -309,6 +310,28 @@ def test_the_cart_names_its_one_zone_and_the_confirmation_names_it_in_english():
     pickup = {**conf, "delivery_type": "pickup", "fee": None, "pickup_address": "El Geish St"}
     done = doc(tree, checkout={"post_base": "/x", "ordered": "ORD-202612-4383", "confirmation": pickup}, lang="en")
     assert "Pickup at the shop · El Geish St" in done
+
+
+def test_an_order_with_no_delivery_set_is_agreed_with_the_shop_never_free():
+    tree = page(node("n_chk0000001", "checkout"))
+    conf = {"number": "ORD-2612-0002", "lines": [], "subtotal": "265 ج.م", "fee": None, "total": "265 ج.م", "delivery_type": "delivery"}
+
+    def words(html):
+        body = re.sub(r"<style.*?</style>", "", html.split("<body", 1)[1], flags=re.S)
+        return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", body)))
+
+    def done(lang="ar", **over):
+        return words(doc(tree, checkout={"post_base": "/x", "ordered": "ORD-2612-0002", "confirmation": {**conf, **over}}, lang=lang))
+    ar, en = done(), done("en")
+    assert "التوصيل هنتفق عليه معاك" in ar and "الإجمالي من غير التوصيل 265 ج.م" in ar and "ونتفق على التوصيل ومصاريفه" in ar
+    assert "Delivery We'll agree it with you" in en and "Total before delivery" in en
+    assert "مجاني" not in ar and "Free" not in en
+    # A zone that costs nothing, and pickup, still say so.
+    assert "التوصيل · السويس مجاني" in done(zone_name="السويس") and "استلام من المحل مجاني" in done(delivery_type="pickup")
+
+    summary = {"lines": [{"name": "HP", "qty": 1, "total": "265 ج.م"}], "total": "265 ج.م"}
+    before = words(doc(tree, checkout={"post_base": "/x", "ordered": None, "summary": summary}))
+    assert "التوصيل هنتفق عليه معاك الإجمالي من غير التوصيل 265 ج.م" in before
 
 
 def test_a_confirmation_opened_again_says_the_order_was_cancelled_or_delivered():

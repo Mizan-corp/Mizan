@@ -42,7 +42,8 @@ function trimMoney(v:string):string{return v.endsWith('.00')?v.slice(0,-3):v}
 /** Why this zone can't be saved, in the owner's words; null when it can. */
 export function zoneProblem(d:ZoneDraft):string|null{
  if(!d.name.trim())return t('اكتب اسم المنطقة.');
- const fee=d.fee.trim()===''?'0':d.fee.trim();
+ const fee=d.fee.trim();
+ if(!fee)return t('اكتب مصاريف التوصيل، أو 0 لو التوصيل مجاني.');
  if(!MONEY.test(fee))return t('مصاريف التوصيل رقم، والكسور لحد قرشين.');
  if(d.free_above.trim()&&(!MONEY.test(d.free_above.trim())||Number(d.free_above)<=0))return t('«مجاني من» رقم أكبر من صفر، أو سيبه فاضي.');
  const lo=(d.days_min??'').trim(),hi=(d.days_max??'').trim();
@@ -53,7 +54,7 @@ export function zoneProblem(d:ZoneDraft):string|null{
 
 export function zoneBody(d:ZoneDraft){
  const lo=(d.days_min??'').trim(),hi=(d.days_max??'').trim();
- return {name:d.name.trim(),name_en:d.name_en.trim()||null,fee:d.fee.trim()||'0',
+ return {name:d.name.trim(),name_en:d.name_en.trim()||null,fee:d.fee.trim(),
   free_above:d.free_above.trim()||null,active:d.active,
   days_min:lo?Number(lo):hi?Number(hi):null,days_max:hi?Number(hi):lo?Number(lo):null,
   ...(d.region?{region:d.region}:{})};
@@ -82,7 +83,7 @@ export function daysText(min:number|null|undefined,max:number|null|undefined,lan
 /** One line about what visitors get at checkout. */
 export function summaryText(v:DeliveryView):string{
  const on=v.zones.filter(z=>z.active);
- if(!on.length&&!v.pickup.enabled)return t('التوصيل مش متظبط: الطلبات بتتسجل من غير مصاريف توصيل.');
+ if(!on.length&&!v.pickup.enabled)return t('التوصيل مش متظبط: الموقع بيقول للعميل إنكم هتتفقوا معاه على التوصيل.');
  const parts:string[]=[];
  if(on.length===1)parts.push(tf('التوصيل لـ «{zone}»',{zone:(getUILang()==='en'&&on[0].name_en)||on[0].name}));
  else if(on.length>1)parts.push(tf('التوصيل لـ {n} مناطق',{n:on.length}));

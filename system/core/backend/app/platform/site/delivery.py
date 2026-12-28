@@ -6,7 +6,8 @@ in the list) and one setting for collecting at the shop. The visitor checkout re
 zones and pickup through `checkout_options` and charges through `delivery_charge`, both on the
 server: the fee a visitor pays is never a posted number.
 
-A workspace with no active zone and pickup off keeps the checkout it had: delivery with no fee.
+A workspace with no active zone and pickup off keeps the checkout it had. Such an order has no fee because
+nobody set one, so the customer reads that delivery is agreed with the shop, never that it is free.
 """
 from __future__ import annotations
 
@@ -197,7 +198,7 @@ async def view(db: AsyncSession) -> dict:
 
 async def checkout_options(db: AsyncSession, lead: dict | None = None) -> dict | None:
     """What the checkout offers: the active zones (in the owner's order) and pickup. None when
-    there is neither, and the checkout stays delivery with no fee.
+    there is neither, and delivery is agreed with the shop after the order.
 
     `lead` is how long the order takes to get ready before it can leave (`order_lead`): with it,
     each zone's days are the order's delivery window (`with_lead`), so every page that prints a
@@ -427,7 +428,7 @@ def zone_fee(zone: dict, subtotal: Decimal) -> Decimal:
 def delivery_charge(options: dict | None, choice: str | None, subtotal: Decimal) -> dict | None:
     """The delivery a posted `choice` ("zone:<id>" or "pickup") buys: {type, zone_id, zone_name,
     zone_name_en, fee}. None when the choice is not one the checkout offers (an inactive, deleted or made-up
-    zone, or pickup while it is off). With no options at all, plain delivery with no fee."""
+    zone, or pickup while it is off). With no options at all, delivery to be agreed: no zone, no fee."""
     if options is None:
         return {"type": "delivery", "zone_id": None, "zone_name": None, "zone_name_en": None, "fee": Decimal("0")}
     if choice == "pickup" and options.get("pickup"):

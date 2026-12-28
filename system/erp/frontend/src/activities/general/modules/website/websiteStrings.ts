@@ -41,6 +41,7 @@ addStrings({
   "مستني الدفع": "Awaiting payment",
   "مدفوع": "Paid",
   "اترجع": "Refunded",
+  "التوصيل: اتفق عليه مع العميل": "Delivery: agree it with the customer",
   "توصيل لـ «{zone}»: {fee}": "Delivery to “{zone}”: {fee}",
   "مجاني": "Free",
 

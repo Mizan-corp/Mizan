@@ -19,14 +19,16 @@ describe('the delivery model',()=>{
   setUILang('ar');
   expect(zoneProblem({name:'',name_en:'',fee:'50',free_above:'',active:true})).toBe('اكتب اسم المنطقة.');
   expect(zoneProblem({name:'x',name_en:'',fee:'1.234',free_above:'',active:true})).toMatch(/قرشين/);
-  expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'0',active:true})).toMatch(/مجاني من/);
-  expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'',active:true})).toBeNull();
-  expect(zoneBody({name:' السويس ',name_en:'',fee:'',free_above:'',active:true})).toEqual({name:'السويس',name_en:null,fee:'0',free_above:null,active:true,days_min:null,days_max:null});
+  expect(zoneProblem({name:'x',name_en:'',fee:'0',free_above:'0',active:true})).toMatch(/مجاني من/);
+  expect(zoneProblem({name:'x',name_en:'',fee:'0',free_above:'',active:true})).toBeNull();
+  // Left empty it was saved as free, which the shop never said.
+  expect(zoneProblem({name:'x',name_en:'',fee:' ',free_above:'',active:true})).toBe('اكتب مصاريف التوصيل، أو 0 لو التوصيل مجاني.');
+  expect(zoneBody({name:' السويس ',name_en:'',fee:'0',free_above:'',active:true})).toEqual({name:'السويس',name_en:null,fee:'0',free_above:null,active:true,days_min:null,days_max:null});
   // Delivery time per zone (sf2 trial): days, 0 for the same day, one alone is both.
-  expect(zoneBody({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'1',days_max:'2'})).toMatchObject({days_min:1,days_max:2});
-  expect(zoneBody({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'',days_max:'3'})).toMatchObject({days_min:3,days_max:3});
-  expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'3',days_max:'1'})).toMatch(/أقل مدة/);
-  expect(zoneProblem({name:'x',name_en:'',fee:'',free_above:'',active:true,days_min:'x',days_max:''})).toMatch(/عدد أيام/);
+  expect(zoneBody({name:'x',name_en:'',fee:'0',free_above:'',active:true,days_min:'1',days_max:'2'})).toMatchObject({days_min:1,days_max:2});
+  expect(zoneBody({name:'x',name_en:'',fee:'0',free_above:'',active:true,days_min:'',days_max:'3'})).toMatchObject({days_min:3,days_max:3});
+  expect(zoneProblem({name:'x',name_en:'',fee:'0',free_above:'',active:true,days_min:'3',days_max:'1'})).toMatch(/أقل مدة/);
+  expect(zoneProblem({name:'x',name_en:'',fee:'0',free_above:'',active:true,days_min:'x',days_max:''})).toMatch(/عدد أيام/);
   expect(daysText(1,2,'ar')).toBe('يصلك خلال 1\u20132 أيام');
   expect(daysText(3,5,'ar')).toBe('يصلك خلال 3\u20135 أيام');
   expect(daysText(2,2,'ar')).toBe('يصلك خلال يومين');
@@ -39,7 +41,7 @@ describe('the delivery model',()=>{
   expect(feeText(SUEZ)).toBe('50 ج.م · مجاني من 1000 ج.م');
   expect(feeText({fee:'0.00',free_above:null})).toBe('التوصيل مجاني');
   const none:DeliveryView={zones:[],pickup:{enabled:false,address:null,address_en:null}};
-  expect(summaryText(none)).toMatch(/من غير مصاريف توصيل/);
+  expect(summaryText(none)).toMatch(/هتتفقوا معاه على التوصيل/);
   expect(summaryText({zones:[SUEZ],pickup:{enabled:true,address:'x',address_en:null}})).toBe('التوصيل لـ «السويس» · الاستلام من المحل');
  });
  it('names the zone and its fee on an order in «اللي وصلك»',()=>{
@@ -49,7 +51,7 @@ describe('the delivery model',()=>{
   expect(deliveryText({...base,delivery:'pickup'},'ar')).toBe('استلام من المحل');
   expect(deliveryText({...base,zone:'السويس',fee:'12.50'},'ar')).toBe('التوصيل لـ «\u2068السويس\u2069»: 12.50 ج.م');
   expect(deliveryText({...base,zone:'السويس',fee:'0.00'},'ar')).toBe('التوصيل لـ «\u2068السويس\u2069»: التوصيل مجاني');
-  expect(deliveryText(base,'ar')).toBe('');
+  expect(deliveryText(base,'ar')).toBe('التوصيل: اتفق عليه مع العميل');
   // The English name on an English screen (sf2 trial).
   expect(deliveryText({...base,zone:'داخل السويس',zone_en:'Inside Suez',fee:'50.00'},'en')).toContain('Inside Suez');
  });
@@ -76,7 +78,7 @@ describe('«التوصيل» on the ready screen',()=>{
   }));
   render(h(DeliverySummary,{client:createDeliveryClient({baseUrl:'/api'})}));
   const card=await screen.findByRole('region',{name:'التوصيل'});
-  expect(within(card).getByText(/من غير مصاريف توصيل/)).toBeTruthy();
+  expect(within(card).getByText(/هتتفقوا معاه على التوصيل/)).toBeTruthy();
   fireEvent.click(within(card).getByRole('button',{name:'ظبّط التوصيل'}));
   const sheet=await screen.findByRole('dialog',{name:'التوصيل'});
   fireEvent.change(within(sheet).getByLabelText('اسم المنطقة'),{target:{value:'السويس'}});

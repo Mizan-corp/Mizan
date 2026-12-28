@@ -1,6 +1,6 @@
 // «التوصيل» on the Simple Studio's ready screen (ADR-020 P2-D4): where the shop delivers, what each
 // area costs, and collecting at the shop. The checkout shows exactly these choices and charges the
-// fee on the server; a site with none keeps taking orders with no delivery fee.
+// fee on the server; a site with none tells the customer that delivery is agreed with the shop.
 import {useEffect,useState} from 'react';
 import {SiteApiError} from '../studio/sitePages';
 import {t,tf} from './simpleStrings';
