@@ -19,6 +19,7 @@ const TenantScopeLayout = lazy(() => import("@app/platform/core/screens/TenantSc
 
 
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { PageSpinner } from "@app/components/PageSpinner";
 import { ScreenBoundary } from "@app/components/ScreenBoundary";
 import PricingPage from "@/features/billing/PricingPage";
 import { Lock } from "lucide-react";
@@ -47,10 +48,6 @@ import SessionScopeLayout from "@app/platform/core/screens/SessionScopeLayout";
 import LoginPage from "@app/platform/core/screens/LoginPage";
 import { IS_ON_PREMISE } from "@app/lib/deployment";
 
-function PageSpinner() {
-  return <div className="grid place-items-center p-16"><span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" /></div>;
-}
-
 function Page({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<PageSpinner />}>{children}</Suspense>;
 }
@@ -67,7 +64,7 @@ export function Guard({ perm, module, off: Off, children }: { perm: string; modu
   if (module && !hasModule(module)) {
     // On a first sign-in the list is still on its way: wait for it before saying the module is off.
     if (!modulesKnown) return <PageSpinner />;
-    if (Off) return <ScreenBoundary path={pathname}><Page><Off /></Page></ScreenBoundary>;
+    if (Off) return <ScreenBoundary path={pathname}><Off /></ScreenBoundary>;
     return (
       <Empty className="mx-auto mt-16 max-w-md border border-dashed">
         <EmptyHeader>
@@ -110,7 +107,7 @@ export function Guard({ perm, module, off: Off, children }: { perm: string; modu
       </Empty>
     );
   }
-  return <ScreenBoundary path={pathname}><Page>{children}</Page></ScreenBoundary>;
+  return <ScreenBoundary path={pathname}>{children}</ScreenBoundary>;
 }
 
 /**
@@ -183,9 +180,11 @@ export default function App() {
       {/* Direct top-level routes when authenticated without slug (e.g. desktop offline .exe, direct nav) */}
       <Route
         element={
-          <Guard perm="">
-            <SessionScopeLayout />
-          </Guard>
+          <Page>
+            <Guard perm="">
+              <SessionScopeLayout />
+            </Guard>
+          </Page>
         }
       >
         {renderErpChildRoutes(false)}

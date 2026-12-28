@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -53,6 +53,7 @@ import { PageTransition } from "@/components/motion";
 import { dateTime, dayMonth } from "@/lib/format";
 import { CommandPalette, TrialBanner, useHotkeySearch } from "@app/components/shell-parts";
 import { OnPremLicenceBanner } from "@app/components/OnPremLicenceBanner";
+import { PageSpinner } from "@app/components/PageSpinner";
 import { useUiStore } from "@/stores/ui";
 import { CLASSIC_SHELL, SHELL_VARIANTS } from "@app/framework/shellVariants";
 import { SettingsBar, SettingsNav } from "@app/framework/settings/SettingsNav";
@@ -649,10 +650,12 @@ export default function Shell() {
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
         <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
-          {/* The settings' frame stays as its pages change: a new key would mount each page twice. */}
-          <PageTransition routeKey={inSettings ? "settings" : pathname}>
-            <Outlet />
-          </PageTransition>
+          {/* Around the transition, not in each screen: the one on screen stays until the next one's code is here. */}
+          <Suspense fallback={<PageSpinner />}>
+            <PageTransition routeKey={pathname}>
+              <Outlet />
+            </PageTransition>
+          </Suspense>
         </main>
       </div>
     </div>

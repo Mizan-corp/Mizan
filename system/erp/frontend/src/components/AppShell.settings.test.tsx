@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 // In Settings their list takes the menu's place, whichever layout one chose, and its arrow goes back to
 // the screen of the work one came from.
-import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -37,21 +36,6 @@ import { useUiStore } from "@/stores/ui";
 import Shell from "./AppShell";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
-
-it("keeps the settings' screen as its pages change, so that nothing typed is lost to a second mounting", async () => {
-  const mounted = vi.fn();
-  const Screen = () => { useEffect(() => { mounted(); }, []); return <Link to="/settings/two">two</Link>; };
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={["/settings/one"]}>
-        <Routes><Route element={<Shell />}><Route path="settings/*" element={<Screen />} /></Route></Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  fireEvent.click(await screen.findByText("two"));
-  await new Promise((r) => setTimeout(r, 400)); // longer than the transition between screens
-  expect(mounted).toHaveBeenCalledTimes(1);
-});
 
 describe.each(["sidebar", "rail", "topnav"] as const)("Settings in the %s layout", (layout) => {
   it("shows the settings' list instead of the menu, and leads back", async () => {

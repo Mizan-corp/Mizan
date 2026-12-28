@@ -2,28 +2,29 @@
  * Shared motion primitives — physical, purposeful, reduced-motion aware.
  * Springs (not durations) so interactions feel like Framer-quality physics.
  */
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { D } from "@/lib/format";
 
 export const spring = { type: "spring", stiffness: 300, damping: 30 } as const; // kit spec: motion-principles.md
 export const softSpring = { type: "spring", stiffness: 260, damping: 28 } as const;
 
-/** Route-level page transition: gentle rise + fade, keyed by pathname. */
+/** Route-level page transition: gentle rise + fade, keyed by pathname. The new screen is mounted once, at
+ * once: `children` is the router's outlet, so an exit animation would hold the *new* screen while it
+ * plays, throw it away with whatever was typed in it, and mount it again. */
 export function PageTransition({ routeKey, children }: { routeKey: string; children: ReactNode }) {
   const reduce = useReducedMotion();
+  const opened = useRef(false); // the first screen is simply there
+  useEffect(() => { opened.current = true; }, []);
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={routeKey}
-        initial={reduce ? false : { opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={reduce ? undefined : { opacity: 0, y: -6 }}
-        transition={reduce ? { duration: 0 } : { duration: 0.18, ease: "easeOut" }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={routeKey}
+      initial={reduce || !opened.current ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={reduce ? { duration: 0 } : { duration: 0.18, ease: "easeOut" }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
