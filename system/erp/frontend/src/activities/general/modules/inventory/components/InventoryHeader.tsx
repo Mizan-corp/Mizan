@@ -1,7 +1,7 @@
 // The inventory screens' header: the title and the module's own tabs (shown by permission).
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowLeftRight, Boxes, FolderTree, Layers, Package, Warehouse } from "lucide-react";
+import { ArrowLeftRight, Boxes, ClipboardCheck, FolderTree, Layers, Package, Warehouse } from "lucide-react";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
 import { useErpText } from "@app/lib/erpStrings";
@@ -10,13 +10,15 @@ import "../inventoryStrings";
 const TABS = [
   { path: "/inventory", label: "الأرصدة والتقييم", icon: Boxes, perm: "inventory" },
   { path: "/products", label: "الأصناف", icon: Package, perm: "inventory" },
+  { path: "/inventory/stocktakes", label: "الجرد", icon: ClipboardCheck, perm: "inventory:count|inventory:approve_count" },
   { path: "/inventory/categories", label: "التصنيفات", icon: FolderTree, perm: "inventory" },
   { path: "/inventory/adjustments", label: "التسويات والتحويلات", icon: ArrowLeftRight, perm: "inventory" },
   { path: "/inventory/collections", label: "المجموعات", icon: Layers, perm: "inventory" },
   { path: "/inventory/warehouses", label: "المخازن والفروع", icon: Warehouse, perm: "settings" },
 ];
 
-export function InventoryHeader({ title, subtitle, actions }: { title: string; subtitle: string; actions?: ReactNode }) {
+/** `tabs="desk"`: a screen used standing up with a phone starts with its own work, not the tabs. */
+export function InventoryHeader({ title, subtitle, actions, tabs }: { title: string; subtitle: string; actions?: ReactNode; tabs?: "desk" }) {
   const can = useAuth((s) => s.can);
   const { t } = useErpText();
   const { tenantTo } = useTenantNav();
@@ -30,7 +32,7 @@ export function InventoryHeader({ title, subtitle, actions }: { title: string; s
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      <nav className="no-print flex flex-wrap gap-2" aria-label={t("أقسام المخزون")}>
+      <nav className={`no-print flex-wrap gap-2 ${tabs === "desk" ? "hidden md:flex" : "flex"}`} aria-label={t("أقسام المخزون")}>
         {TABS.filter((tab) => can(tab.perm)).map((tab) => {
           const Icon = tab.icon;
           const active = location.pathname.endsWith(tab.path);

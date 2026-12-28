@@ -47,7 +47,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         "clinic:doctor", "clinic:nurse", "clinic:dispense", "clinic:lab", "clinic:billing",
     ],
     "manager": [
-        "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:approve_count", "operations", "purchases",
+        "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "purchases",
         "customers", "reports", "reports:finance", "archive", "shifts", "finance", "settings", "payroll",
         "payroll:approve", "payroll:pay", "accounting:view",
         "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock", "sales:discount",
@@ -62,7 +62,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         "pos", "sales", "quotations", "customers", "shifts", "sales:return", "sales:discount",
     ],
     "storekeeper": [
-        "inventory", "operations", "purchases", "archive",
+        "inventory", "inventory:count", "operations", "purchases", "archive",
     ],
     "accountant": [
         "reports", "reports:finance", "finance", "archive", "customers", "inventory", "purchases", "payroll",
