@@ -356,7 +356,7 @@ The admin panel must support technical management and support for tenants across
 | INV-04 | Inventory valuation (Weighted Average) | Must | Cost updated on every purchase receipt |
 | INV-05 | Reorder points and low-stock alerts | Must | Alert notification when stock falls below reorder point |
 | INV-06 | Cycle counting and adjustments | Must | Stocktake creates adjustment movement and AuditLog entry |
-| INV-07 | Barcode scanning | Must | Global barcode listener (`useBarcodeScanner`); 80mm + 58mm ESC/POS thermal printing |
+| INV-07 | Barcode scanning | Must | Global barcode listener (`useBarcodeReader`); 80mm + 58mm ESC/POS thermal printing |
 | INV-08 | Multiple warehouses | Must | Stock tracked per warehouse; transfers between warehouses |
 | INV-09 | Per-warehouse stock valuation | Must | `/stock/valuation` returns totals object per warehouse |
 | INV-10 | Product images and categories | Must | Image upload; category/subcategory hierarchy per tenant |
@@ -880,7 +880,7 @@ These apply across all business activities and deployment modes. Jurisdiction-sp
 
 ### 8.3 Hardware Interfaces
 
-- **Barcode scanners:** USB HID keyboard-emulation; handled by `useBarcodeScanner` hook
+- **Barcode scanners:** USB HID keyboard-emulation; handled by the `useBarcodeReader` hook
 - **Thermal printers:** 80mm and 58mm ESC/POS; Egyptian Tax/ZATCA QR
 - **ZKTeco biometric:** TCP port 4370; network-accessible device
 
