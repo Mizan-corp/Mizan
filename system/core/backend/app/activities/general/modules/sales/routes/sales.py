@@ -521,8 +521,8 @@ async def update_sale(sale_id: uuid.UUID, data: UpdateSale, db: AsyncSession = D
 
 @router.put("/{sale_id}/cancel")
 async def cancel_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                      current_user: User = Depends(require_perm("sales:cancel"))):
-    """Cancel a confirmed sale (managers: `sales:cancel`, SAL-7)."""
+                      current_user: User = Depends(require_perm("sales:cancel")), _=Depends(require_open_period)):
+    """Cancel a confirmed sale (managers: `sales:cancel`, SAL-7). One of a closed month is returned instead."""
     await _sale_in_reach(db, sale_id, current_user)
     sale = await sale_service.cancel_sale(db, sale_id, current_user.id, actor=current_user)
     return {"detail": "تم إلغاء الفاتورة", "invoice_number": sale.invoice_number}
@@ -530,7 +530,7 @@ async def cancel_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/{sale_id}/return")
 async def return_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                      current_user: User = Depends(require_perm("sales:return"))):
+                      current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
     """Full return of a confirmed sale; cash comes out of the user's own open shift (SAL-7)."""
     await _sale_in_reach(db, sale_id, current_user)
     return await sale_service.return_sale(db, sale_id, current_user.id, actor=current_user)
@@ -538,7 +538,7 @@ async def return_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/{sale_id}/partial-return")
 async def partial_return(sale_id: uuid.UUID, data: PartialReturnRequest, db: AsyncSession = Depends(get_db),
-                         current_user: User = Depends(require_perm("sales:return"))):
+                         current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
     """مرتجع جزئي — body: {items:[{product_id,qty}], shift_id?}"""
     await _sale_in_reach(db, sale_id, current_user)
     return await sale_service.partial_return_sale(db, sale_id, data.model_dump(), current_user.id, actor=current_user)
