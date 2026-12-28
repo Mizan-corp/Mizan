@@ -104,21 +104,21 @@ async def test_the_message_follows_the_stage_in_both_languages(shops):  # noqa: 
             return {**out, "items": {i["id"]: i for i in out["items"]}}
 
         out = await said()
-        assert (out["whatsapp"], out["lang"], out["suggested"], list(out["items"])) == ("201012345678", "ar", "received", ["received", "general"])
+        assert (out["whatsapp"], out["lang"], out["suggested"], list(out["items"])) == ("201012345678", "ar", "repair.received", ["repair.received", "repair.general"])
         code = ticket["tracking_code"]
-        assert out["items"]["received"]["text"] == f"أهلاً منى، معاك وريا. استلمنا جهازك لابتوب Dell، وكود التذكرة {code}."
-        assert out["items"]["received"]["text_en"] == f"Hello منى, this is وريا. We received your device لابتوب Dell. Your ticket code is {code}."
+        assert out["items"]["repair.received"]["text"] == f"أهلاً منى، معاك وريا. استلمنا جهازك لابتوب Dell، وكود التذكرة {code}."
+        assert out["items"]["repair.received"]["text_en"] == f"Hello منى, this is وريا. We received your device لابتوب Dell. Your ticket code is {code}."
 
         await c.post(f"{path}/stage", json={"stage": "waiting_parts", "public_note": "القطعة هتوصل الأحد"}, headers=h["desk"])
         out = await said()
-        assert out["suggested"] == "update" and "ready" not in out["items"], "never a stage it hasn't reached"
-        assert out["items"]["update"]["text"].endswith("دلوقتي: بانتظار قطع غيار. القطعة هتوصل الأحد.")
+        assert out["suggested"] == "repair.update" and "repair.ready" not in out["items"], "never a stage it hasn't reached"
+        assert out["items"]["repair.update"]["text"].endswith("دلوقتي: بانتظار قطع غيار. القطعة هتوصل الأحد.")
         await c.post(f"{path}/stage", json={"stage": "ready"}, headers=h["desk"])
-        assert "جاهز، تقدر تيجي تستلمه" in (await said())["items"]["ready"]["text"]
+        assert "جاهز، تقدر تيجي تستلمه" in (await said())["items"]["repair.ready"]["text"]
         listed = (await c.get("/repairs/tickets", headers=h["desk"])).json()["stages"]
         assert [s["id"] for s in listed if s["notify"]] == ["ready"]
         await c.post(f"{path}/stage", json={"stage": "delivered"}, headers=h["desk"])
-        assert (await said())["suggested"] == "delivered"
+        assert (await said())["suggested"] == "repair.delivered"
 
         latin = await _book(c, h["desk"], customer_name="Sara Ali", customer_phone="123")
         out = (await c.get(f"/repairs/tickets/{latin['id']}/messages", headers=h["desk"])).json()
@@ -133,9 +133,9 @@ def test_a_message_never_names_a_stage_the_customer_does_not_see():
               stage("ready", 3), stage("delivered", 4, "done"), stage("cancelled", None, "cancelled")]
     at = {s["id"]: messages.suggested(stages, s["id"]) for s in stages}
     assert {k: (kind, shown and shown["id"]) for k, (kind, shown) in at.items()} == {
-        "received": ("received", "received"), "bench": ("received", "received"), "testing": ("update", "testing"),
-        "margin_check": ("update", "testing"), "ready": ("ready", "ready"), "delivered": ("delivered", "delivered"),
-        "cancelled": ("general", None)}
+        "received": ("repair.received", "received"), "bench": ("repair.received", "received"), "testing": ("repair.update", "testing"),
+        "margin_check": ("repair.update", "testing"), "ready": ("repair.ready", "ready"), "delivered": ("repair.delivered", "delivered"),
+        "cancelled": ("repair.general", None)}
 
 
 async def test_the_tracking_address_appears_only_while_a_visitor_can_open_the_page(shops, monkeypatch):  # noqa: F811
@@ -170,7 +170,8 @@ async def test_the_tracking_address_appears_only_while_a_visitor_can_open_the_pa
 def test_a_message_reads_well_with_little_to_go_on():
     ticket = RepairTicket(customer_name="منى ", customer_phone="", device_label=" راوتر", tracking_code="MNT-1", public_note="إمتى يناسبك؟")
     stage = {"name": "جارٍ الإصلاح", "name_en": None}
-    assert messages.write("update", ticket, "", stage, None, "ar") == "أهلاً منى. جهازك راوتر (كود MNT-1) دلوقتي: جارٍ الإصلاح. إمتى يناسبك؟"
+    said = {"ar": messages.values(ticket, "", stage, None, None, "ar")}
+    assert messages.MESSAGES.get("repair.update").text("ar", said) == "أهلاً منى. جهازك راوتر (كود MNT-1) دلوقتي: جارٍ الإصلاح. إمتى يناسبك؟"
 
 
 async def test_the_receipt_prints_on_the_shop_s_one_roll(shops):  # noqa: F811

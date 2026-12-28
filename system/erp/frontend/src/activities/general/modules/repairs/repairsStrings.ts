@@ -70,10 +70,6 @@ addStrings({
   "اتسجلت التذكرة": "The ticket is booked",
   "بلّغ العميل": "Tell the customer",
   "لغة الرسالة والإيصال": "Message and receipt language",
-  "استلمنا الجهاز": "We received it",
-  "وصل لفين": "Where it is now",
-  "شكراً بعد التسليم": "Thanks, after handover",
-  "رسالة عامة": "General message",
   "رقم العميل في التذكرة مش رقم واتساب كامل، فمش هينفع نفتح المحادثة.":
     "The number on the ticket isn’t a complete WhatsApp number, so the chat can’t be opened.",
   "مقدرناش نجهّز الرسايل.": "We couldn’t prepare the messages.",
@@ -124,7 +120,6 @@ addStrings({
   "سجّل موافقته على {amount}": "Save approval of {amount}",
   "سجّل رفضه لـ {amount}": "Save refusal of {amount}",
   "مقدرناش نسجّل رد العميل.": "We couldn’t save the customer’s answer.",
-  "موافقته على السعر": "Approve the price",
   "يحب نبعتله أخبار جهازه على واتساب؟": "Would they like updates about the device on WhatsApp?",
   "أيوه": "Yes",
   "لأ": "No",

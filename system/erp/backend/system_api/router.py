@@ -13,6 +13,7 @@ from app.framework.loader import manifest_index, registry
 from app.platform.archive.router import router as archive_router
 from app.platform.auth.router import router as auth_router
 from app.platform.billing.router import router as billing_router
+from app.platform.messaging.router import router as messaging_router
 from app.platform.notifications.router import router as notifications_router
 from app.platform.permissions.router import router as permissions_router
 from app.platform.printing.router import router as printing_router
@@ -33,6 +34,7 @@ PLATFORM_ROUTERS = (
     first_steps_router.router,
     tenants_router.router,
     notifications_router,
+    messaging_router,
     updates_router,
     billing_router,
     permissions_router,

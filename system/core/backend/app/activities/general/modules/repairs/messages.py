@@ -1,23 +1,48 @@
-"""Repairs: the messages the team sends a customer about a ticket, in Arabic and in English.
-
-A person sends them: the screen opens WhatsApp with the text written. (Sending by itself, on the
-stages marked `notify`, is PLAN M3-10; it uses these same texts.)
-"""
+"""Repairs: the messages the shop sends a customer about a ticket, in Arabic and in English
+(framework/messages.py). The ticket's screens and the queue both take them from here."""
 from __future__ import annotations
 
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
-from app.activities.general.modules.repairs.service import closed, stages_of
+from app.activities.general.modules.repairs.service import RECORD, closed, stages_of
 from app.core.language import customer_lang
 from app.framework import stages as S
 from app.framework import tracking
-from app.platform.messaging import consent
-from app.platform.settings import countries
+from app.framework.messages import LANGS, Message, Messages, Ready
 from app.platform.settings.countries import money
-from app.platform.settings.countries.phone import wa_digits
 from app.platform.settings.shop_name import shop_of
+from app.platform.tenancy.context import bound_tenant_id
+
+_AR, _EN = "أهلاً {customer}[، معاك {shop}].", "Hello {customer}[, this is {shop}]."
+_HIS, _ITS = "جهازك {device} (كود {code})", "Your device {device} (code {code})"
+_FOLLOW = "[ تابعه من هنا بالكود ورقم تليفونك: {link}]"
+_FOLLOW_EN = "[ Follow it here with the code and your phone number: {link}]"
+WORDS = (
+    Message("repair.received", "استلمنا الجهاز", "We received it",
+            f"{_AR} استلمنا جهازك {{device}}، وكود التذكرة {{code}}.{_FOLLOW}",
+            f"{_EN} We received your device {{device}}. Your ticket code is {{code}}.{_FOLLOW_EN}", on=False),
+    Message("repair.price", "موافقته على السعر", "Approve the price",
+            f"{_AR} تكلفة إصلاح {_HIS}: {{amount}}[ {{covers}}] موافق نبدأ؟ رد علينا هنا."
+            "[ أو وافق من الموقع بالكود ورقم تليفونك: {link}]",
+            f"{_EN} The repair of your device {{device}} (code {{code}}) costs {{amount}}[ {{covers}}] Shall we start? Reply here."
+            "[ Or approve it on our site with the code and your phone number: {link}]", on=True, lasts=timedelta(days=7)),
+    Message("repair.update", "وصل لفين", "Where it is now",
+            f"{_AR} {_HIS} دلوقتي: {{stage}}[ {{note}}]{_FOLLOW}", f"{_EN} {_ITS} is now: {{stage}}[ {{note}}]{_FOLLOW_EN}"),
+    Message("repair.ready", "الجهاز جاهز", "Device is ready",
+            f"{_AR} {_HIS} جاهز، تقدر تيجي تستلمه.", f"{_EN} {_ITS} is ready. You can come and pick it up.",
+            on=True, lasts=timedelta(days=7)),
+    Message("repair.delivered", "شكراً بعد التسليم", "Thanks, after handover",
+            f"{_AR} {_HIS} اتسلّم. شكراً إنك اخترتنا، ولو احتجت أي حاجة كلمنا هنا.",
+            f"{_EN} {_ITS} has been handed over. Thank you for choosing us. If you need anything, message us here."),
+    Message("repair.general", "رسالة عامة", "General message", f"{_AR} بخصوص {_HIS}.",
+            f"{_EN} About your device {{device}} (code {{code}})."),
+)
 
 
 def lang_of(ticket: RepairTicket) -> str:
@@ -33,70 +58,46 @@ def suggested(stages: list[dict], stage: str) -> tuple[str, dict | None]:
     customer doesn't see counts as the one they last saw, so a message never names it."""
     shown = S.for_customer(stages, stage)
     if shown is None or (S.by_id(stages, shown["id"]) or {}).get("kind") == "cancelled":
-        return "general", None
+        return "repair.general", None
     if shown["id"] == stages[0]["id"]:
-        return "received", shown
-    return (shown["id"] if shown["id"] in ("ready", "delivered") else "update"), shown
+        return "repair.received", shown
+    return f"repair.{shown['id'] if shown['id'] in ('ready', 'delivered') else 'update'}", shown
 
 
-def ask(ticket: RepairTicket, shop: str, price, link: str | None, lang: str) -> str:
-    """The price the customer is asked to approve: the exact amount, and what it covers."""
-    name, device, code = ticket.customer_name.strip(), ticket.device_label.strip(), ticket.tracking_code
-    amount, note = money.format(price.amount, lang, price.currency), (price.note or "").strip()
-    if lang == "ar":
-        return (f"أهلاً {name}{f'، معاك {shop}' if shop else ''}. تكلفة إصلاح جهازك {device} (كود {code}): {_sentence(amount)}"
-                f"{' ' + _sentence(note) if note else ''} موافق نبدأ؟ رد علينا هنا"
-                + (f"، أو وافق من الموقع بالكود ورقم تليفونك: {link}" if link else "."))
-    return (f"Hello {name}{f', this is {shop}' if shop else ''}. The repair of your device {device} (code {code}) costs "
-            f"{_sentence(amount)}{' ' + _sentence(note) if note else ''} Shall we start? Reply here"
-            + (f", or approve it on our site with the code and your phone number: {link}" if link else "."))
-
-
-def write(kind: str, ticket: RepairTicket, shop: str, stage: dict | None, link: str | None, lang: str) -> str:
-    name, device, code = ticket.customer_name.strip(), ticket.device_label.strip(), ticket.tracking_code
-    note = (ticket.public_note or "").strip()
-    if lang == "ar":
-        hi = f"أهلاً {name}{f'، معاك {shop}' if shop else ''}."
-        follow = f" تابعه من هنا بالكود ورقم تليفونك: {link}" if link else ""
-        return {
-            "received": f"{hi} استلمنا جهازك {device}، وكود التذكرة {code}.{follow}",
-            "update": f"{hi} جهازك {device} (كود {code}) دلوقتي: {_sentence((stage or {}).get('name') or '-')}"
-                      f"{' ' + _sentence(note) if note else ''}{follow}",
-            "ready": f"{hi} جهازك {device} (كود {code}) جاهز، تقدر تيجي تستلمه.",
-            "delivered": f"{hi} جهازك {device} (كود {code}) اتسلّم. شكراً إنك اخترتنا، ولو احتجت أي حاجة كلمنا هنا.",
-            "general": f"{hi} بخصوص جهازك {device} (كود {code}).",
-        }[kind]
-    hi = f"Hello {name}{f', this is {shop}' if shop else ''}."
-    follow = f" Follow it here with the code and your phone number: {link}" if link else ""
-    named = (stage or {}).get("name_en") or (stage or {}).get("name") or "-"
+def values(ticket: RepairTicket, shop: str, stage: dict | None, price, link: str | None, lang: str) -> dict[str, str | None]:
+    named = (lang == "en" and (stage or {}).get("name_en")) or (stage or {}).get("name") or "-"
+    note, covers = (ticket.public_note or "").strip(), (price.note or "").strip() if price else ""
     return {
-        "received": f"{hi} We received your device {device}. Your ticket code is {code}.{follow}",
-        "update": f"{hi} Your device {device} (code {code}) is now: {_sentence(named)}"
-                  f"{' ' + _sentence(note) if note else ''}{follow}",
-        "ready": f"{hi} Your device {device} (code {code}) is ready. You can come and pick it up.",
-        "delivered": f"{hi} Your device {device} (code {code}) has been handed over. Thank you for choosing us. "
-                     "If you need anything, message us here.",
-        "general": f"{hi} About your device {device} (code {code}).",
-    }[kind]
+        "customer": ticket.customer_name.strip(), "shop": shop, "device": ticket.device_label.strip(),
+        "code": ticket.tracking_code, "stage": _sentence(named), "note": note and _sentence(note), "link": link,
+        # The exact amount the customer is asked to approve, and what it covers.
+        "amount": _sentence(money.format(price.amount, lang, price.currency)) if price else None,
+        "covers": covers and _sentence(covers)}
 
 
-async def ticket_messages(db: AsyncSession, ticket: RepairTicket) -> dict:
+async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.UUID, Ready]:
     stages = await stages_of(db)
-    kind, stage = suggested(stages, ticket.stage)
-    price = (await P.current(db, ticket.tenant_id, [ticket.id])).get(ticket.id)
-    asked = price is not None and P.state(price) == P.ASKED and not closed(ticket, stages)
-    shop = {lang: (await shop_of(db, lang))["name"] for lang in ("ar", "en")}
-    links = {lang: await tracking.page_url(db, lang) for lang in ("ar", "en")}
-    # A message about a stage the ticket hasn't reached is never offered.
-    kinds = dict.fromkeys((kind, *([] if kind == "general" else ["received"]), "general"))
-    items = [{"id": k, "text": write(k, ticket, shop["ar"], stage, links["ar"], "ar"),
-              "text_en": write(k, ticket, shop["en"], stage, links["en"], "en")} for k in kinds]
-    if asked:
-        kind = "price"
-        items.insert(0, {"id": kind, "text": ask(ticket, shop["ar"], price, links["ar"], "ar"),
-                         "text_en": ask(ticket, shop["en"], price, links["en"], "en")})
-    number = wa_digits(ticket.customer_phone, await countries.workspace_country(db))
-    return {
-        "whatsapp": number if number and 8 <= len(number) <= 15 else None, "lang": lang_of(ticket), "suggested": kind,
-        "items": items, "consent": (await consent.of(db, [ticket.customer_phone])).get(ticket.customer_phone),
-    }
+    prices = await P.current(db, bound_tenant_id(), [t.id for t in tickets])
+    shop = {lang: (await shop_of(db, lang))["name"] for lang in LANGS}
+    links = {lang: await tracking.page_url(db, lang) for lang in LANGS}
+
+    def one(ticket: RepairTicket) -> Ready:
+        fits, stage = suggested(stages, ticket.stage)
+        price = prices.get(ticket.id)
+        asked = price is not None and P.state(price) == P.ASKED and not closed(ticket, stages)
+        # A message about a stage the ticket hasn't reached is never offered.
+        says = (*(["repair.price"] if asked else []), fits, *([] if fits == "repair.general" else ["repair.received"]), "repair.general")
+        return Ready(
+            customer=ticket.customer_name, phone=ticket.customer_phone, lang=lang_of(ticket), ref=ticket.tracking_code,
+            link=f"/repairs/tickets/{ticket.id}", says=tuple(dict.fromkeys(says)), about=str(price.id) if asked else "",
+            values={lang: values(ticket, shop[lang], stage, price, links[lang], lang) for lang in LANGS})
+
+    return {t.id: one(t) for t in tickets}
+
+
+async def _ready(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Ready]:
+    return await ready_of(db, list((await db.execute(select(RepairTicket).where(
+        RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id.in_(ids)))).scalars()))
+
+
+MESSAGES = Messages(record=RECORD, permission="repairs:view", messages=WORDS, ready=_ready)

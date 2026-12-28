@@ -64,7 +64,7 @@ async def test_a_website_order_shows_the_answer_and_takes_a_new_one(shops):  # n
                 " VALUES (:i, :t, 'ORD-1', 'منى', '+201012345678', 'delivery', 1, 0, 0, 1, 'pending', 'cod', 'unpaid')", i=order, t=t)
 
     async def shown(c):
-        return (await c.get("/site/orders", headers=h["orders"])).json()["items"][0]["consent"]
+        return (await c.get("/site/orders", headers=h["orders"])).json()["items"][0]["messages"]["consent"]
 
     async with _client() as c:
         assert await shown(c) is None

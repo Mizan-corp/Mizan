@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), print: vi.fn() }));
+const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => (p === "repairs:manage" ? state.manage : p === "repairs:price" ? state.price : true) }),
@@ -31,9 +31,9 @@ const DETAIL = {
     { key: "accessories", label: "المستلم", label_en: "Received with it", type: "multi_choice", options: [{ value: "charger", label: "شاحن", label_en: "Charger" }] }],
 };
 const MESSAGES = {
-  whatsapp: "201001234567", lang: "en", suggested: "update",
-  items: [{ id: "update", text: "دلوقتي: بانتظار قطع غيار", text_en: "Now: Waiting for parts" },
-    { id: "received", text: "استلمنا جهازك", text_en: "We received your device" }, { id: "general", text: "بخصوص جهازك", text_en: "About your device" }],
+  whatsapp: "201001234567", lang: "en", suggested: "repair.update", consent: null,
+  items: [{ id: "repair.update", name: "وصل لفين", name_en: "Where it is now", text: "دلوقتي: بانتظار قطع غيار", text_en: "Now: Waiting for parts" },
+    { id: "repair.received", name: "استلمنا الجهاز", name_en: "We received it", text: "استلمنا جهازك", text_en: "We received your device" }, { id: "repair.general", name: "رسالة عامة", name_en: "General message", text: "بخصوص جهازك", text_en: "About your device" }],
 };
 const open = () => render(
   <MemoryRouter initialEntries={["/repairs/tickets/t1"]}>
@@ -96,6 +96,9 @@ describe("a repair ticket's page", () => {
     fireEvent.click(screen.getByRole("button", { name: "عربي" }));
     fireEvent.click(screen.getByRole("button", { name: "استلمنا الجهاز" }));
     expect(await href()).toBe("https://wa.me/201001234567?text=استلمنا جهازك");
+    state.messageOpened.mockResolvedValue({ ok: true });
+    fireEvent.click(screen.getByRole("link", { name: "افتح واتساب" }));
+    expect(state.messageOpened).toHaveBeenCalledWith("t1", "repair.received", "ar");
     fireEvent.click(screen.getByRole("button", { name: "اطبع إيصال الاستلام" }));
     expect(state.print).toHaveBeenCalledWith("/repairs/tickets/t1/receipt", { lang: "ar" });
   });

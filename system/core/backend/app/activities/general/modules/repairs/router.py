@@ -10,7 +10,6 @@ from app.activities.general.modules.repairs import messages, receipt, service
 from app.activities.general.modules.repairs.schemas import (
     CancelIn,
     HistoryOut,
-    MessagesOut,
     PriceAnswerIn,
     PriceIn,
     ReceiptSettings,
@@ -24,7 +23,9 @@ from app.db.base import get_db
 from app.dependencies import get_print_user, require_perm
 from app.framework.activation import get_active_modules, require_module
 from app.platform.auth.models.user import User
+from app.platform.messaging import queue
 from app.platform.messaging.consent import ConsentIn, ConsentOut
+from app.platform.messaging.schemas import ReadyMessages
 from app.platform.permissions.access import can
 from app.platform.printing.routes import PRINT_ERRORS, PrintRoute
 
@@ -83,12 +84,13 @@ async def ticket_history(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db
     return await service.ticket_history(db, ticket_id, user)
 
 
-@tickets.get("/{ticket_id}/messages", response_model=MessagesOut)
+@tickets.get("/{ticket_id}/messages", response_model=ReadyMessages)
 async def ticket_messages(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                           user: User = Depends(require_perm(VIEW, MANAGE))):
     """What the team can send the customer now, written in both languages. Nothing is sent from here:
     the screen opens WhatsApp with the text, and a person sends it."""
-    return await messages.ticket_messages(db, await service.own_ticket(db, ticket_id, user))
+    ticket = await service.own_ticket(db, ticket_id, user)
+    return (await queue.written(db, messages.MESSAGES, await messages.ready_of(db, [ticket])))[ticket.id]
 
 
 @tickets.put("/{ticket_id}/consent", response_model=ConsentOut)

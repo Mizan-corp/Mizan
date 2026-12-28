@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { historyStart, writeWhen } from "@app/framework/stages";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { ListState } from "@/components/app/shared";
+import type { MessageLang } from "@app/components/CustomerMessages";
 import type { Consent } from "@app/components/MessageConsent";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
@@ -35,7 +36,6 @@ import {
 } from "@app/platform/site/simple/orderWarehouse";
 import { WAITING } from "@app/lib/waiting";
 import { LIVE, listStatus } from "./api";
-import type { ShopName } from "@app/platform/site/simple/todayModel";
 import OrderMessages from "./OrderMessages";
 import { createSiteOrdersClient, type OrderStage, type SiteOrder, type SiteOrdersList, type StageHistory } from "./siteOrders";
 import { ORDER_STATUS_LABELS, stageLabel } from "./stageNames";
@@ -93,15 +93,15 @@ export function money(amount: string | number, lang: MoneyLang = getUILang()): s
 
 /** An order's details: what was ordered, where it goes, the customer's note and every stage move
  * with who made it and the team's note (Wirya trial of #488, sf5). */
-function OrderDetails({ order, shop, history, stageName, lang, firstStage, onRetry, onConsent }: {
+function OrderDetails({ order, history, stageName, lang, firstStage, onRetry, onConsent, onOpened }: {
   order: SiteOrder;
-  shop: ShopName;
   history: StageHistory | "loading" | "error";
   stageName: (id: string) => string;
   lang: "ar" | "en";
   firstStage?: string;
   onRetry: () => void;
   onConsent: (agreed: boolean) => Promise<Consent>;
+  onOpened: (message: string, lang: MessageLang) => Promise<unknown>;
 }) {
   const where = [deliveryLine(order), order.delivery_address].filter(Boolean);
   const moves = typeof history === "object" ? history.items : null;
@@ -138,7 +138,7 @@ function OrderDetails({ order, shop, history, stageName, lang, firstStage, onRet
             <p className="website-order-note m-0 whitespace-pre-line" dir="auto">{order.notes}</p>
           </div>
         )}
-        <OrderMessages order={order} shop={shop} onConsent={onConsent} />
+        {order.messages && <OrderMessages messages={order.messages} onConsent={onConsent} onOpened={onOpened} />}
       </div>
       <div>
         <h3 className="m-0 mb-1 text-xs font-semibold text-muted-foreground">{t("سجل المراحل")}</h3>
@@ -244,7 +244,7 @@ export default function WebsiteOrders({ apiBase, asked }: { apiBase: string; ask
     qc.setQueryData<SiteOrdersList>(LIST, (old) => old && {
       ...old,
       items: old.items.map((o) =>
-        o.id === order.id ? { ...o, status: out.status, payment_status: out.payment_status, moves: out.moves ?? o.moves } : o,
+        o.id === order.id ? { ...o, status: out.status, payment_status: out.payment_status, moves: out.moves ?? o.moves, messages: out.messages ?? o.messages } : o,
       ),
     });
     setFix(null);
@@ -500,8 +500,9 @@ export default function WebsiteOrders({ apiBase, asked }: { apiBase: string; ask
               {openId === o.id && (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={6} className="whitespace-normal bg-card">
-                    <OrderDetails order={o} shop={list.data?.shop ?? ""} history={history} stageName={stageName} lang={lang} firstStage={stages[0]?.id}
-                      onRetry={() => void historyQuery.refetch()} onConsent={(agreed) => api.setConsent(o.id, agreed)} />
+                    <OrderDetails order={o} history={history} stageName={stageName} lang={lang} firstStage={stages[0]?.id}
+                      onRetry={() => void historyQuery.refetch()} onConsent={(agreed) => api.setConsent(o.id, agreed)}
+                      onOpened={(message, inLang) => api.messageOpened(o.id, message, inLang)} />
                   </TableCell>
                 </TableRow>
               )}

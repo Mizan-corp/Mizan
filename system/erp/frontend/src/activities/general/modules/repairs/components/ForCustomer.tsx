@@ -2,28 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/kit/dialog";
-import CustomerMessages from "@app/components/CustomerMessages";
+import CustomerMessages, { type ReadyMessages } from "@app/components/CustomerMessages";
 import MessageConsent from "@app/components/MessageConsent";
 import { useAuth } from "@/stores/auth";
 import { printDocument } from "@app/lib/documents";
 import { t } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
-import type { MessageId, RepairsClient, Ticket, TicketMessages } from "../api";
-
-const LABELS: Record<MessageId, string> = {
-  price: "موافقته على السعر",
-  received: "استلمنا الجهاز",
-  update: "وصل لفين",
-  ready: "الجهاز جاهز",
-  delivered: "شكراً بعد التسليم",
-  general: "رسالة عامة",
-};
+import type { RepairsClient, Ticket } from "../api";
 
 /** What a ticket gives its customer: a message ready for WhatsApp, the one that fits its stage first,
  * and the printed intake receipt, both in the customer's language. The team sends the message. */
 export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: RepairsClient }) {
   const manage = useAuth((s) => s.can)("repairs:manage");
-  const [messages, setMessages] = useState<TicketMessages | null>(null);
+  const [messages, setMessages] = useState<ReadyMessages | null>(null);
   const [failed, setFailed] = useState(false);
   const [lang, setLang] = useState<"ar" | "en" | null>(null);
 
@@ -39,7 +30,7 @@ export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: Repa
   }, [api, ticket.id, ticket.updated_at]);
   useEffect(() => { void load(); }, [load]);
 
-  const speaks = lang ?? messages?.lang;
+  const speaks = lang ?? (messages ? messages.lang ?? "ar" : undefined);
   const receipt = (
     <Button type="button" variant="outline" onClick={() => void printDocument(`/repairs/tickets/${ticket.id}/receipt`, { lang: speaks })}>
       <Printer data-icon="inline-start" />
@@ -57,7 +48,7 @@ export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: Repa
       {messages && <MessageConsent consent={messages.consent} save={manage ? (agreed) => api.setConsent(ticket.id, agreed) : undefined} />}
       {messages && speaks ? (
         <CustomerMessages key={`${ticket.id}:${ticket.updated_at}`} lang={speaks} onLang={setLang} langLabel={t("لغة الرسالة والإيصال")}
-          messages={{ ...messages, items: messages.items.map((m) => ({ ...m, label: t(LABELS[m.id]) })) }}
+          messages={messages} onOpened={(message, inLang) => api.messageOpened(ticket.id, message, inLang)}
           noNumber={t("رقم العميل في التذكرة مش رقم واتساب كامل، فمش هينفع نفتح المحادثة.")}>
           {receipt}
         </CustomerMessages>

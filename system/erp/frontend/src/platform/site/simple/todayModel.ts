@@ -8,6 +8,7 @@ import {t,tf} from './simpleStrings';
 import {countForm} from './count';
 import {moneyText} from '../money';
 import {stockWarehouseCalls} from './orderWarehouse';
+import type {OpenedMessage,ReadyMessages} from '@app/components/CustomerMessages';
 
 export type TodayKind='order'|'request'|'message'|'tracking';
 
@@ -21,6 +22,8 @@ export type OrderItem=Base&{kind:'order';amount:string;payment:string;paid:boole
  /** ERP-GAPS G3: the stages tap after tap takes it through (hidden ones skipped), and the shop's
      names for the stages these words can't name (renamed in Settings › Stages, or the activity's own). */
  path?:string[];names?:Record<string,{name:string;name_en:string|null}>;
+ /** What the shop can tell them now, written by the server (site/order_messages.py). */
+ messages:ReadyMessages;
  /** The team's note on the move into the current stage (a cancel's reason), from the stage history. */
  stage_note?:string|null};
 export type RequestItem=Base&{kind:'request';service:string;note:string};
@@ -60,7 +63,9 @@ export function createTodayClient(options:{baseUrl:string;fetchImpl?:FetchLike})
   counts:()=>call<Today>('GET','/site/simple/today?items=false'),
   seen:(at:string)=>call<{since:string|null}>('POST','/site/simple/today/seen',{at}),
   /** The Website tab's own order lifecycle (`/site/orders`, site.orders). */
-  orderStatus:(id:string,status:string,note?:string)=>call<{ok:boolean;status:string;payment_status:string;below_zero?:BelowZero[]}>('POST',`/site/orders/${encodeURIComponent(id)}/status`,note?{status,internal_note:note}:{status}),
+  orderStatus:(id:string,status:string,note?:string)=>call<{ok:boolean;status:string;payment_status:string;below_zero?:BelowZero[];messages:ReadyMessages}>('POST',`/site/orders/${encodeURIComponent(id)}/status`,note?{status,internal_note:note}:{status}),
+  /** Someone opened WhatsApp with one of an order's messages: it no longer waits. */
+  messageOpened:(id:string,message:string,lang:Lang)=>call<{ok:boolean}>('POST','/customer-messages/opened',{record:'website_order',record_id:id,message,lang} satisfies OpenedMessage),
   /** Where this account's website orders take stock from; the first warehouse on day one. */
   ...stockWarehouseCalls(call),
   /** Help Desk's own enquiry status (`helpdesk:manage`). */
@@ -140,11 +145,11 @@ export function belowZeroLine(list:BelowZero[]|undefined):string{
 
 /** The item after its step is done, without waiting for the list to come back. The owner has
     dealt with it, so it is no longer counted as new. */
-export function afterStep(i:TodayItem,to:string,note?:string):TodayItem{
+export function afterStep(i:TodayItem,to:string,note?:string,messages?:ReadyMessages):TodayItem{
  if(i.kind==='order'){
   const after:Record<string,string|null>={confirmed:'preparing',preparing:i.delivery&&i.delivery!=='delivery'?'completed':'out_for_delivery',out_for_delivery:'completed',completed:null};
   const rest=i.path?(i.path.includes(to)?i.path.slice(i.path.indexOf(to)+1):[]):undefined;
-  return {...i,new:false,status:to,next:rest?rest[0]??null:after[to]??null,path:rest,waiting:to!=='completed'&&to!=='cancelled',paid:i.paid||(to==='completed'&&i.payment==='cod'),stage_note:note||null};
+  return {...i,new:false,status:to,next:rest?rest[0]??null:after[to]??null,path:rest,waiting:to!=='completed'&&to!=='cancelled',paid:i.paid||(to==='completed'&&i.payment==='cod'),stage_note:note||null,messages:messages??i.messages};
  }
  if(i.kind==='request')return {...i,new:false,status:to,next:null,waiting:false};
  if(i.kind==='message')return {...i,new:false,status:'read',next:null,waiting:false};
@@ -209,20 +214,17 @@ export function linesText(lines:OrderLine[],max=3):string{
  return lines.length>max?tf('{items} و{n} كمان',{items:shown,n:lines.length-max}):shown;
 }
 
-/** Ready replies the owner picks before WhatsApp opens. */
-export type ReplyId='about'|'confirmed'|'out'|'pickup'|'received'|'call'|'thanks'|'ready';
-export const REPLY_LABEL:Record<ReplyId,string>={about:'تواصل عادي',confirmed:'اتأكد الطلب',out:'خرج للتوصيل',pickup:'جاهز للاستلام',
- received:'وصلنا الطلب',call:'هنكلمك',thanks:'شكراً على رسالتك',ready:'الجهاز جاهز'};
-export function replyIds(i:TodayItem):ReplyId[]{
- if(i.kind==='order')return ['received','confirmed','out','pickup','about'];
+/** Ready replies the owner picks before WhatsApp opens. An order's are the server's. */
+type Answerable=Exclude<TodayItem,OrderItem>;
+export type ReplyId='about'|'received'|'call'|'thanks'|'ready';
+export const REPLY_LABEL:Record<ReplyId,string>={about:'تواصل عادي',received:'وصلنا الطلب',call:'هنكلمك',thanks:'شكراً على رسالتك',ready:'الجهاز جاهز'};
+export function replyIds(i:Answerable):ReplyId[]{
  if(i.kind==='request')return ['about','received','call'];
  if(i.kind==='message')return ['about','thanks'];
  return ['about','ready'];
 }
 /** The reply that fits where the item stands. */
-export function defaultReply(i:TodayItem):ReplyId{
- if(i.kind==='order'&&i.status==='pending')return 'received';
- if(i.kind==='order')return i.status==='confirmed'||i.status==='preparing'?'confirmed':i.status==='out_for_delivery'?(i.delivery&&i.delivery!=='delivery'?'pickup':'out'):'about';
+export function defaultReply(i:Answerable):ReplyId{
  if(i.kind==='request')return i.status==='new'?'received':i.status==='contacted'?'call':'about';
  if(i.kind==='tracking')return i.status==='ready'?'ready':'about';
  return 'about';
@@ -237,19 +239,11 @@ function shopIn(shop:ShopName,lang:Lang):string{
 }
 
 /** The message itself, in `lang`, naming the order, request or device and its code. */
-export function replyText(i:TodayItem,reply:ReplyId,lang:Lang,shop:ShopName):string{
+export function replyText(i:Answerable,reply:ReplyId,lang:Lang,shop:ShopName):string{
  const name=i.name.trim(),who=shopIn(shop,lang),ref=i.ref??'';
- const due=i.kind==='order'&&i.payment==='cod'&&!i.paid?money(i.amount,lang):'';
  const svc=i.kind==='request'&&i.service?` (${i.service})`:'';
  if(lang==='ar'){
   const hi=`${name?`أهلاً ${name}`:'أهلاً'}${who?`، معاك ${who}`:''}.`;
-  if(i.kind==='order'){
-   if(reply==='received')return `${hi} طلبك وصلنا، ورقمه ${ref}${due?`، والمطلوب عند الاستلام ${due}`:''}. هنراجعه ونأكّده معاك قريب.`;
-   if(reply==='confirmed')return `${hi} طلبك رقم ${ref} اتأكد وبنجهّزه، وهنبلّغك أول ما يخرج.`;
-   if(reply==='out')return `${hi} طلبك رقم ${ref} خرج للتوصيل وهيوصلك قريب.${due?` المطلوب عند الاستلام ${due}.`:''}`;
-   if(reply==='pickup')return `${hi} طلبك رقم ${ref} جاهز، تقدر تيجي تستلمه في الوقت اللي يناسبك.${due?` المطلوب عند الاستلام ${due}.`:''}`;
-   return `${hi} بخصوص طلبك رقم ${ref} من موقعنا.`;
-  }
   if(i.kind==='request'){
    if(reply==='received')return `${hi} وصلنا طلبك ${ref}${svc} من موقعنا، وهنراجعه ونرد عليك.`;
    if(reply==='call')return `${hi} بخصوص طلبك ${ref}${svc}: هنكلمك في أقرب وقت. إمتى يناسبك؟`;
@@ -263,13 +257,6 @@ export function replyText(i:TodayItem,reply:ReplyId,lang:Lang,shop:ShopName):str
   return `${hi} وصلتنا رسالتك من موقعنا.`;
  }
  const hi=`${name?`Hello ${name}`:'Hello'}${who?`, this is ${who}`:''}.`;
- if(i.kind==='order'){
-  if(reply==='received')return `${hi} We got your order ${ref}.${due?` Amount due when you receive it: ${due}.`:''} We will review it and confirm it with you soon.`;
-  if(reply==='confirmed')return `${hi} Your order ${ref} is confirmed and we are preparing it. We will let you know as soon as it leaves.`;
-  if(reply==='out')return `${hi} Your order ${ref} is out for delivery and will reach you soon.${due?` Amount due on delivery: ${due}.`:''}`;
-  if(reply==='pickup')return `${hi} Your order ${ref} is ready. You can pick it up whenever suits you.${due?` Amount due on pickup: ${due}.`:''}`;
-  return `${hi} About your order ${ref} from our website.`;
- }
  if(i.kind==='request'){
   if(reply==='received')return `${hi} We received your request ${ref}${svc} from our website. We will look at it and get back to you.`;
   if(reply==='call')return `${hi} About your request ${ref}${svc}: we will call you soon. When suits you?`;
@@ -283,10 +270,17 @@ export function replyText(i:TodayItem,reply:ReplyId,lang:Lang,shop:ShopName):str
  return `${hi} We got your message from our website.`;
 }
 
+/** A ready reply in both languages, under its name in the screen's language. */
+export type Reply={id:string;label:string;text:string;text_en:string};
+/** The replies ready for an item, and the one that fits where it stands. */
+export function repliesTo(i:TodayItem,shop:ShopName):{first:string;items:Reply[]}{
+ if(i.kind==='order')return {first:i.messages.suggested??'',items:i.messages.items.map(m=>({id:m.id,label:getUILang()==='en'?m.name_en:m.name,text:m.text,text_en:m.text_en}))};
+ return {first:defaultReply(i),items:replyIds(i).map(id=>({id,label:t(REPLY_LABEL[id]),text:replyText(i,id,'ar',shop),text_en:replyText(i,id,'en',shop)}))};
+}
+
 /** The WhatsApp chat with the customer, the reply already written. */
-export function waLink(i:TodayItem,shop:ShopName,lang:Lang,reply:ReplyId=defaultReply(i)):string|null{
- if(!i.wa)return null;
- return `https://wa.me/${i.wa}?text=${encodeURIComponent(replyText(i,reply,lang,shop))}`;
+export function waLink(wa:string|null,text:string):string|null{
+ return wa?`https://wa.me/${wa}?text=${encodeURIComponent(text)}`:null;
 }
 
 /** Counted phrases in the owner's Arabic: [one, two, three to ten, eleven up]. */

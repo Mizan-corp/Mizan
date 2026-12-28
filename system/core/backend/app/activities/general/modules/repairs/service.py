@@ -16,7 +16,7 @@ from app.framework import fields as F
 from app.framework import stages as S
 from app.framework import variants
 from app.framework.hooks import workspace_activity
-from app.platform.messaging import consent
+from app.platform.messaging import consent, queue
 from app.platform.notifications.write import add_notification
 from app.platform.settings import countries
 from app.platform.settings.countries import money
@@ -92,6 +92,7 @@ def out(t: RepairTicket, stages: list[dict], mask, price: RepairPrice | None = N
 
 
 async def _written(db: AsyncSession, t: RepairTicket, stages: list[dict], user) -> dict:
+    await queue.offer(db, RECORD, t)
     await db.commit()
     return await _answer(db, t, stages, user)
 
@@ -300,6 +301,7 @@ async def answer_from_site(db: AsyncSession, price_id: uuid.UUID, answer: str) -
         return ticket.id, False
     _answered(price, answer, "site")
     await _priced(db, ticket, stages, answer, None)
+    await queue.offer(db, RECORD, ticket)
     amount, code = (money.format(price.amount, lang, price.currency) for lang in ("ar", "en")), ticket.tracking_code
     ar, en = amount
     said = answer == "approved"

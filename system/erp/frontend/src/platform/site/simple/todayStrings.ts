@@ -67,7 +67,7 @@ export const TODAY_STRINGS:Record<string,string>={
  'مفيش اتصال بميزان دلوقتي. اتأكد من النت وجرّب تاني.':'Mizan cannot be reached right now. Check the connection and try again.',
  'مقدرناش نجهّز المخزن. جرّب تاني.':'We could not set up the warehouse. Try again.',
  // owner trial round 6: ready WhatsApp replies in the customer's language
- 'ابعت للعميل على واتساب':'Send the customer a WhatsApp message','اقفل':'Close','لغة الرسالة':'Message language',
+ 'ابعت للعميل على واتساب':'Send the customer a WhatsApp message','مش عايز رسايل على واتساب.':'Doesn’t want WhatsApp messages.','اقفل':'Close','لغة الرسالة':'Message language',
  'العميل كتب بالإنجليزي':'The customer wrote in English','العميل كتب بالعربي':'The customer wrote in Arabic',
  'رد جاهز':'Ready reply','الرسالة':'The message','تقدر تعدّلها في واتساب قبل ما تبعت.':'You can change it in WhatsApp before you send it.','افتح واتساب':'Open WhatsApp',
  'تواصل عادي':'Just get in touch','وصلنا الطلب':'We got it','هنكلمك':'We will call you','شكراً على رسالتك':'Thanks for your message','الجهاز جاهز':'Device is ready',

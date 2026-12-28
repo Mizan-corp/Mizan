@@ -46,10 +46,13 @@ def standard_stages(**changes) -> list[dict]:
 
 
 def setUpModule():
-    # These sessions are mocks: the workspace's stages come from the activity, unchanged.
-    stages = patch.object(orders, "_stages", new=AsyncMock(side_effect=lambda db: standard_stages()))
-    stages.start()
-    unittest.addModuleCleanup(stages.stop)
+    # These sessions are mocks: the workspace's stages come from the activity, unchanged, and what the
+    # customer is told has tests of its own (test_customer_messages, the ERP's test_message_queue).
+    for mock in (patch.object(orders, "_stages", new=AsyncMock(side_effect=lambda db: standard_stages())),
+                 patch.object(orders, "messages_of", new=AsyncMock(side_effect=lambda db, found, stages: {o.id: {"of": o.id} for o in found})),
+                 patch.object(orders.queue, "offer", new=AsyncMock())):
+        mock.start()
+        unittest.addModuleCleanup(mock.stop)
 
 
 def make_order(**over):
@@ -81,11 +84,6 @@ def db_returning(value, mode="all"):
 
 
 class ListOrdersTests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
-        shop = patch.object(orders, "shop_of", new=AsyncMock(return_value={"name": "وريا"}))
-        shop.start()
-        self.addCleanup(shop.stop)
-
     async def test_list_filters_by_caller_workspace(self):
         db = db_returning([make_order()])
         user = SimpleNamespace(tenant_id=TID)
@@ -94,7 +92,7 @@ class ListOrdersTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(out["items"][0]["order_number"], "WEB-1001")
         self.assertEqual(out["items"][0]["items"][0]["product_name"], "عصير")
         self.assertEqual(out["statuses"], list(ORDER_STATUSES))
-        self.assertEqual(out["shop"], {"ar": "وريا", "en": "وريا"})
+        self.assertEqual(out["items"][0]["messages"], {"of": uuid.UUID(out["items"][0]["id"])})
         self.assertEqual([m["id"] for m in out["items"][0]["moves"]],
                          ["confirmed", "preparing", "out_for_delivery", "completed", "cancelled"])
         # The workspace filter is on the statement, not applied in Python.

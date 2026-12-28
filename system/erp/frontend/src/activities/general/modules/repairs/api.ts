@@ -1,6 +1,7 @@
 // Repair tickets (the repairs module): the calls to /repairs/tickets, which books a device with the
 // fields the activity adds, moves it through the workspace's stages and cancels it without deleting.
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
+import type { OpenedMessage, ReadyMessages } from "@app/components/CustomerMessages";
 import type { Consent } from "@app/components/MessageConsent";
 import type { FieldDef } from "@app/lib/workspace";
 import type { Stage, StageHistory, StageMove } from "@app/framework/stages";
@@ -88,19 +89,6 @@ export type StageChange = {
   internal_note: string | null;
 };
 
-export type MessageId = "price" | "received" | "update" | "ready" | "delivered" | "general";
-
-/** The messages ready to send about a ticket (messages.py writes them, in both languages). */
-export type TicketMessages = {
-  /** The customer's number for wa.me, or null when it can't be one. */
-  whatsapp: string | null;
-  /** The language the customer's name is written in. */
-  lang: "ar" | "en";
-  suggested: MessageId;
-  items: { id: MessageId; text: string; text_en: string }[];
-  consent: Consent | null;
-};
-
 export const PAPERS = ["80mm", "58mm", "A5", "A4"] as const;
 export type ReceiptSettings = { terms: string; terms_en: string; paper: (typeof PAPERS)[number] };
 
@@ -159,7 +147,10 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
     answerPrice: (ticketId: string, answer: { price_id: string; answer: PriceAnswer; via: "counter" | "phone" }) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price-answer`, answer),
     messages: (ticketId: string) =>
-      request<TicketMessages>(baseUrl, "GET", `/repairs/tickets/${ticketId}/messages`),
+      request<ReadyMessages>(baseUrl, "GET", `/repairs/tickets/${ticketId}/messages`),
+    messageOpened: (ticketId: string, message: string, lang: OpenedMessage["lang"]) =>
+      request<{ ok: boolean }>(baseUrl, "POST", "/customer-messages/opened",
+        { record: "repair_ticket", record_id: ticketId, message, lang } satisfies OpenedMessage),
     setConsent: (ticketId: string, agreed: boolean) =>
       request<Consent>(baseUrl, "PUT", `/repairs/tickets/${ticketId}/consent`, { agreed }),
     receiptSettings: () => request<ReceiptSettings>(baseUrl, "GET", "/repairs/settings/receipt"),

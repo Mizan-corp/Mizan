@@ -140,6 +140,7 @@ CHECKED_INSIDE = {
     ("DELETE", "/community/{module_id}/{entity}/records/{record_id}"): _COMMUNITY,
     ("GET", "/community/{module_id}/{entity}/records/{record_id}"): _COMMUNITY,
     ("PUT", "/community/{module_id}/{entity}/records/{record_id}"): _COMMUNITY,
+    ("POST", "/customer-messages/opened"): "the permission of the module that owns the record (framework/messages.py)",
     ("GET", "/ext/v1/branches"): "installation token; scope branches:read",
     ("GET", "/ext/v1/customers"): "installation token; scope customers:read",
     ("POST", "/ext/v1/customers"): "installation token; scope customers:write",

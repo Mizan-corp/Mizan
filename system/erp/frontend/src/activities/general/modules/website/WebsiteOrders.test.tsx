@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   setStockWarehouse: vi.fn(),
   history: vi.fn(),
   setConsent: vi.fn(),
+  messageOpened: vi.fn(),
 }));
 
 vi.mock("./siteOrders", () => ({
@@ -22,6 +23,7 @@ vi.mock("./siteOrders", () => ({
     setStockWarehouse: state.setStockWarehouse,
     history: state.history,
     setConsent: state.setConsent,
+    messageOpened: state.messageOpened,
   }),
 }));
 
@@ -52,6 +54,12 @@ const order = {
   payment_status: "unpaid",
   created_at: "2026-11-25T12:00:00+00:00",
   items: [{ product_name: "عصير", unit_price: "25.00", quantity: 2, total_price: "50.00", notes: null }],
+  // As the server writes them (platform/site/order_messages.py).
+  messages: {
+    whatsapp: "201000000000", lang: "ar", suggested: "order.received", consent: null,
+    items: [{ id: "order.received", name: "وصلنا الطلب", name_en: "We got it", text: "طلبك وصلنا", text_en: "We got your order" },
+      { id: "order.about", name: "تواصل عادي", name_en: "Just get in touch", text: "بخصوص طلبك", text_en: "About your order" }],
+  },
 };
 
 afterEach(() => {
@@ -513,23 +521,32 @@ describe("WebsiteOrders", () => {
     expect(await screen.findByText("WEB-1001")).toBeTruthy();
     expect(state.listOrders).toHaveBeenCalledTimes(2);
   });
-  it("writes the customer's WhatsApp message on the order: «طلبك وصلنا» for a new one, in their language or the other", async () => {
-    const asked = { ...order, customer_name: "منى", wa: "201000000000", lang: "ar" };
-    state.listOrders.mockResolvedValue({ items: [asked], page: 1, page_size: 50, statuses: STATUSES, shop: { ar: "وريا", en: "Wirya" } });
+  it("offers the customer's WhatsApp messages on the order, says which one was opened, and follows the stage", async () => {
+    state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
     state.history.mockResolvedValue({ items: [], since: null, older: false, time_zone: "Africa/Cairo" });
+    state.messageOpened.mockRejectedValue(new Error("offline"));
     renderWithQuery(<WebsiteOrders apiBase="/api" />);
     fireEvent.click(await screen.findByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
-    const href = async () => decodeURIComponent((await screen.findByRole("link", { name: "افتح واتساب" })).getAttribute("href") ?? "");
-    expect(await href()).toBe("https://wa.me/201000000000?text=أهلاً منى، معاك وريا. طلبك وصلنا، ورقمه WEB-1001، والمطلوب عند الاستلام 130 ج.م. هنراجعه ونأكّده معاك قريب.");
-    // Only what is true of the order now: it isn't confirmed or on its way.
-    const kinds = within(screen.getByRole("group", { name: "رد جاهز" })).getAllByRole("button").map((b) => b.textContent);
-    expect(kinds).toEqual(["وصلنا الطلب", "تواصل عادي"]);
+    const link = async () => await screen.findByRole("link", { name: "افتح واتساب" });
+    const href = async () => decodeURIComponent((await link()).getAttribute("href") ?? "");
+    expect(await href()).toBe("https://wa.me/201000000000?text=طلبك وصلنا");
+    const kinds = () => within(screen.getByRole("group", { name: "رد جاهز" })).getAllByRole("button").map((b) => b.textContent);
+    expect(kinds()).toEqual(["وصلنا الطلب", "تواصل عادي"]);
     fireEvent.click(screen.getByRole("button", { name: "English" }));
-    expect(await href()).toContain("this is Wirya. We got your order WEB-1001. Amount due when you receive it: 130 EGP.");
+    expect(await href()).toBe("https://wa.me/201000000000?text=We got your order");
+    // The chat opens even when that can't be saved.
+    fireEvent.click(await link());
+    expect(state.messageOpened).toHaveBeenCalledWith("o1", "order.received", "en");
+
+    const confirmed = { id: "order.confirmed", name: "اتأكد الطلب", name_en: "Order confirmed", text: "طلبك اتأكد", text_en: "Your order is confirmed" };
+    state.updateStatus.mockResolvedValue({ ok: true, status: "confirmed", payment_status: "unpaid",
+      messages: { ...order.messages, suggested: confirmed.id, items: [confirmed, ...order.messages.items] } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "confirmed" } });
+    await waitFor(() => expect(kinds()[0]).toBe("اتأكد الطلب"));
   });
 
   it("opens no chat for a number that isn't whole", async () => {
-    state.listOrders.mockResolvedValue({ items: [{ ...order, wa: null }], page: 1, page_size: 50, statuses: STATUSES });
+    state.listOrders.mockResolvedValue({ items: [{ ...order, messages: { ...order.messages, whatsapp: null } }], page: 1, page_size: 50, statuses: STATUSES });
     state.history.mockResolvedValue({ items: [], since: null, older: false, time_zone: null });
     renderWithQuery(<WebsiteOrders apiBase="/api" />);
     fireEvent.click(await screen.findByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
