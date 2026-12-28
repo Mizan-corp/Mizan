@@ -70,6 +70,31 @@ describe("the shifts screen", () => {
     expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
   });
 
+  it("takes money in as the shop's own unless it is said to be income", async () => {
+    shift = SHIFT;
+    await mount("en");
+    fireEvent.change(await screen.findByLabelText("Type"), { target: { value: "deposit" } });
+    const add = async (amount: string) => {
+      api.post.mockClear();
+      fireEvent.change(screen.getByLabelText("Amount"), { target: { value: amount } });
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      await waitFor(() => expect(api.post).toHaveBeenCalledOnce());
+      const body = api.post.mock.calls[0][1];
+      await waitFor(() => expect((screen.getByLabelText("Amount") as HTMLInputElement).value).toBe(""));
+      return body;
+    };
+    const source = () => screen.getByLabelText("This money is") as HTMLSelectElement;
+    expect(source().selectedOptions[0].text).toBe("The shop's own (change, the owner)");
+    expect(await add("25000")).toMatchObject({ type: "deposit", amount: "25000", category_id: null });
+    fireEvent.change(source(), { target: { value: "income" } });
+    expect(await add("50")).toMatchObject({ type: "deposit", category_id: null, income: true });
+    expect(source().value).toBe("");  // the next one is the shop's own again
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "withdrawal" } });
+    expect(screen.getByText(/A withdrawal doesn't lower the profit/)).toBeTruthy();
+    expect(screen.queryByLabelText("This money is")).toBeNull();
+    expect(await add("40")).not.toHaveProperty("income");
+  });
+
   it("leaves choosing the branch to the top bar", async () => {
     branches = [...branches, { id: "b", name: "Maadi", mine: true }];
     await mount("ar");

@@ -47,6 +47,11 @@ back post gives its number back. A workspace without the row gets it on its firs
 highest number it already used (migration `v107_d_fixes` made it for every workspace with entries).
 It replaced an advisory lock and a `MAX(number)` scan of the workspace's entries on every post.
 
+**The shop's own money moving is never profit:** cash put in or taken out of a drawer or a safe by hand goes
+through the owner's current account (role `owner_current`, equity), unless whoever enters it says it is income.
+Entries written before this rule stay on other income and other expenses: nothing recorded says which were
+really income. One journal entry (Dr other income / Cr the owner's current account) moves them.
+
 Posting dates: events that happen now (sale, return, cancel, receipt, drawer, shift, safe and
 wallet movements) post on today's date in Africa/Cairo; an approved expense posts on its own
 `date` (today if that date is in the future); a reversal posts on the day of the cancellation.
@@ -65,16 +70,17 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `customer_adjustment.created`, kind `opening` | `customer_adjustment` / `confirm` | receivables (party) — or opening balance equity when the balance goes down | opening balance equity — or receivables |
 | …kind `adjustment`, balance up | | receivables (party) | other income |
 | …kind `adjustment`, balance down | | other expenses | receivables (party) |
-| `drawer.transaction_added`, type `deposit` (not a sale, return or receipt) | `drawer_tx` / `confirm` | the branch drawer (or the wallet when paid to a wallet) | the category's account, else other income |
-| …type `expense` or `withdrawal` | | the category's account, else other expenses | the drawer (or the wallet) |
+| `drawer.transaction_added`, type `deposit` (not a sale, return or receipt) | `drawer_tx` / `confirm` | the branch drawer (or the wallet when paid to a wallet) | the owner's current account; with a category, its account, else other income |
+| …type `withdrawal` | | the owner's current account (with a category, its account) | the drawer (or the wallet) |
+| …type `expense` | | the category's account, else other expenses | the drawer (or the wallet) |
 | `drawer.transaction_cancelled` | `drawer_tx` (or `customer_payment`) / `reverse` | the row's entry (or its receipt's), reversed | |
 | `drawer.revenue_delivered` (drawer → safe) | `drawer_tx` / `revenue_delivery` | the safe | the branch drawer |
 | `shift.closed` (close, close with manager, hand-over) with a difference | `shift` / `close` | short: cash shortage; over: the drawer | short: the drawer; over: cash surplus |
 | `expense.approved` (not payroll) | `expense` / `approve` | the category's account, else other expenses (`amount` − `tax_amount`); VAT input = `tax_amount` | the safe or wallet it was paid from (`amount`) |
 | `expense.cancelled` | `expense` / `reverse` | the approval, reversed | |
 | `safe.deposited` from a shift flow (closing with a manager) | `safe_movement` / `deposit` | the safe | that shift's branch drawer |
-| …by hand (`POST /safes/{id}/deposit`, which names no shift) | | the safe | other income |
-| `safe.withdrawn` (`POST /safes/{id}/withdraw`) | `safe_movement` / `withdraw` | other expenses | the safe |
+| …by hand (`POST /safes/{id}/deposit`, which names no shift) | | the safe | the owner's current account; other income when sent with `income` |
+| `safe.withdrawn` (`POST /safes/{id}/withdraw`) | `safe_movement` / `withdraw` | the owner's current account | the safe |
 | `wallet.transferred_to_safe` (`POST /safes/transfer`) | `wallet_movement` / `transfer` | the safe | the wallet |
 | `wallet.balance_reset` (`POST /wallets/{id}/reset-balance`) | `wallet_movement` / `reset` | other expenses (positive balance) or the wallet | the wallet or other income |
 

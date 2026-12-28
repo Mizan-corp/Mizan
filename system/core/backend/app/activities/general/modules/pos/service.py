@@ -567,11 +567,12 @@ async def shift_people(db: AsyncSession, shift: Shift) -> dict:
 MANUAL_TYPES = (DrawerTxType.deposit, DrawerTxType.expense, DrawerTxType.withdrawal)
 
 
-async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None) -> DrawerTransaction:
+async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False) -> DrawerTransaction:
     """Add a drawer row by hand to the user's open shift: money in, an expense or money out
     (POS-1). Sale and return rows come only from their documents (a hand-made one lowered the
     expected cash and posted nothing), revenue delivery only from revenue_delivery(). The wallet,
-    category and customer named are checked in this workspace."""
+    category and customer named are checked in this workspace. Money in is the shop's own, unless
+    `income` or an income category says it was earned outside the sales."""
     tx_type = DrawerTxType(str(getattr(tx_type, "value", tx_type)))
     if tx_type not in MANUAL_TYPES:
         raise BusinessError("لا يُسجَّل يدوياً في الدرج إلا إيداع أو مصروف أو سحب")
@@ -601,11 +602,16 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     if category_id is not None and (await db.execute(
             sqlt("SELECT 1 FROM financial_categories WHERE id = :id"), {"id": category_id})).first() is None:
         raise NotFoundError("التصنيف غير موجود")
+    if income and (tx_type != DrawerTxType.deposit or customer_id is not None):
+        raise BusinessError("الإيراد الآخر يُسجَّل إيداعاً في الدرج من غير عميل")
     if customer_id is not None:
         if tx_type != DrawerTxType.deposit:
             raise BusinessError("تحصيل دين العميل يكون إيداعاً في الدرج")
         if (await db.execute(sqlt("SELECT 1 FROM customers WHERE id = :id FOR UPDATE"), {"id": customer_id})).first() is None:
             raise NotFoundError("العميل غير موجود")
+    if income and category_id is None:
+        from app.activities.general.modules.finance.services.categories import other_income
+        category_id = await other_income(db)
 
     dt = DrawerTransaction(
         shift_id=shift_id,

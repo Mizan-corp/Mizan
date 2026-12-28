@@ -63,10 +63,11 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   start (the opening entry's date, else the first entry's); `source: "ledger"`. Otherwise from the
   documents (`source: "operations"`), by the ledger's rules: sales less returns without VAT, the
   lines' cost, approved expenses dated in the period (the payroll's approved salaries expense
-  included) without their VAT, and the drawer's expenses and withdrawals entered by hand; deposits
-  entered by hand are other income. Expenses (paid from a safe or wallet) and drawer rows are
-  separate records, so nothing is counted twice. Not in the operational figure: shift shortages and
-  surpluses, safe withdrawals and wallet resets entered by hand.
+  included) without their VAT, and the drawer's expense rows. Deposits and withdrawals entered by hand
+  are the shop's own money moving: only one with a category counts, as other income or an expense.
+  Expenses (paid from a safe or wallet) and drawer rows are separate records, so nothing is counted
+  twice. Not in the operational figure: shift shortages and surpluses, other income put in a safe and
+  wallet resets entered by hand.
 - **Cash flow** (REP-8), as `lines` keyed like the ledger's sources (`sale`, `sale_return`,
   `customer_payment`, `expense`, `supplier_tx`, `payroll`, `hr_advance`, `drawer_tx`,
   `safe_movement`…), each with what came in, went out and the net, and the totals:

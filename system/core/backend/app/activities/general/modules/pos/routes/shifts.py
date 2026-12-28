@@ -169,7 +169,7 @@ async def add_transaction(shift_id: uuid.UUID, data: DrawerTxCreate, db: AsyncSe
         db, shift_id, data.type, data.amount, current_user.id,
         note=data.note, category_id=data.category_id,
         payment_method=data.payment_method, wallet_id=data.wallet_id,
-        customer_id=data.customer_id,
+        customer_id=data.customer_id, income=data.income,
     )
 
 

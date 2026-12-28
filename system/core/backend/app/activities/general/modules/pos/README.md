@@ -61,7 +61,9 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   concurrent opens, and the partial unique index `uq_shifts_open_cashier_warehouse` refuses a second
   one. Opening checks the branch (exists, active, `verify_warehouse_access`) and the supervisor.
 - Drawer rows by hand are only `deposit`, `expense` or `withdrawal`, paid `cash` or by `wallet`; the
-  wallet, category and customer named are found in the workspace. Sale and return rows come only from
+  wallet, category and customer named are found in the workspace. A deposit or a withdrawal is the shop's
+  own money, never profit; a deposit sent with `income` (or an income category) is other income, on the
+  category «إيرادات أخرى», made at its first use. Sale and return rows come only from
   their documents, revenue delivery only from its route.
 - Revenue delivery (drawer → safe) goes through the finance safes service (row lock, numbered `DEP-`
   document per workspace), into an active safe, never more than the drawer's expected cash, from the

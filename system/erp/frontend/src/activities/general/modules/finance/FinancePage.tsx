@@ -22,6 +22,7 @@ import { CategoriesVendorsWorkspace } from "./components/CategoriesVendorsWorksp
 import { ExpensesWorkspace } from "./components/ExpensesWorkspace";
 import { PeriodsWorkspace } from "./components/PeriodsWorkspace";
 import { TreasuryWorkspace } from "./components/TreasuryWorkspace";
+import type { ExpenseForm } from "./lib";
 
 interface CashEntry {
   id: string;
@@ -51,6 +52,8 @@ const TABS = [
 
 export default function FinancePage() {
   const [activeTab, setActiveTab] = useState<string>("cash");
+  // What was typed in a withdrawal that turned out to be an expense: the expense form opens with it.
+  const [spent, setSpent] = useState<Partial<ExpenseForm> | null>(null);
   const cur = useCurrency();
 
   // Load high-level treasury and accounting periods for the ribbon
@@ -154,6 +157,7 @@ export default function FinancePage() {
                 onClick={() => {
                   sound.click();
                   setActiveTab(t.key);
+                  setSpent(null);
                 }}
                 className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
                   isSelected
@@ -171,8 +175,8 @@ export default function FinancePage() {
 
       {/* ── Active Workspaces ── */}
       {activeTab === "cash" && <CashMovementsWorkspace />}
-      {activeTab === "treasury" && <TreasuryWorkspace />}
-      {activeTab === "expenses" && <ExpensesWorkspace />}
+      {activeTab === "treasury" && <TreasuryWorkspace onExpense={(start) => { setSpent(start); setActiveTab("expenses"); }} />}
+      {activeTab === "expenses" && <ExpensesWorkspace start={spent} />}
       {activeTab === "categories" && <CategoriesVendorsWorkspace />}
       {activeTab === "periods" && <PeriodsWorkspace />}
     </div>

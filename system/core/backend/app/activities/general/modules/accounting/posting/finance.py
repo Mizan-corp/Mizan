@@ -9,8 +9,9 @@ Safe and wallet movements made by hand (source 'safe_movement' / 'wallet_movemen
 that belong to a document (a sale, an expense, a customer receipt…) are posted with the document,
 never here, so nothing is posted twice:
     deposit into a safe for a shift (shift_id given):  Dr safe / Cr that branch's drawer
-    other deposit into a safe:                          Dr safe / Cr other income
-    withdrawal from a safe:                             Dr other expenses / Cr safe
+    other deposit into a safe:                          Dr safe / Cr the owner's current account, or
+                                                        other income when it was entered as income
+    withdrawal from a safe:                             Dr the owner's current account / Cr safe
     wallet → safe transfer:                             Dr safe / Cr wallet
     wallet balance reset to zero:                       Dr other expenses / Cr wallet (or the opposite)
 """
@@ -58,7 +59,7 @@ async def on_expense_cancelled(db: AsyncSession, *, expense: dict, user_id=None,
                          memo=f"إلغاء مصروف: {expense.get('description') or ''}".strip())
 
 
-async def on_safe_deposited(db: AsyncSession, *, movement_id, safe_id, amount, shift_id=None, note=None,
+async def on_safe_deposited(db: AsyncSession, *, movement_id, safe_id, amount, shift_id=None, income=False, note=None,
                             user_id=None, **_) -> None:
     tid = tenant_of()
     amount = Decimal(str(amount))
@@ -66,8 +67,10 @@ async def on_safe_deposited(db: AsyncSession, *, movement_id, safe_id, amount, s
     wh = await shift_warehouse(db, shift_id)
     if shift_id:
         source, memo = await drawer_account(db, tid, wh), "إيداع نقدية وردية في الخزنة"
+    elif income:
+        source, memo = await role(db, tid, "other_income"), "إيراد آخر في الخزنة"
     else:
-        source, memo = await role(db, tid, "other_income"), "إيداع في الخزنة"
+        source, memo = await role(db, tid, "owner_current"), "إيداع في الخزنة"
     await post(db, tid, "safe_movement", movement_id, "deposit", today(), [dr(safe, amount), cr(source, amount)],
                memo=memo + (f" — {note}" if note else ""), warehouse_id=wh, user_id=user_id)
 
@@ -77,7 +80,7 @@ async def on_safe_withdrawn(db: AsyncSession, *, movement_id, safe_id, amount, n
     amount = Decimal(str(amount))
     safe = await chart.money_account(db, tid, "safe", safe_id)
     await post(db, tid, "safe_movement", movement_id, "withdraw", today(),
-               [dr(await role(db, tid, "other_expenses"), amount), cr(safe, amount)],
+               [dr(await role(db, tid, "owner_current"), amount), cr(safe, amount)],
                memo="سحب من الخزنة" + (f" — {note}" if note else ""), user_id=user_id)
 
 

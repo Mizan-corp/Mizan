@@ -12,7 +12,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 | Area | Routes | Who |
 |---|---|---|
 | Safes (a bank account is a safe of type `bank`) | `GET /safes` (balances only for `finance`/`reports`; `include_inactive`), `POST /safes`, `PUT /safes/{id}` (only the fields sent), `DELETE /safes/{id}` (stops an empty safe), `POST /safes/{id}/activate`, `GET /safes/{id}/history` | list: signed in; the rest: `finance` |
-| Movements by hand | `POST /safes/{id}/deposit` (posted as other income; names no shift), `POST /safes/{id}/withdraw` (other expenses), `POST /safes/transfer` (wallet → safe) | `finance`; withdraw: `finance` and the manager flag |
+| Movements by hand | `POST /safes/{id}/deposit` (the shop's own money, or other income with `income`; names no shift), `POST /safes/{id}/withdraw` (the shop's own money; an expense is entered as one), `POST /safes/transfer` (wallet → safe) | `finance`; withdraw: `finance` and the manager flag |
 | Wallets | `GET /wallets`, `POST /wallets`, `PUT /wallets/{id}`, `DELETE /wallets/{id}` (stops an empty wallet), `POST /wallets/{id}/activate`, `POST /wallets/{id}/reset-balance`, `GET /wallets/{id}/history` | list: signed in; the rest: `finance` |
 | Expenses | `GET /expenses` (paged: `page`, `page_size` ≤ 200; filters `status`, `search`, dates, branch, vendor, category, `recurring`), `POST /expenses` (dated today in the workspace's time zone when no date is given), `PUT /expenses/{id}`, `POST /expenses/{id}/approve` `{approved}` (approve: the money leaves its safe or wallet; or reject), `POST /expenses/{id}/cancel` (it comes back), `DELETE /expenses/{id}` (drafts and rejected only), `GET /expenses/summary` | `finance` (summary: `finance` or `reports`) |
 | Vendors and categories | `/expense-vendors`, `/financial-categories` (type `income` or `expense`; a used category is stopped, not deleted) | `finance` (categories list: signed in) |
@@ -79,6 +79,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 |---|---|
 | `routes/safes.py`, `routes/wallets.py`, `routes/expenses.py`, `routes/finance.py`, `routes/ledger.py`, `routes/periods.py` | The API above |
 | `services/safes.py`, `services/wallets.py`, `services/payments.py`, `services/expenses.py` | Money movements (callers commit) |
+| `services/categories.py` | The category of income nobody named one for |
 | `services/ledger.py` | The daily ledger and `day_bounds` |
 | `services/periods.py` | The months and their close/reopen rules |
 | `services/access.py` | Permissions and branch scoping of the reads |
