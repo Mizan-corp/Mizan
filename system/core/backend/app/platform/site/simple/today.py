@@ -39,6 +39,7 @@ from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
 from app.platform.site.arrivals import waiting_messages, waiting_orders, waiting_requests
+from app.platform.site.form_posts import message_text
 from app.platform.site.order_messages import messages_of
 from app.platform.site.order_names import english_today, line_arabic, line_english, zone_english
 
@@ -225,7 +226,7 @@ def _message(s, slug, since) -> dict:
         "new": _is_new(s.created_at, since), "status": "read" if s.read_at else "unread",
         "next": None if s.read_at else "read", "waiting": s.read_at is None,
         "name": payload.get("name") or "", "phone": phone, "wa": wa_digits(phone),
-        "email": payload.get("email") or "", "message": payload.get("message") or "", "page": slug,
+        "email": payload.get("email") or "", "message": message_text(payload, "ar"), "page": slug,
         "lang": customer_lang(payload.get("name"), payload.get("message")),
     }
 

@@ -54,6 +54,18 @@ describe("WebsiteSubmissions", () => {
     expect(screen.getByRole("button", { name: "تحديد رسالة Ammar كمقروءة" })).toBeTruthy();
   });
 
+  it("shows the answers to the form's own fields, each with its label", async () => {
+    const fields = [
+      { id: "i_topic", kind: "choice", label: { ar: "بخصوص إيه؟", en: "What about?" }, value: { ar: "تصليح", en: "A repair" } },
+      { id: "i_agree", kind: "consent", label: { ar: "موافق على مكالمة", en: "May call" }, value: true },
+      { id: "i_subject", kind: "text", label: { en: "Subject" }, value: "<b>x</b>" },
+    ];
+    state.listSubmissions.mockResolvedValue({ submissions: [{ ...unread, payload: { name: "منى", fields } }] });
+    renderWithQuery(<WebsiteSubmissions apiBase="/api" />);
+    expect((await screen.findAllByText("بخصوص إيه؟:")).length).toBe(2); // in its column, and under the sender on a phone
+    for (const words of ["تصليح", "أيوه", "Subject:", "<b>x</b>"]) expect(screen.getAllByText(words).length).toBe(2);
+  });
+
   it("marks an unread message read through the API", async () => {
     state.listSubmissions.mockResolvedValue({ submissions: [unread] });
     state.markRead.mockResolvedValue({ ...unread, read_at: "2026-11-26T02:00:00+00:00" });

@@ -1,0 +1,3 @@
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/form.html" import form_body with context %}
+<div class="mz-wrap"><div class="mz-form-column">{{ section_heading(c, h.title, ids.title) }}{{ form_body(form_view(ids.base, s.id, c), c, ids.base) }}</div></div>

@@ -1,0 +1,8 @@
+.mz-form-column{max-inline-size:40rem}
+.mz-form-card{padding:1.5rem;background:var(--mz-surface-2);box-shadow:inset 0 0 0 1px var(--mz-border)}
+.mz-form-card .mz-head{gap:.375rem;margin-block-end:1.75rem}
+.mz-form-card .mz-lead{font-size:var(--mz-text-body)}
+.mz-form-beside{display:grid;gap:2.5rem}
+.mz-form-beside--alone{max-inline-size:calc(44rem + 2 * var(--mz-gutter))}
+@media (min-width:640px){.mz-form-card{padding:2.5rem}}
+@media (min-width:1024px){.mz-form-beside:not(.mz-form-beside--alone){grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:start;gap:3.5rem}}

@@ -1,0 +1,2 @@
+{% from "partials/empty.html" import words with context %}
+<div class="mz-wrap"><div class="mz-panel mz-empty-card">{% if c.icon %}<span class="mz-empty-icon">{{ icon(c.icon) }}</span>{% endif %}{{ words() }}</div></div>

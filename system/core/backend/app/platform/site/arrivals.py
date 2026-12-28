@@ -23,6 +23,7 @@ from app.platform.auth.models.user import User
 from app.platform.notifications.write import add_notification, people
 from app.platform.settings import countries
 from app.platform.settings.countries import money
+from app.platform.site.form_posts import message_text
 
 logger = logging.getLogger("mizan.site_arrivals")
 
@@ -70,9 +71,9 @@ def words(kind: str, record, country: str | None) -> tuple[tuple[str, str], tupl
                 (f"من {name}، بإجمالي {total['ar']}. افتحه وأكّده مع العميل.",
                  f"From {name}, {total['en']} in total. Open it and confirm it with the customer."))
     if kind == "message":
-        name, said = sender_of(record), one_line((record.payload or {}).get("message"))
+        name, said = sender_of(record), {lang: one_line(message_text(record.payload, lang)) for lang in ("ar", "en")}
         return (("رسالة جديدة من الموقع", "New message from the website"),
-                (f"من {name or 'زائر'}: {said}", f"From {name or 'a visitor'}: {said}"))
+                (f"من {name or 'زائر'}: {said['ar']}", f"From {name or 'a visitor'}: {said['en']}"))
     name, service = one_line(record.name, 80), one_line(record.service_name, 80)
     return ((f"طلب خدمة جديد من الموقع ({record.reference})", f"New service request from the website ({record.reference})"),
             (f"من {name}: {service}. راجعه ورد عليه.", f"From {name}: {service}. Review it and get back to them."))

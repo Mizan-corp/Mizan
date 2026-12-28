@@ -1,0 +1,4 @@
+{% from "partials/empty.html" import words with context %}
+{% set links = [] %}{% for x in c.chips or [] %}{% set r = resolve(x.link) %}{% if r %}{% set _ = links.append(r) %}{% endif %}{% endfor %}
+<div class="mz-wrap mz-empty-middle"><p class="mz-empty-number mz-empty-number--small mz-accent" dir="ltr">404</p>{{ words() }}
+{%- if links %}<ul class="mz-empty-chips">{% for r in links %}<li><a href="{{ r.href }}"{% if r.external %} rel="noopener"{% endif %}>{{ r.label }}</a></li>{% endfor %}</ul>{% endif %}</div>

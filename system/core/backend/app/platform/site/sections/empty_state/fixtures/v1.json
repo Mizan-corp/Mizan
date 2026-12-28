@@ -1,0 +1,119 @@
+{
+  "id": "s_emptyfixtr1",
+  "type": "empty-state",
+  "type_version": 1,
+  "variant": "big-number",
+  "variant_phone": null,
+  "settings": {
+    "show_search": true,
+    "surface": "ink"
+  },
+  "motion": {},
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "icon": "Search",
+    "title": {
+      "ar": "الصفحة غير موجودة",
+      "en": "Page not found"
+    },
+    "text": {
+      "ar": "ممكن تكون اتنقلت أو اتشالت. جرّب المتجر، أو ارجع للرئيسية.",
+      "en": "It may have moved or been removed. Try the shop, or go back to the home page."
+    },
+    "actions": [
+      {
+        "id": "i_ahome",
+        "link": {
+          "label": {
+            "ar": "ارجع للرئيسية",
+            "en": "Back to home"
+          },
+          "to": {
+            "kind": "template",
+            "template": "home"
+          },
+          "style": "primary"
+        }
+      },
+      {
+        "id": "i_ashop",
+        "link": {
+          "label": {
+            "ar": "تسوّق المنتجات",
+            "en": "Shop products"
+          },
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          },
+          "style": "secondary"
+        }
+      },
+      {
+        "id": "i_abook",
+        "link": {
+          "label": {
+            "ar": "احجز صيانة",
+            "en": "Book a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "booking"
+          },
+          "style": "secondary"
+        }
+      }
+    ],
+    "chips": [
+      {
+        "id": "i_cserv",
+        "link": {
+          "label": {
+            "ar": "الخدمات",
+            "en": "Services"
+          },
+          "to": {
+            "kind": "template",
+            "template": "service-list"
+          },
+          "style": "link"
+        }
+      },
+      {
+        "id": "i_ctrack",
+        "link": {
+          "label": {
+            "ar": "تتبع جهازك",
+            "en": "Track a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "track"
+          },
+          "style": "link"
+        }
+      },
+      {
+        "id": "i_cposts",
+        "link": {
+          "label": {
+            "ar": "المقالات",
+            "en": "Articles"
+          },
+          "to": {
+            "kind": "template",
+            "template": "article-list"
+          },
+          "style": "link"
+        }
+      }
+    ]
+  }
+}

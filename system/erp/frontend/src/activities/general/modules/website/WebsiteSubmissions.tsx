@@ -21,7 +21,7 @@ import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { WAITING } from "@app/lib/waiting";
 import { LIVE, listStatus } from "./api";
-import { createSiteFormsClient, type SiteFormSubmission, type SiteFormSubmissionsList } from "./siteForms";
+import { createSiteFormsClient, type SiteFormAnswer, type SiteFormSubmission, type SiteFormSubmissionsList } from "./siteForms";
 import { orderDate } from "./WebsiteOrders";
 import { inLang } from "./websiteStrings";
 
@@ -44,6 +44,27 @@ export function whatsappHref(phone: string | undefined): string | null {
 
 function senderLabel(s: SiteFormSubmission): string {
   return s.payload.name || s.payload.email || "—";
+}
+
+function answer(value: SiteFormAnswer["value"]): string {
+  if (typeof value === "boolean") return value ? inLang("أيوه", "Yes") : inLang("لأ", "No");
+  return typeof value === "string" ? value : inLang(value.ar || value.en || "", value.en || value.ar || "");
+}
+
+/** The message, then what the visitor answered in the form's other fields. */
+function MessageText({ s }: { s: SiteFormSubmission }) {
+  const { message, fields = [] } = s.payload;
+  return (
+    <>
+      {message && <bdi className="block">{message}</bdi>}
+      {fields.map((f) => (
+        <span key={f.id} className="block">
+          <span className="text-muted-foreground">{inLang(f.label.ar || f.label.en || "", f.label.en || f.label.ar || "")}: </span>
+          <bdi>{answer(f.value)}</bdi>
+        </span>
+      ))}
+    </>
+  );
 }
 
 export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
@@ -145,13 +166,13 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
                       </span>
                     )}
                     {/* On a phone the message, its page and its date are read here: the button stays in view. */}
-                    <span className="mt-1 whitespace-pre-wrap sm:hidden"><bdi>{s.payload.message ?? ""}</bdi></span>
+                    <span className="mt-1 whitespace-pre-wrap sm:hidden"><MessageText s={s} /></span>
                     <span className="text-muted-foreground mt-1 text-xs sm:hidden">
                       {orderDate(s.created_at)}{s.page_slug && <> · <bdi dir="ltr">/{s.page_slug}</bdi></>}
                     </span>
                   </div>
                 </TableCell>
-                <TableCell className="hidden max-w-md whitespace-pre-wrap sm:table-cell"><bdi>{s.payload.message ?? ""}</bdi></TableCell>
+                <TableCell className="hidden max-w-md whitespace-pre-wrap sm:table-cell"><MessageText s={s} /></TableCell>
                 <TableCell dir="ltr" className="hidden sm:table-cell">{s.page_slug ? `/${s.page_slug}` : "—"}</TableCell>
                 <TableCell className="hidden sm:table-cell">{orderDate(s.created_at)}</TableCell>
                 <TableCell className="text-end">

@@ -1,4 +1,4 @@
-.mz-s--footer{padding-block:0;color:var(--mz-muted)}
+.mz-s--footer{padding-block:0;border-block-start:1px solid var(--mz-border);color:var(--mz-muted)}
 .mz-s--footer :is(ul,address,p){margin:0;padding:0;list-style:none;font-style:normal}
 .mz-s--footer .mz-actions{margin-block-start:1.75rem}
 .mz-s--footer a:not(.mz-link,.mz-brand){color:inherit;text-decoration:none}

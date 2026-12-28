@@ -46,7 +46,7 @@ from jinja2 import FunctionLoader, StrictUndefined, TemplateNotFound, pass_conte
 from jinja2.sandbox import SandboxedEnvironment
 from markupsafe import Markup, escape
 
-from . import shop_details, themes
+from . import form_posts, shop_details, themes
 from .documents import TEMPLATES, is_schema2
 from .icons import icon
 from .outside_links import allowed_outside
@@ -223,7 +223,8 @@ def environment() -> SandboxedEnvironment:
                        action=_page_call("action"), target=_page_call("href"), search_target=_page_call("search_target"),
                        other_languages=_page_call("other_languages"), is_current=_page_call("is_current"),
                        parent=_page_call("parent"), lit_tab=_page_call("lit_tab"),
-                       crumbs=_page_call("crumbs"), shop_details=_page_call("shop_details"))
+                       crumbs=_page_call("crumbs"), shop_details=_page_call("shop_details"),
+                       shop_facts=_page_call("shop_facts"), form_view=_page_call("form_view"))
     return env
 
 
@@ -279,6 +280,11 @@ class PageRender:
     # The menus this site has to open over the page: `full-screen-sheet`, `category-sheet` (nav-drawer).
     drawers: frozenset[str] = frozenset()
     prefixed: bool = False
+    # Where this page's forms post (`/forms/<site>/<page>`; None: nowhere, in a preview), the workspace's
+    # country, whose phone rule they follow, and what became of a post: section id → form_posts.State.
+    form_base: str | None = None
+    country: str | None = None
+    forms: Mapping[str, form_posts.State] = field(default_factory=dict)
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
 
@@ -438,7 +444,8 @@ class PageRender:
             return (self.internal("/" + path if path else "/"), False) if path is not None else None
         if kind == "template":
             route = TEMPLATE_ROUTES.get(to.get("template"))
-            if not route or (self.served is not None and route != "/" and route.strip("/") not in self.served):
+            if not route or (self.served is not None and (
+                    self.home is None if route == "/" else route.strip("/") not in self.served)):
                 return None
             return self.internal(route), False
         if kind == "record":
@@ -529,6 +536,22 @@ class PageRender:
         if part == "legal":
             return shop_details.legal_lines(self.details, self.lang)
         return (shop_details.footer_lines if part == "lines" else shop_details.footer_socials)(self.details)
+
+    def shop_facts(self, show=None, hours=None) -> list[dict]:
+        """How to reach the shop, with links that lead somewhere (shop_details.facts)."""
+        out = []
+        for fact in shop_details.facts(self.details, show, hours):
+            links = [{"label": self.text(label), "href": to[0], "external": to[1], "icon": icon[0] if icon else None}
+                     for label, target, *icon in fact["links"] if (to := self.href(target))]
+            if links or self.shown(fact["text"]) or fact["rows"]:
+                out.append({**fact, "links": links})
+        return out
+
+    def form_address(self, sid: str) -> str | None:
+        return f"{self.form_base}/{sid}?lang={self.lang}" if self.form_base else None
+
+    def form_view(self, uid: str, sid: str, content) -> dict:
+        return form_posts.view(self, uid, sid, content, country=self.country)
 
     def search_target(self) -> dict | None:
         """Where the search field sends its words: the search page, else the shop's list."""
@@ -687,6 +710,8 @@ def draw_section(s: _Section, page: PageRender, *, has_h1: bool = False) -> str:
     if s.phone is not None:
         inner = (f'<div class="mz-v-computer">{inner}</div><div class="mz-v-phone">'
                  f'{_draw_variant(s, s.phone, page, uid=sid + "-p", has_h1=has_h1)}</div>')
+    elif not inner.strip():  # nothing to say (contact details with none switched on): no empty band either
+        return ""
     attrs = [f'id="{escape(sid)}"', f'class="{escape(" ".join(classes))}"',
              f'data-mz-type="{escape(s.type.id)}"', f'data-mz-variant="{escape(s.variant.id)}"']
     if _draws_title(s.type, s.variant, s.section, page):
@@ -936,12 +961,15 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
                       served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
                       here: str | None = None, prefixed: bool = False,
-                      counts: Mapping[str, int] | None = None, details: Mapping | None = None) -> str:
+                      counts: Mapping[str, int] | None = None, details: Mapping | None = None,
+                      form_base: str | None = None, country: str | None = None,
+                      forms: Mapping[str, form_posts.State] | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
-    shop shows of its business profile, where the site has none of its own."""
+    shop shows of its business profile, where the site has none of its own. `form_base`, `country` and
+    `forms`: see PageRender."""
     from sqlalchemy import text
 
     from app.framework.activation import get_active_modules
@@ -965,7 +993,8 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     types = registry().available(await get_active_modules(db))
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed, details=details,
-                      counts=dict(counts or {}), place=place_of(page_row.slug, page_row.slug == home_slug))
+                      counts=dict(counts or {}), form_base=form_base, country=country, forms=dict(forms or {}),
+                      place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
     bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
     if allow_data and chosen in ("ar", "en") and bound:

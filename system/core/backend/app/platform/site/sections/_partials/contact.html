@@ -1,0 +1,16 @@
+{#- How to reach the shop: `contact`'s layouts and the form beside them draw the same facts (assemble.shop_facts). -#}
+{% macro fact_links(f) -%}
+{%- for l in f.links %}<a class="{% if f.kind == "socials" %}mz-link mz-link--secondary{% else %}mz-fact-link{% if f.kind == "address" %} mz-fact-link--more{% endif %}{% endif %}" href="{{ l.href }}"{% if l.external %} rel="noopener"{% endif %}>{{ icon(l.icon) }}{{ l.label }}</a>{% endfor %}
+{%- endmacro %}
+
+{% macro fact_body(f) -%}
+{%- if f.text is shown %}<p class="mz-fact-text">{{ f.text | tx }}</p>{% endif %}
+{%- if f.rows %}<dl class="mz-fact-rows">{% for r in f.rows %}<div><dt>{{ r.days | tx }}</dt><dd>{{ r.time | tx }}</dd></div>{% endfor %}</dl>{% endif %}
+{%- if f.links %}<div class="mz-fact-links">{{ fact_links(f) }}</div>{% endif %}
+{%- endmacro %}
+
+{#- `below`: the shop's pages under another fact, as allwirya.live puts them under the email. -#}
+{% macro fact_tile(f, below=[], tag="h3") -%}
+<div class="mz-panel mz-fact mz-fact--{{ f.kind }}"><{{ tag }} class="mz-fact-title">{{ icon(f.icon) }}{{ f.title | tx }}</{{ tag }}>{{ fact_body(f) }}
+{%- for x in below %}<div class="mz-fact-below"><span>{{ x.title | tx }}</span>{{ fact_links(x) }}</div>{% endfor %}</div>
+{%- endmacro %}

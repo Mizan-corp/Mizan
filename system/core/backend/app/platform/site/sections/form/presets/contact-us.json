@@ -1,0 +1,69 @@
+{
+  "name": {
+    "ar": "راسلنا",
+    "en": "Write to us"
+  },
+  "variant": "beside-contact",
+  "content": {
+    "title": {
+      "ar": "أرسل رسالة",
+      "en": "Send a message"
+    },
+    "lead": {
+      "ar": "<p>اكتب لنا، وهنرد عليك.</p>",
+      "en": "<p>Write to us and we'll answer.</p>"
+    },
+    "fields": [
+      {
+        "id": "i_fname",
+        "kind": "name",
+        "label": {
+          "ar": "الاسم",
+          "en": "Name"
+        },
+        "required": true
+      },
+      {
+        "id": "i_fphone",
+        "kind": "phone",
+        "label": {
+          "ar": "الموبايل",
+          "en": "Mobile"
+        }
+      },
+      {
+        "id": "i_femail",
+        "kind": "email",
+        "label": {
+          "ar": "البريد الإلكتروني",
+          "en": "Email"
+        }
+      },
+      {
+        "id": "i_fsubject",
+        "kind": "text",
+        "label": {
+          "ar": "الموضوع",
+          "en": "Subject"
+        }
+      },
+      {
+        "id": "i_fmessage",
+        "kind": "long_text",
+        "label": {
+          "ar": "الرسالة",
+          "en": "Message"
+        },
+        "required": true
+      }
+    ],
+    "submit": {
+      "ar": "إرسال",
+      "en": "Send"
+    },
+    "success": {
+      "ar": "وصلتنا رسالتك، شكرًا لك. هنرد عليك في أقرب وقت.",
+      "en": "Thanks, we have your message. We'll get back to you as soon as we can."
+    }
+  }
+}

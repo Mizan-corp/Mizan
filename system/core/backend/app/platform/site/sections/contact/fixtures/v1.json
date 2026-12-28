@@ -1,0 +1,71 @@
+{
+  "id": "s_contactfix1",
+  "type": "contact",
+  "type_version": 1,
+  "variant": "info-tiles",
+  "variant_phone": null,
+  "settings": {
+    "columns": 3,
+    "surface": "default",
+    "spacing": "l"
+  },
+  "motion": {},
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "eyebrow": {
+      "ar": "كلّمنا",
+      "en": "Talk to us"
+    },
+    "title": {
+      "ar": "إزاي توصل لنا",
+      "en": "How to reach us"
+    },
+    "lead": {
+      "ar": "<p>اختار اللي يريحك، وهنرد عليك.</p>",
+      "en": "<p>Pick what suits you and we'll answer.</p>"
+    },
+    "show": [
+      "phone",
+      "whatsapp",
+      "email",
+      "address",
+      "hours",
+      "socials"
+    ],
+    "hours": [
+      {
+        "id": "i_hsatthu",
+        "days": {
+          "ar": "السبت – الخميس",
+          "en": "Saturday to Thursday"
+        },
+        "time": {
+          "ar": "11 ص – 10 م",
+          "en": "11 am to 10 pm"
+        }
+      },
+      {
+        "id": "i_hfriday",
+        "days": {
+          "ar": "الجمعة",
+          "en": "Friday"
+        },
+        "time": {
+          "ar": "مغلق",
+          "en": "Closed"
+        }
+      }
+    ],
+    "note": {
+      "ar": "<p>لو الجهاز كبير، كلّمنا قبل ما تيجي.</p>",
+      "en": "<p>If the device is large, call us before you come.</p>"
+    }
+  }
+}

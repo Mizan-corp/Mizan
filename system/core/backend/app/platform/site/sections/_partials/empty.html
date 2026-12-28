@@ -1,0 +1,9 @@
+{#- What the layouts of `empty-state` share: its words, its buttons and the search field. -#}
+{% from "partials/link.html" import link_to with context %}
+{% from "partials/chrome.html" import search_form with context %}
+{% macro words() -%}
+<{{ h.title }} class="mz-empty-title" id="{{ ids.title }}">{{ c.title | tx }}</{{ h.title }}>
+{%- if c.text is shown %}<p class="mz-empty-text">{{ c.text | tx }}</p>{% endif %}
+{%- if s.settings.show_search %}{{ search_form(ids.base) }}{% endif %}
+{%- if c.actions %}<p class="mz-actions">{% for a in c.actions %}{{ link_to(a.link) }}{% endfor %}</p>{% endif %}
+{%- endmacro %}

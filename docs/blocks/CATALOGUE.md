@@ -590,25 +590,28 @@ Motion: entrance `rise`; stagger `items`
 Where: pages, templates · Today: **simple** `hours` (free-text address and hours + map link)
 Variants: `info-tiles` (AW contact: phone, WhatsApp, email, address with map, hours; DT 4 tiles) ·
 `help-panel` (DT booking help: call, email, hours beside a heading) · `quick-cards` (ZY contact cards)
-Content: heading; `show` choice set (`phone`, `whatsapp`, `email`, `address`, `map`, `hours`, `socials`);
-`note` rich_text
-Data: `settings.shop` (structured hours with exceptions, ERP-GAPS); `branches` when there are several
-Settings: columns, map embed on / off
+Content: heading; `show` choice set in the owner's order (`phone`, `whatsapp`, `email`, `address` with its map link,
+`hours`, `socials`); `hours` list ≤ 7 {`days` text, `time` text}; `note` rich_text
+Data: the business profile (PLAN E1-07): only what the owner shows on the site, read by `site/shop_details.py`. Opening
+hours are written in the section until the ERP keeps them (ERP-GAPS G27). Later: `branches` when there are several
+Settings: columns 2–4 (later: a map in the page)
 Runtime: none
 Motion: entrance `rise`
 
 ### `form`: Form
-Where: pages, templates · Today: **block** `form` (fixed name / phone / email / message,
-`manifest.py:743`; inbox `site/forms.py`)
+Where: pages, templates · Today: **block** `form` (fixed name / phone / email / message; inbox `site/forms.py`)
 Variants: `stacked` (Mizan today; ZY, JZ contact) · `side-title-card` (DT contact: heading column + form
 card) · `beside-contact` (AW contact: info tiles on one side, form on the other)
 Content: heading; `fields` list 1–12 {`kind` choice (`name`, `phone`, `email`, `text`, `long_text`,
 `choice`, `date`, `consent`), `label` text, `required` bool, `options` list?}; `submit` text; `success`
-text; `consent_text` rich_text?
-Data: writes a submission (owner inbox); `beside-contact` reads `settings.shop`
-Settings: honeypot (always), owner alert channel
+text; `consent_text` rich_text?; `show` and `hours` as in `contact`, for `beside-contact`
+A phone and an email that are both optional: one of them is needed, and the form says so. The phone follows the
+country profile (ADR-021 D14) and is kept in E.164. The rules are `site/form_posts.py`, the same with script and without
+Data: writes a submission (owner inbox, every answer with its label) and notifies the people who handle messages;
+`beside-contact` reads the business profile
+Settings: none of its own; the honeypot is always there. Later: owner alert channel
 Runtime: `forms`
-Motion: field focus states only
+Motion: entrance `rise`; field focus states
 
 ### `notice`: Notice
 Where: pages, templates · Today: **new**
@@ -624,7 +627,8 @@ Where: templates (core of `not-found`), states of data sections · Today: **bloc
 (`manifest.py:847`)
 Variants: `card-actions` (AW books empty; Mizan today) · `big-number` (AW 404: huge «404» on ink) · `chips`
 (ZY 404: number, line, home and search buttons, popular chips) · `simple` (DT, JZ, AW error page)
-Content: `icon` icon, `title` text, `text` text, `actions` list ≤ 2, `chips` list ≤ 8 {text, link}
+Content: `icon` icon, `title` text, `text` text, `actions` list ≤ 3 (AW's 404 has three), `chips` list ≤ 8 {link}
+The number «404» is the not-found template's own. A site that published none gets the platform's (`site/not_found.py`)
 Settings: show search
 Runtime: none
 Motion: entrance `fade`

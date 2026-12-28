@@ -175,6 +175,7 @@ const TOKEN_LABELS: Record<string, Labels> = {
   MessageCircle: { ar: 'رسالة', en: 'Message circle' },
   Banknote: { ar: 'فلوس', en: 'Banknote' },
   Search: { ar: 'بحث', en: 'Search' },
+  Phone: { ar: 'تليفون', en: 'Phone' },
   // The title band's size.
   compact: { ar: 'مضغوط', en: 'Compact' },
 };

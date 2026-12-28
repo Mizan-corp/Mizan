@@ -1,0 +1,64 @@
+{
+  "name": {
+    "ar": "صفحة غير موجودة",
+    "en": "Page not found"
+  },
+  "variant": "big-number",
+  "settings": {
+    "surface": "ink"
+  },
+  "content": {
+    "title": {
+      "ar": "الصفحة غير موجودة",
+      "en": "Page not found"
+    },
+    "text": {
+      "ar": "ممكن تكون اتنقلت أو اتشالت.",
+      "en": "It may have moved or been removed."
+    },
+    "actions": [
+      {
+        "id": "i_ahome",
+        "link": {
+          "label": {
+            "ar": "ارجع للرئيسية",
+            "en": "Back to home"
+          },
+          "to": {
+            "kind": "template",
+            "template": "home"
+          },
+          "style": "primary"
+        }
+      },
+      {
+        "id": "i_ashop",
+        "link": {
+          "label": {
+            "ar": "تسوّق المنتجات",
+            "en": "Shop products"
+          },
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          },
+          "style": "secondary"
+        }
+      },
+      {
+        "id": "i_abook",
+        "link": {
+          "label": {
+            "ar": "احجز صيانة",
+            "en": "Book a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "booking"
+          },
+          "style": "secondary"
+        }
+      }
+    ]
+  }
+}

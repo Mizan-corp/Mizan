@@ -96,6 +96,36 @@ def footer_socials(details: Mapping) -> list[dict]:
             for n in ("facebook", "instagram") if details.get(n)]
 
 
+# What a `contact` or `form` section can show of the profile, in the order it is drawn when none is chosen.
+FACTS = ("phone", "whatsapp", "email", "address", "hours", "socials")
+_TITLES = {"phone": ("phone", "الهاتف", "Phone"), "whatsapp": ("whatsapp", "واتساب", "WhatsApp"),
+           "email": ("Mail", "البريد الإلكتروني", "Email"), "address": ("MapPin", "العنوان", "Address"),
+           "hours": ("Clock", "مواعيد العمل", "Opening hours"), "socials": ("Globe", "تابعنا", "Follow us")}
+_OPEN_MAP = {"ar": "افتح الموقع على الخريطة", "en": "Open the map"}
+
+
+def facts(details: Mapping, show=None, hours=None) -> list[dict]:
+    """How to reach the shop, one fact at a time: {"kind", "icon", "title", "links": [(words, target)], "text",
+    "rows"}. Only what the profile shows; `hours` (rows of {"days", "time"}) are the section's own words until
+    the ERP keeps opening hours (ERP-GAPS G27)."""
+    same = lambda value: {"ar": value, "en": value}  # noqa: E731
+    found = {
+        "phone": {"links": [(same(_number(n)), {"kind": "phone", "number": n}) for n in details.get("phones") or []]},
+        "whatsapp": {"links": [(same(_number(details["whatsapp"]["number"])), {"kind": "whatsapp"})] if details.get("whatsapp") else []},
+        "email": {"links": [(same(details["email"]), {"kind": "email", "address": details["email"]})] if details.get("email") else []},
+        "address": {"text": details.get("address"), "links": [(_OPEN_MAP, {"kind": "map"})] if details.get("map") else []},
+        "hours": {"rows": list(hours or [])},
+        "socials": {"links": [(_words(n), {"kind": "outside", "url": details[n]}, n) for n in ("facebook", "instagram") if details.get(n)]},
+    }
+    out = []
+    for kind in show or FACTS:
+        fact = found.get(kind)
+        if fact and any(fact.values()):
+            icon, ar, en = _TITLES[kind]
+            out.append({"kind": kind, "icon": icon, "title": {"ar": ar, "en": en}, "text": None, "links": [], "rows": [], **fact})
+    return out
+
+
 def legal_lines(details: Mapping, lang: str) -> list[tuple[str, str]]:
     """The register and tax numbers with their names, for the footer's last row."""
     return [(_pick(_words(k), lang), details[k]) for k in ("register", "tax_number") if details.get(k)]
